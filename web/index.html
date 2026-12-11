@@ -744,6 +744,27 @@ addEventListener('keydown', e => {
     }
     reveal(); draw();
   }
+  else if (mod && !e.altKey && !e.shiftKey && e.code === 'Slash' && document.activeElement === ta && cur) {                                          // comment the lines out, or back in if they all are
+    e.preventDefault(); const LC = lang.line, BL = !LC && lang.block; if (!LC && !BL) return;
+    const v = ta.value, s0 = ta.selectionStart, e0 = ta.selectionEnd, l1 = lineAt(s0), l2 = lineAt(e0 > s0 && v[e0 - 1] === '\n' ? e0 - 1 : e0), a = starts[l1], b = l2 + 1 < nLines ? starts[l2 + 1] - 1 : v.length, L = v.slice(a, b).split('\n');
+    const full = L.filter(x => x.trim()), ind = x => /^[ \t]*/.exec(x)[0], open = LC || BL[0], close = LC ? '' : BL[1];
+    const isOn = x => { const t = x.trim(); return t.startsWith(open) && (!close || t.endsWith(close)); }, on = full.length > 0 && full.every(isOn), min = full.reduce((m, x) => Math.min(m, ind(x).length), 1e9);
+    const out = L.map(x => { if (!x.trim()) return x;
+      if (on) { const i = ind(x); let t = x.slice(i.length + open.length); if (t[0] === ' ') t = t.slice(1); if (close) { t = t.replace(/\s+$/, ''); t = t.slice(0, t.length - close.length).replace(/ $/, ''); } return i + t; }
+      return x.slice(0, min) + open + ' ' + x.slice(min) + (close ? ' ' + close : ''); }).join('\n');
+    const d1 = out.split('\n')[0].length - L[0].length, dAll = out.length - (b - a);
+    ta.setSelectionRange(a, b); insert(out);
+    if (s0 === e0) { const at = Math.max(a, s0 + (s0 - a >= Math.min(min, ind(L[0]).length) ? d1 : 0)); ta.setSelectionRange(at, at); } else ta.setSelectionRange(Math.max(a, s0 + (s0 - a >= min ? d1 : 0)), e0 + dAll);
+    const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s0, e0]; h.s1 = [ta.selectionStart, ta.selectionEnd]; h.lock = true; } draw();
+  }
+  else if (e.altKey && !mod && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && document.activeElement === ta && cur) {               // carry the line, or the selected lines, up or down
+    e.preventDefault(); const v = ta.value, s0 = ta.selectionStart, e0 = ta.selectionEnd, l1 = lineAt(s0), l2 = lineAt(e0 > s0 && v[e0 - 1] === '\n' ? e0 - 1 : e0), up = e.key === 'ArrowUp';
+    if (up ? l1 === 0 : l2 + 1 >= nLines) return;
+    const end = l => l + 1 < nLines ? starts[l + 1] - 1 : v.length, a = starts[l1], b = end(l2), block = v.slice(a, b);
+    if (up) { const na = starts[l1 - 1], nb = v.slice(na, a - 1); ta.setSelectionRange(na, b); insert(block + '\n' + nb); ta.setSelectionRange(s0 - nb.length - 1, e0 - nb.length - 1); }
+    else { const nb = v.slice(b + 1, end(l2 + 1)); ta.setSelectionRange(a, end(l2 + 1)); insert(nb + '\n' + block); ta.setSelectionRange(s0 + nb.length + 1, e0 + nb.length + 1); }
+    const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s0, e0]; h.s1 = [ta.selectionStart, ta.selectionEnd]; h.lock = true; } reveal(); draw();
+  }
   else if (e.key === 'Escape' && !$('wPop').hidden) { e.preventDefault(); wClose(); }
   else if (e.key === 'F12' && cur) { e.preventDefault(); peekOpen('proj', true); }
   else if (e.altKey && !mod && e.code === 'KeyC') { e.preventDefault(); setTheme(themeI + (e.shiftKey ? -1 : 1)); }
