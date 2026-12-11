@@ -1,0 +1,30 @@
+# собранный сервер
+/beacon
+/beacon.exe
+/beacon-*
+*.exe
+*.test
+*.out
+
+# macOS, Windows, редакторы
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
+
+# секреты и локальные настройки: в репозиторий не кладём никогда
+.env
+.env.*
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+# служебное
+.beacon/
+node_modules/
+_to_delete/
+*.log
+*.zip

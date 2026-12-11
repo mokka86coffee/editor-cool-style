@@ -1,0 +1,1528 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beacon v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Azeret+Mono:wght@300&family=DM+Mono:wght@300&family=IBM+Plex+Mono:wght@300&family=JetBrains+Mono:wght@200;300&family=Major+Mono+Display&family=Martian+Mono:wght@300&family=Share+Tech+Mono&family=Space+Mono&family=Oswald:wght@400;600&display=swap">
+<style>
+  :root { --mcd: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 26 26'%3E%3Ccircle cx='13' cy='13' r='10' fill='%234fd1c5' fill-opacity='.07'/%3E%3Cpath d='M13 4.5a8.5 8.5 0 0 1 8.5 8.5M13 21.5A8.5 8.5 0 0 1 4.5 13' fill='none' stroke='%2305080d' stroke-opacity='.8' stroke-width='3'/%3E%3Cpath d='M13 4.5a8.5 8.5 0 0 1 8.5 8.5M13 21.5A8.5 8.5 0 0 1 4.5 13' fill='none' stroke='%238ff3e6' stroke-width='1.2'/%3E%3Ccircle cx='13' cy='13' r='3.4' fill='%2305080d' fill-opacity='.8'/%3E%3Ccircle cx='13' cy='13' r='2.2' fill='%23eafffb'/%3E%3C/svg%3E") 13 13, default; --mcp: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'%3E%3Ccircle cx='15' cy='15' r='12' fill='%23ff9a4a' fill-opacity='.1'/%3E%3Ccircle cx='15' cy='15' r='10' fill='none' stroke='%2305080d' stroke-opacity='.8' stroke-width='3.2'/%3E%3Ccircle cx='15' cy='15' r='10' fill='none' stroke='%23ffb070' stroke-width='1.3'/%3E%3Cpath d='M15 1.5v4M15 24.5v4M1.5 15h4M24.5 15h4' stroke='%23ffb070' stroke-width='1.2'/%3E%3Ccircle cx='15' cy='15' r='3.8' fill='%2305080d' fill-opacity='.8'/%3E%3Ccircle cx='15' cy='15' r='2.6' fill='%23fff3e6'/%3E%3C/svg%3E") 15 15, pointer; --mct: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='24' viewBox='0 0 16 24'%3E%3Cpath d='M4 2.5h3.2M8.8 2.5H12M4 21.5h3.2M8.8 21.5H12M8 2.5v19' fill='none' stroke='%2305080d' stroke-opacity='.85' stroke-width='3.2' stroke-linecap='round'/%3E%3Cpath d='M4 2.5h3.2M8.8 2.5H12M4 21.5h3.2M8.8 21.5H12M8 2.5v19' fill='none' stroke='%238ff3e6' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E") 8 12, text; --red: #ff5a5f; --bg: #06090f; --ink: #e9f0f5; --mute: #8496a6; --teal: #4fd1c5; --hot: #ff9a3c;
+    --mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace; --caps: "Avenir Next", "Helvetica Neue", system-ui, sans-serif; }
+  /* the mouse pointer belongs to the scene: a teal reticle, an orange ring over what can be pressed, a thin beam over text */
+  html { cursor: var(--mcd); } button, a, summary, label { cursor: var(--mcp); } textarea, input { cursor: var(--mct); }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; overflow: hidden; background: var(--bg); color: var(--ink); font: 400 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; text-decoration: none; }
+  a:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; border-radius: 4px; }
+  .cap { font: 500 10px/1 var(--caps); letter-spacing: .42em; text-transform: uppercase; white-space: nowrap; }
+
+  .hero { position: relative; height: 100vh; min-height: 560px; overflow: hidden; background: #05080d; }
+  .hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #ring { position: absolute; z-index: 2; width: 0; height: 0; pointer-events: none; }
+  #ring canvas { position: absolute; width: auto; height: auto; inset: auto; will-change: transform; animation: spin 63s linear infinite; }
+  #ring canvas + canvas { animation: spin 39s linear infinite reverse; }
+  #ring .glow { position: absolute; width: 80px; height: 80px; margin: -40px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,244,225,1), rgba(255,170,80,.95) 10%, rgba(255,120,30,.2) 45%, rgba(255,120,30,0)); }
+  #ring .pulse { position: absolute; border: 1px solid rgba(255,170,90,.45); border-radius: 50%; will-change: transform, opacity; animation: pulse 2.5s ease-out infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pulse { from { transform: scale(.05); opacity: .6; } to { transform: scale(1); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #ring canvas, #ring .pulse { animation: none; } }
+  .hero::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 100% at 50% 50%, rgba(0,0,0,0) 50%, rgba(0,0,0,.62) 100%), linear-gradient(180deg, rgba(6,9,15,0) 82%, var(--bg)); }
+  .nav { position: absolute; z-index: 4; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: clamp(16px, 2.6vw, 36px); padding: 22px clamp(18px, 3.5vw, 52px); color: var(--mute); }
+  .nav b { color: var(--ink); font-weight: 500; display: flex; align-items: center; gap: 10px; }
+  .nav b i { width: 5px; height: 5px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 10px 2px var(--teal); }
+  .nav .sp { flex: 1; }
+  #liveBtn { background: none; border: 0; padding: 6px 0; color: var(--mute); cursor: var(--mcp); display: flex; align-items: center; gap: 8px; } #liveBtn:hover { color: var(--ink); } #liveBtn:empty { display: none; }
+  #liveBtn::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .5; }
+  #liveBtn.on { color: var(--teal); } #liveBtn.on::before { opacity: 1; box-shadow: 0 0 8px 1px var(--teal); } #liveBtn.bad { color: var(--red); } #liveBtn.bad::before { box-shadow: 0 0 8px 1px var(--red); }
+  #liveBtn.run::before { background: var(--hot); opacity: 1; box-shadow: 0 0 8px 1px var(--hot); animation: liveblink .7s steps(2) infinite; } @keyframes liveblink { 50% { opacity: .15; } }
+  /* what the file printed, next to its lines */
+  #hl .lv { margin-left: 2.2em; font-style: italic; color: #6fa9b3; text-shadow: 0 0 10px rgba(5,8,13,.9); } #hl .lv.warn { color: var(--hot); } #hl .lv.error { color: var(--red); } #hl .lv.pass { color: #63d7a4; } #hl .lv.stale { opacity: .38; }
+  #fontBtn { background: none; border: 0; padding: 6px 0; color: var(--mute); cursor: var(--mcp); } #fontBtn:hover { color: var(--ink); } #fontBtn b { display: inline; color: var(--teal); font-weight: 500; } .nav a:hover { color: var(--ink); }
+  .tag { position: absolute; z-index: 3; transform: translateY(-50%); pointer-events: none; text-shadow: 0 0 10px #05080d, 0 0 3px #05080d; }
+  .tag .s { color: var(--hot); font-size: 8px; margin: 0 0 8px 2px; }
+  .tag .m { color: #fff; font-size: 12px; }
+  .tag .c { color: #a9bac8; font-size: 8px; margin-top: 8px; letter-spacing: .3em; font-family: var(--mono); }
+  .ghost { position: absolute; z-index: 2; color: rgba(225,235,242,.42); font-size: 9px; pointer-events: none; }
+  .copy { position: absolute; z-index: 3; left: clamp(18px, 3.5vw, 52px); bottom: clamp(26px, 6vh, 64px); max-width: min(520px, 88vw); text-shadow: 0 0 18px #05080d, 0 0 6px #05080d; }
+  .copy h1 { margin: 0 0 10px; font-size: clamp(26px, 3.2vw, 44px); line-height: 1.06; letter-spacing: -.02em; font-weight: 600; text-wrap: balance; }
+  .copy p { margin: 0 0 20px; color: #b3c2cf; max-width: 46ch; }
+  .btn { display: inline-flex; padding: 12px 20px; border: 1px solid rgba(255,154,60,.7); color: #ffd9b0; border-radius: 2px; background: rgba(255,154,60,.08); box-shadow: 0 0 22px rgba(255,130,40,.18); transition: background .2s, box-shadow .2s; }
+  .btn:hover { background: rgba(255,154,60,.18); box-shadow: 0 0 30px rgba(255,130,40,.35); }
+
+  section { padding: clamp(56px, 9vw, 110px) clamp(18px, 3.5vw, 52px); max-width: 1200px; margin: 0 auto; }
+  h2 { margin: 0 0 10px; font-size: clamp(22px, 2.8vw, 34px); letter-spacing: -.02em; line-height: 1.12; font-weight: 600; text-wrap: balance; }
+  .lead { margin: 0 0 36px; color: var(--mute); max-width: 58ch; }
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: rgba(79,209,197,.14); border: 1px solid rgba(79,209,197,.14); }
+  .card { padding: 26px 24px 30px; background: var(--bg); }
+  .card .cap { color: var(--teal); } .card:nth-child(2) .cap { color: var(--hot); }
+  .card h3 { margin: 18px 0 8px; font-size: 18px; font-weight: 600; } .card p { margin: 0; color: var(--mute); font-size: 15px; }
+  footer { padding: 26px clamp(18px, 3.5vw, 52px) 40px; color: #5d6f80; font-size: 13px; display: flex; flex-wrap: wrap; gap: 10px 24px; justify-content: space-between; border-top: 1px solid rgba(255,255,255,.06); }
+  @media (max-width: 860px) { .cards { grid-template-columns: 1fr; } .nav a, .ghost { display: none; } }
+
+  /* ---------- a few editable lines of code, straight on the scene ---------- */
+  .ed { position: absolute; z-index: 4; left: 19%; right: clamp(16px, 3vw, 48px); top: clamp(46px, 5.5vh, 58px); }
+  .ed-cap { display: flex; justify-content: space-between; margin: 0 0 18px 46px; color: var(--mute); text-shadow: 0 0 8px #05080d; }
+  .ed-cap .f { color: #fff; display: flex; align-items: center; gap: 9px; }
+  .ed-cap .f i { width: 4px; height: 4px; border-radius: 50%; background: var(--hot); box-shadow: 0 0 9px 2px var(--hot); }
+  .ed-body { max-height: 45vh; overflow: auto; scrollbar-width: none; } .ed-body::-webkit-scrollbar { display: none; }
+  .ed-in { position: relative; }   /* room below the last line, so the end of the file can be scrolled up out of the dissolving zone */
+  .ed-body { --top: 0px; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--top), #000 52%, rgba(0,0,0,.45) 78%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 var(--top), #000 52%, rgba(0,0,0,.45) 78%, transparent 100%); }   /* the code dissolves towards the bottom of the strip, and at the top once scrolled */
+  .ed::before { display: none; content: ""; position: absolute; z-index: -1; inset: -30px -40px -40px -40px; opacity: .5; pointer-events: none; background: radial-gradient(closest-side, rgba(5,8,13,.8), rgba(5,8,13,.62) 55%, rgba(5,8,13,0)); }   /* a soft shadow under the code, so it reads over bright matter */
+  #hl { overflow: visible !important; }
+  #hl, #ta { margin: 0; padding: 0 24px 0 16px; border: 0; font: var(--cw, 400) calc(clamp(8.5px, .6vw, 10px) * var(--cs, 1))/var(--lh, 1.85) var(--cf, var(--mono)); letter-spacing: var(--cl, .1em); text-transform: var(--ct, none); tab-size: 4; white-space: pre; overflow: hidden; }
+  #hl { position: absolute; left: 0; top: 0; right: 0; will-change: transform; pointer-events: none; color: #7f96a3; min-height: 2em; text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(190,230,235,.16), 0 0 10px rgba(5,8,13,.9); }   /* cut into the surface: dark upper edge, a thin light lip below */
+  #hl .l { display: block; position: relative; counter-increment: ln; }
+  #hl .l.cur::after { content: ""; position: absolute; left: -8px; right: 0; bottom: 3px; height: 1px; background: linear-gradient(90deg, rgba(79,209,197,.7), rgba(79,209,197,.1) 35%, rgba(79,209,197,0)); }
+  #hl .l.cur i { position: absolute; left: -11px; bottom: 1px; width: 5px; height: 5px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 10px 2px var(--teal); }
+  #ta { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; outline: none; background: none; color: transparent; caret-color: #fff; }
+  #ta::selection { background: rgba(79,209,197,.28); color: transparent; }
+  .k { color: #5f9ea3; } .p { color: #5f7686; } .o { display: inline-block; transform: scale(1.26); color: #a5b4ff; font-weight: 500; text-shadow: 0 0 10px rgba(140,160,255,.35), 0 -1px 0 rgba(0,0,0,.9); } .o.br { color: #a3b6c3; text-shadow: inherit; }   /* + = ( ) { } and the like: bigger and brighter, without changing the width of the line */
+  #pkPrev .o { transform: scale(1.18); }
+  .p0 { color: #4d6270; } .s { color: #b08a62; } .n { color: #c98a4a; } .c { color: #50687a; font-style: italic; }
+  .u { color: #6fc1b8; } .f2 { color: #a9bcc7; } .t { color: #6f8796; } .x { color: #8fa6b3; }
+  @media (max-width: 860px) { .ed { left: 12px; right: 12px; top: 8vh; } #hl, #ta { font-size: calc(8.5px * var(--cs, 1)); } }
+
+  /* ---------- tabs, palette, beacon reactions ---------- */
+  #rootBtn { background: none; border: 0; padding: 6px 0; color: var(--teal); cursor: var(--mcp); } #rootBtn:hover { color: #fff; } #rootBtn:empty { display: none; } #rootBtn .ssh { color: var(--hot); margin-right: 14px; }
+  /* open files: slanted plates, the folder in front of the name; a new one slides in along the slant, the chosen one is swept by light */
+  #tabs { display: flex; gap: 3px; min-width: 0; overflow: hidden; padding: 6px 10px; margin: -6px 0; }
+  .tab { position: relative; isolation: isolate; flex: 0 1 auto; min-width: 46px; display: flex; align-items: baseline; background: none; border: 0; padding: 7px 17px 7px 19px; font: 400 10.5px/1 var(--cf, var(--mono)); letter-spacing: .05em; color: #7f96a3; cursor: var(--mcp); white-space: nowrap; transition: transform .25s, color .25s; }
+  .tab i { font-style: normal; color: #4b6272; flex: 0 1 auto; min-width: 0; max-width: 130px; overflow: hidden; text-overflow: ellipsis; transition: color .25s; } .tab span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .tab::before { content: ""; position: absolute; z-index: -1; inset: 0; transform: skewX(-26deg); border: 1px solid rgba(127,150,163,.15); border-radius: 2px; transition: border-color .25s, box-shadow .25s;
+    background: linear-gradient(105deg, rgba(150,255,240,0) 42%, rgba(150,255,240,.5) 50%, rgba(150,255,240,0) 58%) 140% 0 / 260% 100% no-repeat, rgba(9,14,20,.42); }
+  .tab::after { content: ""; position: absolute; left: 8px; top: 50%; width: 4px; height: 4px; margin-top: -2px; transform: rotate(45deg); background: transparent; transition: background-color .25s, box-shadow .25s; }
+  .tab:hover { color: var(--ink); transform: translateY(-1px); } .tab:hover::before { border-color: rgba(127,150,163,.4); }
+  .tab.on { color: #fff; } .tab.on i { color: #6f8a9a; } .tab.on::before { border-color: rgba(79,209,197,.6); box-shadow: 0 0 16px rgba(79,209,197,.2), inset 0 -1px 0 rgba(79,209,197,.5); background-color: rgba(79,209,197,.07); }
+  .tab.on::after { background: var(--teal); box-shadow: 0 0 8px 1px var(--teal); } .tab.dirty::after { background: var(--hot); box-shadow: 0 0 8px 1px var(--hot); }
+  .tab.sw::before { animation: tabsw .85s cubic-bezier(.3,.7,.2,1); } @keyframes tabsw { from { background-position: 140% 0, 0 0; } to { background-position: -40% 0, 0 0; } }
+  .tab.in { animation: tabin .55s cubic-bezier(.2,.9,.25,1) both; } @keyframes tabin { from { opacity: 0; transform: translate(-16px, 12px); } }
+  .tab.out { animation: tabout .22s ease-in both; pointer-events: none; } @keyframes tabout { to { opacity: 0; transform: translate(10px, -9px); } }
+  @media (prefers-reduced-motion: reduce) { .tab.sw::before, .tab.in, .tab.out { animation: none; } }
+  #pal { position: absolute; z-index: 8; inset: 0; background: radial-gradient(60% 55% at 50% 30%, rgba(5,8,13,.86), rgba(5,8,13,.35) 70%, rgba(5,8,13,0)); }
+  #pal[hidden] { display: none; }
+  .pal-in { position: absolute; left: 50%; top: 15vh; transform: translateX(-50%); width: min(560px, 88vw); }
+  #palIn { width: 100%; background: none; border: 0; border-bottom: 1px solid rgba(79,209,197,.45); outline: none; padding: 10px 2px; color: #fff; caret-color: var(--teal); font: 400 14px/1.4 var(--mono); letter-spacing: .08em; }
+  #palIn::placeholder { color: #50687a; }
+  #palList { max-height: 48vh; overflow: auto; scrollbar-width: none; margin-top: 8px; font: 400 11px/1 var(--mono); letter-spacing: .08em; }
+  #palList::-webkit-scrollbar { display: none; }
+  .pi { display: flex; align-items: baseline; gap: 14px; padding: 8px 2px 8px 14px; color: #6f8796; cursor: var(--mcp); position: relative; white-space: nowrap; overflow: hidden; }
+  .pi b { font-weight: 400; color: #b9c9d4; } .pi span { overflow: hidden; text-overflow: ellipsis; }
+  .pi.on b { color: #fff; } .pi.on::before { content: ""; position: absolute; left: 0; top: 50%; width: 5px; height: 5px; margin-top: -3px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 9px 2px var(--teal); }
+  .pi.none { cursor: var(--mcd); color: #50687a; padding-top: 14px; } .pi.none.err { color: var(--red); padding-top: 8px; white-space: normal; }
+  .pi .tw { font-style: normal; width: 10px; flex: none; color: #50687a; font-size: 9px; } .pi b.d { color: #7fb8c9; } .pi.now b { color: var(--hot); } .pi.on b.d { color: #b9f3ee; }
+  #ring.ping .pulse { animation: ping .75s ease-out 1; border-color: rgba(150,255,240,.95); border-width: 2px; }
+  @keyframes ping { from { transform: scale(.05); opacity: 1; } to { transform: scale(1.12); opacity: 0; } }
+  #ring.err { filter: hue-rotate(-30deg) saturate(1.9); }
+  @media (max-width: 860px) { #tabs { display: none; } }
+
+  /* ---------- the git button: an instrument-panel capsule inside the ring with the branch and its state; opens the git screen ---------- */
+  .gitmark { position: absolute; z-index: 4; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 10px; padding: 9px 14px 9px 12px; cursor: var(--mcp); white-space: nowrap; max-width: 30vw;
+    color: #9db1c1; background: rgba(5,8,13,.8); border: 1px solid rgba(79,209,197,.32); border-radius: 2px; box-shadow: inset 0 0 14px rgba(79,209,197,.07), 0 0 18px rgba(5,8,13,.8); transition: border-color .2s, background .2s, color .2s, box-shadow .2s; }
+  .gitmark::before, .gitmark::after { content: ""; position: absolute; width: 7px; height: 7px; border: 1px solid var(--hot); pointer-events: none; transition: inset .2s; }   /* two corner ticks, like a marked target */
+  .gitmark::before { left: -4px; top: -4px; border-right: 0; border-bottom: 0; } .gitmark::after { right: -4px; bottom: -4px; border-left: 0; border-top: 0; }
+  .gitmark svg { width: 13px; height: 13px; flex: none; fill: none; stroke: var(--teal); stroke-width: 1.2; stroke-linecap: round; }
+  .gitmark b { font-weight: 500; color: #fff; letter-spacing: .36em; padding-right: 10px; border-right: 1px solid rgba(79,209,197,.25); }
+  .gitmark em { display: block; font: 400 10.5px/1.2 var(--mono); letter-spacing: .08em; font-style: normal; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+  .gitmark em b { all: unset; color: #e88a86; letter-spacing: .04em; } .gitmark em u { text-decoration: none; color: var(--hot); }
+  .gitmark em.none { color: #56697b; } .gitmark em.det { color: var(--hot); }
+  .gitmark:hover, .gitmark:focus-visible { color: #fff; background: rgba(79,209,197,.1); border-color: rgba(79,209,197,.8); box-shadow: inset 0 0 18px rgba(79,209,197,.16), 0 0 22px rgba(79,209,197,.22); outline: none; }
+  .gitmark:hover::before { left: -7px; top: -7px; } .gitmark:hover::after { right: -7px; bottom: -7px; }
+  #gitView { position: fixed; inset: 0; z-index: 20; background: #05080d; } #gitView[hidden] { display: none; } #gitView iframe { width: 100%; height: 100%; border: 0; display: block; }
+  @media (prefers-reduced-motion: reduce) { .gitmark span::after { animation: none; background-position: 200% 0; } }
+
+  /* ---------- peek: a small window under the code with what was found and the place itself in the middle of it; the code and the caret stay where they are ---------- */
+  /* the terminal: no window, the lines are cut into the surface on the right like the code is */
+  #term { position: absolute; z-index: 4; right: clamp(16px, 3vw, 48px); top: clamp(46px, 5.5vh, 58px); width: clamp(280px, 31vw, 560px); max-height: 45vh; overflow: auto; scrollbar-width: none; padding: 0 0 4px 18px; border-left: 1px solid rgba(125,255,154,.09);
+    font: 400 calc(clamp(8.5px, .6vw, 10px) * var(--cs, 1))/1.85 var(--cf, var(--mono)); letter-spacing: var(--cl, .1em); color: #6f9272; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; cursor: var(--mct);
+    text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(170,255,190,.13); --top: 0px; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--top)); mask-image: linear-gradient(180deg, transparent 0, #000 var(--top)); }
+  #term[hidden] { display: none; } #term::-webkit-scrollbar { display: none; }
+  .hero.term-on .ed { right: calc(clamp(16px, 3vw, 48px) + clamp(280px, 31vw, 560px) + 30px); }
+  #term .tl { min-height: 1.85em; } #term .tl.new { animation: tmnew 1.5s ease-out; }
+  @keyframes tmnew { 0% { color: #eafff0; text-shadow: 0 0 9px rgba(125,255,154,.85); } 100% { color: #6f9272; } }
+  #term .tl.cmd { color: #b4e8b4; } #term .tl.cmd b, #tmRow b { font-weight: 400; color: #4fd1a0; } #term .tl.err { color: #ff8a5c; } #term .tl.note { color: #4f6b56; }
+  #tmRow { position: relative; color: #d6ffdc; min-height: 1.85em; text-shadow: 0 0 7px rgba(125,255,154,.35); }
+  #tmIn { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; margin: 0; font: inherit; cursor: var(--mct); }
+  #tmCur { background: none; outline: 1px solid rgba(125,255,154,.55); outline-offset: -1px; color: inherit; }
+  #term.focus #tmCur { outline: 0; background: #7dff9a; color: #05080d; text-shadow: none; box-shadow: 0 0 10px 1px rgba(125,255,154,.6); animation: tmblink 1.06s steps(1) infinite; }
+  #term.busy #tmCur { background: #4f9a66; box-shadow: none; }
+  @keyframes tmblink { 50% { background: transparent; color: inherit; box-shadow: none; } }
+  #termBtn { background: none; border: 0; padding: 6px 0; color: var(--mute); cursor: var(--mcp); } #termBtn:hover { color: var(--ink); } #termBtn.on { color: #7dff9a; }
+  @media (max-width: 860px) { #term, #termBtn { display: none; } .hero.term-on .ed { right: 12px; } }
+  @media (prefers-reduced-motion: reduce) { #term .tl.new, #term.focus #tmCur { animation: none; } }
+  /* changed lines against the last commit: a thin bar in the margin */
+  #hl .l.ma::before, #hl .l.mm::before { content: ""; position: absolute; left: -15px; top: 1px; bottom: 1px; width: 2px; border-radius: 1px; background: #5fd38a; box-shadow: 0 0 6px rgba(95,211,138,.55); }
+  #hl .l.mm::before { background: #e0b34f; box-shadow: 0 0 6px rgba(224,179,79,.55); }
+  #hl .l s.dl { position: absolute; left: -17px; top: -2px; width: 6px; height: 3px; border-radius: 1px; background: #ff6b5c; box-shadow: 0 0 6px rgba(255,107,92,.6); } #hl .l s.dl.b { top: auto; bottom: -2px; }
+  .pr.def .w::after { content: " ◆"; color: var(--hot); }
+  /* the strip at the bottom: prices cut into the surface, and a quiet button for meetings (no titles on screen until asked) */
+  #strip { position: absolute; z-index: 5; left: 19%; bottom: 12px; display: flex; align-items: flex-end; gap: 26px; font: 400 9.5px/1 var(--mono); letter-spacing: .12em; }
+  #strip button { background: none; border: 0; margin: 0; font: inherit; letter-spacing: inherit; color: #7f96a3; cursor: var(--mcp); }
+  /* coins, one at a time: the ticker in big grainy metal with a coral bar threaded through the letters, the name and the price under it; they take turns */
+  #coins { position: relative; width: 262px; height: 142px; cursor: var(--mcp); } #coins .add { position: absolute; left: 0; bottom: 0; padding: 8px 0; }
+  .cs { position: absolute; inset: 0; opacity: 0; transition: opacity .7s ease; pointer-events: none; } .cs.is-on { opacity: 1; transition: opacity 1s ease .4s; }
+  .cb { position: relative; display: inline-flex; font: 600 100px/.86 'Oswald', 'Arial Narrow', sans-serif; letter-spacing: -.01em; margin-left: -.03em; }
+  .cb span { position: relative; display: block; color: transparent; -webkit-background-clip: text; background-clip: text;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 140 140' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.25' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1 .7'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"), linear-gradient(155deg, #f6f7f9 5%, #b9bcc5 55%, #5b5e68 100%);
+    filter: drop-shadow(-1px -1px 0 rgba(255,255,255,.18)) drop-shadow(3px 4px 3px rgba(0,0,0,.6)) drop-shadow(12px 20px 18px rgba(4,5,6,.6));
+    transform: translateY(.1em); opacity: 0; transition: transform .7s cubic-bezier(.4,0,.6,1), opacity .6s ease; }
+  .cb span:nth-of-type(1) { z-index: 3; } .cb span:nth-of-type(n+2) { z-index: 1; }
+  .cs.is-on .cb span { transform: none; opacity: 1; transition: transform 1.5s cubic-bezier(.16,1,.3,1) .4s, opacity 1.1s ease .4s; }
+  .cs.is-on .cb span:nth-of-type(2) { opacity: .82; transition-delay: .52s; } .cs.is-on .cb span:nth-of-type(3) { opacity: .5; transition-delay: .64s; } .cs.is-on .cb span:nth-of-type(n+4) { opacity: .38; transition-delay: .74s; }
+  .cs.is-out .cb span { transform: translateY(-.08em); }
+  .cb .bar { position: absolute; z-index: 2; left: 14%; right: -12%; top: 69%; height: 9px; border-radius: 1px; transform-origin: 0 50%; transform: scaleX(0); background: linear-gradient(90deg, #ff6a5f, #ff473e 55%, #e2372e);
+    box-shadow: 4px 6px 9px rgba(6,7,8,.55), 0 0 18px rgba(255,71,62,.28), inset 0 1px 0 rgba(255,255,255,.28); transition: transform .7s cubic-bezier(.5,0,.75,0); }
+  .cs.is-on .bar { transform: scaleX(1); transition: transform 1.7s cubic-bezier(.22,1,.36,1) .7s; } .cs.is-out .bar { transform-origin: 100% 50%; }
+  .cr { position: absolute; left: 0; right: 0; bottom: 4px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .cnm { font: 500 9px/1 var(--caps); letter-spacing: .42em; text-transform: uppercase; color: #8c8e96; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cnm i { display: inline-block; width: 5px; height: 5px; margin-right: 9px; border-radius: 50%; background: #4a4c54; vertical-align: middle; transform: translateY(-1px); } .live .cnm i { background: #ff473e; box-shadow: 0 0 8px rgba(255,71,62,.8); }
+  .cp { font: 400 22px/1 'Oswald', 'Arial Narrow', sans-serif; letter-spacing: .08em; color: #f1f2f5; font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 3px 5px 8px rgba(6,7,8,.6); }
+  .cp small { font-size: .6em; color: #7c7f8a; margin-right: .25em; } .cp em { font: 400 9px/1 var(--mono); font-style: normal; letter-spacing: .04em; margin-left: 9px; color: #7c7f8a; } .cp em.up { color: #5fd38a; } .cp em.dn { color: #ff8a5c; }
+  @media (prefers-reduced-motion: reduce) { .cb span, .cb .bar { transition: none; } }
+  #meetBtn { padding: 8px 0 !important; } #g2 { display: none; }
+  /* the weather where you are: a line icon, the temperature in the same numerals as the price, the place and the sky in small caps */
+  #wxBtn { display: flex; align-items: baseline; gap: 10px; padding: 4px 0 !important; color: #8c8e96 !important; white-space: nowrap; } #wxBtn:empty { display: none; }
+  #wxBtn svg { width: 19px; height: 19px; align-self: center; fill: none; stroke: #c9d3db; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 2px 3px rgba(0,0,0,.7)); }
+  #wxBtn b { font: 400 22px/1 'Oswald', 'Arial Narrow', sans-serif; letter-spacing: .06em; color: #f1f2f5; text-shadow: 3px 5px 8px rgba(6,7,8,.6); }
+  #wxBtn span { font: 500 9px/1 var(--caps); letter-spacing: .34em; text-transform: uppercase; text-shadow: 0 0 10px #05080d; } #wxBtn:hover span { color: #fff; }
+  #wPop .geo { background: none; border: 0; padding: 8px 0 2px; color: var(--teal); font: inherit; font-size: 8.5px; letter-spacing: .24em; text-transform: uppercase; cursor: var(--mcp); }
+  #meetBtn { text-transform: uppercase; letter-spacing: .3em !important; font-size: 8.5px !important; display: flex; align-items: center; gap: 8px; }
+  #meetBtn::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .5; }
+  #meetBtn.soon, #meetBtn.now { color: var(--hot); } #meetBtn.soon::before, #meetBtn.now::before { opacity: 1; box-shadow: 0 0 9px 2px var(--hot); animation: liveblink .9s steps(2) infinite; }
+  #ring.call .pulse { animation: ping .9s ease-out 3; border-color: rgba(255,170,90,.95); border-width: 2px; }
+  #wPop { position: absolute; z-index: 8; left: 19%; bottom: 172px; width: min(340px, 86vw); padding: 14px 16px 12px; border-radius: 10px; background: rgba(7,11,16,.94); border: 1px solid rgba(79,209,197,.16); box-shadow: 0 18px 60px rgba(0,0,0,.6); font: 400 10.5px/1 var(--mono); letter-spacing: .08em; color: #9db1c1; }
+  #wPop[hidden] { display: none; } #wPop h3 { margin: 0 0 10px; font: inherit; font-size: 8.5px; letter-spacing: .32em; text-transform: uppercase; color: #5d7482; display: flex; justify-content: space-between; }
+  #wPop form { display: flex; gap: 10px; align-items: center; border-bottom: 1px solid rgba(79,209,197,.35); margin-bottom: 8px; }
+  #wPop input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; padding: 8px 0; color: #fff; caret-color: var(--teal); font: inherit; font-size: 12px; letter-spacing: inherit; }
+  #wPop form button { background: none; border: 0; padding: 6px 0; color: var(--teal); font: inherit; font-size: 8.5px; letter-spacing: .24em; text-transform: uppercase; cursor: var(--mcp); white-space: nowrap; }
+  #wPop .row { display: flex; align-items: baseline; gap: 10px; padding: 7px 0; } #wPop .row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #dbe6ee; }
+  #wPop .row time, #wPop .row .k { color: #4fd1c5; flex: none; } #wPop .row .st { color: #5d7482; flex: none; } #wPop .row.done .t, #wPop .row.done time { color: #4b5f6c; text-decoration: line-through; } #wPop .row.now .st { color: var(--hot); }
+  #wPop .row button { background: none; border: 0; padding: 0 2px; color: #5d7482; font: inherit; font-size: 13px; cursor: var(--mcp); flex: none; } #wPop .row button:hover { color: var(--red); }
+  #wPop .msg { min-height: 14px; padding-top: 6px; color: #ff8a5c; font-size: 9.5px; } #wPop .msg.dim { color: #5d7482; }
+  @media (max-width: 860px) { #strip { left: 12px; gap: 14px; } #wPop { left: 12px; } }
+  /* now and then a phrase surfaces out of green glyphs in the background */
+  #wake { position: absolute; z-index: 3; pointer-events: none; white-space: nowrap; font: 400 clamp(15px, 1.7vw, 26px)/1 var(--mono); color: #3fae62; } #wake[hidden] { display: none; }
+  #wake span { display: inline-block; width: 1.3em; text-align: center; opacity: 0; transition: opacity .45s; }
+  #wake span.g { opacity: .42; } #wake span.on { opacity: .95; animation: wakeon 1.3s ease-out forwards; }
+  @keyframes wakeon { from { color: #fff; text-shadow: 0 0 22px #7dff9a, 0 0 4px #fff; } to { color: #9dffb4; text-shadow: 0 0 14px rgba(125,255,154,.75); } }
+  #themeBtn, #pomoBtn, #sndBtn { background: none; border: 0; padding: 6px 0; color: var(--mute); cursor: var(--mcp); white-space: nowrap; } #themeBtn:hover, #pomoBtn:hover, #sndBtn:hover { color: var(--ink); }
+  #themeBtn b { display: inline; font-weight: 500; color: var(--hot); } #pomoBtn.run { color: var(--hot); } #pomoBtn.rest { color: var(--teal); } #sndBtn.off { opacity: .45; text-decoration: line-through; }
+  #ring { filter: hue-rotate(var(--rh, 0deg)); }
+  /* focus timer: an arc inside the ring fills over the session and drains over the break */
+  #pomo { position: absolute; overflow: visible; transform: rotate(-90deg); pointer-events: none; opacity: 0; transition: opacity .8s; } #pomo.run, #pomo.rest { opacity: 1; }
+  #pomo circle { fill: none; stroke-width: 2; stroke-linecap: round; } #pomo .tr { stroke: rgba(255,150,60,.13); stroke-width: 1; } #pomo .ar { stroke: #ffb070; filter: drop-shadow(0 0 5px rgba(255,140,50,.9)); transition: stroke-dashoffset 1s linear; }
+  #pomo.rest .ar { stroke: #8ff3e6; filter: drop-shadow(0 0 5px rgba(79,209,197,.9)); } #pomo.rest .tr { stroke: rgba(79,209,197,.13); }
+  @media (max-width: 1180px) { #themeBtn, #sndBtn { display: none; } }
+  #peek { position: absolute; z-index: 7; left: 17%; width: min(1360px, 80vw); top: 34vh; display: flex; flex-direction: column; padding: 0 18px 12px 6px; --rows: 19;
+    background: rgba(11,15,22,.96); border: 1px solid rgba(255,255,255,.07); border-radius: 12px; box-shadow: 0 24px 70px rgba(0,0,0,.7), 0 0 0 1px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05); }
+  #peek[hidden] { display: none; }
+  /* the title bar of the little window: three lights (the first one closes), the file being looked at, the count */
+  .pk-bar { display: flex; align-items: center; gap: 16px; height: 40px; padding: 0 2px 0 12px; flex: none; }
+  .pk-bar .dots { display: flex; gap: 8px; flex: none; } .pk-bar .dots > * { width: 11px; height: 11px; border-radius: 50%; border: 0; padding: 0; display: block; }
+  #pkX { background: #ff5f57; cursor: var(--mcp); } #pkX:hover { box-shadow: 0 0 10px #ff5f57; } .pk-bar .dots i:nth-child(2) { background: #febc2e; } .pk-bar .dots i:nth-child(3) { background: #28c840; }
+  .pk-bar #pkPath { flex: 1; text-align: center; max-width: none; color: #7f96a3; } .pk-bar #pkCount { color: var(--mute); flex: none; }
+  .pk-top { display: flex; align-items: baseline; gap: 18px; padding: 4px 4px 12px 16px; flex: none; }
+  #pkScope { background: none; border: 0; padding: 0; color: var(--hot); cursor: var(--mcp); flex: none; }
+  #pkIn { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: #fff; caret-color: var(--teal); font: 400 13px/1.4 var(--mono); letter-spacing: .08em; }
+  .pk-body { display: flex; gap: 2.4vw; height: calc(10.5px * 1.8 * var(--rows)); min-height: 0; }
+  #pkList { flex: 0 0 30%; min-width: 0; overflow: auto; scrollbar-width: none; font: 400 10.5px/1 var(--mono); letter-spacing: .07em; } #pkList::-webkit-scrollbar { display: none; }
+  .pr { position: relative; display: flex; align-items: baseline; gap: 12px; padding: 7px 6px 7px 16px; color: #6f8796; white-space: nowrap; cursor: var(--mcp); }
+  .pr .w { color: #9db1c1; flex: none; max-width: 42%; overflow: hidden; text-overflow: ellipsis; } .pr .w u { text-decoration: none; color: #50687a; }
+  .pr .x { overflow: hidden; text-overflow: ellipsis; min-width: 0; } .pr .x b { font-weight: 400; color: #fff; text-shadow: 0 0 10px rgba(255,154,60,.8); }
+  .pr.on { color: #c3d0db; } .pr.on .w { color: #fff; } .pr.on::before { content: ""; position: absolute; left: 2px; top: 50%; width: 5px; height: 5px; margin-top: -3px; border-radius: 50%; background: var(--hot); box-shadow: 0 0 9px 2px var(--hot); }
+  .pr.none { cursor: var(--mcd); color: #50687a; }
+  #pkPrev { flex: 1; min-width: 0; margin: 0; overflow: auto; scrollbar-width: none; font: 400 10.5px/1.8 var(--mono); letter-spacing: .07em; color: #7f96a3; tab-size: 4; text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(190,230,235,.12);
+    border-left: 1px solid rgba(79,209,197,.14); padding-left: 6px;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 16%, #000 84%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 16%, #000 84%, transparent 100%); }   /* the found line sits in the middle, a few lines above and below fade out; the window scrolls */
+  #pkPrev::-webkit-scrollbar { display: none; }
+  #pkPrev .q { display: block; position: relative; padding-left: 44px; white-space: pre; } #pkPrev .q::before { content: attr(data-n); position: absolute; left: 0; width: 30px; text-align: right; color: #3d4f5d; font-size: .85em; }
+  #pkPrev .q.hit { color: #dbe6ee; } #pkPrev .q.hit::before { color: var(--hot); } #pkPrev .q.hit::after { content: ""; position: absolute; left: 38px; right: 0; bottom: 2px; height: 1px; background: linear-gradient(90deg, rgba(255,154,60,.8), rgba(255,154,60,0) 70%); }
+  #pkPath { font: 400 10.5px/1 var(--mono); letter-spacing: .07em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
+  #pkPrev .q { min-width: max-content; }
+  .pk-foot { flex: none; padding: 10px 0 0 16px; color: #3d4f5d; font-size: 8px; white-space: normal; line-height: 1.6; }
+  @media (max-width: 860px) { #peek { left: 8px; width: auto; right: 8px; } #pkPrev { display: none; } #pkList { flex-basis: 100%; } }
+  @media (max-height: 860px) { #peek { --rows: 15; top: 32vh; } }
+  @media (max-height: 700px) { #peek { --rows: 9; top: 36vh; } }
+</style>
+</head>
+<body>
+
+<header class="hero" id="top">
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <canvas id="dg" aria-hidden="true"></canvas>
+  <canvas id="hud" aria-hidden="true"></canvas>
+  <canvas id="fl" aria-hidden="true"></canvas>
+  <div id="ring" aria-hidden="true"><canvas></canvas><canvas></canvas><div class="pulse"></div><div class="glow"></div><svg id="pomo" aria-hidden="true"><circle class="tr"/><circle class="ar"/></svg></div>
+  <div class="nav cap"><b><i></i>Beacon</b><button class="cap" id="rootBtn" type="button" title="Выбрать папку · Ctrl+O или Alt+O"></button><span id="tabs"></span><span class="sp"></span><button class="cap" id="termBtn" type="button" title="Терминал · Alt+T">term</button><button class="cap" id="liveBtn" type="button" title="Live: при сохранении выполнять файл и показывать значения, console.log, ошибки и тесты в строках · Alt+L"></button><button class="cap" id="pomoBtn" type="button" title="Фокус 25 минут, потом перерыв 5 · Alt+P · ещё раз — остановить"></button><button class="cap" id="sndBtn" type="button" title="Звуки: сохранение, встреча, конец фокуса · Alt+S"></button><button class="cap" id="themeBtn" type="button" title="Тема сцены · Alt+C, с Shift назад"></button><button class="cap" id="fontBtn" type="button" title="Сменить шрифт кода (Alt + F)"></button><span id="pos"></span></div>
+  <div class="ghost cap" id="buildTag" style="left:clamp(18px, 3.5vw, 52px);bottom:14px;font-size:8px;opacity:.7">сборка __BEACON_PAGE__</div>
+  <div class="ghost cap" id="g1">Vela Sahar</div>
+  <div class="ghost cap" id="g2">Nord Kesh</div>
+  <div class="ghost cap" id="g3">Orum</div>
+  <div class="tag" id="tag"><div class="cap s" id="tagS"></div><div class="cap m" id="tagM"></div><div class="cap c" id="coords"></div></div>
+  <div class="ed" id="ed">
+    <div class="ed-body"><div class="ed-in"><pre id="hl" aria-hidden="true"></pre><textarea id="ta" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off" aria-label="Код"></textarea></div></div>
+  </div>
+  <button id="gitBtn" class="gitmark" type="button" aria-label="Открыть экран git" title="Alt + G"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="3.2" r="1.7"/><circle cx="4" cy="12.8" r="1.7"/><circle cx="12" cy="5.2" r="1.7"/><path d="M4 4.9v6.2M12 6.9c0 3-3.4 2.6-6.6 4.4"/></svg><b class="cap">git</b><em id="gitBranch"></em></button>
+  <div id="gitView" hidden><iframe title="git"></iframe></div>
+  <div id="term" hidden><div id="tmLog"></div><div id="tmRow"><b id="tmPs"></b><span id="tmA"></span><span id="tmCur"> </span><span id="tmB"></span><input id="tmIn" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="Командная строка"></div></div>
+  <div id="wake" aria-hidden="true" hidden></div>
+  <div id="strip"><span id="coins"></span><button id="meetBtn" type="button" title="Встречи на сегодня · Alt+M"></button><button id="wxBtn" type="button"></button></div>
+  <div id="wPop" hidden></div>
+  <div id="peek" hidden>
+    <div class="pk-bar"><span class="dots"><button type="button" id="pkX" aria-label="Закрыть поиск" title="Закрыть · Esc"></button><i></i><i></i></span><span id="pkPath"></span><span class="cap" id="pkCount"></span></div>
+    <div class="pk-top"><button class="cap" id="pkScope" type="button" title="Tab переключает: в файле / в проекте"></button><input id="pkIn" type="text" spellcheck="false" autocomplete="off" aria-label="Поиск"></div>
+    <div class="pk-body"><div id="pkList"></div><pre id="pkPrev" aria-hidden="true"></pre></div>
+    <div class="pk-foot cap">↑ ↓ по найденному · колесо или Shift+↑ ↓ листает окно · Enter перейти · Tab файл / проект · Esc закрыть</div>
+  </div>
+  <div id="pal" hidden>
+    <div class="pal-in"><input id="palIn" type="text" spellcheck="false" autocomplete="off" placeholder="имя файла…" aria-label="Открыть файл"><div id="palList"></div></div>
+  </div>
+</header>
+
+<script>
+(() => {
+'use strict';
+const hero = document.querySelector('.hero'), glC = document.getElementById('gl'), hudC = document.getElementById('hud'), hud = hudC.getContext('2d'), dgC = document.getElementById('dg'), dg = dgC.getContext('2d');
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+/* ---------- the matter: domain-warped noise on the GPU, drawn as fluid relief with bright filaments ---------- */
+const gl = glC.getContext('webgl', { antialias: false, alpha: false });
+const VS = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+const FS = `precision highp float;
+uniform vec2 R, B; uniform float T, S, E; uniform vec3 C, M;
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
+float fbm(vec2 p){float v=0.,a=.5;mat2 m=mat2(1.6,1.2,-1.2,1.6);
+  for(int i=0;i<6;i++){v+=a*noise(p);p=m*p;a*=.5;}return v;}
+float fbm4(vec2 p){float v=0.,a=.5;mat2 m=mat2(1.6,1.2,-1.2,1.6);
+  for(int i=0;i<4;i++){v+=a*noise(p);p=m*p;a*=.5;}return v;}
+float fbm5(vec2 p){float v=0.,a=.5;mat2 m=mat2(1.6,1.2,-1.2,1.6);
+  for(int i=0;i<5;i++){v+=a*noise(p);p=m*p;a*=.5;}return v;}
+float fbm3(vec2 p){float v=0.,a=.5;mat2 m=mat2(1.6,1.2,-1.2,1.6);
+  for(int i=0;i<3;i++){v+=a*noise(p);p=m*p;a*=.5;}return v;}
+void main(){
+  vec2 uv=gl_FragCoord.xy/R;float ar=R.x/R.y;vec2 p=(uv-.5)*vec2(ar,1.);
+  vec3 bg=mix(vec3(.022,.032,.052),vec3(.035,.07,.085),smoothstep(.3,1.,uv.x)*.8+uv.y*.15);
+  // fine dot grid and film grain, in screen units so they do not change with the render scale
+  vec2 gp=fract(gl_FragCoord.xy/(S*max(14.,R.x/S/96.)))-.5;
+  vec3 deco=vec3(.25,.45,.47)*(1.-smoothstep(.0,.09,length(gp)))*.3+(hash(gl_FragCoord.xy+floor(T*12.)*7.3)-.5)*.035;
+  if(uv.y>.7){gl_FragColor=vec4(bg+deco,1.);return;}   // the top third is kept clear for the code: no matter there, so no noise to compute
+  // two passes of warping: the shapes fold into each other instead of sliding
+  vec2 q=vec2(fbm4(p*2.1+vec2(0.,T*.11)),fbm4(p*2.1+vec2(5.2,1.3)-vec2(T*.085,0.)));
+  vec2 r=vec2(fbm5(p*2.1+q*2.4+vec2(1.7,9.2)+T*.07),fbm5(p*2.1+q*2.4+vec2(8.3,2.8)-vec2(0.,T*.06)));
+  float d=fbm(p*2.1+r*2.9);
+  // where the matter gathers: big slow masses, heavier to the left and below like on the frame
+  float place=fbm3(p*.75+vec2(3.1,7.4)+vec2(T*.012,0.))+(.5-uv.x)*.16+(.5-uv.y)*.1;
+  float low=smoothstep(.63,.5,uv.y+(q.x-.5)*.12);   // matter keeps to the lower part, the top stays clear for the code
+  float mass=smoothstep(.33,.56,place+.1*exp(-dot(uv-B,uv-B)*5.))*low;
+  float body=smoothstep(.40,.78,d)*mass;
+  // bright wavy filaments: level lines of the warped field, thick at the shore and thin inside
+  float lv=d*11.;float w=fwidth(lv)*1.2+.035;
+  float lines=1.-smoothstep(0.,w,abs(fract(lv)-.5));
+  float shore=1.-smoothstep(0.,.022,abs(d-.47));
+  float fil=(lines*.55*smoothstep(.44,.6,d)+shore*.9)*mass;
+  // an out-of-focus layer in front: same matter, bigger and soft
+  vec2 p2=p*.9+vec2(.3,-.2);
+  float nearL=smoothstep(.52,.9,fbm3(p2*1.6+r*1.4+vec2(T*.05,-T*.03)))*smoothstep(.42,.62,place);
+  vec3 col=bg;
+  col+=vec3(.20,.31,.34)*M*body*(.35+.65*smoothstep(.45,.8,d));
+  col+=vec3(.78,.9,.93)*M*pow(body,3.)*.55;
+  col+=vec3(.86,.95,.97)*mix(vec3(1.),M,.6)*fil;
+  col+=vec3(.55,.68,.72)*M*nearL*.2*low;
+  // the beacon lights the matter around it
+  float bd=length((uv-B)*vec2(ar,1.));
+  col+=C*exp(-bd*bd*(26.-E*12.))*(.12+.5*body+.5*fil)*(1.+E*1.6);   // typing: the beacon throws more light on the matter
+  gl_FragColor=vec4(col+deco,1.);
+}`;
+let prog = null, uR, uT, uB, uS, uE, uC, uM, glScale = 1;
+// scene themes: the accent of the interface, the light of the beacon, the tint of the matter, and how far to turn the hue of the ring
+const THEMES = [['маяк', '#ff9a3c', [1, .48, .14], [1, 1, 1], 0], ['лёд', '#6fd6ff', [.2, .62, 1], [.82, 1, 1.18], 172], ['кислота', '#9dff5a', [.42, 1, .18], [.8, 1.12, .84], 72],
+  ['янтарь', '#ffc94a', [1, .7, .16], [1.12, 1.02, .82], 16], ['пурпур', '#d58cff', [.72, .32, 1], [1.06, .92, 1.2], 248], ['уголь', '#ff5a5f', [1, .16, .12], [1.1, .92, .9], -28]];
+let themeI = 0; try { themeI = (+localStorage.getItem('beacon-theme') || 0) % THEMES.length; } catch (e) {}
+function glTheme() { if (gl && prog) { const t = THEMES[themeI]; gl.uniform3f(uC, t[2][0], t[2][1], t[2][2]); gl.uniform3f(uM, t[3][0], t[3][1], t[3][2]); } }
+try { glScale = Math.min(1, Math.max(.5, +sessionStorage.getItem('beacon-q') || 1)); } catch (e) {}
+function sizeGL() {                                                                         // the matter is soft, it does not need every pixel
+  const k = Math.min(1, 1100 / W) * glScale; glC.width = Math.round(W * k); glC.height = Math.round(H * k);
+  if (gl) { gl.viewport(0, 0, glC.width, glC.height); gl.uniform2f(uR, glC.width, glC.height); gl.uniform1f(uS, k); gl.uniform2f(uB, bx / W, 1 - by / H); }
+}
+if (gl) {
+  gl.getExtension('OES_standard_derivatives');
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+  prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, '#extension GL_OES_standard_derivatives : enable\n' + FS));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const ap = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
+  uR = gl.getUniformLocation(prog, 'R'); uT = gl.getUniformLocation(prog, 'T'); uB = gl.getUniformLocation(prog, 'B'); uS = gl.getUniformLocation(prog, 'S'); uE = gl.getUniformLocation(prog, 'E'); uC = gl.getUniformLocation(prog, 'C'); uM = gl.getUniformLocation(prog, 'M'); glTheme();
+}
+
+let W = 0, H = 0, DPR = 1, bx = 0, by = 0, RAD = 0, narrow = false, tiles = [], statics = null;
+// the bundle: strands gathering from the raw text into a throat and on into the beacon, with light running along them
+const flC = document.getElementById('fl'), fl = flC.getContext('2d'); let strands = [], flow = [], flowT = 0, flBox = [0, 0, 0, 0];
+const bez = (c, t) => { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, d = 3 * u * t * t, e = t * t * t; return [a * c[0] + b * c[2] + d * c[4] + e * c[6], a * c[1] + b * c[3] + d * c[5] + e * c[7]]; };
+const strandPt = (st, t) => t < .7 ? bez(st.a, t / .7) : bez(st.b, (t - .7) / .3);
+// running digits: a column of raw text whose words keep turning into bits, and a wall of bits that flips and ripples
+const TEAL = ['#2c8e89', '#4fd1c5', '#7fe3da', '#c4f5f0'], HOT = ['#ff9a3c', '#ffffff', '#ffd08a'];
+let words = [], flick = [], tFont = '', tlh = 12, cells = [], rowLen = [], ripples = [], cw = 9, ch = 14, wFont = '', rowsN = 0, wy0 = 0, ripT = 0;
+function drawCell(ctx, cl, color, alpha) {
+  ctx.globalAlpha = alpha;
+  if (cl.big) { ctx.beginPath(); ctx.arc(cl.x, cl.y, cw * .36, 0, 6.283); ctx.lineWidth = 1.2; ctx.strokeStyle = color; ctx.stroke(); }
+  else { ctx.fillStyle = color; ctx.fillText(cl.d, cl.x, cl.y); }
+}
+function buildDigits() {
+  dgC.width = Math.round(W * DPR); dgC.height = Math.round(H * DPR); dg.setTransform(DPR, 0, 0, DPR, 0, 0); dg.clearRect(0, 0, W, H);
+  const r = mulberry(11), chars = '01{}[]();:=<>/_.-#$%&*abcdefxyz'; words = []; flick = []; cells = []; rowLen = []; ripples = [];
+  // ---- raw text down the left edge ----
+  if (!narrow) {
+    tlh = Math.max(9.5, H / 76); const fs = tlh * .72, tw = W * .15; tFont = `${fs}px ui-monospace, Menlo, Consolas, monospace`; dg.font = tFont; dg.textAlign = 'left'; dg.textBaseline = 'middle';
+    for (let y = H * .1; y < H * .66; y += tlh) {
+      let x = 6, n = 1 + (r() * 5 | 0);
+      for (let k = 0; k < n && x < tw; k++) {
+        let wd = ''; const len = 2 + (r() * 9 | 0); for (let i = 0; i < len; i++) wd += chars[(r() * chars.length) | 0];
+        const w = { x, y, n: len, s: wd, w: 0, col: r() < .08 ? 'rgba(255,170,90,.8)' : `rgba(170,205,210,${(.2 + r() * .4) * (1 - x / tw * .6)})` };
+        dg.fillStyle = w.col; dg.fillText(wd, x, y); w.w = dg.measureText(wd).width; words.push(w); x += w.w + fs * (.6 + r() * 1.6);
+      }
+    }
+  }
+  rowsN = 0;
+  dg.globalAlpha = 1;
+}
+function runDigits(t, dt, h) {
+  // words of the raw text flip into bits for a moment, then come back
+  dg.font = tFont; dg.textAlign = 'left'; dg.textBaseline = 'middle'; dg.globalAlpha = 1;
+  while (flick.length < 22 && words.length) { const w = words[(Math.random() * words.length) | 0]; if (!w.busy) { w.busy = true; flick.push({ w, until: t + .5 + Math.random() * 1.8, next: 0, hot: Math.random() < .2 }); } else break; }
+  for (let i = flick.length - 1; i >= 0; i--) {
+    const f = flick[i], w = f.w, done = t > f.until; if (!done && t < f.next) continue; f.next = t + .07;
+    dg.clearRect(w.x - 1, w.y - tlh / 2, w.w + 2, tlh);
+    if (done) { dg.fillStyle = w.col; dg.fillText(w.s, w.x, w.y); w.busy = false; flick.splice(i, 1); continue; }
+    let s2 = ''; for (let k = 0; k < w.n; k++) s2 += Math.random() < .5 ? '0' : '1';
+    dg.fillStyle = f.hot ? 'rgba(255,180,100,.95)' : 'rgba(235,248,250,.95)'; dg.fillText(s2, w.x, w.y);
+  }
+}
+function build() {
+  W = hero.clientWidth; H = hero.clientHeight; DPR = Math.min(devicePixelRatio || 1, 1.5); narrow = W < 860;
+  hudC.width = Math.round(W * DPR); hudC.height = Math.round(H * DPR); hud.setTransform(DPR, 0, 0, DPR, 0, 0);
+  bx = W * (narrow ? .5 : .58); by = H * (narrow ? .72 : .65); RAD = Math.min(W * (narrow ? .28 : .12), H * .23);
+  sizeGL();
+  const tag = document.getElementById('tag'); tag.style.left = bx + 16 + 'px'; tag.style.top = by + 'px';
+  { const gm = document.getElementById('gitBtn'); gm.style.left = bx + 'px'; gm.style.top = by + RAD * .46 + 'px'; }
+  [['g1', .2, .6], ['g2', .23, .86], ['g3', .66, .4]].forEach(([id, x, y]) => { document.getElementById(id).style.cssText = `left:${W * x}px;top:${H * y}px`; });
+
+  // ---- things that never change, drawn once: sample frames, wire volumes, columns of readouts ----
+  statics = document.createElement('canvas'); statics.width = hudC.width; statics.height = hudC.height;
+  const g = statics.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0); const r = mulberry(31);
+  tiles = []; for (let i = 0; i < (narrow ? 5 : 9); i++) { const s = RAD * (.2 + r() * .34); tiles.push({ x: bx + (r() * 2 - 1) * RAD * 3 - s / 2, y: by + (r() * 2 - 1) * RAD * 1.5 - s / 2, s }); }
+  if (!narrow) {
+    // small wire volumes scattered in the depth, tied together with hairlines
+    const u = Math.min(W * .075, H * .14), pts = [];
+    const box = (ox, oy, s, al) => { const dx = s * .34, dy = -s * .22, A = [[0, 0], [s, 0], [s, s * .8], [0, s * .8]]; g.strokeStyle = `rgba(79,209,197,${al})`; g.beginPath();
+      for (const o of [[0, 0], [dx, dy]]) { A.forEach(([x, y], i) => (i ? g.lineTo : g.moveTo).call(g, ox + x + o[0], oy + y + o[1])); g.closePath(); }
+      A.forEach(([x, y]) => { g.moveTo(ox + x, oy + y); g.lineTo(ox + x + dx, oy + y + dy); }); g.stroke(); pts.push([ox + s + dx, oy + dy], [ox, oy + s * .8]); };
+    const mesh = (ox, oy, s, al) => { g.strokeStyle = `rgba(79,209,197,${al})`; g.beginPath(); for (let i = 0; i <= 5; i++) { g.moveTo(ox + s * i / 5, oy); g.lineTo(ox + s * i / 5, oy + s); g.moveTo(ox, oy + s * i / 5); g.lineTo(ox + s, oy + s * i / 5); } g.stroke(); pts.push([ox, oy], [ox + s, oy + s]); };
+    g.lineWidth = .8;
+    box(W * .66, H * .3, u, .32); box(W * .8, H * .5, u * .8, .26); box(W * .56, H * .68, u * .7, .22); box(W * .9, H * .22, u * .6, .22); box(W * .25, H * .12, u * .6, .18);
+    mesh(W * .74, H * .68, u * .8, .22); mesh(W * .88, H * .74, u * .6, .18); mesh(W * .6, H * .16, u * .55, .18); mesh(W * .1, H * .72, u * .6, .14);
+    g.strokeStyle = 'rgba(79,209,197,.16)'; g.beginPath();
+    [[0, 3], [1, 10], [2, 11], [5, 13], [6, 12], [4, 15]].forEach(([i, j]) => { g.moveTo(pts[i][0], pts[i][1]); g.lineTo(pts[j][0], pts[j][1]); });
+    g.moveTo(pts[1][0], pts[1][1]); g.lineTo(bx + RAD * 1.08, by + RAD * .2); g.stroke();
+    g.font = '8px ui-monospace, Menlo, monospace';
+    [[.5, .88, 'rgba(79,209,197,.6)'], [.9, .16, 'rgba(200,225,120,.6)']].forEach(([fx, fy, col]) => {
+      for (let i = 0; i < 4; i++) { g.fillStyle = col; g.globalAlpha = 1 - i * .22; let t = ''; const n = 10 + (r() * 14 | 0); for (let j = 0; j < n; j++) t += r() < .2 ? ' ' : '0123456789ABCDEF.:'[(r() * 18) | 0]; g.fillText(t, W * fx, H * fy + i * 11); } });
+    g.globalAlpha = 1;
+  }
+  paintTag(); relayout();
+  // static layer, painted once
+  hud.clearRect(0, 0, W, H); hud.drawImage(statics, 0, 0, W, H);
+  tiles.forEach(q => { hud.fillStyle = 'rgba(150,180,195,.1)'; hud.fillRect(q.x, q.y, q.s, q.s); hud.strokeStyle = 'rgba(200,220,230,.16)'; hud.lineWidth = 1; hud.strokeRect(q.x + .5, q.y + .5, q.s, q.s); });
+  // the bundle, painted once on the static layer
+  strands = []; flow = [];
+  flC.width = W; flC.height = H; fl.setTransform(1, 0, 0, 1, 0, 0);
+  if (!narrow) {
+    const sr = mulberry(5), R2 = (a, b) => a + sr() * (b - a), tx = bx - RAD * 1.42, ty = by;
+    hud.globalCompositeOperation = 'lighter'; hud.lineWidth = .8;
+    for (const [fy, cnt] of [[.38, 8], [.45, 9], [.52, 10], [.58, 10], [.63, 10]]) {                 // only strands arriving from above the throat
+      const y0 = H * fy, far = (y0 - ty) / H, x0 = W * R2(0, .1), reach = tx * R2(.3, .75), lift = H * R2(-.02, .14) * far * 2.4;
+      for (let i = 0; i < cnt; i++) {
+        const sy = y0 + R2(-.035, .035) * H, sx = x0 + R2(-.02, .05) * W, tyy = ty + R2(-.022, .022) * H, j = R2(-.012, .012) * H;
+        const a = [sx, sy, sx + reach + R2(-.02, .02) * W, sy + lift + j, tx - W * R2(.035, .06), tyy + (sy - ty) * (.3 + Math.abs(far) * .9) + j, tx, tyy];
+        const b = [tx, tyy, tx + RAD * .5, tyy - (a[5] - tyy) * .25, bx - RAD * .5, by + R2(-.3, .3) * RAD, bx - RAD * .04, by + R2(-.06, .06) * RAD];
+        strands.push({ a, b }); hud.strokeStyle = `rgba(210,224,255,${R2(.14, .38)})`;
+        hud.beginPath(); hud.moveTo(a[0], a[1]); hud.bezierCurveTo(a[2], a[3], a[4], a[5], a[6], a[7]); hud.bezierCurveTo(b[2], b[3], b[4], b[5], b[6], b[7]); hud.stroke();
+      }
+    }
+    const g = hud.createRadialGradient(tx, ty, 0, tx, ty, RAD * .5); g.addColorStop(0, 'rgba(235,242,255,.5)'); g.addColorStop(.3, 'rgba(190,210,255,.14)'); g.addColorStop(1, 'rgba(190,210,255,0)');
+    hud.fillStyle = g; hud.beginPath(); hud.arc(tx, ty, RAD * .5, 0, 6.283); hud.fill(); hud.globalCompositeOperation = 'source-over';
+    flBox = [0, H * .3, bx + 12, H * .7];
+  }
+  // ring sprites: arcs on one, tick marks on the other, each drawn once and rotated by CSS
+  const ringEl = document.getElementById('ring'), S = Math.ceil(RAD * 1.2 + 34) * 2, cs = ringEl.querySelectorAll('canvas'), pulse = ringEl.querySelector('.pulse');
+  ringEl.style.left = bx + 'px'; ringEl.style.top = by + 'px';
+  { const pr = RAD * .9, sz = pr * 2 + 12, sv = document.getElementById('pomo'); sv.setAttribute('width', sz); sv.setAttribute('height', sz); sv.style.margin = -sz / 2 + 'px'; for (const c of sv.children) { c.setAttribute('cx', sz / 2); c.setAttribute('cy', sz / 2); c.setAttribute('r', pr); c.setAttribute('pathLength', 1); } }
+  cs.forEach((c, i) => {
+    c.width = c.height = Math.round(S * DPR); c.style.cssText = `width:${S}px;height:${S}px;left:${-S / 2}px;top:${-S / 2}px`;
+    const h = c.getContext('2d'); h.setTransform(DPR, 0, 0, DPR, 0, 0); h.translate(S / 2, S / 2); h.globalCompositeOperation = 'lighter';
+    const arc = (rad, a0, a1, w, al) => { h.strokeStyle = `rgba(255,128,44,${al})`; h.lineWidth = w; h.beginPath(); h.arc(0, 0, rad, a0, a1); h.stroke(); };
+    if (!i) { h.shadowColor = 'rgba(255,110,24,.95)'; h.shadowBlur = 22; arc(RAD, -2.3, 2.5, 2.6, .9); arc(RAD, -2.3, 2.5, 7, .14); h.shadowBlur = 10; arc(RAD * 1.08, -.9, -.1, 1, .5); arc(RAD * 1.08, 2.9, 3.5, 1, .35); }
+    else { h.strokeStyle = 'rgba(255,150,60,.5)'; h.lineWidth = 1; h.beginPath(); for (let j = 0; j < 22; j++) { const a = .1 + j * .034, r0 = RAD * 1.11, r1 = RAD * (j % 5 ? 1.14 : 1.18); h.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); h.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); } h.stroke(); }
+  });
+  const pd = RAD * 1.84; pulse.style.cssText = `width:${pd}px;height:${pd}px;margin:${-pd / 2}px`;
+  buildDigits(); lastT = 0;
+  drawFrame(performance.now());
+}
+let lastT = 0, odd = false, fpsN = 0, fpsT = 0, slow = 0, energy = 0, clock = 0, glowE = -1;   // energy: 0 calm … 1 typing hard
+function drawFrame(ms) {                                   // per frame: only the shader (every second frame) and a few patched words
+  const t = ms / 1000, dt = Math.min(.05, lastT ? t - lastT : 0); lastT = t; odd = !odd;
+  energy = Math.max(0, energy - dt * .5); clock += dt * (1 + energy * 2.4);                 // the matter flows faster while you type and settles when you stop
+  if (gl && (odd || still)) { gl.uniform1f(uT, still ? 40 : clock); gl.uniform1f(uE, energy); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  if (Math.abs(energy - glowE) > .02) { glowE = energy; const g = ringEl.querySelector('.glow'); if (g) { g.style.transform = `scale(${1 + energy * .55})`; g.style.filter = energy > .02 ? `brightness(${1 + energy * .6})` : ''; } }
+  // governor: if the page cannot hold its frame rate, render the matter a step smaller (it is stretched back, only a little softer)
+  fpsN++; if (t - fpsT > 2.5) { const fps = fpsN / (t - fpsT); fpsN = 0; fpsT = t; if (!still && dt > 0 && fps < 44 && glScale > .5 && ++slow >= 2) { slow = 0; glScale = Math.max(.5, glScale - .13); try { sessionStorage.setItem('beacon-q', glScale); } catch (e) {} sizeGL(); } else if (fps >= 44) slow = 0; }
+  if (!still) runDigits(t, dt, hud);
+  if (!still && strands.length && odd) {                                                  // light running along the bundle
+    fl.clearRect(flBox[0], flBox[1], flBox[2], flBox[3]); fl.globalCompositeOperation = 'lighter';
+    flowT += dt * 2 * (1 + energy * 3); while (flowT > .075) { flowT -= .075; flow.push({ c: strands[(Math.random() * strands.length) | 0], t: 0, v: (.36 + Math.random() * .42) * (1 + energy * .9) }); }
+    for (let i = flow.length - 1; i >= 0; i--) {
+      const p = flow[i]; p.t += p.v * dt * 2; if (p.t >= 1) { flow.splice(i, 1); continue; }
+      for (let j = 0; j < 4; j++) { const q = strandPt(p.c, Math.max(0, p.t - j * .013)); fl.fillStyle = `rgba(220,232,255,${(.9 - j * .22) * Math.min(1, p.t * 6)})`; fl.beginPath(); fl.arc(q[0], q[1], 1.4 - j * .25, 0, 6.283); fl.fill(); }
+    }
+    fl.globalCompositeOperation = 'source-over';
+  }
+}
+// one loop only, however many things ask for it: the scene sleeps off screen, under the git view, and with reduced motion
+let running = false;
+function kick() { if (!running && !still && vis && !gitOpen) { running = true; requestAnimationFrame(frame); } }
+function frame(ms) { running = false; drawFrame(ms); kick(); }
+/* ---------- editor: a transparent textarea over a painted copy; files come from the Go server over a socket ---------- */
+const $ = id => document.getElementById(id), ta = $('ta'), hl = $('hl'), posEl = $('pos'), edBody = document.querySelector('.ed-body'), edIn = document.querySelector('.ed-in'), ringEl = $('ring');
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const span = (c, s) => `<span class="${c}">${esc(s)}</span>`;
+
+// ---- languages: just enough to colour words, strings and comments ----
+const KW = {
+  js: 'export const let var return if else for while do switch case break continue default function new typeof instanceof import from as async await class extends implements interface type enum namespace declare readonly public private protected static get set of in try catch finally throw yield delete void this super',
+  go: 'package import func return if else for range switch case default break continue fallthrough go defer select chan map struct interface type const var goto',
+  py: 'def class return if elif else for while in not and or is import from as with try except finally raise lambda yield pass break continue global nonlocal assert del async await self',
+  c: 'if else for while do switch case break continue default return struct class enum union typedef static const let var mut fn func fun pub impl trait use mod namespace using public private protected virtual override final abstract interface extends implements new delete try catch finally throw throws import package void int long short char float double bool boolean unsigned signed auto match where async await yield in as is val data object companion when guard defer self this super',
+  sh: 'if then else elif fi for while do done case esac function return in export local echo exit def end class module require begin rescue ensure unless',
+};
+const KWS = {}; for (const k in KW) KWS[k] = new Set(KW[k].split(' '));
+const NONE = new Set(), LIT = /^(true|false|null|undefined|nil|None|True|False|NaN|iota)$/, TYPES = /^(string|number|boolean|void|any|never|unknown|int|int8|int16|int32|int64|uint|uint8|uint16|uint32|uint64|float32|float64|byte|rune|bool|error|str|float|dict|list|tuple|object)$/;
+function langOf(path) {
+  const name = path.split('/').pop().toLowerCase(), ext = name.includes('.') ? name.split('.').pop() : name;
+  const L = (kw, line, block, tpl, str = true) => ({ kw: kw ? KWS[kw] : NONE, line, block, tpl, str });
+  if (/^(js|jsx|ts|tsx|mjs|cjs|vue|svelte)$/.test(ext)) return L('js', '//', ['/*', '*/'], true);
+  if (ext === 'go') return L('go', '//', ['/*', '*/'], true);
+  if (/^(c|h|cpp|hpp|cc|java|kt|kts|swift|rs|cs|php|scala|dart|proto)$/.test(ext)) return L('c', '//', ['/*', '*/'], false);
+  if (/^(css|scss|less)$/.test(ext)) return L(null, ext === 'css' ? null : '//', ['/*', '*/'], false);
+  if (/^(py|pyi)$/.test(ext)) return L('py', '#', null, false);
+  if (/^(sh|bash|zsh|fish|yml|yaml|toml|rb|ini|conf|env|dockerfile|makefile|gitignore|mk)$/.test(ext) || name.startsWith('.env')) return L('sh', '#', null, false);
+  if (/^(html|htm|xml|svg)$/.test(ext)) return L(null, null, ['<!--', '-->'], false);
+  if (ext === 'sql') return L(null, '--', ['/*', '*/'], false);
+  if (ext === 'json') return L(null, null, null, false);
+  return L(null, null, null, false, false);                                               // plain text: no strings, an apostrophe is just an apostrophe
+}
+// one pass over the whole text: where each line starts, and whether it starts inside a block comment (1) or a template string (2)
+function scan(text, lang) {
+  const starts = [0], states = [0], n = text.length, B0 = lang.block && lang.block[0], B1 = lang.block && lang.block[1], LC = lang.line;
+  let st = 0, i = 0, col = 0, maxLen = 0;
+  while (i < n) {
+    const ch = text.charCodeAt(i);
+    if (ch === 10) { if (col > maxLen) maxLen = col; col = 0; i++; starts.push(i); states.push(st); continue; }
+    col += ch === 9 ? 4 : 1;
+    if (st === 1) { if (text.startsWith(B1, i)) { st = 0; i += B1.length; col += B1.length - 1; } else i++; continue; }
+    if (st === 2) { if (ch === 92 && text.charCodeAt(i + 1) !== 10 && i + 1 < n) { i += 2; col++; } else { if (ch === 96) st = 0; i++; } continue; }
+    if (B0 && text.startsWith(B0, i)) { st = 1; i += B0.length; col += B0.length - 1; continue; }
+    if (LC && text.startsWith(LC, i)) { let e = text.indexOf('\n', i); if (e < 0) e = n; col += e - i - 1; i = e; continue; }
+    if (lang.str && (ch === 39 || ch === 34)) {
+      let j = i + 1;
+      while (j < n) { const c = text.charCodeAt(j); if (c === 10) break; if (c === 92 && text.charCodeAt(j + 1) !== 10 && j + 1 < n) { j += 2; continue; } j++; if (c === ch) break; }
+      col += j - i - 1; i = j; continue;
+    }
+    if (lang.tpl && ch === 96) { st = 2; i++; continue; }
+    i++;
+  }
+  if (col > maxLen) maxLen = col;
+  return { starts, states, maxLen };
+}
+const reWord = /[A-Za-z_$Ѐ-ӿ][\w$Ѐ-ӿ]*/y, reNum = /\d[\w.]*/y, reSp = /\s+/y;
+function tplBody(line, i, lang) {                                                          // inside a template string from i; returns [html, next index, still open]
+  let out = '', buf = '';
+  for (; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '\\') { buf += line.substr(i, 2); i++; continue; }
+    if (ch === '`') { out += span('s', buf + '`'); return [out, i + 1, false]; }
+    if (ch === '$' && line[i + 1] === '{') {
+      let k = i + 2, d = 1; while (k < line.length && d) { if (line[k] === '{') d++; else if (line[k] === '}') d--; k++; }
+      out += span('s', buf) + span('p', '${') + paint(line.slice(i + 2, d ? k : k - 1), 0, lang) + (d ? '' : span('p', '}')); buf = ''; i = k - 1; continue;
+    }
+    buf += ch;
+  }
+  return [out + span('s', buf), i, true];
+}
+function paint(line, st, lang) {
+  if (line.length > 2000) return esc(line);                                                // minified monsters stay plain
+  let out = '', i = 0, m;
+  if (st === 1) { const e = line.indexOf(lang.block[1]); if (e < 0) return span('c', line); out = span('c', line.slice(0, e + lang.block[1].length)); i = e + lang.block[1].length; }
+  else if (st === 2) { const r = tplBody(line, 0, lang); out = r[0]; i = r[1]; }
+  while (i < line.length) {
+    const ch = line[i];
+    if (lang.line && line.startsWith(lang.line, i)) { out += span('c', line.slice(i)); break; }
+    if (lang.block && line.startsWith(lang.block[0], i)) { const e = line.indexOf(lang.block[1], i + lang.block[0].length), end = e < 0 ? line.length : e + lang.block[1].length; out += span('c', line.slice(i, end)); i = end; continue; }
+    if (lang.str && (ch === "'" || ch === '"')) { let j = i + 1; while (j < line.length) { if (line[j] === '\\') { j += 2; continue; } if (line[j++] === ch) break; } out += span('s', line.slice(i, j)); i = j; continue; }
+    if (lang.tpl && ch === '`') { const r = tplBody(line, i + 1, lang); out += span('s', '`') + r[0]; i = r[1]; continue; }
+    reNum.lastIndex = reWord.lastIndex = reSp.lastIndex = i;
+    if ((m = reSp.exec(line))) { out += m[0]; i += m[0].length; continue; }
+    if ((m = reNum.exec(line))) { out += span('n', m[0]); i += m[0].length; continue; }
+    if ((m = reWord.exec(line))) { const w = m[0]; out += span(LIT.test(w) ? 'n' : lang.kw.has(w) ? 'k' : /^[A-Z][A-Z0-9_]+$/.test(w) ? 'u' : line[i + w.length] === '(' ? 'f2' : TYPES.test(w) ? 't' : 'x', w); i += w.length; continue; }
+    out += span(ch === '.' || ch === ',' || ch === ';' || ch === ':' ? 'p' : '()[]{}'.includes(ch) ? 'o br' : 'o', ch); i++;                  // operators and brackets are drawn larger than dots and commas
+  }
+  return out;
+}
+
+// ---- view: only the lines on screen are painted ----
+let lang = langOf('x.txt'), starts = [0], states = [0], nLines = 1, LH = 18, CHW = 6, drawQ = 0;
+function measure() {
+  // a whole number of pixels per line: fractional line heights are snapped differently by the two layers, and over thousands of lines the caret drifts off its text
+  LH = Math.max(10, Math.round(parseFloat(getComputedStyle(hl).fontSize) * 1.85)); $('ed').style.setProperty('--lh', LH + 'px');
+  const s = document.createElement('span'); s.textContent = '0'.repeat(50); s.style.visibility = 'hidden'; hl.appendChild(s); CHW = s.getBoundingClientRect().width / 50 || 6; s.remove();
+}
+function rescan() {
+  const r = scan(ta.value, lang); starts = r.starts; states = r.states; nLines = starts.length;
+  edIn.style.height = nLines * LH + Math.round((parseFloat(getComputedStyle(edBody).maxHeight) || edBody.clientHeight) * .6) + 'px';      // room below the last line, so the end of the file scrolls up out of the dissolving zone
+  edIn.style.width = Math.max(edBody.clientWidth, Math.ceil((r.maxLen + 8) * CHW) + 48) + 'px';
+}
+function lineAt(off) { let a = 0, b = nLines - 1; while (a < b) { const m = (a + b + 1) >> 1; if (starts[m] <= off) a = m; else b = m - 1; } return a; }
+function caret() { const at = ta.selectionDirection === 'backward' ? ta.selectionStart : ta.selectionEnd, ln = lineAt(at); return [ln, at - starts[ln]]; }
+function draw() {
+  drawQ = 0;
+  const top = edBody.scrollTop, a = Math.max(0, Math.floor(top / LH) - 4), b = Math.min(nLines, Math.ceil((top + edBody.clientHeight) / LH) + 4), v = ta.value, [ln, col] = caret();
+  let html = '';
+  const lv = cur && cur.lv && cur.lv.items.size ? cur.lv : null, mk = cur && cur.marks;
+  for (let i = a; i < b; i++) { const l = v.slice(starts[i], i + 1 < nLines ? starts[i + 1] - 1 : v.length); const f = mk ? mk[i] | (i === nLines - 1 && mk[nLines] ? 8 : 0) : 0; html += `<span class="l${i === ln ? ' cur' : ''}${f & 2 ? ' mm' : f & 1 ? ' ma' : ''}">${paint(l, states[i], lang) || ' '}${lv && lv.items.has(i + 1) ? liveNote(lv, i + 1) : ''}${i === ln ? '<i></i>' : ''}${f & 4 ? '<s class="dl"></s>' : ''}${f & 8 ? '<s class="dl b"></s>' : ''}</span>`; }
+  hl.style.transform = `translateY(${a * LH}px)`; hl.innerHTML = html;
+  posEl.textContent = cur ? `стр ${ln + 1} · кол ${col + 1}` : '';
+}
+const queueDraw = () => { if (!drawQ) drawQ = requestAnimationFrame(draw); };
+function reveal() {                                                                        // keep the caret line in the clear part of the strip
+  const [ln, col] = caret(), y = ln * LH, h = edBody.clientHeight, x = 16 + col * CHW, w = edBody.clientWidth;
+  if (y < edBody.scrollTop + LH) edBody.scrollTop = Math.max(0, y - LH); else if (y + LH > edBody.scrollTop + h * .62) edBody.scrollTop = y + LH - h * .62;
+  if (x < edBody.scrollLeft + 30) edBody.scrollLeft = Math.max(0, x - 90); else if (x > edBody.scrollLeft + w - 50) edBody.scrollLeft = x - w + 130;
+}
+function relayout() { measure(); rescan(); draw(); }
+
+// ---- open files ----
+const docs = new Map(); let order = [], cur = null, fileList = [], rootName = '', online = false, flashT = 0, flashMsg = null;
+const base = p => p.split('/').pop(), dirOf = p => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+function unitOf(text) { if (/^\t/m.test(text)) return '\t'; const m = /^( +)\S/m.exec(text); return m && m[1].length < 4 ? ' '.repeat(m[1].length) : '    '; }
+function stash() { if (cur) { cur.text = ta.value; cur.sel = [ta.selectionStart, ta.selectionEnd]; cur.scroll = [edBody.scrollTop, edBody.scrollLeft]; } }
+function show(d) {
+  stash(); cur = d; lang = langOf(d ? d.path : 'x.txt'); ta.value = d ? d.text : ''; ta.readOnly = !d;
+  if (d) ta.setSelectionRange(d.sel[0], d.sel[1]);
+  rescan(); edBody.scrollTop = d ? d.scroll[0] : 0; edBody.scrollLeft = d ? d.scroll[1] : 0; draw(); paintTabs(); paintTag(); paintLive(); if (d && $('pal').hidden) ta.focus({ preventScroll: true });
+}
+function addDoc(path, text, mtime, crlf) { const d = { path, text, saved: text, mtime, crlf, sel: [0, 0], scroll: [0, 0], dirty: false, conflict: false, unit: unitOf(text), last: text, hist: [], redo: [], marks: null, head: undefined }; docs.set(path, d); order.push(d); return d; }
+async function openFile(path) {
+  if (docs.has(path)) return show(docs.get(path));
+  try { const r = await call('open', { path }); const d = addDoc(path, r.text, r.mtime, r.crlf); show(d); headFetch(d); }
+  catch (e) { flash(ERR[e.message] || e.message, true); }
+}
+async function save() {
+  const d = cur; if (!d) return;
+  if (!online) return flash(demo ? 'черновик · сервера нет' : 'нет связи с сервером', true);
+  const text = ta.value, warn = () => { d.conflict = true; d.force = true; setTimeout(() => { d.force = false; }, 5000); flash('изменён на диске · ещё раз, чтобы перезаписать', true); };
+  if (d.conflict && !d.force) return warn();                                              // the first press only warns, the second one overwrites
+  try {
+    const r = await call('save', { path: d.path, text, mtime: d.mtime, crlf: d.crlf, force: !!d.force });
+    d.saved = text; d.mtime = r.mtime; d.conflict = d.force = false; d.dirty = (d === cur ? ta.value : d.text) !== text;
+    ringEl.classList.remove('ping'); void ringEl.offsetWidth; ringEl.classList.add('ping'); clearTimeout(save.t); save.t = setTimeout(() => ringEl.classList.remove('ping'), 760); flash('записан на диск'); snd('save');
+    if (d.lv && d.lv.on && !d.dirty) runLive(d);
+  } catch (e) {
+    if (e.message === 'conflict') warn();
+    else flash(ERR[e.message] || e.message, true);
+  }
+  paintTabs();
+}
+function closeDoc(d) {
+  if (!d) return;
+  if (d.dirty && !d.closing) { d.closing = true; setTimeout(() => { d.closing = false; }, 3000); return flash('не сохранён · ещё раз, чтобы закрыть', true); }
+  if (online) call('close', { path: d.path }).catch(() => {});
+  const i = order.indexOf(d); order.splice(i, 1); docs.delete(d.path);
+  if (d === cur) { cur = null; show(order[Math.min(i, order.length - 1)] || null); } else paintTabs();
+}
+const ERR = { 'not a text file': 'это не текстовый файл', 'file is too large': 'файл слишком большой', 'outside the opened folder': 'вне открытой папки', 'not a file': 'файл не найден', 'write failed': 'ошибка записи', 'cannot write here': 'сюда нельзя писать', 'bad path': 'плохой путь', 'offline': 'нет связи с сервером', 'folder not found': 'папка не найдена', 'outside the home folder': 'можно только внутри домашней папки', 'no home folder': 'домашняя папка не определена', 'cannot read folder': 'нет доступа к папке (macOS мог не дать разрешение терминалу)', 'unknown command': 'сервер старой версии: остановите его и запустите заново (go run . или go build)' };
+
+// ---- captions: tabs in the top bar, state next to the beacon ----
+// the folder goes in front of the name; two files with the same name get as much of the path as it takes to tell them apart
+function tabDir(d) {
+  const segs = dirOf(d.path).split('/').filter(Boolean), twins = order.filter(o => o !== d && base(o.path) === base(d.path)); let k = Math.min(1, segs.length);
+  while (k < segs.length && twins.some(o => dirOf(o.path).split('/').filter(Boolean).slice(-k).join('/') === segs.slice(-k).join('/'))) k++;
+  return segs.slice(-k).join('/');
+}
+const tabEls = new Map(); let tabCur = null;
+function paintTabs() {
+  const box = $('tabs');
+  for (const [d, el] of tabEls) if (!docs.has(d.path) || docs.get(d.path) !== d) { tabEls.delete(d); el.classList.add('out'); el.removeAttribute('data-i'); setTimeout(() => el.remove(), 230); }
+  order.forEach((d, i) => {
+    let el = tabEls.get(d);
+    if (!el) { el = document.createElement('button'); el.type = 'button'; el.className = 'tab in'; el.innerHTML = '<i></i><span></span>'; tabEls.set(d, el); box.appendChild(el); setTimeout(() => el.classList.remove('in'), 600); }
+    const dir = tabDir(d), name = base(d.path);
+    if (el.firstChild.textContent !== (dir ? dir + '/' : '')) el.firstChild.textContent = dir ? dir + '/' : ''; if (el.lastChild.textContent !== name) el.lastChild.textContent = name;
+    el.dataset.i = i; el.title = d.path + ' · Alt+клик закрывает'; el.classList.toggle('on', d === cur); el.classList.toggle('dirty', !!d.dirty);
+    if (d === cur && tabCur !== d) { el.classList.remove('sw'); void el.offsetWidth; el.classList.add('sw'); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  });
+  tabCur = cur;
+}
+$('tabs').addEventListener('mousedown', e => { const b = e.target.closest('.tab[data-i]'); if (!b) return; e.preventDefault(); const d = order[+b.dataset.i]; if (e.altKey || e.button === 1) closeDoc(d); else show(d); });
+function paintTag() {
+  const s = $('tagS'); let txt, col = 'var(--hot)';
+  if (flashMsg) { txt = flashMsg[0]; col = flashMsg[1] ? 'var(--red)' : 'var(--teal)'; }
+  else if (!online && !demo) { txt = 'нет связи'; col = 'var(--red)'; }
+  else if (!cur) txt = 'файл не выбран';
+  else if (cur.conflict) { txt = 'изменён на диске'; col = 'var(--red)'; }
+  else if (cur.dirty) txt = 'не сохранён';
+  else { txt = demo ? 'черновик' : 'сохранён'; col = 'var(--teal)'; }
+  s.textContent = txt; s.style.color = col;
+  $('rootBtn').innerHTML = (sshLabel ? `<span class="ssh">SSH · ${esc(sshLabel)}</span>` : '') + esc(rootName ? rootName + ' ▾' : (online ? 'папка ▾' : ''));
+  $('tagM').textContent = cur ? base(cur.path) : (rootName || 'Beacon');
+  $('coords').textContent = cur ? (dirOf(cur.path) || rootName || '·') : (online ? 'Ctrl+P файлы · Alt+O папка' : '');
+}
+function flash(msg, isErr) {
+  flashMsg = [msg, !!isErr]; clearTimeout(flashT); flashT = setTimeout(() => { flashMsg = null; paintTag(); }, isErr ? 3200 : 1500); paintTag();
+  if (isErr) { ringEl.classList.add('err'); setTimeout(() => ringEl.classList.remove('err'), 1200); snd('err'); }
+}
+
+// ---- typing ----
+function insert(text) { ta.focus({ preventScroll: true }); if (!document.execCommand('insertText', false, text)) { ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); } }
+const PAIR = { '(': ')', '[': ']', '{': '}' };
+ta.addEventListener('input', () => { energy = Math.min(1, energy + .22); if (cur) { cur.dirty = ta.value !== cur.saved; cur.closing = false; if (cur.lv && cur.lv.items.size) cur.lv.stale = cur.dirty; } rescan(); reveal(); draw(); paintTabs(); if (!flashMsg) paintTag(); });
+ta.addEventListener('keyup', e => { if (/^(Arrow|Page|Home|End)/.test(e.key)) reveal(); });
+document.addEventListener('selectionchange', () => { if (document.activeElement === ta) queueDraw(); });
+edBody.addEventListener('scroll', () => { edBody.style.setProperty('--top', Math.min(48, edBody.scrollTop) + 'px'); queueDraw(); }, { passive: true });
+ta.addEventListener('keydown', e => {
+  if (!cur || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  const v = ta.value, s = ta.selectionStart, en = ta.selectionEnd, unit = cur.unit, k = e.key;
+  if (k === 'Tab') {
+    e.preventDefault();
+    if (s === en && !e.shiftKey) return insert(unit);
+    const a = v.lastIndexOf('\n', s - 1) + 1; let b = v.indexOf('\n', en > s && v[en - 1] === '\n' ? en - 1 : en); if (b < 0) b = v.length;
+    const out = v.slice(a, b).split('\n').map(l => e.shiftKey ? (l.startsWith(unit) ? l.slice(unit.length) : l.replace(/^[ \t]{1,4}/, m => m[0] === '\t' ? m.slice(1) : '')) : (l ? unit + l : l)).join('\n');
+    ta.setSelectionRange(a, b); insert(out); ta.setSelectionRange(s === en ? Math.max(a, s + out.length - (b - a)) : a, a + out.length); if (s === en) ta.setSelectionRange(ta.selectionStart, ta.selectionStart);
+  } else if (k === 'Enter') {
+    e.preventDefault();
+    const before = v.slice(v.lastIndexOf('\n', s - 1) + 1, s), ind = /^[ \t]*/.exec(before)[0], prev = before.trimEnd().slice(-1), next = v[en];
+    const deeper = PAIR[prev] || (prev === ':' && lang.kw === KWS.py);
+    if (deeper && PAIR[prev] && PAIR[prev] === next) { insert('\n' + ind + unit + '\n' + ind); const p = ta.selectionStart - ind.length - 1; ta.setSelectionRange(p, p); }
+    else insert('\n' + ind + (deeper ? unit : ''));
+  } else if (PAIR[k]) {
+    if (s !== en) { e.preventDefault(); insert(k + v.slice(s, en) + PAIR[k]); ta.setSelectionRange(s + 1, en + 1); }
+    else if (v[s] === undefined || /[\s)\]},;]/.test(v[s])) { e.preventDefault(); insert(k + PAIR[k]); ta.setSelectionRange(s + 1, s + 1); }
+  } else if ((k === ')' || k === ']' || k === '}') && s === en && v[s] === k) { e.preventDefault(); ta.setSelectionRange(s + 1, s + 1); }
+  else if (k === 'Backspace' && s === en && s > 0 && PAIR[v[s - 1]] === v[s]) { e.preventDefault(); ta.setSelectionRange(s - 1, s + 1); insert(''); }
+});
+addEventListener('keydown', e => {
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && !e.altKey && (e.code === 'KeyZ' || (e.code === 'KeyY' && e.ctrlKey)) && document.activeElement === ta) { e.preventDefault(); histStep(e.code === 'KeyY' || e.shiftKey ? 1 : -1); }
+  else if (e.key === 'Escape' && !$('wPop').hidden) { e.preventDefault(); wClose(); }
+  else if (e.key === 'F12' && cur) { e.preventDefault(); peekOpen('proj', true); }
+  else if (e.altKey && !mod && e.code === 'KeyC') { e.preventDefault(); setTheme(themeI + (e.shiftKey ? -1 : 1)); }
+  else if (e.altKey && !mod && e.code === 'KeyP') { e.preventDefault(); pomoToggle(); }
+  else if (e.altKey && !mod && e.code === 'KeyS') { e.preventDefault(); sndToggle(); }
+  else if (e.altKey && !mod && e.code === 'KeyM') { e.preventDefault(); wOpen($('wPop').dataset.m === 'meet' && !$('wPop').hidden ? '' : 'meet'); }
+  else if (mod && !e.altKey && e.code === 'KeyS') { e.preventDefault(); save(); }
+  else if (mod && !e.altKey && e.code === 'KeyF') { e.preventDefault(); peekOpen(e.shiftKey ? 'proj' : 'file'); }
+  else if (e.key === 'Escape' && !$('peek').hidden && !gitOpen && $('pal').hidden) { e.preventDefault(); peekClose(); }
+  else if (mod && !e.altKey && (e.code === 'KeyP' || e.code === 'KeyO')) { e.preventDefault(); const m = e.code === 'KeyO' ? 'dirs' : 'tree'; palette(!$('pal').hidden && palMode === m ? false : m); }
+  else if (e.altKey && !mod && e.code === 'KeyO') { e.preventDefault(); palette(!$('pal').hidden && palMode === 'dirs' ? false : 'dirs'); }   // Cmd+O is taken by some browsers for their own file dialog
+  else if (e.altKey && !mod && e.code === 'KeyW') { e.preventDefault(); closeDoc(cur); }
+  else if (e.altKey && !mod && /^Digit[1-9]$/.test(e.code)) { const d = order[+e.code.slice(5) - 1]; if (d) { e.preventDefault(); show(d); } }
+  else if ((e.altKey && !mod && e.code === 'KeyT') || (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote')) { e.preventDefault(); termToggle(); }
+  else if (e.code === 'KeyL' && !e.shiftKey && ((e.altKey && !mod) || (!e.altKey && (e.metaKey || (e.ctrlKey && document.activeElement !== $('tmIn')))))) { e.preventDefault(); liveToggle(); }   // Alt+L or Cmd/Ctrl+L; in the terminal Ctrl+L stays "clear"
+  else if (e.altKey && !mod && e.code === 'KeyG') { e.preventDefault(); gitToggle(!gitOpen); }
+  else if (e.key === 'Escape' && gitOpen) { e.preventDefault(); gitToggle(false); }
+  else if (e.altKey && !mod && e.code === 'KeyF') { e.preventDefault(); setFont(fi + (e.shiftKey ? -1 : 1)); }
+}, true);
+addEventListener('beforeunload', e => { stash(); if (order.some(d => d.dirty)) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---- palette: Ctrl+P finds a file by name, Ctrl+O shows the folder as a tree, "~/" or "/" in the box picks another folder ----
+let rootDir = '~', sshLabel = '', palSel = 0, palHits = [], palMode = 'tree', palSeq = 0, tree = null; const expanded = new Set(['']), dirCache = new Map();
+function rank(q, p) {
+  const lp = p.toLowerCase(), b = lp.slice(lp.lastIndexOf('/') + 1); let i = b.indexOf(q);
+  if (i >= 0) return 3000 - i * 10 - p.length; i = lp.indexOf(q); if (i >= 0) return 2000 - i - p.length;
+  let j = 0, first = -1, last = 0; for (let k = 0; k < lp.length && j < q.length; k++) if (lp[k] === q[j]) { if (first < 0) first = k; last = k; j++; }
+  return j < q.length ? -1 : 1000 - (last - first) - p.length;
+}
+function setFiles(list) {                                                                   // the flat list from the server, also folded into a tree
+  fileList = list; tree = { dirs: new Map(), files: [] };
+  for (const p of list) { const parts = p.split('/'); let n = tree, at = ''; for (let i = 0; i < parts.length - 1; i++) { at += (at ? '/' : '') + parts[i]; if (!n.dirs.has(parts[i])) n.dirs.set(parts[i], { path: at, dirs: new Map(), files: [] }); n = n.dirs.get(parts[i]); } n.files.push(p); }
+}
+function treeRows() {
+  const rows = [], walk = (n, depth) => {
+    for (const [name, d] of [...n.dirs].sort((a, b) => a[0].toLowerCase() < b[0].toLowerCase() ? -1 : 1)) { const open = expanded.has(d.path); rows.push({ t: 'dir', path: d.path, name, depth, open }); if (open) walk(d, depth + 1); }
+    for (const p of n.files) rows.push({ t: 'file', path: p, depth });
+  };
+  if (tree) walk(tree, 0); return rows;
+}
+function palRow(r, i) {
+  const on = i === palSel ? ' on' : '';
+  if (r.t === 'dir') return `<div class="pi${on}" data-i="${i}" style="padding-left:${14 + r.depth * 16}px"><i class="tw">${r.open ? '▾' : '▸'}</i><b class="d">${esc(r.name)}</b></div>`;
+  if (r.t === 'file') return palMode === 'tree' && !$('palIn').value.trim()
+    ? `<div class="pi${on}${cur && cur.path === r.path ? ' now' : ''}" data-i="${i}" style="padding-left:${14 + r.depth * 16}px"><i class="tw"></i><b>${esc(base(r.path))}</b></div>`
+    : `<div class="pi${on}" data-i="${i}"><b>${esc(base(r.path))}</b><span>${esc(dirOf(r.path))}</span></div>`;
+  if (r.t === 'root') return `<div class="pi${on}" data-i="${i}"><b>открыть папку</b><span>${esc(r.path)}</span></div>`;
+  if (r.t === 'fs') return `<div class="pi${on}" data-i="${i}"><i class="tw">▸</i><b class="d">${esc(r.name)}</b></div>`;
+  return `<div class="pi none${r.err ? ' err' : ''}">${esc(r.text)}</div>`;
+}
+function palError(msg) { palHits = palHits.filter(r => !r.err); palHits.unshift({ t: 'note', err: true, text: msg }); if (palSel < palHits.length - 1) palSel++; palPaint(); flash(msg, true); }
+function palPaint() {
+  palSel = Math.max(0, Math.min(palSel, palHits.length - 1));
+  $('palList').innerHTML = palHits.map(palRow).join('');
+  const on = $('palList').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+}
+async function palRender(keepSel) {
+  let raw = $('palIn').value; const q = raw.trim().toLowerCase().replace(/\s+/g, ''), seq = ++palSeq;
+  if (!keepSel) palSel = 0;
+  if (palMode === 'dirs' && raw[0] !== '~' && raw[0] !== '/') raw = '~/' + raw;
+  if (raw[0] === '~' || raw[0] === '/') {                                                  // picking another folder
+    const cut = raw.lastIndexOf('/'), dir = cut < 0 ? '~/' : raw.slice(0, cut + 1), pre = raw.slice(cut + 1).toLowerCase();
+    let r = dirCache.get(dir);
+    if (!r) { try { r = await call('dirs', { path: dir }); dirCache.set(dir, r); } catch (e) { if (seq === palSeq) { palHits = [{ t: 'note', text: ERR[e.message] || e.message }]; palPaint(); } return; } }
+    if (seq !== palSeq) return;
+    const subs = r.dirs.filter(n => n.toLowerCase().includes(pre)).sort((a, b) => (b.toLowerCase().startsWith(pre) - a.toLowerCase().startsWith(pre))).map(name => ({ t: 'fs', name, dir }));
+    palHits = pre ? [...subs, { t: 'root', path: r.path }] : [{ t: 'root', path: r.path }, ...subs];
+    palHits.push({ t: 'note', text: 'Enter — войти или открыть · Tab — дополнить · ← на уровень вверх' });
+    return palPaint();
+  }
+  if (q) palHits = fileList.map(p => [rank(q, p), p]).filter(x => x[0] >= 0).sort((a, b) => b[0] - a[0]).slice(0, 40).map(x => ({ t: 'file', path: x[1] }));
+  else if (palMode === 'tree') { palHits = treeRows(); if (!keepSel && cur) { const i = palHits.findIndex(r => r.path === cur.path && r.t === 'file'); if (i >= 0) palSel = i; } }
+  else palHits = [...order.map(d => d.path), ...fileList.filter(p => !docs.has(p))].slice(0, 40).map(path => ({ t: 'file', path }));
+  if (!palHits.length) palHits = [{ t: 'note', text: fileList.length ? 'ничего не найдено' : online ? 'в папке нет файлов' : 'нет связи с сервером' }];
+  if (!q && online) palHits.push({ t: 'note', text: '→ ← раскрыть и свернуть · печатайте для поиска · Alt+O — другая папка' });
+  palPaint();
+}
+async function chroot(path) {
+  stash(); const dirty = order.filter(d => d.dirty).map(d => base(d.path));
+  if (dirty.length) return palError('не сохранён: ' + dirty.join(', ') + ' · сохраните или закройте (Alt+W дважды)');
+  try {
+    const r = await call('chroot', { path }); rootName = r.root; rootDir = r.dir; document.title = rootName + ' · Beacon';
+    docs.clear(); order = []; cur = null; show(null); expanded.clear(); expanded.add(''); dirCache.clear();
+    setFiles((await call('tree')).files); flash('открыта папка ' + r.dir); readBranch(); palette('tree');
+  } catch (e) { palError(ERR[e.message] || e.message); }
+}
+function palAct(r, how) {                                                                   // how: 'enter' | 'right' | 'left'
+  if (!r || r.t === 'note') return;
+  if (r.t === 'file') { if (how !== 'enter') return; palette(false); return openFile(r.path); }
+  if (r.t === 'dir') {
+    if (how === 'left' ? !r.open : how === 'right' && r.open) { const i = how === 'left' ? palHits.findIndex(x => x.t === 'dir' && x.path === dirOf(r.path)) : palSel + 1; if (i >= 0 && i < palHits.length) { palSel = i; palPaint(); } return; }
+    if (r.open) expanded.delete(r.path); else expanded.add(r.path); return palRender(true);
+  }
+  if (how !== 'enter') return;
+  if (r.t === 'fs') { $('palIn').value = r.dir + r.name + '/'; return palRender(); }
+  if (r.t === 'root') return chroot(r.path);
+}
+function palette(mode) {
+  const el = $('pal'); el.hidden = !mode;
+  if (!mode) { if (cur) ta.focus({ preventScroll: true }); return; }
+  palMode = mode; $('palIn').placeholder = mode === 'tree' ? (rootName || 'папка') + ' · имя файла…' : 'папка…';
+  $('palIn').value = mode === 'dirs' ? (rootDir.startsWith('~/') ? rootDir.slice(0, rootDir.lastIndexOf('/') + 1) : '~/') : '';                      // the picker starts next to the folder that is open now
+  if (cur) for (let d = dirOf(cur.path); d; d = dirOf(d)) expanded.add(d);
+  palRender(); $('palIn').focus();
+  if (online) call('tree').then(r => { setFiles(r.files); if (!el.hidden) palRender(true); }).catch(() => {});
+}
+$('palIn').addEventListener('input', () => palRender());
+$('palIn').addEventListener('keydown', e => {
+  const r = palHits[palSel], treeNav = (r && (r.t === 'dir' || (r.t === 'file' && palMode === 'tree'))) && !$('palIn').value;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = palHits.length; let i = palSel; do { i = (i + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; } while (palHits[i].t === 'note' && i !== palSel); palSel = i; palPaint(); }
+  else if (e.key === 'Enter') { e.preventDefault(); palAct(r, 'enter'); }
+  else if (e.key === 'Tab') { e.preventDefault(); if (r && r.t === 'fs') palAct(r, 'enter'); }
+  else if (e.key === 'ArrowLeft' && r && (r.t === 'fs' || r.t === 'root') && e.target.selectionStart === e.target.value.length) { e.preventDefault(); const v = e.target.value.replace(/[^/]*\/?$/, ''); e.target.value = v.length > 1 ? v : '~/'; palRender(); }
+  else if (e.key === 'ArrowRight' && r && r.t === 'fs' && e.target.selectionStart === e.target.value.length) { e.preventDefault(); palAct(r, 'enter'); }
+  else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && treeNav) { e.preventDefault(); palAct(r, e.key === 'ArrowRight' ? 'right' : 'left'); }
+  else if (e.key === 'Escape') { e.preventDefault(); palette(false); }
+});
+$('palList').addEventListener('mousedown', e => { const it = e.target.closest('.pi[data-i]'); if (it) { e.preventDefault(); palSel = +it.dataset.i; palAct(palHits[palSel], 'enter'); $('palIn').focus(); } });
+$('pal').addEventListener('mousedown', e => { if (e.target === $('pal')) palette(false); });
+
+// ---- live: on every save the file is executed (JS, TS, Go, tests) and what it printed is shown next to the lines ----
+const LIVE_EXT = /\.(jsx?|tsx?|mjs|cjs|mts|cts|go)$/i, LIVE_MAX = 5;
+function liveNote(lv, line) {
+  const items = lv.items.get(line), kinds = items.map(i => i.kind === 'fail' || i.kind === 'error' ? 'error' : i.kind === 'warn' ? 'warn' : i.kind === 'pass' ? 'pass' : 'value');
+  const group = kinds.includes('error') ? 'error' : kinds.includes('warn') ? 'warn' : kinds.every(k => k === 'pass') ? 'pass' : 'value';
+  let text = (items.length > LIVE_MAX ? `… (+${items.length - LIVE_MAX}) ` : '') + items.slice(-LIVE_MAX).map(i => i.text).join('  ·  ');
+  if (text.length > 240) text = text.slice(0, 240) + '…';
+  return `<span class="lv ${group}${lv.stale ? ' stale' : ''}">${esc(text.replace(/\s*\n\s*/g, ' ⏎ '))}</span>`;
+}
+function paintLive() {
+  const b = $('liveBtn'), d = cur, lv = d && d.lv;
+  if (!d || !LIVE_EXT.test(d.path) || demo) { b.textContent = ''; return; }
+  const t = lv && lv.tests;
+  b.textContent = !lv || !lv.on ? 'live' : lv.busy ? (lv.jestBusy ? 'live · jest…' : 'live…') : 'live' + (t ? ` ✓${t.pass}${t.fail ? ` ✗${t.fail}` : ''}` : '');
+  b.className = 'cap' + (lv && lv.on ? ' on' : '') + (lv && lv.busy ? ' run' : '') + (lv && lv.on && !lv.busy && t && t.fail ? ' bad' : '');
+}
+async function runLive(d) {
+  const lv = d.lv; lv.items = new Map(); lv.tests = null; lv.stale = false; lv.busy = true; lv.jestBusy = false; if (d === cur) { queueDraw(); paintLive(); }
+  try { lv.run = (await call('live', { path: d.path })).run; }
+  catch (e) { lv.busy = false; lv.on = false; paintLive(); flash(({ 'node not found': 'для live нужен node, а его нет в PATH', 'unknown command': 'сервер старой версии: перезапустите его' })[e.message] || ERR[e.message] || e.message, true); }
+}
+function liveToggle() {
+  const d = cur; if (!d || !LIVE_EXT.test(d.path)) return flash('live работает с JS, TS и Go', true);
+  if (!online) return flash('нет связи с сервером', true);
+  d.lv = d.lv || { on: false, items: new Map(), run: 0 };
+  if (d.lv.on) { d.lv.on = false; d.lv.busy = false; d.lv.items = new Map(); d.lv.tests = null; call('livestop').catch(() => {}); queueDraw(); paintLive(); return flash('live выключен'); }
+  d.lv.on = true; paintLive();
+  if (d.dirty) flash('live включён · запустится при сохранении'); else runLive(d);
+}
+function onLive(m) {
+  const d = docs.get(m.path), lv = d && d.lv; if (!lv || !lv.on || m.run !== lv.run) return;
+  const add = (line, it) => { if (!lv.items.has(line)) lv.items.set(line, []); lv.items.get(line).push(it); };
+  if (m.type === 'value') add(m.line, { text: m.text, kind: m.kind });
+  else if (m.type === 'tests') lv.tests = { pass: m.pass, fail: m.fail };
+  else if (m.type === 'jest-start') lv.jestBusy = true;
+  else if (m.type === 'jest') {                                                           // the real Jest: its ✓/✗ replace the built-in ones, values and logs stay
+    for (const [line, items] of lv.items) { const keep = items.filter(i => i.kind === 'value' || i.kind === 'log'); if (keep.length) lv.items.set(line, keep); else lv.items.delete(line); }
+    for (const it of m.items || []) add(it.line, { text: it.text, kind: it.kind });
+    if (m.summary) lv.tests = m.summary; lv.jestBusy = false;
+  }
+  else if (m.type === 'done' || m.type === 'end') { lv.busy = false; lv.jestBusy = false; }
+  if (d === cur) { queueDraw(); paintLive(); }
+}
+$('liveBtn').addEventListener('click', liveToggle);
+
+// ---- peek: find something and look at it without leaving the line you are on ----
+const pk = { scope: 'file', hits: [], sel: 0, seq: 0, t: 0, q: '', cache: new Map() };
+function peekOpen(scope, def) {
+  if (!cur && scope === 'file') scope = 'proj';
+  pk.def = !!def;
+  const was = !$('peek').hidden; pk.scope = scope; $('peek').hidden = false; palette(false);
+  if (!was || document.activeElement !== $('pkIn')) {                                      // start from the selection, or the word under the caret
+    const v = ta.value, a = ta.selectionStart, b = ta.selectionEnd; let w = a !== b ? v.slice(a, b) : '';
+    if (!w && cur) { let i = a, j = a; while (i > 0 && /[\w$]/.test(v[i - 1])) i--; while (j < v.length && /[\w$]/.test(v[j])) j++; w = v.slice(i, j); }
+    if (w && !w.includes('\n') && w.length <= 80) $('pkIn').value = w;
+  }
+  $('pkIn').focus(); $('pkIn').select(); peekRun(true);
+}
+function peekClose() { $('peek').hidden = true; clearTimeout(pk.t); pk.seq++; if (cur) ta.focus({ preventScroll: true }); }
+function peekRun(now) {
+  const q = $('pkIn').value, seq = ++pk.seq; pk.q = q; clearTimeout(pk.t);
+  $('pkScope').textContent = pk.scope === 'file' ? 'в файле' : pk.def ? 'определение' : 'в проекте';
+  if (q.length < (pk.scope === 'file' ? 1 : 2)) { pk.hits = []; pk.note = q ? 'ещё символ…' : 'что ищем?'; return peekPaint(); }
+  const fold = q === q.toLowerCase();
+  if (pk.scope === 'file') {                                                               // the open buffer, saved or not
+    const hits = [], v = ta.value, hay = fold ? v.toLowerCase() : v; let from = 0, at;
+    while ((at = hay.indexOf(q, from)) >= 0 && hits.length < 500) { const ln = lineAt(at), s = starts[ln], e = ln + 1 < nLines ? starts[ln + 1] - 1 : v.length, raw = v.slice(s, e), lead = raw.length - raw.trimStart().length, cut = at - s - lead > 60 ? at - s - 60 : lead;
+      hits.push({ path: cur.path, line: ln + 1, col: at - s, text: raw.slice(cut, cut + 220), at: at - s - cut, n: q.length }); from = at + Math.max(1, q.length); }
+    pk.hits = hits; pk.note = hits.length ? '' : 'в этом файле нет'; pk.sel = 0;
+    if (hits.length) { const c = caret()[0] + 1, i = hits.findIndex(h => h.line >= c); pk.sel = i < 0 ? 0 : i; }       // start from the match nearest below the caret
+    return peekPaint();
+  }
+  pk.note = 'ищу…'; if (!pk.hits.length) peekPaint();
+  pk.t = setTimeout(async () => {
+    try { const r = await call('search', { text: q, def: !!pk.def }); if (seq !== pk.seq) return; pk.hits = r.hits || []; pk.note = pk.hits.length ? '' : 'в проекте не найдено'; pk.more = r.truncated; pk.sel = 0; }
+    catch (e) { if (seq !== pk.seq) return; pk.hits = []; pk.note = e.message === 'unknown command' ? 'сервер старой версии: перезапустите его' : ERR[e.message] || e.message; }
+    peekPaint();
+  }, now ? 0 : 200);
+}
+function peekPaint() {
+  const many = new Set(pk.hits.map(h => h.path)).size;
+  $('pkCount').textContent = pk.hits.length ? `${pk.sel + 1} из ${pk.hits.length}${pk.more ? '+' : ''}${pk.scope === 'proj' ? ` · файлов ${many}` : ''}` : '';
+  $('pkList').innerHTML = pk.hits.length ? pk.hits.map((h, i) => `<div class="pr${i === pk.sel ? ' on' : ''}${h.def ? ' def' : ''}" data-i="${i}"><span class="w">${pk.scope === 'proj' ? esc(base(h.path)) : ''}<u>${pk.scope === 'proj' ? ':' : ''}${h.line}</u></span><span class="x">${esc(h.text.slice(0, h.at))}<b>${esc(h.text.slice(h.at, h.at + h.n))}</b>${esc(h.text.slice(h.at + h.n))}</span></div>`).join('') : `<div class="pr none">${esc(pk.note || '')}</div>`;
+  const on = $('pkList').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  peekShow();
+}
+async function peekShow() {                                                                // the place itself: the found line in the middle, the rest of the file within a scroll
+  const h = pk.hits[pk.sel], el = $('pkPrev'), seq = pk.seq; $('pkPath').textContent = h ? '\u200e' + h.path : ''; if (!h) { el.innerHTML = ''; return; }
+  let from, lines; const d = docs.get(h.path);
+  if (d) { const all = (d === cur ? ta.value : d.text).split('\n'); from = Math.max(1, h.line - 120); lines = all.slice(from - 1, h.line + 120); }
+  else {
+    const key = h.path + ':' + h.line; let r = pk.cache.get(key);
+    if (!r) { try { r = await call('peek', { path: h.path, line: h.line }); pk.cache.set(key, r); if (pk.cache.size > 60) pk.cache.clear(); } catch (e) { if (seq === pk.seq) el.innerHTML = `<span class="q" data-n="">не удалось прочитать файл</span>`; return; } }
+    if (seq !== pk.seq || pk.hits[pk.sel] !== h) return; from = r.from; lines = r.lines;
+  }
+  const L = langOf(h.path), pad = '<span class="q" data-n=""> </span>'.repeat(11);          // blank lines at both ends, so the first and the last line can reach the middle too
+  el.innerHTML = pad + lines.map((l, i) => `<span class="q${from + i === h.line ? ' hit' : ''}" data-n="${from + i}">${l.length > 600 ? esc(l.slice(0, 600)) + '…' : paint(l, 0, L) || ' '}</span>`).join('') + pad;
+  const centre = () => { const hit = el.querySelector('.hit'); if (!hit) return; const a = el.getBoundingClientRect(), b = hit.getBoundingClientRect(); el.scrollTop += b.top - a.top - (a.height - b.height) / 2; };
+  el.scrollLeft = 0; centre(); requestAnimationFrame(() => { if (seq === pk.seq && pk.hits[pk.sel] === h) centre(); });   // again once the layout has settled (fonts, a window that has just appeared)
+}
+async function peekGo() {
+  const h = pk.hits[pk.sel]; if (!h) return; peekClose(); await openFile(h.path);
+  if (cur && cur.path === h.path) { gotoLine(h.line); const s = starts[h.line - 1] + h.col; ta.setSelectionRange(s, s + h.n); draw(); }
+}
+$('pkIn').addEventListener('input', () => { pk.def = false; peekRun(false); });
+ta.addEventListener('click', e => { if ((e.metaKey || e.ctrlKey) && !e.altKey && cur && ta.selectionStart === ta.selectionEnd && /[\w$]/.test(ta.value[ta.selectionStart] || ta.value[ta.selectionStart - 1] || '')) peekOpen('proj', true); });   // Cmd/Ctrl+click on a name: where it is declared
+$('pkIn').addEventListener('keydown', e => {
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.shiftKey) { e.preventDefault(); $('pkPrev').scrollTop += (e.key === 'ArrowDown' ? 3 : -3) * 19; }
+  else if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); $('pkPrev').scrollTop += (e.key === 'PageDown' ? 1 : -1) * $('pkPrev').clientHeight * .8; }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (pk.hits.length) { pk.sel = (pk.sel + (e.key === 'ArrowDown' ? 1 : -1) + pk.hits.length) % pk.hits.length; peekPaint(); } }
+  else if (e.key === 'Enter') { e.preventDefault(); peekGo(); }
+  else if (e.key === 'Tab') { e.preventDefault(); pk.scope = pk.scope === 'file' && online ? 'proj' : cur ? 'file' : 'proj'; peekRun(true); }
+  else if (e.key === 'Escape') { e.preventDefault(); peekClose(); }
+});
+$('pkList').addEventListener('mousedown', e => { const r = e.target.closest('.pr[data-i]'); if (!r) return; e.preventDefault(); const i = +r.dataset.i; if (i === pk.sel && e.detail > 1) return peekGo(); pk.sel = i; peekPaint(); $('pkIn').focus(); });
+$('pkScope').addEventListener('click', () => { pk.scope = pk.scope === 'file' && online ? 'proj' : cur ? 'file' : 'proj'; peekRun(true); $('pkIn').focus(); });
+
+$('pkX').addEventListener('click', peekClose);
+
+// ---- the git screen lives in a frame over the editor; the scene sleeps while it is open ----
+let gitOpen = false;
+function gitToggle(open) {
+  const v = $('gitView'), f = v.querySelector('iframe'); gitOpen = open; v.hidden = !open;
+  if (open) { if (!f.getAttribute('src')) f.src = demo ? 'git.html' : '/git'; else f.contentWindow.postMessage('beacon-git-open', demo ? '*' : location.origin); f.focus(); }   // every opening re-reads the repository
+  else { if (cur) ta.focus({ preventScroll: true }); kick(); headsRefresh(true); }
+}
+$('gitBtn').addEventListener('click', () => gitToggle(true));
+function gotoLine(n) { const ln = Math.max(0, Math.min(nLines - 1, n - 1)); ta.setSelectionRange(starts[ln], starts[ln]); edBody.scrollTop = Math.max(0, ln * LH - edBody.clientHeight * .25); edBody.scrollLeft = 0; draw(); ta.focus({ preventScroll: true }); }
+addEventListener('message', async e => {
+  if (e.source !== $('gitView').querySelector('iframe').contentWindow) return;
+  if (e.data === 'beacon-close-git') return gitToggle(false);
+  if (e.data && e.data.t === 'beacon-open-file' && typeof e.data.path === 'string') {      // the git screen asks to open a changed file
+    gitToggle(false); palette(false); await openFile(e.data.path);
+    if (cur && cur.path === e.data.path && e.data.line > 0) gotoLine(e.data.line);
+  }
+});
+
+// ---- current branch under the GIT mark, re-read every few seconds ----
+const GITMARK = { '=': 'есть конфликты слияния', '$': 'есть спрятанное в stash', '✘': 'есть удалённые файлы', '»': 'есть переименованные файлы', '!': 'есть изменённые файлы', '+': 'есть подготовленное к коммиту (stage)', '?': 'есть новые неотслеживаемые файлы' };
+function paintBranch(r) {                                                                   // the same marks as in a shell prompt: [$+] ⇡2 ⇣1
+  const e = $('gitBranch'), tips = [];
+  if (!r || !r.branch) { e.textContent = online ? 'нет репозитория' : '—'; e.className = 'none'; e.title = ''; return; }
+  let html = esc(r.branch);
+  if (r.detached) tips.push('HEAD не на ветке');
+  if (r.flags) { html += ` <b>[${esc(r.flags)}]</b>`; for (const c of r.flags) tips.push(c + ' — ' + GITMARK[c]); }
+  if (r.ahead && r.behind) { html += ` <u>⇕${r.ahead}/${r.behind}</u>`; tips.push(`⇕ — разошлись: ${r.ahead} не запушено, ${r.behind} надо спулить`); }
+  else if (r.ahead) { html += ` <u>⇡${r.ahead}</u>`; tips.push(`⇡ — не запушено коммитов: ${r.ahead}`); }
+  else if (r.behind) { html += ` <u>⇣${r.behind}</u>`; tips.push(`⇣ — надо спулить коммитов: ${r.behind} (по последнему fetch)`); }
+  e.innerHTML = html; e.className = r.detached ? 'det' : ''; e.title = tips.join('\n');
+}
+function readBranch() { if (online && !document.hidden) call('branch').then(paintBranch).catch(() => {}); }
+setInterval(readBranch, 4000); paintBranch(null);
+
+$('rootBtn').addEventListener('click', () => palette('dirs'));
+
+// ---- terminal: one command at a time through the shell, the output engraved on the right ----
+const tm = { on: false, busy: false, run: 0, cwd: '', line: null, carry: '', hist: [], hi: -1, draft: '', fx: new Map(), fxT: 0 };
+const tmEl = $('term'), tmLog = $('tmLog'), tmIn = $('tmIn');
+try { tm.hist = JSON.parse(localStorage.getItem('beacon-term-h') || '[]').filter(x => typeof x === 'string').slice(-200); } catch (e) {}
+const tmPrompt = () => (tm.cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || tm.cwd || '~') + ' ❯ ';
+function tmPaint() {
+  const v = tmIn.value, p = Math.min(tmIn.selectionStart == null ? v.length : tmIn.selectionStart, v.length);
+  $('tmPs').textContent = tm.busy ? '' : tmPrompt(); $('tmA').textContent = tm.busy ? '' : v.slice(0, p); $('tmCur').textContent = tm.busy ? ' ' : (v[p] || ' '); $('tmB').textContent = tm.busy ? '' : v.slice(p + 1);
+  tmEl.classList.toggle('busy', tm.busy); tmEl.classList.toggle('focus', document.activeElement === tmIn);
+}
+function tmBottom() { tmEl.scrollTop = tmEl.scrollHeight; tmEl.style.setProperty('--top', tmEl.scrollTop > 2 ? '34px' : '0px'); }
+function tmAdd(text, cls) { const d = document.createElement('div'); d.className = 'tl new' + (cls ? ' ' + cls : ''); d.textContent = text; tmLog.appendChild(d); while (tmLog.childElementCount > 1500) tmLog.firstChild.remove(); return d; }
+// a finished line is "decoded": the tail is noise for a few frames, then the real text
+const TMG = 'ｱｲｳｴｵｶｷｸｹｺ0123456789<>=+*/#$%&';
+function tmFx(el, text, glyphs) { if (still || text.length < 2 || text.length > 160 || tm.fx.size > 40) return; tm.fx.set(el, [text, 0, glyphs || TMG]); if (!tm.fxT) tm.fxT = setInterval(tmFxStep, 34); }
+function tmFxStep() {
+  for (const [el, st] of tm.fx) {
+    const t = st[0]; st[1] += Math.max(2, Math.ceil(t.length / 7));
+    if (st[1] >= t.length || !el.isConnected) { el.textContent = t; tm.fx.delete(el); continue; }
+    let tail = ''; for (let i = st[1]; i < t.length; i++) tail += t[i] === ' ' || t[i] === '\t' ? t[i] : st[2][Math.random() * st[2].length | 0];
+    el.textContent = t.slice(0, st[1]) + tail;
+  }
+  if (!tm.fx.size) { clearInterval(tm.fxT); tm.fxT = 0; }
+}
+function tmWrite(text) {
+  text = tm.carry + text; tm.carry = '';
+  const cut = text.match(/\x1b[^a-zA-Z\x07]{0,40}$/); if (cut) { tm.carry = cut[0]; text = text.slice(0, cut.index); }
+  text = text.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]|[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
+  const parts = text.split('\n'), many = parts.length > 30;
+  for (let i = 0; i < parts.length; i++) {
+    let s = parts[i]; const last = i === parts.length - 1;
+    if (!last && s.endsWith('\r')) s = s.slice(0, -1);
+    const r = s.lastIndexOf('\r'); let over = false; if (r >= 0) { s = s.slice(r + 1); over = true; }      // a progress line rewrites itself
+    if (last && s === '' && !over) break;
+    if (!tm.line) { tm.line = tmAdd('', ''); tm.line._t = ''; }
+    tm.line._t = (over ? '' : tm.line._t) + s; tm.fx.delete(tm.line); tm.line.textContent = tm.line._t;
+    if (!last) { if (!many && !over) tmFx(tm.line, tm.line._t); tm.line = null; }
+  }
+  tmBottom();
+}
+function onTerm(o) {
+  if (o.run !== tm.run) return;
+  if (o.k === 'out') return tmWrite(o.s);
+  tm.line = null; tm.carry = ''; tm.busy = false; tm.cwd = o.cwd || tm.cwd; tmIn.readOnly = false;
+  if (o.killed) tmAdd('^C', 'note'); else if (o.code) tmAdd('✘ ' + o.code, 'err');
+  tmPaint(); tmBottom(); readBranch(); headsRefresh(true);
+}
+async function tmRun(cmd) {
+  tmAdd('', 'cmd').innerHTML = '<b></b>'; const row = tmLog.lastChild; row.firstChild.textContent = tmPrompt(); row.appendChild(document.createTextNode(cmd));
+  tmIn.value = ''; tm.hi = -1; tm.draft = '';
+  if (!cmd) { tmPaint(); return tmBottom(); }
+  if (tm.hist[tm.hist.length - 1] !== cmd) { tm.hist.push(cmd); tm.hist = tm.hist.slice(-200); try { localStorage.setItem('beacon-term-h', JSON.stringify(tm.hist)); } catch (e) {} }
+  if (cmd === 'clear' || cmd === 'cls') { tmLog.textContent = ''; tm.line = null; tmPaint(); return tmBottom(); }
+  if (cmd === 'exit') { tmPaint(); return termToggle(false); }
+  tm.busy = true; tmIn.readOnly = true; tm.line = null; tmPaint(); tmBottom();
+  try { const r = await call('term', { text: cmd }); tm.run = r.run; }
+  catch (e) { tm.busy = false; tmIn.readOnly = false; tmAdd(online ? 'не запустилось: ' + (e && e.message || 'ошибка') : 'нет связи с сервером', 'err'); tmPaint(); tmBottom(); }
+}
+function tmCwd() { if (online && !tm.busy) call('term', { text: '' }).then(r => { tm.cwd = r.cwd || ''; tmPaint(); }).catch(() => {}); }
+function termToggle(on, quiet) {
+  if (on === undefined) on = !(tm.on && document.activeElement === tmIn);      // open → focus → close
+  if (on && !tm.cwd) tmCwd();
+  tm.on = on; tmEl.hidden = !on; hero.classList.toggle('term-on', on); $('termBtn').classList.toggle('on', on);
+  try { localStorage.setItem('beacon-term', on ? '1' : '0'); } catch (e) {}
+  if (on) { if (!quiet) tmIn.focus({ preventScroll: true }); tmPaint(); tmBottom(); } else if (cur) ta.focus({ preventScroll: true });
+  draw();
+}
+$('termBtn').addEventListener('click', () => termToggle(!tm.on));
+{ let was = '1'; try { was = localStorage.getItem('beacon-term') || '1'; } catch (e) {} if (was !== '0' && innerWidth > 860) termToggle(true, true); }      // it is there from the start, unless it was closed last time
+tmEl.addEventListener('mouseup', () => { if (String(getSelection()) === '') tmIn.focus({ preventScroll: true }); });
+tmEl.addEventListener('scroll', () => tmEl.style.setProperty('--top', tmEl.scrollTop > 2 ? '34px' : '0px'), { passive: true });
+for (const ev of ['input', 'keyup', 'click', 'select', 'focus', 'blur']) tmIn.addEventListener(ev, tmPaint);
+document.addEventListener('selectionchange', () => { if (document.activeElement === tmIn) tmPaint(); });
+tmIn.addEventListener('input', () => { energy = Math.min(1, energy + .22); kick(); });
+tmIn.addEventListener('keydown', e => {
+  if (e.isComposing) return;
+  const ctrl = e.ctrlKey && !e.metaKey && !e.altKey;
+  if (ctrl && e.code === 'KeyC' && (tm.busy || tmIn.selectionStart === tmIn.selectionEnd)) { e.preventDefault(); if (tm.busy) call('termkill').catch(() => {}); else if (tmIn.value) { tmAdd('', 'cmd note').textContent = tmPrompt() + tmIn.value + '^C'; tmIn.value = ''; tm.hi = -1; tmPaint(); tmBottom(); } }
+  else if (ctrl && e.code === 'KeyL') { e.preventDefault(); tmLog.textContent = ''; tm.line = null; tmBottom(); }
+  else if (e.key === 'Escape') { e.preventDefault(); if (cur) ta.focus({ preventScroll: true }); else tmIn.blur(); }
+  else if (e.key === 'Tab') e.preventDefault();
+  else if (tm.busy) return;
+  else if (e.key === 'Enter') { e.preventDefault(); tmRun(tmIn.value.trim()); }
+  else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    e.preventDefault(); if (!tm.hist.length) return;
+    if (tm.hi < 0) { if (e.key === 'ArrowDown') return; tm.draft = tmIn.value; tm.hi = tm.hist.length; }
+    tm.hi += e.key === 'ArrowUp' ? -1 : 1;
+    if (tm.hi >= tm.hist.length) { tm.hi = -1; tmIn.value = tm.draft; } else { tm.hi = Math.max(0, tm.hi); tmIn.value = tm.hist[tm.hi]; }
+    tmIn.setSelectionRange(tmIn.value.length, tmIn.value.length); tmPaint();
+  }
+});
+
+// ---- undo that belongs to the file, not to the text box: it survives switching tabs ----
+let selWas = null;
+ta.addEventListener('beforeinput', e => {
+  if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') { e.preventDefault(); return histStep(e.inputType === 'historyRedo' ? 1 : -1); }
+  selWas = [ta.selectionStart, ta.selectionEnd];
+});
+function histRecord() {
+  const d = cur; if (!d) return; const a = d.last == null ? d.text : d.last, b = ta.value; if (a === b) return;
+  let p = 0, ea = a.length, eb = b.length; const m = Math.min(ea, eb);
+  while (p < m && a.charCodeAt(p) === b.charCodeAt(p)) p++;
+  while (ea > p && eb > p && a.charCodeAt(ea - 1) === b.charCodeAt(eb - 1)) { ea--; eb--; }
+  const op = { p, del: a.slice(p, ea), ins: b.slice(p, eb), s0: selWas || [ea, ea], s1: [ta.selectionStart, ta.selectionEnd], t: performance.now() }, last = d.hist[d.hist.length - 1];
+  selWas = null; d.last = b; d.redo.length = 0;
+  if (last && !last.lock && op.t - last.t < 900) {                                         // a run of typing, or of backspaces, is one step
+    if (!op.del && !last.del && op.ins.length === 1 && op.ins !== '\n' && op.p === last.p + last.ins.length && !(/\s/.test(last.ins.slice(-1)) && /\S/.test(op.ins))) { last.ins += op.ins; last.s1 = op.s1; last.t = op.t; return; }
+    if (!op.ins && !last.ins && op.del.length === 1 && op.p + 1 === last.p) { last.del = op.del + last.del; last.p = op.p; last.s1 = op.s1; last.t = op.t; return; }
+  }
+  d.hist.push(op); if (d.hist.length > 800) d.hist.shift();
+}
+function histStep(dir) {
+  const d = cur; if (!d) return; histRecord();
+  const op = (dir < 0 ? d.hist : d.redo).pop(); if (!op) return;
+  const v = ta.value, put = dir < 0 ? op.del : op.ins, gone = dir < 0 ? op.ins : op.del, sel = dir < 0 ? op.s0 : op.s1;
+  op.lock = true; (dir < 0 ? d.redo : d.hist).push(op);
+  ta.value = d.last = v.slice(0, op.p) + put + v.slice(op.p + gone.length); ta.setSelectionRange(Math.min(sel[0], ta.value.length), Math.min(sel[1], ta.value.length));
+  ta.dispatchEvent(new Event('input')); reveal(); draw();
+}
+
+// ---- changed lines: the buffer against the last commit, as you type ----
+function lineMarks(A, B) {                                                                 // per line of B: 1 added, 2 changed, 4 lines were removed just above
+  const out = new Uint8Array(B.length + 1); let s = 0, ea = A.length, eb = B.length;
+  while (s < ea && s < eb && A[s] === B[s]) s++;
+  while (ea > s && eb > s && A[ea - 1] === B[eb - 1]) { ea--; eb--; }
+  const n = ea - s, m = eb - s, blk = (bi, na, nb) => { for (let k = 0; k < nb; k++) out[bi + k] |= k < na ? 2 : 1; if (!nb && na) out[bi] |= 4; };
+  if (!n || !m) { blk(s, n, m); return out; }
+  const ids = new Map(), id = x => { let v = ids.get(x); if (v === undefined) ids.set(x, v = ids.size); return v; }, a = new Int32Array(n), b = new Int32Array(m);
+  for (let i = 0; i < n; i++) a[i] = id(A[s + i]); for (let j = 0; j < m; j++) b[j] = id(B[s + j]);
+  const MAX = Math.min(n + m, 500), off = MAX + 1, V = new Int32Array(2 * MAX + 3), trace = []; let found = -1;
+  for (let d = 0; d <= MAX && found < 0; d++) {
+    trace.push(V.slice());
+    for (let k = -d; k <= d; k += 2) {
+      let x = (k === -d || (k !== d && V[off + k - 1] < V[off + k + 1])) ? V[off + k + 1] : V[off + k - 1] + 1, y = x - k;
+      while (x < n && y < m && a[x] === b[y]) { x++; y++; }
+      V[off + k] = x; if (x >= n && y >= m) { found = d; break; }
+    }
+  }
+  if (found < 0) { blk(s, n, m); return out; }                                             // too different to bother: the whole stretch is changed
+  const delA = new Uint8Array(n), insB = new Uint8Array(m); let x = n, y = m;
+  for (let d = found; d > 0; d--) {
+    const Vp = trace[d], k = x - y, pk2 = (k === -d || (k !== d && Vp[off + k - 1] < Vp[off + k + 1])) ? k + 1 : k - 1, px = Vp[off + pk2], py = px - pk2;
+    if (pk2 === k + 1) insB[py] = 1; else delA[px] = 1;
+    x = px; y = py;
+  }
+  let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && !delA[i] && !insB[j]) { i++; j++; continue; }
+    let na = 0, nb = 0; const bj = j;
+    for (;;) { if (i < n && delA[i]) { i++; na++; } else if (j < m && insB[j]) { j++; nb++; } else break; }
+    if (!na && !nb) break;
+    blk(s + bj, na, nb);
+  }
+  return out;
+}
+let marksT = 0;
+function marksNow(d) { d = d || cur; if (!d) return; d.marks = typeof d.head === 'string' ? lineMarks(d.head.split('\n'), (d === cur ? ta.value : d.text).split('\n')) : null; if (d === cur) queueDraw(); }
+function marksSoon() { clearTimeout(marksT); marksT = setTimeout(() => marksNow(), 140); }
+async function headFetch(d) { if (!online) return; try { const r = await call('githead', { path: d.path }); const h = r.none ? null : r.text; if (h !== d.head) { d.head = h; marksNow(d); } } catch (e) {} }
+let headsAt = 0;
+function headsRefresh(force) { const now = Date.now(); if (!force && now - headsAt < 4000) return; headsAt = now; for (const d of order) headFetch(d); }   // a commit or a checkout moves what "changed" means
+addEventListener('focus', () => headsRefresh(false));
+ta.addEventListener('input', () => { histRecord(); marksSoon(); });
+
+// ---- coins and meetings: the strip at the bottom ----
+const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }, lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const COIN_EVERY = 5 * 60e3, DIG = '0123456789';
+let coins = lsGet('beacon-coins', null); if (!Array.isArray(coins)) coins = ['BTC', 'AT', 'STRK', 'RIVER']; coins = coins.filter(t => typeof t === 'string' && /^[A-Z0-9]{1,10}$/.test(t)).slice(0, 8);
+const quotes = new Map();                                                                  // ticker -> { v, pct, i, src, at }
+const bn = j => ({ v: +j.lastPrice, pct: +j.priceChangePercent }), bb = j => { const o = j.result && j.result.list && j.result.list[0]; return o ? { v: +o.lastPrice, pct: +o.price24hPcnt * 100 } : {}; };
+const bnK = j => j.map(k => +k[4]), bbK = j => j.result.list.map(k => +k[4]).reverse();      // hourly closes, oldest first
+const SRC = [                                                                              // public market data, no key; tried in this order. Each: name, price and day change, the last 24 hours
+  ['Binance', t => `https://data-api.binance.vision/api/v3/ticker/24hr?symbol=${t}USDT`, bn, t => `https://data-api.binance.vision/api/v3/klines?symbol=${t}USDT&interval=1h&limit=24`, bnK],
+  ['Binance', t => `https://api.binance.com/api/v3/ticker/24hr?symbol=${t}USDT`, bn, t => `https://api.binance.com/api/v3/klines?symbol=${t}USDT&interval=1h&limit=24`, bnK],
+  ['Binance Futures', t => `https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${t}USDT`, bn, t => `https://fapi.binance.com/fapi/v1/klines?symbol=${t}USDT&interval=1h&limit=24`, bnK],
+  ['Bybit', t => `https://api.bybit.com/v5/market/tickers?category=spot&symbol=${t}USDT`, bb, t => `https://api.bybit.com/v5/market/kline?category=spot&symbol=${t}USDT&interval=60&limit=24`, bbK],
+  ['Bybit Futures', t => `https://api.bybit.com/v5/market/tickers?category=linear&symbol=${t}USDT`, bb, t => `https://api.bybit.com/v5/market/kline?category=linear&symbol=${t}USDT&interval=60&limit=24`, bbK]];
+const netOpt = () => ({ cache: 'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+async function quote(t) {
+  const q0 = quotes.get(t), first = q0 ? q0.i : 0;
+  for (let k = 0; k < SRC.length; k++) {
+    const i = (first + k) % SRC.length;
+    try {
+      const r = await fetch(SRC[i][1](t), netOpt()); if (!r.ok) continue;
+      const o = SRC[i][2](await r.json()); if (!(o.v > 0 && isFinite(o.v))) continue;
+      const q = { v: o.v, pct: isFinite(o.pct) ? o.pct : null, i, src: SRC[i][0], at: Date.now(), line: q0 && q0.i === i ? q0.line : null };
+      return q;
+    } catch (e) {}
+  }
+  return null;
+}
+function fmtPrice(v) { const dec = v >= 1000 ? 0 : v >= 1 ? 2 : v >= 0.01 ? 4 : 6, p = v.toFixed(dec).split('.'); return p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (p[1] ? ',' + p[1] : ''); }
+const fmtPct = p => (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p).toFixed(1).replace('.', ',') + '%';
+const COIN_NAMES = { BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', TON: 'Toncoin', BNB: 'BNB', XRP: 'XRP', DOGE: 'Dogecoin', ADA: 'Cardano', TRX: 'TRON', AVAX: 'Avalanche', LINK: 'Chainlink', LTC: 'Litecoin', SUI: 'Sui', STRK: 'Starknet' };
+let coinI = 0, coinT = 0;
+function paintCoins() {                                                                    // one slide per coin; they take turns
+  const box = $('coins');
+  box.innerHTML = coins.length ? coins.map(t => `<div class="cs" data-t="${t}"><div class="cb" aria-hidden="true"${t.length > 3 ? ` style="font-size:${Math.round(100 * 3.15 / t.length)}px"` : ''}>${[...t].map(c => `<span>${c}</span>`).join('')}<i class="bar"></i></div><div class="cr"><span class="cnm"><i></i>${COIN_NAMES[t] || t + ' / USDT'}</span><span class="cp"><small>$</small><span class="v">—</span><em></em></span></div></div>`).join('') : '<button type="button" class="add">+ монеты</button>';
+  for (const t of coins) paintCoin(t, false);
+  coinI = Math.min(coinI, Math.max(0, coins.length - 1)); const sl = box.children[coinI];
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (sl && sl.isConnected && sl.classList.contains('cs')) sl.classList.add('is-on'); }));
+  clearInterval(coinT); if (coins.length > 1) coinT = setInterval(coinNext, 5600);
+}
+function coinNext() {
+  const sl = $('coins').querySelectorAll('.cs'); if (sl.length < 2 || document.hidden) return;
+  const prev = sl[coinI % sl.length]; prev.classList.remove('is-on'); prev.classList.add('is-out'); setTimeout(() => prev.classList.remove('is-out'), 800);
+  coinI = (coinI + 1) % sl.length; sl[coinI].classList.add('is-on');
+}
+function paintCoin(t, fx) {
+  const el = $('coins').querySelector(`.cs[data-t="${t}"]`), q = quotes.get(t); if (!el || !q) return;
+  const v = el.querySelector('.v'), em = el.querySelector('em'), txt = fmtPrice(q.v), same = v.textContent === txt;
+  v.textContent = txt; if (fx && !same && el.classList.contains('is-on')) tmFx(v, txt, DIG);
+  em.textContent = q.pct == null ? '' : fmtPct(q.pct); em.className = q.pct > 0 ? 'up' : q.pct < 0 ? 'dn' : ''; el.classList.add('live');
+  el.title = `${t}/USDT · ${q.src} · ${new Date(q.at).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' })} · процент за сутки · нажмите, чтобы изменить список`;
+}
+let coinsBusy = false;
+async function updateCoins() {
+  if (coinsBusy || document.hidden) return; coinsBusy = true;
+  await Promise.all(coins.map(async t => { const q = await quote(t); if (q) { quotes.set(t, q); paintCoin(t, true); if ($('wPop').dataset.m === 'coin' && !$('wPop').hidden) wPaint(); } }));
+  coinsBusy = false;
+}
+setInterval(updateCoins, COIN_EVERY);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && coins.some(t => !quotes.get(t) || Date.now() - quotes.get(t).at > COIN_EVERY)) updateCoins(); });
+
+// meetings: weekdays' regulars and one-offs for today; nothing but a time is ever shown outside the list
+const dayKey = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+let meets = lsGet('beacon-meets', null), meetOnce = true, meetKey = '';
+if (!Array.isArray(meets)) meets = [];                                                     // nothing built in: the list is the user's own and lives in the browser only
+meets = meets.filter(m => m && /^\d\d:\d\d$/.test(m.at) && typeof m.title === 'string' && (m.wd || m.day === dayKey()));       // yesterday's one-offs are gone
+function meetToday() {
+  const d = new Date(), wd = d.getDay(), now = d.getHours() * 60 + d.getMinutes();
+  return meets.map((m, i) => ({ m, i })).filter(o => o.m.wd ? wd >= 1 && wd <= 5 : o.m.day === dayKey()).sort((a, b) => a.m.at < b.m.at ? -1 : a.m.at > b.m.at ? 1 : 0)
+    .map(o => { const st = +o.m.at.slice(0, 2) * 60 + +o.m.at.slice(3); return { ...o, in: st - now, state: now >= st + 30 ? 'done' : now >= st ? 'now' : 'next' }; });
+}
+function meetTick() {
+  const list = meetToday(), left = list.filter(o => o.state !== 'done').length, soon = list.find(o => o.state === 'next' && o.in <= 5), now = list.find(o => o.state === 'now' && o.in > -5), b = $('meetBtn');
+  b.className = now ? 'now' : soon ? 'soon' : ''; b.textContent = now ? 'встреча сейчас' : soon ? `встреча через ${soon.in} мин` : left ? `встречи · ${left}` : 'встречи';
+  const key = now ? 'n' + now.m.at : soon ? 's' + soon.m.at : '';
+  if (key && key !== meetKey) { ringEl.classList.remove('call'); void ringEl.offsetWidth; ringEl.classList.add('call'); setTimeout(() => ringEl.classList.remove('call'), 2900); energy = 1; kick(); snd('meet'); }   // the beacon calls: three rings, no words
+  meetKey = key; document.title = (key ? '◉ ' : '') + document.title.replace(/^◉ /, '');
+  if ($('wPop').dataset.m === 'meet' && !$('wPop').hidden) wPaint(true);
+}
+setInterval(meetTick, 15000);
+
+// the small list above the strip: coins or meetings, add and remove
+const wp = $('wPop'); let wMsg = '';
+function wOpen(mode) { if (!mode) return wClose(); wp.dataset.m = mode; wMsg = ''; wp.hidden = false; wPaint(); const i = wp.querySelector('input'); if (i) i.focus(); }
+function wClose() { if (wp.hidden) return; wp.hidden = true; if (cur) ta.focus({ preventScroll: true }); }
+function wPaint(keep) {
+  const inp = wp.querySelector('input'), val = keep && inp ? inp.value : '', foc = keep && document.activeElement === inp;
+  if (wp.dataset.m === 'wx') {
+    const n = wxNow, k = n ? WXT(n.code) : null;
+    wp.innerHTML = `<h3><span>погода</span><span>${wx ? esc(wx.name || 'здесь') : ''}</span></h3><form><input type="text" maxlength="60" spellcheck="false" autocomplete="off" placeholder="другой город" aria-label="Город"><button type="submit">найти</button></form>`
+      + (n ? `<div class="row"><span class="k">${wxT(n.t)}</span><span class="t">${k[0]}</span><span class="st">ощущается ${wxT(n.feel)}</span></div><div class="row"><span class="k">ветер</span><span class="t">${Math.round(n.wind)} м/с</span><span class="st">Open-Meteo · ${new Date(n.at).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' })}</span></div>` : '')
+      + `<button type="button" class="geo" id="wxGeo">${wx && wx.auto ? 'обновить по геопозиции' : 'определить по геопозиции'}</button><div class="msg${wMsg[0] === '·' ? ' dim' : ''}">${esc(wMsg)}</div>`;
+  } else if (wp.dataset.m === 'coin') {
+    wp.innerHTML = `<h3><span>монеты</span><span>обновление раз в 5 минут</span></h3><form><input type="text" maxlength="10" spellcheck="false" autocomplete="off" placeholder="тикер, например ETH" aria-label="Тикер"><button type="submit">добавить</button></form>`
+      + coins.map(t => { const q = quotes.get(t); return `<div class="row"><span class="k">${t}</span><span class="t">${q ? fmtPrice(q.v) + ' $' : 'нет цены'}</span><span class="st">${q ? esc(q.src) : ''}</span><button type="button" data-x="${t}" aria-label="Убрать ${t}">×</button></div>`; }).join('')
+      + `<div class="msg${wMsg[0] === '·' ? ' dim' : ''}">${esc(wMsg)}</div>`;
+  } else {
+    const d = new Date(), list = meetToday();
+    wp.innerHTML = `<h3><span>встречи</span><span>${d.toLocaleDateString('ru', { day: 'numeric', month: 'long' })}</span></h3><form><input type="text" maxlength="80" spellcheck="false" autocomplete="off" placeholder="10:30 название" aria-label="Время и название"><button type="button" id="wKind" title="Переключить: только сегодня или каждый будний день">${meetOnce ? 'сегодня' : 'по будням'}</button></form>`
+      + (list.length ? list.map(o => `<div class="row ${o.state}"><time>${o.m.at}</time><span class="t">${esc(o.m.title)}</span><span class="st">${o.state === 'now' ? 'сейчас' : o.state === 'done' ? '' : o.m.wd ? 'будни' : 'сегодня'}</span><button type="button" data-i="${o.i}" aria-label="Убрать">×</button></div>`).join('') : `<div class="row"><span class="st">${d.getDay() % 6 ? 'на сегодня ничего' : 'выходной, встреч нет'}</span></div>`)
+      + `<div class="msg">${esc(wMsg)}</div>`;
+  }
+  const n = wp.querySelector('input'); if (n && keep) { n.value = val; if (foc) n.focus(); }
+}
+wp.addEventListener('submit', async e => {
+  e.preventDefault(); const inp = wp.querySelector('input'), raw = inp.value.trim(); if (!raw) return;
+  if (wp.dataset.m === 'wx') {
+    wMsg = '· ищу…'; wPaint(true);
+    try {
+      const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=ru&name=' + encodeURIComponent(raw), netOpt()), g = ((await r.json()).results || [])[0];
+      if (!g) { wMsg = 'такого места не нашёл'; return wPaint(true); }
+      wx = { lat: +g.latitude.toFixed(2), lon: +g.longitude.toFixed(2), name: g.name }; lsSet('beacon-wx', wx); wxNow = null; wMsg = ''; await wxLoad(); wPaint();
+    } catch (err) { wMsg = 'нет связи с сервисом погоды'; wPaint(true); }
+  } else if (wp.dataset.m === 'coin') {
+    const t = raw.toUpperCase().replace(/[\s/-]?USDT$/, '');
+    if (!/^[A-Z0-9]{1,10}$/.test(t)) { wMsg = 'тикер: латинские буквы и цифры'; return wPaint(true); }
+    if (coins.includes(t)) { wMsg = t + ' уже в списке'; return wPaint(true); }
+    if (coins.length >= 8) { wMsg = 'не больше восьми, строка не резиновая'; return wPaint(true); }
+    wMsg = '· ищу ' + t + '…'; wPaint(true); const q = await quote(t);
+    if (!q) { wMsg = `не нашёл ${t}/USDT на Binance и Bybit`; return wPaint(true); }
+    quotes.set(t, q); coins.push(t); lsSet('beacon-coins', coins); wMsg = ''; paintCoins(); wPaint(); wp.querySelector('input').focus();
+  } else {
+    const m = /^(\d{1,2})[:.\s](\d{2})\s+(.+)$/.exec(raw);
+    if (!m || +m[1] > 23 || +m[2] > 59) { wMsg = 'формат: 10:30 название'; return wPaint(true); }
+    meets.push(meetOnce ? { at: m[1].padStart(2, '0') + ':' + m[2], title: m[3], day: dayKey() } : { at: m[1].padStart(2, '0') + ':' + m[2], title: m[3], wd: 1 });
+    lsSet('beacon-meets', meets); wMsg = ''; wPaint(); wp.querySelector('input').focus(); meetTick();
+  }
+});
+wp.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'wKind') { meetOnce = !meetOnce; return wPaint(true); }
+  if (b.id === 'wxGeo') { wMsg = '· спрашиваю у браузера, где вы…'; wPaint(true); return wxLocate(true); }
+  if (b.dataset.x) { coins = coins.filter(t => t !== b.dataset.x); lsSet('beacon-coins', coins); paintCoins(); wPaint(true); }
+  else if (b.dataset.i) { meets.splice(+b.dataset.i, 1); lsSet('beacon-meets', meets); wPaint(true); meetTick(); }
+});
+$('coins').addEventListener('click', () => wOpen(wp.dataset.m === 'coin' && !wp.hidden ? '' : 'coin'));
+$('meetBtn').addEventListener('click', () => wOpen(wp.dataset.m === 'meet' && !wp.hidden ? '' : 'meet'));
+$('wxBtn').addEventListener('click', () => wOpen(wp.dataset.m === 'wx' && !wp.hidden ? '' : 'wx'));
+
+// ---- the weather where you are: the browser says where, Open-Meteo says what (no key; the place is rounded to about a kilometre) ----
+const WX_EVERY = 15 * 60e3; let wx = lsGet('beacon-wx', null), wxNow = null;
+if (!wx || !isFinite(wx.lat) || !isFinite(wx.lon)) wx = null;
+const WXT = c => c === 0 ? ['ясно', 'sun'] : c === 1 ? ['малооблачно', 'part'] : c === 2 ? ['переменная облачность', 'part'] : c === 3 ? ['пасмурно', 'cloud'] : c <= 48 ? ['туман', 'fog'] : c <= 57 ? ['морось', 'rain'] : c <= 67 ? ['дождь', 'rain'] : c <= 77 ? ['снег', 'snow'] : c <= 82 ? ['ливень', 'rain'] : c <= 86 ? ['снегопад', 'snow'] : ['гроза', 'storm'];
+const WXC = 'M7 15h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 8.5 3.3 3.3 0 0 0 7 15z', WXI = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>', moon: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/>',
+  part: '<circle cx="8" cy="8" r="3"/><path d="M8 2.5v1M2.5 8h1M4.1 4.1l.7.7M10 19h8a3.5 3.5 0 0 0 .4-6.98A5 5 0 0 0 9 13.5 2.8 2.8 0 0 0 10 19z"/>', cloud: '<path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 11.5 3.3 3.3 0 0 0 7 18z"/>',
+  rain: `<path d="${WXC}M9 18l-1 3M13 18l-1 3M17 18l-1 3"/>`, snow: `<path d="${WXC}M9 18.5h.01M13 18.5h.01M17 18.5h.01M11 21.5h.01M15 21.5h.01" stroke-width="1.8"/>`,
+  fog: '<path d="M4 9h16M6 13h14M4 17h12"/>', storm: `<path d="${WXC}M13 16.5l-3 3.5h4l-2 3"/>` };
+const wxT = t => { const r = Math.round(t); return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r) + '°'; };
+function wxPaint(note) {
+  const b = $('wxBtn'), n = wxNow;
+  if (!n) { b.innerHTML = `<span>${esc(note || (wx ? 'погода…' : 'погода · указать город'))}</span>`; b.title = 'Погода'; return; }
+  const k = WXT(n.code);
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${WXI[k[1] === 'sun' && !n.day ? 'moon' : k[1]]}</svg><b>${wxT(n.t)}</b><span>${esc(wx.name ? wx.name + ' · ' : '')}${k[0]}</span>`;
+  b.title = `ощущается ${wxT(n.feel)} · ветер ${Math.round(n.wind)} м/с · Open-Meteo · ${new Date(n.at).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' })}`;
+  if (wp.dataset.m === 'wx' && !wp.hidden) wPaint(true);
+}
+async function wxLoad() {
+  if (!wx) return wxPaint();
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${wx.lat}&longitude=${wx.lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day&wind_speed_unit=ms&timezone=auto`, netOpt()); if (!r.ok) throw 0;
+    const c = (await r.json()).current; if (!c || !isFinite(c.temperature_2m)) throw 0;
+    wxNow = { t: c.temperature_2m, feel: c.apparent_temperature, code: c.weather_code, wind: c.wind_speed_10m, day: c.is_day, at: Date.now() };
+  } catch (e) {}
+  wxPaint(wxNow ? '' : 'погода недоступна');
+}
+function wxLocate(asked) {
+  const no = () => { if (asked) { wMsg = 'браузер не дал геопозицию: впишите город'; if (!wp.hidden) wPaint(true); } wxPaint(); };
+  if (!navigator.geolocation) return no();
+  navigator.geolocation.getCurrentPosition(async p => {
+    const lat = +p.coords.latitude.toFixed(2), lon = +p.coords.longitude.toFixed(2); let name = wx && wx.auto && wx.lat === lat && wx.lon === lon ? wx.name : '';
+    if (!name) try { const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=ru`, netOpt()), j = await r.json(); name = j.city || j.locality || j.principalSubdivision || ''; } catch (e) {}
+    wx = { lat, lon, name, auto: 1 }; lsSet('beacon-wx', wx); wMsg = ''; await wxLoad(); if (asked && !wp.hidden) wPaint();
+  }, no, { maximumAge: 30 * 60e3, timeout: 15000 });
+}
+setInterval(() => { if (!document.hidden) wxLoad(); }, WX_EVERY);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && wx && (!wxNow || Date.now() - wxNow.at > WX_EVERY)) wxLoad(); });
+wxPaint(); setTimeout(() => { if (wx) wxLoad(); if (!wx || wx.auto) wxLocate(false); }, 0);
+addEventListener('mousedown', e => { if (!wp.hidden && !e.target.closest('#wPop, #strip')) wClose(); });
+paintCoins(); setTimeout(() => { updateCoins(); meetTick(); }, 0);
+
+// ---- wake: a phrase comes up out of green glyphs somewhere in the background, holds, and sinks back ----
+const WAKE = ['wake up', 'you are here and now'];
+const WAKE_EVERY = [12, 18];                                                               // seconds between phrases. A test pace for now; [600, 900] is once in 10–15 minutes
+let wakeI = 0;
+const wakeNext = () => setTimeout(wakeShow, (WAKE_EVERY[0] + Math.random() * (WAKE_EVERY[1] - WAKE_EVERY[0])) * 1000);
+let wakeBusy = false;
+function wakeShow(force) {                                                                // force: show this phrase now (the focus timer does), outside the usual turns
+  force = typeof force === 'string' ? force : ''; const done = () => { wakeBusy = false; if (!force) wakeNext(); };
+  if (wakeBusy) return force ? 0 : wakeNext(); if (document.hidden || gitOpen) return done();
+  wakeBusy = true;
+  const el = $('wake'), text = (force || WAKE[wakeI++ % WAKE.length]).toUpperCase(), G = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄ0123456789:=*+<>', g = () => G[Math.random() * G.length | 0];
+  el.style.fontSize = ''; const fs = parseFloat(getComputedStyle(el).fontSize) * (.8 + Math.random() * .5), w = text.length * fs * 1.3, W = hero.clientWidth, H = hero.clientHeight;
+  // somewhere free: not over the git button, the file tag, the coins, the terminal or an open window
+  const hr = hero.getBoundingClientRect(), busy = ['gitBtn', 'tag', 'strip', 'wPop', 'peek', 'term'].map(id => $(id)).filter(e => e && !e.hidden).map(e => e.getBoundingClientRect()).filter(r => r.width);
+  let spot = null;
+  for (let n = 0; n < 40 && !spot; n++) {
+    const x = Math.max(12, W * .2 + Math.random() * Math.max(0, W * .78 - w - W * .2)), y = H * (.5 + Math.random() * .34), m = 26;
+    if (!busy.some(r => x < r.right - hr.left + m && x + w > r.left - hr.left - m && y < r.bottom - hr.top + m && y + fs > r.top - hr.top - m)) spot = [x, y];
+  }
+  if (!spot) return done();
+  el.style.fontSize = fs + 'px'; el.style.left = spot[0] + 'px'; el.style.top = spot[1] + 'px';
+  el.innerHTML = [...text].map(c => `<span${c === ' ' ? ' data-sp="1"' : ''}> </span>`).join(''); el.hidden = false;
+  const sp = [...el.children].map((s, i) => ({ s, c: text[i], a: 250 + Math.random() * 500, lock: 900 + Math.random() * 1500, out: Math.random() * 1300, st: '' })).filter(o => !o.s.dataset.sp);
+  if (still) { for (const o of sp) { o.s.textContent = o.c; o.s.className = 'on'; } return setTimeout(() => { el.hidden = true; done(); }, 4000); }
+  const up = 2500, hold = up + 2400 + text.length * 60, t0 = performance.now();
+  const iv = setInterval(() => {
+    const t = performance.now() - t0;
+    for (const o of sp) {
+      const st = t < o.a ? '' : t < o.lock ? 'g' : t < hold + o.out ? 'on' : t < hold + o.out + 500 ? 'g' : '';
+      if (st === 'g') o.s.textContent = g(); else if (st === 'on' && o.st !== 'on') o.s.textContent = o.c;
+      if (st !== o.st) o.s.className = o.st = st;
+    }
+    if (t > hold + 2500) { clearInterval(iv); el.hidden = true; done(); }
+  }, 75);
+}
+setTimeout(wakeShow, 5000);
+
+// ---- sounds: a few quiet synthesised ticks, no files; off with Alt+S ----
+let ac = null, sndOn = lsGet('beacon-snd', 1) ? 1 : 0;
+function tone(f, at, dur, type, vol, f2) {
+  const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, at); if (f2) o.frequency.exponentialRampToValueAtTime(f2, at + dur);
+  g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + .006); g.gain.exponentialRampToValueAtTime(.0001, at + dur); o.connect(g).connect(ac.destination); o.start(at); o.stop(at + dur + .02);
+}
+function snd(kind) {
+  if (!sndOn) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); const t = ac.currentTime + .01;
+    if (kind === 'save') { tone(190, t, .1, 'sine', .14, 85); tone(2600, t, .02, 'square', .012); }
+    else if (kind === 'err') tone(150, t, .2, 'triangle', .1, 70);
+    else if (kind === 'meet') for (let i = 0; i < 3; i++) { tone(1320, t + i * .9, .55, 'sine', .07); tone(1980, t + i * .9, .3, 'sine', .025); }
+    else if (kind === 'pomo') [660, 880, 1320].forEach((f, i) => tone(f, t + i * .17, .9, 'sine', .08));
+    else if (kind === 'rest') { tone(880, t, .5, 'sine', .06); tone(660, t + .2, .7, 'sine', .06); }
+    else if (kind === 'tick') tone(1800, t, .03, 'sine', .03);
+  } catch (e) {}
+}
+function sndPaint() { const b = $('sndBtn'); b.textContent = 'звук'; b.classList.toggle('off', !sndOn); }
+function sndToggle() { sndOn = sndOn ? 0 : 1; lsSet('beacon-snd', sndOn); sndPaint(); snd('tick'); }
+$('sndBtn').addEventListener('click', sndToggle); sndPaint();
+
+// ---- themes ----
+function setTheme(i) {
+  themeI = (i + THEMES.length) % THEMES.length; const t = THEMES[themeI], st = document.documentElement.style;
+  st.setProperty('--hot', t[1]); st.setProperty('--rh', t[4] + 'deg'); glTheme(); lsSet('beacon-theme', themeI);
+  $('themeBtn').innerHTML = `тема ${themeI + 1}/${THEMES.length} · <b>${t[0]}</b>`; try { kick(); } catch (e) {}
+}
+$('themeBtn').addEventListener('click', e => setTheme(themeI + (e.shiftKey ? -1 : 1))); setTheme(themeI);
+
+// ---- focus timer on the beacon: 25 minutes of work, 5 of rest; the arc inside the ring keeps the time ----
+const POMO = [25, 5];                                                                      // minutes: focus, break
+let pomo = lsGet('beacon-pomo', null), pomoT = 0;
+function pomoPaint() {
+  const b = $('pomoBtn'), sv = $('pomo'), arc = sv.querySelector('.ar');
+  if (!pomo) { b.textContent = 'фокус'; b.className = 'cap'; sv.setAttribute('class', ''); return; }
+  const len = POMO[pomo.rest ? 1 : 0] * 60e3, left = Math.max(0, pomo.t0 + len - Date.now()), k = 1 - left / len, m = Math.floor(left / 60e3), sec = Math.floor(left / 1000) % 60;
+  b.textContent = (pomo.rest ? 'перерыв ' : 'фокус ') + m + ':' + String(sec).padStart(2, '0'); b.className = 'cap ' + (pomo.rest ? 'rest' : 'run'); sv.setAttribute('class', pomo.rest ? 'rest' : 'run');
+  arc.style.strokeDasharray = '1'; arc.style.strokeDashoffset = pomo.rest ? k : 1 - k;       // fills while you work, drains while you rest
+}
+function pomoTick() {
+  if (!pomo) return;
+  const len = POMO[pomo.rest ? 1 : 0] * 60e3;
+  if (Date.now() >= pomo.t0 + len) {
+    const late = Date.now() - pomo.t0 - len > 90e3;                                         // the page was closed across the end: no fanfare for the past
+    if (!pomo.rest) { pomo = { t0: late ? Date.now() - POMO[1] * 60e3 : Date.now(), rest: 1 }; if (!late) { snd('pomo'); ringEl.classList.remove('call'); void ringEl.offsetWidth; ringEl.classList.add('call'); setTimeout(() => ringEl.classList.remove('call'), 2900); energy = 1; kick(); wakeShow('wake up'); flash('фокус окончен · перерыв'); } }
+    else { pomo = null; if (!late) { snd('rest'); flash('перерыв окончен'); } }
+    lsSet('beacon-pomo', pomo); if (pomo && Date.now() >= pomo.t0 + POMO[1] * 60e3) return pomoTick();
+  }
+  pomoPaint();
+}
+function pomoToggle() { pomo = pomo ? null : { t0: Date.now(), rest: 0 }; lsSet('beacon-pomo', pomo); snd('tick'); pomoPaint(); if (pomo) flash('фокус · ' + POMO[0] + ' минут'); }
+$('pomoBtn').addEventListener('click', pomoToggle);
+if (pomo && !(isFinite(pomo.t0) && pomo.t0 <= Date.now())) pomo = null;
+pomoT = setInterval(pomoTick, 1000); setTimeout(pomoTick, 0);
+
+// ---- the socket ----
+const demo = location.protocol === 'file:' || !/^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+let ws = null, seq = 0; const pend = new Map();
+function call(op, args) {
+  return new Promise((res, rej) => { if (!online) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, args))); });
+}
+async function onDiskChange(path, mtime, gone) {
+  const d = docs.get(path); if (!d || (!gone && mtime === d.mtime)) return;
+  if (gone) { d.conflict = true; if (d === cur) flash('файл удалён на диске', true); return; }
+  if (d.dirty) { d.conflict = true; if (d === cur) paintTag(); return; }
+  try {
+    const r = await call('open', { path }); d.text = d.saved = d.last = r.text; d.hist = []; d.redo = []; d.mtime = r.mtime; d.crlf = r.crlf; marksNow(d);
+    if (d === cur) { const s = ta.selectionStart, top = edBody.scrollTop; ta.value = r.text; ta.setSelectionRange(Math.min(s, r.text.length), Math.min(s, r.text.length)); rescan(); edBody.scrollTop = top; draw(); flash('обновлён с диска'); }
+  } catch (e) {}
+}
+// the page and the server have to be the same build: an old tab on a new server (or the other way round) is the usual reason for "it stopped working"
+const PAGE = '__BEACON_PAGE__', NEED_SERVER = 16;
+function stale(h) {
+  if ((h.v || 0) < NEED_SERVER) { online = false; flashMsg = ['сервер старой версии · остановите его и запустите заново', true]; clearTimeout(flashT); paintTag(); return true; }
+  setTimeout(() => { if (tm.on) tmCwd(); }, 0);
+  if (h.page && PAGE.length === 8 && h.page !== PAGE) {
+    stash(); if (!order.some(d => d.dirty)) { location.reload(); return true; }
+    flashMsg = ['страница обновилась · сохраните файлы и обновите вкладку', true]; clearTimeout(flashT); paintTag();
+  }
+  return false;
+}
+addEventListener('focus', () => { if (online) call('hello').then(stale).catch(() => {}); readBranch(); });
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = async () => {
+    online = true;
+    try {
+      { const h = await call('hello'); rootName = h.root; rootDir = h.dir; sshLabel = h.label || ''; if (stale(h)) return; } setFiles((await call('tree')).files); document.title = rootName + ' · Beacon';
+      for (const d of order) call('open', { path: d.path }).then(r => { if (r.mtime !== d.mtime) { if (d.dirty) d.conflict = true; else onDiskChange(d.path, r.mtime); } }).catch(() => {});   // after a reconnect: watch the open files again
+    } catch (e) {}
+    paintTag(); readBranch(); if (!order.length) palette('tree');
+  };
+  ws.onmessage = m => {
+    let o; try { o = JSON.parse(m.data); } catch (e) { return; }
+    if (o.ev === 'live') return onLive(o);
+    if (o.ev === 'term') return onTerm(o);
+    if (o.ev) return onDiskChange(o.path, o.mtime, o.ev === 'gone');
+    const p = pend.get(o.id); if (!p) return; pend.delete(o.id); o.ok ? p[0](o) : p[1](new Error(o.err || 'error'));
+  };
+  ws.onclose = () => { online = false; paintBranch(null); for (const p of pend.values()) p[1](new Error('offline')); pend.clear(); paintTag(); setTimeout(connect, 1500); };
+}
+
+// ---- font try-out: click the caption in the top bar (or Alt+F) to walk through the candidates ----
+const FONTS = [
+  ['SF Mono', '"SF Mono", ui-monospace, Menlo, monospace', 400, 1, '.1em'],
+  ['Martian Mono', '"Martian Mono", monospace', 300, .9, '.06em'],
+  ['Share Tech Mono', '"Share Tech Mono", monospace', 400, 1.12, '.14em'],
+  ['IBM Plex Mono', '"IBM Plex Mono", monospace', 300, 1.02, '.09em'],
+  ['Azeret Mono', '"Azeret Mono", monospace', 300, .98, '.08em'],
+  ['DM Mono', '"DM Mono", monospace', 300, 1.04, '.1em'],
+  ['Space Mono', '"Space Mono", monospace', 400, .98, '.07em'],
+  ['JetBrains тонкий', '"JetBrains Mono", monospace', 200, 1.02, '.12em'],
+  ['JetBrains капитель', '"JetBrains Mono", monospace', 300, .86, '.24em', 'uppercase'],
+  ['Major Mono', '"Major Mono Display", monospace', 400, 1, '.12em'],
+];
+let fi = 0; try { fi = +localStorage.getItem('beacon-font') || 0; } catch (e) {}
+function setFont(i) {
+  fi = (i + FONTS.length) % FONTS.length; const [name, fam, w, sz, sp, tr] = FONTS[fi], st = $('ed').style;
+  st.setProperty('--cf', fam); st.setProperty('--cw', w); st.setProperty('--cs', sz); st.setProperty('--cl', sp); st.setProperty('--ct', tr || 'none'); for (const k of ['--cf', '--cs', '--cl']) $('term').style.setProperty(k, st.getPropertyValue(k));
+  $('fontBtn').innerHTML = `шрифт ${fi + 1}/${FONTS.length} · <b>${name}</b>`;
+  try { localStorage.setItem('beacon-font', fi); } catch (e) {}
+  relayout();
+}
+$('fontBtn').addEventListener('click', e => setFont(fi + (e.shiftKey ? -1 : 1)));
+if (document.fonts) document.fonts.addEventListener('loadingdone', relayout);
+setFont(fi);
+if (location.hash === '#debug') window.__bx = { call, state: () => ({ nLines, states: states.join(''), unit: cur && cur.unit, fileList, rows: palHits.map(r => r.t + ':' + (r.name || r.path || r.text)), sel: palSel, mode: palMode }) };   // test hook
+if (demo) show(addDoc('черновик.ts', `// сервер не запущен: это черновик, он никуда не сохраняется
+const beacon = {
+    name: 'Vela Sahar',
+    radius: 120,
+    active: true,
+};
+
+export const find = (noise: string) =>
+    \`\${beacon.name}: сигнал в \${noise}\`;`, 0, false));
+else { show(null); connect(); }
+let vis = true, rt = 0, lw = 0, lh = 0;
+new IntersectionObserver(e => { const v = e[0].isIntersecting; vis = v; kick(); }).observe(hero);   // no work while the hero is off screen
+addEventListener('resize', () => { if (hero.clientWidth === lw && Math.abs(hero.clientHeight - lh) < 120) return; clearTimeout(rt); rt = setTimeout(() => { lw = hero.clientWidth; lh = hero.clientHeight; build(); kick(); }, 180); });
+lw = hero.clientWidth; lh = hero.clientHeight; build(); kick();
+})();
+</script>
+</body>
+</html>

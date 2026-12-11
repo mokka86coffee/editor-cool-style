@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beacon · git</title>
+<!-- beacon-close-git: this page is shown by the editor in a frame and asks it to close itself -->
+<style>
+  :root { --mcd: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 26 26'%3E%3Ccircle cx='13' cy='13' r='10' fill='%234fd1c5' fill-opacity='.07'/%3E%3Cpath d='M13 4.5a8.5 8.5 0 0 1 8.5 8.5M13 21.5A8.5 8.5 0 0 1 4.5 13' fill='none' stroke='%2305080d' stroke-opacity='.8' stroke-width='3'/%3E%3Cpath d='M13 4.5a8.5 8.5 0 0 1 8.5 8.5M13 21.5A8.5 8.5 0 0 1 4.5 13' fill='none' stroke='%238ff3e6' stroke-width='1.2'/%3E%3Ccircle cx='13' cy='13' r='3.4' fill='%2305080d' fill-opacity='.8'/%3E%3Ccircle cx='13' cy='13' r='2.2' fill='%23eafffb'/%3E%3C/svg%3E") 13 13, default; --mcp: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'%3E%3Ccircle cx='15' cy='15' r='12' fill='%23ff9a4a' fill-opacity='.1'/%3E%3Ccircle cx='15' cy='15' r='10' fill='none' stroke='%2305080d' stroke-opacity='.8' stroke-width='3.2'/%3E%3Ccircle cx='15' cy='15' r='10' fill='none' stroke='%23ffb070' stroke-width='1.3'/%3E%3Cpath d='M15 1.5v4M15 24.5v4M1.5 15h4M24.5 15h4' stroke='%23ffb070' stroke-width='1.2'/%3E%3Ccircle cx='15' cy='15' r='3.8' fill='%2305080d' fill-opacity='.8'/%3E%3Ccircle cx='15' cy='15' r='2.6' fill='%23fff3e6'/%3E%3C/svg%3E") 15 15, pointer; --mct: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='24' viewBox='0 0 16 24'%3E%3Cpath d='M4 2.5h3.2M8.8 2.5H12M4 21.5h3.2M8.8 21.5H12M8 2.5v19' fill='none' stroke='%2305080d' stroke-opacity='.85' stroke-width='3.2' stroke-linecap='round'/%3E%3Cpath d='M4 2.5h3.2M8.8 2.5H12M4 21.5h3.2M8.8 21.5H12M8 2.5v19' fill='none' stroke='%238ff3e6' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E") 8 12, text; --bg: #05080d; --ink: #e9f0f5; --mute: #6f8796; --dim: #4d6270; --teal: #4fd1c5; --hot: #ff9a3c; --blue: #9db8ff; --red: #ff6b6f;
+    --mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; --caps: "Avenir Next", "Helvetica Neue", system-ui, sans-serif; }
+  /* the mouse pointer belongs to the scene: a teal reticle, an orange ring over what can be pressed, a thin beam over text */
+  html { cursor: var(--mcd); } button, a, summary, label { cursor: var(--mcp); } textarea, input { cursor: var(--mct); }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; overflow: hidden; background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
+  .cap { font: 500 10px/1 var(--caps); letter-spacing: .42em; text-transform: uppercase; white-space: nowrap; }
+  .stage { position: relative; height: 100vh; min-height: 560px; overflow: hidden;
+    background: radial-gradient(60% 70% at 42% 45%, #0b1420 0%, rgba(11,20,32,0) 70%), radial-gradient(40% 50% at 90% 85%, #0b1f22 0%, rgba(11,31,34,0) 70%), #05080d; }
+  .stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+  .stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 100% at 50% 50%, rgba(0,0,0,0) 55%, rgba(0,0,0,.55) 100%); z-index: 5; }
+  .engr { text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(190,230,235,.14); }
+  .noscroll { scrollbar-width: none; } .noscroll::-webkit-scrollbar { display: none; }
+
+  .top { position: absolute; z-index: 6; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 28px; padding: 22px clamp(18px, 3.5vw, 52px); color: var(--mute); }
+  .top b { color: #fff; font-weight: 500; display: flex; align-items: center; gap: 10px; }
+  .top b i { width: 5px; height: 5px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 10px 2px var(--teal); }
+  .top .on { color: #fff; } .top .sp { flex: 1; } .top #back { cursor: var(--mcp); } .top #back:hover { color: var(--ink); }
+  #fetchB { cursor: var(--mcp); display: flex; align-items: center; gap: 9px; } #fetchB:hover { color: var(--ink); } #fetchB.err { color: var(--red); } #fetchB.ok { color: var(--teal); }
+  #fetchB::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .7; } #fetchB.run::before { animation: blink .7s steps(2) infinite; background: var(--hot); opacity: 1; box-shadow: 0 0 8px 1px var(--hot); }
+  @keyframes blink { 50% { opacity: .15; } }
+  #curB { text-transform: none; font: 400 11px/1 var(--mono); letter-spacing: .08em; color: #fff; } #curF { color: #e88a86; font: 400 11px/1 var(--mono); letter-spacing: .04em; text-transform: none; }
+
+  .col-h { position: absolute; z-index: 3; color: var(--dim); font-size: 9px; }
+  #branches { position: absolute; z-index: 3; left: clamp(18px, 3.5vw, 52px); top: calc(16vh - 14px); z-index: 7; width: 34vw; padding: 14px 7vw 8vh 0; background: linear-gradient(90deg, rgba(5,8,13,.98) 82%, rgba(5,8,13,0)); -webkit-mask-image: linear-gradient(180deg, #000 88%, transparent 100%); mask-image: linear-gradient(180deg, #000 88%, transparent 100%); bottom: 6vh; overflow: auto; }
+  .br { position: relative; display: flex; align-items: baseline; gap: 10px; padding: 0 0 0 14px; height: var(--bh, 32px); font: 400 11px/var(--bh, 32px) var(--mono); letter-spacing: .08em; color: #8fa6b3; cursor: var(--mcp); white-space: nowrap; }
+  .br > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+  .br .t { margin-left: auto; color: var(--dim); font: 500 8px/1 var(--caps); letter-spacing: .3em; text-transform: uppercase; flex: none; }
+  .br em { font-style: normal; color: var(--hot); font-size: 9px; flex: none; }
+  .br:hover { color: #cfdbe4; } .br.cur { color: #fff; }
+  .br.cur::before { content: ""; position: absolute; left: 0; top: 50%; width: 5px; height: 5px; margin-top: -3px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 9px 2px var(--teal); }
+  .br.off { color: #56697b; } .br.pick { color: #fff; } .br.pick::after { content: ""; position: absolute; left: 14px; right: 0; bottom: 5px; height: 1px; background: linear-gradient(90deg, rgba(255,154,60,.8), rgba(255,154,60,0)); }
+  .br.all { margin-bottom: 18px; color: var(--mute); font-style: italic; } .br.rm > span:first-child { font-style: italic; }
+  .acts { display: flex; gap: 2px; flex: none; margin-left: auto; align-self: center; } .acts + .t { margin-left: 6px; }
+  .ic { width: 20px; height: 20px; padding: 3px; border: 0; background: none; color: #3d4f5d; cursor: var(--mcp); border-radius: 3px; display: block; }
+  .ic svg { width: 100%; height: 100%; display: block; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
+  .br:hover .ic { color: #6f8796; } .ic:hover, .ic:focus-visible { color: var(--red) !important; background: rgba(255,107,111,.1); outline: none; } .ic[disabled] { opacity: .3; cursor: var(--mcd); pointer-events: none; }
+  .ic.arm { color: #fff !important; background: var(--red); box-shadow: 0 0 10px rgba(255,107,111,.6); }
+  .br.ask > span:first-child { color: var(--red); font-style: normal; } .br.ask em, .br.ask .t { display: none; }
+  /* folded: only the chosen branch stays, the rest comes back when the pointer is over the panel */
+  .fh { display: none; color: var(--dim); font-size: 8px; padding: 0 0 10px 14px; }
+  #branches.fold { bottom: auto; width: auto; max-width: 38vw; padding-right: 0; padding-bottom: 0; background: none; -webkit-mask-image: none; mask-image: none; overflow: visible; }
+  #branches.fold .br { font-size: 13px; } #branches.fold .br .t { margin-left: 18px; }
+  #branches.fold .fh { display: none; } #branches.fold .bh, #branches.fold .br:not(.pick) { display: none; } #branches.fold .br.all { margin-bottom: 0; } #branches.fold .acts { display: none; }
+  #branches:not(.fold) .br { animation: unfold .22s ease-out both; } @keyframes unfold { from { opacity: 0; transform: translateY(-4px); } }
+  @media (prefers-reduced-motion: reduce) { #branches:not(.fold) .br { animation: none; } }
+  .bh { color: var(--dim); font-size: 8px; padding: 0 0 10px 14px; } .bh ~ .bh { padding-top: 22px; }
+
+  #graph { position: absolute; z-index: 3; left: calc(clamp(18px, 3.5vw, 52px) - 34px); width: 38vw; top: calc(16vh + 40px); bottom: 6vh; overflow: auto;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--ft, 0px), #000 86%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 var(--ft, 0px), #000 86%, transparent 100%); }
+  #gin { position: relative; }
+  #gin canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .cm { position: absolute; right: 0; display: flex; align-items: baseline; gap: 14px; height: var(--rh); font: 400 11px/var(--rh) var(--mono); letter-spacing: .06em; color: #8fa6b3; white-space: nowrap; cursor: var(--mcp); }
+  .cm .h { color: var(--dim); font-size: 9.5px; width: 58px; flex: none; }
+  .cm .m { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+  .cm .a { color: var(--dim); font: 500 8px/1 var(--caps); letter-spacing: .3em; text-transform: uppercase; flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; }
+  .cm .ref { font: 500 8px/1 var(--caps); letter-spacing: .22em; text-transform: none; padding: 4px 7px 3px; border: 1px solid currentColor; border-radius: 2px; margin-right: 6px; }
+  .cm .ref.rm { opacity: .55; border-style: dashed; }
+  .cm.wt .m { color: var(--hot); } .cm.wt .a { visibility: hidden; }
+  .cm:hover { color: #cfdbe4; } .cm.sel { color: #fff; } .cm.sel .h { color: var(--hot); } .cm.mg .m { color: #6f8796; font-style: italic; }
+  #ring { position: absolute; z-index: 2; width: 0; height: 0; pointer-events: none; transition: left .4s cubic-bezier(.2,.8,.2,1), top .4s cubic-bezier(.2,.8,.2,1); }
+  #ring i { position: absolute; border-radius: 50%; }
+  #ring .r { width: 34px; height: 34px; margin: -17px; border: 1.6px solid rgba(255,138,48,.95); border-right-color: transparent; box-shadow: 0 0 16px rgba(255,120,30,.55), inset 0 0 10px rgba(255,120,30,.25); animation: spin 9s linear infinite; }
+  #ring .p { width: 90px; height: 90px; margin: -45px; border: 1px solid rgba(255,170,90,.45); animation: pulse 2.6s ease-out infinite; }
+  #ring .g { width: 60px; height: 60px; margin: -30px; background: radial-gradient(closest-side, rgba(255,240,220,.95), rgba(255,160,70,.6) 16%, rgba(255,120,30,.14) 50%, rgba(255,120,30,0)); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pulse { from { transform: scale(.1); opacity: .7; } to { transform: scale(1); opacity: 0; } }
+
+  #side { position: absolute; z-index: 3; left: 44vw; right: clamp(18px, 3vw, 48px); top: 16vh; bottom: 6vh; display: flex; flex-direction: column; min-width: 0; }
+  .ch-h { color: #fff; font: 400 13px/1.5 var(--mono); letter-spacing: .06em; margin: 10px 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ch-s { color: var(--dim); font-size: 8px; margin-bottom: 18px; overflow: hidden; text-overflow: ellipsis; } .ch-s b { color: var(--hot); font-weight: 500; }
+  #files { max-height: 30%; overflow: auto; flex: none; }
+  .f { position: relative; display: flex; align-items: baseline; gap: 12px; padding-left: 14px; font: 400 11px/2.1 var(--mono); letter-spacing: .06em; color: #8fa6b3; white-space: nowrap; cursor: var(--mcp); }
+  .f::before { content: ""; position: absolute; left: 0; top: 50%; width: 5px; height: 5px; margin-top: -3px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px 1px var(--c); }
+  .f > span { color: var(--dim); overflow: hidden; text-overflow: ellipsis; min-width: 0; } .f.on { color: #fff; } .f:hover { color: #cfdbe4; }
+  .f .go { margin-left: auto; align-self: center; flex: none; color: #56697b; pointer-events: auto; } .f .go[disabled] { pointer-events: none; } .f:hover .go, .f.on .go { color: var(--teal); }
+  .f .go:hover, .f .go:focus-visible { color: #fff !important; background: rgba(79,209,197,.22); }
+  .dl:not(.hunk):not(.del) { cursor: alias; }
+  .f .bar { margin-left: 10px; display: flex; gap: 2px; flex: none; } .f .bar u { width: 5px; height: 5px; background: var(--teal); opacity: .85; } .f .bar u.d { background: var(--red); }
+  .rule { height: 1px; margin: 16px 0 12px; background: linear-gradient(90deg, rgba(79,209,197,.5), rgba(79,209,197,.08) 60%, rgba(79,209,197,0)); flex: none; }
+  #diff { flex: 1; min-height: 0; overflow: auto; font: 400 10.5px/1.95 var(--mono); letter-spacing: .07em; color: #71889a; padding-bottom: 12vh;
+    -webkit-mask-image: linear-gradient(180deg, #000 78%, transparent 100%); mask-image: linear-gradient(180deg, #000 78%, transparent 100%); }
+  .dl { position: relative; display: block; white-space: pre; padding-left: 50px; min-width: max-content; }
+  .dl::before { content: attr(data-n); position: absolute; left: 0; width: 30px; text-align: right; color: #3d4f5d; font-size: .85em; }
+  .dl.hunk { color: #3d4f5d; margin-top: 10px; } .dl.hunk:first-child { margin-top: 0; }
+  .dl.add { color: #c9f3ee; } .dl.add::after, .dl.del::after { content: ""; position: absolute; left: 38px; top: 50%; width: 5px; height: 1px; background: var(--teal); box-shadow: 0 0 6px 1px var(--teal); }
+  .dl.add b { font-weight: 400; color: #fff; text-shadow: 0 0 10px rgba(79,209,197,.9); }
+  .dl.del { color: #7a5a5e; text-decoration: line-through; text-decoration-color: rgba(255,107,111,.4); } .dl.del::after { background: var(--red); box-shadow: 0 0 6px 1px var(--red); }
+  .dl.del b { font-weight: 400; color: #c9797d; }
+  .empty { color: var(--dim); font: 400 11px/2 var(--mono); letter-spacing: .06em; }
+  .note { position: absolute; z-index: 6; left: clamp(18px, 3.5vw, 52px); bottom: 14px; color: #3d4f5d; font-size: 9px; text-transform: none; letter-spacing: .2em; }
+  @media (prefers-reduced-motion: reduce) { #ring .r, #ring .p { animation: none; } #ring { transition: none; } }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <canvas id="bg" aria-hidden="true"></canvas>
+  <canvas id="fl" aria-hidden="true"></canvas>
+  <div class="top cap"><b><i></i>Beacon</b><span id="back">код</span><span class="on">git</span><span class="sp"></span><span id="fetchB" title="Обновить сведения об удалённом репозитории (git fetch)">fetch</span><span>ветка · <span id="curB"></span> <span id="curF"></span></span><span>esc — назад в код</span></div>
+
+  <div class="col-h cap" id="h1"></div>
+  <div id="branches" class="noscroll"></div>
+  <div class="col-h cap" id="h2">граф коммитов</div>
+  <div id="graph" class="noscroll"><div id="gin"><canvas id="gc"></canvas><div id="ring"><i class="p"></i><i class="g"></i><i class="r"></i></div><div id="rows"></div></div></div>
+
+  <div id="side">
+    <div class="col-h cap" style="position: static">изменения в коммите</div>
+    <div class="ch-h engr" id="chH"></div>
+    <div class="ch-s cap" id="chS"></div>
+    <div id="files" class="noscroll"></div>
+    <div class="rule"></div>
+    <div id="diff" class="engr noscroll"></div>
+  </div>
+  <div class="note cap" id="note"></div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id), stage = $('stage'), bgC = $('bg'), bg = bgC.getContext('2d'), flC = $('fl'), fl = flC.getContext('2d'), gC = $('gc'), gx = gC.getContext('2d'), graph = $('graph');
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const LANE = ['79,209,197', '255,154,60', '157,184,255', '214,140,255', '255,214,102', '120,220,140', '255,120,150'];
+const bez = (c, t) => { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, d = 3 * u * t * t, e = t * t * t; return [a * c[0] + b * c[2] + d * c[4] + e * c[6], a * c[1] + b * c[3] + d * c[5] + e * c[7]]; };
+const demo = location.protocol === 'file:';
+
+/* ---------- data: the server over a socket, or a made-up repository when the page is opened as a file ---------- */
+let ws = null, seq = 0, online = false; const pend = new Map();
+function call(op, args) {
+  if (demo) return Promise.resolve(mock(op, args || {}));
+  return new Promise((res, rej) => { if (!online) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, args))); });
+}
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => { online = true; load(); };
+  ws.onmessage = m => { let o; try { o = JSON.parse(m.data); } catch (e) { return; } if (o.ev) return; const p = pend.get(o.id); if (!p) return; pend.delete(o.id); o.ok ? p[0](o) : p[1](new Error(o.err || 'error')); };
+  ws.onclose = () => { online = false; for (const p of pend.values()) p[1](new Error('offline')); pend.clear(); setTimeout(connect, 1500); };
+}
+function mock(op, a) {
+  const now = Date.now() / 1000 | 0, H = n => (n * 2654435761 >>> 0).toString(16).padStart(8, '0').repeat(5), c = (i, p, s, an, d) => ({ h: H(i + 1), p: p.map(x => H(x + 1)), a: an, t: now - i * 5200, s, d: d || '' });
+  if (op === 'gitlog') return { ok: true, branch: 'rc-10.5.3', flags: '$+', days: 4, branches: [
+    { n: 'rc-10.5.3', h: H(5), born: now - 7200, tip: now - 7200, ahead: 0, behind: 0, cur: true }, { n: 'TXWEB3505', h: H(1), born: now - 800, tip: now - 700, ahead: 4, behind: 0 },
+    { n: 'fix-row-id', h: H(4), born: now - 90000, tip: now - 80000, ahead: 1, behind: 0 }, { n: 'dev-10.5.3', h: H(7), born: now - 100000, tip: now - 90000, ahead: 0, behind: 0 }],
+    commits: [c(0, [1], 'Обновление версии', 'oleg', 'TXWEB3505'), c(1, [2], 'ColumnsGroup: изменились стили', 'oleg'), c(2, [4], 'Обновление версии', 'oleg'), c(3, [6], 'fix currentRowId', 'tim', 'fix-row-id'),
+      c(4, [5], 'Обновление версии', 'вы', 'HEAD -> rc-10.5.3, origin/rc-10.5.3'), c(5, [7, 6], "Merge branch 'dev-10.5.3' into rc-10.5.3", 'вы'), c(6, [8], 'Обновление версии', 'mira', 'dev-10.5.3'),
+      c(7, [9], 'Не срабатывают кнопки с первого раза', 'tim'), c(8, [9], 'Разное поведение кнопки в шапке', 'mira'), c(9, [10], 'Обновление версии', 'tim'), c(10, [11], 'Таблица: выделение диапазона мышью', 'oleg'), c(11, [], 'Начало', 'tim')] };
+  if (op === 'gitshow') { const n = parseInt(a.hash.slice(0, 2), 16) % 3; return { ok: true, a: 'автор', t: now - 3600, msg: 'Сообщение коммита ' + a.hash.slice(0, 7), files: [{ k: 'M', path: 'package.json', add: 1, del: 1 }, { k: 'M', path: 'src/table/grid-events.ts', add: 2 + n, del: 1 }, { k: 'A', path: 'src/table/range-select.ts', add: 5, del: 0 }].slice(0, 1 + n) }; }
+  if (op === 'gitdiff') return { ok: true, patch: `diff --git a/${a.path} b/${a.path}\n--- a/${a.path}\n+++ b/${a.path}\n@@ -41,6 +41,7 @@ export const handlers = {\n     onGridMouseDown,\n-    onGridMouseUp: legacyUp, // ${a.hash.slice(0, 7)}\n+    onGridMouseUp: finishRange, // ${a.hash.slice(0, 7)}\n+    onGridMouseLeave: cancelRange,\n     onGridMouseMove,\n };\n` };
+  return { ok: true };
+}
+
+/* ---------- state ---------- */
+let W = 0, H = 0, DPR = 1, BR = [], CM = [], sel = -1, selSeq = 0, fileSeq = 0, files = [], fileSel = 0, strands = [], dots = [], GEO = null, nLocal = 0, maxRemotes = 15, extra = '', shown = '', prefix = '', firstLine = 0;
+const ago = t => { const d = Date.now() / 1000 - t; return d < 3600 ? Math.max(1, d / 60 | 0) + ' мин' : d < 86400 ? (d / 3600 | 0) + ' ч' : d < 172800 ? 'вчера' : (d / 86400 | 0) + ' дн'; };
+
+// give every commit a lane, the way a graph in a git client does: a lane carries the hash it is waiting for
+function lanes() {
+  const L = []; let max = 0;
+  for (const c of CM) {
+    c.before = L.slice(); let l = L.indexOf(c.h); if (l < 0) { l = L.indexOf(null); if (l < 0) l = L.length; }
+    for (let i = 0; i < L.length; i++) if (L[i] === c.h) L[i] = null;
+    L[l] = null; c.l = l; c.outs = [];
+    c.p.forEach((p, k) => { let j = L.indexOf(p); if (j < 0) { if (k === 0) j = l; else { j = L.indexOf(null); if (j < 0) j = L.length; } L[j] = p; } c.outs.push(j); });
+    while (L.length && L[L.length - 1] == null) L.pop();
+    c.after = L.slice(); max = Math.max(max, c.before.length, c.after.length, l + 1);
+  }
+  return Math.min(max, 9);
+}
+function refsOf(c) {
+  return (c.d || '').split(', ').filter(Boolean).map(r => r.replace(/^HEAD -> /, '')).filter(r => r !== 'HEAD' && !/\/HEAD$/.test(r)).slice(0, 3)
+    .map(r => { const tag = r.startsWith('tag: '), name = tag ? r.slice(5) : r, remote = !tag && name.includes('/') && !BR.some(b => b.n === name); return `<span class="ref${remote ? ' rm' : ''}" style="color:rgb(${tag ? '200,210,220' : LANE[c.l % LANE.length]})">${esc(name)}</span>`; }).join('');
+}
+
+async function load(afterFetch) {
+  let r;
+  try { r = await call('gitlog', { path: extra }); }
+  catch (e) { BR = []; CM = []; render(); return empty(e.message === 'unknown command' ? 'сервер старой версии: остановите его и запустите заново' : e.message === 'not a repository' ? 'эта папка не в git-репозитории' : 'нет связи с сервером'); }
+  const keep = sel >= 0 && CM[sel] ? CM[sel].h : null;
+  prefix = r.prefix || ''; shown = r.all ? '*' : r.scope || r.branch || ''; if (!r.all && !r.scope) extra = '';
+  const loc = r.branches || []; nLocal = loc.length; maxRemotes = r.maxRemotes || 15; BR = loc.concat(r.remotes || []); CM = r.commits || [];
+  // what is changed and not committed yet sits on top of HEAD as a row of its own (only when the graph shows the current branch)
+  if (r.dirty && r.head && (r.all || !r.scope) && CM.some(c => c.h === r.head)) CM.unshift({ h: 'WORKTREE', p: [r.head], a: 'вы', t: Date.now() / 1000 | 0, s: 'Незакоммиченные изменения', d: '', wt: true });
+  $('curB').textContent = r.branch || ''; $('curF').textContent = r.flags ? `[${r.flags}]` : '';
+  if (Date.now() > (say.until || 0)) $('note').textContent = demo ? 'макет · данные выдуманы' : '';
+  render(); if (!load.once) { load.once = true; brEl.classList.add('fold'); backdrop(); }
+  if (!CM.length) return empty('коммитов пока нет');
+  let i = keep ? CM.findIndex(c => c.h === keep) : -1; if (i < 0) i = CM[0] && CM[0].wt ? 0 : Math.max(0, CM.findIndex(c => /(^|, )HEAD/.test(c.d || '')));   // something uncommitted: that is what you came to look at
+  select(i, true);
+  if (!afterFetch) fetchNow(false);
+}
+function empty(msg) { $('chH').textContent = ''; $('chS').textContent = ''; $('files').innerHTML = ''; $('diff').innerHTML = `<div class="empty">${esc(msg)}</div>`; $('ring').style.display = 'none'; }
+
+function render() {
+  W = stage.clientWidth; H = stage.clientHeight; DPR = Math.min(devicePixelRatio || 1, 2);
+  for (const c of [bgC, flC]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); c.getContext('2d').setTransform(DPR, 0, 0, DPR, 0, 0); }
+  const nl = CM.length ? lanes() : 1, rh = Math.max(26, Math.min(38, H * .046)), lw = Math.max(14, Math.min(20, W * .012)), x0 = 48, PT = 30, tx = x0 + nl * lw + 12, gw = graph.clientWidth;
+  GEO = { x: l => x0 + Math.min(l, 9) * lw, y: i => PT + (i + .5) * rh, rh };   // room around the graph, so the ring on the first commit is not cut by the scroll box
+  stage.style.setProperty('--rh', rh + 'px'); stage.style.setProperty('--bh', Math.max(26, Math.min(36, rh)) + 'px');
+  $('h1').style.display = 'none'; $('h2').style.display = 'none'; 
+  const idx = new Map(CM.map((c, i) => [c.h, i]));
+  // two small actions on a local branch: delete it here, delete its copy on the server
+  const acts = b => `<span class="acts">` +
+    (b.cur ? '' : `<button type="button" class="ic" data-act="local" title="Удалить ветку локально" aria-label="Удалить ветку ${esc(b.n)} локально"><svg viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M6.8 7v4M9.2 7v4"/></svg></button>`) +
+    (b.up ? `<button type="button" class="ic" data-act="remote" ${/\/(main|master)$/.test(b.up) ? 'disabled' : ''} title="${/\/(main|master)$/.test(b.up) ? 'main и master на сервере не удаляются отсюда' : 'Удалить ' + esc(b.up) + ' на сервере'}" aria-label="Удалить ${esc(b.up)} на сервере"><svg viewBox="0 0 16 16"><path d="M4.6 12.5h6.6a2.6 2.6 0 0 0 .4-5.2 3.8 3.8 0 0 0-7.3-.9 3 3 0 0 0 .3 6.1zM6.4 8l3.2 3.2M9.6 8l-3.2 3.2"/></svg></button>` : '') + `</span>`;
+  const row = (b, i) => `<div class="br${b.cur ? ' cur' : ''}${b.n === shown ? ' pick' : idx.has(b.h) ? '' : ' off'}${b.remote ? ' rm' : ''}" data-i="${i}" title="${esc(b.n)} · клик показывает граф этой ветки"><span>${esc(b.n)}</span>${b.ahead ? `<em>${b.ahead}↑</em>` : ''}${b.behind ? `<em>${b.behind}↓</em>` : ''}${b.remote ? '' : acts(b)}<span class="t">${ago(b.tip)}</span></div>`;
+  $('h2').textContent = shown === '*' ? 'граф · все свежие ветки' : 'граф · ' + shown; $('h2').style.textTransform = shown === '*' ? '' : 'none';
+  $('branches').innerHTML = `<div class="br all${shown === '*' ? ' pick' : ''}" data-all="1" title="Все ветки с коммитами за последние две недели в одном графе"><span>все свежие вместе</span></div><div class="bh cap">локальные · ${nLocal}</div>` + BR.slice(0, nLocal).map(row).join('') + (BR.length > nLocal ? `<div class="bh cap">удалённые · последние ${Math.min(maxRemotes, BR.length - nLocal)}</div>` + BR.slice(nLocal).map((b, i) => row(b, i + nLocal)).join('') : '');
+  $('rows').innerHTML = CM.map((c, i) => `<div class="cm engr${c.p.length > 1 ? ' mg' : ''}${c.wt ? ' wt' : ''}" data-i="${i}" style="left:${tx}px;top:${PT + i * rh}px" title="${esc(c.s)}"><span class="h">${c.wt ? 'сейчас' : c.h.slice(0, 7)}</span><span class="m">${refsOf(c)}${esc(c.s)}</span><span class="a">${esc(c.a)} · ${ago(c.t)}</span></div>`).join('');
+  // the graph itself, on its own canvas that scrolls with the rows
+  const gh = PT + CM.length * rh + H * .2; $('gin').style.height = gh + 'px'; $('gin').style.width = gw + 'px';
+  const ch = Math.min(gh, 16000 / DPR); gC.width = Math.round((tx + 6) * DPR); gC.height = Math.round(ch * DPR); gC.style.width = tx + 6 + 'px'; gC.style.height = ch + 'px';
+  const g = gx; g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, tx + 6, ch); g.globalCompositeOperation = 'lighter';
+  const seg = (xa, ya, xb, yb, col) => { for (const pass of [0, 1]) { g.strokeStyle = `rgba(${col},${pass ? .9 : .15})`; g.lineWidth = pass ? 1.3 : 5; g.beginPath(); g.moveTo(xa, ya); if (xa === xb) g.lineTo(xb, yb); else g.bezierCurveTo(xa, ya + (yb - ya) * .6, xb, ya + (yb - ya) * .4, xb, yb); g.stroke(); } };
+  CM.forEach((c, i) => {
+    const y = GEO.y(i), xc = GEO.x(c.l), top = y - rh / 2, bot = y + rh / 2, C = k => LANE[k % LANE.length];
+    c.before.forEach((h, k) => { if (h == null) return; if (h === c.h) seg(GEO.x(k), top, xc, y, C(k)); else seg(GEO.x(k), top, GEO.x(k), y, C(k)); });
+    c.after.forEach((h, k) => { if (h == null) return; const pass = c.before[k] != null && c.before[k] !== c.h && c.before[k] === h; if (pass) seg(GEO.x(k), y, GEO.x(k), bot, C(k)); if (!pass || c.outs.includes(k)) seg(xc, y, GEO.x(k), bot, C(k)); });
+  });
+  CM.forEach((c, i) => {
+    const x = GEO.x(c.l), y = GEO.y(i), col = LANE[c.l % LANE.length], gr = g.createRadialGradient(x, y, 0, x, y, 11);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.22, `rgba(${col},.9)`); gr.addColorStop(.5, `rgba(${col},.18)`); gr.addColorStop(1, `rgba(${col},0)`);
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, 11, 0, 6.283); g.fill();
+    if (c.p.length > 1) { g.strokeStyle = `rgba(${col},.8)`; g.lineWidth = 1; g.beginPath(); g.arc(x, y, 6.5, 0, 6.283); g.stroke(); }
+    if (c.wt) { g.strokeStyle = 'rgba(255,154,60,.9)'; g.lineWidth = 1; g.setLineDash([2, 3]); g.beginPath(); g.arc(x, y, 8, 0, 6.283); g.stroke(); g.setLineDash([]); }
+  });
+  g.globalCompositeOperation = 'source-over';
+  mark(); backdrop();
+}
+// the fixed backdrop: dot grid, and a strand from each recent branch to its commit (redrawn as the graph scrolls)
+function backdrop() {
+  const g = bg; g.clearRect(0, 0, W, H);
+  const st = Math.max(14, Math.round(W / 96)); g.fillStyle = 'rgba(120,170,180,.13)';
+  for (let y = st / 2; y < H; y += st) for (let x = st / 2; x < W; x += st) g.fillRect(x, y, 1, 1);
+  strands = []; if (!GEO || !brEl.classList.contains('fold')) return;
+  const el = brEl.querySelector('.br.pick[data-i]'), b = el && BR[+el.dataset.i], ti = b ? CM.findIndex(c => c.h === b.h) : -1; if (ti < 0) return;
+  const gt = graph.offsetTop, y1 = gt + GEO.y(ti) - graph.scrollTop; if (y1 < gt + 6 || y1 > gt + graph.clientHeight) return;
+  const x0 = brEl.offsetLeft + 2, y0 = brEl.offsetTop + el.offsetTop + el.offsetHeight / 2 + 8, x1 = graph.offsetLeft + GEO.x(CM[ti].l), col = LANE[CM[ti].l % LANE.length];
+  g.globalCompositeOperation = 'lighter'; g.lineWidth = .8;
+  for (let k = 0; k < 5; k++) {
+    const j = (k - 2) * 1.5, c = [x0 + j * .4, y0, x0 + j, y0 + (y1 - y0) * .55, x1 + j * 1.4, y1 - (y1 - y0) * .6, x1 + j * .2, y1 - 5];
+    g.strokeStyle = `rgba(${col},${.12 + .14 * (k === 2)})`; g.beginPath(); g.moveTo(c[0], c[1]); g.bezierCurveTo(c[2], c[3], c[4], c[5], c[6], c[7]); g.stroke(); strands.push({ c, col });
+  }
+  g.globalCompositeOperation = 'source-over';
+}
+function mark() {
+  document.querySelectorAll('.cm').forEach((e, k) => e.classList.toggle('sel', k === sel));
+  const r = $('ring'); if (sel < 0 || !CM[sel]) { r.style.display = 'none'; return; }
+  r.style.display = ''; r.style.left = GEO.x(CM[sel].l) + 'px'; r.style.top = GEO.y(sel) + 'px';
+}
+
+/* ---------- git fetch: by itself when the screen opens (at most once a minute), and by a click ---------- */
+let fetching = false, fetchedAt = 0;
+async function fetchNow(force) {
+  if (demo || !online || fetching || (!force && Date.now() - fetchedAt < 60000)) return;
+  const b = $('fetchB'); fetching = true; b.className = 'run'; b.textContent = 'fetch…'; b.title = 'идёт git fetch';
+  try { await call('gitfetch'); fetchedAt = Date.now(); b.className = 'ok'; b.textContent = 'fetch · только что'; b.title = 'Обновлено. Клик — обновить ещё раз'; fetching = false; await load(true); }
+  catch (e) { fetching = false; b.className = 'err'; b.textContent = 'fetch не прошёл'; b.title = e.message === 'unknown command' ? 'сервер старой версии: перезапустите его' : e.message; }
+}
+setInterval(() => { const b = $('fetchB'); if (fetchedAt && !fetching && b.className === 'ok') { const m = (Date.now() - fetchedAt) / 60000 | 0; b.textContent = m ? `fetch · ${m} мин назад` : 'fetch · только что'; } }, 20000);
+
+/* ---------- a commit, its files, a diff ---------- */
+async function select(i, quiet) {
+  if (!CM[i]) return; sel = i; mark(); const c = CM[i], my = ++selSeq;
+  if (!quiet) { const y = GEO.y(i); if (y < graph.scrollTop + GEO.rh || y > graph.scrollTop + graph.clientHeight * .8) graph.scrollTop = Math.max(0, y - graph.clientHeight * .35); }
+  const label = c.wt ? 'рабочая папка' : c.h.slice(0, 7), who = c.wt ? 'относительно последнего коммита' : `${esc(c.a)} · ${ago(c.t)} назад`;
+  $('chH').textContent = c.s; $('chS').innerHTML = `<b>${label}</b> · ${who}`;
+  let r; try { r = await call('gitshow', { hash: c.h }); } catch (e) { if (my === selSeq) { $('files').innerHTML = ''; $('diff').innerHTML = `<div class="empty">не удалось прочитать коммит</div>`; } return; }
+  if (my !== selSeq) return;
+  files = r.files || []; $('chH').textContent = (r.msg || c.s).split('\n')[0]; $('chH').title = r.msg || '';
+  $('chS').innerHTML = `<b>${label}</b> · ${who} · файлов: ${files.length}`;
+  const bars = n => n < 0 ? 0 : n === 0 ? 0 : Math.min(5, 1 + Math.floor(Math.log2(n)));
+  const goBtn = f => { const why = f.k === 'D' ? 'файл удалён, открывать нечего' : !f.path.startsWith(prefix) ? 'файл вне открытой в редакторе папки' : ''; return `<button type="button" class="ic go" ${why ? 'disabled' : ''} title="${why || 'Открыть в редакторе'}" aria-label="Открыть ${esc(f.path)} в редакторе"><svg viewBox="0 0 16 16"><path d="M9 3h4v4M13 3L7.5 8.5M6.5 3.5H3.5v9h9v-3"/></svg></button>`; };
+  $('files').innerHTML = files.map((f, k) => { const p = f.path.lastIndexOf('/'); return `<div class="f engr" data-i="${k}" title="${esc(f.path)}${f.add >= 0 ? ` · +${f.add} −${f.del}` : ''}" style="--c:${f.k === 'A' ? 'var(--teal)' : f.k === 'D' ? 'var(--red)' : f.k === 'R' ? 'var(--blue)' : 'var(--hot)'}">${esc(f.path.slice(p + 1))}<span>${esc(p < 0 ? '' : f.path.slice(0, p))}</span>${goBtn(f)}<i class="bar">${'<u></u>'.repeat(bars(f.add))}${'<u class="d"></u>'.repeat(bars(f.del))}</i></div>`; }).join('');
+  if (files.length) showFile(0); else $('diff').innerHTML = `<div class="empty">${c.p.length > 1 ? 'слияние без собственных изменений' : 'в коммите нет изменённых файлов'}</div>`;
+}
+async function showFile(k) {
+  fileSel = k; document.querySelectorAll('.f').forEach((e, i) => e.classList.toggle('on', i === k));
+  const f = files[k], c = CM[sel], my = ++fileSeq; if (!f || !c) return;
+  let r; try { r = await call('gitdiff', { hash: c.h, path: f.path }); } catch (e) { if (my === fileSeq) $('diff').innerHTML = `<div class="empty">не удалось прочитать изменения</div>`; return; }
+  if (my !== fileSeq) return;
+  $('diff').innerHTML = patchHTML(r.patch || '', f); { const a = $('diff').querySelector('.dl.add') || $('diff').querySelector('.dl:not(.hunk):not(.del)'); firstLine = a ? +a.dataset.n || 0 : 0; }
+  $('diff').insertAdjacentHTML('beforeend', (r.cut ? `<div class="empty">… дальше обрезано, файл слишком большой</div>` : '')); $('diff').scrollTop = 0; $('diff').scrollLeft = 0;
+}
+function patchHTML(patch, f) {
+  if (/^Binary files /m.test(patch)) return `<div class="empty">двоичный файл</div>`;
+  const out = [], L = patch.split('\n'); let o = 0, n = 0, on = false;
+  const pair = (a, b) => { let i = 0; const m = Math.min(a.length, b.length); while (i < m && a[i] === b[i]) i++; let j = 0; while (j < m - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++; const w = s => i + j >= s.length || (i === 0 && j === 0) ? esc(s) : esc(s.slice(0, i)) + '<b>' + esc(s.slice(i, s.length - j)) + '</b>' + esc(s.slice(s.length - j)); return [w(a), w(b)]; };
+  for (let i = 0; i < L.length; i++) {
+    const l = L[i], m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)/.exec(l);
+    if (m) { o = +m[1]; n = +m[2]; on = true; out.push(`<span class="dl hunk" data-n="">@@ строка ${n}${esc(m[3])}</span>`); continue; }
+    if (!on || l[0] === '\\') continue;
+    if (l[0] === '-' && L[i + 1] && L[i + 1][0] === '+' && (L[i + 2] || ' ')[0] !== '+' && (L[i - 1] || ' ')[0] !== '-') {      // a lone changed line: light up the part that differs
+      const [a, b] = pair(l.slice(1), L[i + 1].slice(1)); out.push(`<span class="dl del" data-n="${o++}">${a || ' '}</span>`, `<span class="dl add" data-n="${n++}">${b || ' '}</span>`); i++; continue;
+    }
+    if (l[0] === '+') out.push(`<span class="dl add" data-n="${n++}">${esc(l.slice(1)) || ' '}</span>`);
+    else if (l[0] === '-') out.push(`<span class="dl del" data-n="${o++}">${esc(l.slice(1)) || ' '}</span>`);
+    else if (l[0] === ' ' || l === '') { if (l === '' && i === L.length - 1) break; out.push(`<span class="dl" data-n="${n}">${esc(l.slice(1)) || ' '}</span>`); o++; n++; }
+  }
+  return out.join('') || `<div class="empty">${f && f.k === 'R' ? 'файл переименован без изменений' : 'текстовых изменений нет'}</div>`;
+}
+
+/* ---------- events ---------- */
+$('rows').addEventListener('click', e => { const r = e.target.closest('.cm'); if (r) select(+r.dataset.i, true); });
+// the main thing: from a change straight into the editor, on the changed line when it is known
+async function openInEditor(k, line) {
+  const f = files[k]; if (!f || f.k === 'D') return say('файл удалён в этом коммите, открывать нечего', true);
+  if (!f.path.startsWith(prefix)) return say('файл лежит вне папки, открытой в редакторе', true);
+  if (parent === window) return say('редактор не открыт: этот экран запущен отдельно', true);
+  if (!line && k !== fileSel) await showFile(k);                                          // read its diff first, to land on the first changed line
+  parent.postMessage({ t: 'beacon-open-file', path: f.path.slice(prefix.length), line: line || (k === fileSel ? firstLine : 0) }, location.origin === 'null' ? '*' : location.origin);
+}
+$('files').addEventListener('click', e => { const r = e.target.closest('.f'); if (!r) return; if (e.target.closest('.go')) return openInEditor(+r.dataset.i); showFile(+r.dataset.i); });
+$('files').addEventListener('dblclick', e => { const r = e.target.closest('.f'); if (r) openInEditor(+r.dataset.i); });
+$('diff').addEventListener('dblclick', e => { const l = e.target.closest('.dl'); if (l && !l.classList.contains('hunk') && !l.classList.contains('del') && +l.dataset.n) { getSelection().removeAllRanges(); openInEditor(fileSel, +l.dataset.n); } });
+// the panel folds down to the chosen branch and opens while the pointer is over it
+const brEl = $('branches'); let foldT = 0, foldTop = 0;
+function fold(on) {
+  if (on === brEl.classList.contains('fold') || (on && armed)) return;
+  if (on) foldTop = brEl.scrollTop; brEl.classList.toggle('fold', on); if (!on) brEl.scrollTop = foldTop; backdrop();
+}
+brEl.addEventListener('mouseenter', () => { clearTimeout(foldT); fold(false); });
+brEl.addEventListener('mouseleave', () => { clearTimeout(foldT); foldT = setTimeout(() => fold(true), 350); });
+
+// deleting takes two clicks on the same icon: the first one arms it and says what will happen, the second one does it
+let armed = null, armT = 0;
+function disarm() { clearTimeout(armT); armed = null; document.querySelectorAll('.br.ask').forEach(r => { r.classList.remove('ask'); const b = BR[+r.dataset.i]; if (b) r.querySelector('span').textContent = b.n; }); document.querySelectorAll('.ic.arm').forEach(i => i.classList.remove('arm')); }
+function say(msg, isErr) { const n = $('note'); n.textContent = msg; n.style.color = isErr ? 'var(--red)' : 'var(--teal)'; say.until = Date.now() + (isErr ? 6000 : 3000); clearTimeout(say.t); say.t = setTimeout(() => { n.textContent = demo ? 'макет · данные выдуманы' : ''; n.style.color = ''; }, isErr ? 6000 : 3000); }
+async function act(btn) {
+  const row = btn.closest('.br'), b = BR[+row.dataset.i], kind = btn.dataset.act, key = kind + ':' + b.n;
+  if (!armed || armed.key !== key) {
+    disarm(); armed = { key, force: false }; btn.classList.add('arm'); row.classList.add('ask');
+    row.querySelector('span').textContent = kind === 'local' ? 'удалить локально? ещё клик' : `удалить ${b.up} на сервере? ещё клик`;
+    armT = setTimeout(disarm, 5000); return;
+  }
+  const force = armed.force; clearTimeout(armT); row.querySelector('span').textContent = 'удаляю…';
+  try {
+    if (kind === 'local') { await call('gitbranchdel', { path: b.n, force }); say(`ветка ${b.n} удалена локально`); if (shown === b.n) extra = ''; }
+    else { const r = await call('gitpushdel', { path: b.n }); say(`${r.deleted || b.up} удалена на сервере`); }
+    armed = null; const top = $('branches').scrollTop; await load(true); $('branches').scrollTop = top;
+  } catch (e) {
+    if (e.message === 'not merged') {                                                       // git refused: the branch has commits that live nowhere else
+      armed = { key, force: true }; row.querySelector('span').textContent = 'не слита! ещё клик удалит с коммитами'; armT = setTimeout(disarm, 6000); return;
+    }
+    disarm(); say(({ 'this is the current branch': 'нельзя удалить текущую ветку', 'protected branch': 'main и master отсюда не удаляются', 'no remote branch': 'у ветки нет пары на сервере', 'unknown command': 'сервер старой версии: перезапустите его', 'push timed out': 'сервер не ответил' })[e.message] || e.message, true);
+  }
+}
+$('branches').addEventListener('click', async e => {                                       // the graph follows the branch that was clicked
+  if (brEl.classList.contains('fold')) return fold(false);                                // a tap on the folded panel opens it (touch screens have no hover)
+  const ic = e.target.closest('.ic'); if (ic) { e.stopPropagation(); return act(ic); }
+  if (armed) return disarm();
+  const r = e.target.closest('.br'); if (!r) return; const b = r.dataset.all ? null : BR[+r.dataset.i], top = $('branches').scrollTop;
+  extra = !b ? '*' : b.cur ? '' : b.n; sel = -1; foldTop = top; await load(true); graph.scrollTop = 0; fold(true); foldTop = top;   // chosen: the panel folds away
+  const i = b ? CM.findIndex(c => c.h === b.h) : -1; if (i >= 0) select(i);
+});
+let sq = 0; const onScroll = () => { graph.style.setProperty('--ft', Math.min(40, graph.scrollTop) + 'px'); if (!sq) sq = requestAnimationFrame(() => { sq = 0; backdrop(); }); };
+graph.addEventListener('scroll', onScroll, { passive: true }); $('branches').addEventListener('scroll', onScroll, { passive: true });
+const back = () => { if (parent !== window) parent.postMessage('beacon-close-git', location.origin === 'null' ? '*' : location.origin); };
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' || (e.altKey && e.code === 'KeyG')) { e.preventDefault(); return back(); }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'Enter') { e.preventDefault(); return openInEditor(fileSel); }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (e.shiftKey) { const k = fileSel + (e.key === 'ArrowDown' ? 1 : -1); if (files[k]) showFile(k); } else select(Math.max(0, Math.min(CM.length - 1, sel + (e.key === 'ArrowDown' ? 1 : -1)))); }
+});
+$('back').addEventListener('click', back);
+$('fetchB').addEventListener('click', () => fetchNow(true));
+addEventListener('message', e => { if (e.data === 'beacon-git-open' && e.source === parent && (demo || online)) load(); });
+addEventListener('focus', () => { if (demo || online) load(); });
+let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { render(); }, 160); });
+
+let last = 0, acc = 0;
+function frame(ms) {
+  const t = ms / 1000, dt = Math.min(.05, t - last || 0); last = t;
+  fl.clearRect(0, 0, W, H); fl.globalCompositeOperation = 'lighter';
+  acc += dt; while (acc > .16) { acc -= .16; if (strands.length) dots.push({ s: strands[(Math.random() * strands.length) | 0], t: 0, v: .3 + Math.random() * .35 }); }
+  for (let i = dots.length - 1; i >= 0; i--) {
+    const d = dots[i]; d.t += d.v * dt; if (d.t >= 1 || !strands.includes(d.s)) { dots.splice(i, 1); continue; }
+    for (let j = 0; j < 4; j++) { const q = bez(d.s.c, Math.max(0, d.t - j * .014)); fl.fillStyle = `rgba(${d.s.col},${(.9 - j * .22) * Math.min(1, d.t * 6)})`; fl.beginPath(); fl.arc(q[0], q[1], 1.5 - j * .25, 0, 6.283); fl.fill(); }
+  }
+  fl.globalCompositeOperation = 'source-over';
+  if (!document.hidden) requestAnimationFrame(frame); else setTimeout(() => requestAnimationFrame(frame), 500);
+}
+render(); if (demo) load(); else connect();
+if (!still) requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
