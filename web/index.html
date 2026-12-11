@@ -724,6 +724,26 @@ ta.addEventListener('keydown', e => {
 addEventListener('keydown', e => {
   const mod = e.metaKey || e.ctrlKey;
   if (mod && !e.altKey && (e.code === 'KeyZ' || (e.code === 'KeyY' && e.ctrlKey)) && document.activeElement === ta) { e.preventDefault(); histStep(e.code === 'KeyY' || e.shiftKey ? 1 : -1); }
+  else if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyX' && document.activeElement === ta && cur && ta.selectionStart === ta.selectionEnd) {   // nothing selected: the whole line goes to the clipboard
+    e.preventDefault(); const v = ta.value, ln = lineAt(ta.selectionStart), a = starts[ln], last = ln + 1 >= nLines, b = last ? v.length : starts[ln + 1], text = v.slice(a, b) + (last ? '\n' : '');
+    selWas = [ta.selectionStart, ta.selectionStart]; ta.setSelectionRange(last && a > 0 ? a - 1 : a, b);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(() => {});
+    const keep = selWas; insert(''); const at = Math.min(last && a > 0 ? starts[Math.max(0, ln - 1)] : a, ta.value.length); ta.setSelectionRange(at, at); const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = keep; h.s1 = [at, at]; h.lock = true; } reveal(); draw();
+  }
+  else if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyD' && document.activeElement === ta && cur) {                                            // a copy of the line, or of every line the selection touches, right below
+    e.preventDefault(); const v = ta.value, s0 = ta.selectionStart, e0 = ta.selectionEnd, l1 = lineAt(s0), l2 = lineAt(e0 > s0 && v[e0 - 1] === '\n' ? e0 - 1 : e0), a = starts[l1], b = l2 + 1 < nLines ? starts[l2 + 1] - 1 : v.length, text = v.slice(a, b);
+    ta.setSelectionRange(b, b); insert('\n' + text); ta.setSelectionRange(s0 + text.length + 1, e0 + text.length + 1); const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s0, e0]; h.s1 = [s0 + text.length + 1, e0 + text.length + 1]; h.lock = true; } reveal(); draw();
+  }
+  else if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyK' && document.activeElement === ta && cur) {                                            // a log line: the selection goes into console.log on a new line below; nothing selected: an empty one at the caret
+    e.preventDefault(); if (!/\.(js|ts|jsx|tsx)$/i.test(cur.path)) return;                         // only where console.log means something
+    const v = ta.value, s0 = ta.selectionStart, e0 = ta.selectionEnd, sel = v.slice(s0, e0).trim(), fn = 'console.log';
+    if (!sel) { insert(fn + '()'); const at = ta.selectionStart - 1; ta.setSelectionRange(at, at); }
+    else {
+      const ln = lineAt(e0 > s0 && v[e0 - 1] === '\n' ? e0 - 1 : e0), a = starts[ln], b = ln + 1 < nLines ? starts[ln + 1] - 1 : v.length, line = v.slice(a, b), ind = /^[ \t]*/.exec(line)[0] + (/[{(\[]\s*$/.test(line) ? cur.unit : '');
+      ta.setSelectionRange(b, b); insert('\n' + ind + fn + '(' + sel.replace(/\s*\n\s*/g, ' ') + ')'); const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s0, e0]; h.lock = true; }
+    }
+    reveal(); draw();
+  }
   else if (e.key === 'Escape' && !$('wPop').hidden) { e.preventDefault(); wClose(); }
   else if (e.key === 'F12' && cur) { e.preventDefault(); peekOpen('proj', true); }
   else if (e.altKey && !mod && e.code === 'KeyC') { e.preventDefault(); setTheme(themeI + (e.shiftKey ? -1 : 1)); }
