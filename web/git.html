@@ -188,7 +188,7 @@ async function load(afterFetch) {
   prefix = r.prefix || ''; shown = r.all ? '*' : r.scope || r.branch || ''; if (!r.all && !r.scope) extra = '';
   const loc = r.branches || []; nLocal = loc.length; maxRemotes = r.maxRemotes || 15; BR = loc.concat(r.remotes || []); CM = r.commits || [];
   // what is changed and not committed yet sits on top of HEAD as a row of its own (only when the graph shows the current branch)
-  if (r.dirty && r.head && (r.all || !r.scope) && CM.some(c => c.h === r.head)) CM.unshift({ h: 'WORKTREE', p: [r.head], a: 'вы', t: Date.now() / 1000 | 0, s: 'Незакоммиченные изменения', d: '', wt: true });
+  if (r.dirty && (r.all || !r.scope) && (r.head ? CM.some(c => c.h === r.head) : !CM.length)) CM.unshift({ h: 'WORKTREE', p: r.head ? [r.head] : [], a: 'вы', t: Date.now() / 1000 | 0, s: 'Незакоммиченные изменения', d: '', wt: true });
   $('curB').textContent = r.branch || ''; $('curF').textContent = r.flags ? `[${r.flags}]` : '';
   if (Date.now() > (say.until || 0)) $('note').textContent = demo ? 'макет · данные выдуманы' : '';
   render(); if (!load.once) { load.once = true; brEl.classList.add('fold'); backdrop(); }
