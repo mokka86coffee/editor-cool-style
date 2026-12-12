@@ -30,6 +30,11 @@ func termCommand(line, dir string) *exec.Cmd {
 	return cmd
 }
 
+// termPrepare makes a command that is not started through the shell stoppable the same way.
+func termPrepare(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+}
+
 func termKill(cmd *exec.Cmd, hard bool) {
 	if cmd.Process == nil {
 		return

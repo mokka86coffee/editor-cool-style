@@ -18,6 +18,10 @@ func termCommand(line, dir string) *exec.Cmd {
 	return cmd
 }
 
+func termPrepare(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+}
+
 func termKill(cmd *exec.Cmd, hard bool) {
 	if cmd.Process == nil {
 		return

@@ -52,7 +52,7 @@ var gitHTML []byte
 var liveFS embed.FS
 
 // serverVer grows when the page needs something new from the server.
-const serverVer = 16
+const serverVer = 17
 
 // page returns the page to serve and a short stamp of its contents. When the
 // program runs from its own folder (go run .), web/index.html is read from disk
@@ -609,16 +609,18 @@ func (c *conn) send(v any) error {
 // ---------- commands ----------
 
 type request struct {
-	ID    int64  `json:"id"`
-	Op    string `json:"op"`
-	Path  string `json:"path"`
-	Text  string `json:"text"`
-	Mtime int64  `json:"mtime"`
-	Force bool   `json:"force"`
-	CRLF  bool   `json:"crlf"`
-	Hash  string `json:"hash"`
-	Line  int    `json:"line"`
-	Def   bool   `json:"def"`
+	ID    int64    `json:"id"`
+	Op    string   `json:"op"`
+	Path  string   `json:"path"`
+	Text  string   `json:"text"`
+	Mtime int64    `json:"mtime"`
+	Force bool     `json:"force"`
+	CRLF  bool     `json:"crlf"`
+	Hash  string   `json:"hash"`
+	Line  int      `json:"line"`
+	Def   bool     `json:"def"`
+	Files []string `json:"files"`
+	Push  bool     `json:"push"`
 }
 
 func fail(msg string) map[string]any { return map[string]any{"ok": false, "err": msg} }
@@ -654,6 +656,10 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		return s.live(c, r)
 	case "term":
 		return s.term(c, r)
+	case "gitchanges":
+		return s.gitChanges()
+	case "gitcommit":
+		return s.gitCommit(c, r)
 	case "termkill":
 		c.stopTerm()
 		return map[string]any{"ok": true}
