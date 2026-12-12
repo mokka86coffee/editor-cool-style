@@ -62,11 +62,11 @@
   @media (max-width: 860px) { .cards { grid-template-columns: 1fr; } .nav a, .ghost { display: none; } }
 
   /* ---------- a few editable lines of code, straight on the scene ---------- */
-  .ed { position: absolute; z-index: 4; left: 19%; right: clamp(16px, 3vw, 48px); top: clamp(46px, 5.5vh, 58px); }
+  .ed { position: absolute; z-index: 4; left: 19%; right: clamp(16px, 3vw, 48px); top: clamp(12px, 1.8vh, 20px); }
   .ed-cap { display: flex; justify-content: space-between; margin: 0 0 18px 46px; color: var(--mute); text-shadow: 0 0 8px #05080d; }
   .ed-cap .f { color: #fff; display: flex; align-items: center; gap: 9px; }
   .ed-cap .f i { width: 4px; height: 4px; border-radius: 50%; background: var(--hot); box-shadow: 0 0 9px 2px var(--hot); }
-  .ed-body { max-height: 45vh; overflow: auto; scrollbar-width: none; } .ed-body::-webkit-scrollbar { display: none; }
+  .ed-body { max-height: var(--edh, 45vh); overflow: auto; scrollbar-width: none; } .ed-body::-webkit-scrollbar { display: none; }
   .ed-in { position: relative; }   /* room below the last line, so the end of the file can be scrolled up out of the dissolving zone */
   .ed-body { --top: 0px; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--top), #000 52%, rgba(0,0,0,.45) 78%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 var(--top), #000 52%, rgba(0,0,0,.45) 78%, transparent 100%); }   /* the code dissolves towards the bottom of the strip, and at the top once scrolled */
   .ed::before { display: none; content: ""; position: absolute; z-index: -1; inset: -30px -40px -40px -40px; opacity: .5; pointer-events: none; background: radial-gradient(closest-side, rgba(5,8,13,.8), rgba(5,8,13,.62) 55%, rgba(5,8,13,0)); }   /* a soft shadow under the code, so it reads over bright matter */
@@ -87,9 +87,10 @@
   /* ---------- tabs, palette, beacon reactions ---------- */
   #rootBtn { background: none; border: 0; padding: 6px 0; color: var(--teal); cursor: var(--mcp); } #rootBtn:hover { color: #fff; } #rootBtn:empty { display: none; } #rootBtn .ssh { color: var(--hot); margin-right: 14px; }
   /* open files: slanted plates, the folder in front of the name; a new one slides in along the slant, the chosen one is swept by light */
-  #tabs { display: flex; gap: 3px; min-width: 0; overflow: hidden; padding: 6px 10px; margin: -6px 0; }
-  .tab { position: relative; isolation: isolate; flex: 0 1 auto; min-width: 46px; display: flex; align-items: baseline; background: none; border: 0; padding: 7px 17px 7px 19px; font: 400 10.5px/1 var(--cf, var(--mono)); letter-spacing: .05em; color: #7f96a3; cursor: var(--mcp); white-space: nowrap; transition: transform .25s, color .25s; }
-  .tab i { font-style: normal; color: #4b6272; flex: 0 1 auto; min-width: 0; max-width: 130px; overflow: hidden; text-overflow: ellipsis; transition: color .25s; } .tab span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #tabs { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-height: 40vh; overflow: auto; scrollbar-width: none; padding: 4px 10px 4px 10px; margin: 0 0 14px -2px; } #tabs::-webkit-scrollbar { display: none; } #tabs:empty { display: none; }   /* open files: a stack to the left of the code */
+  .tab { position: relative; isolation: isolate; flex: 0 0 auto; min-width: 46px; max-width: calc(19vw - 44px); display: flex; flex-direction: column; align-items: flex-start; gap: 3px; background: none; border: 0; padding: 4px 17px 4px 20px; font: 400 10.5px/1 var(--cf, var(--mono)); letter-spacing: .05em; color: #7f96a3; cursor: var(--mcp); white-space: nowrap; transition: transform .25s, color .25s; }
+  .tab span { order: 1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }                                   /* the name on top */
+  .tab i { order: 2; font-style: normal; font-size: 8px; letter-spacing: .06em; color: #4b6272; max-width: 100%; overflow: hidden; text-overflow: clip; transition: color .25s; }   /* the folder under it, small */
   .tab::before { content: ""; position: absolute; z-index: -1; inset: 0; transform: skewX(-26deg); border: 1px solid rgba(127,150,163,.15); border-radius: 2px; transition: border-color .25s, box-shadow .25s;
     background: linear-gradient(105deg, rgba(150,255,240,0) 42%, rgba(150,255,240,.5) 50%, rgba(150,255,240,0) 58%) 140% 0 / 260% 100% no-repeat, rgba(9,14,20,.42); }
   .tab::after { content: ""; position: absolute; left: 8px; top: 50%; width: 4px; height: 4px; margin-top: -2px; transform: rotate(45deg); background: transparent; transition: background-color .25s, box-shadow .25s; }
@@ -134,7 +135,7 @@
 
   /* ---------- peek: a small window under the code with what was found and the place itself in the middle of it; the code and the caret stay where they are ---------- */
   /* the terminal: no window, the lines are cut into the surface on the right like the code is */
-  #term { position: absolute; z-index: 4; right: clamp(16px, 3vw, 48px); top: clamp(46px, 5.5vh, 58px); width: clamp(280px, 31vw, 560px); max-height: 45vh; overflow: auto; scrollbar-width: none; padding: 0 0 4px 18px; border-left: 1px solid rgba(125,255,154,.09);
+  #term { position: absolute; z-index: 4; right: clamp(16px, 3vw, 48px); top: clamp(12px, 1.8vh, 20px); width: clamp(280px, 31vw, 560px); max-height: var(--edh, 45vh); overflow: auto; scrollbar-width: none; padding: 0 0 4px 18px; border-left: 1px solid rgba(125,255,154,.09);
     font: 400 calc(clamp(8.5px, .6vw, 10px) * var(--cs, 1))/1.85 var(--cf, var(--mono)); letter-spacing: var(--cl, .1em); color: #6f9272; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; cursor: var(--mct);
     text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(170,255,190,.13); --top: 0px; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--top)); mask-image: linear-gradient(180deg, transparent 0, #000 var(--top)); }
   #term[hidden] { display: none; } #term::-webkit-scrollbar { display: none; }
@@ -213,7 +214,32 @@
   #pomo { position: absolute; overflow: visible; transform: rotate(-90deg); pointer-events: none; opacity: 0; transition: opacity .8s; } #pomo.run, #pomo.rest { opacity: 1; }
   #pomo circle { fill: none; stroke-width: 2; stroke-linecap: round; } #pomo .tr { stroke: rgba(255,150,60,.13); stroke-width: 1; } #pomo .ar { stroke: #ffb070; filter: drop-shadow(0 0 5px rgba(255,140,50,.9)); transition: stroke-dashoffset 1s linear; }
   #pomo.rest .ar { stroke: #8ff3e6; filter: drop-shadow(0 0 5px rgba(79,209,197,.9)); } #pomo.rest .tr { stroke: rgba(79,209,197,.13); }
-  @media (max-width: 1180px) { #themeBtn, #sndBtn { display: none; } }
+  /* the controls live at the top of the raw-text column on the left and look like it: same type, white for the word, orange for what is on, grey noise in front */
+  #side { position: absolute; z-index: 4; left: 6px; top: var(--sidetop, 50px); display: flex; flex-direction: column; align-items: flex-start; font: var(--dgf, 8px ui-monospace, Menlo, Consolas, monospace); }
+  #side > button { display: block; height: var(--dgl, 11px); line-height: var(--dgl, 11px); margin: 0; padding: 0 12px 0 0; background: none; border: 0; font: inherit; letter-spacing: 0; text-transform: none; text-decoration: none; text-align: left; white-space: pre; opacity: 1; color: rgba(235,248,250,.95); cursor: var(--mcp); transition: color .2s, text-shadow .2s; }
+  #side > button:empty { display: none; }
+  #side > button::before { content: attr(data-n); word-spacing: 0; display: inline; width: auto; height: auto; margin: 0; background: none; border-radius: 0; box-shadow: none; opacity: 1; animation: none; color: rgba(170,205,210,.34); text-shadow: none; }
+  /* like the column: every line has its own gaps, after the noise and between the words */
+  #side #termBtn::before { margin-right: 2.2em; } #side #liveBtn::before { margin-right: .9em; } #side #pomoBtn::before { margin-right: 3.6em; } #side #sndBtn::before { margin-right: 1.5em; } #side #themeBtn::before { margin-right: 4.8em; } #side #fontBtn::before { margin-right: .7em; }
+  #side #pomoBtn { word-spacing: 1.6em; } #side #themeBtn { word-spacing: .2em; } #side #fontBtn { word-spacing: .9em; }
+  #side > button:hover { color: #fff; text-shadow: 0 0 9px rgba(235,248,250,.75); }
+  #side #termBtn.on, #side #liveBtn.on, #side #pomoBtn.run, #side #themeBtn b { color: rgba(255,170,90,.95); } #side #pomoBtn.rest { color: var(--teal); } #side #themeBtn b { font-weight: inherit; }
+  #side #sndBtn.off { opacity: 1; text-decoration: none; } #side #liveBtn::before, #side #liveBtn.on::before { background: none; box-shadow: none; animation: none; width: auto; height: auto; opacity: 1; }
+  #side #sndBtn.off, #side #liveBtn:not(.on) { color: rgba(170,205,210,.6); } #side #sndBtn.off:hover, #side #liveBtn:not(.on):hover { color: #fff; }
+  @media (max-width: 860px) { #side { left: 6px; right: 6px; top: 40px; } #side > button { display: none; } #tabs { flex-direction: row; max-height: none; overflow: hidden; margin: 0; } .tab { max-width: 46vw; } .ed { top: 86px !important; } }
+  /* Cmd/Ctrl held over a name: it is underlined and the pointer turns into the "press" ring, so it is clear a click will jump to where the name is declared */
+  #jl { position: absolute; z-index: 3; height: 1px; background: var(--teal); box-shadow: 0 0 6px var(--teal); pointer-events: none; } #jl[hidden] { display: none; }
+  .hero.jump #ta { cursor: var(--mcp); }
+  /* pinned context: the lines that open the blocks you are inside stay at the top while the code scrolls under them */
+  #stick { position: absolute; z-index: 5; left: 0; right: 0; top: 0; color: #7f96a3; text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(190,230,235,.16); } #stick[hidden] { display: none; }
+  #stick .sl { display: block; height: var(--lh, 18px); line-height: var(--lh, 18px); padding: 0 24px 0 16px; white-space: pre; overflow: hidden; background: rgba(6,10,15,.93); cursor: var(--mcp); transition: background-color .2s; }
+  #stick .sl:hover { background: rgba(14,24,32,.97); } #stick .sl:last-child { box-shadow: 0 9px 14px -8px rgba(0,0,0,.95), inset 0 -1px 0 rgba(79,209,197,.3); }
+  #stick .sl u { float: right; margin-left: 14px; text-decoration: none; color: #4b6272; font-size: .86em; }
+  /* the code now starts at the very top, so the bar keeps to the left column (logo and folder, wrapping if the name is long) and the caret position sits in the bottom right corner */
+  .nav { right: auto; width: calc(19% - 10px); flex-wrap: wrap; row-gap: 10px; padding-right: 0; } .nav .sp { display: none; }
+  #rootBtn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  #pos { position: absolute; z-index: 4; right: clamp(16px, 3vw, 48px); bottom: 14px; color: var(--mute); text-shadow: 0 0 10px #05080d, 0 1px 2px #05080d; pointer-events: none; }
+  @media (max-width: 860px) { .nav { width: auto; right: 0; } #pos { display: none; } }
   #peek { position: absolute; z-index: 7; left: 17%; width: min(1360px, 80vw); top: 34vh; display: flex; flex-direction: column; padding: 0 18px 12px 6px; --rows: 19;
     background: rgba(11,15,22,.96); border: 1px solid rgba(255,255,255,.07); border-radius: 12px; box-shadow: 0 24px 70px rgba(0,0,0,.7), 0 0 0 1px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05); }
   #peek[hidden] { display: none; }
@@ -254,7 +280,9 @@
   <canvas id="hud" aria-hidden="true"></canvas>
   <canvas id="fl" aria-hidden="true"></canvas>
   <div id="ring" aria-hidden="true"><canvas></canvas><canvas></canvas><div class="pulse"></div><div class="glow"></div><svg id="pomo" aria-hidden="true"><circle class="tr"/><circle class="ar"/></svg></div>
-  <div class="nav cap"><b><i></i>Beacon</b><button class="cap" id="rootBtn" type="button" title="Выбрать папку · Ctrl+O или Alt+O"></button><span id="tabs"></span><span class="sp"></span><button class="cap" id="termBtn" type="button" title="Терминал · Alt+T">term</button><button class="cap" id="liveBtn" type="button" title="Live: при сохранении выполнять файл и показывать значения, console.log, ошибки и тесты в строках · Alt+L"></button><button class="cap" id="pomoBtn" type="button" title="Фокус 25 минут, потом перерыв 5 · Alt+P · ещё раз — остановить"></button><button class="cap" id="sndBtn" type="button" title="Звуки: сохранение, встреча, конец фокуса · Alt+S"></button><button class="cap" id="themeBtn" type="button" title="Тема сцены · Alt+C, с Shift назад"></button><button class="cap" id="fontBtn" type="button" title="Сменить шрифт кода (Alt + F)"></button><span id="pos"></span></div>
+  <div class="nav cap"><b><i></i>Beacon</b><button class="cap" id="rootBtn" type="button" title="Выбрать папку · Ctrl+O или Alt+O"></button><span class="sp"></span></div>
+  <span id="pos" class="cap"></span>
+  <div id="side"><div id="tabs"></div><button data-n="%>x$" id="termBtn" type="button" title="Терминал · Alt+T">term</button><button data-n=":}f>" id="liveBtn" type="button" title="Live: при сохранении выполнять файл и показывать значения, console.log, ошибки и тесты в строках · Alt+L"></button><button data-n="[b=#" id="pomoBtn" type="button" title="Фокус 25 минут, потом перерыв 5 · Alt+P · ещё раз — остановить"></button><button data-n="/>( " id="sndBtn" type="button" title="Звуки: сохранение, встреча, конец фокуса · Alt+S"></button><button data-n=".$ [" id="themeBtn" type="button" title="Тема сцены · Alt+C, с Shift назад"></button><button data-n="z=]x" id="fontBtn" type="button" title="Сменить шрифт кода (Alt + F)"></button></div>
   <div class="ghost cap" id="buildTag" style="left:clamp(18px, 3.5vw, 52px);bottom:14px;font-size:8px;opacity:.7">сборка __BEACON_PAGE__</div>
   <div class="ghost cap" id="g1">Vela Sahar</div>
   <div class="ghost cap" id="g2">Nord Kesh</div>
@@ -377,7 +405,8 @@ function buildDigits() {
   // ---- raw text down the left edge ----
   if (!narrow) {
     tlh = Math.max(9.5, H / 76); const fs = tlh * .72, tw = W * .15; tFont = `${fs}px ui-monospace, Menlo, Consolas, monospace`; dg.font = tFont; dg.textAlign = 'left'; dg.textBaseline = 'middle';
-    for (let y = H * .1; y < H * .66; y += tlh) {
+    hero.style.setProperty('--dgf', tFont); hero.style.setProperty('--dgl', tlh + 'px');
+    for (let y = H * .1; y < H * .66; y += tlh) {                                               // the top of the column is covered by the tabs and the menu (#side): sideFit() clips it there
       let x = 6, n = 1 + (r() * 5 | 0);
       for (let k = 0; k < n && x < tw; k++) {
         let wd = ''; const len = 2 + (r() * 9 | 0); for (let i = 0; i < len; i++) wd += chars[(r() * chars.length) | 0];
@@ -404,7 +433,7 @@ function runDigits(t, dt, h) {
 function build() {
   W = hero.clientWidth; H = hero.clientHeight; DPR = Math.min(devicePixelRatio || 1, 1.5); narrow = W < 860;
   hudC.width = Math.round(W * DPR); hudC.height = Math.round(H * DPR); hud.setTransform(DPR, 0, 0, DPR, 0, 0);
-  bx = W * (narrow ? .5 : .58); by = H * (narrow ? .72 : .65); RAD = Math.min(W * (narrow ? .28 : .12), H * .23);
+  bx = W * (narrow ? .5 : .58); by = H * (narrow ? .74 : .71); RAD = Math.min(W * (narrow ? .28 : .12), H * .23);
   sizeGL();
   const tag = document.getElementById('tag'); tag.style.left = bx + 16 + 'px'; tag.style.top = by + 'px';
   { const gm = document.getElementById('gitBtn'); gm.style.left = bx + 'px'; gm.style.top = by + RAD * .46 + 'px'; }
@@ -576,16 +605,42 @@ function paint(line, st, lang) {
     if ((m = reSp.exec(line))) { out += m[0]; i += m[0].length; continue; }
     if ((m = reNum.exec(line))) { out += span('n', m[0]); i += m[0].length; continue; }
     if ((m = reWord.exec(line))) { const w = m[0]; out += span(LIT.test(w) ? 'n' : lang.kw.has(w) ? 'k' : /^[A-Z][A-Z0-9_]+$/.test(w) ? 'u' : line[i + w.length] === '(' ? 'f2' : TYPES.test(w) ? 't' : 'x', w); i += w.length; continue; }
-    out += span(ch === '.' || ch === ',' || ch === ';' || ch === ':' ? 'p' : '()[]{}'.includes(ch) ? 'o br' : 'o', ch); i++;                  // operators and brackets are drawn larger than dots and commas
+    out += span(ch === '.' || ch === ',' || ch === ':' ? 'p' : ch === ';' || '()[]{}'.includes(ch) ? 'o br' : 'o', ch); i++;                  // operators and brackets are drawn larger than dots and commas
   }
   return out;
 }
 
 // ---- view: only the lines on screen are painted ----
 let lang = langOf('x.txt'), starts = [0], states = [0], nLines = 1, LH = 18, CHW = 6, drawQ = 0;
+// ---- pinned context ----
+const stick = document.createElement('div'); stick.id = 'stick'; stick.hidden = true; $('ed').appendChild(stick); let stickKey = '';
+const STICK_MAX = 3, indentOf = l => { let n = 0; for (let i = 0; i < l.length; i++) { const c = l[i]; if (c === ' ') n++; else if (c === '\t') n += 4; else break; } return n; };
+const lineText = (i, v) => v.slice(starts[i], i + 1 < nLines ? starts[i + 1] - 1 : v.length);
+function ancestors(at, v) {                                                                // the lines that open the blocks line `at` sits in, outermost first: by indentation, so it works for braces and for Python alike
+  const out = []; let lim = -1, i = at;
+  for (; i < nLines && i < at + 200; i++) { const l = lineText(i, v); if (l.trim()) { lim = indentOf(l) + (/^\s*[}\])]/.test(l) ? 1 : 0); break; } }
+  for (let k = Math.min(at, i) - 1; k >= 0 && lim > 0; k--) {
+    const l = lineText(k, v), t = l.trim(); if (!t) continue; const n = indentOf(l); if (n >= lim) continue;
+    if (/^\}\s*(else|catch|finally)\b/.test(t)) { out.unshift(k); lim = n; continue; }          // "} else {" is the header of what follows it
+    if (/^[}\])]/.test(t)) { lim = n + 1; continue; }                                        // any other closing line: what opened it is at the same depth
+    if (/([{(\[:=,]|=>)\s*(\/\/.*)?$/.test(t) && !/^(\/\/|#|\*|\/\*|<!--)/.test(t)) out.unshift(k);   // only lines that open something: a statement carried over to the next line is not a block
+    lim = n;
+  }
+  return out;
+}
+function stickPaint(top, v) {
+  let anc = [];
+  if (cur && top > 1) { const first = Math.floor(top / LH); let n = 0; for (let pass = 0; pass < 3; pass++) { anc = ancestors(first + n, v).filter(k => k < first + n).slice(0, STICK_MAX); if (anc.length === n) break; n = anc.length; } }
+  const key = anc.length ? cur.path + ':' + anc.join(',') + ':' + anc.map(k => starts[k + 1] - starts[k]).join(',') : '';
+  if (key === stickKey) return; stickKey = key; stick.hidden = !anc.length;
+  stick.innerHTML = anc.map(k => `<span class="sl" data-l="${k + 1}" title="строка ${k + 1}"><u>${k + 1}</u>${paint(lineText(k, v), states[k], lang) || ' '}</span>`).join('');
+}
+stick.addEventListener('mousedown', e => { const sl = e.target.closest('.sl'); if (sl) { e.preventDefault(); gotoLine(+sl.dataset.l); ta.focus({ preventScroll: true }); } });
+stick.addEventListener('wheel', e => { edBody.scrollTop += e.deltaY; }, { passive: true });
 function measure() {
   // a whole number of pixels per line: fractional line heights are snapped differently by the two layers, and over thousands of lines the caret drifts off its text
   LH = Math.max(10, Math.round(parseFloat(getComputedStyle(hl).fontSize) * 1.85)); $('ed').style.setProperty('--lh', LH + 'px');
+  { const cs = getComputedStyle(hl); stick.style.fontFamily = cs.fontFamily; stick.style.fontSize = cs.fontSize; stick.style.fontWeight = cs.fontWeight; stick.style.letterSpacing = cs.letterSpacing; stick.style.tabSize = cs.tabSize; stick.style.textTransform = cs.textTransform; stickKey = '~'; }
   const s = document.createElement('span'); s.textContent = '0'.repeat(50); s.style.visibility = 'hidden'; hl.appendChild(s); CHW = s.getBoundingClientRect().width / 50 || 6; s.remove();
 }
 function rescan() {
@@ -601,7 +656,7 @@ function draw() {
   let html = '';
   const lv = cur && cur.lv && cur.lv.items.size ? cur.lv : null, mk = cur && cur.marks;
   for (let i = a; i < b; i++) { const l = v.slice(starts[i], i + 1 < nLines ? starts[i + 1] - 1 : v.length); const f = mk ? mk[i] | (i === nLines - 1 && mk[nLines] ? 8 : 0) : 0; html += `<span class="l${i === ln ? ' cur' : ''}${f & 2 ? ' mm' : f & 1 ? ' ma' : ''}">${paint(l, states[i], lang) || ' '}${lv && lv.items.has(i + 1) ? liveNote(lv, i + 1) : ''}${i === ln ? '<i></i>' : ''}${f & 4 ? '<s class="dl"></s>' : ''}${f & 8 ? '<s class="dl b"></s>' : ''}</span>`; }
-  hl.style.transform = `translateY(${a * LH}px)`; hl.innerHTML = html;
+  hl.style.transform = `translateY(${a * LH}px)`; hl.innerHTML = html; stickPaint(top, v);
   posEl.textContent = cur ? `стр ${ln + 1} · кол ${col + 1}` : '';
 }
 const queueDraw = () => { if (!drawQ) drawQ = requestAnimationFrame(draw); };
@@ -654,13 +709,14 @@ function closeDoc(d) {
 const ERR = { 'not a text file': 'это не текстовый файл', 'file is too large': 'файл слишком большой', 'outside the opened folder': 'вне открытой папки', 'not a file': 'файл не найден', 'write failed': 'ошибка записи', 'cannot write here': 'сюда нельзя писать', 'bad path': 'плохой путь', 'offline': 'нет связи с сервером', 'folder not found': 'папка не найдена', 'outside the home folder': 'можно только внутри домашней папки', 'no home folder': 'домашняя папка не определена', 'cannot read folder': 'нет доступа к папке (macOS мог не дать разрешение терминалу)', 'unknown command': 'сервер старой версии: остановите его и запустите заново (go run . или go build)' };
 
 // ---- captions: tabs in the top bar, state next to the beacon ----
-// the folder goes in front of the name; two files with the same name get as much of the path as it takes to tell them apart
-function tabDir(d) {
-  const segs = dirOf(d.path).split('/').filter(Boolean), twins = order.filter(o => o !== d && base(o.path) === base(d.path)); let k = Math.min(1, segs.length);
-  while (k < segs.length && twins.some(o => dirOf(o.path).split('/').filter(Boolean).slice(-k).join('/') === segs.slice(-k).join('/'))) k++;
-  return segs.slice(-k).join('/');
+// a tab: the file name, and its folder small underneath
+function tabDir(d) {                                                                    // the whole folder, cut from the left when long: the end of a path says more than its start
+  const dir = dirOf(d.path); if (!dir) return './'; if (dir.length <= 36) return dir + '/';
+  const tail = dir.slice(-34), cut = tail.indexOf('/'); return '…' + (cut >= 0 && cut < 16 ? tail.slice(cut) : tail) + '/';
 }
 const tabEls = new Map(); let tabCur = null;
+function sideFit() { const hr = hero.getBoundingClientRect(), nb = document.querySelector('.nav').getBoundingClientRect().bottom - hr.top; hero.style.setProperty('--sidetop', Math.round(nb - 8) + 'px'); const b = $('side').getBoundingClientRect().bottom - hr.top; dgC.style.clipPath = narrow ? '' : `inset(${Math.round(b + 14)}px 0 0 0)`; }   // the running text starts under the tabs and the menu
+if (window.ResizeObserver) { const ro = new ResizeObserver(sideFit); ro.observe($('side')); ro.observe(document.querySelector('.nav')); } addEventListener('resize', sideFit);
 function paintTabs() {
   const box = $('tabs');
   for (const [d, el] of tabEls) if (!docs.has(d.path) || docs.get(d.path) !== d) { tabEls.delete(d); el.classList.add('out'); el.removeAttribute('data-i'); setTimeout(() => el.remove(), 230); }
@@ -668,7 +724,7 @@ function paintTabs() {
     let el = tabEls.get(d);
     if (!el) { el = document.createElement('button'); el.type = 'button'; el.className = 'tab in'; el.innerHTML = '<i></i><span></span>'; tabEls.set(d, el); box.appendChild(el); setTimeout(() => el.classList.remove('in'), 600); }
     const dir = tabDir(d), name = base(d.path);
-    if (el.firstChild.textContent !== (dir ? dir + '/' : '')) el.firstChild.textContent = dir ? dir + '/' : ''; if (el.lastChild.textContent !== name) el.lastChild.textContent = name;
+    if (el.firstChild.textContent !== dir) el.firstChild.textContent = dir; if (el.lastChild.textContent !== name) el.lastChild.textContent = name;
     el.dataset.i = i; el.title = d.path + ' · Alt+клик закрывает'; el.classList.toggle('on', d === cur); el.classList.toggle('dirty', !!d.dirty);
     if (d === cur && tabCur !== d) { el.classList.remove('sw'); void el.offsetWidth; el.classList.add('sw'); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   });
@@ -770,6 +826,7 @@ addEventListener('keydown', e => {
   else if (e.altKey && !mod && e.code === 'KeyC') { e.preventDefault(); setTheme(themeI + (e.shiftKey ? -1 : 1)); }
   else if (e.altKey && !mod && e.code === 'KeyP') { e.preventDefault(); pomoToggle(); }
   else if (e.altKey && !mod && e.code === 'KeyS') { e.preventDefault(); sndToggle(); }
+  else if (e.altKey && !mod && e.code === 'KeyE') { e.preventDefault(); setEdH(edHi + (e.shiftKey ? -1 : 1)); }
   else if (e.altKey && !mod && e.code === 'KeyM') { e.preventDefault(); wOpen($('wPop').dataset.m === 'meet' && !$('wPop').hidden ? '' : 'meet'); }
   else if (mod && !e.altKey && e.code === 'KeyS') { e.preventDefault(); save(); }
   else if (mod && !e.altKey && e.code === 'KeyF') { e.preventDefault(); peekOpen(e.shiftKey ? 'proj' : 'file'); }
@@ -990,6 +1047,28 @@ async function peekGo() {
   if (cur && cur.path === h.path) { gotoLine(h.line); const s = starts[h.line - 1] + h.col; ta.setSelectionRange(s, s + h.n); draw(); }
 }
 $('pkIn').addEventListener('input', () => { pk.def = false; peekRun(false); });
+// while Cmd/Ctrl is down, the name under the pointer shows that it can be followed
+const jl = document.createElement('div'); jl.id = 'jl'; jl.hidden = true; edIn.appendChild(jl); let jm = null;
+function jumpHint(modDown) {
+  let hit = null;
+  if (modDown && jm && cur && document.elementFromPoint(jm[0], jm[1]) === ta) {
+    const r = ta.getBoundingClientRect(), cs = getComputedStyle(ta), pl = parseFloat(cs.paddingLeft) || 0, tab = +cs.tabSize || 4, ln = Math.floor((jm[1] - r.top) / LH), vx = (jm[0] - r.left - pl) / CHW;
+    if (ln >= 0 && ln < nLines && vx >= 0) {
+      const a = starts[ln], line = ta.value.slice(a, ln + 1 < nLines ? starts[ln + 1] - 1 : ta.value.length); let col = 0, i = 0; const vcol = [];
+      for (; i < line.length; i++) { vcol.push(col); col += line[i] === '\t' ? tab - col % tab : 1; } vcol.push(col);
+      i = vcol.findIndex((c, k) => vx >= c && vx < (vcol[k + 1] === undefined ? c : vcol[k + 1]));
+      if (i >= 0 && /[\w$]/.test(line[i] || '')) { let s0 = i, e0 = i + 1; while (s0 > 0 && /[\w$]/.test(line[s0 - 1])) s0--; while (e0 < line.length && /[\w$]/.test(line[e0])) e0++; if (!/^\d/.test(line.slice(s0, e0))) hit = { ln, x: pl + vcol[s0] * CHW, w: (vcol[e0] - vcol[s0]) * CHW }; }
+    }
+  }
+  hero.classList.toggle('jump', !!hit); jl.hidden = !hit;
+  if (hit) { jl.style.left = hit.x + 'px'; jl.style.top = (hit.ln + 1) * LH - Math.max(2, Math.round(LH * .16)) + 'px'; jl.style.width = hit.w + 'px'; }
+}
+ta.addEventListener('mousemove', e => { jm = [e.clientX, e.clientY]; if (e.metaKey || e.ctrlKey || !jl.hidden) jumpHint((e.metaKey || e.ctrlKey) && !e.altKey); });
+ta.addEventListener('mouseleave', () => { jm = null; jumpHint(false); });
+addEventListener('keydown', e => { if (e.key === 'Meta' || e.key === 'Control') jumpHint(true); });
+addEventListener('keyup', e => { if (e.key === 'Meta' || e.key === 'Control') jumpHint(false); });
+addEventListener('blur', () => jumpHint(false));
+edBody.addEventListener('scroll', () => { if (!jl.hidden) jumpHint(true); }, { passive: true });
 ta.addEventListener('click', e => { if ((e.metaKey || e.ctrlKey) && !e.altKey && cur && ta.selectionStart === ta.selectionEnd && /[\w$]/.test(ta.value[ta.selectionStart] || ta.value[ta.selectionStart - 1] || '')) peekOpen('proj', true); });   // Cmd/Ctrl+click on a name: where it is declared
 $('pkIn').addEventListener('keydown', e => {
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.shiftKey) { e.preventDefault(); $('pkPrev').scrollTop += (e.key === 'ArrowDown' ? 3 : -3) * 19; }
@@ -1421,6 +1500,15 @@ function wakeShow(force) {                                                      
 }
 setTimeout(wakeShow, 5000);
 
+// ---- how tall the code area is: Alt+E steps through, Alt+Shift+E steps back ----
+const EDH = [52, 70, 90];                                                                  // percent of the screen height
+let edHi = Math.min(EDH.length - 1, Math.max(0, +lsGet('beacon-edh', 0) || 0));
+function setEdH(i, quiet) {
+  edHi = (i + EDH.length) % EDH.length; document.documentElement.style.setProperty('--edh', EDH[edHi] + 'vh'); lsSet('beacon-edh', edHi);
+  if (!quiet) { try { rescan(); reveal(); draw(); kick(); } catch (e) {} flash('поле кода · ' + EDH[edHi] + '% экрана'); }
+}
+setEdH(edHi, true);
+
 // ---- sounds: a few quiet synthesised ticks, no files; off with Alt+S ----
 let ac = null, sndOn = lsGet('beacon-snd', 1) ? 1 : 0;
 function tone(f, at, dur, type, vol, f2) {
@@ -1475,7 +1563,7 @@ function pomoTick() {
 function pomoToggle() { pomo = pomo ? null : { t0: Date.now(), rest: 0 }; lsSet('beacon-pomo', pomo); snd('tick'); pomoPaint(); if (pomo) flash('фокус · ' + POMO[0] + ' минут'); }
 $('pomoBtn').addEventListener('click', pomoToggle);
 if (pomo && !(isFinite(pomo.t0) && pomo.t0 <= Date.now())) pomo = null;
-pomoT = setInterval(pomoTick, 1000); setTimeout(pomoTick, 0);
+pomoT = setInterval(pomoTick, 1000); pomoPaint(); setTimeout(pomoTick, 0);                    // the button gets its label at once, not only after the first start
 
 // ---- the socket ----
 const demo = location.protocol === 'file:' || !/^(127\.0\.0\.1|localhost)$/.test(location.hostname);
