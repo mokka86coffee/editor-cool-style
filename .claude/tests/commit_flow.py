@@ -1,0 +1,32 @@
+import asyncio,re,subprocess
+from playwright.async_api import async_playwright
+url=re.search(r'open:\s+(\S+)',open('/tmp/beacon.log').read()).group(1)
+sh=lambda c: subprocess.run(c,shell=True,capture_output=True,text=True,cwd='/tmp/crepo').stdout.strip()
+async def main():
+    async with async_playwright() as p:
+        b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+        ctx=await b.new_context(viewport={'width':1440,'height':810}); await ctx.route(re.compile(r'binance|bybit|open-meteo|bigdatacloud'),lambda r:r.fulfill(status=400,body='{}'))
+        pg=await ctx.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e))); await pg.goto(url); await pg.wait_for_timeout(1500); ev=pg.evaluate; K=pg.keyboard; await K.press('Escape')
+        await ev("localStorage.setItem('beacon-commit-push','0'); localStorage.removeItem('beacon-commit-msg')")
+        st="[cm.className, cmState.textContent]"; out="cmOut.innerText.split('\\n')"; files="[...cmFiles.querySelectorAll('label')].map(l=>(l.querySelector('input').checked?'[x] ':'[ ] ')+l.innerText.replace(/\\s+/g,' '))"
+        print('A. open: hooks start by themselves')
+        await pg.click('#cmBtn'); await pg.wait_for_timeout(450); print('  0.45s:',await ev(st),await ev(out)); await pg.screenshot(path='/home/claude/cmA1.png')
+        await K.type('ранний Enter'); await K.press('Enter'); await pg.wait_for_timeout(150); print('  Enter while checks run:',await ev(st))
+        await pg.wait_for_timeout(3000); print('  later:',await ev(st)); print('  console:',await ev(out)); print('  HEAD:',sh("git log --format='%s' -1"),'| status:',sh('git status --short') or 'clean')
+        await K.press('Escape')
+        print('B. failing check, fix, retry, prefill, push')
+        sh("echo FAIL >> a.txt; echo 2 >> b.txt"); await K.press('Alt+k'); await pg.wait_for_timeout(2200); print('  failed:',await ev(st),await ev(out+".slice(-2)"))
+        sh("git checkout -q a.txt 2>/dev/null; git reset -q; sed -i '/FAIL/d' a.txt; echo ok >> a.txt"); await pg.click('#cmGo'); await pg.wait_for_timeout(2600); print('  retried → ready:',await ev(st),'| prefilled message:',repr(await ev("cmMsg.value")),'| files:',await ev(files)); await pg.screenshot(path='/home/claude/cmB.png')
+        await pg.check('#cmPush'); await pg.click('#cmMsg'); await K.press('End'); await K.type('вторая'); await pg.click('#cmGo'); await pg.wait_for_timeout(2200); print('  saved+pushed:',await ev(st),await ev(out+".slice(-4)")); print('  HEAD:',sh("git log --format='%s' -1"),'| ahead of origin:',sh('git rev-list --count origin/main..HEAD'))
+        await K.press('Escape')
+        print('C. untick a file while git waits → checks restart → commit without it')
+        sh("echo 3 >> a.txt; echo 3 >> b.txt"); await pg.uncheck('#cmPush') if False else None; await ev("localStorage.setItem('beacon-commit-push','0')"); await K.press('Alt+k'); await pg.wait_for_timeout(2400); print('  ready:',await ev(st),await ev(files))
+        await pg.click('#cmFiles label:has-text("a.txt")'); await pg.wait_for_timeout(600); print('  right after untick:',await ev(st)); await pg.wait_for_timeout(2400); print('  ready again:',await ev(st),await ev(files),'| index:',sh('git status --short'))
+        await pg.click('#cmMsg'); await K.press('Control+a'); await K.type('только b'); await K.press('Enter'); await pg.wait_for_timeout(1500); print('  done:',await ev(st),'| HEAD:',sh("git log --format='%s' -1"),'| in commit:',sh("git show --stat --format= HEAD | head -1"),'| left:',sh('git status --short'))
+        await K.press('Escape')
+        print('D. close while git waits → nothing committed, git gone')
+        await K.press('Alt+k'); await pg.wait_for_timeout(2400); await K.type('не будет'); await K.press('Escape'); await pg.wait_for_timeout(900); print('  closed:',await ev("cm.hidden"),'| HEAD:',sh("git log --format='%s' -1"),'| git/editor processes left:',sh("pgrep -f 'git-editor|git .*commit' | wc -l"),'| temp dirs left:',sh("ls -d /tmp/beacon-commit-* 2>/dev/null | wc -l"))
+        print('E. only what was staged by hand is ticked')
+        sh("git reset -q; echo 5 >> b.txt; git add b.txt"); await K.press('Alt+k'); await pg.wait_for_timeout(2400); print('  ',await ev(files),'| message draft kept:',repr(await ev("cmMsg.value"))); await K.press('Escape'); await pg.wait_for_timeout(500)
+        print('errors',errs); await b.close()
+asyncio.run(main())

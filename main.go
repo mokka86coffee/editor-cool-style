@@ -921,7 +921,8 @@ func (s *server) peek(rel string, line int) map[string]any {
 		return fail("not a text file")
 	}
 	lines := strings.Split(strings.ReplaceAll(strings.ToValidUTF8(string(b), "?"), "\r\n", "\n"), "\n")
-	from := max(1, line-120) // enough around the place to scroll through in the little window
+	line = min(max(line, 1), len(lines)) // the file may have become shorter since it was searched
+	from := max(1, line-120)             // enough around the place to scroll through in the little window
 	to := min(len(lines), line+120)
 	return map[string]any{"ok": true, "from": from, "lines": lines[from-1 : to]}
 }
@@ -1437,8 +1438,14 @@ func gitDiffWorkTree(dir, path string) map[string]any {
 		if err != nil {
 			return fail("cannot read the diff")
 		}
+		// Only a file git itself lists as new is read from disk: an unchanged
+		// file has no patch, and a path that leads out of the repository
+		// ("../x", a link) must not be read at all.
+		if nu, err := git(dir, "ls-files", "--others", "--exclude-standard", "--", ":(top,literal)"+path); err != nil || len(bytes.TrimSpace(nu)) == 0 {
+			return map[string]any{"ok": true, "patch": ""}
+		}
 		full := filepath.Join(strings.TrimSpace(string(top)), filepath.FromSlash(path))
-		st, err := os.Stat(full)
+		st, err := os.Lstat(full)
 		if err != nil || !st.Mode().IsRegular() {
 			return map[string]any{"ok": true, "patch": ""}
 		}
