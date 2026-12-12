@@ -3,10 +3,14 @@
 package main
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+	"sync"
 	"syscall"
+	"time"
 )
 
 func termCommand(line, dir string) *exec.Cmd {
@@ -25,8 +29,8 @@ func termCommand(line, dir string) *exec.Cmd {
 	script := line + "\n__beacon=$?; printf '\\036%s\\036%s\\036' \"$__beacon\" \"$PWD\""
 	cmd := exec.Command(sh, flag, script)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "TERM=dumb", "PAGER=cat", "GIT_PAGER=cat", "NO_COLOR=1")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // its own session: no fight for the terminal the server was started from, and one group to stop
+	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "PAGER=cat", "GIT_PAGER=cat", "NO_COLOR=1", "GIT_EDITOR=true") // no editor can open here: a bare "git commit" ends with "empty message" instead of hanging
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}                                                                 // its own session: no fight for the terminal the server was started from, and one group to stop
 	return cmd
 }
 
@@ -44,4 +48,35 @@ func termKill(cmd *exec.Cmd, hard bool) {
 		sig = syscall.SIGKILL
 	}
 	_ = syscall.Kill(-cmd.Process.Pid, sig)
+}
+
+var (
+	shellPathOnce sync.Once
+	shellPathVal  string
+)
+
+// shellPath is the PATH of the user's own interactive shell. The server may
+// have been started from somewhere that has less in it (no nvm, no Homebrew),
+// and then a git hook would not find node or the linter, though the same
+// commit works in a terminal window. Asked once, then remembered.
+func shellPath() string {
+	shellPathOnce.Do(func() {
+		sh := os.Getenv("BEACON_SHELL")
+		if sh == "" {
+			sh = os.Getenv("SHELL")
+		}
+		if b := filepath.Base(sh); b != "zsh" && b != "bash" {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, sh, "-ilc", `printf '\036%s\036' "$PATH"`)
+		cmd.Env = append(os.Environ(), "TERM=xterm-256color")
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		out, _ := cmd.Output()
+		if p := strings.Split(string(out), "\x1e"); len(p) >= 3 && strings.Contains(p[1], "/") {
+			shellPathVal = p[1]
+		}
+	})
+	return shellPathVal
 }

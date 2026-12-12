@@ -30,3 +30,6 @@ func termKill(cmd *exec.Cmd, hard bool) {
 	k.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	_ = k.Run()
 }
+
+// shellPath: on Windows the PATH of the server is the PATH of the user.
+func shellPath() string { return "" }

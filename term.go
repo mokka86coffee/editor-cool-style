@@ -7,6 +7,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -50,6 +51,15 @@ func (c *conn) stopTerm() {
 	}
 }
 
+func (c *conn) stopCommit() {
+	c.mu.Lock()
+	stop := c.commitStop
+	c.mu.Unlock()
+	if stop != nil {
+		stop()
+	}
+}
+
 func (s *server) termDir(c *conn) string {
 	root := s.rootDir()
 	c.mu.Lock()
@@ -78,12 +88,18 @@ func (s *server) term(c *conn, r *request) map[string]any {
 	if strings.ContainsRune(line, termMark) || len(line) > 16<<10 {
 		return fail("bad command")
 	}
-	return s.runSteps(c, []termStep{{cmd: termCommand(line, dir)}}, dir)
+	return s.runSteps(c, []termStep{{cmd: termCommand(line, dir)}}, dir, "term", nil)
 }
 
 // runSteps runs the commands one after another, stopping at the first that
 // fails, and streams what they print to the terminal strip of the page.
-func (s *server) runSteps(c *conn, steps []termStep, dir string) map[string]any {
+// A commit (ev "commit") has its own slot: a dev server left running in the
+// terminal must not stand in its way.
+func (s *server) runSteps(c *conn, steps []termStep, dir string, ev string, after func()) map[string]any {
+	slot := &c.termStop
+	if ev == "commit" {
+		slot = &c.commitStop
+	}
 	pr, pw, err := os.Pipe()
 	if err != nil {
 		return fail("cannot start")
@@ -92,7 +108,7 @@ func (s *server) runSteps(c *conn, steps []termStep, dir string) map[string]any 
 	killed := false
 	var live *exec.Cmd
 	c.mu.Lock()
-	if c.termStop != nil {
+	if *slot != nil {
 		c.mu.Unlock()
 		pr.Close()
 		pw.Close()
@@ -100,7 +116,7 @@ func (s *server) runSteps(c *conn, steps []termStep, dir string) map[string]any 
 	}
 	c.termSeq++
 	run := c.termSeq
-	c.termStop = func() {
+	*slot = func() {
 		c.mu.Lock()
 		killed = true
 		cmd := live
@@ -149,7 +165,7 @@ func (s *server) runSteps(c *conn, steps []termStep, dir string) map[string]any 
 						}
 					}
 					if cut > 0 {
-						_ = c.send(map[string]any{"ev": "term", "run": run, "k": "out", "s": string(bytes.ToValidUTF8(pend[:cut], []byte("�")))})
+						_ = c.send(map[string]any{"ev": ev, "run": run, "k": "out", "s": string(bytes.ToValidUTF8(pend[:cut], []byte("�")))})
 					}
 					pend = append(pend[:0], pend[cut:]...)
 				}
@@ -212,31 +228,73 @@ func (s *server) runSteps(c *conn, steps []termStep, dir string) map[string]any 
 			}
 		}
 		c.mu.Lock()
-		c.termStop = nil
-		if c.termCwd == dir || c.termCwd == "" {
+		*slot = nil
+		if ev == "term" {
 			c.termCwd = cwd
+		}
+		if after != nil {
+			defer after()
 		}
 		wasKilled := killed
 		c.mu.Unlock()
-		_ = c.send(map[string]any{"ev": "term", "run": run, "k": "end", "code": code, "cwd": s.display(cwd), "killed": wasKilled})
+		_ = c.send(map[string]any{"ev": ev, "run": run, "k": "end", "code": code, "cwd": s.display(cwd), "killed": wasKilled})
 	}()
 	return map[string]any{"ok": true, "run": run}
 }
 
-// gitChanges lists what a commit could take: every changed, new and deleted
-// file of the working tree, with the two status letters git gives it.
-func (s *server) gitChanges() map[string]any {
-	root := s.rootDir()
-	topB, err := git(root, "rev-parse", "--show-toplevel")
+// ---- commit --------------------------------------------------------------
+//
+// The commit window works the way "git commit" does in a terminal: git runs
+// the pre-commit hook first (linter, tests) and only then asks for the
+// message. Here git is started as soon as the window opens, what the hook
+// prints goes to the page, and when git calls its editor that editor is this
+// same program (beaconEditor): it waits until the page hands the message over.
+
+// gitTop is the top folder of the repository the open folder belongs to.
+func (s *server) gitTop() (string, bool) {
+	out, err := git(s.rootDir(), "rev-parse", "--show-toplevel")
 	if err != nil {
+		return "", false
+	}
+	return strings.TrimSpace(string(out)), true
+}
+
+func gitEnv() []string {
+	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	if os.Getenv("GIT_SSH_COMMAND") == "" {
+		env = append(env, "GIT_SSH_COMMAND=ssh -oBatchMode=yes")
+	}
+	if p := shellPath(); p != "" { // hooks must find what the user's terminal finds: node, the linter, the test runner
+		env = append(env, "PATH="+p)
+	}
+	return env
+}
+
+func gitCmd(top string, env []string, args ...string) *exec.Cmd {
+	cmd := exec.Command("git", append([]string{"-C", top, "-c", "core.quotepath=false"}, args...)...)
+	cmd.Env = env
+	termPrepare(cmd)
+	return cmd
+}
+
+func badRepoPath(f string) bool {
+	return f == "" || strings.ContainsRune(f, 0) || filepath.IsAbs(f) || strings.HasPrefix(f, "-") || f == ".." || strings.HasPrefix(f, "../") || strings.Contains(f, "/../")
+}
+
+// gitChanges lists the changed, new and deleted files of the working tree
+// with git's two status letters; "staged" says whether the file is (also) in
+// the index, that is, whether the next commit takes it.
+func (s *server) gitChanges() map[string]any {
+	top, ok := s.gitTop()
+	if !ok {
 		return map[string]any{"ok": true, "none": true}
 	}
-	top := strings.TrimSpace(string(topB))
 	out, err := git(top, "status", "--porcelain", "-z", "--untracked-files=all")
 	if err != nil {
 		return fail("git status failed")
 	}
 	files := []map[string]any{}
+	some := false
 	parts := strings.Split(string(out), "\x00")
 	for i := 0; i < len(parts); i++ {
 		e := parts[i]
@@ -244,7 +302,9 @@ func (s *server) gitChanges() map[string]any {
 			continue
 		}
 		x, y, path := e[0:1], e[1:2], e[3:]
-		f := map[string]any{"x": x, "y": y, "path": path}
+		staged := x != " " && x != "?"
+		some = some || staged
+		f := map[string]any{"x": x, "y": y, "path": path, "staged": staged, "partly": staged && y != " "}
 		if x == "R" || x == "C" { // the next entry is where it came from
 			if i+1 < len(parts) {
 				f["from"] = parts[i+1]
@@ -258,13 +318,105 @@ func (s *server) gitChanges() map[string]any {
 	}
 	br, _ := git(top, "rev-parse", "--abbrev-ref", "HEAD")
 	_, upErr := git(top, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
-	return map[string]any{"ok": true, "files": files, "branch": strings.TrimSpace(string(br)), "upstream": upErr == nil}
+	return map[string]any{"ok": true, "files": files, "anyStaged": some, "branch": strings.TrimSpace(string(br)), "upstream": upErr == nil}
 }
 
-// gitCommit stages the chosen files (all of them when none are named),
-// commits with the given message and, if asked, pushes. Everything git and its
-// hooks print goes to the terminal strip, so a pre-commit hook is seen at work.
-func (s *server) gitCommit(c *conn, r *request) map[string]any {
+// gitStage puts one file into the index or takes it out (the checkbox).
+func (s *server) gitStage(r *request) map[string]any {
+	top, ok := s.gitTop()
+	if !ok {
+		return fail("not a git repository")
+	}
+	if badRepoPath(r.Path) {
+		return fail("bad path")
+	}
+	lit := ":(top,literal)" + r.Path
+	var err error
+	if r.Push { // "on"
+		_, err = gitWrite(top, "add", "-A", "--", lit)
+	} else {
+		_, err = gitWrite(top, "reset", "-q", "--", lit)
+	}
+	if err != nil {
+		return fail("git could not change the index")
+	}
+	return map[string]any{"ok": true}
+}
+
+// gitWrite is git() for the few commands that change the repository.
+func gitWrite(dir string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "-c", "core.quotepath=false"}, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	return cmd.CombinedOutput()
+}
+
+// gitPrep starts "git commit": the hooks run at once, then git waits for the
+// message in beaconEditor. With all set, everything is staged first.
+func (s *server) gitPrep(c *conn, r *request) map[string]any {
+	top, ok := s.gitTop()
+	if !ok {
+		return fail("not a git repository")
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return fail("cannot find myself")
+	}
+	base := s.tmp
+	dir, err := os.MkdirTemp(base, "beacon-commit-")
+	if err != nil {
+		return fail("cannot make a temporary folder")
+	}
+	env := append(gitEnv(), "BEACON_COMMIT_DIR="+dir, "GIT_EDITOR=\""+filepath.ToSlash(self)+"\" git-editor")
+	var steps []termStep
+	if r.Def { // "all"
+		steps = append(steps, termStep{gitCmd(top, env, "add", "-A"), "$ git add -A"})
+	}
+	steps = append(steps, termStep{gitCmd(top, env, "commit", "--cleanup=whitespace"), "$ git commit"})
+	stop := make(chan struct{})
+	res := s.runSteps(c, steps, top, "commit", func() {
+		close(stop)
+		c.mu.Lock()
+		if c.commitDir == dir {
+			c.commitDir = ""
+		}
+		c.mu.Unlock()
+		_ = os.RemoveAll(dir)
+	})
+	run, started := res["run"].(int64)
+	if !started {
+		_ = os.RemoveAll(dir)
+		return res
+	}
+	c.mu.Lock()
+	c.commitDir = dir
+	c.mu.Unlock()
+	go func() { // git has called its editor: the hooks are through, the message is wanted
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(80 * time.Millisecond):
+			}
+			if _, err := os.Stat(filepath.Join(dir, "ready")); err == nil {
+				pre, _ := os.ReadFile(filepath.Join(dir, "prefill"))
+				var keep []string
+				for _, l := range strings.Split(strings.ReplaceAll(string(pre), "\r\n", "\n"), "\n") {
+					if !strings.HasPrefix(l, "#") {
+						keep = append(keep, l)
+					}
+				}
+				_ = c.send(map[string]any{"ev": "commit", "run": run, "k": "ready", "msg": strings.TrimRight(strings.TrimLeft(strings.ToValidUTF8(strings.Join(keep, "\n"), "?"), "\n"), "\n")})
+				return
+			}
+		}
+	}()
+	return res
+}
+
+// gitMsg hands the message to the waiting git.
+func (s *server) gitMsg(c *conn, r *request) map[string]any {
 	msg := strings.TrimSpace(strings.ReplaceAll(r.Text, "\r\n", "\n"))
 	if msg == "" {
 		return fail("empty message")
@@ -272,48 +424,73 @@ func (s *server) gitCommit(c *conn, r *request) map[string]any {
 	if len(msg) > 20000 || strings.ContainsRune(msg, 0) {
 		return fail("bad message")
 	}
-	root := s.rootDir()
-	topB, err := git(root, "rev-parse", "--show-toplevel")
-	if err != nil {
+	c.mu.Lock()
+	dir := c.commitDir
+	c.mu.Unlock()
+	if dir == "" {
+		return fail("git is not waiting for a message")
+	}
+	tmp := filepath.Join(dir, "message.part")
+	if err := os.WriteFile(tmp, []byte(msg+"\n"), 0o600); err != nil {
+		return fail("cannot hand the message over")
+	}
+	if err := os.Rename(tmp, filepath.Join(dir, "message")); err != nil {
+		return fail("cannot hand the message over")
+	}
+	return map[string]any{"ok": true}
+}
+
+// commitCancel tells the waiting editor to give up, then stops the run.
+func (c *conn) commitCancel() {
+	c.mu.Lock()
+	dir := c.commitDir
+	c.mu.Unlock()
+	if dir != "" {
+		_ = os.WriteFile(filepath.Join(dir, "cancel"), nil, 0o600)
+	}
+	c.stopCommit()
+}
+
+// gitPush pushes the current branch, with -u the first time.
+func (s *server) gitPush(c *conn) map[string]any {
+	top, ok := s.gitTop()
+	if !ok {
 		return fail("not a git repository")
 	}
-	top := strings.TrimSpace(string(topB))
-	for _, f := range r.Files {
-		if f == "" || strings.ContainsRune(f, 0) || filepath.IsAbs(f) || strings.HasPrefix(f, "-") || f == ".." || strings.HasPrefix(f, "../") || strings.Contains(f, "/../") {
-			return fail("bad path")
+	env := gitEnv()
+	if _, err := git(top, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"); err == nil {
+		return s.runSteps(c, []termStep{{gitCmd(top, env, "push"), "$ git push"}}, top, "commit", nil)
+	}
+	return s.runSteps(c, []termStep{{gitCmd(top, env, "push", "-u", "origin", "HEAD"), "$ git push -u origin HEAD"}}, top, "commit", nil)
+}
+
+// beaconEditor is what git runs as its editor during a commit from the page:
+// "beacon git-editor <file>". It shows the page what git prepared, says that
+// git is ready, and waits for the message.
+func beaconEditor(file string) int {
+	dir := os.Getenv("BEACON_COMMIT_DIR")
+	if dir == "" || file == "" {
+		return 1
+	}
+	if b, err := os.ReadFile(file); err == nil {
+		_ = os.WriteFile(filepath.Join(dir, "prefill"), b, 0o600)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ready"), nil, 0o600); err != nil {
+		return 1
+	}
+	for {
+		if b, err := os.ReadFile(filepath.Join(dir, "message")); err == nil {
+			if os.WriteFile(file, b, 0o600) != nil {
+				return 1
+			}
+			return 0
 		}
-	}
-	if len(r.Files) > 2000 {
-		return fail("too many files")
-	}
-	mk := func(args ...string) *exec.Cmd {
-		cmd := exec.Command("git", append([]string{"-C", top, "-c", "core.quotepath=false"}, args...)...)
-		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_EDITOR=true")
-		if os.Getenv("GIT_SSH_COMMAND") == "" {
-			cmd.Env = append(cmd.Env, "GIT_SSH_COMMAND=ssh -oBatchMode=yes")
+		if _, err := os.Stat(filepath.Join(dir, "cancel")); err == nil {
+			return 1
 		}
-		termPrepare(cmd)
-		return cmd
-	}
-	subject := strings.SplitN(msg, "\n", 2)[0]
-	var steps []termStep
-	if len(r.Files) == 0 {
-		steps = append(steps, termStep{mk("add", "-A"), "$ git add -A"}, termStep{mk("commit", "-m", msg), "$ git commit -m \"" + subject + "\""})
-	} else {
-		lit := make([]string, len(r.Files)) // names as they are, not patterns
-		for i, f := range r.Files {
-			lit[i] = ":(top,literal)" + f
+		if _, err := os.Stat(dir); err != nil { // the server is gone
+			return 1
 		}
-		steps = append(steps,
-			termStep{mk(append([]string{"add", "-A", "--"}, lit...)...), "$ git add -- " + strconv.Itoa(len(lit)) + " file(s)"},
-			termStep{mk(append([]string{"commit", "-m", msg, "--only", "--"}, lit...)...), "$ git commit -m \"" + subject + "\" -- " + strconv.Itoa(len(lit)) + " file(s)"})
+		time.Sleep(80 * time.Millisecond)
 	}
-	if r.Push {
-		if _, err := git(top, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"); err == nil {
-			steps = append(steps, termStep{mk("push"), "$ git push"})
-		} else {
-			steps = append(steps, termStep{mk("push", "-u", "origin", "HEAD"), "$ git push -u origin HEAD"})
-		}
-	}
-	return s.runSteps(c, steps, s.termDir(c))
 }

@@ -269,12 +269,19 @@
   #cmGo::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 1px solid currentColor; opacity: .16; } #cmGo svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round; }
   #cmGo:hover:not(:disabled) { background: rgba(79,209,197,.2); box-shadow: 0 0 26px rgba(79,209,197,.35); transform: scale(1.05); } #cmGo:disabled { opacity: .35; }
   #cmState { font-size: 8.5px; letter-spacing: .3em; color: #7f96a3; white-space: nowrap; } .cm-push { display: flex; align-items: center; gap: 8px; font-size: 8.5px; letter-spacing: .3em; color: #9db1c1; cursor: var(--mcp); white-space: nowrap; }
-  #cm.run .cm-hub { color: var(--hot); } #cm.run .cm-lk { opacity: 1; animation: cmflow .45s linear infinite; filter: drop-shadow(0 0 4px currentColor); } @keyframes cmflow { to { background-position-x: -12px; } }
-  #cm.run #cmGo { border-color: var(--hot); background: rgba(255,154,60,.1); box-shadow: 0 0 30px rgba(255,154,60,.35); animation: cmbeat 1.1s ease-in-out infinite; opacity: 1; } @keyframes cmbeat { 50% { box-shadow: 0 0 46px rgba(255,154,60,.6); } } #cm.run #cmState { color: var(--hot); }
-  #cm.ok .cm-hub { color: #5fd38a; } #cm.ok .cm-lk { opacity: 1; } #cm.ok #cmGo { border-color: #5fd38a; color: #9dffb4; box-shadow: 0 0 30px rgba(95,211,138,.4); } #cm.ok #cmState { color: #9dffb4; }
-  #cm.bad .cm-hub { color: #ff6b5c; } #cm.bad .cm-lk { opacity: .9; } #cm.bad #cmGo { border-color: #ff6b5c; box-shadow: 0 0 26px rgba(255,107,92,.35); } #cm.bad #cmState { color: #ff8a5c; }
+  #cmStop { background: none; border: 0; padding: 2px 0; font-size: 8.5px; letter-spacing: .3em; color: #ff8a5c; visibility: hidden; } #cm.hook #cmStop, #cm.rdy #cmStop, #cm.save #cmStop { visibility: visible; } #cmStop:hover { color: #fff; }
+  @keyframes cmflow { to { background-position-x: -12px; } } @keyframes cmflowr { to { background-position-x: 12px; } } @keyframes cmbeat { 50% { box-shadow: 0 0 46px rgba(255,154,60,.6); } } @keyframes cmwait { 50% { box-shadow: 0 0 40px rgba(79,209,197,.55); } }
+  /* the hooks are running: dots run from the console to the disk */
+  #cm.hook .cm-lk.l { color: var(--hot); opacity: 1; animation: cmflowr .45s linear infinite; filter: drop-shadow(0 0 4px currentColor); } #cm.hook #cmGo { border-color: var(--hot); background: rgba(255,154,60,.1); box-shadow: 0 0 30px rgba(255,154,60,.35); animation: cmbeat 1.1s ease-in-out infinite; } #cm.hook #cmState { color: var(--hot); }
+  #cm.hook.armed .cm-lk.r { color: var(--hot); opacity: .9; }
+  /* they passed: the console side is green, the disk waits for the message */
+  #cm.rdy .cm-lk.l { color: #5fd38a; opacity: 1; } #cm.rdy .cm-lk.r { color: var(--teal); opacity: 1; animation: cmflowr .9s linear infinite; } #cm.rdy #cmGo { border-color: var(--teal); background: rgba(79,209,197,.16); box-shadow: 0 0 26px rgba(79,209,197,.3); animation: cmwait 1.6s ease-in-out infinite; } #cm.rdy #cmState { color: #8ff3e6; }
+  /* saving, pushing */
+  #cm.save .cm-lk { color: var(--hot); opacity: 1; animation: cmflow .45s linear infinite; filter: drop-shadow(0 0 4px currentColor); } #cm.save #cmGo { border-color: var(--hot); box-shadow: 0 0 30px rgba(255,154,60,.35); animation: cmbeat 1.1s ease-in-out infinite; } #cm.save #cmState { color: var(--hot); }
+  #cm.ok .cm-lk { color: #5fd38a; opacity: 1; } #cm.ok #cmGo { border-color: #5fd38a; color: #9dffb4; box-shadow: 0 0 30px rgba(95,211,138,.4); } #cm.ok #cmState { color: #9dffb4; }
+  #cm.bad .cm-lk.l { color: #ff6b5c; opacity: .9; } #cm.bad #cmGo { border-color: #ff6b5c; box-shadow: 0 0 26px rgba(255,107,92,.35); } #cm.bad #cmState { color: #ff8a5c; }
   @media (max-width: 900px) { .cm-wrap { grid-template-columns: 1fr; top: 6vh; gap: 10px; } .cm-msg { order: 1; } .cm-hub { order: 2; margin: 0; justify-content: center; } .cm-out { order: 3; } .cm-lk { display: none; } }
-  @media (prefers-reduced-motion: reduce) { .cm-out, .cm-msg, .cm-hub, #cm.run .cm-lk, #cm.run #cmGo { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .cm-out, .cm-msg, .cm-hub, #cm .cm-lk, #cm #cmGo { animation: none !important; } }
   #peek { position: absolute; z-index: 7; left: 17%; width: min(1360px, 80vw); top: 34vh; display: flex; flex-direction: column; padding: 0 18px 12px 6px; --rows: 19;
     background: rgba(11,15,22,.96); border: 1px solid rgba(255,255,255,.07); border-radius: 12px; box-shadow: 0 24px 70px rgba(0,0,0,.7), 0 0 0 1px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05); }
   #peek[hidden] { display: none; }
@@ -330,8 +337,8 @@
   <button id="cmBtn" class="gitmark" type="button" aria-label="Закоммитить изменения" title="Коммит · Alt + K"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/></svg><b class="cap">commit</b></button>
   <div id="cm" hidden><form class="cm-wrap" id="cmForm">
     <div class="cm-box cm-out"><div class="cm-h cap"><span>консоль · хуки и git</span><em id="cmRun"></em></div><div id="cmOut" aria-live="polite"></div></div>
-    <div class="cm-hub"><i class="cm-lk"></i><div class="col"><button type="submit" id="cmGo" title="Закоммитить · Enter. Пока идёт — остановить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12.5L20 7.5V20H4z"/><path d="M8 4v5h7V4M7.5 20v-6.5h9V20"/></svg></button><span class="cap" id="cmState"></span><label class="cm-push cap" title="После коммита сразу git push"><input type="checkbox" id="cmPush">и push</label></div><i class="cm-lk"></i></div>
-    <div class="cm-box cm-msg"><div class="cm-h cap"><span>коммит</span><em id="cmBranch"></em></div><textarea id="cmMsg" rows="2" spellcheck="false" placeholder="что сделано…" aria-label="Сообщение коммита"></textarea><div class="cm-sub"><span id="cmCount"></span><button type="button" id="cmAll"></button></div><div id="cmFiles"></div><div id="cmNote"></div></div>
+    <div class="cm-hub"><i class="cm-lk l"></i><div class="col"><button type="submit" id="cmGo" title="Сохранить коммит · Cmd/Ctrl + Enter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12.5L20 7.5V20H4z"/><path d="M8 4v5h7V4M7.5 20v-6.5h9V20"/></svg></button><span class="cap" id="cmState"></span><label class="cm-push cap" title="После коммита сразу git push"><input type="checkbox" id="cmPush">и push</label><button type="button" id="cmStop" class="cap" title="Остановить git">стоп</button></div><i class="cm-lk r"></i></div>
+    <div class="cm-box cm-msg"><div class="cm-h cap"><span>коммит</span><em id="cmBranch"></em></div><textarea id="cmMsg" rows="2" spellcheck="false" placeholder="что сделано…  (Cmd/Ctrl + Enter — сохранить)" aria-label="Сообщение коммита"></textarea><div class="cm-sub"><span id="cmCount"></span><button type="button" id="cmAll"></button></div><div id="cmFiles"></div><div id="cmNote"></div></div>
   </form></div>
   <div id="gitView" hidden><iframe title="git"></iframe></div>
   <div id="term" hidden><div id="tmLog"></div><div id="tmRow"><b id="tmPs"></b><span id="tmA"></span><span id="tmCur"> </span><span id="tmB"></span><input id="tmIn" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="Командная строка"></div></div>
@@ -1203,7 +1210,9 @@ function tmWrite(text) {
   }
   tmBottom();
 }
+function tmAdopt(run) { tm.run = run; const early = tm.early || []; tm.early = null; for (const o of early) if (o.run === run) onTerm(o); }   // what the run printed before its number reached the page is not lost
 function onTerm(o) {
+  if (o.run > tm.run) { (tm.early = tm.early || []).push(o); if (tm.early.length > 400) tm.early.shift(); return; }
   if (o.run !== tm.run) return;
   if (o.k === 'out') return (tm.sink || tmWrite)(o.s);
   tm.line = null; tm.carry = ''; tm.busy = false; tm.cwd = o.cwd || tm.cwd; tmIn.readOnly = false;
@@ -1219,7 +1228,7 @@ async function tmRun(cmd) {
   if (cmd === 'clear' || cmd === 'cls') { tmLog.textContent = ''; tm.line = null; tmPaint(); return tmBottom(); }
   if (cmd === 'exit') { tmPaint(); return termToggle(false); }
   tm.busy = true; tmIn.readOnly = true; tm.line = null; tmPaint(); tmBottom();
-  try { const r = await call('term', { text: cmd }); tm.run = r.run; }
+  try { const r = await call('term', { text: cmd }); tmAdopt(r.run); }
   catch (e) { tm.busy = false; tmIn.readOnly = false; tmAdd(online ? 'не запустилось: ' + (e && e.message || 'ошибка') : 'нет связи с сервером', 'err'); tmPaint(); tmBottom(); }
 }
 function tmCwd() { if (online && !tm.busy) call('term', { text: '' }).then(r => { tm.cwd = r.cwd || ''; tmPaint(); }).catch(() => {}); }
@@ -1554,20 +1563,22 @@ function setEdH(i, quiet) {
 }
 setEdH(edHi, true);
 
-// ---- commit: the message on the right, the console of the hooks on the left, the disk between them ----
+// ---- commit: as in a terminal, git runs the hooks first and then wants the message. The console of the hooks is on the left,
+// the message on the right, the disk between them saves. Opening the window starts git at once. ----
 const cmEl = $('cm'), cmMsg = $('cmMsg'), cmOut = $('cmOut'); let cmList = [], cmBusy = false, cmLine = null, cmCarry = '', cmT0 = 0, cmTick = 0;
-function cmState(st, text) { cmEl.classList.remove('run', 'ok', 'bad'); if (st) cmEl.classList.add(st); $('cmState').textContent = text; }
+const cm = { phase: '', run: 0, early: [], armed: false, restart: false, closing: false };          // phase: hook → ready → save → (push) → done, or bad
+function cmState(st, text) { cmEl.classList.remove('hook', 'rdy', 'save', 'ok', 'bad', 'armed'); if (st) for (const c of st.split(' ')) cmEl.classList.add(c); $('cmState').textContent = text; }
 function cmPaint() {
   const boxes = [...$('cmFiles').querySelectorAll('input')], on = boxes.filter(b => b.checked).length, dirty = order.filter(d => d.dirty).length;
-  $('cmCount').textContent = boxes.length ? `${on} из ${boxes.length} ${boxes.length % 10 === 1 && boxes.length % 100 !== 11 ? 'файла' : 'файлов'}` : 'изменений нет'; $('cmAll').textContent = !boxes.length ? '' : on === boxes.length ? 'снять все' : 'выбрать все';
-  $('cmGo').disabled = !cmBusy && (!on || !cmMsg.value.trim());                            // while it runs the disk is the stop button
-  if (!cmBusy) $('cmNote').textContent = dirty ? `несохранённых файлов: ${dirty} — в коммит попадёт то, что на диске` : '';
+  $('cmCount').textContent = boxes.length ? `в коммит: ${on} из ${boxes.length}` : 'изменений нет'; $('cmAll').textContent = !boxes.length ? '' : on === boxes.length ? 'снять все' : 'выбрать все';
+  if (!$('cmNote').dataset.keep) $('cmNote').textContent = dirty ? `несохранённых файлов: ${dirty} — в коммит попадёт то, что на диске` : '';
 }
-function cmFilesPaint(r) {
+function cmNote(text) { const n = $('cmNote'); n.textContent = text; if (text) n.dataset.keep = '1'; else delete n.dataset.keep; }
+function cmFilesPaint(r, all) {                                                             // a tick = the file is staged, so the commit takes it
   cmList = r.files || []; $('cmBranch').textContent = (r.branch || '') + (r.upstream ? '' : ' · ещё не на сервере');
-  $('cmFiles').innerHTML = cmList.map((f, i) => { const st = f.x === '?' ? 'N' : f.x !== ' ' ? f.x : f.y; return `<label title="${esc(f.from ? f.from + ' → ' + f.path : f.path)}"><input type="checkbox" checked data-i="${i}"><b class="${st}">${st}</b><span>${esc(f.path)}</span></label>`; }).join('');
+  $('cmFiles').innerHTML = cmList.map((f, i) => { const st = f.x === '?' ? 'N' : f.x !== ' ' ? f.x : f.y; return `<label title="${esc((f.from ? f.from + ' → ' + f.path : f.path) + (f.partly ? ' · в коммит пойдёт только подготовленная часть' : ''))}"><input type="checkbox"${all || f.staged ? ' checked' : ''} data-i="${i}"><b class="${st}">${st}</b><span>${esc(f.path)}${f.partly && !all ? ' *' : ''}</span></label>`; }).join('');
 }
-function cmAdd(text, cls) { const d = document.createElement('div'); d.className = 'tl new' + (cls ? ' ' + cls : ''); d.textContent = text; cmOut.appendChild(d); while (cmOut.childElementCount > 1500) cmOut.firstChild.remove(); return d; }
+function cmAdd(text, cls) { const d = document.createElement('div'); d.className = 'tl new' + (cls ? ' ' + cls : ''); d.textContent = text; cmOut.appendChild(d); while (cmOut.childElementCount > 1500) cmOut.firstChild.remove(); cmOut.scrollTop = cmOut.scrollHeight; return d; }
 function cmWrite(text) {                                                                   // the same care as the terminal: escape codes out, a progress line rewrites itself
   text = cmCarry + text; cmCarry = ''; const cutE = text.match(/\x1b[^a-zA-Z\x07]{0,40}$/); if (cutE) { cmCarry = cutE[0]; text = text.slice(0, cutE.index); }
   text = text.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]|[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
@@ -1578,49 +1589,100 @@ function cmWrite(text) {                                                        
     if (last && p === '' && !over) break;
     if (!cmLine) { cmLine = cmAdd('', ''); cmLine._t = ''; }
     cmLine._t = (over ? '' : cmLine._t) + p; tm.fx.delete(cmLine); cmLine.textContent = cmLine._t; if (cmLine._t.startsWith('$ ')) cmLine.classList.add('cmd');
-    if (!last) { if (!many && !over) tmFx(cmLine, cmLine._t); cmLine = null; }
+    if (!last) { if (/There was a problem with the editor|Please supply the message using/.test(cmLine._t)) cmLine.remove(); else if (!many && !over) tmFx(cmLine, cmLine._t); cmLine = null; }   // git's complaint about a cancelled editor is ours to word
   }
   cmOut.scrollTop = cmOut.scrollHeight;
 }
+function cmClock(on) { clearInterval(cmTick); if (on) { cmT0 = performance.now(); cmTick = setInterval(() => { $('cmRun').textContent = ((performance.now() - cmT0) / 1000).toFixed(1).replace('.', ',') + ' с'; }, 100); } }
+function cmAdopt(run) { cm.run = run; const early = cm.early; cm.early = []; for (const o of early) if (o.run === run) onCommit(o); }
+function onCommit(o) {
+  if (o.run > cm.run) { cm.early.push(o); if (cm.early.length > 400) cm.early.shift(); return; }
+  if (o.run !== cm.run) return;
+  if (o.k === 'out') return cmWrite(o.s);
+  if (o.k === 'ready') return cmReady(o);
+  cmEnd(o);
+}
+function cmFail(text) { cmBusy = false; cm.phase = 'bad'; cmClock(false); if (cmOut.querySelector('.idle')) cmOut.textContent = ''; cmAdd('✘ ' + text, 'err'); cmState('bad', 'не запустилось'); cmNote(text); }
 async function cmOpen() {
   if (!online) return flash('нет связи с сервером', true);
   if (!cmEl.hidden) return cmMsg.focus();
   let r; try { r = await call('gitchanges'); } catch (e) { return flash('git не ответил', true); }
   if (r.none) return flash('здесь нет репозитория', true);
   if (!r.files.length) return flash('нечего коммитить: изменений нет');
-  cmFilesPaint(r); cmMsg.value = lsGet('beacon-commit-msg', '') || ''; $('cmPush').checked = !!lsGet('beacon-commit-push', 0); cmBusy = false;
-  cmOut.innerHTML = '<div class="idle">здесь появится всё, что напечатают git и хуки (pre-commit, lint, тесты)</div>'; cmLine = null; $('cmRun').textContent = ''; cmState('', 'сохранить');
+  const all = !r.anyStaged;                                                                // nothing prepared by hand: take everything, like "git add -A"
+  cmFilesPaint(r, all); cmMsg.value = lsGet('beacon-commit-msg', '') || ''; $('cmPush').checked = !!lsGet('beacon-commit-push', 1); cm.closing = false; cmNote('');
   cmEl.hidden = false; cmGrow(); cmPaint(); cmMsg.focus(); cmMsg.setSelectionRange(cmMsg.value.length, cmMsg.value.length);
+  cmPrep(all);
 }
-function cmClose() { if (cmEl.hidden) return; if (cmBusy) { $('cmNote').textContent = 'коммит ещё идёт: дождитесь или остановите его кнопкой с диском'; return; } lsSet('beacon-commit-msg', cmMsg.value); cmEl.hidden = true; if (cur) ta.focus({ preventScroll: true }); }
+async function cmPrep(all) {                                                                // start git: the hooks run now, while the message is being written
+  cm.phase = 'hook'; cm.armed = false; cm.restart = false; cmBusy = true; cmOut.textContent = ''; cmLine = null; cmCarry = ''; $('cmRun').textContent = '';
+  cmAdd('запускаю git…', 'idle'); cmState('hook', 'идут проверки…'); cmClock(true);
+  let r; try { r = await call('gitprep', { def: !!all }); }
+  catch (e) { const why = e && e.message || 'ошибка'; return cmFail(why === 'busy' ? 'прошлый запуск git ещё не закончился: попробуйте через пару секунд' : 'сервер ответил: ' + why); }
+  cmOut.textContent = ''; cmAdopt(r.run);
+}
+function cmReady(o) {                                                                       // the hooks are through and git is waiting for the message
+  cm.phase = 'ready'; cmClock(false); cmAdd('✔ проверки пройдены · git ждёт сообщение', 'ok'); cmState('rdy', 'сохранить');
+  if (o.msg && !cmMsg.value.trim()) { cmMsg.value = o.msg; cmGrow(); }                      // what a prepare-commit-msg hook put there, e.g. a ticket number
+  call('gitchanges').then(r2 => { if (!r2.none && cm.phase === 'ready') { cmFilesPaint(r2, false); cmPaint(); } }).catch(() => {});
+  if (cm.armed) cmSubmit(); else snd('tick');
+}
+async function cmSubmit() {
+  const msg = cmMsg.value.trim().replace(/^([^\n]+)\n(?!\n)/, '$1\n\n');                     // git wants an empty line between the subject and the body
+  if (!msg) { cm.armed = false; cmNote('напишите сообщение коммита'); cmState(cm.phase === 'ready' ? 'rdy' : 'hook', cm.phase === 'ready' ? 'сохранить' : 'идут проверки…'); return cmMsg.focus(); }
+  cmNote(''); lsSet('beacon-commit-msg', cmMsg.value); lsSet('beacon-commit-push', $('cmPush').checked ? 1 : 0);
+  if (cm.phase === 'hook') { cm.armed = true; return cmState('hook armed', 'сохраню после проверок'); }
+  cm.phase = 'save'; cmState('save', 'сохраняю…'); cmClock(true);
+  try { await call('gitmsg', { text: msg }); } catch (e) { cm.phase = 'ready'; cmClock(false); cmState('rdy', 'сохранить'); cmNote('не удалось передать сообщение: ' + (e && e.message || 'ошибка')); }
+}
+async function cmEnd(o) {
+  const was = cm.phase; cmClock(false); cmBusy = false; cmLine = null;
+  if (cm.closing) return;
+  if (cm.restart) return cmPrep(false);
+  if (was === 'push') {
+    if (o.code === 0 && !o.killed) { cmAdd('✔ закоммичено и запушено', 'ok'); cmState('ok', 'готово'); cm.phase = 'done'; flash('закоммичено и запушено'); snd('save'); }
+    else { cmAdd('✘ коммит сделан, но push не прошёл' + (o.killed ? ' (остановлен)' : ', код ' + o.code), 'err'); cmState('bad', 'push не прошёл'); cm.phase = 'pushfail'; flash('push не прошёл', true); }
+  } else if (o.code === 0 && !o.killed) {                                                    // committed
+    lsSet('beacon-commit-msg', ''); cmMsg.value = ''; cmGrow(); ringEl.classList.add('ping'); setTimeout(() => ringEl.classList.remove('ping'), 760);
+    if ($('cmPush').checked) { cm.phase = 'push'; cmBusy = true; cmState('save', 'push…'); cmClock(true); try { const r = await call('gitpush'); cmAdopt(r.run); } catch (e) { cmBusy = false; cmClock(false); cm.phase = 'pushfail'; cmAdd('✘ push не запустился: ' + (e && e.message || 'ошибка'), 'err'); cmState('bad', 'push не прошёл'); } }
+    else { cmAdd('✔ закоммичено', 'ok'); cmState('ok', 'готово'); cm.phase = 'done'; flash('закоммичено'); snd('save'); }
+  } else {
+    cm.phase = 'bad';
+    if (o.killed) { cmAdd('✘ остановлено', 'err'); cmState('bad', 'остановлено'); }
+    else if (was === 'save') { cmAdd('✘ коммит не прошёл, код ' + o.code, 'err'); cmState('bad', 'не прошёл'); flash('коммит не прошёл', true); }
+    else { cmAdd('✘ проверки не прошли, код ' + o.code + ' · поправьте и нажмите на диск', 'err'); cmState('bad', 'повторить'); flash('проверки не прошли', true); }   // the message stays
+  }
+  readBranch(); headsRefresh(true);
+  call('gitchanges').then(r2 => { if (!r2.none) { cmFilesPaint(r2, false); cmPaint(); } }).catch(() => {});
+}
+function cmDisk() {                                                                         // the disk, or Enter in the message
+  if (cm.phase === 'hook' || cm.phase === 'ready') return cmSubmit();
+  if (cm.phase === 'save' || cm.phase === 'push') return;
+  if (cm.phase === 'pushfail') { cm.phase = 'push'; cmBusy = true; cmState('save', 'push…'); cmClock(true); return call('gitpush').then(r => cmAdopt(r.run)).catch(e => { cmBusy = false; cmClock(false); cm.phase = 'pushfail'; cmState('bad', 'push не прошёл'); cmNote('push не запустился: ' + (e && e.message || 'ошибка')); }); }
+  call('gitchanges').then(r => {                                                            // done or failed: once more
+    if (r.none || !r.files.length) { cmNote('изменений нет: коммитить нечего'); return; }
+    const all = !r.anyStaged; cmFilesPaint(r, all); cmPaint(); cmNote(''); cmPrep(all);
+  }).catch(() => cmNote('git не ответил'));
+}
+function cmClose() {
+  if (cmEl.hidden) return; lsSet('beacon-commit-msg', cmMsg.value);
+  if (cmBusy || cm.phase === 'ready') { cm.closing = true; call('commitkill').catch(() => {}); }   // git is still waiting: let it go, nothing is committed
+  cmClock(false); cmBusy = false; cm.phase = ''; cmState('', ''); cmEl.hidden = true; if (cur) ta.focus({ preventScroll: true }); readBranch();
+}
 function cmGrow() { cmMsg.style.height = 'auto'; cmMsg.style.height = Math.min(cmMsg.scrollHeight + 2, innerHeight * .26) + 'px'; }
-async function cmSend() {
-  if (cmBusy) return call('termkill').catch(() => {});                                      // pressed while running: stop
-  const msg = cmMsg.value.trim().replace(/^([^\n]+)\n(?!\n)/, '$1\n\n'),                     // git wants an empty line between the subject and the body
-         boxes = [...$('cmFiles').querySelectorAll('input')], on = boxes.filter(b => b.checked); if (!msg || !on.length) return;
-  if (tm.busy) { $('cmNote').textContent = 'в терминале ещё идёт команда: дождитесь или остановите её (Ctrl+C)'; return; }
-  const push = $('cmPush').checked, files = on.length === boxes.length ? [] : on.map(b => cmList[+b.dataset.i].path);
-  lsSet('beacon-commit-push', push ? 1 : 0); lsSet('beacon-commit-msg', cmMsg.value); $('cmNote').textContent = '';
-  let r; try { r = await call('gitcommit', { text: msg, files, push }); } catch (e) { $('cmNote').textContent = 'не запустилось: ' + (e && e.message || 'ошибка'); return; }
-  cmBusy = true; cmOut.textContent = ''; cmLine = null; cmCarry = ''; cmState('run', 'идёт…'); cmPaint(); cmT0 = performance.now();
-  clearInterval(cmTick); cmTick = setInterval(() => { $('cmRun').textContent = ((performance.now() - cmT0) / 1000).toFixed(1).replace('.', ',') + ' с'; }, 100);
-  tm.run = r.run; tm.busy = true; tmIn.readOnly = true; tm.sink = cmWrite; tmPaint();
-  tm.onEnd = o => {
-    clearInterval(cmTick); cmBusy = false; cmLine = null; tm.sink = null;
-    if (o.code === 0 && !o.killed) {
-      cmAdd(push ? '✔ закоммичено и запушено' : '✔ закоммичено', 'ok'); cmState('ok', 'готово'); lsSet('beacon-commit-msg', ''); cmMsg.value = ''; cmGrow();
-      flash(push ? 'закоммичено и запушено' : 'закоммичено'); snd('save'); ringEl.classList.add('ping'); setTimeout(() => ringEl.classList.remove('ping'), 760);
-    } else { cmAdd(o.killed ? '✘ остановлено' : '✘ не прошло, код ' + o.code, 'err'); cmState('bad', o.killed ? 'остановлено' : 'не прошло'); flash('коммит не прошёл', true); }   // the message stays for the next try
-    cmOut.scrollTop = cmOut.scrollHeight; headsRefresh(true);
-    call('gitchanges').then(r2 => { if (!r2.none) { cmFilesPaint(r2); cmPaint(); } }).catch(() => {});
-  };
+async function cmToggle(boxes) {                                                            // ticks changed: the index follows, and the hooks start over on the new set
+  cmNote('');
+  try { for (const b of boxes) await call('gitstage', { path: cmList[+b.dataset.i].path, push: b.checked }); } catch (e) { cmNote('git не смог изменить набор файлов'); }
+  cmPaint();
+  if (cmBusy || cm.phase === 'ready') { if (cm.phase === 'save' || cm.phase === 'push') return; cm.restart = true; call('commitkill').catch(() => {}); } else cmPrep(false);
 }
 $('cmBtn').addEventListener('click', cmOpen);
-$('cmForm').addEventListener('submit', e => { e.preventDefault(); cmSend(); });
-cmMsg.addEventListener('input', () => { cmGrow(); if (!cmBusy && cmEl.classList.contains('ok')) cmState('', 'сохранить'); cmPaint(); });
-cmMsg.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!cmBusy) cmSend(); } });   // Enter commits, Shift+Enter is a new line
-$('cmFiles').addEventListener('change', cmPaint);
-$('cmAll').addEventListener('click', () => { const boxes = [...$('cmFiles').querySelectorAll('input')], all = boxes.every(b => b.checked); for (const b of boxes) b.checked = !all; cmPaint(); });
+$('cmForm').addEventListener('submit', e => { e.preventDefault(); cmDisk(); });
+$('cmStop').addEventListener('click', () => call('commitkill').catch(() => {}));
+cmMsg.addEventListener('input', () => { cmGrow(); cmNote(''); cmPaint(); });
+cmMsg.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing) { e.preventDefault(); cmDisk(); } });   // Enter is a new line, as in any text; Cmd/Ctrl+Enter saves
+$('cmFiles').addEventListener('change', e => cmToggle([e.target]));
+$('cmAll').addEventListener('click', () => { const boxes = [...$('cmFiles').querySelectorAll('input')], all = boxes.every(b => b.checked), ch = boxes.filter(b => b.checked === all); for (const b of ch) b.checked = !all; cmToggle(ch); });
 cmEl.addEventListener('mousedown', e => { if (e.target === cmEl || e.target === $('cmForm')) cmClose(); });
 
 // ---- sounds: a few quiet synthesised ticks, no files; off with Alt+S ----
@@ -1695,7 +1757,7 @@ async function onDiskChange(path, mtime, gone) {
   } catch (e) {}
 }
 // the page and the server have to be the same build: an old tab on a new server (or the other way round) is the usual reason for "it stopped working"
-const PAGE = '__BEACON_PAGE__', NEED_SERVER = 17;
+const PAGE = '__BEACON_PAGE__', NEED_SERVER = 20;
 function stale(h) {
   if ((h.v || 0) < NEED_SERVER) { online = false; flashMsg = ['сервер старой версии · остановите его и запустите заново', true]; clearTimeout(flashT); paintTag(); return true; }
   setTimeout(() => { if (tm.on) tmCwd(); }, 0);
@@ -1720,6 +1782,7 @@ function connect() {
     let o; try { o = JSON.parse(m.data); } catch (e) { return; }
     if (o.ev === 'live') return onLive(o);
     if (o.ev === 'term') return onTerm(o);
+    if (o.ev === 'commit') return onCommit(o);
     if (o.ev) return onDiskChange(o.path, o.mtime, o.ev === 'gone');
     const p = pend.get(o.id); if (!p) return; pend.delete(o.id); o.ok ? p[0](o) : p[1](new Error(o.err || 'error'));
   };

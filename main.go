@@ -52,7 +52,7 @@ var gitHTML []byte
 var liveFS embed.FS
 
 // serverVer grows when the page needs something new from the server.
-const serverVer = 17
+const serverVer = 20
 
 // page returns the page to serve and a short stamp of its contents. When the
 // program runs from its own folder (go run .), web/index.html is read from disk
@@ -134,6 +134,9 @@ func (s *server) folder(p string) (string, error) {
 }
 
 func main() {
+	if len(os.Args) > 2 && os.Args[1] == "git-editor" { // git called us for the commit message
+		os.Exit(beaconEditor(os.Args[2]))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "ssh" {
 		sshMain(os.Args[2:])
 		return
@@ -475,10 +478,12 @@ type conn struct {
 	liveStop func() // stops the live run in progress, if any
 	liveSeq  int64
 
-	termStop func() // stops the terminal command in progress, if any
-	termSeq  int64
-	termRoot string
-	termCwd  string
+	termStop   func() // stops the terminal command in progress, if any
+	commitStop func() // the same for a commit
+	commitDir  string // where the waiting git editor looks for the message
+	termSeq    int64
+	termRoot   string
+	termCwd    string
 }
 
 func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
@@ -503,6 +508,7 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 	defer close(done)
 	defer c.stopLive()
 	defer c.stopTerm()
+	defer c.commitCancel()
 	go s.watchLoop(c, done)
 	for {
 		msg, err := c.read()
@@ -658,8 +664,17 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		return s.term(c, r)
 	case "gitchanges":
 		return s.gitChanges()
-	case "gitcommit":
-		return s.gitCommit(c, r)
+	case "gitprep":
+		return s.gitPrep(c, r)
+	case "gitmsg":
+		return s.gitMsg(c, r)
+	case "gitstage":
+		return s.gitStage(r)
+	case "gitpush":
+		return s.gitPush(c)
+	case "commitkill":
+		c.commitCancel()
+		return map[string]any{"ok": true}
 	case "termkill":
 		c.stopTerm()
 		return map[string]any{"ok": true}
