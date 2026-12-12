@@ -204,9 +204,9 @@
   #wPop .msg { min-height: 14px; padding-top: 6px; color: #ff8a5c; font-size: 9.5px; } #wPop .msg.dim { color: #5d7482; }
   @media (max-width: 860px) { #strip { left: 12px; gap: 14px; } #wPop { left: 12px; } }
   /* now and then a phrase surfaces out of green glyphs in the background */
-  #wake { position: absolute; z-index: 3; pointer-events: none; white-space: nowrap; font: 400 clamp(15px, 1.7vw, 26px)/1 var(--mono); color: #3fae62; } #wake[hidden] { display: none; }
-  #wake span { display: inline-block; width: 1.3em; text-align: center; opacity: 0; transition: opacity .45s; }
-  #wake span.g { opacity: .42; } #wake span.on { opacity: .95; animation: wakeon 1.3s ease-out forwards; }
+  #wake { position: absolute; z-index: 3; left: 21%; top: 61vh; pointer-events: none; white-space: nowrap; font: 400 clamp(17px, 1.95vw, 30px)/1 var(--mono); color: #3fae62; text-shadow: 0 0 7px #05080d, 0 0 2px #05080d; transition: opacity .6s; } #wake[hidden] { display: none; }
+  #wake span { display: inline-block; width: 1.3em; text-align: center; opacity: 0; transition: opacity .5s; }
+  #wake span.g { opacity: .44; } #wake span.h { opacity: .6; color: #7dff9a; } #wake span.on { opacity: .95; animation: wakeon 1.3s ease-out forwards; }
   @keyframes wakeon { from { color: #fff; text-shadow: 0 0 22px #7dff9a, 0 0 4px #fff; } to { color: #9dffb4; text-shadow: 0 0 14px rgba(125,255,154,.75); } }
   #themeBtn, #pomoBtn, #sndBtn { background: none; border: 0; padding: 6px 0; color: var(--mute); cursor: var(--mcp); white-space: nowrap; } #themeBtn:hover, #pomoBtn:hover, #sndBtn:hover { color: var(--ink); }
   #themeBtn b { display: inline; font-weight: 500; color: var(--hot); } #pomoBtn.run { color: var(--hot); } #pomoBtn.rest { color: var(--teal); } #sndBtn.off { opacity: .45; text-decoration: line-through; }
@@ -1540,42 +1540,35 @@ wxPaint(); setTimeout(() => { if (wx) wxLoad(); if (!wx || wx.auto) wxLocate(fal
 addEventListener('mousedown', e => { if (!wp.hidden && !e.target.closest('#wPop, #strip')) wClose(); });
 paintCoins(); setTimeout(() => { updateCoins(); meetTick(); }, 0);
 
-// ---- wake: a phrase comes up out of green glyphs somewhere in the background, holds, and sinks back ----
-const WAKE = ['wake up', 'you are here and now'];
+// ---- wake: one long line of green glyphs that never stops changing; now and then it settles into a phrase, holds it, and goes back to noise ----
+const WAKE = ['wake up', 'you are here', 'you are now'];
 const WAKE_EVERY = [12, 18];                                                               // seconds between phrases. A test pace for now; [600, 900] is once in 10–15 minutes
-let wakeI = 0;
-const wakeNext = () => setTimeout(wakeShow, (WAKE_EVERY[0] + Math.random() * (WAKE_EVERY[1] - WAKE_EVERY[0])) * 1000);
-let wakeBusy = false;
-function wakeShow(force) {                                                                // force: show this phrase now (the focus timer does), outside the usual turns
-  force = typeof force === 'string' ? force : ''; const done = () => { wakeBusy = false; if (!force) wakeNext(); };
-  if (wakeBusy) return force ? 0 : wakeNext(); if (document.hidden || gitOpen) return done();
-  wakeBusy = true;
-  const el = $('wake'), text = (force || WAKE[wakeI++ % WAKE.length]).toUpperCase(), G = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄ0123456789:=*+<>', g = () => G[Math.random() * G.length | 0];
-  el.style.fontSize = ''; const fs = parseFloat(getComputedStyle(el).fontSize) * (.8 + Math.random() * .5), w = text.length * fs * 1.3, W = hero.clientWidth, H = hero.clientHeight;
-  // somewhere free: not over the git button, the file tag, the coins, the terminal or an open window
-  const hr = hero.getBoundingClientRect(), busy = ['gitBtn', 'cmBtn', 'tag', 'strip', 'wPop', 'peek', 'term'].map(id => $(id)).filter(e => e && !e.hidden).map(e => e.getBoundingClientRect()).filter(r => r.width);
-  let spot = null;
-  for (let n = 0; n < 40 && !spot; n++) {
-    const x = Math.max(12, W * .2 + Math.random() * Math.max(0, W * .78 - w - W * .2)), y = H * (.5 + Math.random() * .34), m = 26;
-    if (!busy.some(r => x < r.right - hr.left + m && x + w > r.left - hr.left - m && y < r.bottom - hr.top + m && y + fs > r.top - hr.top - m)) spot = [x, y];
-  }
-  if (!spot) return done();
-  el.style.fontSize = fs + 'px'; el.style.left = spot[0] + 'px'; el.style.top = spot[1] + 'px';
-  el.innerHTML = [...text].map(c => `<span${c === ' ' ? ' data-sp="1"' : ''}> </span>`).join(''); el.hidden = false;
-  const sp = [...el.children].map((s, i) => ({ s, c: text[i], a: 250 + Math.random() * 500, lock: 900 + Math.random() * 1500, out: Math.random() * 1300, st: '' })).filter(o => !o.s.dataset.sp);
-  if (still) { for (const o of sp) { o.s.textContent = o.c; o.s.className = 'on'; } return setTimeout(() => { el.hidden = true; done(); }, 4000); }
-  const up = 2500, hold = up + 2400 + text.length * 60, t0 = performance.now();
-  const iv = setInterval(() => {
-    const t = performance.now() - t0;
-    for (const o of sp) {
-      const st = t < o.a ? '' : t < o.lock ? 'g' : t < hold + o.out ? 'on' : t < hold + o.out + 500 ? 'g' : '';
-      if (st === 'g') o.s.textContent = g(); else if (st === 'on' && o.st !== 'on') o.s.textContent = o.c;
-      if (st !== o.st) o.s.className = o.st = st;
-    }
-    if (t > hold + 2500) { clearInterval(iv); el.hidden = true; done(); }
-  }, 75);
+const WAKE_LEN = 26, WAKE_G = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄ0123456789:=*+<>';
+const wakeEl = $('wake'); let wakeI = 0, wakeSt = null, wakeT = 0, wakeNextAt = performance.now() + 5000;
+wakeEl.innerHTML = '<span> </span>'.repeat(WAKE_LEN); const wakeCells = [...wakeEl.children].map(s => ({ s, cls: '', ch: ' ' }));
+const wakeGlyph = () => WAKE_G[Math.random() * WAKE_G.length | 0];
+function wakeSet(c, ch, cls) { if (c.ch !== ch) { c.s.textContent = c.ch = ch; } if (c.cls !== cls) c.s.className = c.cls = cls; }
+function wakeShow(force) {                                                                  // settle into the next phrase now (or into the one given: the focus timer asks for "wake up")
+  if (wakeSt) return;
+  const text = (typeof force === 'string' && force ? force : WAKE[wakeI++ % WAKE.length]).toUpperCase(), at = Math.floor(Math.random() * (WAKE_LEN - text.length + 1)), now = performance.now();
+  wakeSt = { text, at, t0: now, lock: [...text].map(() => 700 + Math.random() * 1500), out: [...text].map(() => Math.random() * 1100), hold: 2300 + 2600 + text.length * 60 };
 }
-setTimeout(wakeShow, 5000);
+function wakeStep() {
+  const now = performance.now(), off = document.hidden || gitOpen || edHi > 0 || narrow;      // nothing to see: the tab is away, git covers the scene, or the code has been made tall and lies over the line
+  if (wakeEl.hidden !== off) wakeEl.hidden = off; if (off) { if (wakeSt && now - wakeSt.t0 > wakeSt.hold + 2000) wakeSt = null; return; }
+  if (!wakeSt && now >= wakeNextAt) wakeShow();
+  const st = wakeSt, t = st ? now - st.t0 : 0;
+  for (let i = 0; i < WAKE_LEN; i++) {
+    const c = wakeCells[i], k = st ? i - st.at : -1, inP = st && k >= 0 && k < st.text.length;
+    if (!st) { if (c.cls !== 'g' || Math.random() < .22) wakeSet(c, wakeGlyph(), 'g'); continue; }     // the idle line: a fifth of it changes every tick
+    if (!inP) { wakeSet(c, t < 500 ? wakeGlyph() : ' ', t < 500 || t > st.hold + 600 ? 'g' : ''); if (t > st.hold + 600 && Math.random() < .5) wakeSet(c, wakeGlyph(), 'g'); continue; }   // the rest of the line steps back while the phrase stands
+    const ch = st.text[k];
+    if (ch === ' ') { wakeSet(c, ' ', ''); continue; }
+    if (t < st.lock[k]) wakeSet(c, wakeGlyph(), 'h'); else if (t < st.hold + st.out[k]) wakeSet(c, ch, 'on'); else wakeSet(c, wakeGlyph(), 'g');
+  }
+  if (st && t > st.hold + 1700) { wakeSt = null; wakeNextAt = now + (WAKE_EVERY[0] + Math.random() * (WAKE_EVERY[1] - WAKE_EVERY[0])) * 1000; }
+}
+if (still) { wakeEl.hidden = true; } else wakeT = setInterval(wakeStep, 85);
 
 // ---- how tall the code area is: Alt+E steps through, Alt+Shift+E steps back ----
 const EDH = [52, 70, 90];                                                                  // percent of the screen height
