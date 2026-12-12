@@ -52,7 +52,7 @@ var gitHTML []byte
 var liveFS embed.FS
 
 // serverVer grows when the page needs something new from the server.
-const serverVer = 21
+const serverVer = 23
 
 // page returns the page to serve and a short stamp of its contents. When the
 // program runs from its own folder (go run .), web/index.html is read from disk
@@ -82,9 +82,86 @@ type server struct {
 	root  string // absolute, symlinks resolved; the page may switch it to another folder under home
 	home  string // the user's home folder: the widest area a folder may be picked from
 	token string
+	jar   string // the cookie's name, one per port: two servers on one machine must not sign each other out
 	hosts map[string]bool
 	label string // set when this server runs on another machine: the name it was reached by
 	tmp   string // where a file is written before it replaces the real one; "" = next to that file
+
+	ses      sync.Mutex
+	sesID    string         // the page load that holds the session: one editor tab per server, because the opened folder is shared
+	sesConns map[*conn]bool // its open sockets: the page's own and the one of its git frame
+}
+
+// errNoSession answers every command but hello from a socket outside the current session.
+const errNoSession = "not in session"
+
+// enter is hello's part in the session rule. A socket joins when it shows the
+// id of the page that holds the session, or when no socket of that page is
+// left. Otherwise another tab is at work: the newcomer stays out (false) until
+// it asks again with take, and then the old tab's sockets are told why, cleaned
+// up and closed.
+func (s *server) enter(c *conn, sid string, take bool) bool {
+	if sid == "" {
+		return false
+	}
+	for i := 0; ; i++ {
+		s.ses.Lock()
+		if sid == s.sesID || len(s.sesConns) == 0 {
+			if sid != s.sesID || s.sesConns == nil {
+				s.sesID, s.sesConns = sid, map[*conn]bool{}
+			}
+			s.sesConns[c] = true
+			s.ses.Unlock()
+			return true
+		}
+		if take {
+			old := s.sesConns
+			s.sesID, s.sesConns = sid, map[*conn]bool{c: true}
+			s.ses.Unlock()
+			for o := range old {
+				o.evict()
+			}
+			return true
+		}
+		s.ses.Unlock()
+		if i >= 12 { // a reloaded tab says hello while the sockets of its previous load are still closing: give them a moment
+			return false
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// leave forgets a socket that has closed.
+func (s *server) leave(c *conn) {
+	s.ses.Lock()
+	delete(s.sesConns, c)
+	s.ses.Unlock()
+}
+
+func (s *server) inSession(c *conn) bool {
+	s.ses.Lock()
+	defer s.ses.Unlock()
+	return s.sesConns[c]
+}
+
+// evict ends a socket whose session moved to another tab: one last event that
+// says so, then everything it was running is stopped and the socket is closed.
+func (c *conn) evict() {
+	_ = c.nc.SetWriteDeadline(time.Now().Add(2 * time.Second)) // a frozen tab must not hold up the one taking over
+	_ = c.send(map[string]any{"ev": "session", "k": "moved"})
+	c.stopLive()
+	c.stopTerm()
+	c.commitCancel()
+	_ = c.frame(8, nil)
+	_ = c.nc.Close()
+}
+
+// push sends an event, and only to a socket of the current session.
+func (c *conn) push(v map[string]any) error {
+	if !c.srv.inSession(c) {
+		return errors.New(errNoSession)
+	}
+	return c.send(v)
 }
 
 func (s *server) rootDir() string {
@@ -187,7 +264,7 @@ func main() {
 	if h, err := filepath.EvalSymlinks(home); err == nil {
 		home = h
 	}
-	s := &server{root: root, home: home, token: hex.EncodeToString(buf), label: *label,
+	s := &server{root: root, home: home, token: hex.EncodeToString(buf), label: *label, jar: fmt.Sprintf("beacon%d", p),
 		hosts: map[string]bool{fmt.Sprintf("127.0.0.1:%d", p): true, fmt.Sprintf("localhost:%d", p): true}}
 	if *remote {
 		remoteSetup(s)
@@ -423,13 +500,13 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	authed := false
-	if c, err := r.Cookie("beacon"); err == nil && c.Value == s.token {
+	if c, err := r.Cookie(s.jar); err == nil && c.Value == s.token {
 		authed = true
 	}
 	switch r.URL.Path {
 	case "/":
 		if r.URL.Query().Get("t") == s.token {
-			http.SetCookie(w, &http.Cookie{Name: "beacon", Value: s.token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			http.SetCookie(w, &http.Cookie{Name: s.jar, Value: s.token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
@@ -469,6 +546,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // ---------- websocket (RFC 6455), just enough for one trusted local page ----------
 
 type conn struct {
+	srv   *server
 	rw    *bufio.ReadWriter
 	nc    net.Conn
 	wmu   sync.Mutex
@@ -503,9 +581,10 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 	if rw.Flush() != nil {
 		return
 	}
-	c := &conn{rw: rw, nc: nc, watch: map[string]int64{}}
+	c := &conn{srv: s, rw: rw, nc: nc, watch: map[string]int64{}}
 	done := make(chan struct{})
 	defer close(done)
+	defer s.leave(c)
 	defer c.stopLive()
 	defer c.stopTerm()
 	defer c.commitCancel()
@@ -623,7 +702,7 @@ func (c *conn) send(v any) error {
 // ---------- commands ----------
 
 // slowOps may take seconds (the network, a big tree, the user's shell starting up); each runs beside the others.
-var slowOps = map[string]bool{"gitfetch": true, "gitpushdel": true, "gitbranchdel": true, "search": true, "gitprep": true, "gitpush": true, "gitlog": true}
+var slowOps = map[string]bool{"gitfetch": true, "gitpushdel": true, "gitbranchdel": true, "search": true, "gitprep": true, "gitpush": true, "gitlog": true, "def": true}
 
 type request struct {
 	ID    int64    `json:"id"`
@@ -638,16 +717,24 @@ type request struct {
 	Def   bool     `json:"def"`
 	Files []string `json:"files"`
 	Push  bool     `json:"push"`
+	Sid   string   `json:"sid"`  // hello: the id of the page load; the git frame shows its parent's
+	Take  bool     `json:"take"` // hello: take the session from the tab that holds it
+	Qual  string   `json:"qual"` // def: what stands before the dot, for a.b
+	Src   string   `json:"src"`  // def: the text of the file as the page has it, when it is not saved
 }
 
 func fail(msg string) map[string]any { return map[string]any{"ok": false, "err": msg} }
 
 func (s *server) handle(c *conn, r *request) map[string]any {
+	if r.Op != "hello" && !s.inSession(c) {
+		return fail(errNoSession)
+	}
 	switch r.Op {
 	case "hello":
+		in := s.enter(c, r.Sid, r.Take)
 		root := s.rootDir()
 		_, stamp := page()
-		return map[string]any{"ok": true, "root": filepath.Base(root), "dir": s.display(root), "v": serverVer, "page": stamp, "label": s.label}
+		return map[string]any{"ok": true, "root": filepath.Base(root), "dir": s.display(root), "v": serverVer, "page": stamp, "label": s.label, "busy": !in}
 	case "tree":
 		files, cut := s.tree()
 		return map[string]any{"ok": true, "files": files, "truncated": cut}
@@ -669,6 +756,8 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		return s.gitHead(r.Path)
 	case "peek":
 		return s.peek(r.Path, r.Line)
+	case "def":
+		return s.def(r)
 	case "live":
 		return s.live(c, r)
 	case "term":
@@ -1044,12 +1133,12 @@ func (s *server) live(c *conn, r *request) map[string]any {
 				continue
 			}
 			m["ev"], m["path"], m["run"] = "live", r.Path, run
-			if c.send(m) != nil {
+			if c.push(m) != nil {
 				return
 			}
 		}
 		_ = cmd.Wait()
-		_ = c.send(map[string]any{"ev": "live", "path": r.Path, "run": run, "type": "end"})
+		_ = c.push(map[string]any{"ev": "live", "path": r.Path, "run": run, "type": "end"})
 	}()
 	return map[string]any{"ok": true, "run": run}
 }
@@ -1785,7 +1874,7 @@ func (s *server) watchLoop(c *conn, done <-chan struct{}) {
 				ev = map[string]any{"ev": "changed", "path": rel, "mtime": mtimeMs(st)}
 			}
 			c.mu.Unlock()
-			if ev != nil && c.send(ev) != nil {
+			if ev != nil && c.push(ev) != nil {
 				return
 			}
 		}

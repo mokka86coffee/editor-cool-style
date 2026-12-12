@@ -134,16 +134,20 @@ const bez = (c, t) => { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, d = 3
 const demo = location.protocol === 'file:';
 
 /* ---------- data: the server over a socket, or a made-up repository when the page is opened as a file ---------- */
-let ws = null, seq = 0, online = false; const pend = new Map();
+let ws = null, seq = 0, online = false, out = false; const pend = new Map();
+// one tab per server: this frame belongs to the session of the editor page around it and shows that page's id (the page puts it in the frame's address)
+const SID = new URLSearchParams(location.search).get('s') || '';
 function call(op, args) {
   if (demo) return Promise.resolve(mock(op, args || {}));
-  return new Promise((res, rej) => { if (!online) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, args))); });
+  return new Promise((res, rej) => { if (!online) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, op === 'hello' ? { sid: SID } : null, args))); });
 }
+// the session is in another tab: this screen goes quiet and does not reconnect until the editor opens it again
+function lost() { out = true; online = false; try { ws.close(); } catch (e) {} if (!CM.length) empty('сессия в другой вкладке'); say('сессия в другой вкладке · здесь ничего не работает', true); }
 function connect() {
-  ws = new WebSocket(`ws://${location.host}/ws`);
-  ws.onopen = () => { online = true; load(); };
-  ws.onmessage = m => { let o; try { o = JSON.parse(m.data); } catch (e) { return; } if (o.ev) return; const p = pend.get(o.id); if (!p) return; pend.delete(o.id); o.ok ? p[0](o) : p[1](new Error(o.err || 'error')); };
-  ws.onclose = () => { online = false; for (const p of pend.values()) p[1](new Error('offline')); pend.clear(); setTimeout(connect, 1500); };
+  const w = ws = new WebSocket(`ws://${location.host}/ws`); out = false;
+  ws.onopen = async () => { online = true; try { if ((await call('hello')).busy) return lost(); } catch (e) { return; } load(); };
+  ws.onmessage = m => { let o; try { o = JSON.parse(m.data); } catch (e) { return; } if (o.ev === 'session') return lost(); if (o.ev) return; const p = pend.get(o.id); if (!p) return; pend.delete(o.id); o.ok ? p[0](o) : p[1](new Error(o.err || 'error')); };
+  ws.onclose = () => { if (w !== ws) return; online = false; for (const p of pend.values()) p[1](new Error('offline')); pend.clear(); if (!out) setTimeout(connect, 1500); };
 }
 function mock(op, a) {
   const now = Date.now() / 1000 | 0, H = n => (n * 2654435761 >>> 0).toString(16).padStart(8, '0').repeat(5), c = (i, p, s, an, d) => ({ h: H(i + 1), p: p.map(x => H(x + 1)), a: an, t: now - i * 5200, s, d: d || '' });
@@ -374,7 +378,7 @@ addEventListener('keydown', e => {
 });
 $('back').addEventListener('click', back);
 $('fetchB').addEventListener('click', () => fetchNow(true));
-addEventListener('message', e => { if (e.data === 'beacon-git-open' && e.source === parent && (demo || online)) load(); });
+addEventListener('message', e => { if (e.data !== 'beacon-git-open' || e.source !== parent) return; if (demo || online) load(); else if (out) connect(); });
 addEventListener('focus', () => { if (demo || online) load(); });
 let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { render(); }, 160); });
 

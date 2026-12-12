@@ -165,7 +165,7 @@ func (s *server) runSteps(c *conn, steps []termStep, dir string, ev string, afte
 						}
 					}
 					if cut > 0 {
-						_ = c.send(map[string]any{"ev": ev, "run": run, "k": "out", "s": string(bytes.ToValidUTF8(pend[:cut], []byte("�")))})
+						_ = c.push(map[string]any{"ev": ev, "run": run, "k": "out", "s": string(bytes.ToValidUTF8(pend[:cut], []byte("�")))})
 					}
 					pend = append(pend[:0], pend[cut:]...)
 				}
@@ -237,7 +237,7 @@ func (s *server) runSteps(c *conn, steps []termStep, dir string, ev string, afte
 		}
 		wasKilled := killed
 		c.mu.Unlock()
-		_ = c.send(map[string]any{"ev": ev, "run": run, "k": "end", "code": code, "cwd": s.display(cwd), "killed": wasKilled})
+		_ = c.push(map[string]any{"ev": ev, "run": run, "k": "end", "code": code, "cwd": s.display(cwd), "killed": wasKilled})
 	}()
 	return map[string]any{"ok": true, "run": run}
 }
@@ -407,7 +407,7 @@ func (s *server) gitPrep(c *conn, r *request) map[string]any {
 						keep = append(keep, l)
 					}
 				}
-				_ = c.send(map[string]any{"ev": "commit", "run": run, "k": "ready", "msg": strings.TrimRight(strings.TrimLeft(strings.ToValidUTF8(strings.Join(keep, "\n"), "?"), "\n"), "\n")})
+				_ = c.push(map[string]any{"ev": "commit", "run": run, "k": "ready", "msg": strings.TrimRight(strings.TrimLeft(strings.ToValidUTF8(strings.Join(keep, "\n"), "?"), "\n"), "\n")})
 				return
 			}
 		}
