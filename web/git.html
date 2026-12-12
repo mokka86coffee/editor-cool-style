@@ -273,6 +273,7 @@ async function select(i, quiet) {
   if (!quiet) { const y = GEO.y(i); if (y < graph.scrollTop + GEO.rh || y > graph.scrollTop + graph.clientHeight * .8) graph.scrollTop = Math.max(0, y - graph.clientHeight * .35); }
   const label = c.wt ? 'рабочая папка' : c.h.slice(0, 7), who = c.wt ? 'относительно последнего коммита' : `${esc(c.a)} · ${ago(c.t)} назад`;
   $('chH').textContent = c.s; $('chS').innerHTML = `<b>${label}</b> · ${who}`;
+  files = []; $('files').innerHTML = ''; $('diff').innerHTML = '<div class="empty">читаю…</div>';   // never the previous commit's files under this one's name
   let r; try { r = await call('gitshow', { hash: c.h }); } catch (e) { if (my === selSeq) { $('files').innerHTML = ''; $('diff').innerHTML = `<div class="empty">не удалось прочитать коммит</div>`; } return; }
   if (my !== selSeq) return;
   files = r.files || []; $('chH').textContent = (r.msg || c.s).split('\n')[0]; $('chH').title = r.msg || '';
@@ -285,6 +286,7 @@ async function select(i, quiet) {
 async function showFile(k) {
   fileSel = k; document.querySelectorAll('.f').forEach((e, i) => e.classList.toggle('on', i === k));
   const f = files[k], c = CM[sel], my = ++fileSeq; if (!f || !c) return;
+  $('diff').innerHTML = '<div class="empty">читаю…</div>';
   let r; try { r = await call('gitdiff', { hash: c.h, path: f.path }); } catch (e) { if (my === fileSeq) $('diff').innerHTML = `<div class="empty">не удалось прочитать изменения</div>`; return; }
   if (my !== fileSeq) return;
   $('diff').innerHTML = patchHTML(r.patch || '', f); { const a = $('diff').querySelector('.dl.add') || $('diff').querySelector('.dl:not(.hunk):not(.del)'); firstLine = a ? +a.dataset.n || 0 : 0; }

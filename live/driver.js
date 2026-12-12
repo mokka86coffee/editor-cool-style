@@ -84,14 +84,26 @@ function main({ file, root, timeoutMs }) {
     return finish()
   }
   const { code, lineMap, tsDir } = prepared
-  const child = cp.fork(path.join(__dirname, 'runtime.js'), [], { cwd: path.dirname(file), stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
-  const killTimer = setTimeout(() => { try { child.kill() } catch {} }, timeoutMs || 5000) // an endless loop must not hang the editor
-  kills.push(() => child.kill())
+  const child = cp.fork(path.join(__dirname, 'runtime.js'), [], { cwd: path.dirname(file), stdio: ['ignore', 'ignore', 'ignore', 'ipc'], execArgv: ['--require', path.join(__dirname, 'browser-shim.js')] })   // browser code must be importable: window, document and friends are there before the file runs
+  // An endless loop must not hang the editor, but a file that pulls in half the project needs time: every imported
+  // .ts/.tsx is compiled on the way. So the limit is generous, and when it is hit the reason is said, not hidden.
+  const limit = timeoutMs || 15000, t0 = Date.now()
+  let finished = false, synced = false, idle = null
+  const stop = () => { try { child.kill() } catch {} }
+  const killTimer = setTimeout(() => {
+    if (!synced) emit(1, { text: `остановлено через ${Math.round(limit / 1000)} с: файл не успел выполниться (очень тяжёлые импорты или бесконечный цикл)`, kind: 'warn' })
+    stop()
+  }, limit)
+  kills.push(stop)
+  // the runner says when the file itself is through; what is still printed after that (timers, promises) gets a short
+  // quiet period, then the process is ended instead of being left to the limit
+  const settle = (ms) => { clearTimeout(idle); idle = setTimeout(stop, ms) }
   child.on('message', (m) => {
-    if (m.type === 'value') emit(m.orig ? m.line : mapLine(lineMap, m.line), m)
-    else if (m.type === 'tests') out({ type: 'tests', pass: m.pass, fail: m.fail })
+    if (m.type === 'value') { emit(m.orig ? m.line : mapLine(lineMap, m.line), m); if (synced) settle(400) }
+    else if (m.type === 'tests') { out({ type: 'tests', pass: m.pass, fail: m.fail }); if (synced) settle(400) }
+    else if (m.type === 'sync-done') { synced = true; settle(Date.now() - t0 > 3000 ? 300 : 600) }
   })
-  child.on('exit', () => { clearTimeout(killTimer); finish() })
+  child.on('exit', () => { if (finished) return; finished = true; clearTimeout(killTimer); clearTimeout(idle); finish() })
   child.send({ code, filename: file, tsDir, root, webpackConfig: '' })
 }
 

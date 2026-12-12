@@ -52,7 +52,7 @@ var gitHTML []byte
 var liveFS embed.FS
 
 // serverVer grows when the page needs something new from the server.
-const serverVer = 20
+const serverVer = 21
 
 // page returns the page to serve and a short stamp of its contents. When the
 // program runs from its own folder (go run .), web/index.html is read from disk
@@ -519,6 +519,14 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 		if json.Unmarshal(msg, &req) != nil {
 			continue
 		}
+		if slowOps[req.Op] { // must not hold up what is asked next on this connection: a fetch can wait on the network for most of a minute
+			go func(req request) {
+				res := s.handle(c, &req)
+				res["id"] = req.ID
+				_ = c.send(res)
+			}(req)
+			continue
+		}
 		res := s.handle(c, &req)
 		res["id"] = req.ID
 		if c.send(res) != nil {
@@ -613,6 +621,9 @@ func (c *conn) send(v any) error {
 }
 
 // ---------- commands ----------
+
+// slowOps may take seconds (the network, a big tree, the user's shell starting up); each runs beside the others.
+var slowOps = map[string]bool{"gitfetch": true, "gitpushdel": true, "gitbranchdel": true, "search": true, "gitprep": true, "gitpush": true, "gitlog": true}
 
 type request struct {
 	ID    int64    `json:"id"`
