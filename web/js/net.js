@@ -106,7 +106,7 @@ function haltRuns(why, shut) {
   cm.run = 0; cm.early = [];
   let lvRan = false;
   for (const d of order) if (d.lv) {
-    d.lv.run = 0;
+    d.lv.run = 0; d.lv.early = null;
     if (d.lv.on && d.lv.busy) { d.lv.busy = false; d.lv.jestBusy = false; d.lv.halted = true; if (d.lv.items.size) d.lv.stale = true; lvRan = true; }
   }
   if (lvRan) { if (online) call('livestop').catch(() => {}); queueDraw(); paintLive(); }
