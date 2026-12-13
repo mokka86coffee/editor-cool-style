@@ -147,7 +147,7 @@
 
 ## Как проверять
 
-Сеть в песочнице Claude обычно закрыта, поэтому Binance, Bybit, Open-Meteo и Google Fonts в тестах подменяются или недоступны.
+Сеть в песочнице Claude обычно закрыта, поэтому Binance, Bybit и Open-Meteo в тестах подменяются или недоступны; шрифты вшиты (`web/fonts`, маршрут `/fonts/`).
 
 Проверки делались так: собрать (`go build -o /tmp/beacon .`), запустить на тестовой папке (`/tmp/beacon -no-open -port 0 <папка> > /tmp/beacon.log`), взять ссылку из лога (ключ одноразовый: хелпер тестов `cookie(url)` тратит его один раз и раздаёт cookie страницам и сокетам) и прогнать сценарий в Chrome через Python Playwright (`--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader` для шейдера). Обязательно собирать ещё и под `windows/amd64` и `darwin/arm64`: там другие файлы `term_*.go`.
 

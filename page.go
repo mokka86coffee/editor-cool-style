@@ -18,9 +18,10 @@ import (
 )
 
 // The editor's page: index.html holds the markup and names its style sheets
-// (web/css) and scripts (web/js) in the order they apply.
+// (web/css) and scripts (web/js) in the order they apply; web/fonts holds the
+// font files that css/fonts.css names, served at /fonts/<name>.woff2.
 //
-//go:embed web/index.html web/css web/js
+//go:embed web/index.html web/css web/js web/fonts
 var webFS embed.FS
 
 //go:embed web/git.html
@@ -45,7 +46,16 @@ func page() ([]byte, string) {
 		src, _ = fs.Sub(webFS, "web")
 		b, _ = fs.ReadFile(src, "index.html")
 	}
-	b = pagePart.ReplaceAllFunc(b, func(tag []byte) []byte {
+	b = inlineParts(b, src)
+	sum := sha1.Sum(b)
+	stamp := hex.EncodeToString(sum[:4])
+	return bytes.ReplaceAll(b, []byte("__BEACON_PAGE__"), []byte(stamp)), stamp
+}
+
+// inlineParts puts every style sheet and script that the document b names
+// (pagePart) in place of its tag, read from src (the web folder).
+func inlineParts(b []byte, src fs.FS) []byte {
+	return pagePart.ReplaceAllFunc(b, func(tag []byte) []byte {
 		m := pagePart.FindSubmatch(tag)
 		name, open, end := string(m[1]), "<style>\n", "</style>"
 		if name == "" {
@@ -60,9 +70,38 @@ func page() ([]byte, string) {
 		}
 		return append(append([]byte(open), d...), end...)
 	})
-	sum := sha1.Sum(b)
-	stamp := hex.EncodeToString(sum[:4])
-	return bytes.ReplaceAll(b, []byte("__BEACON_PAGE__"), []byte(stamp)), stamp
+}
+
+// gitPage is the git screen's document: web/git.html from the source folder
+// when there is one (srcDir), else the embedded copy, with the style sheets it
+// names (css/fonts.css) put in place as page does.
+func gitPage() []byte {
+	b := gitHTML
+	src, _ := fs.Sub(webFS, "web")
+	if dir := srcDir(); dir != "" {
+		if d, err := os.ReadFile(filepath.Join(dir, "web", "git.html")); err == nil && bytes.Contains(d, []byte("beacon-close-git")) {
+			b, src = d, os.DirFS(filepath.Join(dir, "web"))
+		}
+	}
+	return inlineParts(b, src)
+}
+
+// fontName: the only names /fonts/ answers for; no folder, no other kind of file.
+var fontName = regexp.MustCompile(`^[a-z0-9-]+\.woff2$`)
+
+// fontFile is web/fonts/name from the source folder when there is one, else
+// the embedded copy; nil when the name is not a font file Beacon has.
+func fontFile(name string) []byte {
+	if !fontName.MatchString(name) {
+		return nil
+	}
+	if dir := srcDir(); dir != "" {
+		if d, err := os.ReadFile(filepath.Join(dir, "web", "fonts", name)); err == nil {
+			return d
+		}
+	}
+	d, _ := webFS.ReadFile("web/fonts/" + name)
+	return d
 }
 
 // srcDir is Beacon's own source folder on disk, found once at start, or ""
@@ -147,7 +186,7 @@ var pagePart = regexp.MustCompile(`<link rel="stylesheet" href="(css/[a-z0-9/-]+
 // DNS rebinding) from a browser that holds this process's cookie. The cookie is
 // given once, for the one-time key of the printed link (see spendKey), and is
 // then good for the life of the process. Without it the page, /git and /ws
-// answer 403, the same as a wrong or spent key; other paths are 404.
+// answer 403, the same as a wrong or spent key; /fonts/ and other paths are 404.
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !s.hosts[r.Host] {
 		http.Error(w, "forbidden", http.StatusForbidden)
@@ -184,16 +223,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		b := gitHTML
-		if dir := srcDir(); dir != "" {
-			if d, err := os.ReadFile(filepath.Join(dir, "web", "git.html")); err == nil && bytes.Contains(d, []byte("beacon-close-git")) {
-				b = d
-			}
-		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", frameOwn)
-		_, _ = w.Write(b)
+		_, _ = w.Write(gitPage())
 	case "/ws":
 		if !authed || r.Header.Get("Origin") != "http://"+r.Host {
 			http.Error(w, "forbidden", http.StatusForbidden)
@@ -203,6 +236,14 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/favicon.ico":
 		w.WriteHeader(http.StatusNoContent)
 	default:
+		if name, ok := strings.CutPrefix(r.URL.Path, "/fonts/"); ok && authed { // the page's and the git screen's fonts (css/fonts.css)
+			if d := fontFile(name); len(d) > 0 {
+				w.Header().Set("Content-Type", "font/woff2")
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				_, _ = w.Write(d)
+				return
+			}
+		}
 		http.NotFound(w, r)
 	}
 }

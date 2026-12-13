@@ -1,0 +1,15 @@
+The fonts in this folder are subsets (latin, latin-ext, cyrillic, cyrillic-ext)
+of the files Google Fonts serves for these families. Each family is licensed
+under the SIL Open Font License, Version 1.1:
+https://openfontlicense.org
+
+Azeret Mono          SIL Open Font License 1.1, https://openfontlicense.org
+DM Mono              SIL Open Font License 1.1, https://openfontlicense.org
+IBM Plex Mono        SIL Open Font License 1.1, https://openfontlicense.org
+JetBrains Mono       SIL Open Font License 1.1, https://openfontlicense.org
+Major Mono Display   SIL Open Font License 1.1, https://openfontlicense.org
+Martian Mono         SIL Open Font License 1.1, https://openfontlicense.org
+Oswald               SIL Open Font License 1.1, https://openfontlicense.org
+Share Tech Mono      SIL Open Font License 1.1, https://openfontlicense.org
+Space Mono           SIL Open Font License 1.1, https://openfontlicense.org
+
