@@ -47,6 +47,9 @@ def saver(pg):                                                                  
     if not ok: print('      the screensaver did not start:', ev(pg, BL))
     wait(pg, "fx.away && fx.away.t > .5", 'the screensaver under way', 4)
     return ok
+def nudge(pg, t=1.2):                                                              # move the mouse about until the code is back (the page looks at the mouse once in 500 ms)
+    t0 = time.time(); i = 0
+    while time.time() - t0 < t and ev(pg, "!!fx.away"): i += 1; pg.mouse.move(400 + 60 * (i % 2), 300 + 40 * (i % 2)); time.sleep(.1)
 def woke(pg, t=2): return waits(pg, "!fx.away", 'the code back', t)
 
 BIN = build()
@@ -179,7 +182,11 @@ with browser() as br:
     for k_ in ('x', 'Meta+s', 'Meta+z', 'Escape'):
         s0 = ev(pg, "__saves"); saver(pg); key(pg, k_, .1); ok = woke(pg); time.sleep(.2); after = ev(pg, SNAP)
         check(f'the key {k_} wakes the code, reaches nothing (no text, no save, no undo), all as before', ok and after == before and ev(pg, "__saves") == s0, [k_, ok, ev(pg, "__saves") - s0, {x: (before[x], after[x]) for x in before if before[x] != after[x]}])
-    saver(pg); pg.mouse.move(400, 300); pg.mouse.move(460, 340); check('a mouse move wakes the code', woke(pg))
+    saver(pg); nudge(pg); check('a mouse move wakes the code within 1 s', woke(pg, .3))
+    ev(pg, "window.__mv = 0; fxMoveStop(); const f = fxMove; window.fxMove = function (e) { __mv++; return f(e); }; fxMoveSync()")   # count the handler runs
+    time.sleep(.7); ev(pg, "__mv = 0")
+    t0 = time.time(); ev(pg, "for (let i = 0; i < 100; i++) document.body.dispatchEvent(new PointerEvent('pointermove', { clientX: 200 + 4 * i, clientY: 300, bubbles: true }))"); dt = time.time() - t0   # a real mouse is too slow here: 100 events in one go
+    check('100 mouse moves within 300 ms: the handler ran at most once', ev(pg, "__mv") <= 1 and dt < .5, [ev(pg, "__mv"), round(dt, 2)])
     saver(pg); b = ev(pg, "edBody.getBoundingClientRect()"); pg.mouse.click(b['x'] + 120, b['y'] + 40); ok = woke(pg); time.sleep(.2)
     check('a click wakes the code without moving the caret or selecting', ok and ev(pg, SNAP) == before, ev(pg, SNAP))
     saver(pg); pg.mouse.wheel(0, 120); ok = woke(pg); time.sleep(.2); check('the wheel wakes the code and does not scroll it', ok and ev(pg, SNAP) == before, ev(pg, "edBody.scrollTop"))

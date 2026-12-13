@@ -17,6 +17,7 @@
 // key, click or wheel that wakes it is swallowed before any other handler; keys held from the wake are swallowed for at most 3 s.
 const FX_IDLE = 8 * 60e3, FX_IDLES = [1, 8, 15];                                         // ms without input before the screensaver by default; the choices in minutes (`beacon-fx-idle`); a test may set window.__fxIdle
 const FX_CAP = 180, FX_GL = '01<>/\\[]{}=+*#%$:;01', FX_BACK = .7, FX_MAX_CH = 5000;       // particles at most, glyphs, seconds to assemble, characters taken at most
+const FX_MOVE = 500;                                                                        // ms: the mouse is looked at once in so long, not on every move
 const FX_WINDOWS = '#peek, #cm, #pal, #gitView, #df, #rv, #ses, #wPop';                    // any of them open: no screensaver
 const fx = { mode: [0, 1, 2].includes(+lsGet('beacon-fx', 0)) ? +lsGet('beacon-fx', 0) : 0, cv: null, cx: null, k: 1, geo: null, P: [], wave: null, away: null, flares: [],
   pend: { n: 0, dust: 0, puff: false, wave: false }, live: false, drawn: false, last: 0, kd: null, act: performance.now(), timer: 0,
@@ -134,7 +135,7 @@ function fxFrame(t, dt) {
 function fxBlocked() {
   return document.hidden || !cur || !vis || gitOpen || tm.busy || cmBusy || [...docs.values()].some(d => d.lv && d.lv.busy) || [...document.querySelectorAll(FX_WINDOWS)].some(el => !el.hidden);
 }
-function fxArm(ms) { clearTimeout(fx.timer); fx.timer = fxSaverOn() ? setTimeout(fxIdleCheck, Math.max(20, ms == null ? fxIdleMs() : ms)) : 0; }
+function fxArm(ms) { fxMoveSync(); clearTimeout(fx.timer); fx.timer = fxSaverOn() ? setTimeout(fxIdleCheck, Math.max(20, ms == null ? fxIdleMs() : ms)) : 0; }
 function fxIdleCheck() {
   fx.timer = 0; if (!fxSaverOn() || fx.away) return;
   const left = fx.act + fxIdleMs() - performance.now();
@@ -235,11 +236,16 @@ function fxKey(e) {
 addEventListener('keyup', e => { if (!fx.eatK.size) return; if (performance.now() - fx.eatT >= 3000) return fx.eatK.clear(); fxEat(e); if (/^(Meta|Control|Alt|Shift)/.test(e.code)) fx.eatK.clear(); else fx.eatK.delete(e.code); }, true);
 addEventListener('blur', () => fx.eatK.clear());
 ta.addEventListener('beforeinput', e => { if (fx.away || (fx.eatK.size && performance.now() - fx.eatT < 3000)) fxEat(e); }, true);           // an editing command sent with the wake key (undo, redo) is dropped too
-addEventListener('pointermove', e => {
-  const moved = Math.abs(e.clientX - fx.mx) + Math.abs(e.clientY - fx.my) > 3; fx.mx = e.clientX; fx.my = e.clientY;
+// Mouse movement is looked at once in FX_MOVE ms: the listener handles one move, removes itself, and one timer puts it back; between, no per-move work.
+// Only with the screensaver switched on (no listener and no timer with the effects off, sparks only, or reduced motion).
+function fxMoveStop() { clearTimeout(fx.mt); fx.mt = 0; fx.ml = false; removeEventListener('pointermove', fxMove, true); }
+function fxMoveSync() { if (!fxSaverOn()) fxMoveStop(); else if (!fx.ml && !fx.mt) { fx.ml = true; addEventListener('pointermove', fxMove, true); } }
+function fxMove(e) {
+  removeEventListener('pointermove', fxMove, true); fx.ml = false; fx.mt = setTimeout(() => { fx.mt = 0; fxMoveSync(); }, FX_MOVE);
+  const moved = Math.abs(e.clientX - fx.mx) + Math.abs(e.clientY - fx.my) > 3; fx.mx = e.clientX; fx.my = e.clientY;   // against the last handled move
   if (!moved) return;                                                                       // a layout change under a resting mouse is no movement
   if (fx.away) { if (fx.away.t > .4) fxWake(); } else fx.act = performance.now();
-}, true);
+}
 for (const t of ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu']) addEventListener(t, e => {
   if (t === 'pointerdown') { if (fx.away) { fx.eatM = performance.now(); fxWake(); } else fx.eatM = 0; }   // eatM: when the press that woke the screensaver began, 0 for none
   if (fx.away || (fx.eatM && performance.now() - fx.eatM < 800)) { fxEat(e); if (t === 'click') fx.eatM = 0; return; }   // the waking press moves no caret and selects nothing; any other reaches the page untouched
