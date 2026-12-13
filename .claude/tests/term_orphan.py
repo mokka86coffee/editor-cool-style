@@ -1,0 +1,146 @@
+# Nothing the terminal strip started may outlive the server by accident (D06):
+# whether the server is stopped (Ctrl+C, SIGTERM), its window is closed (SIGHUP)
+# or it dies at once (SIGKILL), the shell of a running command must not stay
+# behind, least of all spinning at full CPU. What the user puts in the
+# background on purpose ("sleep 300 &") must survive all of these.
+#   python3 .claude/tests/term_orphan.py [binary]      (no binary: build this tree)
+# The server is driven over its WebSocket directly; no browser is needed.
+import base64, json, os, re, signal, socket, struct, subprocess, sys, time, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from beacon_test import *
+
+class NoRedir(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k): return None
+
+class WS:
+    def __init__(s, url):
+        m = re.match(r'http://([\d.]+):(\d+)/', url); host, port = m.group(1), int(m.group(2))
+        try: urllib.request.build_opener(NoRedir).open(url); cookie = ''
+        except urllib.error.HTTPError as e: cookie = e.headers['Set-Cookie'].split(';')[0]
+        s.s = socket.create_connection((host, port)); k = base64.b64encode(os.urandom(16)).decode()
+        s.s.sendall((f'GET /ws HTTP/1.1\r\nHost: {host}:{port}\r\nOrigin: http://{host}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {k}\r\nSec-WebSocket-Version: 13\r\nCookie: {cookie}\r\n\r\n').encode())
+        b = b''
+        while b'\r\n\r\n' not in b: b += s.s.recv(1)
+        assert b' 101 ' in b, b; s.id = 0; s.s.settimeout(15); s.evs = []
+    def send(s, o):
+        pl = json.dumps(o).encode(); mk = os.urandom(4); h = bytes([0x81])
+        h += bytes([0x80 | len(pl)]) if len(pl) < 126 else bytes([0x80 | 126]) + struct.pack('>H', len(pl))
+        s.s.sendall(h + mk + bytes(c ^ mk[i & 3] for i, c in enumerate(pl)))
+    def rd(s, n):
+        b = b''
+        while len(b) < n:
+            c = s.s.recv(n - len(b))
+            if not c: raise EOFError
+            b += c
+        return b
+    def recv(s):
+        h = s.rd(2); n = h[1] & 127
+        if n == 126: n = struct.unpack('>H', s.rd(2))[0]
+        elif n == 127: n = struct.unpack('>Q', s.rd(8))[0]
+        pl = s.rd(n)
+        return {'ev': 'CLOSE'} if h[0] & 15 == 8 else json.loads(pl)
+    def call(s, op, **a):
+        s.id += 1; s.send(dict(id=s.id, op=op, **a))
+        while True:
+            r = s.recv()
+            if r.get('ev') == 'CLOSE' or r.get('id') == s.id: return r
+            s.evs.append(r)
+    def until(s, f, t=10):
+        end = time.time() + t
+        while time.time() < end:
+            for e in s.evs:
+                if f(e): s.evs.remove(e); return e
+            s.evs.append(s.recv())
+        raise AssertionError('no event')
+    def term(s, root, text, t=10):                                            # runs a command to its end: (output, end event)
+        r = s.call('term', text=text, root=root); assert r.get('ok'), r; out = ''
+        while True:
+            e = s.until(lambda e: e.get('ev') == 'term' and e.get('run') == r['run'], t)
+            if e.get('k') == 'out': out += e['s']
+            if e.get('k') == 'end': return out, e
+
+def tree(root):                                                               # the processes below pid root
+    rows = [l.split() for l in subprocess.run(['ps', '-A', '-o', 'pid=,ppid='], capture_output=True, text=True).stdout.splitlines()]
+    kids, out = {}, []
+    for p, pp in rows: kids.setdefault(int(pp), []).append(int(p))
+    todo = [root]
+    while todo:
+        for k in kids.get(todo.pop(), []): out.append(k); todo.append(k)
+    return out
+def alive(pids):                                                              # {pid: (stat, %cpu, command)} of those still there
+    if not pids: return {}
+    r = subprocess.run(['ps', '-o', 'pid=,stat=,%cpu=,time=,command=', '-p', ','.join(map(str, pids))], capture_output=True, text=True).stdout
+    return {int(l.split()[0]): l.split(None, 1)[1].strip() for l in r.splitlines() if l.strip()}
+def reap(pids):
+    for p in pids:
+        try: os.kill(p, signal.SIGKILL)
+        except ProcessLookupError: pass
+
+def session(binary):
+    s = start(binary, project()); w = WS(s.url); h = w.call('hello', sid='D06A'); return s, w, h['dir']
+
+def server_dies(binary, sig, name):
+    """a/b/c: a foreground command runs, the server gets sig: nothing of it is left behind."""
+    s, w, root = session(binary)
+    r = w.call('term', text='sleep 60', root=root); time.sleep(1.5)
+    kids = tree(s.p.pid); s.p.send_signal(sig); s.p.wait(5); time.sleep(4)
+    left = alive(kids); print(f'      {name}: children {kids} left {left}')
+    check(f'{name}: the shell and the command are gone', not left, left)
+    check(f'{name}: nothing spins', not any(float(v.split()[1]) > 20 for v in left.values()), left)
+    reap(left)
+
+def background_survives(binary, sig, name):
+    """d: "sleep 300 &" was put in the background on purpose: it outlives the server."""
+    s, w, root = session(binary)
+    out, end = w.term(root, 'sleep 300 & echo bg=$!')
+    m = re.search(r'bg=(\d+)', out); bg = int(m.group(1)) if m else 0
+    check(f'{name}: the command with "&" ends at once', end.get('code') == 0 and bg, (out, end))
+    out, end = w.term(root, '(sleep 301 &) ; nohup sleep 302 >/dev/null 2>&1 & echo ok')
+    s.p.send_signal(sig); s.p.wait(5); time.sleep(3)
+    bgs = [int(l.split()[0]) for l in subprocess.run(['ps', '-A', '-o', 'pid=,command='], capture_output=True, text=True).stdout.splitlines() if re.search(r'\bsleep 30[12]$', l.strip())]
+    ok = bg in alive([bg])
+    check(f'{name}: the background sleep 300 survives', ok, alive([bg]))
+    check(f'{name}: (sleep 301 &) and nohup sleep 302 & survive', len(bgs) >= 2, bgs)
+    reap([bg] + bgs)
+
+def normal_use(binary):
+    """e: output streams, cd persists, termkill stops a foreground command, the exit code comes back."""
+    s, w, root = session(binary)
+    r = w.call('term', text='echo one; sleep 1; echo two', root=root)
+    e = w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'out' and 'one' in e['s']); t0 = time.time()
+    w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'end')
+    check('e: the first line arrives before the command ends', time.time() - t0 > 0.8 and 'two' not in e['s'], e)
+    w.term(root, 'mkdir -p sub && cd sub'); out, end = w.term(root, 'pwd')
+    check('e: cd persists between commands', out.strip().endswith('/sub'), out)
+    out, end = w.term(root, 'exit 3'); check('e: the exit code is reported', end.get('code') == 3, end)
+    out, end = w.term(root, 'echo in; read x; echo got=$x'); check('e: a command that reads stdin ends at once', end.get('code') == 0 and 'got=' in out, (out, end))
+    r = w.call('term', text='sleep 30', root=root); time.sleep(1); kids = tree(s.p.pid); t0 = time.time()
+    w.call('termkill'); e = w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'end', 5)
+    check('e: termkill stops a foreground command', e.get('killed') and time.time() - t0 < 3 and not alive(kids), (e, alive(kids)))
+    stop(s)
+
+def commit_and_live(binary):
+    """f: the commit window starts and stops; a Live run runs."""
+    d = project({'app.js': 'const a = 1 + 2;\na\n'}, git=True); open(os.path.join(d, 'app.js'), 'a').write('a * 2\n')
+    s = start(binary, d); w = WS(s.url); root = w.call('hello', sid='D06F')['dir']
+    r = w.call('gitprep', root=root, **{'def': True}); check('f: gitprep starts', r.get('ok'), r)
+    e = w.until(lambda e: e.get('ev') == 'commit' and e.get('k') in ('ready', 'end'), 15)
+    check('f: git waits for the message', e.get('k') == 'ready', e)
+    w.call('commitkill'); e = w.until(lambda e: e.get('ev') == 'commit' and e.get('k') == 'end', 10)
+    check('f: commitkill ends the commit run', e.get('k') == 'end', e)
+    r = w.call('live', path='app.js', root=root); check('f: live starts', r.get('ok'), r)
+    e = w.until(lambda e: e.get('ev') == 'live' and e.get('type') == 'end', 15); check('f: live ends', bool(e), e)
+    stop(s)
+
+if __name__ == '__main__':
+    binary = sys.argv[1] if len(sys.argv) > 1 else build()
+    only = sys.argv[2] if len(sys.argv) > 2 else 'abcdef'
+    if 'a' in only: server_dies(binary, signal.SIGHUP, 'a SIGHUP')
+    if 'b' in only: server_dies(binary, signal.SIGKILL, 'b SIGKILL')
+    if 'c' in only: server_dies(binary, signal.SIGTERM, 'c SIGTERM')
+    if 'd' in only:
+        background_survives(binary, signal.SIGHUP, 'd SIGHUP')
+        background_survives(binary, signal.SIGKILL, 'd SIGKILL')
+    if 'e' in only: normal_use(binary)
+    if 'f' in only: commit_and_live(binary)
+    done('term_orphan')

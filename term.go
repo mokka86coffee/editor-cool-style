@@ -34,7 +34,7 @@ func termKillAll() {
 
 func init() {
 	ch := make(chan os.Signal, 1)
-	signal.Notify(ch, os.Interrupt, syscall.SIGTERM)
+	signal.Notify(ch, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP) // SIGHUP: the window the server runs in was closed
 	go func() {
 		<-ch
 		termKillAll()
@@ -72,10 +72,12 @@ func (s *server) termDir(c *conn, root string) string {
 	return c.termCwd
 }
 
-// termStep is one command of a run; echo, if set, is printed before it starts.
+// termStep is one command of a run; echo, if set, is printed before it starts;
+// done, if set, is called once the run is over.
 type termStep struct {
 	cmd  *exec.Cmd
 	echo string
+	done func()
 }
 
 func (s *server) term(c *conn, r *request, root string) map[string]any {
@@ -87,7 +89,17 @@ func (s *server) term(c *conn, r *request, root string) map[string]any {
 	if strings.ContainsRune(line, termMark) || len(line) > 16<<10 {
 		return fail("bad command")
 	}
-	return s.runSteps(c, []termStep{{cmd: termCommand(line, dir)}}, dir, "term", nil)
+	cmd, done := termCommand(line, dir)
+	return s.runSteps(c, []termStep{{cmd: cmd, done: done}}, dir, "term", nil)
+}
+
+// stepsDone lets go of what the steps hold once the run is over or did not start.
+func stepsDone(steps []termStep) {
+	for _, st := range steps {
+		if st.done != nil {
+			st.done()
+		}
+	}
 }
 
 // runSteps runs the commands one after another, stopping at the first that
@@ -101,6 +113,7 @@ func (s *server) runSteps(c *conn, steps []termStep, dir string, ev string, afte
 	}
 	pr, pw, err := os.Pipe()
 	if err != nil {
+		stepsDone(steps)
 		return fail("cannot start")
 	}
 	done := make(chan struct{})
@@ -111,6 +124,7 @@ func (s *server) runSteps(c *conn, steps []termStep, dir string, ev string, afte
 		c.mu.Unlock()
 		pr.Close()
 		pw.Close()
+		stepsDone(steps)
 		return fail("busy")
 	}
 	c.termSeq++
@@ -209,6 +223,7 @@ func (s *server) runSteps(c *conn, steps []termStep, dir string, ev string, afte
 				break
 			}
 		}
+		stepsDone(steps)
 		pw.Close()
 		select { // something left in the background may still hold the pipe: do not wait for it
 		case <-read:
@@ -370,9 +385,9 @@ func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
 	env := append(gitEnv(), "BEACON_COMMIT_DIR="+dir, "GIT_EDITOR=\""+filepath.ToSlash(self)+"\" git-editor")
 	var steps []termStep
 	if r.Def { // "all"
-		steps = append(steps, termStep{gitCmd(top, env, "add", "-A"), "$ git add -A"})
+		steps = append(steps, termStep{gitCmd(top, env, "add", "-A"), "$ git add -A", nil})
 	}
-	steps = append(steps, termStep{gitCmd(top, env, "commit", "--cleanup=whitespace"), "$ git commit"})
+	steps = append(steps, termStep{gitCmd(top, env, "commit", "--cleanup=whitespace"), "$ git commit", nil})
 	stop := make(chan struct{})
 	res := s.runSteps(c, steps, top, "commit", func() {
 		close(stop)
@@ -458,9 +473,9 @@ func (s *server) gitPush(c *conn, root string) map[string]any {
 	}
 	env := gitEnv()
 	if _, err := git(top, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"); err == nil {
-		return s.runSteps(c, []termStep{{gitCmd(top, env, "push"), "$ git push"}}, top, "commit", nil)
+		return s.runSteps(c, []termStep{{gitCmd(top, env, "push"), "$ git push", nil}}, top, "commit", nil)
 	}
-	return s.runSteps(c, []termStep{{gitCmd(top, env, "push", "-u", "origin", "HEAD"), "$ git push -u origin HEAD"}}, top, "commit", nil)
+	return s.runSteps(c, []termStep{{gitCmd(top, env, "push", "-u", "origin", "HEAD"), "$ git push -u origin HEAD", nil}}, top, "commit", nil)
 }
 
 // beaconEditor is what git runs as its editor during a commit from the page:
