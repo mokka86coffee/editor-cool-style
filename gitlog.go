@@ -1,0 +1,357 @@
+// The git screen's history: the branch list and graph, what a commit or the working tree changed, and patches.
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+var hashRe = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
+
+// workTree stands for "what is changed right now and not committed yet" where a commit hash is expected.
+const workTree = "WORKTREE"
+
+const (
+	maxRemotes = 15 // remote branches listed: the most recently updated ones
+	graphDays  = 14 // branches touched within this many days are drawn in the graph
+)
+
+var refRe = regexp.MustCompile(`^[\w][\w./@+-]*$`)
+
+// gitLog returns every local branch, the most recently updated remote
+// branches, and a commit graph. Which graph depends on extra: empty is the
+// current branch, a branch name is that branch, "*" is every branch touched
+// lately drawn together. A local branch always comes with its upstream, so
+// commits waiting on the remote are visible.
+func gitLog(dir, extra string) map[string]any {
+	st := gitStatus(dir)
+	if st == nil {
+		return fail("not a repository")
+	}
+	cur, _ := st["branch"].(string)
+	const format = "--format=%(refname:short)%1f%(objectname)%1f%(committerdate:unix)%1f%(upstream:track,nobracket)%1f%(upstream:short)"
+	fresh := time.Now().Add(-graphDays * 24 * time.Hour).Unix()
+	args := []string{"log", "--date-order", "-n", "200", "--format=%H%x1f%P%x1f%an%x1f%ct%x1f%s%x1f%D%x1e"}
+	all := extra == "*"                // every recent branch in one graph; otherwise the graph of one branch
+	withUpstream := func(ref string) { // a branch and what is waiting for it on the remote
+		args = append(args, ref)
+		if _, err := git(dir, "rev-parse", "--verify", "--quiet", ref+"@{upstream}"); err == nil {
+			args = append(args, ref+"@{upstream}")
+		}
+	}
+	scope := ""
+	if all || extra == "" {
+		withUpstream("HEAD")
+	}
+	read := func(ns string, more ...string) []map[string]any {
+		list := []map[string]any{}
+		out, _ := git(dir, append([]string{"for-each-ref", ns, format}, more...)...)
+		for _, ln := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+			f := strings.Split(ln, "\x1f")
+			if len(f) < 4 || f[0] == "" || strings.HasSuffix(f[0], "/HEAD") || (ns == "refs/remotes" && !strings.Contains(f[0], "/")) {
+				continue
+			}
+			tip, _ := strconv.ParseInt(f[2], 10, 64)
+			var ahead, behind int
+			for _, part := range strings.Split(f[3], ", ") {
+				fmt.Sscanf(part, "ahead %d", &ahead)
+				fmt.Sscanf(part, "behind %d", &behind)
+			}
+			up := ""
+			if len(f) > 4 && !strings.Contains(f[3], "gone") {
+				up = f[4] // the remote branch this one is tied to, if it still exists
+			}
+			list = append(list, map[string]any{"n": f[0], "h": f[1], "tip": tip, "ahead": ahead, "behind": behind, "cur": ns == "refs/heads" && f[0] == cur, "remote": ns == "refs/remotes", "up": up})
+		}
+		return list
+	}
+	locals := read("refs/heads") // all of them
+	sort.SliceStable(locals, func(i, j int) bool {
+		if ci, cj := locals[i]["cur"].(bool), locals[j]["cur"].(bool); ci != cj {
+			return ci
+		}
+		return locals[i]["tip"].(int64) > locals[j]["tip"].(int64)
+	})
+	remotes := read("refs/remotes", "--sort=-committerdate") // newest first: a new one pushes the oldest out
+	known := map[string]bool{}
+	for _, b := range remotes {
+		known[b["n"].(string)] = true
+	}
+	for _, b := range locals { // not tied to anything, but a branch of the same name sits on origin
+		if b["up"] == "" && known["origin/"+b["n"].(string)] {
+			b["up"] = "origin/" + b["n"].(string)
+		}
+	}
+	if len(remotes) > maxRemotes {
+		remotes = remotes[:maxRemotes]
+	}
+	if all {
+		for _, b := range append(append([]map[string]any{}, locals...), remotes...) {
+			if b["tip"].(int64) >= fresh {
+				ns := "refs/heads/"
+				if b["remote"].(bool) {
+					ns = "refs/remotes/"
+				}
+				args = append(args, ns+b["n"].(string))
+			}
+		}
+	} else if extra != "" && refRe.MatchString(extra) {
+		if _, err := git(dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+extra); err == nil {
+			withUpstream("refs/heads/" + extra)
+			scope = extra
+		} else if _, err := git(dir, "rev-parse", "--verify", "--quiet", "refs/remotes/"+extra); err == nil {
+			args = append(args, "refs/remotes/"+extra)
+			scope = extra
+		}
+	}
+	if !all && scope == "" && extra != "" { // the asked branch is gone: fall back to the current one
+		withUpstream("HEAD")
+	}
+	commits := []map[string]any{}
+	if out, err := git(dir, args...); err == nil {
+		for _, rec := range strings.Split(string(out), "\x1e") {
+			f := strings.Split(strings.TrimLeft(rec, "\n"), "\x1f")
+			if len(f) < 6 {
+				continue
+			}
+			t, _ := strconv.ParseInt(f[3], 10, 64)
+			commits = append(commits, map[string]any{"h": f[0], "p": strings.Fields(f[1]), "a": f[2], "t": t, "s": f[4], "d": f[5]})
+		}
+	}
+	prefix := "" // where the opened folder sits inside the repository: git speaks in paths from the repository top
+	if out, err := git(dir, "rev-parse", "--show-prefix"); err == nil {
+		prefix = strings.TrimSpace(string(out))
+	}
+	head := ""
+	if out, err := git(dir, "rev-parse", "--verify", "--quiet", "HEAD"); err == nil {
+		head = strings.TrimSpace(string(out))
+	}
+	fl, _ := st["flags"].(string)
+	dirty := strings.Trim(fl, "$") != "" // something differs from the last commit, or there is none yet (a stash alone does not count)
+	return map[string]any{"ok": true, "head": head, "dirty": dirty, "prefix": prefix, "branch": cur, "branches": locals, "remotes": remotes, "maxRemotes": maxRemotes, "commits": commits, "flags": st["flags"], "all": all, "scope": scope}
+}
+
+// diffBase picks what a commit is compared with: its first parent, or nothing
+// for the very first commit.
+func diffBase(dir, hash string) string {
+	if out, err := git(dir, "rev-parse", "--verify", "--quiet", hash+"^1"); err == nil {
+		return strings.TrimSpace(string(out))
+	}
+	return ""
+}
+
+// gitShow lists the files a commit changed, with added and removed line counts.
+func gitShow(dir, hash string) map[string]any {
+	if hash == workTree {
+		return gitShowWorkTree(dir)
+	}
+	if !hashRe.MatchString(hash) {
+		return fail("bad hash")
+	}
+	meta, err := git(dir, "show", "-s", "--format=%an%x1f%ct%x1f%B", hash)
+	if err != nil {
+		return fail("commit not found")
+	}
+	m := strings.SplitN(string(meta), "\x1f", 3)
+	var ns, nu []byte
+	if base := diffBase(dir, hash); base != "" {
+		ns, _ = git(dir, "diff", "-z", "-M", "--name-status", base, hash)
+		nu, _ = git(dir, "diff", "-z", "-M", "--numstat", base, hash)
+	} else {
+		ns, _ = git(dir, "show", "-z", "--format=", "-M", "--name-status", hash)
+		nu, _ = git(dir, "show", "-z", "--format=", "-M", "--numstat", hash)
+	}
+	res := map[string]any{"ok": true, "files": nameStatus(ns, nu, true)}
+	if len(m) == 3 {
+		t, _ := strconv.ParseInt(m[1], 10, 64)
+		res["a"], res["t"], res["msg"] = m[0], t, strings.TrimSpace(m[2])
+	}
+	return res
+}
+
+// nameStatus turns `git diff -z --name-status` and `-z --numstat` output into
+// file entries. With -z git prints names as they are, NUL-terminated, instead
+// of quoting the ones with a quote, a tab or a newline in them. A rename then
+// takes several fields: "R100", old, new in --name-status and "add\tdel\t",
+// old, new in --numstat. from adds the old name of a renamed file to its entry.
+func nameStatus(ns, nu []byte, from bool) []map[string]any {
+	type count struct{ add, del int }
+	counts := map[string]count{} // by the (new) path
+	nums := strings.Split(string(nu), "\x00")
+	for i := 0; i < len(nums); i++ {
+		n := strings.SplitN(nums[i], "\t", 3)
+		if len(n) < 3 {
+			continue
+		}
+		path := n[2]
+		if path == "" { // a rename: the old and the new name follow as fields of their own
+			if i+2 >= len(nums) {
+				break
+			}
+			path = nums[i+2]
+			i += 2
+		}
+		c := count{-1, -1} // "-" for a binary file
+		if a, err := strconv.Atoi(n[0]); err == nil {
+			c.add = a
+		}
+		if d, err := strconv.Atoi(n[1]); err == nil {
+			c.del = d
+		}
+		counts[path] = c
+	}
+	files := []map[string]any{}
+	names := strings.Split(string(ns), "\x00")
+	for i := 0; i+1 < len(names) && len(files) < 400; i += 2 {
+		k, old := names[i], ""
+		if k == "" {
+			break
+		}
+		if k[0] == 'R' || k[0] == 'C' { // status, old name, new name
+			if i+2 >= len(names) {
+				break
+			}
+			old = names[i+1]
+			i++
+		}
+		file := map[string]any{"k": k[:1], "path": names[i+1], "add": -1, "del": -1}
+		if from && old != "" {
+			file["from"] = old
+		}
+		if c, ok := counts[names[i+1]]; ok {
+			file["add"], file["del"] = c.add, c.del
+		}
+		files = append(files, file)
+	}
+	return files
+}
+
+// workBase is what the working tree is compared with: the last commit, or
+// git's empty tree while the repository has no commit yet (HEAD names nothing
+// then and `git diff HEAD` fails). The id of the empty tree is asked from git,
+// since it depends on the hash the repository uses.
+func workBase(dir string) string {
+	if _, err := git(dir, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err == nil {
+		return "HEAD"
+	}
+	// no input at all (the null device, on every system) hashes to the empty tree
+	if out, err := git(dir, "hash-object", "-t", "tree", "--stdin"); err == nil && len(bytes.TrimSpace(out)) > 0 {
+		return strings.TrimSpace(string(out))
+	}
+	return "HEAD"
+}
+
+// gitShowWorkTree lists what differs from the last commit right now: staged
+// and unstaged changes together, plus new files git does not track yet.
+func gitShowWorkTree(dir string) map[string]any {
+	base := workBase(dir)
+	ns, err := git(dir, "diff", "-z", "-M", "--name-status", base)
+	if err != nil {
+		return fail("commit not found")
+	}
+	nu, _ := git(dir, "diff", "-z", "-M", "--numstat", base)
+	files := nameStatus(ns, nu, false)
+	// ":/" lists from the top of the repository, like the diff above does, not
+	// from the opened folder; --full-name keeps the paths relative to the top
+	if out, err := git(dir, "ls-files", "-z", "--others", "--exclude-standard", "--full-name", "--", ":/"); err == nil {
+		for _, p := range strings.Split(string(out), "\x00") {
+			if p != "" && len(files) < 400 {
+				files = append(files, map[string]any{"k": "A", "path": p, "add": -1, "del": -1, "new": true})
+			}
+		}
+	}
+	return map[string]any{"ok": true, "files": files, "a": "", "t": time.Now().Unix(), "msg": "Незакоммиченные изменения"}
+}
+
+// gitDiffWorkTree is the patch of one file against the last commit. A file git
+// does not track yet is shown whole, as added.
+func gitDiffWorkTree(dir, path string) map[string]any {
+	out, err := git(dir, "diff", "-M", "--unified=3", workBase(dir), "--", ":(top,literal)"+path)
+	if err != nil {
+		return fail("cannot read the diff")
+	}
+	if len(bytes.TrimSpace(out)) == 0 { // untracked: there is nothing to compare with
+		top, err := git(dir, "rev-parse", "--show-toplevel")
+		if err != nil {
+			return fail("cannot read the diff")
+		}
+		// Only a file git itself lists as new is read from disk: an unchanged
+		// file has no patch, and a path that leads out of the repository
+		// ("../x", a link) must not be read at all.
+		if nu, err := git(dir, "ls-files", "--others", "--exclude-standard", "--", ":(top,literal)"+path); err != nil || len(bytes.TrimSpace(nu)) == 0 {
+			return map[string]any{"ok": true, "patch": ""}
+		}
+		full := filepath.Join(strings.TrimSpace(string(top)), filepath.FromSlash(path))
+		st, err := os.Lstat(full)
+		if err == nil && st.Mode()&os.ModeSymlink != 0 {
+			// a link is shown the way git stores it, as the path it points
+			// at: what is behind it is never read
+			to, err := os.Readlink(full)
+			if err != nil {
+				return map[string]any{"ok": true, "patch": ""}
+			}
+			return map[string]any{"ok": true, "patch": strings.ToValidUTF8("@@ -0,0 +1,1 @@\n+"+to+"\n", "?"), "cut": false}
+		}
+		if err != nil || !st.Mode().IsRegular() || st.Size() == 0 { // an empty file has no lines to show
+			return map[string]any{"ok": true, "patch": ""}
+		}
+		if st.Size() > maxFile {
+			return map[string]any{"ok": true, "patch": "Binary files differ"}
+		}
+		b, err := os.ReadFile(full)
+		if err != nil || bytes.IndexByte(b, 0) >= 0 {
+			return map[string]any{"ok": true, "patch": "Binary files differ"}
+		}
+		lines := strings.Split(strings.TrimSuffix(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n"), "\n")
+		var sb strings.Builder
+		fmt.Fprintf(&sb, "@@ -0,0 +1,%d @@\n", len(lines))
+		for _, l := range lines {
+			sb.WriteString("+" + l + "\n")
+		}
+		out = []byte(sb.String())
+	}
+	cut := false
+	if len(out) > 300<<10 {
+		out, cut = out[:300<<10], true
+	}
+	return map[string]any{"ok": true, "patch": strings.ToValidUTF8(string(out), "?"), "cut": cut}
+}
+
+// gitDiff returns the patch of one file in one commit.
+func gitDiff(dir, hash, path string) map[string]any {
+	if hash == workTree && path != "" && !strings.ContainsRune(path, 0) {
+		return gitDiffWorkTree(dir, path)
+	}
+	if !hashRe.MatchString(hash) || path == "" || strings.ContainsRune(path, 0) {
+		return fail("bad request")
+	}
+	// git reports paths from the top of the repository, but reads a plain path as relative to the opened folder:
+	// say so explicitly, and take the name literally (no wildcards)
+	spec := ":(top,literal)" + path
+	var out []byte
+	var err error
+	if base := diffBase(dir, hash); base != "" {
+		out, err = git(dir, "diff", "-M", "--unified=3", base, hash, "--", spec)
+	} else {
+		out, err = git(dir, "show", "--format=", "-M", "--unified=3", hash, "--", spec)
+	}
+	if err != nil {
+		return fail("cannot read the diff")
+	}
+	cut := false
+	if len(out) > 300<<10 {
+		out, cut = out[:300<<10], true
+	}
+	if !utf8.Valid(out) {
+		out = []byte(strings.ToValidUTF8(string(out), "?"))
+	}
+	return map[string]any{"ok": true, "patch": string(out), "cut": cut}
+}

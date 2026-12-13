@@ -1,0 +1,137 @@
+// Search across the folder, and a look at one place of a file without opening it.
+package main
+
+import (
+	"bytes"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// ---------- search across the folder, and a look at a place without opening the file ----------
+
+const (
+	maxHits      = 400
+	maxSearchLen = 1500 << 10 // files larger than this are skipped
+)
+
+// defPattern matches the lines that declare a name, in the languages the editor paints.
+func defPattern(name string) *regexp.Regexp {
+	n := regexp.QuoteMeta(name)
+	mods := `(?:(?:export|default|declare|public|private|protected|static|async|readonly|abstract|override|get|set)\s+)*`
+	return regexp.MustCompile(`(?:^|[^\w$.])(?:function\*?|class|interface|type|enum|namespace|module|const|let|var|def|func|struct|trait|fn)\s+` + n + `(?:[^\w$]|$)` +
+		`|func\s*\([^)]*\)\s*` + n + `(?:[^\w$]|$)` +
+		`|^\s*` + mods + n + `\s*(?:<[^>]*>)?\s*\([^)]*\)\s*(?::\s*[^{;]+)?\{\s*$` +
+		`|^\s*` + mods + n + `\s*[:=]\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*(?::[^=]+)?=>|[\w$]+\s*=>)` +
+		`|^\s*` + n + `\s+(?:struct|interface|func)\b`)
+}
+
+// search looks for a text in the files of the folder. With def set, the query
+// is a name: lines that declare it come first and are marked.
+func (s *server) search(q string, def bool) map[string]any {
+	hits := []map[string]any{}
+	var defs []map[string]any
+	var defRe *regexp.Regexp
+	if def && regexp.MustCompile(`^[\w$]{1,80}$`).MatchString(q) {
+		defRe = defPattern(q)
+	}
+	if len(strings.TrimSpace(q)) < 2 {
+		return map[string]any{"ok": true, "hits": hits}
+	}
+	fold := q == strings.ToLower(q) && defRe == nil
+	root, deadline, cut, files := s.rootDir(), time.Now().Add(4*time.Second), false, 0
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			if p != root && skipDirs[d.Name()] {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		if len(hits) >= maxHits || time.Now().After(deadline) {
+			cut = true
+			return filepath.SkipAll
+		}
+		if st, err := d.Info(); err != nil || st.Size() > maxSearchLen || st.Size() == 0 {
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		if err != nil || bytes.IndexByte(b[:min(len(b), 4096)], 0) >= 0 {
+			return nil
+		}
+		hay := b
+		if fold {
+			hay = bytes.ToLower(b)
+		}
+		if !bytes.Contains(hay, []byte(q)) {
+			return nil
+		}
+		files++
+		rel, _ := filepath.Rel(root, p)
+		rel = filepath.ToSlash(rel)
+		line, from := 1, 0
+		for from <= len(b) && len(hits) < maxHits {
+			end := bytes.IndexByte(b[from:], '\n')
+			if end < 0 {
+				end = len(b) - from
+			}
+			if at := bytes.Index(hay[from:from+end], []byte(q)); at >= 0 {
+				text := strings.TrimRight(string(b[from:from+end]), "\r")
+				lead := len(text) - len(strings.TrimLeft(text, " \t"))
+				start := lead
+				if at-start > 60 { // a long line: keep the part around the match
+					start = at - 60
+				}
+				stop := min(len(text), start+220)
+				for start > 0 && !utf8.RuneStart(text[start]) {
+					start--
+				}
+				for stop < len(text) && !utf8.RuneStart(text[stop]) {
+					stop++
+				}
+				h := map[string]any{"path": rel, "line": line, "col": utf8.RuneCountInString(text[:min(at, len(text))]),
+					"text": strings.ToValidUTF8(text[start:stop], "?"), "at": utf8.RuneCountInString(strings.ToValidUTF8(text[start:min(max(at, start), stop)], "?")), "n": utf8.RuneCountInString(q)}
+				if defRe != nil && len(text) < 2000 && defRe.MatchString(text) {
+					h["def"] = true
+					defs = append(defs, h)
+				} else {
+					hits = append(hits, h)
+				}
+			}
+			from += end + 1
+			line++
+		}
+		return nil
+	})
+	return map[string]any{"ok": true, "hits": append(defs, hits...), "truncated": cut, "files": files, "defs": len(defs)}
+}
+
+// peek returns a few lines around one place of a file, for a look without opening it.
+func (s *server) peek(rel string, line int) map[string]any {
+	p, err := s.resolve(rel)
+	if err != nil {
+		return fail(err.Error())
+	}
+	st, err := os.Stat(p)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > maxFile {
+		return fail("not a file")
+	}
+	b, err := os.ReadFile(p)
+	if err != nil || bytes.IndexByte(b, 0) >= 0 {
+		return fail("not a text file")
+	}
+	lines := strings.Split(strings.ReplaceAll(strings.ToValidUTF8(string(b), "?"), "\r\n", "\n"), "\n")
+	line = min(max(line, 1), len(lines)) // the file may have become shorter since it was searched
+	from := max(1, line-120)             // enough around the place to scroll through in the little window
+	to := min(len(lines), line+120)
+	return map[string]any{"ok": true, "from": from, "lines": lines[from-1 : to]}
+}

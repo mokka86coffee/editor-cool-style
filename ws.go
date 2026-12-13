@@ -1,0 +1,173 @@
+// A hand-written WebSocket (RFC 6455), just enough for one trusted local page.
+package main
+
+import (
+	"bufio"
+	"crypto/sha1"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+)
+
+// ---------- websocket (RFC 6455), just enough for one trusted local page ----------
+
+type conn struct {
+	srv   *server
+	rw    *bufio.ReadWriter
+	nc    net.Conn
+	wmu   sync.Mutex
+	mu    sync.Mutex
+	watch map[string]int64 // rel path -> mtime the page knows
+
+	liveStop func() // stops the live run in progress, if any
+	liveSeq  int64
+
+	termStop   func() // stops the terminal command in progress, if any
+	commitStop func() // the same for a commit
+	commitDir  string // where the waiting git editor looks for the message
+	termSeq    int64
+	termRoot   string
+	termCwd    string
+}
+
+func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
+	key := r.Header.Get("Sec-WebSocket-Key")
+	hj, ok := w.(http.Hijacker)
+	if key == "" || !ok || !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+		http.Error(w, "websocket expected", http.StatusBadRequest)
+		return
+	}
+	nc, rw, err := hj.Hijack()
+	if err != nil {
+		return
+	}
+	defer nc.Close()
+	sum := sha1.Sum([]byte(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
+	fmt.Fprintf(rw, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n", base64.StdEncoding.EncodeToString(sum[:]))
+	if rw.Flush() != nil {
+		return
+	}
+	c := &conn{srv: s, rw: rw, nc: nc, watch: map[string]int64{}}
+	done := make(chan struct{})
+	defer close(done)
+	defer s.leave(c)
+	defer c.stopLive()
+	defer c.stopTerm()
+	defer c.commitCancel()
+	go s.watchLoop(c, done)
+	for {
+		msg, err := c.read()
+		if err != nil {
+			return
+		}
+		var req request
+		if json.Unmarshal(msg, &req) != nil {
+			continue
+		}
+		if slowOps[req.Op] { // must not hold up what is asked next on this connection: a fetch can wait on the network for most of a minute
+			go func(req request) {
+				res := s.handle(c, &req)
+				res["id"] = req.ID
+				_ = c.send(res)
+			}(req)
+			continue
+		}
+		res := s.handle(c, &req)
+		res["id"] = req.ID
+		if c.send(res) != nil {
+			return
+		}
+	}
+}
+
+// read returns the next complete text message, answering pings on the way.
+func (c *conn) read() ([]byte, error) {
+	var msg []byte
+	for {
+		var h [2]byte
+		if _, err := io.ReadFull(c.rw, h[:]); err != nil {
+			return nil, err
+		}
+		fin, op, masked, n := h[0]&0x80 != 0, h[0]&0x0f, h[1]&0x80 != 0, uint64(h[1]&0x7f)
+		switch n {
+		case 126:
+			var b [2]byte
+			if _, err := io.ReadFull(c.rw, b[:]); err != nil {
+				return nil, err
+			}
+			n = uint64(binary.BigEndian.Uint16(b[:]))
+		case 127:
+			var b [8]byte
+			if _, err := io.ReadFull(c.rw, b[:]); err != nil {
+				return nil, err
+			}
+			n = binary.BigEndian.Uint64(b[:])
+		}
+		if !masked || n > maxFrame || uint64(len(msg))+n > maxFrame {
+			return nil, errors.New("bad frame")
+		}
+		var mask [4]byte
+		if _, err := io.ReadFull(c.rw, mask[:]); err != nil {
+			return nil, err
+		}
+		p := make([]byte, n)
+		if _, err := io.ReadFull(c.rw, p); err != nil {
+			return nil, err
+		}
+		for i := range p {
+			p[i] ^= mask[i&3]
+		}
+		switch op {
+		case 8: // close
+			_ = c.frame(8, nil)
+			return nil, io.EOF
+		case 9: // ping
+			if err := c.frame(10, p); err != nil {
+				return nil, err
+			}
+		case 10: // pong
+		case 0, 1, 2:
+			msg = append(msg, p...)
+			if fin {
+				return msg, nil
+			}
+		}
+	}
+}
+
+func (c *conn) frame(op byte, p []byte) error {
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+	h := []byte{0x80 | op}
+	switch n := len(p); {
+	case n < 126:
+		h = append(h, byte(n))
+	case n < 1<<16:
+		h = append(h, 126, byte(n>>8), byte(n))
+	default:
+		h = append(h, 127)
+		h = binary.BigEndian.AppendUint64(h, uint64(n))
+	}
+	if _, err := c.rw.Write(h); err != nil {
+		return err
+	}
+	if _, err := c.rw.Write(p); err != nil {
+		return err
+	}
+	return c.rw.Flush()
+}
+
+func (c *conn) send(v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return c.frame(1, b)
+}

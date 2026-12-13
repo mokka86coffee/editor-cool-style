@@ -1,0 +1,147 @@
+// The server's state and the one-tab session: who may talk to the server, and the opened folder.
+package main
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+type server struct {
+	mu    sync.RWMutex
+	root  string // absolute, symlinks resolved; the page may switch it to another folder under home
+	home  string // the user's home folder: the widest area a folder may be picked from
+	token string
+	jar   string // the cookie's name, one per port: two servers on one machine must not sign each other out
+	hosts map[string]bool
+	label string // set when this server runs on another machine: the name it was reached by
+	tmp   string // where a file is written before it replaces the real one; "" = next to that file
+
+	ses      sync.Mutex
+	sesID    string         // the page load that holds the session: one editor tab per server, because the opened folder is shared
+	sesConns map[*conn]bool // its open sockets: the page's own and the one of its git frame
+}
+
+// errNoSession answers every command but hello from a socket outside the current session.
+const errNoSession = "not in session"
+
+// errFolder answers a command of rootOps whose page has another folder open than the server.
+const errFolder = "folder changed"
+
+// enter is hello's part in the session rule. A socket joins when it shows the
+// id of the page that holds the session, or when no socket of that page is
+// left. Otherwise another tab is at work: the newcomer stays out (false) until
+// it asks again with take, and then the old tab's sockets are told why, cleaned
+// up and closed.
+func (s *server) enter(c *conn, sid string, take bool) bool {
+	if sid == "" {
+		return false
+	}
+	for i := 0; ; i++ {
+		s.ses.Lock()
+		if sid == s.sesID || len(s.sesConns) == 0 {
+			if sid != s.sesID || s.sesConns == nil {
+				s.sesID, s.sesConns = sid, map[*conn]bool{}
+			}
+			s.sesConns[c] = true
+			s.ses.Unlock()
+			return true
+		}
+		if take {
+			old := s.sesConns
+			s.sesID, s.sesConns = sid, map[*conn]bool{c: true}
+			s.ses.Unlock()
+			for o := range old {
+				o.evict()
+			}
+			return true
+		}
+		s.ses.Unlock()
+		if i >= 12 { // a reloaded tab says hello while the sockets of its previous load are still closing: give them a moment
+			return false
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// leave forgets a socket that has closed.
+func (s *server) leave(c *conn) {
+	s.ses.Lock()
+	delete(s.sesConns, c)
+	s.ses.Unlock()
+}
+
+func (s *server) inSession(c *conn) bool {
+	s.ses.Lock()
+	defer s.ses.Unlock()
+	return s.sesConns[c]
+}
+
+// evict ends a socket whose session moved to another tab: one last event that
+// says so, then everything it was running is stopped and the socket is closed.
+func (c *conn) evict() {
+	_ = c.nc.SetWriteDeadline(time.Now().Add(2 * time.Second)) // a frozen tab must not hold up the one taking over
+	_ = c.send(map[string]any{"ev": "session", "k": "moved"})
+	c.stopLive()
+	c.stopTerm()
+	c.commitCancel()
+	_ = c.frame(8, nil)
+	_ = c.nc.Close()
+}
+
+// push sends an event, and only to a socket of the current session.
+func (c *conn) push(v map[string]any) error {
+	if !c.srv.inSession(c) {
+		return errors.New(errNoSession)
+	}
+	return c.send(v)
+}
+
+func (s *server) rootDir() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.root
+}
+
+// display shortens a path under the home folder to ~/…
+func (s *server) display(p string) string {
+	if s.home != "" {
+		if p == s.home {
+			return "~"
+		}
+		if r, err := filepath.Rel(s.home, p); err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+			return "~/" + filepath.ToSlash(r)
+		}
+	}
+	return filepath.ToSlash(p)
+}
+
+// folder turns "~", "~/x" or an absolute path typed in the page into a real
+// folder, and refuses anything outside the home folder.
+func (s *server) folder(p string) (string, error) {
+	if s.home == "" {
+		return "", errors.New("no home folder")
+	}
+	switch {
+	case p == "" || p == "~" || p == "~/":
+		p = s.home
+	case strings.HasPrefix(p, "~/"):
+		p = filepath.Join(s.home, filepath.FromSlash(p[2:]))
+	case !filepath.IsAbs(p) || strings.ContainsRune(p, 0):
+		return "", errors.New("bad path")
+	}
+	real, err := filepath.EvalSymlinks(filepath.Clean(p))
+	if err != nil {
+		return "", errors.New("folder not found")
+	}
+	if st, err := os.Stat(real); err != nil || !st.IsDir() {
+		return "", errors.New("folder not found")
+	}
+	if r, err := filepath.Rel(s.home, real); err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+		return "", errors.New("outside the home folder")
+	}
+	return real, nil
+}
