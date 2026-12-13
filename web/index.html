@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="css/editor/context.css">
 <link rel="stylesheet" href="css/tools/commit.css">
 <link rel="stylesheet" href="css/tools/peek.css">
+<link rel="stylesheet" href="css/tools/revert.css">
 <style>html.boot body { opacity: 0; }</style>   <!-- nothing is painted until every script has run -->
 </head>
 <body>
@@ -62,6 +63,11 @@
     <pre id="dfCode"></pre>
     <div class="pk-foot cap" id="dfFoot"></div>
   </div>
+  <div id="rv" tabindex="-1" role="dialog" aria-label="Откат изменений" hidden>
+    <div class="pk-bar"><span class="dots"><button type="button" id="rvX" tabindex="-1" aria-label="Закрыть" title="Закрыть · Esc"></button><i></i><i></i></span><span id="rvPath"></span><span class="cap" id="rvCount"></span></div>
+    <pre id="rvCode"></pre>
+    <div class="pk-foot cap" id="rvFoot"><span id="rvHint"></span><button type="button" class="rv-go" id="rvGo" tabindex="-1" title="Вернуть как в последнем коммите · Enter"><span class="ar" aria-hidden="true">←</span>откатить</button></div>
+  </div>
   <div id="pal" hidden>
     <div class="pal-in"><input id="palIn" type="text" spellcheck="false" autocomplete="off" placeholder="имя файла…" aria-label="Открыть файл"><div id="palList"></div></div>
   </div>
@@ -80,6 +86,7 @@
 <script src="js/tools/live.js"></script>
 <script src="js/tools/peek.js"></script>
 <script src="js/tools/def.js"></script>
+<script src="js/tools/revert.js"></script>
 <script src="js/tools/git.js"></script>
 <script src="js/tools/terminal.js"></script>
 <script src="js/editor/history.js"></script>

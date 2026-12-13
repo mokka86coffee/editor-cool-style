@@ -28,12 +28,13 @@ function histStep(dir) {
 }
 
 // ---- changed lines: the buffer against the last commit, as you type ----
-function lineMarks(A, B) {                                                                 // per line of B: 1 added, 2 changed, 4 lines were removed just above
+function lineMarks(A, B, hunks) {                                                          // per line of B: 1 added, 2 changed, 4 lines were removed just above.
+  // hunks (optional): gets every changed stretch as {a, na, b, nb}: lines a… of A (na of them) stand where lines b… of B (nb of them) stand; the stretches are the runs the marks show
   const out = new Uint8Array(B.length + 1); let s = 0, ea = A.length, eb = B.length;
   while (s < ea && s < eb && A[s] === B[s]) s++;
   while (ea > s && eb > s && A[ea - 1] === B[eb - 1]) { ea--; eb--; }
-  const n = ea - s, m = eb - s, blk = (bi, na, nb) => { for (let k = 0; k < nb; k++) out[bi + k] |= k < na ? 2 : 1; if (!nb && na) out[bi] |= 4; };
-  if (!n || !m) { blk(s, n, m); return out; }
+  const n = ea - s, m = eb - s, blk = (ai, bi, na, nb) => { for (let k = 0; k < nb; k++) out[bi + k] |= k < na ? 2 : 1; if (!nb && na) out[bi] |= 4; if (hunks && (na || nb)) hunks.push({ a: ai, na, b: bi, nb }); };
+  if (!n || !m) { blk(s, s, n, m); return out; }
   const ids = new Map(), id = x => { let v = ids.get(x); if (v === undefined) ids.set(x, v = ids.size); return v; }, a = new Int32Array(n), b = new Int32Array(m);
   for (let i = 0; i < n; i++) a[i] = id(A[s + i]); for (let j = 0; j < m; j++) b[j] = id(B[s + j]);
   const MAX = Math.min(n + m, 500), off = MAX + 1, V = new Int32Array(2 * MAX + 3), trace = []; let found = -1;
@@ -45,7 +46,7 @@ function lineMarks(A, B) {                                                      
       V[off + k] = x; if (x >= n && y >= m) { found = d; break; }
     }
   }
-  if (found < 0) { blk(s, n, m); return out; }                                             // too different to bother: the whole stretch is changed
+  if (found < 0) { blk(s, s, n, m); return out; }                                             // too different to bother: the whole stretch is changed
   const delA = new Uint8Array(n), insB = new Uint8Array(m); let x = n, y = m;
   for (let d = found; d > 0; d--) {
     const Vp = trace[d], k = x - y, pk2 = (k === -d || (k !== d && Vp[off + k - 1] < Vp[off + k + 1])) ? k + 1 : k - 1, px = Vp[off + pk2], py = px - pk2;
@@ -58,12 +59,12 @@ function lineMarks(A, B) {                                                      
     let na = 0, nb = 0; const bj = j;
     for (;;) { if (i < n && delA[i]) { i++; na++; } else if (j < m && insB[j]) { j++; nb++; } else break; }
     if (!na && !nb) break;
-    blk(s + bj, na, nb);
+    blk(s + i - na, s + bj, na, nb);
   }
   return out;
 }
 let marksT = 0;
-function marksNow(d) { d = d || cur; if (!d) return; d.marks = typeof d.head === 'string' ? lineMarks(d.head.split('\n'), (d === cur ? ta.value : d.text).split('\n')) : null; if (d === cur) queueDraw(); }
+function marksNow(d) { d = d || cur; if (!d) return; const h = d.hunks = []; d.marks = typeof d.head === 'string' ? lineMarks(d.head.split('\n'), (d === cur ? ta.value : d.text).split('\n'), h) : null; if (d === cur) queueDraw(); }
 function marksSoon() { clearTimeout(marksT); marksT = setTimeout(() => marksNow(), 140); }
 async function headFetch(d) { if (!online) return; try { const r = await call('githead', { path: d.path }); const h = r.none ? null : r.text; if (h !== d.head) { d.head = h; marksNow(d); } } catch (e) {} }
 let headsAt = 0;

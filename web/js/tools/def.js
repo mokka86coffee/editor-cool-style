@@ -44,17 +44,22 @@ function dfPaint() {
   if (!b) code.innerHTML = `<span class="q note">${df.pkg ? 'из пакета ' + esc(df.pkg) : 'объявление «' + esc(df.name) + '» не найдено'}</span>`;
   else { const L = langOf(b.path), st = scan(b.lines.join('\n'), L).states;
     code.innerHTML = b.lines.map((l, i) => `<span class="q${b.from + i === b.line ? ' at' : ''}" data-n="${b.from + i}">${l.length > 600 ? esc(l.slice(0, 600)) + '…' : paint(l, st[i], L) || ' '}</span>`).join('') + (b.cut ? `<span class="q note">… ещё ${b.all - b.lines.length} строк: блок длинный, показано начало</span>` : ''); }
-  // by the name: under its line when the block fits there, over it otherwise; as tall as the block, up to the room there is.
-  // A name line scrolled out of sight is brought into view first, so the card never stands off screen; a line in sight stays put
-  const ly = (df.at.line - 1) * LH, sT = edBody.scrollTop, vh = edBody.clientHeight;
+  const n = df.at, tab = +getComputedStyle(ta).tabSize || 4; let col = 0;
+  for (const ch of ta.value.slice(starts[n.line - 1], n.s)) col += ch === '\t' ? tab - col % tab : 1;
+  cardPlace(el, code, n.line, col, long => { $('dfFoot').textContent = (b ? 'Enter открыть' : 'Cmd/Ctrl+Shift+F — где используется') + (long ? ' · ↑ ↓ листать' : '') + (many ? ' · ← → другие объявления' : '') + ' · Esc закрыть'; });
+}
+// a card window (the declaration #df, the revert #rv) by a line of the code (from 1) at a column: under the line when its body fits there, over it otherwise;
+// as tall as the body, up to the room there is. A line scrolled out of sight is brought into view first, so the card never stands off screen; a line in sight
+// stays put. foot(long) writes the hint line once it is known whether the body scrolls (long); the card takes the keyboard
+function cardPlace(el, code, line, col, foot) {
+  const ly = (line - 1) * LH, sT = edBody.scrollTop, vh = edBody.clientHeight;
   if (ly < sT || ly > sT + vh - LH) edBody.scrollTop = Math.max(0, ly - vh * .38);
-  const hr = hero.getBoundingClientRect(), r = ta.getBoundingClientRect(), cs = getComputedStyle(ta), tab = +cs.tabSize || 4, n = df.at;
-  let col = 0; for (const ch of ta.value.slice(starts[n.line - 1], n.s)) col += ch === '\t' ? tab - col % tab : 1;
-  const x = r.left - hr.left + (parseFloat(cs.paddingLeft) || 0) + col * CHW, y0 = r.top - hr.top + (n.line - 1) * LH, y1 = y0 + LH, rows = code.children.length, row = code.firstElementChild.offsetHeight || 19;
+  const hr = hero.getBoundingClientRect(), r = ta.getBoundingClientRect(), cs = getComputedStyle(ta);
+  const x = r.left - hr.left + (parseFloat(cs.paddingLeft) || 0) + col * CHW, y0 = r.top - hr.top + (line - 1) * LH, y1 = y0 + LH, rows = code.children.length, row = code.firstElementChild.offsetHeight || 19;
   code.style.maxHeight = ''; code.scrollTop = code.scrollLeft = 0; const chrome = el.offsetHeight - code.offsetHeight, fit = s => Math.floor((s - chrome - 14) / row);
   const below = fit(hr.height - y1 - 84), above = fit(y0 - 60), down = below >= Math.min(rows, 14) || below >= above, show = Math.max(3, Math.min(rows, 32, down ? below : above));
   if (rows > show) code.style.maxHeight = show * row + 'px';
-  $('dfFoot').textContent = (b ? 'Enter открыть' : 'Cmd/Ctrl+Shift+F — где используется') + (rows > show ? ' · ↑ ↓ листать' : '') + (many ? ' · ← → другие объявления' : '') + ' · Esc закрыть';
+  foot(rows > show);
   el.style.left = Math.max(12, Math.min(x - 50, hr.width - el.offsetWidth - 16)) + 'px'; el.style.top = Math.max(8, down ? y1 + 8 : y0 - 8 - el.offsetHeight) + 'px';
   el.focus({ preventScroll: true });
 }
