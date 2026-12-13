@@ -42,6 +42,8 @@ type request struct {
 	Root  string   `json:"root"` // all but freeOps: the folder the page has open, as hello and chroot named it in "dir"
 	Qual  string   `json:"qual"` // def: what stands before the dot, for a.b
 	Src   string   `json:"src"`  // def: the text of the file as the page has it, when it is not saved
+
+	gen [2]int64 // termGen and commitGen of the socket when the request was read: see runSteps
 }
 
 func fail(msg string) map[string]any { return map[string]any{"ok": false, "err": msg} }
@@ -95,7 +97,7 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 	case "gitstage":
 		return s.gitStage(r, root)
 	case "gitpush":
-		return s.gitPush(c, root)
+		return s.gitPush(c, r, root)
 	case "commitkill":
 		c.commitCancel()
 		return map[string]any{"ok": true}

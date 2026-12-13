@@ -42,8 +42,12 @@ func init() {
 	}()
 }
 
+// stopTerm and stopCommit stop the run in their slot. They also count the
+// stop, so that a run asked for before it and not yet started does not start
+// at all (see runSteps).
 func (c *conn) stopTerm() {
 	c.mu.Lock()
+	c.termGen++
 	stop := c.termStop
 	c.mu.Unlock()
 	if stop != nil {
@@ -53,6 +57,7 @@ func (c *conn) stopTerm() {
 
 func (c *conn) stopCommit() {
 	c.mu.Lock()
+	c.commitGen++
 	stop := c.commitStop
 	c.mu.Unlock()
 	if stop != nil {
@@ -87,17 +92,23 @@ func (s *server) term(c *conn, r *request, root string) map[string]any {
 	if strings.ContainsRune(line, termMark) || len(line) > 16<<10 {
 		return fail("bad command")
 	}
-	return s.runSteps(c, []termStep{{cmd: termCommand(line, dir)}}, dir, "term", nil)
+	return s.runSteps(c, r, []termStep{{cmd: termCommand(line, dir)}}, dir, "term", nil)
 }
 
 // runSteps runs the commands one after another, stopping at the first that
 // fails, and streams what they print to the terminal strip of the page.
 // A commit (ev "commit") has its own slot: a dev server left running in the
 // terminal must not stand in its way.
-func (s *server) runSteps(c *conn, steps []termStep, dir string, ev string, after func()) map[string]any {
-	slot := &c.termStop
+//
+// The run takes its slot under c.mu, and only if, at that moment, the socket
+// is still in the session and the slot has not been told to stop since the
+// request was read (r.gen). So a cancel or a closed tab that comes between
+// the request and the start is not lost: nothing is started, the answer is
+// "cancelled", and the slot stays free.
+func (s *server) runSteps(c *conn, r *request, steps []termStep, dir string, ev string, after func()) map[string]any {
+	slot, gen, seen := &c.termStop, &c.termGen, r.gen[0]
 	if ev == "commit" {
-		slot = &c.commitStop
+		slot, gen, seen = &c.commitStop, &c.commitGen, r.gen[1]
 	}
 	pr, pw, err := os.Pipe()
 	if err != nil {
@@ -106,23 +117,7 @@ func (s *server) runSteps(c *conn, steps []termStep, dir string, ev string, afte
 	done := make(chan struct{})
 	killed := false
 	var live *exec.Cmd
-	c.mu.Lock()
-	if *slot != nil {
-		c.mu.Unlock()
-		pr.Close()
-		pw.Close()
-		return fail("busy")
-	}
-	c.termSeq++
-	run := c.termSeq
-	*slot = func() {
-		c.mu.Lock()
-		killed = true
-		cmd := live
-		c.mu.Unlock()
-		if cmd == nil {
-			return
-		}
+	halt := func(cmd *exec.Cmd) { // Ctrl+C to the group, SIGKILL if that was not enough
 		termKill(cmd, false)
 		go func() {
 			select {
@@ -131,6 +126,33 @@ func (s *server) runSteps(c *conn, steps []termStep, dir string, ev string, afte
 				lateKill(cmd)
 			}
 		}()
+	}
+	c.mu.Lock()
+	refuse := ""
+	switch {
+	case *gen != seen:
+		refuse = "cancelled"
+	case !s.inSession(c): // s.ses is never held while c.mu is taken: no lock-order trouble
+		refuse = errNoSession
+	case *slot != nil:
+		refuse = "busy"
+	}
+	if refuse != "" {
+		c.mu.Unlock()
+		pr.Close()
+		pw.Close()
+		return fail(refuse)
+	}
+	c.termSeq++
+	run := c.termSeq
+	*slot = func() {
+		c.mu.Lock()
+		killed = true
+		cmd := live // set only once the command has started
+		c.mu.Unlock()
+		if cmd != nil {
+			halt(cmd)
+		}
 	}
 	c.mu.Unlock()
 
@@ -175,13 +197,18 @@ func (s *server) runSteps(c *conn, steps []termStep, dir string, ev string, afte
 		}
 	}()
 	go func() {
+		freed := false
+		defer func() { // whatever way this ends, the slot is given back
+			c.mu.Lock()
+			if !freed {
+				*slot = nil
+			}
+			c.mu.Unlock()
+		}()
 		code := 0
 		for _, st := range steps {
 			c.mu.Lock()
 			stop := killed
-			if !stop {
-				live = st.cmd
-			}
 			c.mu.Unlock()
 			if stop {
 				code = -1
@@ -195,6 +222,13 @@ func (s *server) runSteps(c *conn, steps []termStep, dir string, ev string, afte
 				_, _ = pw.Write([]byte("cannot start: " + err.Error() + "\n"))
 				code = -1
 				break
+			}
+			c.mu.Lock()
+			live = st.cmd
+			stop = killed // a stop that came while it was starting found nothing to stop: do it now
+			c.mu.Unlock()
+			if stop {
+				halt(st.cmd)
 			}
 			werr := st.cmd.Wait()
 			endGroup(st.cmd)
@@ -226,7 +260,7 @@ func (s *server) runSteps(c *conn, steps []termStep, dir string, ev string, afte
 			}
 		}
 		c.mu.Lock()
-		*slot = nil
+		*slot, freed = nil, true
 		if ev == "term" {
 			c.termCwd = cwd
 		}
@@ -373,7 +407,7 @@ func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
 	}
 	steps = append(steps, termStep{gitCmd(top, env, "commit", "--cleanup=whitespace"), "$ git commit"})
 	stop := make(chan struct{})
-	res := s.runSteps(c, steps, top, "commit", func() {
+	res := s.runSteps(c, r, steps, top, "commit", func() {
 		close(stop)
 		c.mu.Lock()
 		if c.commitDir == dir {
@@ -450,16 +484,16 @@ func (c *conn) commitCancel() {
 }
 
 // gitPush pushes the current branch, with -u the first time.
-func (s *server) gitPush(c *conn, root string) map[string]any {
+func (s *server) gitPush(c *conn, r *request, root string) map[string]any {
 	top, ok := gitTop(root)
 	if !ok {
 		return fail("not a git repository")
 	}
 	env := gitEnv()
 	if _, err := git(top, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"); err == nil {
-		return s.runSteps(c, []termStep{{gitCmd(top, env, "push"), "$ git push"}}, top, "commit", nil)
+		return s.runSteps(c, r, []termStep{{gitCmd(top, env, "push"), "$ git push"}}, top, "commit", nil)
 	}
-	return s.runSteps(c, []termStep{{gitCmd(top, env, "push", "-u", "origin", "HEAD"), "$ git push -u origin HEAD"}}, top, "commit", nil)
+	return s.runSteps(c, r, []termStep{{gitCmd(top, env, "push", "-u", "origin", "HEAD"), "$ git push -u origin HEAD"}}, top, "commit", nil)
 }
 
 // beaconEditor is what git runs as its editor during a commit from the page:

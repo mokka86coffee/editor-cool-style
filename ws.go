@@ -33,6 +33,8 @@ type conn struct {
 	commitStop func() // the same for a commit
 	commitDir  string // where the waiting git editor looks for the message
 	termSeq    int64
+	termGen    int64 // how many times stopTerm was called
+	commitGen  int64 // the same for stopCommit
 	termRoot   string
 	termCwd    string
 }
@@ -71,6 +73,9 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 		if json.Unmarshal(msg, &req) != nil {
 			continue
 		}
+		c.mu.Lock() // here, in the order of arrival, not in the goroutine of a slow op
+		req.gen = [2]int64{c.termGen, c.commitGen}
+		c.mu.Unlock()
 		if slowOps[req.Op] { // must not hold up what is asked next on this connection: a fetch can wait on the network for most of a minute
 			go func(req request) {
 				res := s.handle(c, &req)
