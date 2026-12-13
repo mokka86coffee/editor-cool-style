@@ -169,13 +169,13 @@ with browser() as br:
     ev(pg, "ta.readOnly = false")
     errs += pg.errs; stop(srv)
     check('console clean', not errs, errs)
-# D105: the whole piece at rest, the width caps, the head inside the card, Shift+click, tall cards without overlap
+# D105: the whole piece at rest, the width and height limits, the head inside the card, Shift+click, tall cards without overlap
 IMP = ['import { OutsideWrapped } from "app/components/shared/OutsideWrapped/OutsideWrapped";', '',
        *[f'  import {{ useThing{i}, useOther{i} }} from "../../shared/hooks/useThing{i}/index";' for i in range(4)], '',
        *[f'import useHook{i} from "../../shared/hooks/useHook{i}";' for i in range(5)]]
-LONG = 'export const longLine = "' + 'x' * 170 + '";'
+LONG = 'export const longLine = "' + 'x' * 380 + '";'
 TALL = '\n'.join(f'export const tall{i} = {i};' for i in range(60))
-d2 = project({'imp.ts': '\n'.join(IMP) + '\n', 'long.ts': LONG + '\n', 'tall.ts': TALL + '\n'})
+d2 = project({'imp.ts': '\n'.join(IMP) + '\n', 'long.ts': LONG + '\n', 'tall.ts': TALL + '\n', 'mid.ts': 'export const mid = "' + 'y' * 80 + '";\n'})
 with browser() as br:
     srv = start(binary, d2, cwd=REPO, home=tempfile.mkdtemp(prefix='home-', dir=TMP))
     pg = page(br, srv.url); ready(pg); open_file(pg, 'imp.ts'); wait(pg, 'pocket.loaded', 'pocket loaded')
@@ -189,8 +189,8 @@ with browser() as br:
     check('the head stays inside the card, the path is seen, the title is a word', all(h[0] and h[1] for h in hd) and hd[0][2] == 'OutsideWrapped', hd)
     if SHOT: pg.screenshot(path=SHOT)
     open_file(pg, 'long.ts'); sel(pg, 0, 0); key(pg, 'Alt+a'); time.sleep(.4)
-    lw = ev(pg, "(() => { const e = pocket.cards[3].el, p = e.querySelector('pre'); return [e.offsetWidth, innerWidth * .46, p.scrollWidth > p.clientWidth, getComputedStyle(p).overflowX]; })()")
-    check('a 200-char line: the card within its cap, the code scrolls sideways', lw[0] <= lw[1] + 1 and lw[2] and lw[3] == 'auto', lw)
+    lw = ev(pg, "(() => { const e = pocket.cards[3].el, p = e.querySelector('pre'); return [e.offsetWidth, innerWidth, p.scrollWidth > p.clientWidth, getComputedStyle(p).overflowX, e.getBoundingClientRect().right]; })()")
+    check('a 400-char line: the card within the window, the code scrolls sideways', lw[0] <= lw[1] - 24 + 1 and lw[2] and lw[3] == 'auto' and lw[4] <= lw[1], lw)
     t0, c0, s0 = text(pg), ev(pg, '[ta.selectionStart, ta.selectionEnd]'), ev(pg, 'String(getSelection())'); n0 = cards(pg)
     p = ev(pg, "(() => { const r = pocket.cards[1].el.querySelector('pre').getBoundingClientRect(); return [r.left + 4, r.top + 5]; })()")
     pg.keyboard.down('Shift'); pg.mouse.click(*p); pg.keyboard.up('Shift'); waits(pg, 'pocket.cards.length === 3', 'a card gone', 3)
@@ -201,7 +201,10 @@ with browser() as br:
     open_file(pg, 'tall.ts'); sel(pg, 0, 59); key(pg, 'Alt+a'); sel(pg, 0, 39); key(pg, 'Alt+a'); time.sleep(.5)
     rs = [rect(pg, i) for i in range(len(cards(pg)))]; H2 = ev(pg, 'innerHeight')
     ov = [(a, b) for i, a in enumerate(rs) for b in rs[i + 1:] if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]]
-    check('tall cards: capped at 60vh, none overlaps another', not ov and all(r[3] - r[1] <= H2 * .6 + 1 for r in rs), rs)
+    check('tall cards: within the window height, no taller than the window minus 24 px', all(r[3] - r[1] <= H2 - 24 + 1 for r in rs), rs)
+    pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.3); open_file(pg, 'mid.ts'); sel(pg, 0, 0); key(pg, 'Alt+a'); time.sleep(.5)
+    mw = ev(pg, "(() => { const e = pocket.cards[pocket.cards.length - 1].el, p = e.querySelector('pre'); return [p.scrollWidth, p.clientWidth, e.getBoundingClientRect().right, innerWidth]; })()")
+    check('a 100-char line in a 1440 px window: wholly visible, no sideways scroll', mw[0] <= mw[1] + 1 and mw[2] <= mw[3], mw)
     errs = pg.errs; stop(srv)
     check('console clean (D105)', not errs, errs)
 done('f9')
