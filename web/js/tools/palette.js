@@ -51,7 +51,7 @@ async function palRender(keepSel) {
   if (q) palHits = fileList.map(p => [rank(q, p), p]).filter(x => x[0] >= 0).sort((a, b) => b[0] - a[0]).slice(0, 40).map(x => ({ t: 'file', path: x[1] }));
   else if (palMode === 'tree') { palHits = treeRows(); if (!keepSel && cur) { const i = palHits.findIndex(r => r.path === cur.path && r.t === 'file'); if (i >= 0) palSel = i; } }
   else palHits = [...order.map(d => d.path), ...fileList.filter(p => !docs.has(p))].slice(0, 40).map(path => ({ t: 'file', path }));
-  if (!palHits.length) palHits = [{ t: 'note', text: fileList.length ? 'ничего не найдено' : online ? 'в папке нет файлов' : 'нет связи с сервером' }];
+  if (!palHits.length) palHits = [{ t: 'note', text: fileList.length ? 'ничего не найдено' : online ? 'в папке нет файлов' : offMsg() }];
   if (!q && online) palHits.push({ t: 'note', text: '→ ← раскрыть и свернуть · печатайте для поиска · Alt+O — другая папка' });
   palPaint();
 }
@@ -76,7 +76,7 @@ function palAct(r, how) {                                                       
   if (r.t === 'root') return chroot(r.path);
 }
 function palette(mode) {
-  if (mode === 'tree' && awayStop()) return;   // away: the server's folder is not this tab's, only the folder picker is open
+  if (mode && toolStop(mode === 'dirs', true)) return;   // away: the server's folder is not this tab's, only the folder picker is open
   const el = $('pal'); el.hidden = !mode;
   if (!mode) { if (cur) ta.focus({ preventScroll: true }); return; }
   palMode = mode; $('palIn').placeholder = mode === 'tree' ? (rootName || 'папка') + ' · имя файла…' : 'папка…';

@@ -3,7 +3,7 @@
 const pk = { scope: 'file', hits: [], sel: 0, seq: 0, t: 0, q: '', cache: new Map() };
 function peekOpen(scope, def) {
   if (!cur && scope === 'file') scope = 'proj';
-  if (scope !== 'file' && awayStop()) return;
+  if (scope !== 'file' && toolStop(false, true)) return;
   pk.def = !!def;
   const was = !$('peek').hidden; pk.scope = scope; $('peek').hidden = false; palette(false);
   if (!was || document.activeElement !== $('pkIn')) {                                      // start from the selection, or the word under the caret

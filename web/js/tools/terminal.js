@@ -58,12 +58,12 @@ async function tmRun(cmd) {
   if (cmd === 'exit') { tmPaint(); return termToggle(false); }
   tm.busy = true; tmIn.readOnly = true; tm.line = null; tmPaint(); tmBottom();
   try { const r = await call('term', { text: cmd }); tmAdopt(r.run); }
-  catch (e) { tm.busy = false; tmIn.readOnly = false; tmAdd(online ? 'не запустилось: ' + (e && (ERR[e.message] || e.message) || 'ошибка') : 'нет связи с сервером', 'err'); tmPaint(); tmBottom(); }
+  catch (e) { tm.busy = false; tmIn.readOnly = false; tmAdd(online ? 'не запустилось: ' + (e && (ERR[e.message] || e.message) || 'ошибка') : offMsg(), 'err'); tmPaint(); tmBottom(); }
 }
 function tmCwd() { if (online && !tm.busy) call('term', { text: '' }).then(r => { tm.cwd = r.cwd || ''; tmPaint(); }).catch(() => {}); }
 function termToggle(on, quiet) {
   if (on === undefined) on = !(tm.on && document.activeElement === tmIn);      // open → focus → close
-  if (on && awayStop()) return;
+  if (on && !quiet && toolStop(false, true)) return;   // quiet: the terminal of the last visit, opened while the page loads, before the socket
   if (on && !tm.cwd) tmCwd();
   tm.on = on; tmEl.hidden = !on; hero.classList.toggle('term-on', on); $('termBtn').classList.toggle('on', on);
   try { localStorage.setItem('beacon-term', on ? '1' : '0'); } catch (e) {}

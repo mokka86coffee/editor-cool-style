@@ -45,6 +45,7 @@ const SES = {   // caption, headline, what it means, the action, the way out
 let wantTake = false, entering = false;
 function sessShow(k) {
   const was = sess, el = $('ses'); sess = k; el.hidden = !k; el.className = k;
+  ta.readOnly = !!k || !cur;   // under the card the text is read and copied only: no paste from the menu, no dropped text
   if (k) { const t = SES[k]; $('sesC').textContent = t[0]; $('sesT').textContent = t[1]; $('sesD').textContent = t[2]; $('sesGo').innerHTML = t[3]; $('sesNo').innerHTML = t[4] || ''; $('sesNo').hidden = !t[4]; if (k === 'ask') $('sesGo').focus(); }
   else if (was && cur) ta.focus({ preventScroll: true });
   paintTag();
@@ -52,6 +53,12 @@ function sessShow(k) {
 function sessTake() {   // "continue here" and "take it back": the tab that holds the session is disconnected
   if (!sess || entering) return;
   if (ws && ws.readyState === 1) enter(true); else { wantTake = true; if (!ws || ws.readyState > 1) connect(); }
+}
+// takeRefused: taking the session got no socket. The page address answers 403: the server was started again and has a new link (the cookie of
+// this tab is the old one); another answer: the server is there but lets the socket of this tab in no more; no answer: the server is gone
+function takeRefused() {
+  const say = t => { $('sesD').textContent = t; flash(t, true); };
+  fetch('/', { method: 'HEAD', cache: 'no-store' }).then(r => say(r.status === 403 ? 'сервер перезапущен · откройте новую ссылку из его окна' : 'сервер отвечает, но эту вкладку не пускает · откройте ссылку из его окна заново'), () => say('сервер не отвечает · запустите его и откройте новую ссылку'));
 }
 function sessStay() { if (sess !== 'ask') return; sessShow('idle'); try { ws.close(); } catch (e) {} }
 function sessLost() {   // the server says another tab took the session: whatever ran here was stopped there, the text stays on screen
@@ -61,10 +68,22 @@ function sessLost() {   // the server says another tab took the session: whateve
   cmClose(); if (gitOpen) gitToggle(false);
 }
 $('sesGo').addEventListener('click', sessTake); $('sesNo').addEventListener('click', sessStay);
-addEventListener('keydown', e => {   // while the question is open nothing else on the page hears the keyboard
-  if (sess !== 'ask') return; e.stopImmediatePropagation();
-  if (e.key === 'Enter') { e.preventDefault(); sessTake(); } else if (e.key === 'Escape') { e.preventDefault(); sessStay(); }
-}, true);
+// sessKey: while the card is on screen (sess non-empty) nothing else on the page hears the keyboard (typing.js hands every key here first).
+// The card's own keys: Enter (the question: take the session; elsewhere a focused card button presses itself), Esc (the question: stay out),
+// Tab and Space for its buttons. Esc also takes the focus off the card, so a later Enter takes nothing. The browser keeps its plain keys that
+// change nothing here: copy, select all, moving the caret and the selection (with any modifier), reload, zoom, tabs and windows. Everything else
+// (typing, every editor and tool hotkey, and the browser keys the editor uses for itself, like Cmd+P and Cmd+F) is swallowed
+const SESS_PASS = new Set(['KeyC', 'KeyA', 'KeyR', 'KeyW', 'KeyT', 'KeyN', 'KeyQ', 'KeyL', 'Equal', 'Minus', 'Digit0']);
+function sessKey(e) {
+  e.stopImmediatePropagation();
+  const mod = e.metaKey || e.ctrlKey, onCard = $('ses').contains(document.activeElement);
+  if (e.key === 'Escape') { e.preventDefault(); sessStay(); if ($('ses').contains(document.activeElement)) document.activeElement.blur(); return; }
+  if (e.key === 'Enter' && !mod && !e.altKey) { if (!onCard) { e.preventDefault(); if (sess === 'ask') sessTake(); } return; }
+  if ((e.key === 'Tab' || e.key === ' ') && !mod && !e.altKey && (onCard || e.key === 'Tab')) return;
+  if (mod && !e.altKey && SESS_PASS.has(e.code)) return;
+  if (/^(Arrow|Home$|End$|Page|F5$)/.test(e.key) || (!mod && !e.altKey && /^(Shift|Meta|Control|Alt)$/.test(e.key))) return;
+  e.preventDefault();
+}
 // enter says hello and, when the session is this tab's, loads the folder. take: take the session from the tab that holds it.
 // Each time the session becomes this tab's (first load, reconnect, taking it over) the server is put back into the tab's own folder;
 // when that fails the tab is away
@@ -89,7 +108,7 @@ async function enter(take) {
 }
 function connect() {
   const w = ws = new WebSocket(`ws://${location.host}/ws`);
-  ws.onopen = () => { const take = wantTake; wantTake = false; enter(take); };
+  ws.onopen = () => { w.opened = true; const take = wantTake; wantTake = false; enter(take); };
   ws.onmessage = m => {
     let o; try { o = JSON.parse(m.data); } catch (e) { return; }
     if (o.ev === 'session') return sessLost();
@@ -102,6 +121,7 @@ function connect() {
   ws.onclose = () => {
     if (w !== ws) return;                                                                     // an older socket: a newer one is already at work
     online = false; paintBranch(null); for (const p of pend.values()) p[1](new Error('offline')); pend.clear(); paintTag();
-    if (sess !== 'out' && sess !== 'idle') setTimeout(connect, 1500);                         // a tab that gave the session away does not creep back for it
+    if (wantTake && !w.opened) { wantTake = false; takeRefused(); }                           // Enter or the button asked for the session and the socket was never let in: no retries, the card says why
+    else if (sess !== 'out' && sess !== 'idle') setTimeout(connect, 1500);                    // a tab that gave the session away does not creep back for it
   };
 }
