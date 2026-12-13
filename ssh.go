@@ -116,7 +116,7 @@ func remoteClean(own, tmp, live string, alive func(int) bool) {
 // system ssh and scp, so keys, agents and ~/.ssh/config work as usual.
 func sshMain(args []string) {
 	fs := flag.NewFlagSet("ssh", flag.ExitOnError)
-	noOpen := fs.Bool("no-open", false, "do not open the browser")
+	_ = fs.Bool("no-open", false, "accepted and ignored: the browser is never opened, the link is only printed")
 	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, "usage: beacon ssh [flags] <host> [folder on that machine]\n       beacon ssh [flags] <host>:<folder>\n")
 		fs.PrintDefaults()
@@ -255,12 +255,9 @@ func sshMain(args []string) {
 				continue
 			}
 			fmt.Println(line)
-			if url, ok := strings.CutPrefix(line, "open:"); ok && !opened {
+			if strings.HasPrefix(line, "open:") && !opened { // the link is only printed: its one-time key is left for the owner's browser
 				opened = true
-				fmt.Printf("beacon: connected to %s. Ctrl+C here disconnects and stops the server there.\n", host)
-				if !*noOpen {
-					openBrowser(strings.TrimSpace(url))
-				}
+				fmt.Printf("beacon: connected to %s. Open the link above in the browser. Ctrl+C here disconnects and stops the server there.\n", host)
 			}
 		}
 		_ = cmd.Wait()

@@ -11,16 +11,12 @@ import base64, json, os, re, signal, socket, struct, subprocess, sys, time, urll
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
 
-class NoRedir(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k): return None
-
 class WS:
     def __init__(s, url):
         m = re.match(r'http://([\d.]+):(\d+)/', url); host, port = m.group(1), int(m.group(2))
-        try: urllib.request.build_opener(NoRedir).open(url); cookie = ''
-        except urllib.error.HTTPError as e: cookie = e.headers['Set-Cookie'].split(';')[0]
+        ck = '='.join(cookie(url))                                            # the helper spends the link's key once and shares the cookie
         s.s = socket.create_connection((host, port)); k = base64.b64encode(os.urandom(16)).decode()
-        s.s.sendall((f'GET /ws HTTP/1.1\r\nHost: {host}:{port}\r\nOrigin: http://{host}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {k}\r\nSec-WebSocket-Version: 13\r\nCookie: {cookie}\r\n\r\n').encode())
+        s.s.sendall((f'GET /ws HTTP/1.1\r\nHost: {host}:{port}\r\nOrigin: http://{host}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {k}\r\nSec-WebSocket-Version: 13\r\nCookie: {ck}\r\n\r\n').encode())
         b = b''
         while b'\r\n\r\n' not in b: b += s.s.recv(1)
         assert b' 101 ' in b, b; s.id = 0; s.s.settimeout(15); s.evs = []

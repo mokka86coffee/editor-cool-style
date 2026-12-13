@@ -1,6 +1,8 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -585,5 +587,120 @@ func TestRemoteDeleteFullName(t *testing.T) {
 		if r := gitRemoteDelete(d, "feat"); r["err"] != "no remote branch" {
 			t.Errorf("upstream %s: %v", up, r)
 		}
+	}
+}
+
+// ---------- D16: the link's key lets in one browser once ----------
+
+func keyServer() *server {
+	return &server{token: "cookie-secret", key: "k1", jar: "beacon1", hosts: map[string]bool{"127.0.0.1:1": true}}
+}
+
+func hit(s *server, method, target string, hdr map[string]string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, "http://127.0.0.1:1"+target, nil)
+	for k, v := range hdr {
+		r.Header.Set(k, v)
+	}
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, r)
+	return w
+}
+
+func cookieOf(w *httptest.ResponseRecorder) string {
+	for _, c := range w.Result().Cookies() {
+		if c.Name == "beacon1" {
+			return c.Value
+		}
+	}
+	return ""
+}
+
+func TestKeyOnce(t *testing.T) {
+	s := keyServer()
+	w := hit(s, "GET", "/?t=k1", nil)
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" || cookieOf(w) != "cookie-secret" || w.Result().Cookies()[0].MaxAge != 30*24*3600 {
+		t.Fatalf("first visit: %d %q cookie %q", w.Code, w.Header().Get("Location"), cookieOf(w))
+	}
+	if w := hit(s, "GET", "/?t=k1", nil); w.Code != http.StatusForbidden || cookieOf(w) != "" {
+		t.Fatalf("spent key again: %d cookie %q", w.Code, cookieOf(w))
+	}
+	ck := map[string]string{"Cookie": "beacon1=cookie-secret"}
+	if w := hit(s, "GET", "/", ck); w.Code != http.StatusOK {
+		t.Fatalf("with cookie: %d", w.Code)
+	}
+	if w := hit(s, "GET", "/?t=k1", ck); w.Code != http.StatusSeeOther || cookieOf(w) != "" {
+		t.Fatalf("link again in the same browser: %d", w.Code)
+	}
+	for _, p := range []string{"/", "/git"} {
+		if w := hit(s, "GET", p, ck); w.Code != http.StatusOK || w.Header().Get("Content-Security-Policy") != "frame-ancestors 'self'" {
+			t.Fatalf("%s with cookie: %d CSP %q", p, w.Code, w.Header().Get("Content-Security-Policy"))
+		}
+	}
+	if w := hit(s, "GET", "/?t=k1", nil); w.Body.String() != keyRefused+"\n" || w.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
+		t.Fatalf("refusal: %q %q", w.Body.String(), w.Header().Get("Content-Type"))
+	}
+}
+
+func TestKeyNotSpent(t *testing.T) {
+	s := keyServer()
+	cases := []struct {
+		method, target string
+		hdr            map[string]string
+	}{
+		{"GET", "/?t=wrong", nil},
+		{"GET", "/?t=", nil},
+		{"HEAD", "/?t=k1", nil},
+		{"GET", "/?t=k1", map[string]string{"Sec-Purpose": "prefetch"}},
+		{"GET", "/?t=k1", map[string]string{"Purpose": "prefetch"}},
+		{"GET", "/?t=k1", map[string]string{"X-Purpose": "preview"}},
+		{"GET", "/?t=k1", map[string]string{"Sec-Fetch-Dest": "iframe"}},
+	}
+	for _, c := range cases {
+		if w := hit(s, c.method, c.target, c.hdr); w.Code != http.StatusForbidden || cookieOf(w) != "" {
+			t.Fatalf("%s %s %v: %d cookie %q", c.method, c.target, c.hdr, w.Code, cookieOf(w))
+		}
+	}
+	r := httptest.NewRequest("GET", "http://evil.example:1/?t=k1", nil)
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, r)
+	if w.Code != http.StatusForbidden || cookieOf(w) != "" {
+		t.Fatalf("wrong Host: %d", w.Code)
+	}
+	if w := hit(s, "GET", "/?t=k1", map[string]string{"Sec-Fetch-Dest": "document"}); cookieOf(w) != "cookie-secret" {
+		t.Fatalf("the key was spent by a refused request: %d", w.Code)
+	}
+}
+
+func TestKeyRace(t *testing.T) {
+	s := keyServer()
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	won := 0
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if cookieOf(hit(s, "GET", "/?t=k1", nil)) != "" {
+				mu.Lock()
+				won++
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	if won != 1 {
+		t.Fatalf("%d requests got the cookie", won)
+	}
+}
+
+func TestNoCookieRefused(t *testing.T) {
+	s := keyServer()
+	for _, p := range []string{"/", "/git", "/ws"} {
+		if w := hit(s, "GET", p, map[string]string{"Origin": "http://127.0.0.1:1"}); w.Code != http.StatusForbidden {
+			t.Fatalf("%s without cookie: %d", p, w.Code)
+		}
+	}
+	if w := hit(s, "GET", "/other", nil); w.Code != http.StatusNotFound {
+		t.Fatalf("/other: %d", w.Code)
 	}
 }

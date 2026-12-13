@@ -30,7 +30,7 @@ with browser() as br:
         key(pa, 'Alt+g'); wait(pa, "!$('gitView').hidden", 'the git screen'); time.sleep(1.5); fr = [f for f in pa.frames if '/git' in f.url][0]   # left open: oldRun closes it
         stop(srv); time.sleep(.4); p2, url2 = again(port, B, 2)
         check('D20: a new run, old cookie: the caption says «сервер перезапущен · откройте новую ссылку…»', waits(pa, "$('tagS').textContent.includes('сервер перезапущен · откройте новую ссылку')", 'restart caption', 6), state(pa)['tag'])
-        n0 = ev(pa, '__sent.length'); pa.context.request.get(url2)   # the new link's cookie, no page of the new run yet
+        n0 = ev(pa, '__sent.length'); give(pa.context, url2)   # the new link's cookie, no page of the new run yet
         gone = waits(pa, lambda s: s['ses'] == 'gone', 'the old tab finds the new run', 15); quiet = waits(fr, 'typeof out !== "undefined" && out', 'the old git frame goes quiet', 6)   # noted only; time.sleep(.6)
         pb = pa.context.new_page(); pb.errs = []; pb.goto(url2); free = waits(pb, lambda s: s['ses'] == '' and s['ws'] == 1, 'the new page enters', 6)
         check('D95 git frame: the old tab closes git, its frame stays out, the new page gets the session without a question', gone and free and ev(pa, '!gitOpen'), str([gone, quiet, free, ev(pa, '!gitOpen'), state(pb)['ses']]))

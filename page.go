@@ -4,6 +4,7 @@ package main
 import (
 	"bytes"
 	"crypto/sha1"
+	"crypto/subtle"
 	"embed"
 	"encoding/hex"
 	"io/fs"
@@ -142,31 +143,40 @@ var pageMissing sync.Map
 // pagePart matches a tag of index.html that names one of the page's own files.
 var pagePart = regexp.MustCompile(`<link rel="stylesheet" href="(css/[a-z0-9/-]+\.css)">|<script src="(js/[a-z0-9/-]+\.js)"></script>`)
 
-// ServeHTTP lets in only requests addressed to this machine by the page this
-// process opened: right Host (no DNS rebinding), and the one-time token, which
-// is swapped for a cookie on the first visit.
+// ServeHTTP lets in only requests addressed to this machine (right Host: no
+// DNS rebinding) from a browser that holds this process's cookie. The cookie is
+// given once, for the one-time key of the printed link (see spendKey), and is
+// then good for the life of the process. Without it the page, /git and /ws
+// answer 403, the same as a wrong or spent key; other paths are 404.
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !s.hosts[r.Host] {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 	authed := false
-	if c, err := r.Cookie(s.jar); err == nil && c.Value == s.token {
+	if c, err := r.Cookie(s.jar); err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(s.token)) == 1 {
 		authed = true
 	}
 	switch r.URL.Path {
 	case "/":
-		if r.URL.Query().Get("t") == s.token {
-			http.SetCookie(w, &http.Cookie{Name: s.jar, Value: s.token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+		if t, ok := r.URL.Query()["t"]; ok { // the link: on success the address loses the key, so history and the address bar never keep it
+			if !authed && !s.spendKey(r, t[0]) {
+				http.Error(w, keyRefused, http.StatusForbidden)
+				return
+			}
+			if !authed { // kept across a browser restart; the value itself dies with this process
+				http.SetCookie(w, &http.Cookie{Name: s.jar, Value: s.token, Path: "/", MaxAge: 30 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			}
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
 		if !authed {
-			http.Error(w, "open the link printed by beacon in the terminal", http.StatusForbidden)
+			http.Error(w, keyRefused, http.StatusForbidden)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Security-Policy", frameOwn)
 		b, _ := page()
 		_, _ = w.Write(b)
 	case "/git": // the git screen (for now a mock-up), shown by the editor in a frame
@@ -182,6 +192,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Security-Policy", frameOwn)
 		_, _ = w.Write(b)
 	case "/ws":
 		if !authed || r.Header.Get("Origin") != "http://"+r.Host {
@@ -194,4 +205,45 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// keyRefused is the whole answer (403, plain text) to a visit of the page
+// without the cookie: a wrong key and a spent one read the same.
+const keyRefused = "ссылка уже использована или неверна · для другого браузера перезапустите beacon и откройте новую ссылку"
+
+// frameOwn: the page and the git screen may be put in a frame only by a page
+// of this server (the editor shows /git in one).
+const frameOwn = "frame-ancestors 'self'"
+
+// spendKey answers whether t is the link's key and this request may spend it;
+// it then is spent, so no later request gets in with it. Only a GET of the page
+// that a browser makes to show it spends the key: not HEAD, not a prefetch or
+// preview the browser makes on its own, not a frame, image or script. Of
+// requests that race with the key, exactly one wins. A browser that already
+// has the cookie is let in without spending it.
+func (s *server) spendKey(r *http.Request, t string) bool {
+	if r.Method != http.MethodGet || !pageVisit(r) {
+		return false
+	}
+	s.keyMu.Lock()
+	defer s.keyMu.Unlock()
+	if s.key == "" || subtle.ConstantTimeCompare([]byte(t), []byte(s.key)) != 1 {
+		return false
+	}
+	s.key = ""
+	return true
+}
+
+// pageVisit: the request is not one a browser makes ahead of the person
+// (prefetch, prerender, a preview) and, when the browser says what for, it is
+// for showing a document.
+func pageVisit(r *http.Request) bool {
+	for _, h := range []string{"Sec-Purpose", "Purpose", "X-Purpose", "X-Moz"} {
+		v := strings.ToLower(r.Header.Get(h))
+		if strings.Contains(v, "prefetch") || strings.Contains(v, "prerender") || strings.Contains(v, "preview") {
+			return false
+		}
+	}
+	d := r.Header.Get("Sec-Fetch-Dest")
+	return d == "" || d == "document"
 }

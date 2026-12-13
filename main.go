@@ -16,9 +16,7 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 )
 
 // serverVer grows when the page needs something new from the server.
@@ -42,7 +40,7 @@ func main() {
 		return
 	}
 	port := flag.Int("port", 4777, "port to listen on (0 = any free port)")
-	noOpen := flag.Bool("no-open", false, "do not open the browser")
+	_ = flag.Bool("no-open", false, "accepted and ignored: the browser is never opened, the link is only printed")
 	remote := flag.Bool("remote", false, "run as the far end of 'beacon ssh': stop when the connection ends, keep temporary files out of the project")
 	label := flag.String("label", "", "name shown in the page for a remote session")
 	strict := flag.Bool("strict-port", false, "fail when the port is busy instead of taking another one")
@@ -79,38 +77,32 @@ func main() {
 		log.Fatalf("beacon: %v", err)
 	}
 	p := ln.Addr().(*net.TCPAddr).Port
-	buf := make([]byte, 16)
+	buf, key := make([]byte, 16), make([]byte, 16)
 	if _, err := rand.Read(buf); err != nil {
+		log.Fatalf("beacon: %v", err)
+	}
+	if _, err := rand.Read(key); err != nil {
 		log.Fatalf("beacon: %v", err)
 	}
 	home, _ := os.UserHomeDir()
 	if h, err := filepath.EvalSymlinks(home); err == nil {
 		home = h
 	}
-	s := &server{root: root, roots: map[string]bool{root: true}, home: home, token: hex.EncodeToString(buf), label: *label, jar: fmt.Sprintf("beacon%d", p),
+	s := &server{root: root, roots: map[string]bool{root: true}, home: home, token: hex.EncodeToString(buf), key: hex.EncodeToString(key), label: *label, jar: fmt.Sprintf("beacon%d", p),
 		hosts: map[string]bool{fmt.Sprintf("127.0.0.1:%d", p): true, fmt.Sprintf("localhost:%d", p): true}}
 	if *remote {
 		remoteSetup(s)
 	}
 
-	url := fmt.Sprintf("http://127.0.0.1:%d/?t=%s", p, s.token)
+	// The browser is never opened from here: the link is only printed, and its
+	// key lets in one browser once (see spendKey).
+	url := fmt.Sprintf("http://127.0.0.1:%d/?t=%s", p, s.key)
 	fmt.Printf("beacon: %s\nopen:   %s\n", root, url)
-	if !*noOpen && !*remote {
-		openBrowser(url)
+	if *remote { // the far end of 'beacon ssh': the owner sees this line on their own machine
+		fmt.Println("        the link works once, in one browser; another browser needs 'beacon ssh' run again")
+	} else {
+		fmt.Println("        the link works once, in one browser; another browser needs a restart of beacon")
 	}
 	log.Printf("beacon: %v", http.Serve(ln, s))
 	shutdown(1)
-}
-
-func openBrowser(url string) {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "darwin":
-		cmd = exec.Command("open", url)
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
-	default:
-		cmd = exec.Command("xdg-open", url)
-	}
-	_ = cmd.Start()
 }

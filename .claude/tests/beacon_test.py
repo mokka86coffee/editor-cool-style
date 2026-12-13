@@ -3,13 +3,14 @@
 #
 #   from beacon_test import *
 #   binary = build()                                  # once per run, into a temporary folder
-#   srv = start(binary, project(git=True))            # srv.url has the key; srv.dir is the project
+#   srv = start(binary, project(git=True))            # srv.url: the printed link; srv.dir is the project
+#   (the link's key works once: cookie(url) spends it, keeps the cookie, and page() and raw sockets use that cookie)
 #   with browser() as br:
 #       pg = page(br, srv.url); ready(pg); open_file(pg, 'app.ts'); ...
 #   stop(srv); done()
 #
 # Python with Playwright: PW_PY below, or any python3 that has the package. BEACON_QUIET=1 prints only failures.
-import atexit, contextlib, glob, os, re, shutil, subprocess, sys, tempfile, time
+import atexit, contextlib, glob, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PW_PY = '/private/tmp/claude-501/s/992392477083/scratchpad/onetab/venv/bin/python'
@@ -56,6 +57,22 @@ def start(binary, folder, cwd=None, home=None):
         if m: s.url = m.group(1); _servers.append(s); return s
         time.sleep(.05)
     s.p.terminate(); raise SystemExit('server did not start: ' + open(s.log).read()[:300])
+class _NoRedir(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k): return None
+_cookies = {}
+def cookie(url):
+    """(name, value) of the cookie that the link's one-time key buys. The key is spent here once per link; every later page or socket
+    of the test gets the same cookie."""
+    if url not in _cookies:
+        try: r = urllib.request.build_opener(_NoRedir).open(url); code, hdr = r.status, r.headers
+        except urllib.error.HTTPError as e: code, hdr = e.code, e.headers
+        c = (hdr.get('Set-Cookie') or '').split(';')[0]
+        if code != 303 or '=' not in c: raise SystemExit(f'the link gave no cookie ({code}): {url}')
+        _cookies[url] = tuple(c.split('=', 1))
+    return _cookies[url]
+def origin(url): return re.match(r'http://[^/]+', url).group(0)
+def give(ctx, url):                                                          # the link's cookie into a browser context, with no page
+    n, v = cookie(url); ctx.add_cookies([{'name': n, 'value': v, 'url': origin(url) + '/'}])
 def stop(s):
     if s in _servers: _servers.remove(s)
     s.p.terminate()                                                           # only the process started here, by its pid
@@ -82,6 +99,8 @@ def page(br, url, init=''):
     pg = ctx.new_page(); pg.errs = []
     pg.on('pageerror', lambda e: pg.errs.append('exception: ' + str(e)))
     pg.on('console', lambda m: m.type == 'error' and 'net::ERR' not in m.text and 'Failed to load resource' not in m.text and pg.errs.append('console: ' + m.text))
+    if '?t=' in url:                                                          # a printed link: its cookie, and the page without the key
+        give(ctx, url); url = origin(url) + '/'
     pg.goto(url); return pg
 
 G = "(id => document.getElementById(id))"

@@ -17,7 +17,9 @@ type server struct {
 	root  string          // absolute, symlinks resolved; the page may switch it to another folder under home, or back to one in roots even outside home
 	roots map[string]bool // every folder that has been root during this run, by real path: a tab may put the server back into its own even outside home
 	home  string          // the user's home folder: the widest area a folder may be picked from
-	token string
+	token string          // the cookie's value: lets a browser in for the life of this process
+	keyMu sync.Mutex
+	key   string // the one-time key of the printed link; "" once a browser has spent it
 	jar   string // the cookie's name, one per port: two servers on one machine must not sign each other out
 	hosts map[string]bool
 	label string // set when this server runs on another machine: the name it was reached by
