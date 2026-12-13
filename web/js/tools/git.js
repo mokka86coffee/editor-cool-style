@@ -3,6 +3,7 @@
 let gitOpen = false;
 function gitToggle(open) {
   if (open && toolStop(false, true)) return;
+  if (open && !$('pal').hidden) palette(false);   // the git screen covers the page: the tree or the folder picker closes
   const v = $('gitView'), f = v.querySelector('iframe'); gitOpen = open; v.hidden = !open;
   if (open) { if (!f.getAttribute('src')) f.src = demo ? 'git.html' : '/git?s=' + SID; else f.contentWindow.postMessage('beacon-git-open', demo ? '*' : location.origin); f.focus(); }   // every opening re-reads the repository
   else { if (cur) ta.focus({ preventScroll: true }); kick(); headsRefresh(true); }

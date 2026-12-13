@@ -137,13 +137,13 @@ function sessKey(e) {
 // into the tab's own folder; when that fails the tab is away. Order: stale page, busy, run stamp (oldRun), folder, tree
 function goAway() { const was = away; away = true; paintBranch(null); haltRuns(ERR['folder away'], true); if (was) paintTag(); else flash(ERR['folder away'], true); }   // the caption keeps the message: it flashes once
 async function enter(take) {
-  if (entering) return; entering = true; online = true;
+  if (entering) return; entering = true; online = true; let first = false;
   try {
     const h = await call('hello', take ? { take: true } : null); if (!h.old) sshLabel = h.label || ''; if (stale(h)) return;
     if (!myDir) rootName = h.root;   // a tab without a folder of its own shows the server's
     if (h.busy) { online = false; if (sess) paintTag(); else sessShow('ask'); return; }   // another tab is at work: the server refuses everything but hello until this one takes over
     if (boot && h.boot !== boot) return oldRun();                                            // the server was started again: this tab is from the run before
-    boot = h.boot;
+    first = !boot; boot = h.boot;
     if (sess) sessShow('');
     if (!myDir) myDir = h.dir;
     else if (h.dir !== myDir) {   // another tab moved the server to another folder while this one was away; this tab's files belong to its own
@@ -155,7 +155,7 @@ async function enter(take) {
     if (cur && cur.lv && cur.lv.halted && cur.lv.on && !cur.lv.busy && !cur.dirty) runLive(cur);   // a Live run cut off by haltRuns runs again
     for (const d of order) call('open', { path: d.path }).then(r => { if (r.mtime !== d.mtime) { if (d.dirty) d.conflict = true; else onDiskChange(d.path, r.mtime); } }).catch(() => {});   // after a reconnect: watch the open files again
   } catch (e) {} finally { entering = false; }
-  paintTag(); readBranch(); if (!order.length) palette('tree');
+  paintTag(); readBranch(); if (first && !order.length) palette('tree');   // the tree offers itself once, on the tab's first connection
 }
 function connect() {
   const w = ws = new WebSocket(`ws://${location.host}/ws`);
