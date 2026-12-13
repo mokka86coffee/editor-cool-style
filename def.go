@@ -1,13 +1,17 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -24,21 +28,38 @@ const (
 	maxDefs     = 12    // candidates handed out when the import did not lead to one file
 	maxDefScan  = 20000 // lines looked through for the end of a block
 	defWindow   = 40    // lines shown when the block could not be delimited
+	maxFileDefs = 50    // declarations of one name cut out of one file
+	maxFolder   = 200   // declarations gathered from the whole folder
+	maxWindows  = 500   // places of a name looked at on one long line
+	maxReexport = 24    // files a chain of re-exports is followed through
+	defTime     = 3 * time.Second
 )
 
 var (
-	defNameRe   = regexp.MustCompile(`^[A-Za-z_$][\w$]{0,79}$`)
+	defNameRe   = regexp.MustCompile(`^[\p{L}_$][\p{L}\p{N}_$]{0,79}$`)
+	callRe      = regexp.MustCompile(`^[\w$.]+\s*\(\s*(.*)$`)             // memo(X), styled(connect(X)): what is wrapped
+	leadIdentRe = regexp.MustCompile(`^([A-Za-z_$][\w$]*)\s*(?:[,);]|$)`) // a name that stands alone at the start
+	exportsAsRe = regexp.MustCompile(`=\s*([A-Za-z_$][\w$]*)\s*;?\s*$`)   // exports.x = helper
+	declHeadRe  = regexp.MustCompile(`^(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:async\s+)?(?:abstract\s+)?(?:function|class|interface|enum|namespace)\b`)
+	ctlWords    = map[string]bool{"if": true, "while": true, "for": true, "with": true}
+	pyFromRe    = regexp.MustCompile(`(?m)^from[ \t]+(\.*[\w.]*)[ \t]+import[ \t]+(?:\(([^)]*)\)|([^\n#(]+))`)
+	pyNoteRe    = regexp.MustCompile(`#[^\n]*`)
+	codeLineRe  = regexp.MustCompile(`^(?:export\s+)?(?:const|let|var|function|class|type|interface|enum|def|func)\s+[\w$]+\s*[=(:{<]`) // commented-out code, not prose
+	fnOpenRe    = regexp.MustCompile(`\bfunction\b\s*\*?\s*[\p{L}\p{N}_$]*\s*\(|^\s*(?:async\s+)?def\s+\w+\s*\(|^\s*func\s*(?:\([^)]*\)\s*)?\w*\s*(?:\[[^\]]*\])?\(`)
+	lastIdentRe = regexp.MustCompile(`[\p{L}_$][\p{L}\p{N}_$]*$`)
+	paramHeadRe = regexp.MustCompile(`\bfunction\b|=>|^\s*(?:async\s+)?def\s|^\s*func\s|^\s*(?:(?:public|private|protected|static|async)\s+)*[\w$]+\s*\([^)]*\)\s*(?::[^{]*)?\{\s*$`)
 	importRe    = regexp.MustCompile(`\bimport\s+(?:type\s+)?([^'";]*?)\s*\bfrom\s*['"]([^'"\n]+)['"]`)
 	importEqRe  = regexp.MustCompile(`\bimport\s+([\w$]+)\s*=\s*require\(\s*['"]([^'"\n]+)['"]\s*\)`)
 	requireRe   = regexp.MustCompile(`\b(?:const|let|var)\s+(\{[^}]*\}|[\w$]+)\s*=\s*require\(\s*['"]([^'"\n]+)['"]\s*\)`)
 	exportRe    = regexp.MustCompile(`\bexport\s+(?:type\s+)?\{([^}]*)\}(?:\s*from\s*['"]([^'"\n]+)['"])?`)
 	exportAllRe = regexp.MustCompile(`\bexport\s+(?:type\s+)?\*\s*(?:as\s+([\w$]+)\s+)?from\s*['"]([^'"\n]+)['"]`)
-	exportDefRe = regexp.MustCompile(`(?m)^[ \t]*(?:export\s+default|module\.exports\s*=)\s*(.*)$`)
+	exportDefRe = regexp.MustCompile(`(?m)^[ \t]*(?:export\s+default|export\s*=|module\.exports\s*=)\s*(.*)$`)
 	identOnlyRe = regexp.MustCompile(`^([A-Za-z_$][\w$]*)\s*;?\s*$`)
 	asRe        = regexp.MustCompile(`\s+as\s+|\s*:\s*`)
 	jsExts      = []string{".ts", ".tsx", ".d.ts", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte"}
-	contWords   = map[string]bool{"extends": true, "implements": true, "return": true, "typeof": true, "new": true, "in": true, "of": true, "as": true, "is": true, "keyof": true, "infer": true, "await": true, "yield": true, "else": true, "satisfies": true, "instanceof": true}
+	contWords   = map[string]bool{"extends": true, "implements": true, "return": true, "typeof": true, "new": true, "in": true, "of": true, "as": true, "keyof": true, "infer": true, "await": true, "yield": true, "else": true, "satisfies": true, "instanceof": true}
 	regexWords  = map[string]bool{"return": true, "typeof": true, "case": true, "in": true, "of": true, "delete": true, "void": true, "throw": true, "new": true, "else": true, "do": true, "instanceof": true, "yield": true, "await": true}
+	valueDeclRe = regexp.MustCompile(`^\s*(?:(?:export|declare|default|abstract)\s+)*(?:const|let|var|type|interface|class|enum)\b`) // not an overload: a value or a type of its own
 	stmtWordRe  = regexp.MustCompile(`^(?:export|declare|function|class|interface|type|enum|const|let|var|async|abstract|namespace|module|func|struct|def|fn|impl|trait)\b`)
 	nextContRe  = regexp.MustCompile(`^(?:extends|implements|instanceof|in|of|as|satisfies)(?:[^\w$]|$)`)
 )
@@ -145,6 +166,8 @@ type defBlock struct {
 	line, from, all int // the line with the name, the first line shown, how many lines the block has
 	lines           []string
 	cut             bool
+	name            string // the name declared, when it is known
+	top             bool   // declared at the top level of its file
 }
 
 func (b *defBlock) json() map[string]any {
@@ -159,6 +182,9 @@ type defLook struct {
 	seen map[string]bool
 	text map[string]*string
 	cfg  map[string]*tsconfig
+	dirs map[string]map[string]bool // the names in a folder, as written on disk
+	deep bool                       // a chain of re-exports went past maxReexport
+	stop time.Time                  // the look through the folder gives up at this moment
 }
 
 // read gives the text of a file of the folder; the asking file comes as the page has it, saved or not.
@@ -178,7 +204,7 @@ func (d *defLook) read(rel string) (string, bool) {
 		return "", false
 	}
 	st, err := os.Stat(p)
-	if err != nil || !st.Mode().IsRegular() || st.Size() > maxSearchLen {
+	if err != nil || !st.Mode().IsRegular() || st.Size() > maxFile {
 		return "", false
 	}
 	b, err := os.ReadFile(p)
@@ -199,7 +225,32 @@ func (d *defLook) isFile(rel string) bool {
 		return false
 	}
 	st, err := os.Stat(p)
-	return err == nil && st.Mode().IsRegular()
+	return err == nil && st.Mode().IsRegular() && d.spelled(rel)
+}
+
+// spelled tells whether the last part of a path is written as on disk: on a
+// disk that ignores case "./M" would otherwise lead to m.ts.
+func (d *defLook) spelled(rel string) bool {
+	dir := path.Dir(rel)
+	names, ok := d.dirs[dir]
+	if !ok {
+		names = map[string]bool{}
+		if p, err := resolveIn(d.root, dir+"/."); err == nil || dir == "." {
+			if dir == "." {
+				p = d.root
+			}
+			if es, err := os.ReadDir(p); err == nil {
+				for _, e := range es {
+					names[e.Name()] = true
+				}
+			}
+		}
+		if d.dirs == nil {
+			d.dirs = map[string]map[string]bool{}
+		}
+		d.dirs[dir] = names
+	}
+	return names[path.Base(rel)]
 }
 
 // file finds the source file a module path stands for: itself, with an extension, or the index of a folder.
@@ -231,10 +282,10 @@ func (d *defLook) file(base string) string {
 }
 
 type tsconfig struct {
-	dir     string // of the config that set baseUrl and paths
-	baseURL string
-	hasBase bool
-	paths   map[string][]string
+	base     string // the folder baseUrl names, from the root
+	hasBase  bool
+	paths    map[string][]string
+	pathsDir string // the folder of the config that set paths: they resolve there when there is no baseUrl
 }
 
 // stripJSONC removes comments and trailing commas, which tsconfig.json allows and encoding/json does not.
@@ -312,26 +363,44 @@ func (d *defLook) loadConfig(rel string, depth int) *tsconfig {
 			Paths   map[string][]string `json:"paths"`
 		} `json:"compilerOptions"`
 	}
-	if json.Unmarshal([]byte(stripJSONC(t)), &raw) != nil {
+	// a BOM, and a trailing comma with a comment after it (the first pass drops the comment, the second the comma)
+	if json.Unmarshal([]byte(stripJSONC(stripJSONC(strings.TrimPrefix(t, "\ufeff")))), &raw) != nil {
 		return nil
 	}
-	c := &tsconfig{dir: path.Dir(rel), paths: raw.CompilerOptions.Paths}
-	if raw.CompilerOptions.BaseURL != nil {
-		c.baseURL, c.hasBase = *raw.CompilerOptions.BaseURL, true
+	dir, c := path.Dir(rel), &tsconfig{}
+	var exts []string // "extends" is a string or a list; a later one overrides an earlier one
+	switch e := raw.Extends.(type) {
+	case string:
+		exts = []string{e}
+	case []any:
+		for _, x := range e {
+			if s, ok := x.(string); ok {
+				exts = append(exts, s)
+			}
+		}
 	}
-	if ext, _ := raw.Extends.(string); ext != "" && strings.HasPrefix(ext, ".") && depth < 3 && (c.paths == nil || !c.hasBase) {
-		f := path.Join(c.dir, ext)
+	for _, ext := range exts {
+		if !strings.HasPrefix(ext, ".") || depth >= 5 {
+			continue
+		}
+		f := path.Join(dir, ext)
 		if !d.isFile(f) {
 			f += ".json"
 		}
 		if up := d.loadConfig(f, depth+1); up != nil {
-			if c.paths == nil && !c.hasBase {
-				return up
+			if up.paths != nil {
+				c.paths, c.pathsDir = up.paths, up.pathsDir
 			}
-			if c.paths == nil && up.dir == c.dir {
-				c.paths = up.paths
+			if up.hasBase {
+				c.base, c.hasBase = up.base, true
 			}
 		}
+	}
+	if raw.CompilerOptions.BaseURL != nil {
+		c.base, c.hasBase = path.Join(dir, *raw.CompilerOptions.BaseURL), true
+	}
+	if raw.CompilerOptions.Paths != nil {
+		c.paths, c.pathsDir = raw.CompilerOptions.Paths, dir
 	}
 	return c
 }
@@ -348,7 +417,10 @@ func (d *defLook) module(from, spec string) string {
 	if c == nil {
 		return ""
 	}
-	base := path.Join(c.dir, c.baseURL)
+	base := c.pathsDir
+	if c.hasBase {
+		base = c.base
+	}
 	keys := make([]string, 0, len(c.paths))
 	for k := range c.paths {
 		keys = append(keys, k)
@@ -371,15 +443,66 @@ func (d *defLook) module(from, spec string) string {
 		}
 	}
 	if c.hasBase {
-		return d.file(path.Join(base, spec))
+		return d.file(path.Join(c.base, spec))
 	}
 	return ""
+}
+
+// pyModule turns the module of a Python "from m import x" into a file of the folder, or "".
+func (d *defLook) pyModule(mod string) string {
+	dots := len(mod) - len(strings.TrimLeft(mod, "."))
+	p := strings.ReplaceAll(mod[dots:], ".", "/")
+	if p == "" {
+		return ""
+	}
+	var bases []string // the folder of the file and each one above it: src/, backend/ and the like
+	for b := path.Dir(d.cur); ; b = path.Dir(b) {
+		bases = append(bases, b)
+		if b == "." || b == "/" {
+			break
+		}
+	}
+	if dots > 0 {
+		b := path.Dir(d.cur)
+		for i := 1; i < dots; i++ {
+			b = path.Dir(b)
+		}
+		bases = []string{b}
+	}
+	for _, b := range bases {
+		for _, f := range []string{p + ".py", p + "/__init__.py"} {
+			if r := path.Join(b, f); d.isFile(r) {
+				return r
+			}
+		}
+	}
+	return ""
+}
+
+// pyImport finds the "from m import orig as name" that brings a name into a Python file.
+func pyImport(src, name string) (mod, orig string, ok bool) {
+	for _, m := range pyFromRe.FindAllStringSubmatch(src, -1) {
+		for _, it := range strings.Split(pyNoteRe.ReplaceAllString(m[2]+m[3], ""), ",") {
+			f := strings.Fields(it)
+			switch {
+			case len(f) == 1 && f[0] == name:
+				return m[1], name, true
+			case len(f) == 3 && f[1] == "as" && f[2] == name:
+				return m[1], f[0], true
+			}
+		}
+	}
+	return "", "", false
 }
 
 // exported finds what a file gives out under a name ("default" for the default export), through re-exports too.
 func (d *defLook) exported(rel, name string, depth int) *defBlock {
 	key := rel + "\x00" + name
-	if depth > 6 || d.seen[key] {
+	if depth > maxReexport {
+		d.deep = true
+		return nil
+	}
+	if d.seen[key] {
 		return nil
 	}
 	d.seen[key] = true
@@ -408,7 +531,13 @@ func (d *defLook) exported(rel, name string, depth int) *defBlock {
 		if m == nil {
 			return nil
 		}
-		if id := identOnlyRe.FindStringSubmatch(src[m[2]:m[3]]); id != nil { // export default Name;
+		expr := src[m[2]:m[3]]
+		for n := 0; n < 3; n++ { // export default memo(Name): the name inside the call
+			if c := callRe.FindStringSubmatch(expr); c != nil && identOnlyRe.FindStringSubmatch(expr) == nil {
+				expr = c[1]
+			}
+		}
+		if id := leadIdentRe.FindStringSubmatch(expr); id != nil { // export default Name;
 			if b := d.local(rel, src, id[1], depth+1); b != nil {
 				return b
 			}
@@ -427,12 +556,19 @@ func (d *defLook) exported(rel, name string, depth int) *defBlock {
 			return d.top(f)
 		}
 		if m[1] == "" {
+			was := d.deep
 			if b := d.exported(f, name, depth+1); b != nil {
 				return b
 			}
+			d.deep = was // a long chain behind an export * that does not have the name is no reason to stop
 		}
 	}
-	if m := regexp.MustCompile(`(?m)^[ \t]*(?:module\.)?exports\.` + regexp.QuoteMeta(name) + `\s*=`).FindStringIndex(src); m != nil {
+	if m := regexp.MustCompile(`(?m)^[ \t]*(?:module\.)?exports\.` + regexp.QuoteMeta(name) + `\s*=.*$`).FindStringIndex(src); m != nil {
+		if id := exportsAsRe.FindStringSubmatch(src[m[0]:m[1]]); id != nil { // exports.x = helper: helper itself
+			if b := d.local(rel, src, id[1], depth+1); b != nil {
+				return b
+			}
+		}
 		return blockAt(rel, strings.Split(src, "\n"), lineOf(src, m[0])-1, "")
 	}
 	return nil
@@ -478,14 +614,82 @@ func (d *defLook) top(rel string) *defBlock {
 }
 
 // declLines gives the lines (from 0) of a text that declare a name.
-func declLines(lines []string, name, kind string) []int {
-	re, out := defPattern(name), []int{}
+func declLines(lines []string, name, kind string, stop time.Time) []int {
+	is, out := declarer(name, kind, stop), []int{}
 	for i, l := range lines {
-		if len(l) < 2000 && strings.Contains(l, name) && (re.MatchString(l) || (kind == "go" && goGroup(lines, i, name) >= 0)) {
+		if i&1023 == 1023 && !stop.IsZero() && time.Now().After(stop) {
+			break
+		}
+		if strings.Contains(l, name) && (is(l) || (kind == "go" && goGroup(lines, i, name) >= 0)) {
 			out = append(out, i)
 		}
 	}
 	return out
+}
+
+// declarer tells whether a line declares a name: defPattern, the forms it
+// does not know (function *gen, const {a, b} =, let a = 1, b = 2, a Python
+// assignment at the top of a module), never inside a comment, and on a long
+// line around each place the name stands.
+func declarer(name, kind string, stop time.Time) func(string) bool {
+	re, n := regexp.MustCompile(uni(defPattern(name).String())), regexp.QuoteMeta(name)
+	var more *regexp.Regexp
+	switch kind {
+	case "py":
+		more = regexp.MustCompile(`^` + n + `\s*(?::[^=]*)?=(?:[^=]|$)`)
+	case "go":
+	default:
+		more = regexp.MustCompile(uni(`(?:^|[^\w$.])function\s*\*\s*` + n + `(?:[^\w$]|$)` +
+			`|(?:^|[^\w$.])(?:const|let|var)\s*[{\[][^=]*?[{\[,:\s]` + n + `\s*[,}\]=]` +
+			`|(?:^|[^\w$.])(?:const|let|var)\s+[\w$]+\s*=\s*[^,;(){}\[\]]*(?:,\s*[\w$]+\s*=\s*[^,;(){}\[\]]*)*,\s*` + n + `\s*(?:[=,;]|$)`))
+	}
+	match := func(l string) bool { return re.MatchString(l) || more != nil && more.MatchString(l) }
+	return func(l string) bool {
+		t := strings.TrimSpace(l)
+		if strings.HasPrefix(t, "//") || strings.HasPrefix(t, "/*") || (kind == "py" || kind == "") && strings.HasPrefix(t, "#") ||
+			kind != "py" && kind != "go" && (t == "*" || strings.HasPrefix(t, "* ")) {
+			return false // commented-out code, or the text of a comment
+		}
+		if len(l) < 2000 {
+			return match(l)
+		}
+		for at, n := 0, 0; ; at++ { // a long line: a window around each place where the whole name stands
+			k := strings.Index(l[at:], name)
+			if k < 0 || n >= maxWindows || n&63 == 63 && !stop.IsZero() && time.Now().After(stop) {
+				return false
+			}
+			at += k
+			b, _ := utf8.DecodeLastRuneInString(l[:at])
+			a, _ := utf8.DecodeRuneInString(l[at+len(name):])
+			if at > 0 && nameRune(b) || at+len(name) < len(l) && nameRune(a) {
+				continue
+			}
+			n++
+			if match(l[max(0, at-200):min(len(l), at+len(name)+300)]) {
+				return true
+			}
+		}
+	}
+}
+
+// declAll cuts every declaration of a name out of a file, at most maxFileDefs of them.
+func declAll(rel string, lines []string, name string) []*defBlock {
+	return declUntil(rel, lines, name, time.Time{})
+}
+
+// declUntil is declAll that gives up at stop (zero: never).
+func declUntil(rel string, lines []string, name string, stop time.Time) []*defBlock {
+	var blocks []*defBlock
+	for _, i := range declLines(lines, name, langKind(rel), stop) {
+		if n := len(blocks); n > 0 && i+1 < blocks[n-1].from+blocks[n-1].all { // an overload, or a line inside the block before it
+			continue
+		}
+		if len(blocks) >= maxFileDefs {
+			break
+		}
+		blocks = append(blocks, blockAt(rel, lines, i, name))
+	}
+	return blocks
 }
 
 // declIn finds the declaration of a name in one file. near (a line from 1, or
@@ -495,13 +699,7 @@ func declIn(rel, src, name string, near int) *defBlock {
 		return nil
 	}
 	lines := strings.Split(src, "\n")
-	var blocks []*defBlock
-	for _, i := range declLines(lines, name, langKind(rel)) {
-		if n := len(blocks); n > 0 && i+1 < blocks[n-1].from+blocks[n-1].all { // an overload, or a line inside the block before it
-			continue
-		}
-		blocks = append(blocks, blockAt(rel, lines, i, name))
-	}
+	blocks := declAll(rel, lines, name)
 	if len(blocks) == 0 {
 		return nil
 	}
@@ -524,7 +722,7 @@ func declIn(rel, src, name string, near int) *defBlock {
 
 var goMemberRe = regexp.MustCompile(`^\s+([A-Za-z_]\w*)(?:\s*,\s*[A-Za-z_]\w*)*(?:\s+[\w.\[\]*]+)?\s*(?:=|$|//)`)
 
-// goGroup reports the line that opens the "const (" or "var (" group a Go line belongs to, when that line declares the name there.
+// goGroup reports the line that opens the "const (", "var (" or "type (" group a Go line belongs to, when that line declares the name there.
 func goGroup(lines []string, at int, name string) int {
 	m := goMemberRe.FindStringSubmatch(lines[at])
 	if m == nil || !regexp.MustCompile(`^\s+(?:[A-Za-z_]\w*\s*,\s*)*`+regexp.QuoteMeta(name)+`(?:\W|$)`).MatchString(lines[at]) {
@@ -532,7 +730,7 @@ func goGroup(lines []string, at int, name string) int {
 	}
 	for i := at - 1; i >= 0 && at-i < 400; i-- {
 		l := lines[i]
-		if strings.HasPrefix(l, "const (") || strings.HasPrefix(l, "var (") {
+		if strings.HasPrefix(l, "const (") || strings.HasPrefix(l, "var (") || strings.HasPrefix(l, "type (") {
 			return i
 		}
 		if l != "" && l[0] != ' ' && l[0] != '\t' && !strings.HasPrefix(l, "//") {
@@ -569,9 +767,15 @@ func blockAt(rel string, lines []string, at int, name string) *defBlock {
 		if g := goGroup(lines, at, name); g >= 0 { // a member of a const or var group: the whole group
 			end, _, ok := stmtEnd(lines, g, kind)
 			if ok {
-				return cutBlock(rel, lines, at, blockStart(lines, g, kind), end)
+				b := cutBlock(rel, lines, at, blockStart(lines, g, kind), end)
+				b.name = name
+				return b
 			}
 		}
+	}
+	var again *regexp.Regexp
+	if name != "" {
+		again = defPattern(name)
 	}
 	end, ok := at, false
 	switch kind {
@@ -580,12 +784,12 @@ func blockAt(rel string, lines []string, at int, name string) *defBlock {
 	case "js", "go", "c":
 		var body bool
 		end, body, ok = stmtEnd(lines, at, kind)
-		for n := 0; ok && !body && kind == "js" && name != "" && n < 30; n++ { // signatures without a body: the overloads and the implementation go together
+		for n := 0; ok && !body && kind == "js" && name != "" && !valueDeclRe.MatchString(lines[at]) && n < 30; n++ { // signatures without a body: the overloads and the implementation go together
 			next := end + 1
 			for next < len(lines) && strings.TrimSpace(lines[next]) == "" {
 				next++
 			}
-			if next >= len(lines) || !defPattern(name).MatchString(lines[next]) {
+			if next >= len(lines) || !again.MatchString(lines[next]) {
 				break
 			}
 			e, b, k := stmtEnd(lines, next, kind)
@@ -604,12 +808,17 @@ func blockAt(rel string, lines []string, at int, name string) *defBlock {
 			end++
 		}
 	}
-	return cutBlock(rel, lines, at, blockStart(lines, at, kind), end)
+	b := cutBlock(rel, lines, at, blockStart(lines, at, kind), end)
+	if !ok && b.from-1+b.all < len(lines) && strings.TrimSpace(lines[b.from-1+b.all]) != "" {
+		b.cut = true // the end was not found: what follows may belong to it
+	}
+	b.name = name
+	return b
 }
 
 func cutBlock(rel string, lines []string, at, from, end int) *defBlock {
 	end = min(max(end, at), len(lines)-1)
-	b := &defBlock{path: rel, line: at + 1, from: from + 1, all: end - from + 1}
+	b := &defBlock{path: rel, line: at + 1, from: from + 1, all: end - from + 1, top: indent(lines[at]) == 0}
 	if b.all > maxDefLines {
 		end, b.cut = from+maxDefLines-1, true
 	}
@@ -625,7 +834,12 @@ func blockStart(lines []string, at int, kind string) int {
 		switch {
 		case t == "":
 			return from
-		case strings.HasPrefix(t, "//") && kind != "py", strings.HasPrefix(t, "#") && (kind == "py" || kind == ""), strings.HasPrefix(t, "@") && kind != "go":
+		case strings.HasPrefix(t, "//") && kind != "py", strings.HasPrefix(t, "#") && (kind == "py" || kind == ""):
+			if codeComment(t) { // commented-out old code is not a comment about the declaration
+				return from
+			}
+			from--
+		case strings.HasPrefix(t, "@") && kind != "go":
 			from--
 		case strings.HasSuffix(t, "*/") && kind != "py":
 			k := from - 1
@@ -652,11 +866,18 @@ func blockStart(lines []string, at int, kind string) int {
 	return from
 }
 
+// codeComment says whether a // or # line holds commented-out code rather than prose.
+func codeComment(t string) bool {
+	c := strings.TrimSpace(strings.TrimLeft(t, "/#"))
+	return codeLineRe.MatchString(c) || strings.HasSuffix(c, ";") || strings.HasSuffix(c, "{") || strings.HasSuffix(c, "}")
+}
+
 // pyEnd finds the last line of a Python def or class: everything indented deeper than its first line.
 func pyEnd(lines []string, at int) int {
 	in, depth, i := indent(lines[at]), 0, at
 	for ; i < len(lines) && i-at < 200; i++ { // the signature may run over several lines
-		depth += strings.Count(lines[i], "(") + strings.Count(lines[i], "[") - strings.Count(lines[i], ")") - strings.Count(lines[i], "]")
+		l := pyCode(lines[i])
+		depth += strings.Count(l, "(") + strings.Count(l, "[") - strings.Count(l, ")") - strings.Count(l, "]")
 		if depth <= 0 {
 			break
 		}
@@ -668,7 +889,7 @@ func pyEnd(lines []string, at int) int {
 			end, triple = j, !odd
 			continue
 		}
-		if strings.TrimSpace(lines[j]) == "" {
+		if t := strings.TrimSpace(lines[j]); t == "" || strings.HasPrefix(t, "#") { // a comment may stand in any column
 			continue
 		}
 		if indent(lines[j]) <= in {
@@ -677,6 +898,26 @@ func pyEnd(lines []string, at int) int {
 		end, triple = j, odd
 	}
 	return end
+}
+
+// pyCode is a Python line without its strings and its comment, for counting brackets.
+func pyCode(l string) string {
+	var b strings.Builder
+	for i := 0; i < len(l); i++ {
+		switch c := l[i]; c {
+		case '#':
+			return b.String()
+		case '"', '\'':
+			k := closeQuote(l, i, c)
+			if k < 0 {
+				return b.String()
+			}
+			i = k
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 
 // indentEnd is the fallback for code whose brackets could not be matched: the
@@ -731,17 +972,34 @@ func stmtEnd(lines []string, at int, kind string) (end int, body, ok bool) {
 		code = iota
 		comment
 		template
+		quoted // a string that goes on to the next line after a backslash
 	)
 	mode, depth := code, 0
 	var tpl []int // the depth at each ${ that is open
-	var last, prev byte
+	var last, prev, qc byte
 	word, sig := "", false
-	member := !stmtWordRe.MatchString(strings.TrimSpace(lines[at])) // a field or a method: a comma ends it too
+	var ctl []bool  // for each open bracket: whether it follows if, while, for
+	ctlEnd := false // the ")" just read closed the condition of an if, while, for: a "/" after it starts a regular expression
+	head := strings.TrimSpace(lines[at])
+	member := !stmtWordRe.MatchString(head) // a field or a method: a comma ends it too
+	decl := kind == "js" && declHeadRe.MatchString(head)
 	for i := at; i < len(lines) && i-at < maxDefScan; i++ {
 		line := lines[i]
 		for j := 0; j < len(line); j++ {
 			c := line[j]
 			switch mode {
+			case quoted:
+				k := closeQuote(line, j-1, qc)
+				if k < 0 {
+					if !strings.HasSuffix(line, `\`) {
+						mode = code
+					}
+					j = len(line)
+				} else {
+					j, mode = k, code
+					prev, last, word, sig = last, '"', "", true
+				}
+				continue
 			case comment:
 				k := strings.Index(line[j:], "*/")
 				if k < 0 {
@@ -781,13 +1039,16 @@ func stmtEnd(lines []string, at int, kind string) (end int, body, ok bool) {
 				}
 				if k := closeQuote(line, j, c); k > 0 {
 					j, lit = k, true
+				} else if kind == "js" && strings.HasSuffix(line, `\`) {
+					mode, qc, j = quoted, c, len(line)
+					continue
 				}
 			case c == '`' && (kind == "js" || kind == "go"):
 				mode = template
 				sig = true
 				continue
 			case c == '/' && kind == "js" && j+1 < len(line) && line[j+1] != '>' && line[j+1] != ' ' && line[j+1] != '=' &&
-				(!sig || strings.IndexByte("(,=:[!&|?{;+-*%~^", last) >= 0 && last != 0 || regexWords[word]):
+				(!sig || strings.IndexByte("(,=:[!&|?{;+-*%~^", last) >= 0 && last != 0 || regexWords[word] || last == '>' && prev == '=' || last == ')' && ctlEnd):
 				if k := closeQuote(line, j, '/'); k > 0 {
 					j, lit = k, true
 				}
@@ -811,10 +1072,14 @@ func stmtEnd(lines []string, at int, kind string) (end int, body, ok bool) {
 					body = true
 				}
 				depth++
+				ctl = append(ctl, c == '(' && last == 'a' && ctlWords[word])
 			case ')', ']', '}':
 				if c == '}' && len(tpl) > 0 && depth == tpl[len(tpl)-1] {
 					tpl, mode = tpl[:len(tpl)-1], template
 					continue
+				}
+				if n := len(ctl); n > 0 {
+					ctlEnd, ctl = ctl[n-1], ctl[:n-1]
 				}
 				if depth--; depth < 0 { // the block around the statement closes: it ended before
 					e := i - 1
@@ -845,6 +1110,9 @@ func stmtEnd(lines []string, at int, kind string) (end int, body, ok bool) {
 		if member && last == ',' {
 			return i, body, true
 		}
+		if decl && body && last == '}' { // a function or a class: a line after it that starts with ( or [ is another statement
+			return i, body, true
+		}
 		if strings.IndexByte("=|&,+-*?:([{<.!~^%", last) >= 0 || last == '>' && prev == '=' || contWords[word] {
 			continue
 		}
@@ -860,6 +1128,9 @@ func stmtEnd(lines []string, at int, kind string) (end int, body, ok bool) {
 				next = t
 			}
 		}
+		if last == '>' && strings.HasSuffix(strings.TrimRight(line, " \t"), " >") && next != "" && !stmtWordRe.MatchString(next) {
+			continue // "a >" with the right side on the next line
+		}
 		if next == "" || strings.IndexByte("|&.?:+-*/%)]}=,([{<>`", next[0]) < 0 && !nextContRe.MatchString(next) {
 			return i, body, true
 		}
@@ -867,18 +1138,187 @@ func stmtEnd(lines []string, at int, kind string) (end int, body, ok bool) {
 	return at, body, false
 }
 
-// def answers a click on a name: decl when that line declares it, otherwise the blocks that do.
+// isParam tells whether the name at line at (from 0) is a parameter of the
+// function around it: the nearest header above with less indentation, or the
+// line itself, has the name between its brackets.
+func isParam(lines []string, at int, name string) bool {
+	if at < 0 || at >= len(lines) {
+		return false
+	}
+	w := regexp.MustCompile(uni(`(?:^|[^\w$.])` + regexp.QuoteMeta(name) + `(?:[^\w$]|$)`))
+	in := indent(lines[at])
+	for i := at; i >= 0 && at-i < 300; i-- {
+		l := lines[i]
+		if strings.TrimSpace(l) == "" || i < at && indent(l) >= in {
+			continue
+		}
+		in = indent(l)
+		if paramHeadRe.MatchString(l) { // a header: its own parameter lists, not the calls on the line; an outer one may still have the name
+			for _, p := range paramLists(l) {
+				if w.MatchString(p) {
+					return true
+				}
+			}
+		}
+		if in == 0 {
+			return false
+		}
+	}
+	return false
+}
+
+// paramLists gives the parameter lists of the functions a line opens: before
+// each =>, after function, def and func, else the first brackets of a method.
+func paramLists(l string) []string {
+	var out []string
+	for k := 0; ; {
+		j := strings.Index(l[k:], "=>")
+		if j < 0 {
+			break
+		}
+		j += k
+		e := strings.TrimRight(l[:j], " \t")
+		if strings.HasSuffix(e, ")") {
+			if o := bracket(e, len(e)-1, -1); o >= 0 {
+				out = append(out, e[o+1:len(e)-1])
+			}
+		} else if id := lastIdentRe.FindString(e); id != "" {
+			out = append(out, id)
+		}
+		k = j + 2
+	}
+	for _, m := range fnOpenRe.FindAllStringIndex(l, -1) {
+		if c := bracket(l, m[1]-1, 1); c > 0 {
+			out = append(out, l[m[1]:c])
+		}
+		if strings.HasPrefix(strings.TrimSpace(l[:m[1]]), "func") { // a Go method: the receiver too
+			if o := strings.IndexByte(l, '('); o < m[1]-1 {
+				if c := bracket(l, o, 1); c > o {
+					out = append(out, l[o+1:c])
+				}
+			}
+		}
+	}
+	if len(out) == 0 {
+		if o := strings.IndexByte(l, '('); o >= 0 {
+			if c := bracket(l, o, 1); c > o {
+				out = append(out, l[o+1:c])
+			}
+		}
+	}
+	return out
+}
+
+// bracket finds the bracket that pairs with the one at i, walking in the direction dir; -1 when there is none.
+func bracket(l string, i, dir int) int {
+	depth := 0
+	for ; i >= 0 && i < len(l); i += dir {
+		switch l[i] {
+		case '(':
+			depth += dir
+		case ')':
+			depth -= dir
+		}
+		if depth == 0 {
+			return i
+		}
+	}
+	return -1
+}
+
+// inScope tells whether a nested declaration on line decl still holds on line at: no line between is indented less.
+func inScope(lines []string, decl, at int) bool {
+	in := indent(lines[decl])
+	for i := decl + 1; i <= at && i < len(lines); i++ {
+		if strings.TrimSpace(lines[i]) != "" && indent(lines[i]) < in {
+			return false
+		}
+	}
+	return true
+}
+
+// uni makes the word boundaries of a pattern Unicode: \w inside its classes becomes letters, digits and _.
+func uni(re string) string { return strings.ReplaceAll(re, `\w`, `\p{L}\p{N}_`) }
+
+// nameRune tells whether a rune can be part of a name.
+func nameRune(r rune) bool { return r == '_' || r == '$' || unicode.IsLetter(r) || unicode.IsDigit(r) }
+
+// folder looks through the files of the folder for the lines that declare a
+// name, by the whole name, in files of the asking file's language. The asking
+// file is read as the page has it. It stops after maxFolder declarations or
+// when d.stop has passed; more says it stopped.
+func (d *defLook) folder(name, kind string) (blocks []*defBlock, more bool) {
+	add := func(rel, t string) bool {
+		if !strings.Contains(t, name) {
+			return true
+		}
+		for _, b := range declUntil(rel, strings.Split(t, "\n"), name, d.stop) {
+			if len(blocks) >= maxFolder {
+				more = true
+				return false
+			}
+			blocks = append(blocks, b)
+		}
+		return true
+	}
+	if !add(d.cur, d.src) {
+		return
+	}
+	root := d.root
+	_ = filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if e.IsDir() {
+			if p != root && skipDirs[e.Name()] {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if time.Now().After(d.stop) {
+			more = true
+			return filepath.SkipAll
+		}
+		if !e.Type().IsRegular() {
+			return nil
+		}
+		rel, err := filepath.Rel(root, p)
+		if rel = filepath.ToSlash(rel); err != nil || rel == d.cur || kind != "" && langKind(rel) != kind {
+			return nil
+		}
+		if st, err := e.Info(); err != nil || st.Size() > maxFile || st.Size() == 0 {
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		if err != nil || bytes.IndexByte(b[:min(len(b), 4096)], 0) >= 0 || !bytes.Contains(b, []byte(name)) {
+			return nil
+		}
+		if !add(rel, strings.ReplaceAll(strings.ToValidUTF8(string(b), "?"), "\r\n", "\n")) {
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return
+}
+
+// def answers a click on a name: decl when that line declares it or when no
+// declaration is found (the page then lists where the name is used), pkg (the
+// module) with no blocks when an import brings it from a package, otherwise
+// the blocks that declare it.
 func (s *server) def(r *request, root string) map[string]any {
 	name := r.Text
 	if !defNameRe.MatchString(name) {
 		return fail("bad name")
+	}
+	if len(r.Src) > maxFile {
+		return fail("too big")
 	}
 	p, err := resolveIn(root, r.Path)
 	if err != nil {
 		return fail(err.Error())
 	}
 	cur := path.Clean(filepath.ToSlash(r.Path))
-	d := &defLook{root: root, cur: "", seen: map[string]bool{}, text: map[string]*string{}, cfg: map[string]*tsconfig{}}
+	d := &defLook{root: root, cur: "", seen: map[string]bool{}, text: map[string]*string{}, cfg: map[string]*tsconfig{}, stop: time.Now().Add(defTime)}
 	src := strings.ReplaceAll(r.Src, "\r\n", "\n")
 	if src == "" { // the page sends the text only when it differs from the file
 		if st, err := os.Stat(p); err != nil || !st.Mode().IsRegular() || st.Size() > maxFile {
@@ -894,9 +1334,31 @@ func (s *server) def(r *request, root string) map[string]any {
 	if r.Line >= 1 && r.Line <= len(lines) {
 		here = lines[r.Line-1]
 	}
-	one := func(b *defBlock) map[string]any {
-		return map[string]any{"ok": true, "defs": []map[string]any{b.json()}}
+	usages := map[string]any{"ok": true, "decl": true}
+	none := func(pkg string) map[string]any {
+		out := map[string]any{"ok": true, "defs": []map[string]any{}}
+		if pkg != "" {
+			out["pkg"] = pkg
+		}
+		return out
 	}
+	// one answers with a block, and with the other top-level declarations of
+	// the same name in its file: in TypeScript a type and a value may share it
+	one := func(b *defBlock) map[string]any {
+		out := []map[string]any{b.json()}
+		if t, ok := d.read(b.path); ok && b.name != "" && langKind(b.path) == "js" {
+			ls := strings.Split(t, "\n")
+			if b.line <= len(ls) && indent(ls[b.line-1]) == 0 {
+				for _, o := range declAll(b.path, ls, b.name) {
+					if o.line != b.line && indent(ls[o.line-1]) == 0 && (o.line < b.from || o.line >= b.from+b.all) {
+						out = append(out, o.json())
+					}
+				}
+			}
+		}
+		return map[string]any{"ok": true, "defs": out}
+	}
+	pkg := "" // the package an import names, answered only when the folder has no declaration
 	var ims []binding
 	if kind == "js" {
 		ims = imports(src)
@@ -909,6 +1371,12 @@ func (s *server) def(r *request, root string) map[string]any {
 				}
 			}
 		}
+		if r.Qual == "this" { // a member of this class: in this file or nowhere
+			if b := declIn(cur, src, name, r.Line); b != nil {
+				return one(b)
+			}
+			return usages
+		}
 	} else {
 		var via *binding
 		for i, im := range ims {
@@ -917,72 +1385,84 @@ func (s *server) def(r *request, root string) map[string]any {
 				break
 			}
 		}
-		if via == nil && here != "" && len(here) < 2000 && (defPattern(name).MatchString(here) || (kind == "go" && goGroup(lines, r.Line-1, name) >= 0)) {
-			return map[string]any{"ok": true, "decl": true}
+		if via == nil && here != "" && (declarer(name, kind, d.stop)(here) || (kind == "go" && goGroup(lines, r.Line-1, name) >= 0)) {
+			return usages
 		}
+		b := declIn(cur, src, name, r.Line)
 		if via != nil {
+			if b != nil && b.line > via.l1 && b.line <= r.Line && indent(lines[b.line-1]) > 0 && inScope(lines, b.line-1, r.Line-1) { // a local name that hides the import
+				return one(b)
+			}
 			if b := d.through(cur, *via, "", 0); b != nil {
 				return one(b)
 			}
-		} else if b := declIn(cur, src, name, r.Line); b != nil {
+			if d.deep { // the chain of re-exports was too long: no guess
+				return none("")
+			}
+			if sp := via.spec; !strings.HasPrefix(sp, ".") && !strings.HasPrefix(sp, "/") && d.module(cur, sp) == "" {
+				pkg = sp // a package, unless the folder has it: a monorepo, an alias of a bundler
+			}
+		} else if b != nil {
 			return one(b)
 		}
-	}
-	// not led anywhere by an import: every declaration of the name in the folder, this file and its language first
-	res := s.search(root, name, true)
-	hits, _ := res["hits"].([]map[string]any)
-	type cand struct {
-		path string
-		line int
-	}
-	var cands []cand
-	for _, h := range hits {
-		hp, _ := h["path"].(string)
-		hl, _ := h["line"].(int)
-		if h["def"] == true {
-			cands = append(cands, cand{hp, hl})
-		} else if langKind(hp) == "go" {
-			if t, ok := d.read(hp); ok {
-				if ls := strings.Split(t, "\n"); hl <= len(ls) && goGroup(ls, hl-1, name) >= 0 {
-					cands = append(cands, cand{hp, hl})
+		if kind == "py" {
+			if mod, orig, ok := pyImport(src, name); ok {
+				f := d.pyModule(mod)
+				if f == "" && !strings.HasPrefix(mod, ".") {
+					pkg = mod
+				}
+				if t, ok := d.read(f); f != "" && ok {
+					if b := declIn(f, t, orig, 0); b != nil {
+						return one(b)
+					}
 				}
 			}
 		}
-	}
-	rank := func(c cand) int {
-		switch {
-		case c.path == cur:
-			return 0
-		case langKind(c.path) == kind:
-			return 1
+		if via == nil && isParam(lines, r.Line-1, name) {
+			return usages
 		}
-		return 2
 	}
-	sort.SliceStable(cands, func(i, j int) bool { return rank(cands[i]) < rank(cands[j]) })
-	defs, more := []map[string]any{}, false
-	var got []*defBlock
-next:
-	for _, c := range cands {
-		for _, b := range got {
-			if b.path == c.path && c.line >= b.from && c.line < b.from+b.all {
-				continue next
+	// not led anywhere by an import: every declaration of the name in the folder, this file first
+	blocks, more := d.folder(name, kind)
+	rank := func(b *defBlock) int {
+		switch {
+		case b.path == cur:
+			return 0
+		case langKind(b.path) == kind:
+			return 2
+		}
+		return 4
+	}
+	rank0 := rank
+	rank = func(b *defBlock) int { // in each group a top-level declaration goes before a nested one
+		if b.path == cur || b.top {
+			return rank0(b)
+		}
+		return rank0(b) + 1
+	}
+	sort.SliceStable(blocks, func(i, j int) bool { return rank(blocks[i]) < rank(blocks[j]) })
+	if len(blocks) > maxDefs {
+		blocks, more = blocks[:maxDefs], true
+	}
+	if pkg != "" { // a package that the folder may hold itself: only a file under a path with its last part counts
+		seg := pkg[strings.LastIndexAny(pkg, "/.")+1:]
+		kept := blocks[:0]
+		for _, b := range blocks {
+			if p := "/" + strings.TrimSuffix(b.path, path.Ext(b.path)); seg != "" && (strings.Contains(p+"/", "/"+seg+"/")) {
+				kept = append(kept, b)
 			}
 		}
-		if len(defs) >= maxDefs {
-			more = true
-			break
+		blocks = kept
+	}
+	if len(blocks) == 0 {
+		if pkg != "" {
+			return none(pkg)
 		}
-		t, ok := d.read(c.path)
-		if !ok {
-			continue
-		}
-		ls := strings.Split(t, "\n")
-		if c.line > len(ls) {
-			continue
-		}
-		b := blockAt(c.path, ls, c.line-1, name)
-		got = append(got, b)
-		defs = append(defs, b.json())
+		return usages
+	}
+	defs := make([]map[string]any, len(blocks))
+	for i, b := range blocks {
+		defs[i] = b.json()
 	}
 	return map[string]any{"ok": true, "defs": defs, "more": more}
 }
