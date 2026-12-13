@@ -48,10 +48,10 @@ with browser() as br:
     sel(pg, 2, col=4); r0 = rect(pg, 0); el(pg, 0, 'pre').click(); time.sleep(.5)
     cu = ev(pg, "(() => { const g = x => getComputedStyle(x).cursor, c = pocket.cards[0].el; return [g(c.querySelector('.pk-top')), g(c.querySelector('.pk-pin')), g(c.querySelector('pre')), g($('pocketBtn')), g($('mapBtn')), g($('fxBtn')), g($('fxIdleBtn')), g($('fmtBtn')), g($('termBtn')), g($('ta'))]; })()")
     check('cursor: head and pin as a menu item, code of a card as the code, new menu items as the others', cu[0] == cu[1] == cu[3] == cu[4] == cu[5] == cu[6] == cu[7] == cu[8] and cu[2] == cu[9] and cu[0] != cu[2], cu)
-    LOOK = "(() => { const c = pocket.cards[0].el, g = x => getComputedStyle(x), s = g(c); return [s.backgroundColor, s.borderTopColor, s.borderRightColor, s.borderBottomColor, s.borderLeftColor, s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth, s.boxShadow, s.opacity, s.filter, s.transform, g(c.querySelector('.pk-pin')).opacity, g(c.querySelector('.pk-pin svg')).stroke]; })()"
+    LOOK = "(() => { const c = pocket.cards[0].el, g = x => getComputedStyle(x), s = g(c); return [s.backgroundColor, s.borderTopColor, s.borderRightColor, s.borderBottomColor, s.borderLeftColor, s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth, s.boxShadow, s.opacity, s.filter, s.transform, g(c.querySelector('.pk-pin')).opacity, g(c.querySelector('.pk-pin svg')).stroke, ...['::before', '::after'].flatMap(w => { const p = getComputedStyle(c, w); return [p.content, p.backgroundImage, p.animationName, p.animationDuration, p.animationDelay]; })]; })()"
     pg.mouse.move(5, 5); time.sleep(.5); look0 = ev(pg, LOOK); el(pg, 0, '.pk-ttl').hover(); time.sleep(.5); look1 = ev(pg, LOOK); pg.mouse.move(5, 5); time.sleep(.2)
     al = re.findall(r'[\d.]+', look0[0]); alpha = float(al[3]) if len(al) > 3 else 1
-    check('hover changes nothing in the look of a card; a frame on all four sides; the backing is dense', look0 == look1 and all(w == '1px' for w in look0[5:9]) and len(set(look0[1:5])) == 1 and alpha >= .85, [look0, look1])
+    check('hover changes nothing in the look of a card; no frame on all four sides, two lit corners of gradient lines; the backing is see-through but dark', look0 == look1 and not all(w == '1px' for w in look0[5:9]) and all(look0[i] == '""' and look0[i + 1].count('linear-gradient') == 4 and look0[i + 2] == 'pk-breathe' for i in (15, 20)) and .7 <= alpha <= .9, [look0, look1])
     check('a click on the code inserts nothing and moves nothing', text(pg) == before and rect(pg, 0) == r0)
     p = ev(pg, "(() => { const r = pocket.cards[1].el.querySelector('pre').getBoundingClientRect(); return [r.left + 2, r.top + 6]; })()")
     pg.mouse.move(*p); pg.mouse.down(); pg.mouse.move(p[0] + 60, p[1] + 2, steps=5); pg.mouse.up(); time.sleep(.4)
@@ -179,7 +179,10 @@ with browser() as br:
     hd = ev(pg, """pocket.cards.map(c => { const r = c.el.getBoundingClientRect(), t = c.el.querySelector('.pk-top');
       return [Math.max(...[...t.querySelectorAll('*')].map(x => x.getBoundingClientRect().right)) <= r.right + .5, c.el.querySelector('.pk-path').getBoundingClientRect().width > 20, c.el.querySelector('.pk-ttl').textContent]; })""")
     check('the head stays inside the card, the path is seen, the title is a word', all(h[0] and h[1] for h in hd) and hd[0][2] == 'OutsideWrapped', hd)
-    if SHOT: ev(pg, "setTheme(THEMES.findIndex(t => t[0] === 'лёд'))"); pg.mouse.move(5, 5); time.sleep(.5); pg.screenshot(path=SHOT)
+    if SHOT:
+        pg.mouse.move(5, 5); time.sleep(.5); pg.screenshot(path=SHOT.replace('.png', '-def.png'))
+        ev(pg, "setTheme(THEMES.findIndex(t => t[0] === 'лёд'))"); time.sleep(.5); pg.screenshot(path=SHOT)
+        r = rect(pg, 0); pg.screenshot(path=SHOT.replace('.png', '-tl.png'), clip=dict(x=r[0] - 20, y=r[1] - 20, width=300, height=150))
     open_file(pg, 'long.ts'); sel(pg, 0, 0); key(pg, 'Alt+a'); time.sleep(.4)
     lw = ev(pg, "(() => { const e = pocket.cards[3].el, p = e.querySelector('pre'); return [e.offsetWidth, innerWidth, p.scrollWidth > p.clientWidth, getComputedStyle(p).overflowX, e.getBoundingClientRect().right]; })()")
     check('a 400-char line: the card within the window, the code scrolls sideways', lw[0] <= lw[1] - 24 + 1 and lw[2] and lw[3] == 'auto' and lw[4] <= lw[1], lw)
