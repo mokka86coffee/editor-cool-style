@@ -30,6 +30,7 @@ function paintTag() {
   else if (away) { txt = ERR['folder away']; col = 'var(--red)'; }
   else if (!cur) txt = 'файл не выбран';
   else if (cur.conflict) { txt = 'изменён на диске'; col = 'var(--red)'; }
+  else if ((txt = cfNote())) col = cur.cfDone ? 'var(--teal)' : 'var(--hot)';             // merge conflicts in the text (tools/conflict.js)
   else if (cur.dirty) txt = 'не сохранён';
   else { txt = demo ? 'черновик' : 'сохранён'; col = 'var(--teal)'; }
   s.textContent = txt; s.style.color = col;

@@ -2,7 +2,7 @@
 
 Этот файл написан для следующего чата с Claude (или человека), который продолжит проект с нуля. Подробности для пользователя лежат в `README.md` и `HOTKEYS.md`; здесь то, чего там нет: как всё устроено внутри, как принято работать и что осталось открытым.
 
-Состояние на 13 декабря 2026: `serverVer = 27` в `main.go`, `NEED_SERVER = 27` в `web/js/net.js`.
+Состояние на 13 декабря 2026: `serverVer = 30` в `main.go`, `NEED_SERVER = 30` в `web/js/net.js`.
 
 ## Что это
 
@@ -78,6 +78,7 @@
 | радар изменений вокруг маяка (`rd`, `rdLoad` из `gitchanges` с `prefix`/`add`/`del`, `rdLayout`, `rdPaint`, подписи `rdLabels`, путь папки при наведении `rdChip`, порог `RADAR_FLAT`) | `js/scene/radar.js`, `css/scene/radar.css` |
 | серые знаки и отступы у пунктов меню слева (`sideNoise`: по хешу id кнопки ставит `data-n`, `data-t`, отступ и яркость; новые кнопки в `#side` подхватывает `MutationObserver`) | `js/scene/sidenoise.js`, `css/side.css` |
 | карман: карточки с кусками кода поверх страницы (`pocket`, `pocketPut` Alt+A, `pocketUse` Alt+Shift+1…9 через `swapText`, `pocketGo` + `pocketFind` — двойной клик по шапке, `pocketDrag` — перенос за шапку, `pocketLayout` — все места в одной функции, `pocketKey` — Backspace под мышью; `#pocket` z-index 25, ниже только `#ses`; пункт «карман», `beacon-pocket`; загрузка `pocketLoad` из `connect` и `chroot`; пока `pocket.loaded` не выставлен, `pocketSet`/`pocketSave`/`pocketPut` ничего не меняют — сохранение пишет карман целиком; `pocketRoot` в `chroot` сразу оставляет только закреплённые; у карточки `root` = `myDir`, `pocketGo` ведёт только в своём проекте) | `js/tools/pocket.js`, `css/tools/pocket.css`; сервер `pocket.go` |
+| конфликты слияния в открытом файле (`cf`, `cfScan` — один проход по строкам, только если в тексте есть `<<<<<<<`; `cfPaint` в `drawAfter` красит видимые строки `cf-u`/`cf-t`/`cf-m`/`cf-b` и ставит подпись `.cf-lab`; `cfAct` через `swapText`, Alt+U/N/B, Alt+J `cfJump`; `cfNote` — подпись у маяка из `paintTag`; `cfLineSet` — точки карты); скрипт стоит перед `minimap.js`. Группа «конфликты» экрана git: поле `conflict` в ответе `gitshow` для рабочей папки (`unmerged`, `markConflicts` в `gitlog.go`) | `js/tools/conflict.js`, `css/tools/conflict.css`, `web/git.html` |
 
 Стили разложены так же: `css/base.css` (переменные, сцена, верхняя полоса), `css/side.css` (левая колонка), `css/editor/` (`code.css` — поле кода и цвета подсветки, `tabs-palette.css`, `marks.css`, `context.css`), `css/tools/` (`git-session.css`, `terminal.css`, `commit.css`, `peek.css` — поиск и окно объявления), `css/scene/` (`strip.css`, `ambient.css`). Файлы идут в `index.html` не по папкам, а в том порядке, в каком правила должны перекрывать друг друга: при равной силе селекторов побеждает правило из файла, подключённого позже.
 

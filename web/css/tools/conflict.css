@@ -1,0 +1,13 @@
+/* merge conflict blocks in the code field (js/tools/conflict.js): ours tinted teal, theirs amber, markers and the base part dimmed */
+#hl .l.cf-u { background: color-mix(in srgb, var(--teal) 9%, transparent); box-shadow: -10px 0 0 color-mix(in srgb, var(--teal) 9%, transparent); }
+#hl .l.cf-t { background: color-mix(in srgb, var(--hot) 9%, transparent); box-shadow: -10px 0 0 color-mix(in srgb, var(--hot) 9%, transparent); }
+#hl .l.cf-m, #hl .l.cf-b { opacity: .42; }
+#hl .l.cf-m { background: color-mix(in srgb, var(--mute) 8%, transparent); }
+/* the caption at the right end of the `<<<<<<<` line: names from the markers and the actions; absolute, so no line moves */
+#hl .cf-lab { position: absolute; top: 0; height: var(--lh); display: flex; align-items: center; gap: .5em; font: 500 8px/1 var(--caps); letter-spacing: .3em; text-transform: uppercase; color: var(--mute); white-space: nowrap; text-shadow: none; padding: 0 8px; background: rgba(5,8,13,.82); border-radius: 2px; }
+#hl .cf-lab b { font-weight: 600; } #hl .cf-lab .u { color: var(--teal); } #hl .cf-lab .n { color: var(--hot); }
+#hl .cf-lab i { font-style: normal; letter-spacing: .18em; opacity: .7; }
+#hl .cf-lab .gap { width: 2em; }
+#hl .cf-lab u { text-decoration: none; padding: 2px 6px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 2px; color: #cfdbe4; }
+#hl .cf-lab u.u { color: var(--teal); } #hl .cf-lab u.n { color: var(--hot); }
+#hl .l.cf-m:has(.cf-lab) { opacity: 1; } #hl .l.cf-m:has(.cf-lab) > :not(.cf-lab) { opacity: .42; }

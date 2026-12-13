@@ -296,7 +296,7 @@ func gitShowWorkTree(dir string) map[string]any {
 		return fail("commit not found")
 	}
 	nu, _ := git(dir, "diff", "-z", "-M", "--numstat", base)
-	files := nameStatus(ns, nu)
+	files := markConflicts(nameStatus(ns, nu), unmerged(dir))
 	// a file taken out of the index but left on disk is both deleted (from
 	// what the next commit holds) and untracked: it is listed once, as deleted
 	listed := map[string]bool{}
@@ -322,6 +322,56 @@ func gitShowWorkTree(dir string) map[string]any {
 		}
 	}
 	return map[string]any{"ok": true, "files": files, "total": total, "a": "", "t": time.Now().Unix(), "msg": "Незакоммиченные изменения"}
+}
+
+// unmerged names the files git holds in conflict (a merge, a rebase or a stash
+// pop that stopped): every unmerged XY state of `git status` (DD AU UD UA DU
+// AA UU) is an unmerged index entry. `git ls-files -u -z` reads the index
+// only and prints one line per stage ("<mode> <object> <stage>\t<path>"), up
+// to three for one path, so the paths are taken after the tab once each.
+func unmerged(dir string) map[string]bool {
+	set := map[string]bool{}
+	out, err := git(dir, "ls-files", "-u", "-z")
+	if err != nil {
+		return set
+	}
+	for _, l := range strings.Split(string(out), "\x00") {
+		if i := strings.IndexByte(l, '\t'); i >= 0 && i+1 < len(l) {
+			set[l[i+1:]] = true
+		}
+	}
+	return set
+}
+
+// markConflicts sets "conflict": true on the entries of the files in conflict
+// and puts them first, in their own order, so the list the server clips keeps
+// them; a file in conflict that the diff did not list is added as changed.
+func markConflicts(files []map[string]any, set map[string]bool) []map[string]any {
+	if len(set) == 0 {
+		return files
+	}
+	first, rest, seen := []map[string]any{}, []map[string]any{}, map[string]bool{}
+	for _, f := range files {
+		p := f["path"].(string)
+		if set[p] && !seen[p] {
+			seen[p] = true
+			f["conflict"] = true
+			first = append(first, f)
+		} else if !set[p] {
+			rest = append(rest, f)
+		}
+	}
+	names := []string{}
+	for p := range set {
+		if !seen[p] {
+			names = append(names, p)
+		}
+	}
+	sort.Strings(names)
+	for _, p := range names {
+		first = append(first, map[string]any{"k": "M", "path": p, "add": -1, "del": -1, "conflict": true})
+	}
+	return append(first, rest...)
 }
 
 // specs limits a diff to one file; a renamed file needs its old name as well,

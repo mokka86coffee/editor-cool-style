@@ -86,6 +86,7 @@
   .f > span { color: var(--dim); overflow: hidden; text-overflow: ellipsis; min-width: 0; } .f.on { color: #fff; } .f:hover { color: #cfdbe4; }
   .f .go { margin-left: auto; align-self: center; flex: none; color: #56697b; pointer-events: auto; } .f .go[disabled] { pointer-events: none; } .f:hover .go, .f.on .go { color: var(--teal); }
   .f .go:hover, .f .go:focus-visible { color: #fff !important; background: rgba(79,209,197,.22); }
+  .fg { margin: 4px 0 2px; color: var(--red); opacity: .85; } .fg.rest { margin-top: 10px; color: var(--dim); opacity: 1; }
   .dl:not(.hunk):not(.del) { cursor: alias; }
   .f .bar { margin-left: 10px; display: flex; gap: 2px; flex: none; } .f .bar u { width: 5px; height: 5px; background: var(--teal); opacity: .85; } .f .bar u.d { background: var(--red); }
   .rule { height: 1px; margin: 16px 0 12px; background: linear-gradient(90deg, rgba(79,209,197,.5), rgba(79,209,197,.08) 60%, rgba(79,209,197,0)); flex: none; }
@@ -299,7 +300,9 @@ async function select(i, quiet) {
   $('chS').innerHTML = `<b>${label}</b> · ${who} · файлов: ${more ? files.length + ' из ' + r.total : files.length}`;
   const bars = n => n < 0 ? 0 : n === 0 ? 0 : Math.min(5, 1 + Math.floor(Math.log2(n)));
   const goBtn = f => { const why = f.k === 'D' ? 'файл удалён, открывать нечего' : !f.path.startsWith(prefix) ? 'файл вне открытой в редакторе папки' : ''; return `<button type="button" class="ic go" ${why ? 'disabled' : ''} title="${why || 'Открыть в редакторе'}" aria-label="Открыть ${esc(f.path)} в редакторе"><svg viewBox="0 0 16 16"><path d="M9 3h4v4M13 3L7.5 8.5M6.5 3.5H3.5v9h9v-3"/></svg></button>`; };
-  $('files').innerHTML = files.map((f, k) => { const p = f.path.lastIndexOf('/'); return `<div class="f engr" data-i="${k}" title="${esc(f.path)}${f.from ? ' ← ' + esc(f.from) : ''}${f.add >= 0 ? ` · +${f.add} −${f.del}` : ''}" style="--c:${f.k === 'A' ? 'var(--teal)' : f.k === 'D' ? 'var(--red)' : f.k === 'R' ? 'var(--blue)' : 'var(--hot)'}">${esc(f.path.slice(p + 1))}<span>${esc(p < 0 ? '' : f.path.slice(0, p))}${f.from ? ' ← ' + esc(f.from) : ''}</span>${goBtn(f)}<i class="bar">${'<u></u>'.repeat(bars(f.add))}${'<u class="d"></u>'.repeat(bars(f.del))}</i></div>`; }).join('')
+  // files left in conflict by a merge or a stash pop (`conflict`, put first by the server) stand as their own group above the rest, with a dot in the deletion colour
+  const nc = files.filter(f => f.conflict).length, group = k => !nc ? '' : k === 0 ? `<div class="fg cap">конфликты · ${nc}</div>` : k === nc ? '<div class="fg cap rest">изменения</div>' : '';
+  $('files').innerHTML = files.map((f, k) => { const p = f.path.lastIndexOf('/'); return `${group(k)}<div class="f engr${f.conflict ? ' cf' : ''}" data-i="${k}" title="${esc(f.path)}${f.from ? ' ← ' + esc(f.from) : ''}${f.add >= 0 ? ` · +${f.add} −${f.del}` : ''}" style="--c:${f.conflict ? 'var(--red)' : f.k === 'A' ? 'var(--teal)' : f.k === 'D' ? 'var(--red)' : f.k === 'R' ? 'var(--blue)' : 'var(--hot)'}">${esc(f.path.slice(p + 1))}<span>${esc(p < 0 ? '' : f.path.slice(0, p))}${f.from ? ' ← ' + esc(f.from) : ''}</span>${goBtn(f)}<i class="bar">${'<u></u>'.repeat(bars(f.add))}${'<u class="d"></u>'.repeat(bars(f.del))}</i></div>`; }).join('')
     + (more ? `<div class="empty" id="more">… и ещё ${more}: здесь показаны первые ${files.length}</div>` : '');
   if (files.length) showFile(0); else $('diff').innerHTML = `<div class="empty">${c.p.length > 1 ? 'слияние без собственных изменений' : 'в коммите нет изменённых файлов'}</div>`;
 }

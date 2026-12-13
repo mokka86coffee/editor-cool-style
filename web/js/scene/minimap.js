@@ -56,10 +56,11 @@ function mapPaint() {
   if (n > 1 || len[0]) {
     // one dot per group of lines: two pixels of strip per dot at most; in a group a match wins, then a change, then the longest line
     // a line is changed by its own marks; the last one also by a deletion below it (flag 8 at index n), as the editor's gutter shows it
-    const ch = i => !!(mk && (mk[i] & 7 || i === n - 1 && mk[n] & 8));
+    // the lines of merge conflict blocks (tools/conflict.js) count as changed and take the deletion colour
+    const cfl = cfLineSet(), ch = i => !!(mk && (mk[i] & 7 || i === n - 1 && mk[n] & 8)) || !!(cfl && cfl.has(i));
     // the dots take the gutter's colours: changed (flag 2) amber, added (flag 1) green, lines removed next to it (flags 4 and 8) red; a line both
     // changed or added and next to removed ones is a red dot in a ring of its bar's colour, as the gutter shows the bar beside the red tick
-    const del = i => !!(mk && (mk[i] & 12 || i === n - 1 && mk[n] & 8));
+    const del = i => !!(mk && (mk[i] & 12 || i === n - 1 && mk[n] & 8)) || !!(cfl && cfl.has(i));
     const G = Math.max(1, Math.ceil(n * 2 / Math.max(2, H - 2 * MAP_PAD))), pick = [];
     for (let a = 0; a < n; a += G) {
       let best = -1, bs = -1;
@@ -80,7 +81,7 @@ function mapPaint() {
       cx.globalAlpha = a; cx.fillStyle = fill; cx.shadowColor = fill; cx.shadowBlur = glow;
       cx.beginPath(); cx.arc(x, y, r, 0, 6.2832); cx.fill();
       if (h && c) { cx.shadowBlur = 0; cx.strokeStyle = col.hit; cx.globalAlpha = .9; cx.beginPath(); cx.arc(x, y, r + 2.2, 0, 6.2832); cx.stroke(); }
-      else if (dl && mk[i] & 3) { cx.shadowBlur = 0; cx.strokeStyle = bar; cx.globalAlpha = .9; cx.beginPath(); cx.arc(x, y, r + 2.2, 0, 6.2832); cx.stroke(); }
+      else if (dl && mk && mk[i] & 3) { cx.shadowBlur = 0; cx.strokeStyle = bar; cx.globalAlpha = .9; cx.beginPath(); cx.arc(x, y, r + 2.2, 0, 6.2832); cx.stroke(); }
     }
     cx.shadowBlur = 0; cx.globalAlpha = 1;
   }
