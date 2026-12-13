@@ -1,14 +1,16 @@
 /* the controls live at the top of the raw-text column on the left and look like it: same type, white for the word, orange for what is on, grey noise in front */
 #side { position: absolute; z-index: 4; left: 6px; top: var(--sidetop, 50px); display: flex; flex-direction: column; align-items: flex-start; font: var(--dgf, 8px ui-monospace, Menlo, Consolas, monospace); }
 #side > button, #side > .srow > button { display: block; height: var(--dgl, 11px); line-height: var(--dgl, 11px); margin: 0; padding: 0 12px 0 0; background: none; border: 0; font: inherit; letter-spacing: 0; text-transform: none; text-decoration: none; text-align: left; white-space: pre; opacity: 1; color: rgba(235,248,250,.95); cursor: var(--mcp); transition: color .2s, text-shadow .2s; }
-#side > button, #side > .srow > button:empty { display: none; }
-#side > button, #side > .srow > button::before { content: attr(data-n); word-spacing: 0; display: inline; width: auto; height: auto; margin: 0; background: none; border-radius: 0; box-shadow: none; opacity: 1; animation: none; color: rgba(170,205,210,.34); text-shadow: none; }
-/* like the column: every line has its own gaps, after the noise and between the words */
-#side #termBtn::before { margin-right: 2.2em; } #side #liveBtn::before { margin-right: .9em; } #side #pomoBtn::before { margin-right: 3.6em; } #side #sndBtn::before { margin-right: 1.5em; } #side #fmtBtn::before { margin-right: 1.1em; } #side #themeBtn::before { margin-right: 4.8em; } #side #fontBtn::before { margin-right: .7em; }
+#side > button:empty, #side > .srow > button:empty { display: none; }
+#side > button::before, #side > .srow > button::before, #side > button::after, #side > .srow > button::after { content: attr(data-n); word-spacing: 0; display: inline; width: auto; height: auto; margin: 0 var(--sg, 1em) 0 0; background: none; border-radius: 0; box-shadow: none; opacity: 1; animation: none; color: rgba(170,205,210,.34); text-shadow: none; }
+/* like the column: every row has its own noise and gaps (js/scene/sidenoise.js picks them from the row's id: data-n in front, --sg after it,
+   data-t and --tg behind the label, --sl the label's own white), so the labels start at different places and are not all the same white */
+#side > button::after, #side > .srow > button::after { content: attr(data-t); margin: 0 0 0 var(--tg, 1em); }
+#side > button, #side > .srow > button { color: rgba(235,248,250,var(--sl, .95)); }
 #side #pomoBtn { word-spacing: 1.6em; } #side #themeBtn { word-spacing: .2em; } #side #fontBtn { word-spacing: .9em; }
 #side > .srow { display: flex; align-items: flex-start; } #side #synBtn::before { margin-right: 3.1em; } #side #synBtn { word-spacing: .5em; } #side #synBtn b { font-weight: inherit; color: rgba(255,170,90,.95); }
-#side #szDn, #side #szUp { padding: 0 .9em; } #side #szDn::before, #side #szUp::before { content: none; } #side #szDn:disabled, #side #szUp:disabled { color: rgba(170,205,210,.3); text-shadow: none; cursor: default; }
-#side > button, #side > .srow > button:hover { color: #fff; text-shadow: 0 0 9px rgba(235,248,250,.75); }
+#side #szDn, #side #szUp { padding: 0 .9em; } #side #szDn::before, #side #szUp::before, #side #szDn::after, #side #szUp::after { content: none; } #side #szDn:disabled, #side #szUp:disabled { color: rgba(170,205,210,.3); text-shadow: none; cursor: default; }
+#side > button:hover, #side > .srow > button:hover { color: #fff; text-shadow: 0 0 9px rgba(235,248,250,.75); }
 #side #termBtn.on, #side #liveBtn.on, #side #pomoBtn.run, #side #themeBtn b { color: rgba(255,170,90,.95); } #side #pomoBtn.rest { color: var(--teal); } #side #themeBtn b { font-weight: inherit; }
 #side #sndBtn.off, #side #fmtBtn.off { opacity: 1; text-decoration: none; } #side #liveBtn::before, #side #liveBtn.on::before { background: none; box-shadow: none; animation: none; width: auto; height: auto; opacity: 1; }
 #side #sndBtn.off, #side #fmtBtn.off, #side #liveBtn:not(.on) { color: rgba(170,205,210,.6); } #side #sndBtn.off:hover, #side #fmtBtn.off:hover, #side #liveBtn:not(.on):hover { color: #fff; }
