@@ -45,6 +45,7 @@ function onTerm(o) {
   if (o.run !== tm.run) return;
   if (o.k === 'out') return tmWrite(o.s);
   tm.line = null; tm.carry = ''; tm.busy = false; tm.cwd = o.cwd || tm.cwd; tmIn.readOnly = false;
+  if (tm.recwd) { tm.recwd = false; tmCwd(); }   // the folder changed while the command ran: its end names the old folder
   if (o.killed) tmAdd('^C', 'note'); else if (o.code) tmAdd('✘ ' + o.code, 'err');
   tmPaint(); tmBottom(); readBranch(); headsRefresh(true);
 }

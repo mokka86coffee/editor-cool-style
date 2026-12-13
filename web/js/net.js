@@ -147,7 +147,7 @@ async function enter(take) {
     if (sess) sessShow('');
     if (!myDir) myDir = h.dir;
     else if (h.dir !== myDir) {   // another tab moved the server to another folder while this one was away; this tab's files belong to its own
-      try { const r = await call('chroot', { path: myDir }); rootName = r.root; myDir = r.dir; }
+      try { const r = await call('chroot', { path: myDir }); rootName = r.root; myDir = r.dir; if (tm.on) tmCwd(); }
       catch (e) { if (e.message !== 'offline' && e.message !== 'not in session') goAway(); return; }   // the server stays in another folder: nothing of it is loaded
     }
     away = false;
