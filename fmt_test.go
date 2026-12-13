@@ -63,6 +63,7 @@ func TestFmtGo(t *testing.T) {
 func TestFmtPrettierFound(t *testing.T) {
 	unixOnly(t)
 	s, c, root := saveEnv(t)
+	writeTo(t, filepath.Join(root, ".prettierrc"), "{}\n")
 	fakePrettier(t, root, collapse)
 	if err := os.MkdirAll(filepath.Join(root, "src", "deep"), 0o755); err != nil {
 		t.Fatal(err)
@@ -88,9 +89,7 @@ func TestFmtPrettierFound(t *testing.T) {
 	outer, _ = filepath.EvalSymlinks(outer)
 	fakePrettier(t, outer, collapse)
 	inner := filepath.Join(outer, "proj")
-	if err := os.Mkdir(inner, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	writeTo(t, filepath.Join(inner, ".prettierrc"), "{}\n")
 	if res := s.fmtText(c, &request{Path: "a.js", Text: "a  b\n"}, inner); res["same"] != true {
 		t.Errorf("prettier outside the root used: %#v", res)
 	}
@@ -99,6 +98,7 @@ func TestFmtPrettierFound(t *testing.T) {
 func TestFmtPrettierErrors(t *testing.T) {
 	unixOnly(t)
 	s, c, root := saveEnv(t)
+	writeTo(t, filepath.Join(root, ".prettierrc"), "{}\n")
 	fakePrettier(t, root, "echo \"[error] a.js: SyntaxError: Unexpected token (1:5)\" >&2\nexit 2")
 	res := s.fmtText(c, &request{Path: "a.js", Text: "let (\n"}, root)
 	if res["ok"] != false || !strings.Contains(res["err"].(string), "SyntaxError") {
@@ -124,6 +124,7 @@ func TestFmtPrettierErrors(t *testing.T) {
 func TestFmtCRLF(t *testing.T) {
 	unixOnly(t)
 	s, c, root := saveEnv(t)
+	writeTo(t, filepath.Join(root, ".prettierrc"), "{}\n")
 	fakePrettier(t, root, `sed 's/$/\r/'`)
 	if res := s.fmtText(c, &request{Path: "a.js", Text: "a\nb\n"}, root); res["same"] != true {
 		t.Errorf("crlf: %#v", res)
@@ -149,6 +150,7 @@ func TestFmtBatchUnsafe(t *testing.T) {
 func TestFmtTimeoutAndCancel(t *testing.T) {
 	unixOnly(t)
 	s, c, root := saveEnv(t)
+	writeTo(t, filepath.Join(root, ".prettierrc"), "{}\n")
 	fakePrettier(t, root, "cat >/dev/null\nsleep 3071 &\nwait")
 	old := fmtWait
 	fmtWait = time.Second
@@ -177,5 +179,81 @@ func TestFmtTimeoutAndCancel(t *testing.T) {
 	}
 	if !gone("sleep 3071") {
 		t.Error("the stopped formatter's child is still there")
+	}
+}
+
+// fakePrettierMarked is fakePrettier that also leaves ran.txt next to itself, so
+// a test can tell whether it was started at all.
+func fakePrettierMarked(t *testing.T, dir string) string {
+	t.Helper()
+	fakePrettier(t, dir, "touch \"$(dirname \"$0\")/ran.txt\"\n"+collapse)
+	return filepath.Join(dir, "node_modules", ".bin", "ran.txt")
+}
+
+func writeTo(t *testing.T, p, s string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// prettier in node_modules without a prettier configuration is somebody's
+// dependency, not the project's formatter: the text stays as typed and
+// prettier is not started.
+func TestFmtPrettierNeedsConfig(t *testing.T) {
+	unixOnly(t)
+	s, c, root := saveEnv(t)
+	ran := fakePrettierMarked(t, root)
+	try := func(name, rel string, want bool) {
+		t.Helper()
+		os.Remove(ran)
+		res := s.fmtText(c, &request{Path: rel, Text: "a  b\n"}, root)
+		_, err := os.Stat(ran)
+		if got := res["text"] == "a b\n"; got != want || (err == nil) != want {
+			t.Errorf("%s: formatted %v, started %v, want %v: %#v", name, got, err == nil, want, res)
+		}
+	}
+	try("no configuration", "a.js", false)
+	writeTo(t, filepath.Join(root, ".editorconfig"), "root = true\n")
+	try(".editorconfig only", "a.js", false)
+	writeTo(t, filepath.Join(root, "package.json"), `{"name": "x", "devDependencies": {"prettier": "3"}}`)
+	try("package.json without the prettier key", "a.js", false)
+	writeTo(t, filepath.Join(root, "package.json"), `{"name": "x", "prettier": `)
+	try("invalid package.json", "a.js", false)
+	writeTo(t, filepath.Join(root, "package.json"), `{"name": "x", "prettier": null}`)
+	try("package.json with prettier: null", "a.js", false)
+	writeTo(t, filepath.Join(root, "package.json"), `{"name": "x", "prettier": false}`)
+	try("package.json with prettier: false", "a.js", false)
+	writeTo(t, filepath.Join(root, "package.json"), `{"name": "x", "prettier": "@company/prettier-config"}`)
+	try("package.json with a shared config name", "a.js", true)
+	writeTo(t, filepath.Join(root, "package.json"), `{"name": "x", "prettier": {"semi": false}}`)
+	try("package.json with the prettier key", "a.js", true)
+	os.Remove(filepath.Join(root, "package.json"))
+
+	writeTo(t, filepath.Join(root, "src", "deep", ".prettierrc"), "{}\n")
+	try("configuration in the file's folder", "src/deep/b.ts", true)
+	try("configuration only below the file", "src/c.ts", false)
+	for _, name := range []string{".prettierrc", ".prettierrc.json", ".prettierrc.json5", ".prettierrc.yaml", ".prettierrc.yml",
+		".prettierrc.toml", ".prettierrc.js", ".prettierrc.cjs", ".prettierrc.mjs", ".prettierrc.ts",
+		"prettier.config.js", "prettier.config.cjs", "prettier.config.mjs", "prettier.config.ts"} {
+		writeTo(t, filepath.Join(root, name), "\n")
+		try(name+" in the root, the file nested", "src/c.ts", true)
+		os.Remove(filepath.Join(root, name))
+	}
+
+	// a configuration above the opened folder is not the project's
+	outer := t.TempDir()
+	outer, _ = filepath.EvalSymlinks(outer)
+	writeTo(t, filepath.Join(outer, ".prettierrc"), "{}\n")
+	inner := filepath.Join(outer, "proj")
+	ranIn := fakePrettierMarked(t, inner)
+	if res := s.fmtText(c, &request{Path: "a.js", Text: "a  b\n"}, inner); res["same"] != true {
+		t.Errorf("configuration above the root used: %#v", res)
+	}
+	if _, err := os.Stat(ranIn); err == nil {
+		t.Errorf("configuration above the root: prettier started")
 	}
 }

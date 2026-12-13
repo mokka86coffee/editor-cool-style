@@ -1,7 +1,7 @@
 # F2: formatting on save. Save hands the buffer to the server (op fmt: gofmt for Go, the project's own node_modules/.bin/prettier for
 # js/ts/css/json/md…), puts the answer into the buffer as one step of the history (one Cmd/Ctrl+Z gives the typed text back), keeps the
 # caret on its token and saves the formatted text. A formatter error, text typed while the formatter works, an older server: the
-# buffer is saved as it is. The switch «формат» in the left menu turns it off and is remembered over a reload.
+# buffer is saved as it is. Prettier runs only when the project has a prettier configuration. The switch «формат» in the left menu turns it off and is remembered over a reload.
 #   python3 .claude/tests/f2.py       (gofmt must be on the PATH; the prettier here is a fake shell script, no node needed)
 from beacon_test import *
 
@@ -10,6 +10,7 @@ GOOD = BAD.replace('import  "fmt"', 'import "fmt"')
 d = project({'bad.go': BAD, 'broken.go': 'package main\n', 'off.go': 'package main\n', 'old.go': 'package main\n', 'cut.go': 'package main\n', 'slow.js': 'let a = 1\n'})
 bin_ = os.path.join(d, 'node_modules', '.bin'); os.makedirs(bin_)
 open(os.path.join(bin_, 'prettier'), 'w').write("#!/bin/sh\nsleep 1.5\nsed 's/  */ /g'\n"); os.chmod(os.path.join(bin_, 'prettier'), 0o755)
+open(os.path.join(d, '.prettierrc'), 'w').write('{}\n')  # prettier formats only a project that has its configuration
 disk = lambda f: open(os.path.join(d, f), encoding='utf-8').read()
 TAG = "$('tagS').textContent"
 def caret_at(pg, needle): pg.evaluate("n => { const t = document.getElementById('ta'); t.focus(); const i = t.value.indexOf(n); t.setSelectionRange(i, i); }", needle)
@@ -45,6 +46,10 @@ with browser() as br:
     check('fmt cancelled: saved as typed, the status line says unformatted',
           disk('cut.go') == 'package  main\n' and 'без форматирования' in ev(pg, TAG), ev(pg, TAG))
     pg.evaluate("call = __call; 0")
+
+    os.remove(os.path.join(d, '.prettierrc')); open_file(pg, 'slow.js'); type_text(pg, 'let  c  =  3\n'); save(pg); tag = ev(pg, TAG); time.sleep(2)
+    check('prettier in node_modules but no prettier configuration: saved as typed, the status line says plain saved',
+          disk('slow.js') == 'let  c  =  3\n' and text(pg) == disk('slow.js') and tag in ('записан на диск', 'сохранён'), [text(pg), disk('slow.js'), tag])
 
     ev(pg, "$('fmtBtn').click()"); open_file(pg, 'off.go'); type_text(pg, 'package  main\n'); save(pg)
     off1 = disk('off.go') == 'package  main\n' and text(pg) == 'package  main\n'

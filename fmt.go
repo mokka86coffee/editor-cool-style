@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,6 +49,61 @@ func projectPrettier(root, p string) (prog, dir string) {
 		d = up
 	}
 	return "", ""
+}
+
+// prettierConfigs are the files that hold a prettier configuration. A
+// package.json holds one when it has a top-level "prettier" key; .editorconfig
+// alone is not one.
+var prettierConfigs = []string{".prettierrc", ".prettierrc.json", ".prettierrc.json5", ".prettierrc.yaml", ".prettierrc.yml",
+	".prettierrc.toml", ".prettierrc.js", ".prettierrc.cjs", ".prettierrc.mjs", ".prettierrc.ts",
+	"prettier.config.js", "prettier.config.cjs", "prettier.config.mjs", "prettier.config.ts"}
+
+// hasPrettierConfig says whether the folder of p or a folder above it, up to
+// root and no further, holds a prettier configuration. Without one, a prettier
+// in node_modules is some package's dependency, not the project's formatter.
+func hasPrettierConfig(root, p string) bool {
+	for d := filepath.Dir(p); inside(root, d); {
+		for _, name := range prettierConfigs {
+			if st, err := os.Stat(filepath.Join(d, name)); err == nil && st.Mode().IsRegular() {
+				return true
+			}
+		}
+		if packagePrettier(filepath.Join(d, "package.json")) {
+			return true
+		}
+		up := filepath.Dir(d)
+		if up == d {
+			break
+		}
+		d = up
+	}
+	return false
+}
+
+// packagePrettier: the package.json at f has a top-level "prettier" key whose
+// value is a string or an object. A file
+// that cannot be read, is over 1 MB or is not a JSON object has none.
+func packagePrettier(f string) bool {
+	const max = 1 << 20
+	st, err := os.Stat(f)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > max {
+		return false
+	}
+	fh, err := os.Open(f)
+	if err != nil {
+		return false
+	}
+	defer fh.Close()
+	b, err := io.ReadAll(io.LimitReader(fh, max+1))
+	if err != nil || len(b) > max {
+		return false
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(b, &m) != nil {
+		return false
+	}
+	v := bytes.TrimSpace(m["prettier"]) // a string (a shared config) or an object; null, false and the like are not one
+	return len(v) > 0 && (v[0] == '"' || v[0] == '{')
 }
 
 // batchUnsafe: p holds a character that cmd.exe treats as its own (& | < > ^ %
@@ -93,7 +151,8 @@ func (w *cappedBuf) result() (string, bool) {
 }
 
 // fmtText formats the text the page has for the open file r.Path (r.Text, the
-// buffer, not the file on disk) with the project's prettier or with gofmt, and
+// buffer, not the file on disk) with the project's prettier (only when the
+// project has a prettier configuration) or with gofmt, and
 // answers the formatted text, same: true when there is nothing to change or no
 // formatter for the file, or the formatter's error. A newer fmt of the same
 // connection stops the one in progress. On a server reached over SSH nothing
@@ -120,6 +179,9 @@ func (s *server) fmtText(c *conn, r *request, root string) map[string]any {
 		}
 		dir = filepath.Dir(p)
 	case fmtPrettier[ext]:
+		if !hasPrettierConfig(root, p) { // a project without a prettier configuration is not formatted with prettier
+			return fmtSame()
+		}
 		prog, dir = projectPrettier(root, p)
 		args, isPrettier = []string{"--stdin-filepath=" + p}, true // one argument: the path never reads as an option of its own
 	}
