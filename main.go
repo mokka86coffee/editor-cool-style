@@ -34,6 +34,9 @@ func main() {
 	if len(os.Args) > 2 && os.Args[1] == "git-editor" { // git called us for the commit message
 		os.Exit(beaconEditor(os.Args[2]))
 	}
+	if len(os.Args) == 2 && os.Args[1] == "guard" && os.Getenv("BEACON_GUARD") == "1" { // started by the server: see guard.go
+		os.Exit(guardMain())
+	}
 	if len(os.Args) > 1 && os.Args[1] == "ssh" {
 		sshMain(os.Args[2:])
 		return

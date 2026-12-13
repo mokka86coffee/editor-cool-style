@@ -28,11 +28,14 @@
 | `def.go` | команда `def`: объявление имени. Разбор импортов TS/JS, `tsconfig` (`paths`, `baseUrl`), реэкспорты, вырезание блока кода (`stmtEnd`, `pyEnd`, `blockAt`) |
 | `term.go` | терминал (`term`, `runSteps`) и весь коммит (`gitChanges`, `gitPrep`, `gitMsg`, `gitStage`, `gitPush`, `beaconEditor`) |
 | `term_unix.go`, `term_windows.go` | запуск команд под конкретную систему, `shellPath()` |
+| `guard.go`, `guard_unix.go`, `guard_windows.go` | `startGroup`/`endGroup` для всех внешних процессов (терминал, commit/push, Live, `shellPath`), `lateKill`, сторож `beacon guard` (`guardMain`); на Windows заглушка |
 | `web/index.html` | разметка страницы редактора и список её стилей и скриптов |
 | `web/css/`, `web/js/` | стили и скрипты страницы; `scene/` — всё декоративное, `editor/` — поле кода, `tools/` — окна и инструменты (карта ниже) |
 | `web/git.html` | экран git, живёт во фрейме поверх редактора, со своим сокетом |
 | `live/driver.js`, `live/browser-shim.js` | наши: запуск Live без VS Code и браузерное окружение для него |
 | `live/runtime.js`, `instrument.js`, `transpile.js`, `hoist.js`, `jest-runner.js`, `go-runner.js` | модули расширения Live Compile владельца, взяты БЕЗ ИЗМЕНЕНИЙ; править их нежелательно |
+
+**Процессы и сторож.** Каждый внешний процесс запускается через `startGroup`: своя группа (Setsid), запись в `termLive` (её чистит `termKillAll` при INT/TERM/HUP сервера), строка `+pgid` сторожу. После Wait — `endGroup`: `-pgid`. Сторож `beacon guard` сервер запускает один раз, при первой команде; его stdin — pipe от сервера. По EOF (сервер умер как угодно) он шлёт SIGTERM, через 300 мс SIGKILL всем группам из списка и выходит. Снятые с учёта группы он не трогает, поэтому фон терминала переживает сервер, если строка уже кончилась. Для bash в начало скрипта ставится `set +m`, иначе `bash -i` уводит каждую команду в свою группу. `git-editor` в группе `git commit` и уходит вместе с ней. Live добивает свою группу в конце прогона (кроме Windows). Проверка: `.claude/tests/term_orphan.py`.
 
 Страницы и `live/*.js` вшиваются в бинарник (`//go:embed`). При запуске `go run .` из папки проекта страница и скрипты Live читаются с диска, поэтому правка `web/` или `live/` требует только обновить вкладку, а правка любого `.go` требует перезапуска сервера.
 

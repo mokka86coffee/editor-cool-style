@@ -2,8 +2,10 @@
 # whether the server is stopped (Ctrl+C, SIGTERM), its window is closed (SIGHUP)
 # or it dies at once (SIGKILL), the shell of a running command must not stay
 # behind, least of all spinning at full CPU. What the user puts in the
-# background on purpose ("sleep 300 &") must survive all of these.
-#   python3 .claude/tests/term_orphan.py [binary]      (no binary: build this tree)
+# background on purpose ("sleep 300 &") must survive all of these. The same
+# holds for a Live run and what its file started (D05) and for a commit
+# waiting for its message; behind it is one "beacon guard" per server.
+#   python3 .claude/tests/term_orphan.py [binary] [abcdefgh]      (no binary: build this tree)
 # The server is driven over its WebSocket directly; no browser is needed.
 import base64, json, os, re, signal, socket, struct, subprocess, sys, time, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -79,13 +81,23 @@ def reap(pids):
 def session(binary):
     s = start(binary, project()); w = WS(s.url); h = w.call('hello', sid='D06A'); return s, w, h['dir']
 
+def guards(pids):                                                             # those of pids that are a "beacon guard"
+    return [p for p, v in alive(pids).items() if v.endswith(' guard')]
+def gone_within(pids, t):                                                     # seconds until all of pids are gone, or None
+    t0 = time.time()
+    while time.time() - t0 < t:
+        if not alive(pids): return time.time() - t0
+        time.sleep(.1)
+def sleeps(n):                                                                # pids of "sleep n"
+    return [int(l.split()[0]) for l in subprocess.run(['ps', '-A', '-o', 'pid=,command='], capture_output=True, text=True).stdout.splitlines() if l.strip().endswith(f'sleep {n}')]
+
 def server_dies(binary, sig, name):
-    """a/b/c: a foreground command runs, the server gets sig: nothing of it is left behind."""
+    """a/b/c: a foreground command runs, the server gets sig: nothing of it is left behind, the guard included."""
     s, w, root = session(binary)
     r = w.call('term', text='sleep 60', root=root); time.sleep(1.5)
-    kids = tree(s.p.pid); s.p.send_signal(sig); s.p.wait(5); time.sleep(4)
-    left = alive(kids); print(f'      {name}: children {kids} left {left}')
-    check(f'{name}: the shell and the command are gone', not left, left)
+    kids = tree(s.p.pid); g = guards(kids); s.p.send_signal(sig); s.p.wait(5); gt = gone_within(g, 2); time.sleep(4)
+    left = alive(kids); print(f'      {name}: children {kids} guard {g} gone in {gt and round(gt, 2)} s, left {left}')
+    check(f'{name}: the shell, the command and the one guard (gone in 2 s) are gone', not left and len(g) == 1 and gt is not None, (g, gt, left))
     check(f'{name}: nothing spins', not any(float(v.split()[1]) > 20 for v in left.values()), left)
     reap(left)
 
@@ -114,7 +126,7 @@ def normal_use(binary):
     check('e: cd persists between commands', out.strip().endswith('/sub'), out)
     out, end = w.term(root, 'exit 3'); check('e: the exit code is reported', end.get('code') == 3, end)
     out, end = w.term(root, 'echo in; read x; echo got=$x'); check('e: a command that reads stdin ends at once', end.get('code') == 0 and 'got=' in out, (out, end))
-    r = w.call('term', text='sleep 30', root=root); time.sleep(1); kids = tree(s.p.pid); t0 = time.time()
+    r = w.call('term', text='sleep 30', root=root); time.sleep(1); kids = tree(s.p.pid); kids = [k for k in kids if k not in guards(kids)]; t0 = time.time()
     w.call('termkill'); e = w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'end', 5)
     check('e: termkill stops a foreground command', e.get('killed') and time.time() - t0 < 3 and not alive(kids), (e, alive(kids)))
     stop(s)
@@ -132,15 +144,58 @@ def commit_and_live(binary):
     e = w.until(lambda e: e.get('ev') == 'live' and e.get('type') == 'end', 15); check('f: live ends', bool(e), e)
     stop(s)
 
+def live_stops(binary, how, n):
+    """g: a Live run whose file started a child ("sleep n") ends by itself or is stopped in any way: neither the runner nor the child is left (D05)."""
+    loop = '' if how == 'end' else 'while (true) {}\n'                         # an endless loop keeps the run going until it is stopped
+    d = project({'spawn.js': f"require('child_process').spawn('sleep', ['{n}'], {{stdio: 'ignore'}});\n{loop}"})
+    s = start(binary, d); w = WS(s.url); root = w.call('hello', sid='D05G')['dir']
+    r = w.call('live', path='spawn.js', root=root); sl = []
+    for _ in range(30):
+        sl = sleeps(n)
+        if sl: break
+        time.sleep(.1)
+    kids = tree(s.p.pid); kids = [k for k in kids if k not in guards(kids)]
+    if how == 'livestop': w.call('livestop')
+    elif how == 'close': w.s.close()
+    elif how != 'end': s.p.send_signal(how); s.p.wait(5)
+    gone = gone_within(kids + sl, 4.5)
+    print(f'      g {how}: runner {kids} child {sl} gone in {gone and round(gone, 2)} s')
+    check(f'g: Live {how}: the runner and its child are gone', r.get('ok') and sl and (kids or how == 'end') and gone is not None, (r, kids, sl, alive(kids + sl)))
+    reap(kids + sl)
+
+def commit_server_killed(binary):
+    """h: the commit window waits for the message, the server dies by SIGKILL: git commit and the editor go too."""
+    d = project({'a.txt': 'x\n'}, git=True); open(os.path.join(d, 'a.txt'), 'a').write('y\n')
+    s = start(binary, d); w = WS(s.url); root = w.call('hello', sid='D06H')['dir']
+    w.call('gitprep', root=root, **{'def': True}); e = w.until(lambda e: e.get('ev') == 'commit' and e.get('k') in ('ready', 'end'), 15)
+    kids = tree(s.p.pid); s.p.kill(); s.p.wait(5); gone = gone_within(kids, 4)
+    lock = os.path.exists(os.path.join(d, '.git', 'index.lock'))
+    print(f'      h: {kids} gone in {gone and round(gone, 2)} s, left {alive(kids)}, .git/index.lock left: {lock}')
+    check('h: after SIGKILL no git commit, no git-editor, no guard is left within 4 s', e.get('k') == 'ready' and gone is not None, (e, alive(kids)))
+    reap(kids)
+
 if __name__ == '__main__':
     binary = sys.argv[1] if len(sys.argv) > 1 else build()
-    only = sys.argv[2] if len(sys.argv) > 2 else 'abcdef'
+    only = sys.argv[2] if len(sys.argv) > 2 else 'abcdefgh'
     if 'a' in only: server_dies(binary, signal.SIGHUP, 'a SIGHUP')
     if 'b' in only: server_dies(binary, signal.SIGKILL, 'b SIGKILL')
-    if 'c' in only: server_dies(binary, signal.SIGTERM, 'c SIGTERM')
+    if 'c' in only:
+        server_dies(binary, signal.SIGTERM, 'c SIGTERM')
+        server_dies(binary, signal.SIGINT, 'c Ctrl+C')
+    if set('abd') & set(only):                                                # under bash too: the guard does not depend on the shell
+        sh = os.environ.get('SHELL', ''); os.environ['SHELL'] = '/bin/bash'
+        if 'a' in only: server_dies(binary, signal.SIGHUP, 'a bash SIGHUP')
+        if 'b' in only: server_dies(binary, signal.SIGKILL, 'b bash SIGKILL')
+        if 'd' in only:
+            background_survives(binary, signal.SIGHUP, 'd bash SIGHUP')
+            background_survives(binary, signal.SIGKILL, 'd bash SIGKILL')
+        os.environ['SHELL'] = sh
     if 'd' in only:
         background_survives(binary, signal.SIGHUP, 'd SIGHUP')
         background_survives(binary, signal.SIGKILL, 'd SIGKILL')
     if 'e' in only: normal_use(binary)
     if 'f' in only: commit_and_live(binary)
+    if 'g' in only:
+        for i, how in enumerate(('end', 'livestop', 'close', signal.SIGTERM, signal.SIGKILL)): live_stops(binary, how, 61 + i)
+    if 'h' in only: commit_server_killed(binary)
     done('term_orphan')

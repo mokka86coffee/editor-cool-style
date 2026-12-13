@@ -108,18 +108,21 @@ func (s *server) live(c *conn, r *request, root string) map[string]any {
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 	cmd := exec.CommandContext(ctx, node, filepath.Join(dir, "driver.js"))
 	cmd.Dir = filepath.Dir(p)
-	cmd.Cancel = func() error { // ask it to stop what it started, before it is killed
-		if runtime.GOOS == "windows" {
-			return cmd.Process.Kill()
-		}
-		return cmd.Process.Signal(os.Interrupt)
+	// Stopped (a new run, livestop, the page gone, the time up): Ctrl+C to the
+	// runner and everything it started, all of it killed if still there after
+	// 2 s. The group is let go (endGroup) only after Wait, so the late kill
+	// never reaches a group that is over.
+	cmd.Cancel = func() error {
+		termKill(cmd, false)
+		time.AfterFunc(2*time.Second, func() { lateKill(cmd) })
+		return nil
 	}
-	cmd.WaitDelay = 2 * time.Second
+	cmd.WaitDelay = 3 * time.Second
 	req, _ := json.Marshal(map[string]any{"file": p, "root": root})
 	cmd.Stdin = bytes.NewReader(req)
 	out, err := cmd.StdoutPipe()
 	if err == nil {
-		err = cmd.Start()
+		err = startGroup(cmd) // a group of its own: the runner's children go with it, also if the server dies
 	}
 	if err != nil {
 		cancel()
@@ -140,11 +143,16 @@ func (s *server) live(c *conn, r *request, root string) map[string]any {
 				continue
 			}
 			m["ev"], m["path"], m["run"] = "live", r.Path, run
-			if c.push(m) != nil {
-				return
+			if c.push(m) != nil { // the page is gone: stop, but still wait, so that the group is let go
+				cancel()
+				break
 			}
 		}
+		if runtime.GOOS != "windows" { // the run is over: what it started goes with it (the runner is not reaped yet, the group id is still its own)
+			termKill(cmd, true)
+		}
 		_ = cmd.Wait()
+		endGroup(cmd)
 		_ = c.push(map[string]any{"ev": "live", "path": r.Path, "run": run, "type": "end"})
 	}()
 	return map[string]any{"ok": true, "run": run}
