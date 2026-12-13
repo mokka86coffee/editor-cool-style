@@ -84,7 +84,7 @@ func main() {
 	if h, err := filepath.EvalSymlinks(home); err == nil {
 		home = h
 	}
-	s := &server{root: root, home: home, token: hex.EncodeToString(buf), label: *label, jar: fmt.Sprintf("beacon%d", p),
+	s := &server{root: root, roots: map[string]bool{root: true}, home: home, token: hex.EncodeToString(buf), label: *label, jar: fmt.Sprintf("beacon%d", p),
 		hosts: map[string]bool{fmt.Sprintf("127.0.0.1:%d", p): true, fmt.Sprintf("localhost:%d", p): true}}
 	if *remote {
 		remoteSetup(s)

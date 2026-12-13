@@ -2,6 +2,11 @@
 // ---- open files ----
 const docs = new Map(); let order = [], cur = null, fileList = [], rootName = '', online = false, flashT = 0, flashMsg = null;
 let sess = '';   // one tab per server: '' this tab holds the session · 'ask' another tab does and the question is on screen · 'out' the session was taken from this tab · 'idle' this tab chose to stay out
+// away: the tab's folder (myDir) could not be opened again on entering the session (renamed, deleted, or never this server's), so the server stays in
+// another folder. The tab keeps its text; call refuses everything but what leads out, and the tools that would show the server's folder say
+// ERR['folder away'] instead (awayStop). The next entry (window focus, reconnect) tries the folder again; Alt+O may pick another one
+let away = false;
+function awayStop() { if (away) flash(ERR['folder away'], true); return away; }
 const base = p => p.split('/').pop(), dirOf = p => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
 function unitOf(text) { if (/^\t/m.test(text)) return '\t'; const m = /^( +)\S/m.exec(text); return m && m[1].length < 4 ? ' '.repeat(m[1].length) : '    '; }
 function stash() { if (cur) { cur.text = ta.value; cur.sel = [ta.selectionStart, ta.selectionEnd]; cur.scroll = [edBody.scrollTop, edBody.scrollLeft]; } }
@@ -43,4 +48,4 @@ function closeDoc(d) {
   const i = order.indexOf(d); order.splice(i, 1); docs.delete(d.path);
   if (d === cur) { cur = null; show(order[Math.min(i, order.length - 1)] || null); } else paintTabs();
 }
-const ERR = { 'not a text file': 'это не текстовый файл', 'file is too large': 'файл слишком большой', 'outside the opened folder': 'вне открытой папки', 'not a file': 'файл не найден', 'write failed': 'ошибка записи', 'cannot write here': 'сюда нельзя писать', 'bad path': 'плохой путь', 'offline': 'нет связи с сервером', 'folder not found': 'папка не найдена', 'outside the home folder': 'можно только внутри домашней папки', 'not in session': 'сессия в другой вкладке', 'folder changed': 'на сервере открыта другая папка · здесь ничего не изменено', 'no home folder': 'домашняя папка не определена', 'cannot read folder': 'нет доступа к папке (macOS мог не дать разрешение терминалу)', 'unknown command': 'сервер старой версии: остановите его и запустите заново (go run . или go build)' };
+const ERR = { 'not a text file': 'это не текстовый файл', 'file is too large': 'файл слишком большой', 'outside the opened folder': 'вне открытой папки', 'not a file': 'файл не найден', 'write failed': 'ошибка записи', 'cannot write here': 'сюда нельзя писать', 'bad path': 'плохой путь', 'offline': 'нет связи с сервером', 'folder not found': 'папка не найдена', 'outside the home folder': 'можно только внутри домашней папки', 'not in session': 'сессия в другой вкладке', 'folder changed': 'на сервере открыта другая папка · здесь ничего не изменено', get 'folder away'() { return 'папка ' + myDir + ' недоступна · Alt+O — открыть другую'; }, 'no home folder': 'домашняя папка не определена', 'cannot read folder': 'нет доступа к папке (macOS мог не дать разрешение терминалу)', 'unknown command': 'сервер старой версии: остановите его и запустите заново (go run . или go build)' };

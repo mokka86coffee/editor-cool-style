@@ -118,7 +118,7 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 	case "gitdiff":
 		return gitDiff(s.rootDir(), r.Hash, r.Path)
 	case "dirs": // subfolders of a folder under home, for the folder picker
-		dir, err := s.folder(r.Path)
+		dir, err := s.folder(r.Path, false)
 		if err != nil {
 			return fail(err.Error())
 		}
@@ -134,13 +134,14 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		}
 		sort.Slice(names, func(i, j int) bool { return strings.ToLower(names[i]) < strings.ToLower(names[j]) })
 		return map[string]any{"ok": true, "path": s.display(dir), "dirs": names}
-	case "chroot": // open another folder as the project
-		dir, err := s.folder(r.Path)
+	case "chroot": // open another folder as the project: any folder under home, or one this server has already had open
+		dir, err := s.folder(r.Path, true)
 		if err != nil {
 			return fail(err.Error())
 		}
 		s.mu.Lock()
 		s.root = dir
+		s.roots[dir] = true
 		s.mu.Unlock()
 		c.mu.Lock()
 		c.watch = map[string]int64{}

@@ -12,8 +12,9 @@ import (
 
 type server struct {
 	mu    sync.RWMutex
-	root  string // absolute, symlinks resolved; the page may switch it to another folder under home
-	home  string // the user's home folder: the widest area a folder may be picked from
+	root  string          // absolute, symlinks resolved; the page may switch it to another folder under home, or back to one in roots even outside home
+	roots map[string]bool // every folder that has been root during this run, by real path: a tab may put the server back into its own even outside home
+	home  string          // the user's home folder: the widest area a folder may be picked from
 	token string
 	jar   string // the cookie's name, one per port: two servers on one machine must not sign each other out
 	hosts map[string]bool
@@ -120,16 +121,22 @@ func (s *server) display(p string) string {
 }
 
 // folder turns "~", "~/x" or an absolute path typed in the page into a real
-// folder, and refuses anything outside the home folder.
-func (s *server) folder(p string) (string, error) {
-	if s.home == "" {
-		return "", errors.New("no home folder")
-	}
+// folder, and refuses anything outside the home folder. With back it also
+// accepts a folder outside home that has been this server's root during this
+// run, by whatever path leads to it: the folder the server was started in may
+// be anywhere, and a tab that works there has to be able to return to it.
+// display(x) of such a folder is its absolute path, so folder(display(x), true) == x.
+func (s *server) folder(p string, back bool) (string, error) {
+	tilde := p == "" || p == "~" || strings.HasPrefix(p, "~/")
 	switch {
-	case p == "" || p == "~" || p == "~/":
-		p = s.home
-	case strings.HasPrefix(p, "~/"):
-		p = filepath.Join(s.home, filepath.FromSlash(p[2:]))
+	case tilde && s.home == "":
+		return "", errors.New("no home folder")
+	case tilde:
+		if strings.HasPrefix(p, "~/") {
+			p = filepath.Join(s.home, filepath.FromSlash(p[2:]))
+		} else {
+			p = s.home
+		}
 	case !filepath.IsAbs(p) || strings.ContainsRune(p, 0):
 		return "", errors.New("bad path")
 	}
@@ -139,6 +146,17 @@ func (s *server) folder(p string) (string, error) {
 	}
 	if st, err := os.Stat(real); err != nil || !st.IsDir() {
 		return "", errors.New("folder not found")
+	}
+	if back {
+		s.mu.RLock()
+		was := s.roots[real]
+		s.mu.RUnlock()
+		if was {
+			return real, nil
+		}
+	}
+	if s.home == "" {
+		return "", errors.New("no home folder")
 	}
 	if r, err := filepath.Rel(s.home, real); err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) {
 		return "", errors.New("outside the home folder")

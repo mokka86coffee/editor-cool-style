@@ -3,6 +3,7 @@
 let gitOpen = false;
 function gitToggle(open) {
   if (open && sess) return flash(ERR.offline, true);
+  if (open && awayStop()) return;
   const v = $('gitView'), f = v.querySelector('iframe'); gitOpen = open; v.hidden = !open;
   if (open) { if (!f.getAttribute('src')) f.src = demo ? 'git.html' : '/git?s=' + SID; else f.contentWindow.postMessage('beacon-git-open', demo ? '*' : location.origin); f.focus(); }   // every opening re-reads the repository
   else { if (cur) ta.focus({ preventScroll: true }); kick(); headsRefresh(true); }

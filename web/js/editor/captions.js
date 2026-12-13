@@ -27,6 +27,7 @@ function paintTag() {
   if (flashMsg) { txt = flashMsg[0]; col = flashMsg[1] ? 'var(--red)' : 'var(--teal)'; }
   else if (sess) txt = sess === 'ask' ? 'сервер занят другой вкладкой' : 'сессия в другой вкладке';
   else if (!online && !demo) { txt = 'нет связи'; col = 'var(--red)'; }
+  else if (away) { txt = ERR['folder away']; col = 'var(--red)'; }
   else if (!cur) txt = 'файл не выбран';
   else if (cur.conflict) { txt = 'изменён на диске'; col = 'var(--red)'; }
   else if (cur.dirty) txt = 'не сохранён';

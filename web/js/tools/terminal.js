@@ -63,6 +63,7 @@ async function tmRun(cmd) {
 function tmCwd() { if (online && !tm.busy) call('term', { text: '' }).then(r => { tm.cwd = r.cwd || ''; tmPaint(); }).catch(() => {}); }
 function termToggle(on, quiet) {
   if (on === undefined) on = !(tm.on && document.activeElement === tmIn);      // open → focus → close
+  if (on && awayStop()) return;
   if (on && !tm.cwd) tmCwd();
   tm.on = on; tmEl.hidden = !on; hero.classList.toggle('term-on', on); $('termBtn').classList.toggle('on', on);
   try { localStorage.setItem('beacon-term', on ? '1' : '0'); } catch (e) {}

@@ -7,10 +7,11 @@ let ws = null, seq = 0; const pend = new Map();
 const SID = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
 // myDir is the folder this tab works in, '' until it has one: the server's when the tab first enters the session, afterwards only what the tab itself
 // opened (Alt+O). hello never changes it. Every command but hello carries it as root, and the server refuses to open, save or run anything when its
-// own folder is another one
+// own folder is another one. While the tab is away (see docs.js) call asks nothing but hello, and dirs and chroot for the folder picker
 let myDir = '';
+const AWAY_OPS = new Set(['hello', 'dirs', 'chroot', 'termkill', 'commitkill', 'livestop', 'close']);   // away: the way out, and stopping this socket's own processes (no folder in them)
 function call(op, args) {
-  return new Promise((res, rej) => { if (!online) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, op === 'hello' ? { sid: SID } : { root: myDir }, args))); });
+  return new Promise((res, rej) => { if (away && !AWAY_OPS.has(op)) return rej(new Error('folder away')); if (!online) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, op === 'hello' ? { sid: SID } : { root: myDir }, args))); });
 }
 async function onDiskChange(path, mtime, gone) {
   const d = docs.get(path); if (!d || (!gone && mtime === d.mtime)) return;
@@ -33,7 +34,7 @@ function stale(h) {
   }
   return false;
 }
-addEventListener('focus', () => { if (online) call('hello').then(stale).catch(() => {}); readBranch(); });
+addEventListener('focus', () => { if (online) { if (away) enter(false); else call('hello').then(stale).catch(() => {}); } readBranch(); });   // away: is the folder back
 const SES = {   // caption, headline, what it means, the action, the way out
   ask: ['сервер занят', 'Этот сервер уже открыт в другой вкладке', 'Если продолжить здесь, та вкладка отключится, а всё, что в ней запущено, остановится: команда в терминале, Live, начатый коммит. Несохранённый текст останется в ней на экране, но сохранить его оттуда будет нельзя, пока она не вернёт сессию себе.', 'продолжить здесь <i>Enter</i>', 'не открывать <i>Esc</i>'],
   out: ['сессия перенесена', 'Редактор теперь открыт в другой вкладке', 'Текст здесь остался как был: его можно читать и копировать. Сохранение, терминал, Live и git отсюда не работают. Если вернуть сессию сюда, отключится уже та вкладка.', 'вернуть сессию сюда'],
@@ -63,19 +64,22 @@ addEventListener('keydown', e => {   // while the question is open nothing else 
   if (e.key === 'Enter') { e.preventDefault(); sessTake(); } else if (e.key === 'Escape') { e.preventDefault(); sessStay(); }
 }, true);
 // enter says hello and, when the session is this tab's, loads the folder. take: take the session from the tab that holds it.
-// Each time the session becomes this tab's (first load, reconnect, taking it over) the server is put back into the tab's own folder
+// Each time the session becomes this tab's (first load, reconnect, taking it over) the server is put back into the tab's own folder;
+// when that fails the tab is away
+function goAway() { const was = away; away = true; paintBranch(null); cmClose(); if (gitOpen) gitToggle(false); if (was) paintTag(); else flash(ERR['folder away'], true); }   // the caption keeps the message: it flashes once
 async function enter(take) {
   if (entering) return; entering = true; online = true;
   try {
     const h = await call('hello', take ? { take: true } : null); sshLabel = h.label || ''; if (stale(h)) return;
-    if (!myDir) { rootName = h.root; rootDir = h.dir; }   // a tab without a folder of its own shows the server's
+    if (!myDir) rootName = h.root;   // a tab without a folder of its own shows the server's
     if (h.busy) { online = false; if (sess) paintTag(); else sessShow('ask'); return; }   // another tab is at work: the server refuses everything but hello until this one takes over
     if (sess) sessShow('');
     if (!myDir) myDir = h.dir;
     else if (h.dir !== myDir) {   // another tab moved the server to another folder while this one was away; this tab's files belong to its own
-      try { const r = await call('chroot', { path: myDir }); rootName = r.root; rootDir = myDir = r.dir; }
-      catch (e) { for (const d of order) d.conflict = true; flash('папка на сервере теперь другая: ' + h.dir, true); }
+      try { const r = await call('chroot', { path: myDir }); rootName = r.root; myDir = r.dir; }
+      catch (e) { if (e.message !== 'offline' && e.message !== 'not in session') goAway(); return; }   // the server stays in another folder: nothing of it is loaded
     }
+    away = false;
     setFiles((await call('tree')).files); document.title = rootName + ' · Beacon';
     for (const d of order) call('open', { path: d.path }).then(r => { if (r.mtime !== d.mtime) { if (d.dirty) d.conflict = true; else onDiskChange(d.path, r.mtime); } }).catch(() => {});   // after a reconnect: watch the open files again
   } catch (e) {} finally { entering = false; }

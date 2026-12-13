@@ -1,6 +1,6 @@
 'use strict';
 // ---- palette: Ctrl+P finds a file by name, Ctrl+O shows the folder as a tree, "~/" or "/" in the box picks another folder ----
-let rootDir = '~', sshLabel = '', palSel = 0, palHits = [], palMode = 'tree', palSeq = 0, tree = null; const expanded = new Set(['']), dirCache = new Map();
+let sshLabel = '', palSel = 0, palHits = [], palMode = 'tree', palSeq = 0, tree = null; const expanded = new Set(['']), dirCache = new Map();
 function rank(q, p) {
   const lp = p.toLowerCase(), b = lp.slice(lp.lastIndexOf('/') + 1); let i = b.indexOf(q);
   if (i >= 0) return 3000 - i * 10 - p.length; i = lp.indexOf(q); if (i >= 0) return 2000 - i - p.length;
@@ -56,10 +56,10 @@ async function palRender(keepSel) {
   palPaint();
 }
 async function chroot(path) {
-  stash(); const dirty = order.filter(d => d.dirty).map(d => base(d.path));
-  if (dirty.length) return palError('не сохранён: ' + dirty.join(', ') + ' · сохраните или закройте (Alt+W дважды)');
+  stash(); const dirty = order.filter(d => d.dirty).map(d => base(d.path));   // away: saving is not possible, so the text is to be copied first
+  if (dirty.length) return palError('не сохранён: ' + dirty.join(', ') + (away ? ' · скопируйте текст и закройте файл (Alt+W дважды)' : ' · сохраните или закройте (Alt+W дважды)'));
   try {
-    const r = await call('chroot', { path }); rootName = r.root; rootDir = myDir = r.dir; document.title = rootName + ' · Beacon';
+    const r = await call('chroot', { path }); rootName = r.root; myDir = r.dir; away = false; document.title = rootName + ' · Beacon';
     docs.clear(); order = []; cur = null; show(null); expanded.clear(); expanded.add(''); dirCache.clear();
     setFiles((await call('tree')).files); flash('открыта папка ' + r.dir); readBranch(); palette('tree');
   } catch (e) { palError(ERR[e.message] || e.message); }
@@ -76,13 +76,14 @@ function palAct(r, how) {                                                       
   if (r.t === 'root') return chroot(r.path);
 }
 function palette(mode) {
+  if (mode === 'tree' && awayStop()) return;   // away: the server's folder is not this tab's, only the folder picker is open
   const el = $('pal'); el.hidden = !mode;
   if (!mode) { if (cur) ta.focus({ preventScroll: true }); return; }
   palMode = mode; $('palIn').placeholder = mode === 'tree' ? (rootName || 'папка') + ' · имя файла…' : 'папка…';
-  $('palIn').value = mode === 'dirs' ? (rootDir.startsWith('~/') ? rootDir.slice(0, rootDir.lastIndexOf('/') + 1) : '~/') : '';                      // the picker starts next to the folder that is open now
+  $('palIn').value = mode === 'dirs' ? (myDir.startsWith('~/') ? myDir.slice(0, myDir.lastIndexOf('/') + 1) : '~/') : '';                      // the picker starts next to the folder that is open now
   if (cur) for (let d = dirOf(cur.path); d; d = dirOf(d)) expanded.add(d);
   palRender(); $('palIn').focus();
-  if (online) call('tree').then(r => { setFiles(r.files); if (!el.hidden) palRender(true); }).catch(() => {});
+  if (online && !away) call('tree').then(r => { setFiles(r.files); if (!el.hidden) palRender(true); }).catch(() => {});
 }
 $('palIn').addEventListener('input', () => palRender());
 $('palIn').addEventListener('keydown', e => {

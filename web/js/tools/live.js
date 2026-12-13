@@ -21,6 +21,7 @@ async function runLive(d) {
   catch (e) { lv.busy = false; lv.on = false; paintLive(); flash(({ 'node not found': 'для live нужен node, а его нет в PATH', 'unknown command': 'сервер старой версии: перезапустите его' })[e.message] || ERR[e.message] || e.message, true); }
 }
 function liveToggle() {
+  if (awayStop()) return;
   const d = cur; if (!d || !LIVE_EXT.test(d.path)) return flash('live работает с JS, TS и Go', true);
   if (!online) return flash('нет связи с сервером', true);
   d.lv = d.lv || { on: false, items: new Map(), run: 0 };

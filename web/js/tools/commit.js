@@ -41,6 +41,7 @@ function onCommit(o) {
 function cmFail(text) { cmBusy = false; cm.phase = 'bad'; cmClock(false); if (cmOut.querySelector('.idle')) cmOut.textContent = ''; cmAdd('✘ ' + text, 'err'); cmState('bad', 'не запустилось'); cmNote(text); }
 function cmNone() { const boxes = [...$('cmFiles').querySelectorAll('input')]; return boxes.length > 0 && boxes.every(b => !b.checked); }
 async function cmOpen() {
+  if (awayStop()) return;
   if (!online) return flash('нет связи с сервером', true);
   if (!cmEl.hidden) return cmMsg.focus();
   if (cm.opening) return;                                                                   // a second Alt+K while the list is still loading must not start a second git and call the first one busy

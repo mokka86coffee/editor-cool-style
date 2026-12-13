@@ -12,6 +12,7 @@ function nameAt() {                                                             
   return { name, qual, s: i, line: lineAt(i) + 1 };
 }
 async function defOpen() {
+  if (awayStop()) return;
   const n = nameAt(), d = cur; if (!n || !online) return peekOpen('proj', true);            // no server (a draft): the search window, as before
   const seq = ++df.seq; let r;
   try { r = await call('def', Object.assign({ path: d.path, text: n.name, line: n.line, qual: n.qual }, d.dirty ? { src: ta.value } : null)); }
