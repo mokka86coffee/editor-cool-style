@@ -28,7 +28,10 @@ function dfPaint() {
   if (!b) code.innerHTML = `<span class="q note">${df.pkg ? 'из пакета ' + esc(df.pkg) : 'объявление «' + esc(df.name) + '» не найдено'}</span>`;
   else { const L = langOf(b.path), st = scan(b.lines.join('\n'), L).states;
     code.innerHTML = b.lines.map((l, i) => `<span class="q${b.from + i === b.line ? ' at' : ''}" data-n="${b.from + i}">${l.length > 600 ? esc(l.slice(0, 600)) + '…' : paint(l, st[i], L) || ' '}</span>`).join('') + (b.cut ? `<span class="q note">… ещё ${b.all - b.lines.length} строк: блок длинный, показано начало</span>` : ''); }
-  // by the name: under its line when the block fits there, over it otherwise; as tall as the block, up to the room there is
+  // by the name: under its line when the block fits there, over it otherwise; as tall as the block, up to the room there is.
+  // A name line scrolled out of sight is brought into view first, so the card never stands off screen; a line in sight stays put
+  const ly = (df.at.line - 1) * LH, sT = edBody.scrollTop, vh = edBody.clientHeight;
+  if (ly < sT || ly > sT + vh - LH) edBody.scrollTop = Math.max(0, ly - vh * .38);
   const hr = hero.getBoundingClientRect(), r = ta.getBoundingClientRect(), cs = getComputedStyle(ta), tab = +cs.tabSize || 4, n = df.at;
   let col = 0; for (const ch of ta.value.slice(starts[n.line - 1], n.s)) col += ch === '\t' ? tab - col % tab : 1;
   const x = r.left - hr.left + (parseFloat(cs.paddingLeft) || 0) + col * CHW, y0 = r.top - hr.top + (n.line - 1) * LH, y1 = y0 + LH, rows = code.children.length, row = code.firstElementChild.offsetHeight || 19;
