@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -474,5 +475,115 @@ func TestRunCleanupsOnce(t *testing.T) {
 	runCleanups()
 	if len(got) != 2 || got[0] != 2 || got[1] != 1 {
 		t.Fatalf("cleanups ran %v", got)
+	}
+}
+
+// gitRepo makes a repository with one commit of a.txt (fifty numbered lines).
+func gitRepo(t *testing.T) string {
+	d := t.TempDir()
+	var sb strings.Builder
+	for i := 1; i <= 50; i++ {
+		sb.WriteString(strconv.Itoa(i) + "\n")
+	}
+	put(t, filepath.Join(d, "a.txt"), sb.String())
+	run(t, d, "git", "init", "-q", "-b", "main")
+	run(t, d, "git", "add", ".")
+	run(t, d, "git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one")
+	return d
+}
+
+func headHash(t *testing.T, d string) string {
+	out, err := git(d, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// D26: branch names are judged by git, not by a pattern.
+func TestGoodRef(t *testing.T) {
+	for _, n := range []string{"main", "фича/вход", "fix#12", "tmp/x&y", "origin/a+b"} {
+		if !goodRef(n) {
+			t.Errorf("%q refused", n)
+		}
+	}
+	for _, n := range []string{"", "-d", "-x", "HEAD", "@", "@{-1}", "a..b", "x@{u}", "a:b", "a^", "x^", "a~1", "a b", "a\x00b"} {
+		if goodRef(n) {
+			t.Errorf("%q accepted", n)
+		}
+	}
+	d := gitRepo(t)
+	for _, n := range []string{"tmp/x&y", "ветка"} {
+		run(t, d, "git", "branch", n)
+	}
+	if r := gitLog(d, "tmp/x&y"); r["scope"] != "tmp/x&y" {
+		t.Errorf("graph of tmp/x&y: scope %v", r["scope"])
+	}
+	if r := gitBranchDelete(d, "ветка", false); r["ok"] != true {
+		t.Errorf("delete ветка: %v", r)
+	}
+}
+
+// D24: a renamed file is diffed against its old name.
+func TestRenameDiff(t *testing.T) {
+	d := gitRepo(t)
+	run(t, d, "git", "mv", "a.txt", "b.txt")
+	put(t, filepath.Join(d, "b.txt"), strings.Replace(read(t, filepath.Join(d, "b.txt")), "7\n", "seven\n", 1))
+	run(t, d, "git", "add", ".")
+	check := func(hash string) {
+		fs := gitShow(d, hash)["files"].([]map[string]any)
+		if len(fs) != 1 || fs[0]["k"] != "R" || fs[0]["from"] != "a.txt" || fs[0]["add"] != 1 || fs[0]["del"] != 1 {
+			t.Fatalf("%s files: %v", hash, fs)
+		}
+		p, _ := gitDiff(d, hash, "b.txt", "a.txt")["patch"].(string)
+		if !strings.Contains(p, "rename from a.txt") || strings.Contains(p, "new file") || strings.Count(p, "\n+") != 2 {
+			t.Fatalf("%s patch:\n%s", hash, p)
+		}
+	}
+	check(workTree)
+	run(t, d, "git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "two")
+	check(headHash(t, d))
+}
+
+// D25: past maxFiles the list is cut and says how many there are.
+func TestFilesTotal(t *testing.T) {
+	d := gitRepo(t)
+	if err := os.Mkdir(filepath.Join(d, "n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < maxFiles+3; i++ {
+		put(t, filepath.Join(d, "n", strconv.Itoa(i)+".txt"), "x\n")
+	}
+	put(t, filepath.Join(d, "a.txt"), "changed\n")
+	r := gitShow(d, workTree)
+	if n := len(r["files"].([]map[string]any)); n != maxFiles || r["total"] != maxFiles+4 {
+		t.Fatalf("worktree: %d files, total %v", n, r["total"])
+	}
+	run(t, d, "git", "add", ".")
+	run(t, d, "git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "many")
+	r = gitShow(d, headHash(t, d))
+	if n := len(r["files"].([]map[string]any)); n != maxFiles || r["total"] != maxFiles+4 {
+		t.Fatalf("commit: %d files, total %v", n, r["total"])
+	}
+}
+
+// The server side of a branch is deleted by its full name, and only when the upstream is a branch.
+func TestRemoteDeleteFullName(t *testing.T) {
+	d, bare := gitRepo(t), t.TempDir()
+	run(t, bare, "git", "init", "-q", "--bare")
+	run(t, d, "git", "remote", "add", "origin", bare)
+	run(t, d, "git", "branch", "feat")
+	run(t, d, "git", "push", "-q", "-u", "origin", "feat", "refs/heads/feat:refs/tags/feat")
+	if r := gitRemoteDelete(d, "feat"); r["ok"] != true {
+		t.Fatalf("delete feat: %v", r)
+	}
+	if out, _ := git(bare, "for-each-ref", "--format=%(refname)"); strings.TrimSpace(string(out)) != "refs/tags/feat" {
+		t.Fatalf("on the server: %q (the tag must stay, the branch go)", out)
+	}
+	for _, up := range []string{"refs/tags/v1", "HEAD", "v1"} { // an upstream that is not a branch is never pushed
+		run(t, d, "git", "config", "branch.feat.merge", up)
+		if r := gitRemoteDelete(d, "feat"); r["err"] != "no remote branch" {
+			t.Errorf("upstream %s: %v", up, r)
+		}
 	}
 }

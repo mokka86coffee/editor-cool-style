@@ -139,7 +139,7 @@ func firstLine(out []byte, fallback string) string {
 // branch whose commits are not merged anywhere; the page then asks again.
 // The current branch is never deleted.
 func gitBranchDelete(dir, name string, force bool) map[string]any {
-	if !refRe.MatchString(name) {
+	if !goodRef(name) {
 		return fail("bad branch name")
 	}
 	if _, err := git(dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+name); err != nil {
@@ -166,10 +166,12 @@ func gitBranchDelete(dir, name string, force bool) map[string]any {
 }
 
 // gitRemoteDelete removes the remote counterpart of a local branch from the
-// server (git push <remote> --delete <branch>). main and master are refused.
+// server (git push <remote> --delete refs/heads/<branch>). main and master are
+// refused. The upstream must be a branch (refs/heads/…), and it goes to push by
+// its full name: a short one git would read as any refspec (a tag, HEAD).
 // Like fetch, it never asks for a password.
 func gitRemoteDelete(dir, name string) map[string]any {
-	if !refRe.MatchString(name) {
+	if !goodRef(name) {
 		return fail("bad branch name")
 	}
 	out, err := git(dir, "for-each-ref", "--format=%(upstream:remotename)%1f%(upstream:remoteref)", "refs/heads/"+name)
@@ -179,11 +181,14 @@ func gitRemoteDelete(dir, name string) map[string]any {
 	f := strings.Split(strings.TrimSpace(string(out)), "\x1f")
 	remote, branch := "", ""
 	if len(f) == 2 && f[0] != "" && f[1] != "" {
+		if !strings.HasPrefix(f[1], "refs/heads/") {
+			return fail("no remote branch")
+		}
 		remote, branch = f[0], strings.TrimPrefix(f[1], "refs/heads/")
 	} else if _, err := git(dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+name); err == nil {
 		remote, branch = "origin", name
 	}
-	if remote == "" || !refRe.MatchString(remote) || !refRe.MatchString(branch) {
+	if remote == "" || !goodRef(remote) || !goodRef(branch) {
 		return fail("no remote branch")
 	}
 	if branch == "main" || branch == "master" {
@@ -191,7 +196,7 @@ func gitRemoteDelete(dir, name string) map[string]any {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), netWait)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "push", remote, "--delete", branch)
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "push", remote, "--delete", "refs/heads/"+branch)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
 	if os.Getenv("GIT_SSH_COMMAND") == "" {
 		cmd.Env = append(cmd.Env, "GIT_SSH_COMMAND=ssh -oBatchMode=yes")

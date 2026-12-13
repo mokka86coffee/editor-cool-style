@@ -24,7 +24,20 @@ const (
 	graphDays  = 14 // branches touched within this many days are drawn in the graph
 )
 
-var refRe = regexp.MustCompile(`^[\w][\w./@+-]*$`)
+// maxFiles is how many changed files gitshow lists; "total" tells how many there are when it is more.
+const maxFiles = 400
+
+// goodRef says whether name can be a branch (or remote) name. git itself
+// judges it, so any name git allows passes (Cyrillic, "#", "&"), and nothing
+// that could read as an option or as revision syntax ("..", "@{", "^", ":",
+// HEAD, "@") does.
+func goodRef(name string) bool {
+	if name == "" || name == "HEAD" || name == "@" || name[0] == '-' || strings.ContainsRune(name, 0) {
+		return false
+	}
+	_, err := git(os.TempDir(), "check-ref-format", "refs/heads/"+name)
+	return err == nil
+}
 
 // gitLog returns every local branch, the most recently updated remote
 // branches, and a commit graph. Which graph depends on extra: empty is the
@@ -103,7 +116,7 @@ func gitLog(dir, extra string) map[string]any {
 				args = append(args, ns+b["n"].(string))
 			}
 		}
-	} else if extra != "" && refRe.MatchString(extra) {
+	} else if extra != "" && goodRef(extra) {
 		if _, err := git(dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+extra); err == nil {
 			withUpstream("refs/heads/" + extra)
 			scope = extra
@@ -169,7 +182,8 @@ func gitShow(dir, hash string) map[string]any {
 		ns, _ = git(dir, "show", "-z", "--format=", "-M", "--name-status", hash)
 		nu, _ = git(dir, "show", "-z", "--format=", "-M", "--numstat", hash)
 	}
-	res := map[string]any{"ok": true, "files": nameStatus(ns, nu, true)}
+	res := map[string]any{"ok": true}
+	res["files"], res["total"] = clipFiles(nameStatus(ns, nu))
 	if len(m) == 3 {
 		t, _ := strconv.ParseInt(m[1], 10, 64)
 		res["a"], res["t"], res["msg"] = m[0], t, strings.TrimSpace(m[2])
@@ -181,8 +195,8 @@ func gitShow(dir, hash string) map[string]any {
 // file entries. With -z git prints names as they are, NUL-terminated, instead
 // of quoting the ones with a quote, a tab or a newline in them. A rename then
 // takes several fields: "R100", old, new in --name-status and "add\tdel\t",
-// old, new in --numstat. from adds the old name of a renamed file to its entry.
-func nameStatus(ns, nu []byte, from bool) []map[string]any {
+// old, new in --numstat; the entry of a renamed file carries the old name in "from".
+func nameStatus(ns, nu []byte) []map[string]any {
 	type count struct{ add, del int }
 	counts := map[string]count{} // by the (new) path
 	nums := strings.Split(string(nu), "\x00")
@@ -210,7 +224,7 @@ func nameStatus(ns, nu []byte, from bool) []map[string]any {
 	}
 	files := []map[string]any{}
 	names := strings.Split(string(ns), "\x00")
-	for i := 0; i+1 < len(names) && len(files) < 400; i += 2 {
+	for i := 0; i+1 < len(names); i += 2 {
 		k, old := names[i], ""
 		if k == "" {
 			break
@@ -223,7 +237,7 @@ func nameStatus(ns, nu []byte, from bool) []map[string]any {
 			i++
 		}
 		file := map[string]any{"k": k[:1], "path": names[i+1], "add": -1, "del": -1}
-		if from && old != "" {
+		if old != "" {
 			file["from"] = old
 		}
 		if c, ok := counts[names[i+1]]; ok {
@@ -232,6 +246,14 @@ func nameStatus(ns, nu []byte, from bool) []map[string]any {
 		files = append(files, file)
 	}
 	return files
+}
+
+// clipFiles keeps the first maxFiles entries and says how many there were in all.
+func clipFiles(files []map[string]any) ([]map[string]any, int) {
+	if len(files) > maxFiles {
+		return files[:maxFiles], len(files)
+	}
+	return files, len(files)
 }
 
 // workBase is what the working tree is compared with: the last commit, or
@@ -258,23 +280,42 @@ func gitShowWorkTree(dir string) map[string]any {
 		return fail("commit not found")
 	}
 	nu, _ := git(dir, "diff", "-z", "-M", "--numstat", base)
-	files := nameStatus(ns, nu, false)
+	files := nameStatus(ns, nu)
 	// ":/" lists from the top of the repository, like the diff above does, not
 	// from the opened folder; --full-name keeps the paths relative to the top
+	files, total := clipFiles(files)
+	// new files git does not track yet: past maxFiles they are only counted
 	if out, err := git(dir, "ls-files", "-z", "--others", "--exclude-standard", "--full-name", "--", ":/"); err == nil {
-		for _, p := range strings.Split(string(out), "\x00") {
-			if p != "" && len(files) < 400 {
-				files = append(files, map[string]any{"k": "A", "path": p, "add": -1, "del": -1, "new": true})
+		for len(out) > 0 {
+			end := bytes.IndexByte(out, 0)
+			if end < 0 {
+				end = len(out)
 			}
+			if end > 0 {
+				if total++; len(files) < maxFiles {
+					files = append(files, map[string]any{"k": "A", "path": string(out[:end]), "add": -1, "del": -1, "new": true})
+				}
+			}
+			out = out[min(end+1, len(out)):]
 		}
 	}
-	return map[string]any{"ok": true, "files": files, "a": "", "t": time.Now().Unix(), "msg": "Незакоммиченные изменения"}
+	return map[string]any{"ok": true, "files": files, "total": total, "a": "", "t": time.Now().Unix(), "msg": "Незакоммиченные изменения"}
+}
+
+// specs limits a diff to one file; a renamed file needs its old name as well,
+// or git sees only the new name and shows the whole file as added.
+func specs(path, from string) []string {
+	s := []string{"--", ":(top,literal)" + path}
+	if from != "" && from != path && !strings.ContainsRune(from, 0) {
+		s = append(s, ":(top,literal)"+from)
+	}
+	return s
 }
 
 // gitDiffWorkTree is the patch of one file against the last commit. A file git
 // does not track yet is shown whole, as added.
-func gitDiffWorkTree(dir, path string) map[string]any {
-	out, err := git(dir, "diff", "-M", "--unified=3", workBase(dir), "--", ":(top,literal)"+path)
+func gitDiffWorkTree(dir, path, from string) map[string]any {
+	out, err := git(dir, append([]string{"diff", "-M", "--unified=3", workBase(dir)}, specs(path, from)...)...)
 	if err != nil {
 		return fail("cannot read the diff")
 	}
@@ -325,23 +366,23 @@ func gitDiffWorkTree(dir, path string) map[string]any {
 	return map[string]any{"ok": true, "patch": strings.ToValidUTF8(string(out), "?"), "cut": cut}
 }
 
-// gitDiff returns the patch of one file in one commit.
-func gitDiff(dir, hash, path string) map[string]any {
+// gitDiff returns the patch of one file in one commit; from is its old name when it was renamed.
+func gitDiff(dir, hash, path, from string) map[string]any {
 	if hash == workTree && path != "" && !strings.ContainsRune(path, 0) {
-		return gitDiffWorkTree(dir, path)
+		return gitDiffWorkTree(dir, path, from)
 	}
 	if !hashRe.MatchString(hash) || path == "" || strings.ContainsRune(path, 0) {
 		return fail("bad request")
 	}
 	// git reports paths from the top of the repository, but reads a plain path as relative to the opened folder:
 	// say so explicitly, and take the name literally (no wildcards)
-	spec := ":(top,literal)" + path
+	spec := specs(path, from)
 	var out []byte
 	var err error
 	if base := diffBase(dir, hash); base != "" {
-		out, err = git(dir, "diff", "-M", "--unified=3", base, hash, "--", spec)
+		out, err = git(dir, append([]string{"diff", "-M", "--unified=3", base, hash}, spec...)...)
 	} else {
-		out, err = git(dir, "show", "--format=", "-M", "--unified=3", hash, "--", spec)
+		out, err = git(dir, append([]string{"show", "--format=", "-M", "--unified=3", hash}, spec...)...)
 	}
 	if err != nil {
 		return fail("cannot read the diff")

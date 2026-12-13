@@ -42,6 +42,7 @@ type request struct {
 	Boot  string   `json:"boot"` // hello: the bootStamp of the tab's first hello, '' before it
 	Root  string   `json:"root"` // all but freeOps: the folder the page has open, as hello and chroot named it in "dir"
 	Qual  string   `json:"qual"` // def: what stands before the dot, for a.b
+	From  string   `json:"from"` // gitdiff: the old name of a renamed file
 	Src   string   `json:"src"`  // def: the text of the file as the page has it, when it is not saved
 
 	gen [2]int64 // termGen and commitGen of the socket when the request was read: see runSteps
@@ -122,7 +123,7 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 	case "gitshow":
 		return gitShow(root, r.Hash)
 	case "gitdiff":
-		return gitDiff(root, r.Hash, r.Path)
+		return gitDiff(root, r.Hash, r.Path, r.From)
 	case "dirs": // subfolders of a folder under home, for the folder picker
 		dir, err := s.folder(r.Path, false)
 		if err != nil {

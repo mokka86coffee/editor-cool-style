@@ -195,7 +195,8 @@ let shownDir = null;   // the tab's folder BR and CM were read for
 async function load(afterFetch) {
   const dir = demo ? '' : myDir(); let r;
   try { r = await call('gitlog', { path: extra }); }
-  catch (e) { shownDir = null; BR = []; CM = []; render(); return empty(e.message === 'unknown command' ? 'сервер старой версии: остановите его и запустите заново' : e.message === 'not a repository' ? 'эта папка не в git-репозитории' : e.message === 'folder changed' ? FOLDER : e.message === 'no parent' ? NOPARENT : 'нет связи с сервером'); }
+  catch (e) { if (!demo && dir !== myDir()) return; shownDir = null; BR = []; CM = []; render(); return empty(e.message === 'unknown command' ? 'сервер старой версии: остановите его и запустите заново' : e.message === 'not a repository' ? 'эта папка не в git-репозитории' : e.message === 'folder changed' ? FOLDER : e.message === 'no parent' ? NOPARENT : 'нет связи с сервером'); }
+  if (!demo && dir !== myDir()) return;   // read for a folder the tab has left: a newer load shows the new one
   shownDir = dir; const keep = sel >= 0 && CM[sel] ? CM[sel].h : null;
   prefix = r.prefix || ''; shown = r.all ? '*' : r.scope || r.branch || ''; if (!r.all && !r.scope) extra = '';
   const loc = r.branches || []; nLocal = loc.length; maxRemotes = r.maxRemotes || 15; BR = loc.concat(r.remotes || []); CM = r.commits || [];
@@ -225,6 +226,7 @@ function render() {
     (b.up ? `<button type="button" class="ic" data-act="remote" ${/\/(main|master)$/.test(b.up) ? 'disabled' : ''} title="${/\/(main|master)$/.test(b.up) ? 'main и master на сервере не удаляются отсюда' : 'Удалить ' + esc(b.up) + ' на сервере'}" aria-label="Удалить ${esc(b.up)} на сервере"><svg viewBox="0 0 16 16"><path d="M4.6 12.5h6.6a2.6 2.6 0 0 0 .4-5.2 3.8 3.8 0 0 0-7.3-.9 3 3 0 0 0 .3 6.1zM6.4 8l3.2 3.2M9.6 8l-3.2 3.2"/></svg></button>` : '') + `</span>`;
   const row = (b, i) => `<div class="br${b.cur ? ' cur' : ''}${b.n === shown ? ' pick' : idx.has(b.h) ? '' : ' off'}${b.remote ? ' rm' : ''}" data-i="${i}" title="${esc(b.n)} · клик показывает граф этой ветки"><span>${esc(b.n)}</span>${b.ahead ? `<em>${b.ahead}↑</em>` : ''}${b.behind ? `<em>${b.behind}↓</em>` : ''}${b.remote ? '' : acts(b)}<span class="t">${ago(b.tip)}</span></div>`;
   $('h2').textContent = shown === '*' ? 'граф · все свежие ветки' : 'граф · ' + shown; $('h2').style.textTransform = shown === '*' ? '' : 'none';
+  clearTimeout(armT); armed = null;   // the rows are drawn anew: a delete armed on the old ones is dropped with its label
   $('branches').innerHTML = `<div class="br all${shown === '*' ? ' pick' : ''}" data-all="1" title="Все ветки с коммитами за последние две недели в одном графе"><span>все свежие вместе</span></div><div class="bh cap">локальные · ${nLocal}</div>` + BR.slice(0, nLocal).map(row).join('') + (BR.length > nLocal ? `<div class="bh cap">удалённые · последние ${Math.min(maxRemotes, BR.length - nLocal)}</div>` + BR.slice(nLocal).map((b, i) => row(b, i + nLocal)).join('') : '');
   $('rows').innerHTML = CM.map((c, i) => `<div class="cm engr${c.p.length > 1 ? ' mg' : ''}${c.wt ? ' wt' : ''}" data-i="${i}" style="left:${tx}px;top:${PT + i * rh}px" title="${esc(c.s)}"><span class="h">${c.wt ? 'сейчас' : c.h.slice(0, 7)}</span><span class="m">${refsOf(c)}${esc(c.s)}</span><span class="a">${esc(c.a)} · ${ago(c.t)}</span></div>`).join('');
   // the graph itself, on its own canvas that scrolls with the rows
@@ -277,7 +279,7 @@ async function fetchNow(force) {
   try { await call('gitfetch'); fetchedAt = Date.now(); b.className = 'ok'; b.textContent = 'fetch · только что'; b.title = 'Обновлено. Клик — обновить ещё раз'; fetching = false; await load(true); }
   catch (e) { fetching = false; b.className = 'err'; b.textContent = 'fetch не прошёл'; b.title = e.message === 'unknown command' ? 'сервер старой версии: перезапустите его' : e.message === 'folder changed' ? FOLDER : e.message === 'no parent' ? NOPARENT : e.message; }
 }
-setInterval(() => { const b = $('fetchB'); if (fetchedAt && !fetching && b.className === 'ok') { const m = (Date.now() - fetchedAt) / 60000 | 0; b.textContent = m ? `fetch · ${m} мин назад` : 'fetch · только что'; } }, 20000);
+setInterval(() => { if (asleep()) return; const b = $('fetchB'); if (fetchedAt && !fetching && b.className === 'ok') { const m = (Date.now() - fetchedAt) / 60000 | 0; b.textContent = m ? `fetch · ${m} мин назад` : 'fetch · только что'; } }, 20000);
 
 /* ---------- a commit, its files, a diff ---------- */
 async function select(i, quiet) {
@@ -289,17 +291,22 @@ async function select(i, quiet) {
   let r; try { r = await call('gitshow', { hash: c.h }); } catch (e) { if (my === selSeq) { $('files').innerHTML = ''; $('diff').innerHTML = `<div class="empty">не удалось прочитать коммит</div>`; } return; }
   if (my !== selSeq) return;
   files = r.files || []; $('chH').textContent = (r.msg || c.s).split('\n')[0]; $('chH').title = r.msg || '';
-  $('chS').innerHTML = `<b>${label}</b> · ${who} · файлов: ${files.length}`;
+  const more = r.total > files.length ? r.total - files.length : 0;   // the server lists the first few hundred and says how many there are
+  $('chS').innerHTML = `<b>${label}</b> · ${who} · файлов: ${more ? files.length + ' из ' + r.total : files.length}`;
   const bars = n => n < 0 ? 0 : n === 0 ? 0 : Math.min(5, 1 + Math.floor(Math.log2(n)));
   const goBtn = f => { const why = f.k === 'D' ? 'файл удалён, открывать нечего' : !f.path.startsWith(prefix) ? 'файл вне открытой в редакторе папки' : ''; return `<button type="button" class="ic go" ${why ? 'disabled' : ''} title="${why || 'Открыть в редакторе'}" aria-label="Открыть ${esc(f.path)} в редакторе"><svg viewBox="0 0 16 16"><path d="M9 3h4v4M13 3L7.5 8.5M6.5 3.5H3.5v9h9v-3"/></svg></button>`; };
-  $('files').innerHTML = files.map((f, k) => { const p = f.path.lastIndexOf('/'); return `<div class="f engr" data-i="${k}" title="${esc(f.path)}${f.add >= 0 ? ` · +${f.add} −${f.del}` : ''}" style="--c:${f.k === 'A' ? 'var(--teal)' : f.k === 'D' ? 'var(--red)' : f.k === 'R' ? 'var(--blue)' : 'var(--hot)'}">${esc(f.path.slice(p + 1))}<span>${esc(p < 0 ? '' : f.path.slice(0, p))}</span>${goBtn(f)}<i class="bar">${'<u></u>'.repeat(bars(f.add))}${'<u class="d"></u>'.repeat(bars(f.del))}</i></div>`; }).join('');
+  $('files').innerHTML = files.map((f, k) => { const p = f.path.lastIndexOf('/'); return `<div class="f engr" data-i="${k}" title="${esc(f.path)}${f.from ? ' ← ' + esc(f.from) : ''}${f.add >= 0 ? ` · +${f.add} −${f.del}` : ''}" style="--c:${f.k === 'A' ? 'var(--teal)' : f.k === 'D' ? 'var(--red)' : f.k === 'R' ? 'var(--blue)' : 'var(--hot)'}">${esc(f.path.slice(p + 1))}<span>${esc(p < 0 ? '' : f.path.slice(0, p))}${f.from ? ' ← ' + esc(f.from) : ''}</span>${goBtn(f)}<i class="bar">${'<u></u>'.repeat(bars(f.add))}${'<u class="d"></u>'.repeat(bars(f.del))}</i></div>`; }).join('')
+    + (more ? `<div class="empty" id="more">… и ещё ${more}: здесь показаны первые ${files.length}</div>` : '');
   if (files.length) showFile(0); else $('diff').innerHTML = `<div class="empty">${c.p.length > 1 ? 'слияние без собственных изменений' : 'в коммите нет изменённых файлов'}</div>`;
 }
-async function showFile(k) {
-  fileSel = k; document.querySelectorAll('.f').forEach((e, i) => e.classList.toggle('on', i === k));
+// the diff of the chosen file while it is read: opening that file waits for it, to land on its first change
+let diffP = null;
+function showFile(k) { return diffP = readDiff(k); }
+async function readDiff(k) {
+  fileSel = k; firstLine = 0; document.querySelectorAll('.f').forEach((e, i) => e.classList.toggle('on', i === k));
   const f = files[k], c = CM[sel], my = ++fileSeq; if (!f || !c) return;
   $('diff').innerHTML = '<div class="empty">читаю…</div>';
-  let r; try { r = await call('gitdiff', { hash: c.h, path: f.path }); } catch (e) { if (my === fileSeq) $('diff').innerHTML = `<div class="empty">не удалось прочитать изменения</div>`; return; }
+  let r; try { r = await call('gitdiff', { hash: c.h, path: f.path, from: f.from || '' }); } catch (e) { if (my === fileSeq) $('diff').innerHTML = `<div class="empty">не удалось прочитать изменения</div>`; return; }
   if (my !== fileSeq) return;
   $('diff').innerHTML = patchHTML(r.patch || '', f); { const a = $('diff').querySelector('.dl.add') || $('diff').querySelector('.dl:not(.hunk):not(.del)'); firstLine = a ? +a.dataset.n || 0 : 0; }
   $('diff').insertAdjacentHTML('beforeend', (r.cut ? `<div class="empty">… дальше обрезано, файл слишком большой</div>` : '')); $('diff').scrollTop = 0; $('diff').scrollLeft = 0;
@@ -329,7 +336,7 @@ async function openInEditor(k, line) {
   const f = files[k]; if (!f || f.k === 'D') return say('файл удалён в этом коммите, открывать нечего', true);
   if (!f.path.startsWith(prefix)) return say('файл лежит вне папки, открытой в редакторе', true);
   if (parent === window) return say('редактор не открыт: этот экран запущен отдельно', true);
-  if (!line && k !== fileSel) await showFile(k);                                          // read its diff first, to land on the first changed line
+  if (!line) await (k === fileSel ? diffP : showFile(k));                                // its diff first (a click may have just asked for it), to land on the first changed line
   parent.postMessage({ t: 'beacon-open-file', path: f.path.slice(prefix.length), line: line || (k === fileSel ? firstLine : 0) }, location.origin === 'null' ? '*' : location.origin);
 }
 $('files').addEventListener('click', e => { const r = e.target.closest('.f'); if (!r) return; if (e.target.closest('.go')) return openInEditor(+r.dataset.i); showFile(+r.dataset.i); });
@@ -390,8 +397,15 @@ $('fetchB').addEventListener('click', () => fetchNow(true));
 addEventListener('message', e => { if (e.data !== 'beacon-git-open' || e.source !== parent) return;
   disarm();   // nothing stays armed; the lists and the chosen commit go only when the tab's folder is another one now, before load answers
   if (!demo && myDir() !== shownDir) { BR = []; CM = []; sel = -1; render(); empty('…'); }
-  if (demo || online) load(); else if (out) connect(); });
-addEventListener('focus', () => { if (demo || online) load(); });
+  wake(); if (demo || online) refresh(); else if (out) connect(); });
+// coming back to the window re-reads the repository, but not while the screen is closed, and not twice when opening it gives the frame the focus too
+// (two at once are joined only for the same folder: the tab may have moved to another one meanwhile)
+function refresh() {
+  if (!(demo || online) || asleep()) return; const dir = demo ? '' : myDir();
+  if (refresh.p && refresh.dir === dir) return refresh.p;
+  const p = refresh.p = load().finally(() => { if (refresh.p === p) refresh.p = null; }); refresh.dir = dir; return p;
+}
+addEventListener('focus', refresh);
 let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { render(); }, 160); });
 
 let last = 0, acc = 0;
@@ -404,10 +418,16 @@ function frame(ms) {
     for (let j = 0; j < 4; j++) { const q = bez(d.s.c, Math.max(0, d.t - j * .014)); fl.fillStyle = `rgba(${d.s.col},${(.9 - j * .22) * Math.min(1, d.t * 6)})`; fl.beginPath(); fl.arc(q[0], q[1], 1.5 - j * .25, 0, 6.283); fl.fill(); }
   }
   fl.globalCompositeOperation = 'source-over';
-  if (!document.hidden) requestAnimationFrame(frame); else setTimeout(() => requestAnimationFrame(frame), 500);
+  if (asleep()) { looping = false; return; }   // nothing is drawn while the screen is closed or the tab hidden; wake starts it again
+  requestAnimationFrame(frame);
 }
+// the editor hides the frame when the screen closes: then this page rests (no drawing, no re-reading)
+function asleep() { if (document.hidden) return true; try { const f = frameElement; return !!f && !f.offsetParent && !f.getClientRects().length; } catch (e) { return false; } }
+let looping = false;
+function wake() { if (!still && !looping && !asleep()) { looping = true; last = 0; requestAnimationFrame(frame); } }
+document.addEventListener('visibilitychange', wake);
 render(); if (demo) load(); else connect();
-if (!still) requestAnimationFrame(frame);
+wake();
 })();
 </script>
 </body>
