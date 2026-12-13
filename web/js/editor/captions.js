@@ -36,6 +36,7 @@ function paintTag() {
   s.textContent = txt; s.style.color = col;
   $('rootBtn').innerHTML = (sshLabel ? `<span class="ssh">SSH · ${esc(sshLabel)}</span>` : '') + esc(rootName ? rootName + ' ▾' : (online ? 'папка ▾' : ''));
   $('tagM').textContent = cur ? base(cur.path) : (rootName || 'Beacon');
+  typeof ringName === 'function' && ringName();                                           // the same name along the beacon ring (scene/ringname.js)
   $('coords').textContent = cur ? (dirOf(cur.path) || rootName || '·') : (online ? 'Ctrl+P файлы · Alt+O папка' : '');
 }
 function flash(msg, isErr) {

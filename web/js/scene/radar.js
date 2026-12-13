@@ -44,7 +44,7 @@ function rdSqueeze(n) {                                                         
 function rdOn() { return !narrow && W >= 860; }
 function rdLayout() {
   const on = rdOn(); hero.classList.toggle('rd-on', on); rd.hov = null; rd.pos.clear(); rdChipHide();
-  if (!on) { rd.lay = null; rdPaint(); return; }
+  if (!on) { rd.lay = null; typeof ringName === 'function' && ringName(); rdPaint(); return; }
   const under = rd.chg, root = rdNode('', ''), files = [], folds = [];
   for (const f of under) {
     const parts = f.path.split('/'); let n = root; n.n++;
@@ -77,7 +77,7 @@ function rdLayout() {
 function rdGeo() {
   const L = rd.lay; if (!L) return;
   const rIn = RAD * .42, rOut = Math.max(RAD * .9, Math.min(RAD * 1.5, H - by - 16, by - 16, bx - 16, W - bx - 16)), step = (rOut - rIn) / (L.flat ? 1 : L.rings);
-  Object.assign(L, { rIn, rOut, step });
+  Object.assign(L, { rIn, rOut, step }); typeof ringName === 'function' && ringName();   // the folder name on the ring moves outside the outer ring (scene/ringname.js)
   for (const fd of L.folds) fd.r = L.flat ? rIn + step * .12 : rIn + step * (fd.d - .55);
   for (const f of L.files) {
     const r = L.flat ? rIn + step * (.3 + .7 * f.ray) : rIn + step * f.d;
@@ -164,6 +164,7 @@ function rdBusy() {
     if (e.hidden || e.closest('[hidden]')) continue; const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1 || getComputedStyle(e).visibility === 'hidden') continue;
     out.push(r);
   }
+  if (typeof ringNameBoxes === 'function') out.push(...ringNameBoxes());          // the letters of the folder name on the ring (scene/ringname.js)
   return out;
 }
 const rdHit = (a, b, m) => a.left < b.right + m && b.left < a.right + m && a.top < b.bottom + m && b.top < a.bottom + m;

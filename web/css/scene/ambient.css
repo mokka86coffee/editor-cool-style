@@ -6,6 +6,11 @@
 #themeBtn, #pomoBtn, #sndBtn { background: none; border: 0; padding: 6px 0; color: var(--mute); cursor: var(--mcp); white-space: nowrap; } #themeBtn:hover, #pomoBtn:hover, #sndBtn:hover { color: var(--ink); }
 #themeBtn b { display: inline; font-weight: 500; color: var(--hot); } #pomoBtn.run { color: var(--hot); } #pomoBtn.rest { color: var(--teal); } #sndBtn.off { opacity: .45; text-decoration: line-through; }
 #ring { filter: hue-rotate(var(--rh, 0deg)); }
+/* the folder name along the ring (js/scene/ringname.js): ring orange, turned with the ring's hue; still, with a soft glow */
+#ringName { position: absolute; overflow: visible; pointer-events: none; filter: drop-shadow(0 0 2.5px rgba(255,150,60,1)) drop-shadow(0 0 14px rgba(255,110,24,.75)); }   /* near and far glow */
+#ringName text { fill: #ffdcb8; font: 500 15px var(--caps); text-transform: uppercase; }
+#ringName path { fill: none; stroke: none; }
+html.edfull #ringName { display: none; }
 /* scenes: in space the planet stands where the beacon is, so its core is hidden and the arcs become a faint orbit */
 [data-scene="space"] #ring .glow { opacity: 0; } [data-scene="space"] #ring canvas { opacity: .3; }
 [data-scene="ocean"] #ring canvas { opacity: .55; }
