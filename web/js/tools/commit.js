@@ -2,6 +2,7 @@
 // ---- commit: as in a terminal, git runs the hooks first and then wants the message. The console of the hooks is on the left,
 // the message on the right, the disk between them saves. Opening the window starts git at once. ----
 const cmEl = $('cm'), cmMsg = $('cmMsg'), cmOut = $('cmOut'); let cmList = [], cmBusy = false, cmLine = null, cmCarry = '', cmT0 = 0, cmTick = 0;
+let cmChgSeq = 0;                                                                           // only the latest gitchanges request paints the ticks (answers can come out of order)
 const cm = { phase: '', run: 0, early: [], armed: false, restart: false, closing: false, opening: false };   // phase: hook → ready → save → (push) → done, or bad. opening: Alt+K is already fetching the file list
 function cmState(st, text) { cmEl.classList.remove('hook', 'rdy', 'save', 'ok', 'bad', 'armed'); if (st) for (const c of st.split(' ')) cmEl.classList.add(c); $('cmState').textContent = text; }
 function cmPaint() {
@@ -68,7 +69,7 @@ async function cmPrep(all) {                                                    
 function cmReady(o) {                                                                       // the hooks are through and git is waiting for the message
   cm.phase = 'ready'; cmClock(false); cmAdd('✔ проверки пройдены · git ждёт сообщение', 'ok'); cmState('rdy', 'жду сообщение');
   if (o.msg && !cmMsg.value.trim()) { cmMsg.value = o.msg; cmGrow(); }                      // what a prepare-commit-msg hook put there, e.g. a ticket number
-  call('gitchanges').then(r2 => { if (!r2.none && cm.phase === 'ready') { cmFilesPaint(r2, false); cmPaint(); } }).catch(() => {});
+  const my = ++cmChgSeq; call('gitchanges').then(r2 => { if (my === cmChgSeq && !r2.none && cm.phase === 'ready') { cmFilesPaint(r2, false); cmPaint(); } }).catch(() => {});
   if (cm.armed) cmSubmit(); else snd('tick');
 }
 async function cmSubmit() {
@@ -99,14 +100,14 @@ async function cmEnd(o) {
     else { cmAdd('✘ проверки не прошли, код ' + o.code + ' · поправьте и нажмите на диск', 'err'); cmState('bad', 'повторить'); flash('проверки не прошли', true); }   // the message stays
   }
   readBranch(); headsRefresh(true);
-  call('gitchanges').then(r2 => { if (!r2.none) { cmFilesPaint(r2, false); cmPaint(); } }).catch(() => {});
+  const my = ++cmChgSeq; call('gitchanges').then(r2 => { if (my === cmChgSeq && !r2.none) { cmFilesPaint(r2, false); cmPaint(); } }).catch(() => {});
 }
 function cmDisk() {                                                                         // the disk, or Enter in the message
   if (cm.phase === 'lost') return call('gitlog').then(r => {                                // the save was cut off (haltRuns): HEAD moved to a commit with this subject = it was made
     const c = r.head && r.head !== cm.head && (r.commits || []).find(x => x.h === r.head);
     if (c && c.s === cm.subj) {
       lsSet('beacon-commit-msg', ''); cmMsg.value = ''; cmGrow(); cm.phase = 'done'; cmNote(''); cmAdd('✔ коммит сделан', 'ok'); cmState('ok', 'готово'); flash('коммит сделан'); snd('save');
-      readBranch(); headsRefresh(true); return call('gitchanges').then(r2 => { if (!r2.none) { cmFilesPaint(r2, false); cmPaint(); } }).catch(() => {});
+      readBranch(); headsRefresh(true); const my = ++cmChgSeq; return call('gitchanges').then(r2 => { if (my === cmChgSeq && !r2.none) { cmFilesPaint(r2, false); cmPaint(); } }).catch(() => {});
     }
     cm.phase = 'bad'; cmDisk();
   }).catch(e => cmNote(ERR[e.message] || 'git не ответил'));
@@ -114,7 +115,7 @@ function cmDisk() {                                                             
   if (cm.phase === 'save' || cm.phase === 'push') return;
   if (cm.phase === 'pushfail') { cm.phase = 'push'; cmBusy = true; cmState('save', 'push'); cmClock(true); return call('gitpush').then(r => cmAdopt(r.run)).catch(e => { if (cm.phase !== 'push') return; cmBusy = false; cmClock(false); cm.phase = 'pushfail'; cmState('bad', 'push не прошёл'); cmNote('push не запустился: ' + (e && (ERR[e.message] || e.message) || 'ошибка')); }); }
   if (cm.phase === 'bad' && cmNone()) return cmPrep(false);                                 // all ticks taken off: say so, do not tick everything and "git add -A"
-  call('gitchanges').then(r => {                                                            // done or failed: once more
+  ++cmChgSeq; call('gitchanges').then(r => {                                               // done or failed: once more; a list asked for earlier no longer paints
     if (r.none || !r.files.length) { cmNote('изменений нет: коммитить нечего'); return; }
     const all = !r.anyStaged; cmFilesPaint(r, all); cmPaint(); cmNote(''); cmPrep(all);
   }).catch(e => cmNote(ERR[e.message] || 'git не ответил'));
@@ -128,6 +129,7 @@ function cmClose() {
 function cmGrow() { cmMsg.style.height = 'auto'; cmMsg.style.height = Math.min(cmMsg.scrollHeight + 2, innerHeight * .26) + 'px'; }
 async function cmToggle(boxes) {                                                            // ticks changed: the index follows, and the hooks start over on the new set
   cmNote('');
+  ++cmChgSeq;                                                                               // a file list asked for before these ticks changed must not paint the old ones back
   try { for (const b of boxes) await call('gitstage', { path: cmList[+b.dataset.i].path, push: b.checked }); } catch (e) { cmNote('git не смог изменить набор файлов'); }
   cmPaint();
   if (cmBusy || cm.phase === 'ready') { if (cm.phase === 'save' || cm.phase === 'push') return; cm.restart = true; call('commitkill').catch(() => {}); } else cmPrep(false);

@@ -21,8 +21,10 @@ var freeOps = map[string]bool{"hello": true, "dirs": true, "chroot": true, "term
 
 // ---------- commands ----------
 
-// slowOps may take seconds (the network, a big tree, the user's shell starting up); each runs beside the others.
-var slowOps = map[string]bool{"gitfetch": true, "gitpushdel": true, "gitbranchdel": true, "search": true, "gitprep": true, "gitpush": true, "gitlog": true, "def": true}
+// slowOps may take seconds (the network, a big tree, git on a big repository,
+// the user's shell starting up); each runs beside the others.
+var slowOps = map[string]bool{"gitfetch": true, "gitpushdel": true, "gitbranchdel": true, "search": true, "gitprep": true, "gitpush": true, "gitlog": true, "def": true,
+	"gitchanges": true, "gitshow": true, "gitdiff": true, "branch": true, "tree": true}
 
 type request struct {
 	ID    int64    `json:"id"`

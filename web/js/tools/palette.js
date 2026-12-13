@@ -1,6 +1,7 @@
 'use strict';
 // ---- palette: Ctrl+P finds a file by name, Ctrl+O shows the folder as a tree, "~/" or "/" in the box picks another folder ----
-let sshLabel = '', palSel = 0, palHits = [], palMode = 'tree', palSeq = 0, tree = null; const expanded = new Set(['']), dirCache = new Map();
+// treeSeq: only the latest tree request paints the file list (the server answers tree off its read loop, out of order)
+let sshLabel = '', palSel = 0, palHits = [], palMode = 'tree', palSeq = 0, treeSeq = 0, tree = null; const expanded = new Set(['']), dirCache = new Map();
 function rank(q, p) {
   const lp = p.toLowerCase(), b = lp.slice(lp.lastIndexOf('/') + 1); let i = b.indexOf(q);
   if (i >= 0) return 3000 - i * 10 - p.length; i = lp.indexOf(q); if (i >= 0) return 2000 - i - p.length;
@@ -61,7 +62,7 @@ async function chroot(path) {
   try {
     const r = await call('chroot', { path }); rootName = r.root; myDir = r.dir; away = false; document.title = rootName + ' · Beacon';
     docs.clear(); order = []; cur = null; show(null); expanded.clear(); expanded.add(''); dirCache.clear();
-    setFiles((await call('tree')).files); flash('открыта папка ' + r.dir); readBranch(); palette('tree');
+    const my = ++treeSeq, t = await call('tree'); if (my === treeSeq) setFiles(t.files); flash('открыта папка ' + r.dir); readBranch(); palette('tree');
   } catch (e) { palError(ERR[e.message] || e.message); }
 }
 function palAct(r, how) {                                                                   // how: 'enter' | 'right' | 'left'
@@ -83,7 +84,7 @@ function palette(mode) {
   $('palIn').value = mode === 'dirs' ? (myDir.startsWith('~/') ? myDir.slice(0, myDir.lastIndexOf('/') + 1) : '~/') : '';                      // the picker starts next to the folder that is open now
   if (cur) for (let d = dirOf(cur.path); d; d = dirOf(d)) expanded.add(d);
   palRender(); $('palIn').focus();
-  if (online && !away) call('tree').then(r => { setFiles(r.files); if (!el.hidden) palRender(true); }).catch(() => {});
+  if (online && !away) { const my = ++treeSeq; call('tree').then(r => { if (my !== treeSeq) return; setFiles(r.files); if (!el.hidden) palRender(true); }).catch(() => {}); }
 }
 $('palIn').addEventListener('input', () => palRender());
 $('palIn').addEventListener('keydown', e => {

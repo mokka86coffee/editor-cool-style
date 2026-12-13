@@ -151,7 +151,7 @@ async function enter(take) {
       catch (e) { if (e.message !== 'offline' && e.message !== 'not in session') goAway(); return; }   // the server stays in another folder: nothing of it is loaded
     }
     away = false;
-    setFiles((await call('tree')).files); document.title = rootName + ' · Beacon';
+    const my = ++treeSeq, t = await call('tree'); if (my === treeSeq) setFiles(t.files); document.title = rootName + ' · Beacon';
     if (cur && cur.lv && cur.lv.halted && cur.lv.on && !cur.lv.busy && !cur.dirty) runLive(cur);   // a Live run cut off by haltRuns runs again
     for (const d of order) call('open', { path: d.path }).then(r => { if (r.mtime !== d.mtime) { if (d.dirty) d.conflict = true; else onDiskChange(d.path, r.mtime); } }).catch(() => {});   // after a reconnect: watch the open files again
   } catch (e) {} finally { entering = false; }

@@ -33,7 +33,8 @@ function paintBranch(r) {                                                       
   e.innerHTML = html; e.className = r.detached ? 'det' : ''; e.title = tips.join('\n');
   $('cmBtn').classList.toggle('has', /[!+?✘»]/.test(r.flags || ''));                           // something to commit
 }
-function readBranch() { if (online && !document.hidden) call('branch').then(paintBranch).catch(() => {}); }
+let branchSeq = 0;                                                                          // only the latest branch request paints (answers can come out of order)
+function readBranch() { if (online && !document.hidden) { const my = ++branchSeq; call('branch').then(r => { if (my === branchSeq) paintBranch(r); }).catch(() => {}); } }
 setInterval(readBranch, 4000); paintBranch(null);
 
 $('rootBtn').addEventListener('click', () => palette('dirs'));
