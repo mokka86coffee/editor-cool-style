@@ -1,7 +1,7 @@
 'use strict';
 // ---- def: Cmd/Ctrl+click or F12 on a name. Where the name is only used, its declaration alone opens in a small window by the name;
 // on the line that declares it, the search window opens with every place it is used. The caret stays where it is ----
-const df = { defs: [], i: 0, seq: 0, name: '', at: null, more: false, pkg: '' };
+const df = { defs: [], i: 0, seq: 0, wait: 0, t: 0, name: '', at: null, more: false, pkg: '' };   // wait: the seq of the request still on its way (0 when none), t: when it was sent
 function nameAt() {                                                                        // the name at the caret and what stands before its dot. A caret just after the name (the right half of its last letter) still belongs to it
   if (!cur || ta.selectionStart !== ta.selectionEnd) return null;
   const v = ta.value, W = /[\p{L}\p{N}_$]/u; let at = ta.selectionStart;
@@ -14,10 +14,11 @@ function nameAt() {                                                             
 async function defOpen() {
   if (toolStop(false, true)) return;
   const n = nameAt(), d = cur; if (!n || !online) return peekOpen('proj', true);            // no server (a draft): the project search window instead
-  const seq = ++df.seq; let r;
+  const seq = df.wait = ++df.seq; df.t = performance.now(); let r;
   try { r = await call('def', Object.assign({ path: d.path, text: n.name, line: n.line, qual: n.qual }, d.dirty ? { src: ta.value } : null)); }
-  catch (e) { if (seq === df.seq && cur === d) peekOpen('proj', true); return; }
+  catch (e) { if (seq === df.seq && cur === d) { df.wait = 0; peekOpen('proj', true); } return; }
   if (seq !== df.seq || cur !== d) return;
+  df.wait = 0;
   if (r.decl) return peekOpen('proj', true);                                               // the declaration itself was clicked: where it is used
   df.name = n.name; df.at = n; df.defs = r.defs || []; df.more = !!r.more; df.pkg = r.pkg || ''; df.i = 0; if (!$('peek').hidden) peekClose(); dfPaint();
 }
@@ -54,5 +55,8 @@ $('df').addEventListener('keydown', e => {
   if (hit) { e.preventDefault(); e.stopPropagation(); }
 });
 $('df').addEventListener('focusout', e => { if (!$('df').contains(e.relatedTarget) && document.hasFocus()) dfClose(); });   // anything else taking the keyboard closes it
+// a key or a press anywhere while the answer is on its way (typing, Esc, a click in the tree, the search window) cancels it:
+// the card opens only on a page left as it was at the click. A modifier alone does not count, nor the key or click that asked
+['keydown', 'pointerdown'].forEach(t => addEventListener(t, e => { if (df.wait && df.wait === df.seq && e.timeStamp > df.t && !/^(Meta|Control|Shift|Alt)$/.test(e.key || '')) df.seq++; }, true));
 $('dfX').addEventListener('click', () => dfClose(true)); $('dfPath').addEventListener('click', dfGo);
 addEventListener('resize', () => dfClose());
