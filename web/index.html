@@ -787,7 +787,7 @@ const KWS = {}; for (const k in KW) KWS[k] = new Set(KW[k].split(' '));
 const NONE = new Set(), LIT = /^(true|false|null|undefined|nil|None|True|False|NaN|iota)$/, TYPES = /^(string|number|boolean|void|any|never|unknown|int|int8|int16|int32|int64|uint|uint8|uint16|uint32|uint64|float32|float64|byte|rune|bool|error|str|float|dict|list|tuple|object)$/;
 function langOf(path) {
   const name = path.split('/').pop().toLowerCase(), ext = name.includes('.') ? name.split('.').pop() : name;
-  const L = (kw, line, block, tpl, str = true) => ({ kw: kw ? KWS[kw] : NONE, line, block, tpl, str, mem: (kw === 'js' || kw === 'go' || kw === 'py' || kw === 'c') && ext !== 'vue' && ext !== 'svelte' });   // mem: a.b is a member chain here (not in vue and svelte, where a line may be a CSS selector)
+  const L = (kw, line, block, tpl, str = true) => ({ kw: kw ? KWS[kw] : NONE, line, block, tpl, str, code: !!kw, mem: (kw === 'js' || kw === 'go' || kw === 'py' || kw === 'c') && ext !== 'vue' && ext !== 'svelte' });   // code: a language with keywords, its dots and commas are drawn larger; mem: a.b is a member chain here (not in vue and svelte, where a line may be a CSS selector)
   if (/^(js|jsx|ts|tsx|mjs|cjs|vue|svelte)$/.test(ext)) return L('js', '//', ['/*', '*/'], true);
   if (ext === 'go') return L('go', '//', ['/*', '*/'], true);
   if (/^(c|h|cpp|hpp|cc|java|kt|kts|swift|rs|cs|php|scala|dart|proto)$/.test(ext)) return L('c', '//', ['/*', '*/'], false);
@@ -824,19 +824,33 @@ function scan(text, lang) {
 }
 const reWord = /[A-Za-z_$Ѐ-ӿ][\w$Ѐ-ӿ]*/y, reNum = /\d[\w.]*/y, reSp = /\s+/y;
 // member chains (a.b.c, a?.b, a!.b, a line that starts with .b): the name at i comes after such a dot when something that can own a member stands before the dot,
-// or nothing but indentation does; "...args" and "from .mod" are not chains. reMore: the chain goes on after the name
-const reOwner = /[\w$)\]}"'`?!Ѐ-ӿ]/, reMore = /\s*[?!]?\.(?![.\d])/y, reIndent = /^\s*$/;
-function memberMark(line, i, e) {                                                          // the mark for the name line[i..e): ' mb' the last name of a chain, called or not; ' mc' a call the chain goes on after: a.b().c; ' mi' a name inside a chain; '' not a member
-  if (i > 1) { const c = line[i - 2]; if (c === '.' || !(reOwner.test(c) || ((c === ' ' || c === '\t') && reIndent.test(line.slice(0, i - 1))))) return ''; }
-  if (line[e] !== '(') { reMore.lastIndex = e; return reMore.test(line) ? ' mi' : ' mb'; }
-  let d = 0, k = e;                                                                         // to the bracket that closes the call; one that closes on another line counts as the end of the chain
+// or nothing but indentation does; "...args" and "from .mod" are not chains. reMore: the chain goes on after the name: .c, ?.c, !.c, !!.c
+const reOwner = /[\w$)\]}"'`?!Ѐ-ӿ]/, reMore = /\s*(?:\?|!+)?\.(?![.\d])/y, reIndent = /^\s*$/, reGen = /[\w$\s,.\[\]|?:*]/, CLOSER = { '(': ')', '[': ']', '<': '>' };
+function closeOf(line, k) {                                                                // the index of the bracket that closes line[k]; -1 when it closes on another line, and for "<" also when what is inside cannot be type arguments
+  const o = line[k], cl = CLOSER[o]; let d = 0;
   for (; k < line.length; k++) {
     const c = line[k];
-    if (c === '(') d++; else if (c === ')') { if (!--d) break; }
+    if (c === o) d++; else if (c === cl) { if (!--d) return k; }
     else if (c === '"' || c === "'" || c === '`') { for (k++; k < line.length && line[k] !== c; k++) if (line[k] === '\\') k++; }
+    else if (o === '<' && !reGen.test(c)) return -1;
   }
-  if (k >= line.length) return ' mb';
-  reMore.lastIndex = k + 1; return reMore.test(line) ? ' mc' : ' mb';
+  return -1;
+}
+function memberMark(line, i, e) {                                                          // the mark for the name line[i..e): ' mb' the last name of a chain, called or not; ' mc' a call the chain goes on after: a.b().c; ' mi' a name inside a chain; '' not a member
+  if (i > 1) { const c = line[i - 2]; if (c === '.' || !(reOwner.test(c) || ((c === ' ' || c === '\t') && reIndent.test(line.slice(0, i - 1))))) return ''; }
+  let k = e, call = false;                                                                  // what belongs to the name itself is stepped over: (...) and [...], also after "?." or "!", and <...> right before "("
+  for (;;) {
+    let j = k; while (line[j] === '!') j++;
+    if (line[j] === '?' && line[j + 1] === '.' && (line[j + 2] === '(' || line[j + 2] === '[')) j += 2;
+    const c = line[j];
+    if (c !== '(' && c !== '[' && c !== '<') break;
+    const end = closeOf(line, j);
+    if (c === '<') { if (end < 0 || line[end + 1] !== '(') break; }
+    else if (end < 0) return ' mb';                                                         // a bracket that closes on another line counts as the end of the chain
+    if (c === '(') call = true;
+    k = end + 1;
+  }
+  reMore.lastIndex = k; return reMore.test(line) ? (call ? ' mc' : ' mi') : ' mb';
 }
 function tplBody(line, i, lang) {                                                          // inside a template string from i; returns [html, next index, still open]
   let out = '', buf = '';
@@ -867,7 +881,7 @@ function paint(line, st, lang) {
     if ((m = reSp.exec(line))) { out += m[0]; i += m[0].length; continue; }
     if ((m = reNum.exec(line))) { out += span('n', m[0]); i += m[0].length; continue; }
     if ((m = reWord.exec(line))) { const w = m[0]; out += span((LIT.test(w) ? 'n' : lang.kw.has(w) ? 'k' : /^[A-Z][A-Z0-9_]+$/.test(w) ? 'u' : line[i + w.length] === '(' ? 'f2' : TYPES.test(w) ? 't' : /^[A-Z][a-z]/.test(w) ? 't2' : i > 0 && line[i - 1] === '.' ? 'v' : 'x') + (lang.mem && i > 0 && line.charCodeAt(i - 1) === 46 ? memberMark(line, i, i + w.length) : ''), w); i += w.length; continue; }
-    out += span(ch === ':' || (ch === '.' && (line[i + 1] === '.' || line[i - 1] === '.' || (line[i + 1] >= '0' && line[i + 1] <= '9'))) ? 'p' : ch === ';' || ch === ',' || ch === '.' || '()[]{}'.includes(ch) ? 'o br' : 'o', ch); i++;   // operators, brackets, commas and the dot of a.b are drawn larger; a colon, the dots of "..." and the dot of ".5" stay small
+    out += span(ch === ':' || (ch === '.' && (line[i + 1] === '.' || line[i - 1] === '.' || (line[i + 1] >= '0' && line[i + 1] <= '9'))) || ((ch === '.' || ch === ',') && !lang.code) ? 'p' : ch === ';' || ch === ',' || ch === '.' || '()[]{}'.includes(ch) ? 'o br' : 'o', ch); i++;   // operators and brackets are drawn larger, in a language with keywords also commas and the dot of a.b; a colon, the dots of "..." and the dot of ".5" stay small, as do dots and commas in prose, markup and data
   }
   return out;
 }
