@@ -24,12 +24,13 @@ function show(d) {
 }
 function addDoc(path, text, mtime, crlf) { const d = { path, text, saved: text, mtime, crlf, sel: [0, 0], scroll: [0, 0], dirty: false, conflict: false, unit: unitOf(text), last: text, hist: [], redo: [], marks: null, head: undefined }; docs.set(path, d); order.push(d); return d; }
 const opening = new Set();                                                                  // a second open of the same path before the first answer must not add a second tab
-async function openFile(path) {
-  if (docs.has(path)) return show(docs.get(path));
-  if (opening.has(path)) return;
+// quiet: a status line for a file that cannot be opened, in place of the error. The answer: whether the file is now the current one.
+async function openFile(path, quiet) {
+  if (docs.has(path)) { show(docs.get(path)); return true; }
+  if (opening.has(path)) return false;
   opening.add(path);
-  try { const r = await call('open', { path }); if (docs.has(path)) return show(docs.get(path)); const d = addDoc(path, r.text, r.mtime, r.crlf); show(d); headFetch(d); }
-  catch (e) { flash(ERR[e.message] || e.message, true); }
+  try { const r = await call('open', { path }); if (!docs.has(path)) { const d = addDoc(path, r.text, r.mtime, r.crlf); show(d); headFetch(d); } else show(docs.get(path)); return true; }
+  catch (e) { if (quiet) flash(quiet); else flash(ERR[e.message] || e.message, true); return false; }
   finally { opening.delete(path); }
 }
 async function save() {

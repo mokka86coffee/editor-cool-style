@@ -159,6 +159,10 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		c.watch = map[string]watched{}
 		c.mu.Unlock()
 		return map[string]any{"ok": true, "root": filepath.Base(dir), "dir": s.display(dir)}
+	case "pocket":
+		return s.pocketGet(root)
+	case "pocketsave":
+		return s.pocketSave(r, root)
 	case "close":
 		c.mu.Lock()
 		delete(c.watch, r.Path)

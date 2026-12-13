@@ -60,13 +60,14 @@ async function palRender(keepSel) {
 async function chroot(path) {
   stash(); const dirty = order.filter(d => d.dirty).map(d => base(d.path));   // away: saving is not possible, so the text is to be copied first
   if (dirty.length) return palError('не сохранён: ' + dirty.join(', ') + (away ? ' · скопируйте текст и закройте файл (Alt+W дважды)' : ' · сохраните или закройте (Alt+W дважды)'));
+  pocketRoot();   // the cards of this folder must not be saved into the next one (tools/pocket.js)
   try {
     const r = await call('chroot', { path }); rootName = r.root; myDir = r.dir; away = false; document.title = rootName + ' · Beacon';
     if (order.some(d => d.lv && d.lv.on)) call('livestop').catch(() => {});   // the files close with the folder: their Live run stops on the server too
     tm.cwd = ''; tmCwd(); if (tm.busy) tm.recwd = true;                       // the terminal starts in the new folder (termDir in term.go): the prompt names it, after a running command ends
     docs.clear(); order = []; cur = null; show(null); expanded.clear(); expanded.add(''); dirCache.clear();
-    const my = ++treeSeq, t = await call('tree'); if (my === treeSeq) setFiles(t.files); flash('открыта папка ' + r.dir); readBranch(); palette('tree');
-  } catch (e) { palError(ERR[e.message] || e.message); }
+    const my = ++treeSeq, t = await call('tree'); if (my === treeSeq) setFiles(t.files); flash('открыта папка ' + r.dir); readBranch(); palette('tree'); pocketLoad();
+  } catch (e) { palError(ERR[e.message] || e.message); pocketLoad(); }   // the folder stays: its cards again
 }
 function palAct(r, how) {                                                                   // how: 'enter' | 'right' | 'left'
   if (!r || r.t === 'note') return;

@@ -1,0 +1,173 @@
+# F9: the pocket (js/tools/pocket.js, pocket.go). Alt+A with one line, five lines, nothing selected, the same piece twice (two cards); a new
+# card at the right edge under the others; Alt+Shift+digit into an indented line, undone by one Cmd+Z; a click on the code inserts nothing,
+# text in a card is selected by the mouse without moving it or opening anything; a double click on the head goes to the source line, finds it
+# after an edit above, stays put when the line is gone; another file; a missing file; the pin icon pins and unpins; the tenth card pushes out
+# the oldest unpinned; Backspace under the mouse (not with text selected in the card); a real drag by the head, over the code, the card there
+# takes the hover; the place survives a reload, a new run of the server and a smaller window; the menu item «карман»; typing; a clean console.
+# Review fixes: nothing is changed or saved before the first load answers, nor after a failed one until the next connection; a change of folder
+# keeps only the pinned cards at once; a pinned card from another project opens nothing here; a file opened meanwhile is not closed by a jump
+# that found nothing; a repaint during a drag; a button released outside the window; Alt+Shift+digit with the pocket hidden, with a window
+# open, in a read-only file.
+#   python3 .claude/tests/f9.py        (F9_SHOT=<file.png>: also a screenshot with three cards, one under the mouse)
+import json
+from beacon_test import *
+
+APP = '\n'.join(['function outer(x) {', '  if (x) {', '    const a = 1;', '    const b = 2;', '    return a + b;', '  }', '}', '',
+                 *[f'export const v{i} = {i}; // filler {i}' for i in range(12)]]) + '\n'
+d = project({'app.ts': APP, 'lib/other.ts': 'export function other() {\n  return 42;\n}\n', 'gone.ts': 'const gone = 1;\n'})
+H = tempfile.mkdtemp(prefix='home-', dir=TMP)
+SHOT = os.environ.get('F9_SHOT')
+SEL = """((l0, l1, c0) => { const v = ta.value.split('\\n'); let a = 0; for (let i = 0; i < l0; i++) a += v[i].length + 1; let b = a;
+  for (let i = l0; i <= l1; i++) b += v[i].length + 1; ta.focus(); if (c0 != null) ta.setSelectionRange(a + c0, a + c0); else ta.setSelectionRange(a, b - 1); })"""
+def sel(pg, l0, l1=None, col=None): pg.evaluate(SEL + f"({l0}, {l0 if l1 is None else l1}, {'null' if col is None else col})"); time.sleep(.05)
+def cards(pg): return ev(pg, "pocket.cards.map(c => [c.code, c.path, c.line, !!c.pin])")
+def el(pg, i, part=''): return pg.locator('#pocket .pk-card' + (' ' + part if part else '')).nth(i)
+def rect(pg, i): return ev(pg, f"(() => {{ const e = pocket.cards[{i}].el; return [e.offsetLeft, e.offsetTop, e.offsetLeft + e.offsetWidth, e.offsetTop + e.offsetHeight]; }})()")   # the layout box, without the appear animation
+def caret_line(pg): return ev(pg, "caret()[0]")
+def drag(pg, i, dx, dy):
+    r = ev(pg, f"(() => {{ const r = pocket.cards[{i}].el.querySelector('.pk-ttl').getBoundingClientRect(); return [r.left + 10, r.top + r.height / 2]; }})()")
+    pg.mouse.move(*r); pg.mouse.down(); pg.mouse.move(r[0] + 2, r[1] + 1); pg.mouse.move(r[0] + dx, r[1] + dy, steps=8); pg.mouse.up(); time.sleep(.5)
+
+binary = build()
+with browser() as br:
+    srv = start(binary, d, cwd=REPO, home=H)
+    pg = page(br, srv.url); ready(pg); open_file(pg, 'app.ts'); before = text(pg)
+    sel(pg, 2); key(pg, 'Alt+a')
+    check('one line: the line without its indent, its path and line', cards(pg) == [['const a = 1;', 'app.ts', 3, False]], cards(pg))
+    sel(pg, 1, 5); key(pg, 'Alt+a')
+    check('five lines: the common indent stripped', cards(pg)[1][0] == 'if (x) {\n  const a = 1;\n  const b = 2;\n  return a + b;\n}', cards(pg))
+    sel(pg, 0, col=3); key(pg, 'Alt+a')
+    check('nothing selected: the current line', cards(pg)[2][:3] == ['function outer(x) {', 'app.ts', 1], cards(pg))
+    check('card: path, number, title, line count, highlighted code', ev(pg, "(() => { const c = pocket.cards[1].el; return [c.querySelector('.pk-path b').textContent, c.querySelector('.pk-num').textContent, c.querySelector('.pk-meta').textContent, !!c.querySelector('pre .k')]; })()") == ['app.ts', '2', '5 стр', True])
+    time.sleep(.5); rs = [rect(pg, i) for i in range(3)]; W = ev(pg, 'innerWidth')
+    check('new cards stand at the right edge, one under another', all(abs(r[2] - (W - 24)) <= 2 for r in rs) and rs[0][3] <= rs[1][1] and rs[1][3] <= rs[2][1], rs)
+    check('cards lie over the terminal and the code (z-index over both)', ev(pg, "+getComputedStyle($('pocket')).zIndex > Math.max(+getComputedStyle($('term')).zIndex || 0, +getComputedStyle($('ed')).zIndex || 0)"))
+    if SHOT: el(pg, 1).hover(); time.sleep(.6); pg.screenshot(path=SHOT); pg.mouse.move(5, 5)
+    sel(pg, 0, col=3); key(pg, 'Alt+a')
+    check('the same piece twice: two cards', len(cards(pg)) == 4 and cards(pg)[3][0] == cards(pg)[2][0])
+
+    sel(pg, 4, col=4); key(pg, 'Alt+Shift+Digit2', .3)
+    piece = 'if (x) {\n      const a = 1;\n      const b = 2;\n      return a + b;\n    }'
+    lines = before.split('\n'); want = '\n'.join(lines[:4] + ['    ' + piece + 'return a + b;'] + lines[5:])
+    check('Alt+Shift+2 inserts at the caret with the indent of the line', text(pg) == want, text(pg)[:200])
+    check('Alt+Shift+2 does not switch tabs', state(pg)['file'] == 'app.ts')
+    key(pg, 'Meta+z', .3); check('one Cmd+Z takes the insert out', text(pg) == before)
+    sel(pg, 2, col=4); r0 = rect(pg, 0); el(pg, 0, 'pre').click(); time.sleep(.5)
+    check('a click on the code inserts nothing and moves nothing', text(pg) == before and rect(pg, 0) == r0)
+    p = ev(pg, "(() => { const r = pocket.cards[1].el.querySelector('pre').getBoundingClientRect(); return [r.left + 2, r.top + 6]; })()")
+    pg.mouse.move(*p); pg.mouse.down(); pg.mouse.move(p[0] + 60, p[1] + 2, steps=5); pg.mouse.up(); time.sleep(.4)
+    picked = ev(pg, "String(getSelection())")
+    check('text in a card is selected by the mouse; the card stays, nothing opens', len(picked) >= 3 and 'if (x)'.startswith(picked[:3]) and rect(pg, 1)[:2] == rs[1][:2] and ev(pg, "cur.path") == 'app.ts', picked)
+    key(pg, 'Backspace', .4); check('Backspace with text selected in the card keeps it', len(cards(pg)) == 4)
+    ev(pg, "getSelection().removeAllRanges()"); pg.mouse.move(5, 5)
+
+    sel(pg, 10, col=0); el(pg, 0, '.pk-ttl').dblclick(); time.sleep(.5)
+    check('double click on the head: the caret on the source line', caret_line(pg) == 2 and text(pg) == before, caret_line(pg))
+    sel(pg, 0, col=0); ev(pg, "insert('// moved\\n')"); sel(pg, 12, col=0); el(pg, 0, '.pk-ttl').dblclick(); time.sleep(.5)
+    check('the line moved by an edit above is found', caret_line(pg) == 3, caret_line(pg))
+    key(pg, 'Meta+z', .3)
+    sel(pg, 19); key(pg, 'Alt+a'); sel(pg, 19); ev(pg, "insert('')"); sel(pg, 5, col=2); el(pg, 4, '.pk-ttl').dblclick(); time.sleep(.6)
+    check('the line is gone: the caret stays, the file stays, a status line', caret_line(pg) == 5 and ev(pg, "ta.selectionStart") == ev(pg, "starts[5] + 2") and 'место не найдено' in state(pg)['tag'], state(pg)['tag'])
+    key(pg, 'Meta+z', .3); check('the edits undone', text(pg) == before)
+    open_file(pg, 'lib/other.ts'); sel(pg, 1); key(pg, 'Alt+a')
+    open_file(pg, 'gone.ts'); sel(pg, 0); key(pg, 'Alt+a'); key(pg, 'Alt+w', .4)
+    open_file(pg, 'app.ts'); el(pg, 5, '.pk-ttl').dblclick()
+    check('another file: it opens with the caret on the line', waits(pg, "cur && cur.path === 'lib/other.ts' && caret()[0] === 1", 'other.ts', 4))
+    os.remove(os.path.join(d, 'gone.ts')); open_file(pg, 'app.ts'); el(pg, 6, '.pk-ttl').dblclick(); time.sleep(.6)
+    check('a missing file: a quiet status line, the file stays', 'файла больше нет' in state(pg)['tag'] and ev(pg, "cur.path") == 'app.ts', state(pg)['tag'])
+
+    pin_box = ev(pg, "(() => { const r = pocket.cards[0].el.querySelector('.pk-pin').getBoundingClientRect(); return [r.width, r.height]; })()")
+    el(pg, 0, '.pk-pin').click(); time.sleep(.3); on = cards(pg)[0][3] and ev(pg, "pocket.cards[0].el.classList.contains('pin')")
+    el(pg, 0, '.pk-pin').click(); time.sleep(.3); off = not cards(pg)[0][3]
+    el(pg, 0, '.pk-pin').click(); time.sleep(.3)
+    check('the pin icon pins and unpins (18×18 at least), nothing inserted', on and off and cards(pg)[0][3] and pin_box[0] >= 18 and pin_box[1] >= 18 and text(pg) == before, pin_box)
+    for i in range(3): sel(pg, 8 + i); key(pg, 'Alt+a')
+    cs = cards(pg)
+    check('the tenth card pushes out the oldest unpinned, the pinned stays', len(cs) == 9 and cs[0][0] == 'const a = 1;' and cs[0][3] and not any(c[0].startswith('if (x)') for c in cs) and cs[-1][0].startswith('export const v2'), [c[0][:16] for c in cs])
+    ev(pg, "document.activeElement.blur()"); el(pg, 8).hover(); time.sleep(.2); key(pg, 'Backspace', .5)
+    check('Backspace under the mouse throws the card away', len(cards(pg)) == 8 and not cards(pg)[-1][0].startswith('export const v2') and text(pg) == before)
+
+    E = ev(pg, "(() => { const r = $('ed').getBoundingClientRect(); return [r.left, r.top]; })()"); i = 3; r0 = rect(pg, i)
+    drag(pg, i, E[0] + 120 - r0[0], E[1] + 60 - r0[1]); r1 = rect(pg, i)
+    check('a real drag by the head moves the card over the code and it stays', abs(r1[0] - (E[0] + 120)) <= 3 and abs(r1[1] - (E[1] + 60)) <= 3 and ev(pg, f"!!pocket.cards[{i}].pos"), [r0, r1])
+    check('nothing inserted, the file stays', text(pg) == before and ev(pg, "cur.path") == 'app.ts')
+    cx, cy = (r1[0] + r1[2]) / 2, (r1[1] + r1[3]) / 2; pg.mouse.move(cx, cy); time.sleep(.3)
+    check('the card over the code takes the hover', ev(pg, f"pocket.cards[{i}].el.matches(':hover') && pocket.cards[{i}].el.contains(document.elementFromPoint({cx}, {cy}))"))
+    pg.mouse.move(5, 5); pg.reload(); ready(pg); wait(pg, "pocket.cards.length === 8", 'cards after reload')
+    r2 = rect(pg, i); check('the place survives a reload', abs(r2[0] - r1[0]) <= 2 and abs(r2[1] - r1[1]) <= 2, [r1, r2])
+    open_file(pg, 'app.ts')
+    pg.click('#pocketBtn'); time.sleep(.2)
+    check('menu «карман» hides the cards and keeps it', ev(pg, "$('pocket').hidden && localStorage.getItem('beacon-pocket') === '0' && $('pocketBtn').classList.contains('off') && !!$('pocketBtn').dataset.n"))
+    pg.click('#pocketBtn'); time.sleep(.2); check('and shows them again', not ev(pg, "$('pocket').hidden"))
+    sel(pg, 7, col=0); pg.keyboard.type('q'); time.sleep(.2)
+    check('typing a letter with the pocket shown', text(pg).split('\n')[7] == 'q')
+    errs = pg.errs[:]; stop(srv); pg.context.close()
+
+    srv = start(binary, d, cwd=REPO, home=H)
+    pg = page(br, srv.url); ready(pg)
+    check('a new run keeps the cards and the pin', waits(pg, "pocket.cards.length === 8", 'cards', 5) and cards(pg)[0][0] == 'const a = 1;' and cards(pg)[0][3])
+    r3 = rect(pg, i); check('a new run keeps the dragged card in its place', abs(r3[0] - r1[0]) <= 2 and abs(r3[1] - r1[1]) <= 2, [r1, r3])
+    pg.set_viewport_size({'width': 640, 'height': 420}); time.sleep(.4); r4 = [rect(pg, k) for k in range(8)]
+    check('after a resize every card is inside the window', all(r[0] >= 0 and r[1] >= 0 and r[2] <= 640 and r[3] <= 420 for r in r4), r4)
+    pd = os.path.join(H, '.beacon', 'pocket'); files = sorted(os.listdir(pd)); pinned = json.load(open(os.path.join(pd, 'pinned.json')))
+    own = [json.load(open(os.path.join(pd, f))) for f in files if f != 'pinned.json']
+    check('pinned.json has the pinned card, the project file the 7 others; only code/path/line/first/pin/root/pos', len(pinned) == 1 and len(own) == 1 and len(own[0]) == 7
+          and all(set(c) <= {'code', 'path', 'line', 'first', 'pin', 'root', 'pos'} for c in pinned + own[0]), files)
+    ownf = os.path.join(pd, [f for f in files if f != 'pinned.json'][0])
+    errs += pg.errs; stop(srv); pg.context.close()
+
+    # call wrapped: __hold[op] holds an op back until release(), __fail fails op pocket, __ops lists every op asked
+    HOLD = ("addEventListener('DOMContentLoaded', () => { if (typeof call !== 'function') return; const o = call; window.__hold = {pocket: 1}; window.__fail = 0; window.__held = []; window.__ops = [];"
+            " window.call = (op, a) => { __ops.push([op, a && a.path]); if (op === 'pocket' && __fail) return Promise.reject(new Error('offline'));"
+            " return __hold[op] ? new Promise((res, rej) => __held.push(() => o(op, a).then(res, rej))) : o(op, a); }; });")
+    def release(pg): ev(pg, "(__hold = {}, __held.splice(0).forEach(f => f()), 0)")
+    def head(pg, i): return ev(pg, f"(() => {{ const r = pocket.cards[{i}].el.querySelector('.pk-ttl').getBoundingClientRect(); return [r.left + 10, r.top + r.height / 2]; }})()")
+    srv = start(binary, d, cwd=REPO, home=H)
+    pg = page(br, srv.url, HOLD); ready(pg); open_file(pg, 'app.ts'); wait(pg, "__held.length === 1", 'the load held back')
+    sel(pg, 2); key(pg, 'Alt+a', .4)
+    check('before the first load answers: Alt+A adds nothing, says so, writes nothing', ev(pg, "pocket.cards.length") == 0 and 'не загружен' in state(pg)['tag'] and len(json.load(open(ownf))) == 7, state(pg)['tag'])
+    release(pg); check('then the load answers with all eight', waits(pg, "pocket.cards.length === 8", 'cards', 5))
+
+    d2 = tempfile.mkdtemp(prefix='proj2-', dir=H)   # chroot goes only inside the home folder
+    for n, t in {'app.ts': 'x\ny\nconst a = 1;\n', 'b.ts': 'const b = 1;\n'}.items():
+        with open(os.path.join(d2, n), 'w') as f: f.write(t)
+    ev(pg, f"(__fail = 1, chroot({json.dumps(d2)}))"); time.sleep(.4)
+    check('another folder: at once only the pinned card', cards(pg) == [['const a = 1;', 'app.ts', 3, True]], cards(pg))
+    open_file(pg, 'b.ts'); sel(pg, 0); key(pg, 'Alt+a', .4)
+    check('its load failed: Alt+A adds nothing, the first project keeps its file', len(cards(pg)) == 1 and len(json.load(open(ownf))) == 7, cards(pg))
+    el(pg, 0, '.pk-ttl').dblclick(); time.sleep(.6)
+    check('a pinned card from another project opens no same-named file here', 'карточка из другого проекта' in state(pg)['tag'] and ev(pg, "cur.path") == 'b.ts', state(pg)['tag'])
+    ev(pg, "__fail = 0"); cut_socket(pg); restore_socket(pg)
+    check('the next connection loads again', waits(pg, "pocket.loaded === true", 'loaded', 5))
+    sel(pg, 0); key(pg, 'Alt+a', .4); check('then Alt+A works there', len(cards(pg)) == 2, cards(pg))
+    errs += pg.errs; stop(srv); pg.context.close(); srv = start(binary, d, cwd=REPO, home=H)   # back to the first project (outside this home: a new run)
+    pg = page(br, srv.url, HOLD); ready(pg); release(pg)
+    check('back: the eight of the first project', waits(pg, "pocket.cards.length === 8", 'cards', 5) and len(json.load(open(ownf))) == 7)
+
+    with open(os.path.join(d, 'lib/other.ts'), 'w') as f: f.write('export function other() {\n  return 43;\n}\n')
+    k = ev(pg, "pocket.cards.findIndex(c => c.path === 'lib/other.ts')"); ev(pg, "(__hold = {open: 1}, __ops = [], 0)")
+    el(pg, k, '.pk-ttl').dblclick(); wait(pg, "__held.length === 1", 'the jump asks open'); ev(pg, "(openFile('lib/other.ts'), 0)"); wait(pg, "__held.length === 2", 'the tab asks open')
+    release(pg); wait(pg, "cur && cur.path === 'lib/other.ts'", 'other.ts in a tab'); time.sleep(.4)
+    check('a jump that found nothing does not close a file opened meanwhile', not any(o[0] == 'close' for o in ev(pg, "__ops")), ev(pg, "__ops"))
+
+    i = ev(pg, "pocket.cards.findIndex(c => !c.pos)"); L = rect(pg, i)[0]; p = head(pg, i)
+    pg.mouse.move(*p); pg.mouse.down(); pg.mouse.move(p[0] - 100, p[1] + 50, steps=6); ev(pg, "(pocketPaint(), 0)"); pg.mouse.move(p[0] - 200, p[1] + 80, steps=4); pg.mouse.up(); time.sleep(.4)
+    pos = ev(pg, f"pocket.cards[{i}].pos"); x = pos[0] / 1e4 * ev(pg, 'innerWidth') if pos else -1
+    check('a repaint during a drag: the card keeps where the mouse left it, not 0,0', pos and pos != [0, 0] and (abs(x - (L - 100)) <= 3 or abs(x - (L - 200)) <= 3), [L, pos, x])
+    i = ev(pg, "pocket.cards.findIndex(c => !c.pos)"); r0 = rect(pg, i); p = head(pg, i); pg.mouse.move(*p); pg.mouse.down()
+    mv = "dispatchEvent(new PointerEvent('pointermove', {clientX: %d, clientY: %d, buttons: 0, pointerId: 1, bubbles: true}))"
+    ev(pg, mv % (p[0] - 60, p[1] + 60)); time.sleep(.1); ev(pg, mv % (p[0] - 120, p[1] + 90)); time.sleep(.1)
+    check('released outside the window: a move with no button ends the press, the card stays', rect(pg, i) == r0 and not ev(pg, f"pocket.cards[{i}].el.classList.contains('drag')"), [r0, rect(pg, i)])
+    pg.mouse.up(); time.sleep(.3); check('and it keeps no place of its own', not ev(pg, f"!!pocket.cards[{i}].pos"))
+
+    open_file(pg, 'app.ts'); open_file(pg, 'lib/other.ts'); o2 = text(pg); pg.click('#pocketBtn'); time.sleep(.2); sel(pg, 0, col=0)
+    t = ev(pg, "order.findIndex(d => d.path === 'app.ts') + 1")
+    key(pg, f'Alt+Shift+Digit{t}', .3); check('pocket hidden: Alt+Shift+digit switches tabs as before, inserts nothing', state(pg)['file'] == 'app.ts' and text(pg) == before, state(pg)['file'])
+    pg.click('#pocketBtn'); time.sleep(.2); key(pg, 'Meta+p', .3); key(pg, f'Alt+Shift+Digit{t}', .3)
+    check('palette open: nothing inserted, a message', text(pg) == before and 'закройте окно' in state(pg)['tag'], state(pg)['tag'])
+    key(pg, 'Escape', .2); ev(pg, "ta.readOnly = true"); sel(pg, 0, col=0); key(pg, f'Alt+Shift+Digit{t}', .3)
+    check('read-only: nothing inserted, says so', text(pg) == before and 'только для чтения' in state(pg)['tag'], state(pg)['tag'])
+    ev(pg, "ta.readOnly = false")
+    errs += pg.errs; stop(srv)
+    check('console clean', not errs, errs)
+done('f9')

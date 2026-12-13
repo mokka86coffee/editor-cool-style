@@ -98,6 +98,8 @@ addEventListener('keydown', e => {
   else if (mod && !e.altKey && (e.code === 'KeyP' || e.code === 'KeyO')) { e.preventDefault(); const m = e.code === 'KeyO' ? 'dirs' : 'tree'; palette(!$('pal').hidden && palMode === m ? false : m); }
   else if (e.altKey && !mod && e.code === 'KeyO') { e.preventDefault(); palette(!$('pal').hidden && palMode === 'dirs' ? false : 'dirs'); }   // Cmd+O is taken by some browsers for their own file dialog
   else if (e.altKey && !mod && e.code === 'KeyW') { e.preventDefault(); closeDoc(cur); }
+  else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyA') { e.preventDefault(); pocketPut(); }   // the pocket (tools/pocket.js)
+  else if (e.altKey && !mod && e.shiftKey && /^Digit[1-9]$/.test(e.code) && pocket.on && pocket.cards[+e.code.slice(5) - 1]) { e.preventDefault(); pocketUse(+e.code.slice(5) - 1); }   // a card with that number on screen; else Alt+Shift+digit switches tabs as Alt+digit
   else if (e.altKey && !mod && /^Digit[1-9]$/.test(e.code)) { const d = order[+e.code.slice(5) - 1]; if (d) { e.preventDefault(); show(d); } }
   else if ((e.altKey && !mod && e.code === 'KeyT') || (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote')) { e.preventDefault(); termToggle(); }
   else if (e.code === 'KeyL' && !e.shiftKey && ((e.altKey && !mod) || (!e.altKey && (e.metaKey || (e.ctrlKey && document.activeElement !== $('tmIn')))))) { e.preventDefault(); liveToggle(); }   // Alt+L or Cmd/Ctrl+L; in the terminal Ctrl+L stays "clear"

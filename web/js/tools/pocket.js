@@ -1,0 +1,190 @@
+'use strict';
+// ---- the pocket: pieces of code kept on screen as cards, so they can be seen without switching tabs ----
+// Alt+A makes a card of the selection (nothing selected: the current line), without the indent its lines share; the same piece twice is two
+// cards. A card shows the path of its file (from the project's root, the file name brighter), its number, a title, its line count and the
+// piece highlighted as it is, by the language of its file. Cards lie over everything on the page but the session card (css/tools/pocket.css).
+// A new card stands at the right edge, under the cards already there; a card dragged by the mouse (more than 4 px) stays where it is dropped,
+// also after a reload: its place is kept in fractions of the window (pos: x and y in 1/10000) and held inside the window when it shrinks.
+// The card's head (path, number, title, line count) is its handle: dragged, it carries the card; a double click on it goes to where the piece
+// came from, if that place is still there (pocketGo). The pin in the head pins the card or unpins it (a dot by the number). The code in a
+// card is plain text: it can be selected and copied, presses on it start nothing. Alt+Shift+1…9 inserts the piece at the caret,
+// every line after the first with the indent of the line it lands on, as one step of the history. Backspace or Delete throws away the card under the mouse (pocketKey). Nine cards at most: a new
+// one pushes out the oldest unpinned. The server keeps them in ~/.beacon/pocket (pocket.go): pinned cards for every project, the others per project. The
+// menu item «карман» shows and hides them (`beacon-pocket`). A card is never updated from the code. Nothing runs on its own: the blinking is
+// CSS, the cards are placed when they change and when the window changes size, pointer moves are listened to only while a card is pressed.
+const POCKET_MAX = 9, POCKET_CODE = 32 << 10, POCKET_DRAG = 4, POCKET_POS = 1e4, POCKET_EDGE = 24, POCKET_TOP = 64;   // cards at most; bytes of code in a card at most (pocketCode in pocket.go); px a press moves before it is a drag; pos units in a window; px from the right edge and from the top for new cards
+const pocket = { on: lsGet('beacon-pocket', 1) ? 1 : 0, cards: [], hov: null, seq: 0, ver: 0, loaded: false, fresh: null };   // a card: { code, path, line, first, pin, root, pos? }; line: 1-based, first: its first line, trimmed; root: the project's folder as the page names it (myDir); pos: [x, y] once dragged
+// seq: the number of the last load of this folder's cards (a newer load or a change of folder makes an older answer stale); ver: counts changes made here;
+// loaded: this folder's cards have come from the server. Until then nothing is changed or saved: a save writes the whole pocket and would wipe what is stored
+const pocketEl = document.createElement('div'); pocketEl.id = 'pocket'; pocketEl.hidden = true; hero.appendChild(pocketEl);
+
+// the piece without the blank lines around it, trailing spaces and the indent all its lines share
+function pocketCut(raw) {
+  const ls = raw.replace(/\r/g, '').split('\n');
+  while (ls.length && !ls[0].trim()) ls.shift();
+  while (ls.length && !ls[ls.length - 1].trim()) ls.pop();
+  if (!ls.length) return '';
+  const ind = Math.min(...ls.filter(l => l.trim()).map(l => /^[ \t]*/.exec(l)[0].length));
+  return ls.map(l => l.trim() ? l.slice(ind).replace(/\s+$/, '') : '').join('\n');
+}
+function pocketTitle(c) { const f = c.code.split('\n')[0]; const m = /(?:function|func|const|let|var|type|class|interface|def)\s+([\w$]+)/.exec(f) || /([\w$.]+)\s*\(/.exec(f); return m ? m[1] : f.slice(0, 40); }
+function pocketSave() {
+  if (!pocket.loaded) return;
+  const text = JSON.stringify(pocket.cards.map(c => Object.assign({ code: c.code, path: c.path, line: c.line, first: c.first, pin: !!c.pin }, c.root ? { root: c.root } : {}, c.pos ? { pos: c.pos } : {})));
+  call('pocketsave', { text }).catch(e => { if (online) flash('карман не сохранён · ' + (ERR[e.message] || e.message), true); });
+}
+function pocketWait() { if (pocket.loaded) return false; flash('карман ещё не загружен'); return true; }
+function pocketSet(cards) { if (pocketWait()) return pocketPaint(); pocket.ver++; pocket.cards = cards; pocketSave(); pocketPaint(); }
+
+// the cards of this folder from the server: pinned first; more than nine (pinned in other projects) drops the oldest unpinned. Asked on every
+// connection (net.js) and after a change of folder: a failed load leaves loaded unset and the next connection asks again. An answer to a load
+// that is no longer the last is dropped; so is one that comes after a change made here once the cards were loaded (that change is newer and saved)
+function pocketLoad() {
+  const my = ++pocket.seq, v = pocket.ver;
+  call('pocket').then(r => {
+    if (my !== pocket.seq || (pocket.loaded && v !== pocket.ver)) return;
+    const all = (r.cards || []).filter(c => c && typeof c.code === 'string' && c.code && typeof c.path === 'string');
+    for (const c of all) { c.line = Math.max(1, c.line | 0); if (typeof c.first !== 'string') c.first = c.code.split('\n')[0].trim(); if (!(Array.isArray(c.pos) && c.pos.length === 2)) delete c.pos; }
+    const pins = all.filter(c => c.pin).slice(0, POCKET_MAX), rest = all.filter(c => !c.pin), n = POCKET_MAX - pins.length;
+    pocket.cards = pins.concat(rest.slice(Math.max(0, rest.length - n))); pocket.loaded = true; pocketPaint();
+  }).catch(() => {});
+}
+// another folder is about to open: its cards are not known yet, the pinned ones stay; nothing is saved until pocketLoad answers
+function pocketRoot() { pocket.seq++; pocket.loaded = false; pocket.cards = pocket.cards.filter(c => c.pin); pocketPaint(); }
+
+function pocketPut() {
+  if (pocketWait()) return;
+  if (!cur) return flash('карман: нет открытого файла');
+  const v = ta.value; let a = ta.selectionStart, b = ta.selectionEnd;
+  if (a === b) { a = v.lastIndexOf('\n', a - 1) + 1; b = v.indexOf('\n', b); if (b < 0) b = v.length; }
+  const code = pocketCut(v.slice(a, b));
+  if (!code) return flash('карман: здесь пусто');
+  if (new TextEncoder().encode(code).length > POCKET_CODE) return flash('карман: кусок слишком большой');
+  const skip = /^\s*/.exec(v.slice(a, b))[0], line = lineAt(a + skip.lastIndexOf('\n') + 1) + 1;   // the line the piece starts at, after the blank lines cut off
+  const cards = pocket.cards.slice(), c = { code, path: cur.path, line, first: code.split('\n')[0].trim(), pin: false, root: myDir };
+  if (cards.length >= POCKET_MAX) { const old = cards.findIndex(x => !x.pin); if (old < 0) return flash('карман полон: все девять закреплены'); cards.splice(old, 1); }
+  cards.push(c); pocket.fresh = c; pocketSet(cards); flash('в кармане · ' + cards.length);
+}
+// typing.js calls it only while the pocket is shown and card i is there; with the palette, the search or definition window or the commit
+// window open it inserts nothing, nor into a file that is read-only
+function pocketUse(i) {
+  const c = pocket.cards[i]; if (!c) return;
+  if (!$('pal').hidden || !$('peek').hidden || !$('cm').hidden) return flash('карман: сначала закройте окно');
+  if (!cur) return flash('карман: нет открытого файла');
+  if (ta.readOnly) return flash('карман: файл только для чтения');
+  const v = ta.value, a = ta.selectionStart, b = ta.selectionEnd, ind = /^[ \t]*/.exec(v.slice(v.lastIndexOf('\n', a - 1) + 1, a))[0];
+  const put = c.code.split('\n').map((l, k) => k && l ? ind + l : l).join('\n'), at = a + put.length;
+  swapText(v.slice(0, a) + put + v.slice(b), () => [at, at], [a, b]);   // one step: Cmd/Ctrl+Z takes it out
+  const el = c.el; if (el && !still) { el.classList.remove('used'); void el.offsetWidth; el.classList.add('used'); }
+}
+// pocketFind: the 0-based line of text where the piece starts now: its saved line when that line (trimmed) is still its first line, else the
+// line with the same text nearest to the saved one; -1 when there is none
+function pocketFind(text, c) {
+  const ls = text.split('\n'), want = c.line - 1; if (ls[want] !== undefined && ls[want].trim() === c.first) return want;
+  let best = -1; ls.forEach((l, i) => { if (l.trim() === c.first && (best < 0 || Math.abs(i - want) < Math.abs(best - want))) best = i; });
+  return best;
+}
+// go to where the piece came from: the file opens and the caret goes to the start of that line; no such place: nothing moves, a status line.
+// A card made in another project (a pinned one) goes nowhere: its path would name a file of this one. A file opened here only to look is
+// closed again (its watch dropped) unless meanwhile it got a tab or is being opened (docs.js: docs, opening)
+async function pocketGo(c) {
+  if (c.root !== myDir) return flash('карточка из другого проекта');
+  let text; const d = docs.get(c.path);
+  if (d) text = d === cur ? ta.value : d.text;
+  else { const r = await call('open', { path: c.path }).catch(() => null); if (!r) return flash('карман: файла больше нет · ' + c.path); text = r.text; }
+  const n = pocketFind(text, c);
+  if (n < 0) { if (!d && !docs.has(c.path) && !opening.has(c.path)) call('close', { path: c.path }).catch(() => {}); return flash('карман: место не найдено · ' + c.path); }
+  if (!await openFile(c.path, 'карман: файла больше нет · ' + c.path)) return;
+  const m = Math.min(n, nLines - 1), off = starts[m] + /^[ \t]*/.exec(ta.value.slice(starts[m], m + 1 < nLines ? starts[m + 1] : ta.value.length))[0].length;
+  ta.focus({ preventScroll: true }); ta.setSelectionRange(off, off); reveal(); draw();
+}
+function pocketDrop(c) {
+  pocket.hov = null; const gone = () => pocketSet(pocket.cards.filter(x => x !== c));
+  if (still || !c.el) return gone();
+  c.el.classList.add('gone'); setTimeout(gone, 220);
+}
+
+// the cards as elements; all text goes in as text nodes or through the highlighter of the code area
+function pocketPaint() {
+  pocketEl.textContent = ''; pocket.hov = null;
+  pocket.cards.forEach((c, i) => {
+    let h = 2166136261; for (let k = 0; k < c.code.length; k += 7) h = Math.imul(h ^ c.code.charCodeAt(k), 16777619) >>> 0;
+    const el = document.createElement('div'), top = document.createElement('div'), pa = document.createElement('span'), hd = document.createElement('span'), pre = document.createElement('pre');
+    el.className = 'pk-card' + (c.pin ? ' pin' : '') + (c === pocket.fresh ? ' in' : '');
+    el.style.setProperty('--pk-d', -(h % 4200) + 'ms'); el.style.setProperty('--pk-t', 3600 + (h >>> 12) % 1400 + 'ms');   // each card blinks in its own time
+    const cut = c.path.lastIndexOf('/') + 1, b = document.createElement('b'); b.textContent = c.path.slice(cut);
+    pa.className = 'pk-path'; pa.title = 'Перейти к месту, откуда кусок'; pa.append(c.path.slice(0, cut), b);
+    hd.className = 'pk-hd'; const n = c.code.split('\n').length;
+    for (const [cls, t] of [['pk-num', String(i + 1)], ['pk-ttl', pocketTitle(c)], ['pk-meta', n + ' стр']]) { const s = document.createElement('span'); s.className = cls; s.textContent = t; hd.appendChild(s); }
+    const lang = langOf(c.path), sc = scan(c.code, lang);
+    pre.innerHTML = c.code.split('\n').map((l, k) => paint(l, sc.states[k] || 0, lang)).join('\n');
+    const pin = document.createElement('button'); pin.type = 'button'; pin.className = 'pk-pin'; pin.title = c.pin ? 'Открепить' : 'Закрепить: карточка будет во всех проектах';
+    pin.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1.5h4M5 1.5v3.2L3 7h6L7 4.7V1.5M6 7v3.5"/></svg>'; hd.appendChild(pin);   // fixed markup, no text from the card
+    top.className = 'pk-top'; top.title = 'Alt+Shift+' + (i + 1) + ' — вставить · двойной клик — к месту в файле · тянуть — переложить · Backspace под мышью — выбросить';
+    top.append(pa, hd); el.append(top, pre); pocketEl.appendChild(el); c.el = el;
+    top.addEventListener('pointerdown', e => { if (e.button === 0 && !pin.contains(e.target)) pocketDrag(c, e); });
+    top.addEventListener('dblclick', e => { if (!pin.contains(e.target)) pocketGo(c); });
+    pin.addEventListener('click', () => { if (pocketWait()) return; c.pin = !c.pin; pocketSet(pocket.cards); });
+    el.addEventListener('mouseenter', () => { pocket.hov = c; });
+    el.addEventListener('mouseleave', () => { if (pocket.hov === c) pocket.hov = null; });
+  });
+  pocket.fresh = null; pocketLayout();
+}
+// A press on a card's head that moves more than POCKET_DRAG px carries the card. The move and up listeners live on the window
+// only while the head is pressed; the pointer is captured once the drag starts (capturing at the press would take the double click from the head).
+// The drag ends on release, on pointercancel, on a lost capture and on a move with no button down (released outside the window); every listener goes
+// with it. A repaint during the drag (a pin, a load) replaces the element: the drag goes on with the card's new one. Dropped: the card keeps the
+// place the mouse left it at and the pocket is saved; if the card has no element on the page then, it keeps its old place.
+function pocketDrag(c, e) {
+  const id = e.pointerId, x0 = e.clientX, y0 = e.clientY; let r0 = null, at = null;
+  const move = m => {
+    if (m.pointerId !== id) return;
+    if (!m.buttons) return end();
+    const el = c.el; if (!el || !el.isConnected) return;
+    if (!r0) { if (Math.hypot(m.clientX - x0, m.clientY - y0) <= POCKET_DRAG) return; r0 = el.getBoundingClientRect(); try { el.setPointerCapture(id); } catch (err) {} }
+    el.classList.add('drag'); at = [r0.left + m.clientX - x0, r0.top + m.clientY - y0];
+    const [x, y] = pocketClamp(at[0], at[1], el); el.style.left = x + 'px'; el.style.top = y + 'px';
+  };
+  const end = m => {
+    if (m && m.pointerId !== undefined && m.pointerId !== id) return;
+    for (const t of ['pointermove', 'pointerup', 'pointercancel', 'lostpointercapture']) removeEventListener(t, t === 'pointermove' ? move : end, true);
+    const el = c.el; if (el) el.classList.remove('drag');
+    if (!r0 || !at) return;
+    if (pocketWait()) return pocketLayout();   // not loaded yet: the card goes back
+    if (el && el.isConnected) { const [x, y] = pocketClamp(at[0], at[1], el); c.pos = [Math.round(x / innerWidth * POCKET_POS), Math.round(y / innerHeight * POCKET_POS)]; }
+    pocketSet(pocket.cards);
+  };
+  addEventListener('pointermove', move, true); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) addEventListener(t, end, true);
+}
+// a card's top left corner held inside the window
+function pocketClamp(x, y, el) { return [Math.max(0, Math.min(x, innerWidth - el.offsetWidth)), Math.max(0, Math.min(y, innerHeight - el.offsetHeight))]; }
+// where the cards stand: a dragged one at its pos, the others one under another at the right edge (a column that reaches the bottom goes on
+// in a column to the left of it); every card held inside the window
+function pocketLayout() {
+  pocketEl.hidden = !pocket.on || !pocket.cards.length; if (pocketEl.hidden) return;
+  let x = innerWidth - POCKET_EDGE, y = POCKET_TOP;
+  for (const c of pocket.cards) {
+    const el = c.el; if (!el || el.classList.contains('drag')) continue;
+    let px, py;
+    if (c.pos) { px = c.pos[0] / POCKET_POS * innerWidth; py = c.pos[1] / POCKET_POS * innerHeight; }
+    else { if (y + el.offsetHeight > innerHeight - POCKET_EDGE && y > POCKET_TOP) { x -= el.offsetWidth + 16; y = POCKET_TOP; } px = x - el.offsetWidth; py = y; y += el.offsetHeight + 10; }
+    [px, py] = pocketClamp(px, py, el); el.style.left = px + 'px'; el.style.top = py + 'px';
+  }
+}
+addEventListener('resize', () => pocketLayout());
+// Backspace or Delete with the mouse over a card throws the card away and goes nowhere else: not with text selected in it, not while an input field has the focus
+function pocketKey(e) {
+  const c = pocket.hov; if (!c || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || (e.key !== 'Backspace' && e.key !== 'Delete')) return;
+  if (!c.el || !c.el.isConnected || !c.el.matches(':hover')) return;
+  const f = document.activeElement, sel = getSelection(); if (f && (f.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName))) return;
+  if (sel && !sel.isCollapsed && c.el.contains(sel.anchorNode)) return;
+  e.preventDefault(); e.stopImmediatePropagation(); pocketDrop(c);
+}
+addEventListener('keydown', pocketKey, true);
+
+const pocketBtn = document.createElement('button'); pocketBtn.id = 'pocketBtn'; pocketBtn.type = 'button';
+pocketBtn.title = 'Карман: Alt+A — выделенное в карточку, Alt+Shift+1…9 — вставить';
+$('mapBtn').after(pocketBtn);
+function pocketPaintBtn() { pocketBtn.textContent = 'карман'; pocketBtn.classList.toggle('off', !pocket.on); }
+function pocketToggle() { pocket.on = pocket.on ? 0 : 1; lsSet('beacon-pocket', pocket.on); pocketPaintBtn(); pocketLayout(); }
+pocketBtn.addEventListener('click', pocketToggle); pocketPaintBtn();

@@ -25,6 +25,7 @@
 | `gitlog.go` | экран git: `gitLog`, `gitShow`, `gitDiff`, рабочее дерево |
 | `live.go` | Live: встроенные `live/`, `liveDir`, `live`, `stopLive` |
 | `ssh.go` | режим SSH: `sshMain`, `remoteSetup` |
+| `pocket.go` | команды `pocket`, `pocketsave`: карточки кармана в `~/.beacon/pocket/` (`pinned.json` общий, `<sha256 папки>.json` на проект), пределы `pocketMax`/`pocketCode`/`pocketLine`/`pocketTextMax`, запись через `writeRenamed` |
 | `fmt.go` | команда `fmt` (форматирование на сохранении): `prettier` из `node_modules/.bin` проекта (`projectPrettier`) или `gofmt`, срок `fmtWait`, отмена новым `fmt` (`fmtStop`), предел вывода; в режиме SSH отвечает `same` |
 | `def.go` | команда `def`: объявление имени. Разбор импортов TS/JS, `tsconfig` (`paths`, `baseUrl`), реэкспорты, вырезание блока кода (`stmtEnd`, `pyEnd`, `blockAt`) |
 | `term.go` | терминал (`term`, `runSteps`) и весь коммит (`gitChanges`, `gitPrep`, `gitMsg`, `gitStage`, `gitPush`, `beaconEditor`) |
@@ -73,9 +74,10 @@
 | монеты, встречи, окно `#wPop`; погода; фразы (`WAKE`); звуки; `setTheme`; таймер фокуса | `js/scene/strip.js`, `weather.js`, `wake.js`, `sounds.js`, `themes.js`, `pomo.js` |
 | шрифт кода, палитра синтаксиса, размер кода (`setFont`, `setSyn`, `setSize`) | `js/scene/looks.js` |
 | мини-карта «созвездие» справа от кода (`#map`, `mmap`, `mapSync` в `drawAfter` после `draw()`, пункт «карта», `beacon-map`; поле кода уже на 66 px через `.ed.map-on`) | `js/scene/minimap.js`, `css/scene/minimap.css` |
-| искры от набора и заставка простоя (`fx`, canvas `#fx` внутри `#ed` на всю сцену, рисуется из `drawFrame` через `fxTick` только пока что-то живо; `fxSaved` из `save()`, `fxWake` из `ws.onmessage`, `fxKey` первой строкой центрального обработчика клавиш; пункты «эффекты» и «заставка N мин», Alt+X, `beacon-fx`, `beacon-fx-idle`, `FX_IDLE`) | `js/scene/fx.js`, `css/scene/fx.css` |
+| искры от набора и заставка простоя (`fx`, canvas `#fx` внутри `#ed` на всю сцену, рисуется из `drawFrame` через `fxTick` только пока что-то живо; `fxSaved` из `save()`, `fxWake` из `ws.onmessage`, `fxKey` первой строкой центрального обработчика клавиш; пункты «эффекты» и «заставка N мин», Alt+X, `beacon-fx`, `beacon-fx-idle`, `beacon-pocket`, `FX_IDLE`) | `js/scene/fx.js`, `css/scene/fx.css` |
 | радар изменений вокруг маяка (`rd`, `rdLoad` из `gitchanges` с `prefix`/`add`/`del`, `rdLayout`, `rdPaint`, подписи `rdLabels`, путь папки при наведении `rdChip`, порог `RADAR_FLAT`) | `js/scene/radar.js`, `css/scene/radar.css` |
 | серые знаки и отступы у пунктов меню слева (`sideNoise`: по хешу id кнопки ставит `data-n`, `data-t`, отступ и яркость; новые кнопки в `#side` подхватывает `MutationObserver`) | `js/scene/sidenoise.js`, `css/side.css` |
+| карман: карточки с кусками кода поверх страницы (`pocket`, `pocketPut` Alt+A, `pocketUse` Alt+Shift+1…9 через `swapText`, `pocketGo` + `pocketFind` — двойной клик по шапке, `pocketDrag` — перенос за шапку, `pocketLayout` — все места в одной функции, `pocketKey` — Backspace под мышью; `#pocket` z-index 25, ниже только `#ses`; пункт «карман», `beacon-pocket`; загрузка `pocketLoad` из `connect` и `chroot`; пока `pocket.loaded` не выставлен, `pocketSet`/`pocketSave`/`pocketPut` ничего не меняют — сохранение пишет карман целиком; `pocketRoot` в `chroot` сразу оставляет только закреплённые; у карточки `root` = `myDir`, `pocketGo` ведёт только в своём проекте) | `js/tools/pocket.js`, `css/tools/pocket.css`; сервер `pocket.go` |
 
 Стили разложены так же: `css/base.css` (переменные, сцена, верхняя полоса), `css/side.css` (левая колонка), `css/editor/` (`code.css` — поле кода и цвета подсветки, `tabs-palette.css`, `marks.css`, `context.css`), `css/tools/` (`git-session.css`, `terminal.css`, `commit.css`, `peek.css` — поиск и окно объявления), `css/scene/` (`strip.css`, `ambient.css`). Файлы идут в `index.html` не по папкам, а в том порядке, в каком правила должны перекрывать друг друга: при равной силе селекторов побеждает правило из файла, подключённого позже.
 
@@ -85,7 +87,7 @@
 
 Страница шлёт `{id, op, ...}`, сервер отвечает `{id, ok, ...}`; события идут без `id` с полем `ev`.
 
-Команды (`op`): `hello tree open fmt save close dirs chroot branch search peek def githead gitlog gitshow gitdiff gitfetch gitbranchdel gitpushdel gitchanges gitprep gitmsg gitstage gitpush commitkill term termkill live livestop`.
+Команды (`op`): `hello tree open fmt save close dirs chroot branch search peek def githead gitlog gitshow gitdiff gitfetch gitbranchdel gitpushdel gitchanges gitprep gitmsg gitstage gitpush pocket pocketsave commitkill term termkill live livestop`.
 
 События (`ev`): изменения файлов на диске, `live`, `term`, `commit`, `session`.
 
