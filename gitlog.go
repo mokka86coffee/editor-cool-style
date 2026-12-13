@@ -186,9 +186,36 @@ func gitShow(dir, hash string) map[string]any {
 	res["files"], res["total"] = clipFiles(nameStatus(ns, nu))
 	if len(m) == 3 {
 		t, _ := strconv.ParseInt(m[1], 10, 64)
-		res["a"], res["t"], res["msg"] = m[0], t, strings.TrimSpace(m[2])
+		msg := strings.TrimSpace(m[2])
+		res["a"], res["t"], res["msg"] = m[0], t, msg
+		if b := commitBody(msg); b != "" {
+			res["body"] = b
+		}
 	}
 	return res
+}
+
+// maxBody caps the commit message body gitshow returns, in bytes.
+const maxBody = 4000
+
+// commitBody is the message without its subject line, trimmed and cut to
+// maxBody bytes on a rune boundary; empty when the message is the subject alone.
+func commitBody(msg string) string {
+	i := strings.IndexByte(msg, '\n')
+	if i < 0 {
+		return ""
+	}
+	b := strings.TrimSpace(msg[i+1:])
+	if len(b) > maxBody {
+		b = b[:maxBody]
+		for len(b) > 0 {
+			if r, n := utf8.DecodeLastRuneInString(b); r != utf8.RuneError || n != 1 {
+				break
+			}
+			b = b[:len(b)-1]
+		}
+	}
+	return b
 }
 
 // nameStatus turns `git diff -z --name-status` and `-z --numstat` output into

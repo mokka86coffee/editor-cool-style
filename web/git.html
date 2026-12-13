@@ -76,8 +76,9 @@
   @keyframes pulse { from { transform: scale(.1); opacity: .7; } to { transform: scale(1); opacity: 0; } }
 
   #side { position: absolute; z-index: 3; left: 44vw; right: clamp(18px, 3vw, 48px); top: 16vh; bottom: 6vh; display: flex; flex-direction: column; min-width: 0; }
-  .ch-h { color: #fff; font: 400 13px/1.5 var(--mono); letter-spacing: .06em; margin: 10px 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ch-h { color: #fff; font: 400 13px/1.5 var(--mono); letter-spacing: .06em; margin: 10px 0 4px; overflow-wrap: anywhere; max-height: 6em; overflow-y: auto; }
   .ch-s { color: var(--dim); font-size: 8px; margin-bottom: 18px; overflow: hidden; text-overflow: ellipsis; } .ch-s b { color: var(--hot); font-weight: 500; }
+  .ch-b { color: var(--dim); font: 400 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: min(18em, 22vh); overflow-y: auto; margin: -10px 0 18px; }
   #files { max-height: 30%; overflow: auto; flex: none; }
   .f { position: relative; display: flex; align-items: baseline; gap: 12px; padding-left: 14px; font: 400 11px/2.1 var(--mono); letter-spacing: .06em; color: #8fa6b3; white-space: nowrap; cursor: var(--mcp); }
   .f::before { content: ""; position: absolute; left: 0; top: 50%; width: 5px; height: 5px; margin-top: -3px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px 1px var(--c); }
@@ -116,6 +117,7 @@
     <div class="col-h cap" style="position: static">изменения в коммите</div>
     <div class="ch-h engr" id="chH"></div>
     <div class="ch-s cap" id="chS"></div>
+    <div class="ch-b" id="chB" hidden></div>
     <div id="files" class="noscroll"></div>
     <div class="rule"></div>
     <div id="diff" class="engr noscroll"></div>
@@ -210,7 +212,7 @@ async function load(afterFetch) {
   select(i, true);
   if (!afterFetch) fetchNow(false);
 }
-function empty(msg) { $('chH').textContent = ''; $('chS').textContent = ''; $('files').innerHTML = ''; $('diff').innerHTML = `<div class="empty">${esc(msg)}</div>`; $('ring').style.display = 'none'; }
+function empty(msg) { $('chB').hidden = true; $('chH').textContent = ''; $('chS').textContent = ''; $('files').innerHTML = ''; $('diff').innerHTML = `<div class="empty">${esc(msg)}</div>`; $('ring').style.display = 'none'; }
 
 function render() {
   W = stage.clientWidth; H = stage.clientHeight; DPR = Math.min(devicePixelRatio || 1, 2);
@@ -286,11 +288,12 @@ async function select(i, quiet) {
   if (!CM[i]) return; sel = i; mark(); const c = CM[i], my = ++selSeq;
   if (!quiet) { const y = GEO.y(i); if (y < graph.scrollTop + GEO.rh || y > graph.scrollTop + graph.clientHeight * .8) graph.scrollTop = Math.max(0, y - graph.clientHeight * .35); }
   const label = c.wt ? 'рабочая папка' : c.h.slice(0, 7), who = c.wt ? 'относительно последнего коммита' : `${esc(c.a)} · ${ago(c.t)} назад`;
-  $('chH').textContent = c.s; $('chS').innerHTML = `<b>${label}</b> · ${who}`;
+  $('chB').hidden = true; $('chH').textContent = c.s; $('chS').innerHTML = `<b>${label}</b> · ${who}`;
   files = []; $('files').innerHTML = ''; $('diff').innerHTML = '<div class="empty">читаю…</div>';   // never the previous commit's files under this one's name
   let r; try { r = await call('gitshow', { hash: c.h }); } catch (e) { if (my === selSeq) { $('files').innerHTML = ''; $('diff').innerHTML = `<div class="empty">не удалось прочитать коммит</div>`; } return; }
   if (my !== selSeq) return;
   files = r.files || []; $('chH').textContent = (r.msg || c.s).split('\n')[0]; $('chH').title = r.msg || '';
+  $('chB').textContent = r.body || ''; $('chB').hidden = !r.body;
   const more = r.total > files.length ? r.total - files.length : 0;   // the server lists the first few hundred and says how many there are
   $('chS').innerHTML = `<b>${label}</b> · ${who} · файлов: ${more ? files.length + ' из ' + r.total : files.length}`;
   const bars = n => n < 0 ? 0 : n === 0 ? 0 : Math.min(5, 1 + Math.floor(Math.log2(n)));
