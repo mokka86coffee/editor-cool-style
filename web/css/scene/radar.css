@@ -8,8 +8,8 @@
 .rd-lab { position: absolute; z-index: 3; white-space: nowrap; pointer-events: auto; cursor: var(--mcp); text-shadow: 0 0 2px #05080d, 0 0 6px #05080d, 0 0 12px rgba(5,8,13,.9); }
 .rd-lab u { display: block; text-decoration: none; font: 7.5px var(--caps); letter-spacing: .26em; text-transform: uppercase; color: var(--teal); }
 /* the name: a light tone tinted by the theme, not pure white */
-.rd-lab b { display: block; max-width: 170px; overflow: hidden; text-overflow: ellipsis; font: 400 10px var(--caps); letter-spacing: .2em; text-transform: uppercase; color: #dfe8ee; color: color-mix(in srgb, var(--hot) 22%, #dfe8ee); margin: 1px 0; }
-.rd-lab i { display: block; max-width: 170px; overflow: hidden; text-overflow: ellipsis; font: italic 7.5px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #8aa3ae; }
+.rd-lab b { display: block; width: max-content; font: 400 10px var(--caps); letter-spacing: .2em; text-transform: uppercase; color: #dfe8ee; color: color-mix(in srgb, var(--hot) 22%, #dfe8ee); margin: 1px 0; }
+.rd-lab i { display: block; width: max-content; font: italic 7.5px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #8aa3ae; }
 .rd-lab.on b { color: color-mix(in srgb, var(--hot) 12%, #f2f6f8); }
 .rd-lab.A u { color: #7dffb0; } .rd-lab.D u { color: #ff6b70; } .rd-lab.D b { text-decoration: line-through; text-decoration-color: rgba(255,107,112,.8); color: #c9d3d8; }
 #rdPath { position: absolute; z-index: 3; transform: translateX(-50%); font-size: 9px; letter-spacing: .34em; color: var(--teal); pointer-events: none; text-shadow: 0 0 10px #05080d; }

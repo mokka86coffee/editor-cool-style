@@ -178,7 +178,15 @@ function rdLabels() {
     const u = document.createElement('u'), b = document.createElement('b'), i = document.createElement('i');
     u.textContent = RD_WORD[f.st] + num + (f.st === 'D' && f === hf ? ' · Alt+G' : ''); b.textContent = name; i.textContent = dir; el.append(u, b, i); frag.appendChild(el); els.push(el);
   }
-  rdLabs.appendChild(frag); const size = els.map(el => [el.offsetWidth, el.offsetHeight]);
+  rdLabs.appendChild(frag);
+  // the name is never cut: what the free scene on the label's wider side cannot hold first loses letter-spacing, then (down to a floor) font size;
+  // only the folder path gives way, from its start, so the nearest folders stay
+  for (const el of els) {
+    const f = el.rdF, b = el.children[1], i = el.children[2], avail = Math.max(hr.width - 4 - (f.x + 14), f.x - 14 - 4);
+    if (b.offsetWidth > avail) { b.style.letterSpacing = '.06em'; if (b.offsetWidth > avail) b.style.fontSize = Math.max(6, 10 * avail / b.offsetWidth - .1) + 'px'; }
+    if (i.offsetWidth > avail) { const full = i.textContent; let t = full; while (t.length > 1 && i.offsetWidth > avail) { t = t.slice(1); i.textContent = '…' + t; } }
+  }
+  const size = els.map(el => [el.offsetWidth, el.offsetHeight]);
   for (const [n, el] of els.entries()) {
     const f = el.rdF, [w, h] = size[n];
     if (miss >= RD_MISS) { el.remove(); continue; }
