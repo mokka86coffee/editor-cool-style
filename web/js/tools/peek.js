@@ -29,7 +29,7 @@ function peekRun(now) {
   }
   pk.note = 'ищу…'; if (!pk.hits.length) peekPaint();
   pk.t = setTimeout(async () => {
-    try { const r = await call('search', { text: q, def: !!pk.def }); if (seq !== pk.seq) return; pk.hits = r.hits || []; pk.note = pk.hits.length ? '' : 'в проекте не найдено'; pk.more = r.truncated; pk.sel = 0; }
+    try { const r = await call('search', { text: q, def: !!pk.def }); if (seq !== pk.seq) return; pk.hits = (r.hits || []).map(peekUnits); pk.note = pk.hits.length ? '' : 'в проекте не найдено'; pk.more = r.truncated; pk.sel = 0; }
     catch (e) { if (seq !== pk.seq) return; pk.hits = []; pk.note = e.message === 'unknown command' ? 'сервер старой версии: перезапустите его' : ERR[e.message] || e.message; }
     peekPaint();
   }, now ? 0 : 200);
@@ -76,9 +76,16 @@ async function peekShow() {                                                     
   const centre = () => { const hit = el.querySelector('.hit'); if (!hit) return; const a = el.getBoundingClientRect(), b = hit.getBoundingClientRect(); el.scrollTop += b.top - a.top - (a.height - b.height) / 2; };
   el.scrollLeft = 0; centre(); requestAnimationFrame(() => { if (seq === pk.seq && pk.hits[pk.sel] === h) centre(); });   // again once the layout has settled (fonts, a window that has just appeared)
 }
+// the server counts places in characters, the page in UTF-16 units, where an emoji takes two: k characters from the start of s, in units
+const u16At = (s, k) => { let i = 0; while (k-- > 0 && i < s.length) i += s.codePointAt(i) > 0xffff ? 2 : 1; return i; };
+function peekUnits(h) { const at = u16At(h.text, h.at); return { ...h, at, n: u16At(h.text.slice(at), h.n), rc: h.col, rn: h.n }; }   // rc, rn: the place in characters, for the line itself
 async function peekGo() {
   const h = pk.hits[pk.sel]; if (!h) return; peekClose(); await openFile(h.path);
-  if (cur && cur.path === h.path) { gotoLine(h.line); const s = starts[h.line - 1] + h.col; ta.setSelectionRange(s, s + h.n); draw(); }
+  if (cur && cur.path === h.path) {
+    gotoLine(h.line); const b = starts[h.line - 1], line = ta.value.slice(b, h.line < nLines ? starts[h.line] : ta.value.length);
+    const c = h.rc === undefined ? h.col : u16At(line, h.rc), n = h.rc === undefined ? h.n : u16At(line.slice(c), h.rn);
+    ta.setSelectionRange(b + c, b + c + n); draw();
+  }
 }
 $('pkIn').addEventListener('input', () => { pk.def = false; peekRun(false); });
 // while Cmd/Ctrl is down, the name under the pointer shows that it can be followed
