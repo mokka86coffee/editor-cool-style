@@ -22,11 +22,11 @@ function call(op, args) {
   return new Promise((res, rej) => { if (!myDir && op !== 'hello') return rej(new Error('no folder')); if (away && !AWAY_OPS.has(op)) return rej(new Error('folder away')); if (!online || ws.readyState !== 1) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, op === 'hello' ? { sid: SID, boot } : { root: myDir }, args))); });
 }
 async function onDiskChange(path, mtime, gone) {
-  const d = docs.get(path); if (!d || (!gone && mtime === d.mtime)) return;
-  if (gone) { d.conflict = true; if (d === cur) flash('файл удалён на диске', true); return; }
-  if (d.dirty) { d.conflict = true; if (d === cur) paintTag(); return; }
+  const d = docs.get(path); if (!d || (!gone && !d.gone && mtime === d.mtime)) return;   // a file back after 'gone' is read again even with the old mtime (restored with its time)
+  if (gone) { d.conflict = d.gone = true; if (d === cur) flash('файл удалён на диске', true); return; }
+  if (d.dirty) { d.conflict = true; d.gone = false; if (d === cur) paintTag(); return; }   // the edits stay; saving asks on the first press
   try {
-    const r = await call('open', { path }); d.text = d.saved = d.last = r.text; d.hist = []; d.redo = []; d.mtime = r.mtime; d.crlf = r.crlf; marksNow(d);
+    const r = await call('open', { path }); d.text = d.saved = d.last = r.text; d.hist = []; d.redo = []; d.mtime = r.mtime; d.crlf = r.crlf; d.conflict = d.gone = false; marksNow(d);
     if (d === cur) { const s = ta.selectionStart, top = edBody.scrollTop; ta.value = r.text; ta.setSelectionRange(Math.min(s, r.text.length), Math.min(s, r.text.length)); rescan(); edBody.scrollTop = top; draw(); flash('обновлён с диска'); }
   } catch (e) {}
 }

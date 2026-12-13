@@ -350,7 +350,10 @@ func (s *server) writeRenamed(p, text string, mode fs.FileMode) error {
 	return err
 }
 
-// watchLoop tells the page when a file it has open changes or disappears.
+// goneMtime marks a watched file that is missing on disk: any file found there later differs from it.
+const goneMtime = int64(-1 << 63)
+
+// watchLoop tells the page when a file it has open changes, disappears or comes back.
 func (s *server) watchLoop(c *conn, done <-chan struct{}) {
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
@@ -382,8 +385,10 @@ func (s *server) watchLoop(c *conn, done <-chan struct{}) {
 			switch {
 			case !still || known.root != root:
 			case err != nil:
-				delete(c.watch, rel)
-				ev = map[string]any{"ev": "gone", "path": rel}
+				if known.mtime != goneMtime { // said once; the file stays watched and is reported again when it is back
+					c.watch[rel] = watched{root, goneMtime}
+					ev = map[string]any{"ev": "gone", "path": rel}
+				}
 			case mtimeMs(st) != known.mtime:
 				c.watch[rel] = watched{root, mtimeMs(st)}
 				ev = map[string]any{"ev": "changed", "path": rel, "mtime": mtimeMs(st)}
