@@ -1,31 +1,33 @@
 /* The pocket (js/tools/pocket.js): cards over everything on the page but the session card (#ses, z-index 30), the look of variant 1
-   «гравировка»: at rest only text and two corner marks; the corners and the number blink slowly, each card in its own time (--pk-d,
-   --pk-t). Under the mouse a card gets a dark backing, shows the whole piece and its pin. The head is the handle; the code is selectable
-   text. Colours come from the theme (--teal, --hot, --ink, --mute, --bg) and the code's syntax look. */
+   «гравировка»: always the whole piece on a quiet dark backing and two corner marks; the corners and the number blink slowly, each card in its
+   own time (--pk-d, --pk-t). Under the mouse the backing gets denser, the corners and the number light up and the pin shows. The card is as
+   wide as its longest line, at most min(64ch, 46vw), and at most 60vh high: beyond that the code scrolls inside it (no scrollbar shown).
+   The head never widens the card (.pk-top takes no width of its own): the title and the path are cut with an ellipsis, the path from the left.
+   The head is the handle; the code is selectable text. Colours come from the theme (--teal, --hot, --ink, --mute, --bg) and the code's syntax look. */
 #pocket { position: fixed; inset: 0; z-index: 25; pointer-events: none; }
 #pocket[hidden] { display: none; }
-.pk-card { position: absolute; left: 0; top: 0; width: 232px; padding: 8px 12px 9px; pointer-events: auto; color: var(--mute); transition: background .2s, opacity .22s, transform .22s, filter .22s; }
+.pk-card { position: absolute; left: 0; top: 0; box-sizing: border-box; display: flex; flex-direction: column; width: max-content; min-width: 170px; max-width: min(64ch, 46vw); max-height: 60vh; padding: 8px 12px 9px;
+  font: 400 10px/15px var(--cf, ui-monospace), monospace; pointer-events: auto; color: var(--mute); background: color-mix(in srgb, var(--bg) 62%, transparent); transition: background .2s, opacity .22s, transform .22s, filter .22s; }
 .pk-card::before, .pk-card::after { content: ""; position: absolute; width: 10px; height: 10px; pointer-events: none; border: 1px solid color-mix(in srgb, var(--teal) 55%, transparent); animation: pk-breathe var(--pk-t, 4.2s) ease-in-out var(--pk-d, 0s) infinite; }
 .pk-card::before { left: 0; top: 0; border-right: 0; border-bottom: 0; }
 .pk-card::after { right: 0; bottom: 0; border-left: 0; border-top: 0; animation-delay: calc(var(--pk-d, 0s) - 2.1s); }
-.pk-top { cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; }
+.pk-top { flex: none; width: 0; min-width: 100%; cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; }
 .pk-path { display: block; margin-bottom: 4px; font: italic 8.5px var(--cf, ui-monospace), monospace; letter-spacing: .12em; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .pk-path b { font-weight: 400; color: var(--ink); }
 .pk-hd { display: flex; align-items: center; gap: 9px; }
 .pk-num { font: 500 10px system-ui, sans-serif; letter-spacing: .1em; color: var(--hot); flex: none; animation: pk-glow var(--pk-t, 4.2s) ease-in-out var(--pk-d, 0s) infinite; }
 .pk-card.pin .pk-num::after { content: "●"; margin-left: 5px; font-size: 7px; vertical-align: 2px; text-shadow: 0 0 8px var(--hot); }
-.pk-ttl { font: 500 9.5px system-ui, sans-serif; letter-spacing: .26em; text-transform: uppercase; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-ttl { min-width: 0; font: 500 9.5px system-ui, sans-serif; letter-spacing: .26em; text-transform: uppercase; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pk-meta { margin-left: auto; font: 8px system-ui, sans-serif; letter-spacing: .22em; text-transform: uppercase; color: var(--mute); white-space: nowrap; flex: none; }
-.pk-pin { flex: none; width: 18px; height: 18px; margin: -4px -6px -4px -4px; padding: 3px; border: 0; background: none; cursor: var(--mcp); opacity: .12; transition: opacity .2s; }
+.pk-pin { flex: none; width: 18px; height: 18px; margin: -4px -6px -4px -4px; padding: 3px; border: 0; background: none; cursor: var(--mcp); opacity: .45; transition: opacity .2s; }
 .pk-pin svg { display: block; width: 12px; height: 12px; fill: none; stroke: var(--teal); stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
 .pk-card:hover .pk-pin { opacity: .7; } .pk-pin:hover, .pk-pin:focus-visible { opacity: 1; outline: none; }
 .pk-card.pin .pk-pin { opacity: 1; } .pk-card.pin .pk-pin svg { stroke: var(--hot); filter: drop-shadow(0 0 4px var(--hot)); }
-.pk-card pre { margin: 6px 0 0; font: 400 10px/15px var(--cf, ui-monospace), monospace; letter-spacing: .3px; white-space: pre; overflow: hidden; max-height: 30px; cursor: text; user-select: text; -webkit-user-select: text; transition: max-height .3s;
-  -webkit-mask-image: linear-gradient(90deg, #000 80%, transparent); mask-image: linear-gradient(90deg, #000 80%, transparent); }
+.pk-card pre { flex: 0 1 auto; min-height: 0; margin: 6px 0 0; padding-bottom: 2px; font: inherit; letter-spacing: .3px; white-space: pre; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; cursor: text; user-select: text; -webkit-user-select: text; }
+.pk-card pre::-webkit-scrollbar { display: none; }
 .pk-card pre, .pk-ttl { text-shadow: 0 -1px 0 color-mix(in srgb, var(--bg) 90%, transparent), 0 1px 0 color-mix(in srgb, var(--ink) 14%, transparent); }
-.pk-card:hover, .pk-card.drag { z-index: 1; background: color-mix(in srgb, var(--bg) 84%, transparent); }
+.pk-card:hover, .pk-card.drag { z-index: 1; background: color-mix(in srgb, var(--bg) 90%, transparent); }
 .pk-card.drag .pk-top { cursor: grabbing; }
-.pk-card:hover pre { max-height: 210px; overflow: auto; scrollbar-width: none; -webkit-mask-image: none; mask-image: none; }
 .pk-card:hover::before, .pk-card:hover::after { animation: none; opacity: 1; border-color: var(--hot); filter: drop-shadow(0 0 5px var(--hot)); }
 .pk-card:hover .pk-num { animation: none; }
 .pk-card.in { animation: pk-in .45s cubic-bezier(.2,.8,.2,1); }
@@ -38,5 +40,5 @@
 #side #pocketBtn.off { color: var(--mute); }
 @media (prefers-reduced-motion: reduce) {
   .pk-card::before, .pk-card::after, .pk-num, .pk-card.in, .pk-card.used { animation: none; }
-  .pk-card, .pk-card pre, .pk-pin { transition: none; }
+  .pk-card, .pk-pin { transition: none; }
 }

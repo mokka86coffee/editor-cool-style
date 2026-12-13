@@ -1,14 +1,15 @@
 'use strict';
 // ---- the pocket: pieces of code kept on screen as cards, so they can be seen without switching tabs ----
 // Alt+A makes a card of the selection (nothing selected: the current line), without the indent its lines share; the same piece twice is two
-// cards. A card shows the path of its file (from the project's root, the file name brighter), its number, a title, its line count and the
-// piece highlighted as it is, by the language of its file. Cards lie over everything on the page but the session card (css/tools/pocket.css).
+// cards. A card shows the path of its file (from the project's root, the file name brighter, cut from the left when
+// long), its number, a title (pocketTitle), its line count and the whole piece highlighted as it is, by the language of its file: the card is as
+// wide as its longest line up to a cap, the code scrolls inside it beyond that or beyond 60% of the window's height. Cards lie over everything on the page but the session card (css/tools/pocket.css).
 // A new card stands at the right edge, under the cards already there; a card dragged by the mouse (more than 4 px) stays where it is dropped,
 // also after a reload: its place is kept in fractions of the window (pos: x and y in 1/10000) and held inside the window when it shrinks.
 // The card's head (path, number, title, line count) is its handle: dragged, it carries the card; a double click on it goes to where the piece
 // came from, if that place is still there (pocketGo). The pin in the head pins the card or unpins it (a dot by the number). The code in a
 // card is plain text: it can be selected and copied, presses on it start nothing. Alt+Shift+1…9 inserts the piece at the caret,
-// every line after the first with the indent of the line it lands on, as one step of the history. Backspace or Delete throws away the card under the mouse (pocketKey). Nine cards at most: a new
+// every line after the first with the indent of the line it lands on, as one step of the history. Backspace or Delete throws away the card under the mouse (pocketKey), so does Shift+click on it. Nine cards at most: a new
 // one pushes out the oldest unpinned. The server keeps them in ~/.beacon/pocket (pocket.go): pinned cards for every project, the others per project. The
 // menu item «карман» shows and hides them (`beacon-pocket`). A card is never updated from the code. Nothing runs on its own: the blinking is
 // CSS, the cards are placed when they change and when the window changes size, pointer moves are listened to only while a card is pressed.
@@ -27,7 +28,14 @@ function pocketCut(raw) {
   const ind = Math.min(...ls.filter(l => l.trim()).map(l => /^[ \t]*/.exec(l)[0].length));
   return ls.map(l => l.trim() ? l.slice(ind).replace(/\s+$/, '') : '').join('\n');
 }
-function pocketTitle(c) { const f = c.code.split('\n')[0]; const m = /(?:function|func|const|let|var|type|class|interface|def)\s+([\w$]+)/.exec(f) || /([\w$.]+)\s*\(/.exec(f); return m ? m[1] : f.slice(0, 40); }
+// the title: the name the first line declares or calls, else its first word that is not a keyword, else its first 24 characters
+const POCKET_KW = new Set('import export from as default return const let var if else for while do switch case break continue new await async yield typeof instanceof in of package use pub fn mut static public private protected readonly'.split(' '));
+function pocketTitle(c) {
+  const f = c.code.split('\n')[0], m = /(?:function|func|const|let|var|type|class|interface|def)\s+([\w$]+)/.exec(f) || /([\w$.]+)\s*\(/.exec(f);
+  if (m) return m[1].slice(0, 24);
+  const w = (f.match(/[A-Za-z_$][\w$]*/g) || []).find(x => x.length > 1 && !POCKET_KW.has(x));
+  return w ? w.slice(0, 24) : f.trim().slice(0, 24);
+}
 function pocketSave() {
   if (!pocket.loaded) return;
   const text = JSON.stringify(pocket.cards.map(c => Object.assign({ code: c.code, path: c.path, line: c.line, first: c.first, pin: !!c.pin }, c.root ? { root: c.root } : {}, c.pos ? { pos: c.pos } : {})));
@@ -120,11 +128,14 @@ function pocketPaint() {
     pre.innerHTML = c.code.split('\n').map((l, k) => paint(l, sc.states[k] || 0, lang)).join('\n');
     const pin = document.createElement('button'); pin.type = 'button'; pin.className = 'pk-pin'; pin.title = c.pin ? 'Открепить' : 'Закрепить: карточка будет во всех проектах';
     pin.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1.5h4M5 1.5v3.2L3 7h6L7 4.7V1.5M6 7v3.5"/></svg>'; hd.appendChild(pin);   // fixed markup, no text from the card
-    top.className = 'pk-top'; top.title = 'Alt+Shift+' + (i + 1) + ' — вставить · двойной клик — к месту в файле · тянуть — переложить · Backspace под мышью — выбросить';
+    top.className = 'pk-top'; top.title = 'Alt+Shift+' + (i + 1) + ' вставить · 2×клик к месту · Shift+клик выбросить';
     top.append(pa, hd); el.append(top, pre); pocketEl.appendChild(el); c.el = el;
     top.addEventListener('pointerdown', e => { if (e.button === 0 && !pin.contains(e.target)) pocketDrag(c, e); });
     top.addEventListener('dblclick', e => { if (!pin.contains(e.target)) pocketGo(c); });
     pin.addEventListener('click', () => { if (pocketWait()) return; c.pin = !c.pin; pocketSet(pocket.cards); });
+    // Shift+click anywhere on the card throws it away: the press starts no selection, no drag, no pin, no jump (capture on the card, before the head and the pin)
+    el.addEventListener('pointerdown', e => { if (e.button !== 0 || !e.shiftKey) return; e.preventDefault(); e.stopPropagation(); if (!el.classList.contains('gone')) pocketDrop(c); }, true);
+    for (const t of ['mousedown', 'click', 'dblclick']) el.addEventListener(t, e => { if (e.shiftKey) { e.preventDefault(); e.stopPropagation(); } }, true);
     el.addEventListener('mouseenter', () => { pocket.hov = c; });
     el.addEventListener('mouseleave', () => { if (pocket.hov === c) pocket.hov = null; });
   });
@@ -158,16 +169,16 @@ function pocketDrag(c, e) {
 }
 // a card's top left corner held inside the window
 function pocketClamp(x, y, el) { return [Math.max(0, Math.min(x, innerWidth - el.offsetWidth)), Math.max(0, Math.min(y, innerHeight - el.offsetHeight))]; }
-// where the cards stand: a dragged one at its pos, the others one under another at the right edge (a column that reaches the bottom goes on
-// in a column to the left of it); every card held inside the window
+// where the cards stand: a dragged one at its pos, the others one under another at the right edge by their real heights (a column that reaches
+// the bottom goes on in a column to the left of its widest card); every card held inside the window
 function pocketLayout() {
   pocketEl.hidden = !pocket.on || !pocket.cards.length; if (pocketEl.hidden) return;
-  let x = innerWidth - POCKET_EDGE, y = POCKET_TOP;
+  let x = innerWidth - POCKET_EDGE, y = POCKET_TOP, w = 0;   // w: the widest card of the column so far
   for (const c of pocket.cards) {
     const el = c.el; if (!el || el.classList.contains('drag')) continue;
     let px, py;
     if (c.pos) { px = c.pos[0] / POCKET_POS * innerWidth; py = c.pos[1] / POCKET_POS * innerHeight; }
-    else { if (y + el.offsetHeight > innerHeight - POCKET_EDGE && y > POCKET_TOP) { x -= el.offsetWidth + 16; y = POCKET_TOP; } px = x - el.offsetWidth; py = y; y += el.offsetHeight + 10; }
+    else { if (y + el.offsetHeight > innerHeight - POCKET_EDGE && y > POCKET_TOP) { x -= w + 16; y = POCKET_TOP; w = 0; } px = x - el.offsetWidth; py = y; y += el.offsetHeight + 10; w = Math.max(w, el.offsetWidth); }
     [px, py] = pocketClamp(px, py, el); el.style.left = px + 'px'; el.style.top = py + 'px';
   }
 }

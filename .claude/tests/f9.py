@@ -8,7 +8,7 @@
 # keeps only the pinned cards at once; a pinned card from another project opens nothing here; a file opened meanwhile is not closed by a jump
 # that found nothing; a repaint during a drag; a button released outside the window; Alt+Shift+digit with the pocket hidden, with a window
 # open, in a read-only file.
-#   python3 .claude/tests/f9.py        (F9_SHOT=<file.png>: also a screenshot with three cards, one under the mouse)
+#   python3 .claude/tests/f9.py        (F9_SHOT=<file.png>: also a screenshot with three cards at rest: 12 long lines, 1 line, 5 lines)
 import json
 from beacon_test import *
 
@@ -42,7 +42,6 @@ with browser() as br:
     time.sleep(.5); rs = [rect(pg, i) for i in range(3)]; W = ev(pg, 'innerWidth')
     check('new cards stand at the right edge, one under another', all(abs(r[2] - (W - 24)) <= 2 for r in rs) and rs[0][3] <= rs[1][1] and rs[1][3] <= rs[2][1], rs)
     check('cards lie over the terminal and the code (z-index over both)', ev(pg, "+getComputedStyle($('pocket')).zIndex > Math.max(+getComputedStyle($('term')).zIndex || 0, +getComputedStyle($('ed')).zIndex || 0)"))
-    if SHOT: el(pg, 1).hover(); time.sleep(.6); pg.screenshot(path=SHOT); pg.mouse.move(5, 5)
     sel(pg, 0, col=3); key(pg, 'Alt+a')
     check('the same piece twice: two cards', len(cards(pg)) == 4 and cards(pg)[3][0] == cards(pg)[2][0])
 
@@ -84,8 +83,8 @@ with browser() as br:
     for i in range(3): sel(pg, 8 + i); key(pg, 'Alt+a')
     cs = cards(pg)
     check('the tenth card pushes out the oldest unpinned, the pinned stays', len(cs) == 9 and cs[0][0] == 'const a = 1;' and cs[0][3] and not any(c[0].startswith('if (x)') for c in cs) and cs[-1][0].startswith('export const v2'), [c[0][:16] for c in cs])
-    ev(pg, "document.activeElement.blur()"); el(pg, 8).hover(); time.sleep(.2); key(pg, 'Backspace', .5)
-    check('Backspace under the mouse throws the card away', len(cards(pg)) == 8 and not cards(pg)[-1][0].startswith('export const v2') and text(pg) == before)
+    time.sleep(.5); ev(pg, "document.activeElement.blur()"); el(pg, 8).hover(); time.sleep(.2); key(pg, 'Backspace', .5)
+    check('Backspace under the mouse throws the card away', len(cards(pg)) == 8 and not cards(pg)[-1][0].startswith('export const v2') and text(pg) == before, [len(cards(pg)), ev(pg, 'pocket.hov ? pocket.cards.indexOf(pocket.hov) : -1'), ev(pg, 'document.activeElement.tagName'), ev(pg, 'String(getSelection()).slice(0,30)'), [rect(pg, j) for j in range(len(cards(pg)))]])
 
     E = ev(pg, "(() => { const r = $('ed').getBoundingClientRect(); return [r.left, r.top]; })()"); i = 3; r0 = rect(pg, i)
     drag(pg, i, E[0] + 120 - r0[0], E[1] + 60 - r0[1]); r1 = rect(pg, i)
@@ -170,4 +169,39 @@ with browser() as br:
     ev(pg, "ta.readOnly = false")
     errs += pg.errs; stop(srv)
     check('console clean', not errs, errs)
+# D105: the whole piece at rest, the width caps, the head inside the card, Shift+click, tall cards without overlap
+IMP = ['import { OutsideWrapped } from "app/components/shared/OutsideWrapped/OutsideWrapped";', '',
+       *[f'  import {{ useThing{i}, useOther{i} }} from "../../shared/hooks/useThing{i}/index";' for i in range(4)], '',
+       *[f'import useHook{i} from "../../shared/hooks/useHook{i}";' for i in range(5)]]
+LONG = 'export const longLine = "' + 'x' * 170 + '";'
+TALL = '\n'.join(f'export const tall{i} = {i};' for i in range(60))
+d2 = project({'imp.ts': '\n'.join(IMP) + '\n', 'long.ts': LONG + '\n', 'tall.ts': TALL + '\n'})
+with browser() as br:
+    srv = start(binary, d2, cwd=REPO, home=tempfile.mkdtemp(prefix='home-', dir=TMP))
+    pg = page(br, srv.url); ready(pg); open_file(pg, 'imp.ts'); wait(pg, 'pocket.loaded', 'pocket loaded')
+    sel(pg, 0, 11); key(pg, 'Alt+a'); sel(pg, 0, col=5); key(pg, 'Alt+a'); sel(pg, 7, 11); key(pg, 'Alt+a'); pg.mouse.move(5, 5); time.sleep(.6)
+    check('a piece from the start of a line: its first line whole, the indent of the others kept', cards(pg)[0][0].split('\n')[0] == IMP[0] and cards(pg)[0][0].split('\n')[2] == IMP[2], cards(pg)[0][0][:120])
+    rest = ev(pg, """(() => { const e = pocket.cards[0].el, p = e.querySelector('pre'), cs = getComputedStyle(p), ce = getComputedStyle(e);
+      return [e.matches(':hover'), p.scrollHeight <= p.clientHeight + 1, p.textContent.split('\\n').length, cs.visibility, +cs.opacity, ce.visibility, +ce.opacity, ce.backgroundColor, p.scrollHeight, p.clientHeight, e.offsetHeight, innerHeight]; })()""")
+    check('at rest, no hover: all 12 lines of the card shown, on a backing', rest[:7] == [False, True, 12, 'visible', 1, 'visible', 1] and rest[7] not in ('rgba(0, 0, 0, 0)', 'transparent'), rest)
+    hd = ev(pg, """pocket.cards.map(c => { const r = c.el.getBoundingClientRect(), t = c.el.querySelector('.pk-top');
+      return [Math.max(...[...t.querySelectorAll('*')].map(x => x.getBoundingClientRect().right)) <= r.right + .5, c.el.querySelector('.pk-path').getBoundingClientRect().width > 20, c.el.querySelector('.pk-ttl').textContent]; })""")
+    check('the head stays inside the card, the path is seen, the title is a word', all(h[0] and h[1] for h in hd) and hd[0][2] == 'OutsideWrapped', hd)
+    if SHOT: pg.screenshot(path=SHOT)
+    open_file(pg, 'long.ts'); sel(pg, 0, 0); key(pg, 'Alt+a'); time.sleep(.4)
+    lw = ev(pg, "(() => { const e = pocket.cards[3].el, p = e.querySelector('pre'); return [e.offsetWidth, innerWidth * .46, p.scrollWidth > p.clientWidth, getComputedStyle(p).overflowX]; })()")
+    check('a 200-char line: the card within its cap, the code scrolls sideways', lw[0] <= lw[1] + 1 and lw[2] and lw[3] == 'auto', lw)
+    t0, c0, s0 = text(pg), ev(pg, '[ta.selectionStart, ta.selectionEnd]'), ev(pg, 'String(getSelection())'); n0 = cards(pg)
+    p = ev(pg, "(() => { const r = pocket.cards[1].el.querySelector('pre').getBoundingClientRect(); return [r.left + 4, r.top + 5]; })()")
+    pg.keyboard.down('Shift'); pg.mouse.click(*p); pg.keyboard.up('Shift'); waits(pg, 'pocket.cards.length === 3', 'a card gone', 3)
+    check('Shift+click throws away exactly that card; text, caret, tab and selection untouched', cards(pg) == n0[:1] + n0[2:] and text(pg) == t0 and ev(pg, '[ta.selectionStart, ta.selectionEnd]') == c0 and ev(pg, 'cur.path') == 'long.ts' and ev(pg, 'String(getSelection())') == s0, [len(cards(pg)), len(n0), text(pg) == t0, c0, ev(pg, '[ta.selectionStart, ta.selectionEnd]'), ev(pg, 'cur.path'), ev(pg, 'String(getSelection())')])
+    p = ev(pg, "(() => { const r = pocket.cards[0].el.querySelector('.pk-pin').getBoundingClientRect(); return [r.left + 6, r.top + 6]; })()")
+    pg.keyboard.down('Shift'); pg.mouse.click(*p); pg.keyboard.up('Shift'); waits(pg, 'pocket.cards.length === 2', 'a card gone', 3)
+    cs = cards(pg); check('Shift+click on the pin throws away too, pins nothing', len(cs) == 2 and not any(c[3] for c in cs), [(c[0][:14], c[3]) for c in cs])
+    open_file(pg, 'tall.ts'); sel(pg, 0, 59); key(pg, 'Alt+a'); sel(pg, 0, 39); key(pg, 'Alt+a'); time.sleep(.5)
+    rs = [rect(pg, i) for i in range(len(cards(pg)))]; H2 = ev(pg, 'innerHeight')
+    ov = [(a, b) for i, a in enumerate(rs) for b in rs[i + 1:] if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]]
+    check('tall cards: capped at 60vh, none overlaps another', not ov and all(r[3] - r[1] <= H2 * .6 + 1 for r in rs), rs)
+    errs = pg.errs; stop(srv)
+    check('console clean (D105)', not errs, errs)
 done('f9')
