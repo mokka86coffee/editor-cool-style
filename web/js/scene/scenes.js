@@ -130,9 +130,19 @@ function sizeGL() {                                                             
   const k = Math.min(1, 1100 / W) * glScale; glC.width = Math.round(W * k); glC.height = Math.round(H * k);
   if (gl) { gl.viewport(0, 0, glC.width, glC.height); glSized = true; glUniforms(); }
 }
-if (gl) {
+function glSetup() {                                                                       // everything the GPU holds: built at start and again when a lost context comes back
   gl.getExtension('OES_standard_derivatives');
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(glAttr); gl.vertexAttribPointer(glAttr, 2, gl.FLOAT, false, 0, 0);
   glScene('matter'); glTheme();
+  if (glSized) { gl.viewport(0, 0, glC.width, glC.height); glUniforms(); }
+}
+if (gl) {
+  glSetup();
+  // sleep or a monitor change can take the context away; without preventDefault the browser never gives it back and the scene stays black
+  glC.addEventListener('webglcontextlost', e => e.preventDefault());
+  glC.addEventListener('webglcontextrestored', () => {
+    for (const k in progs) delete progs[k]; prog = null; scene = ''; glSetup();
+    if (still) drawFrame(performance.now()); else kick();
+  });
 }
