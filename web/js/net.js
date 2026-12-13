@@ -162,6 +162,7 @@ function connect() {
   ws.onopen = () => { w.opened = true; offWhy = ''; const take = wantTake; wantTake = false; enter(take); };
   ws.onmessage = m => {
     let o; try { o = JSON.parse(m.data); } catch (e) { return; }
+    if (o.ev && typeof fxWake === 'function') fxWake();                                       // a server event wakes the screensaver (scene/fx.js)
     if (o.ev === 'session') return sessLost();
     if (o.ev === 'live') return onLive(o);
     if (o.ev === 'term') return onTerm(o);

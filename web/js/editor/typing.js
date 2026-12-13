@@ -38,6 +38,7 @@ ta.addEventListener('keydown', e => {
   else if (k === 'Backspace' && s === en && s > 0 && CLOSE[v[s - 1]] && CLOSE[v[s - 1]] === v[s] && !single(v[s - 1], v[s - 2])) { e.preventDefault(); ta.setSelectionRange(s - 1, s + 1); insert(''); }   // at the end of the file both sides are missing, and undefined === undefined must not count as a pair; two quotes are a pair only where the left one could open ("a"|"b" loses one)
 });
 addEventListener('keydown', e => {
+  if (typeof fxKey === 'function' && fxKey(e)) return;   // the key that wakes the screensaver goes nowhere (scene/fx.js)
   if (sess) return sessKey(e);   // the session card is on screen: only its own keys and the browser's plain ones (net.js)
   const mod = e.metaKey || e.ctrlKey;
   if (mod && !e.altKey && (e.code === 'KeyZ' || (e.code === 'KeyY' && e.ctrlKey)) && document.activeElement === ta) { e.preventDefault(); histStep(e.code === 'KeyY' || e.shiftKey ? 1 : -1); }

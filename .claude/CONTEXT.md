@@ -73,6 +73,7 @@
 | монеты, встречи, окно `#wPop`; погода; фразы (`WAKE`); звуки; `setTheme`; таймер фокуса | `js/scene/strip.js`, `weather.js`, `wake.js`, `sounds.js`, `themes.js`, `pomo.js` |
 | шрифт кода, палитра синтаксиса, размер кода (`setFont`, `setSyn`, `setSize`) | `js/scene/looks.js` |
 | мини-карта «созвездие» справа от кода (`#map`, `mmap`, `mapSync` в `drawAfter` после `draw()`, пункт «карта», `beacon-map`; поле кода уже на 66 px через `.ed.map-on`) | `js/scene/minimap.js`, `css/scene/minimap.css` |
+| искры от набора и заставка простоя (`fx`, canvas `#fx` внутри `#ed` на всю сцену, рисуется из `drawFrame` через `fxTick` только пока что-то живо; `fxSaved` из `save()`, `fxWake` из `ws.onmessage`, `fxKey` первой строкой центрального обработчика клавиш; пункты «эффекты» и «заставка N мин», Alt+X, `beacon-fx`, `beacon-fx-idle`, `FX_IDLE`) | `js/scene/fx.js`, `css/scene/fx.css` |
 | радар изменений вокруг маяка (`rd`, `rdLoad` из `gitchanges` с `prefix`/`add`/`del`, `rdLayout`, `rdPaint`, подписи `rdLabels`, путь папки при наведении `rdChip`, порог `RADAR_FLAT`) | `js/scene/radar.js`, `css/scene/radar.css` |
 | серые знаки и отступы у пунктов меню слева (`sideNoise`: по хешу id кнопки ставит `data-n`, `data-t`, отступ и яркость; новые кнопки в `#side` подхватывает `MutationObserver`) | `js/scene/sidenoise.js`, `css/side.css` |
 
@@ -115,7 +116,7 @@
 
 ## Настройки в браузере
 
-`localStorage`: `beacon-coins`, `beacon-meets`, `beacon-wx`, `beacon-theme`, `beacon-font`, `beacon-snd`, `beacon-map`, `beacon-fmt`, `beacon-pomo`, `beacon-term`, `beacon-term-h`, `beacon-edh`, `beacon-commit-msg`, `beacon-commit-push`. В файлы проекта ничего из этого не попадает.
+`localStorage`: `beacon-coins`, `beacon-meets`, `beacon-wx`, `beacon-theme`, `beacon-font`, `beacon-snd`, `beacon-map`, `beacon-fx`, `beacon-fx-idle`, `beacon-fmt`, `beacon-pomo`, `beacon-term`, `beacon-term-h`, `beacon-edh`, `beacon-commit-msg`, `beacon-commit-push`. В файлы проекта ничего из этого не попадает.
 
 ## Как работать с владельцем
 

@@ -44,6 +44,7 @@ async function save() {
     const r = await call('save', { path: d.path, text, mtime: d.mtime, crlf: d.crlf, force: !!d.force });
     d.saved = text; d.mtime = r.mtime; d.crlf = r.crlf; d.conflict = d.force = false; d.dirty = (d === cur ? ta.value : d.text) !== text;
     ringEl.classList.remove('ping'); void ringEl.offsetWidth; ringEl.classList.add('ping'); clearTimeout(save.t); save.t = setTimeout(() => ringEl.classList.remove('ping'), 760); if (fmtErr) flash('записан без форматирования · ' + fmtErr, true); else { flash('записан на диск'); snd('save'); }
+    typeof fxSaved === 'function' && fxSaved();                                           // one wave from the caret (scene/fx.js)
     if (d.lv && d.lv.on && !d.dirty) runLive(d);
     rdSoon();
   } catch (e) {

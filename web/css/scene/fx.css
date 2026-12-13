@@ -1,0 +1,11 @@
+/* ---------- effects: sparks from typing and the idle screensaver (js/scene/fx.js) ---------- */
+/* the canvas stands inside the editor, above the code, and is stretched over the scene by the script (left, top, width, height) */
+#fx { position: absolute; z-index: 6; left: 0; top: 0; pointer-events: none; }
+/* the screensaver: the painted code, its pinned context and the caret are hidden; the text box and its selection stay as they are */
+.ed.fx-away #hl, .ed.fx-away #stick { visibility: hidden; }
+.ed.fx-away #ta { caret-color: transparent; }
+.ed.fx-away #ta::selection { background: transparent; }
+/* a save: the code is brighter for a moment */
+#hl.fx-saved { animation: fx-saved .6s ease-out; }
+@keyframes fx-saved { 0% { filter: brightness(1.6); } 100% { filter: none; } }
+#side #fxBtn.off { color: rgba(170,205,210,.6); } #side #fxBtn.off:hover { color: #fff; }
