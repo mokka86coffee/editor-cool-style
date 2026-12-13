@@ -371,6 +371,7 @@ let sq = 0; const onScroll = () => { graph.style.setProperty('--ft', Math.min(40
 graph.addEventListener('scroll', onScroll, { passive: true }); $('branches').addEventListener('scroll', onScroll, { passive: true });
 const back = () => { if (parent !== window) parent.postMessage('beacon-close-git', location.origin === 'null' ? '*' : location.origin); };
 addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.code === 'KeyS') { e.preventDefault(); return; }         // the frame has the focus: without this the browser opens its own save dialog
   if (e.key === 'Escape' || (e.altKey && e.code === 'KeyG')) { e.preventDefault(); return back(); }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'Enter') { e.preventDefault(); return openInEditor(fileSel); }

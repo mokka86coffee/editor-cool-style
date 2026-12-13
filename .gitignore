@@ -28,3 +28,6 @@ node_modules/
 _to_delete/
 *.log
 *.zip
+
+# рабочие копии агентов Claude
+/.claude/worktrees/

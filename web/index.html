@@ -410,7 +410,7 @@
     <div class="cm-hub"><i class="cm-lk l"></i><div class="col"><button type="submit" id="cmGo" title="Сохранить коммит · Cmd/Ctrl + Enter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12.5L20 7.5V20H4z"/><path d="M8 4v5h7V4M7.5 20v-6.5h9V20"/></svg></button><span class="cm-st"><span class="cap" id="cmState"></span><span id="cmDots" aria-hidden="true"><i></i><i></i><i></i></span></span><label class="cm-push cap" title="После коммита сразу git push"><input type="checkbox" id="cmPush">и push</label><button type="button" id="cmStop" class="cap" title="Остановить git">стоп</button></div><i class="cm-lk r"></i></div>
     <div class="cm-box cm-msg"><div class="cm-h cap"><span>коммит</span><em id="cmBranch"></em></div><textarea id="cmMsg" rows="2" spellcheck="false" placeholder="что сделано…  (Cmd/Ctrl + Enter — сохранить)" aria-label="Сообщение коммита"></textarea><div class="cm-sub"><span id="cmCount"></span><button type="button" id="cmAll"></button></div><div id="cmFiles"></div><div id="cmNote"></div></div>
   </form></div>
-  <div id="gitView" hidden><iframe title="git"></iframe></div>
+  <div id="gitView" hidden><iframe></iframe></div>
   <div id="ses" hidden><div class="cm-box ses-box" role="alertdialog" aria-labelledby="sesT" aria-describedby="sesD"><div class="cm-h cap"><span id="sesC"></span></div><p id="sesT"></p><p id="sesD"></p><div class="ses-act"><button type="button" id="sesGo" class="cap"></button><button type="button" id="sesNo" class="cap"></button></div></div></div>
   <div id="term" hidden><div id="tmLog"></div><div id="tmRow"><b id="tmPs"></b><span id="tmA"></span><span id="tmCur"> </span><span id="tmB"></span><input id="tmIn" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="Командная строка"></div></div>
   <div id="wake" aria-hidden="true" hidden></div>
@@ -595,7 +595,10 @@ const bolt = { at: 4, seed: .37 }; let boltF = 0;
 const THEMES = [['маяк', '#ff9a3c', [1, .48, .14], [1, 1, 1], 0], ['лёд', '#6fd6ff', [.2, .62, 1], [.82, 1, 1.18], 172], ['кислота', '#9dff5a', [.42, 1, .18], [.8, 1.12, .84], 72],
   ['янтарь', '#ffc94a', [1, .7, .16], [1.12, 1.02, .82], 16], ['пурпур', '#d58cff', [.72, .32, 1], [1.06, .92, 1.2], 248], ['уголь', '#ff5a5f', [1, .16, .12], [1.1, .92, .9], -28],
   ['космос', '#9fc4ff', [.3, .55, 1], [1, 1, 1], 190, 'space'], ['океан', '#ffd58a', [1, .84, .55], [1, 1, 1], 12, 'ocean'], ['гроза', '#bcd4ff', [1, .6, .28], [1, 1, 1], 0, 'storm']];
-let themeI = 0; try { themeI = (+localStorage.getItem('beacon-theme') || 0) % THEMES.length; } catch (e) {}
+function slot(raw, len) { const n = Math.trunc(+raw); return Number.isInteger(n) && n >= 0 && n < len ? n : 0; }   // a stored index outside the list (-1, 1.5, junk) is the first item, so it cannot index off the array
+function clampIx(raw, len) { const n = Math.trunc(+raw); return Number.isFinite(n) ? Math.min(len - 1, Math.max(0, n)) : 0; }
+function wrap(i, len) { i = Math.trunc(+i); return Number.isFinite(i) ? ((i % len) + len) % len : 0; }             // the next and previous step, including the step past either end
+let themeI = 0; try { themeI = slot(localStorage.getItem('beacon-theme'), THEMES.length); } catch (e) {}
 function glProgram(name) {                                                                 // compiled on first use; a scene that fails to compile falls back to the matter
   if (progs[name]) return progs[name];
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
@@ -611,7 +614,7 @@ function glScene(name) {
   if (glSized) glUniforms();
 }
 function glUniforms() { gl.uniform2f(uR, glC.width, glC.height); gl.uniform1f(uS, glC.width / W); gl.uniform2f(uB, bx / W, 1 - by / H); gl.uniform1f(uQ, RAD / H); }
-function glTheme() { if (gl && prog) { const t = THEMES[themeI]; glScene(t[5] || 'matter'); gl.uniform3f(uC, t[2][0], t[2][1], t[2][2]); gl.uniform3f(uM, t[3][0], t[3][1], t[3][2]); } }
+function glTheme() { if (gl && prog) { const t = THEMES[themeI] || THEMES[0]; glScene(t[5] || 'matter'); gl.uniform3f(uC, t[2][0], t[2][1], t[2][2]); gl.uniform3f(uM, t[3][0], t[3][1], t[3][2]); } }
 try { glScale = Math.min(1, Math.max(.5, +sessionStorage.getItem('beacon-q') || 1)); } catch (e) {}
 function sizeGL() {                                                                         // the matter is soft, it does not need every pixel
   const k = Math.min(1, 1100 / W) * glScale; glC.width = Math.round(W * k); glC.height = Math.round(H * k);
@@ -938,10 +941,14 @@ function show(d) {
   rescan(); edBody.scrollTop = d ? d.scroll[0] : 0; edBody.scrollLeft = d ? d.scroll[1] : 0; draw(); paintTabs(); paintTag(); paintLive(); if (d && $('pal').hidden) ta.focus({ preventScroll: true });
 }
 function addDoc(path, text, mtime, crlf) { const d = { path, text, saved: text, mtime, crlf, sel: [0, 0], scroll: [0, 0], dirty: false, conflict: false, unit: unitOf(text), last: text, hist: [], redo: [], marks: null, head: undefined }; docs.set(path, d); order.push(d); return d; }
+const opening = new Set();                                                                  // a second open of the same path before the first answer must not add a second tab
 async function openFile(path) {
   if (docs.has(path)) return show(docs.get(path));
-  try { const r = await call('open', { path }); const d = addDoc(path, r.text, r.mtime, r.crlf); show(d); headFetch(d); }
+  if (opening.has(path)) return;
+  opening.add(path);
+  try { const r = await call('open', { path }); if (docs.has(path)) return show(docs.get(path)); const d = addDoc(path, r.text, r.mtime, r.crlf); show(d); headFetch(d); }
   catch (e) { flash(ERR[e.message] || e.message, true); }
+  finally { opening.delete(path); }
 }
 async function save() {
   const d = cur; if (!d) return;
@@ -1027,14 +1034,15 @@ ta.addEventListener('keydown', e => {
     const a = v.lastIndexOf('\n', s - 1) + 1; let b = v.indexOf('\n', en > s && v[en - 1] === '\n' ? en - 1 : en); if (b < 0) b = v.length;
     const out = v.slice(a, b).split('\n').map(l => e.shiftKey ? (l.startsWith(unit) ? l.slice(unit.length) : l.replace(/^[ \t]{1,4}/, m => m[0] === '\t' ? m.slice(1) : '')) : (l ? unit + l : l)).join('\n');
     ta.setSelectionRange(a, b); insert(out); ta.setSelectionRange(s === en ? Math.max(a, s + out.length - (b - a)) : a, a + out.length); if (s === en) ta.setSelectionRange(ta.selectionStart, ta.selectionStart);
+    const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s, en]; h.s1 = [ta.selectionStart, ta.selectionEnd]; h.lock = true; }   // the caret is moved after the input is recorded
   } else if (k === 'Enter') {
     e.preventDefault();
     const before = v.slice(v.lastIndexOf('\n', s - 1) + 1, s), ind = /^[ \t]*/.exec(before)[0], prev = before.trimEnd().slice(-1), next = v[en];
     const deeper = PAIR[prev] || (prev === ':' && lang.kw === KWS.py);
-    if (deeper && PAIR[prev] && PAIR[prev] === next) { insert('\n' + ind + unit + '\n' + ind); const p = ta.selectionStart - ind.length - 1; ta.setSelectionRange(p, p); }
+    if (deeper && PAIR[prev] && PAIR[prev] === next) { insert('\n' + ind + unit + '\n' + ind); const p = ta.selectionStart - ind.length - 1; ta.setSelectionRange(p, p); const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s, en]; h.s1 = [p, p]; h.lock = true; } }
     else insert('\n' + ind + (deeper ? unit : ''));
   } else if (PAIR[k]) {
-    if (s !== en) { e.preventDefault(); insert(k + v.slice(s, en) + PAIR[k]); ta.setSelectionRange(s + 1, en + 1); }
+    if (s !== en) { e.preventDefault(); insert(k + v.slice(s, en) + PAIR[k]); ta.setSelectionRange(s + 1, en + 1); const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s, en]; h.s1 = [s + 1, en + 1]; h.lock = true; } }
     else if (v[s] === undefined || /[\s)\]},;]/.test(v[s])) { e.preventDefault(); insert(k + PAIR[k]); ta.setSelectionRange(s + 1, s + 1); }
   } else if ((k === ')' || k === ']' || k === '}') && s === en && v[s] === k) { e.preventDefault(); ta.setSelectionRange(s + 1, s + 1); }
   else if (e.shiftKey && k === 'Backspace' && s === en && (v[s - 1] === ' ' || v[s - 1] === '\t')) {   // Shift+Backspace takes the spaces and tabs left of the caret, up to the code or the start of the line; the line itself stays. One step of undo, apart from the backspaces before it
@@ -1043,7 +1051,7 @@ ta.addEventListener('keydown', e => {
     ta.setSelectionRange(a, s); insert(''); ta.setSelectionRange(a, a);                     // at the end of the file the browser leaves the caret before the last line break
     const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s, s]; h.s1 = [a, a]; h.lock = true; }
   }
-  else if (k === 'Backspace' && s === en && s > 0 && PAIR[v[s - 1]] === v[s]) { e.preventDefault(); ta.setSelectionRange(s - 1, s + 1); insert(''); }
+  else if (k === 'Backspace' && s === en && s > 0 && PAIR[v[s - 1]] && PAIR[v[s - 1]] === v[s]) { e.preventDefault(); ta.setSelectionRange(s - 1, s + 1); insert(''); }   // at the end of the file both sides are missing, and undefined === undefined must not count as a pair
 });
 addEventListener('keydown', e => {
   const mod = e.metaKey || e.ctrlKey;
@@ -1090,7 +1098,7 @@ addEventListener('keydown', e => {
     const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s0, e0]; h.s1 = [ta.selectionStart, ta.selectionEnd]; h.lock = true; } reveal(); draw();
   }
   else if (e.key === 'Escape' && !$('wPop').hidden) { e.preventDefault(); wClose(); }
-  else if (e.key === 'F12' && cur) { e.preventDefault(); defOpen(); }
+  else if (e.key === 'F12' && cur) { e.preventDefault(); if (online) defOpen(); }   // a draft has no server: the search window would open and do nothing
   else if (e.altKey && !mod && e.code === 'KeyC') { e.preventDefault(); setTheme(themeI + (e.shiftKey ? -1 : 1)); }
   else if (e.altKey && !mod && e.code === 'KeyP') { e.preventDefault(); pomoToggle(); }
   else if (e.altKey && !mod && e.code === 'KeyS') { e.preventDefault(); sndToggle(); }
@@ -1363,7 +1371,7 @@ addEventListener('keydown', e => { if (e.key === 'Meta' || e.key === 'Control') 
 addEventListener('keyup', e => { if (e.key === 'Meta' || e.key === 'Control') jumpHint(false); });
 addEventListener('blur', () => jumpHint(false));
 edBody.addEventListener('scroll', () => { if (!jl.hidden) jumpHint(true); }, { passive: true });
-ta.addEventListener('click', e => { if ((e.metaKey || e.ctrlKey) && !e.altKey && cur && ta.selectionStart === ta.selectionEnd && /[\w$]/.test(ta.value[ta.selectionStart] || ta.value[ta.selectionStart - 1] || '')) defOpen(); });   // Cmd/Ctrl+click on a name: what it is
+ta.addEventListener('click', e => { if ((e.metaKey || e.ctrlKey) && !e.altKey && nameAt()) defOpen(); });   // Cmd/Ctrl+click on a name: what it is. The right half of the last letter leaves the caret just after it; nameAt still takes that name
 $('pkIn').addEventListener('keydown', e => {
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.shiftKey) { e.preventDefault(); $('pkPrev').scrollTop += (e.key === 'ArrowDown' ? 3 : -3) * 19; }
   else if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); $('pkPrev').scrollTop += (e.key === 'PageDown' ? 1 : -1) * $('pkPrev').clientHeight * .8; }
@@ -1380,9 +1388,11 @@ $('pkX').addEventListener('click', peekClose);
 // ---- def: Cmd/Ctrl+click or F12 on a name. Where the name is only used, its declaration alone opens in a small window by the name;
 // on the line that declares it, the search window opens with every place it is used. The caret stays where it is ----
 const df = { defs: [], i: 0, seq: 0, name: '', at: null, more: false };
-function nameAt() {                                                                        // the name at the caret and what stands before its dot
+function nameAt() {                                                                        // the name at the caret and what stands before its dot. A caret just after the name (the right half of its last letter) still belongs to it
   if (!cur || ta.selectionStart !== ta.selectionEnd) return null;
-  const v = ta.value, at = ta.selectionStart, W = /[\w$]/; let i = at, j = at; while (i > 0 && W.test(v[i - 1])) i--; while (j < v.length && W.test(v[j])) j++;
+  const v = ta.value, W = /[\w$]/; let at = ta.selectionStart;
+  if (at > 0 && !W.test(v[at] || '') && W.test(v[at - 1])) at--;
+  let i = at, j = at; while (i > 0 && W.test(v[i - 1])) i--; while (j < v.length && W.test(v[j])) j++;
   const name = v.slice(i, j); if (!name || /^\d/.test(name) || name.length > 80) return null;
   let qual = ''; if (v[i - 1] === '.' && v[i - 2] !== '.') { let e = v[i - 2] === '?' ? i - 2 : i - 1, k = e; while (k > 0 && W.test(v[k - 1])) k--; qual = v.slice(k, e) || '?'; }   // "?": a field of something that has no name
   return { name, qual, s: i, line: lineAt(i) + 1 };
@@ -1766,7 +1776,7 @@ wp.addEventListener('submit', async e => {
 });
 wp.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.id === 'wKind') { meetOnce = !meetOnce; return wPaint(true); }
+  if (b.id === 'wKind') { meetOnce = !meetOnce; wPaint(true); const i = wp.querySelector('input'); if (i) i.focus(); return; }   // the click moved the focus onto the button; the field keeps it
   if (b.id === 'wxGeo') { wMsg = '· спрашиваю у браузера, где вы…'; wPaint(true); return wxLocate(true); }
   if (b.dataset.x) { coins = coins.filter(t => t !== b.dataset.x); lsSet('beacon-coins', coins); paintCoins(); wPaint(true); }
   else if (b.dataset.i) { meets.splice(+b.dataset.i, 1); lsSet('beacon-meets', meets); wPaint(true); meetTick(); }
@@ -1859,7 +1869,7 @@ setEdH(edHi, true);
 // ---- commit: as in a terminal, git runs the hooks first and then wants the message. The console of the hooks is on the left,
 // the message on the right, the disk between them saves. Opening the window starts git at once. ----
 const cmEl = $('cm'), cmMsg = $('cmMsg'), cmOut = $('cmOut'); let cmList = [], cmBusy = false, cmLine = null, cmCarry = '', cmT0 = 0, cmTick = 0;
-const cm = { phase: '', run: 0, early: [], armed: false, restart: false, closing: false };          // phase: hook → ready → save → (push) → done, or bad
+const cm = { phase: '', run: 0, early: [], armed: false, restart: false, closing: false, opening: false };   // phase: hook → ready → save → (push) → done, or bad. opening: Alt+K is already fetching the file list
 function cmState(st, text) { cmEl.classList.remove('hook', 'rdy', 'save', 'ok', 'bad', 'armed'); if (st) for (const c of st.split(' ')) cmEl.classList.add(c); $('cmState').textContent = text; }
 function cmPaint() {
   const boxes = [...$('cmFiles').querySelectorAll('input')], on = boxes.filter(b => b.checked).length, dirty = order.filter(d => d.dirty).length;
@@ -1896,18 +1906,24 @@ function onCommit(o) {
   cmEnd(o);
 }
 function cmFail(text) { cmBusy = false; cm.phase = 'bad'; cmClock(false); if (cmOut.querySelector('.idle')) cmOut.textContent = ''; cmAdd('✘ ' + text, 'err'); cmState('bad', 'не запустилось'); cmNote(text); }
+function cmNone() { const boxes = [...$('cmFiles').querySelectorAll('input')]; return boxes.length > 0 && boxes.every(b => !b.checked); }
 async function cmOpen() {
   if (!online) return flash('нет связи с сервером', true);
   if (!cmEl.hidden) return cmMsg.focus();
-  let r; try { r = await call('gitchanges'); } catch (e) { return flash('git не ответил', true); }
-  if (r.none) return flash('здесь нет репозитория', true);
-  if (!r.files.length) return flash('нечего коммитить: изменений нет');
-  const all = !r.anyStaged;                                                                // nothing prepared by hand: take everything, like "git add -A"
-  cmFilesPaint(r, all); cmMsg.value = lsGet('beacon-commit-msg', '') || ''; $('cmPush').checked = !!lsGet('beacon-commit-push', 1); cm.closing = false; cmNote('');
-  cmEl.hidden = false; cmGrow(); cmPaint(); cmMsg.focus(); cmMsg.setSelectionRange(cmMsg.value.length, cmMsg.value.length);
-  cmPrep(all);
+  if (cm.opening) return;                                                                   // a second Alt+K while the list is still loading must not start a second git and call the first one busy
+  cm.opening = true;
+  try {
+    let r; try { r = await call('gitchanges'); } catch (e) { return flash('git не ответил', true); }
+    if (r.none) return flash('здесь нет репозитория', true);
+    if (!r.files.length) return flash('нечего коммитить: изменений нет');
+    const all = !r.anyStaged;                                                              // nothing prepared by hand: take everything, like "git add -A"
+    cmFilesPaint(r, all); cmMsg.value = lsGet('beacon-commit-msg', '') || ''; $('cmPush').checked = !!lsGet('beacon-commit-push', 1); cm.closing = false; cmNote('');
+    cmEl.hidden = false; cmGrow(); cmPaint(); cmMsg.focus(); cmMsg.setSelectionRange(cmMsg.value.length, cmMsg.value.length);
+    cmPrep(all);
+  } finally { cm.opening = false; }
 }
 async function cmPrep(all) {                                                                // start git: the hooks run now, while the message is being written
+  if (!all && cmNone()) { cmBusy = false; cm.restart = false; cm.phase = 'bad'; cmClock(false); cmState('bad', 'не выбрано'); cmNote('не выбрано ни одного файла'); return; }
   cm.phase = 'hook'; cm.armed = false; cm.restart = false; cmBusy = true; cmOut.textContent = ''; cmLine = null; cmCarry = ''; $('cmRun').textContent = '';
   cmAdd('запускаю git…', 'idle'); cmState('hook', 'идут проверки'); cmClock(true);
   let r; try { r = await call('gitprep', { def: !!all }); }
@@ -1922,6 +1938,7 @@ function cmReady(o) {                                                           
 }
 async function cmSubmit() {
   const msg = cmMsg.value.trim().replace(/^([^\n]+)\n(?!\n)/, '$1\n\n');                     // git wants an empty line between the subject and the body
+  if (cmNone()) { cm.armed = false; cmNote('не выбрано ни одного файла'); cmState('bad', 'не выбрано'); return cmMsg.focus(); }
   if (!msg) { cm.armed = false; cmNote('напишите сообщение коммита'); cmState(cm.phase === 'ready' ? 'rdy' : 'hook', cm.phase === 'ready' ? 'сохранить' : 'идут проверки'); return cmMsg.focus(); }
   cmNote(''); lsSet('beacon-commit-msg', cmMsg.value); lsSet('beacon-commit-push', $('cmPush').checked ? 1 : 0);
   if (cm.phase === 'hook') { cm.armed = true; return cmState('hook armed', 'сохраню после проверок'); }
@@ -1943,6 +1960,7 @@ async function cmEnd(o) {
     cm.phase = 'bad';
     if (o.killed) { cmAdd('✘ остановлено', 'err'); cmState('bad', 'остановлено'); }
     else if (was === 'save') { cmAdd('✘ коммит не прошёл, код ' + o.code, 'err'); cmState('bad', 'не прошёл'); flash('коммит не прошёл', true); }
+    else if (cmNone()) { cmAdd('✘ не выбрано ни одного файла', 'err'); cmState('bad', 'не выбрано'); cmNote('не выбрано ни одного файла'); }
     else { cmAdd('✘ проверки не прошли, код ' + o.code + ' · поправьте и нажмите на диск', 'err'); cmState('bad', 'повторить'); flash('проверки не прошли', true); }   // the message stays
   }
   readBranch(); headsRefresh(true);
@@ -2002,7 +2020,7 @@ $('sndBtn').addEventListener('click', sndToggle); sndPaint();
 
 // ---- themes ----
 function setTheme(i) {
-  themeI = (i + THEMES.length) % THEMES.length; const t = THEMES[themeI], st = document.documentElement.style;
+  themeI = wrap(i, THEMES.length); const t = THEMES[themeI], st = document.documentElement.style;
   st.setProperty('--hot', t[1]); st.setProperty('--rh', t[4] + 'deg'); glTheme(); lsSet('beacon-theme', themeI);
   $('themeBtn').innerHTML = `тема ${themeI + 1}/${THEMES.length} · <b>${t[0]}</b>`; try { kick(); } catch (e) {}
 }
@@ -2058,6 +2076,7 @@ async function onDiskChange(path, mtime, gone) {
 }
 // the page and the server have to be the same build: an old tab on a new server (or the other way round) is the usual reason for "it stopped working"
 const PAGE = '__BEACON_PAGE__', NEED_SERVER = 24;
+if (PAGE === '__BEACON_PAGE__') $('buildTag').hidden = true;                                 // opened as a file: the stamp was never written, so the placeholder stays hidden
 function stale(h) {
   if ((h.v || 0) < NEED_SERVER) { online = false; flashMsg = ['сервер старой версии · остановите его и запустите заново', true]; clearTimeout(flashT); paintTag(); return true; }
   setTimeout(() => { if (tm.on) tmCwd(); }, 0);
@@ -2147,9 +2166,9 @@ const FONTS = [
   ['JetBrains капитель', '"JetBrains Mono", monospace', 300, .86, '.24em', 'uppercase'],
   ['Major Mono', '"Major Mono Display", monospace', 400, 1, '.12em'],
 ];
-let fi = 0; try { fi = +localStorage.getItem('beacon-font') || 0; } catch (e) {}
+let fi = 0; try { fi = slot(localStorage.getItem('beacon-font'), FONTS.length); } catch (e) {}
 function setFont(i) {
-  fi = (i + FONTS.length) % FONTS.length; const [name, fam, w, sz, sp, tr] = FONTS[fi], st = $('ed').style;
+  fi = wrap(i, FONTS.length); const [name, fam, w, sz, sp, tr] = FONTS[fi], st = $('ed').style;
   st.setProperty('--cf', fam); st.setProperty('--cw', w); st.setProperty('--cs', sz); st.setProperty('--cl', sp); st.setProperty('--ct', tr || 'none'); for (const k of ['--cf', '--cs', '--cl']) $('term').style.setProperty(k, st.getPropertyValue(k));
   $('fontBtn').innerHTML = `шрифт ${fi + 1}/${FONTS.length} · <b>${name}</b>`;
   try { localStorage.setItem('beacon-font', fi); } catch (e) {}
@@ -2158,13 +2177,13 @@ function setFont(i) {
 $('fontBtn').addEventListener('click', e => setFont(fi + (e.shiftKey ? -1 : 1)));
 // ---- syntax palette and the size of the code: three of each, kept between visits ----
 const SYN = ['гравировка', 'гравировка+', 'янтарь и лёд'], SIZES = [1, 1.2, 1.4];
-let synI = 0, szI = 0; try { synI = (+localStorage.getItem('beacon-syn') || 0) % SYN.length; szI = Math.min(SIZES.length - 1, Math.max(0, +localStorage.getItem('beacon-size') || 0)); } catch (e) {}
+let synI = 0, szI = 0; try { synI = slot(localStorage.getItem('beacon-syn'), SYN.length); szI = clampIx(localStorage.getItem('beacon-size'), SIZES.length); } catch (e) {}
 function setSyn(i) {
-  synI = (i + SYN.length) % SYN.length; if (synI) document.documentElement.dataset.syn = synI; else delete document.documentElement.dataset.syn;
+  synI = wrap(i, SYN.length); if (synI) document.documentElement.dataset.syn = synI; else delete document.documentElement.dataset.syn;
   $('synBtn').innerHTML = `синтаксис ${synI + 1}/${SYN.length} · <b>${SYN[synI]}</b>`; try { localStorage.setItem('beacon-syn', synI); } catch (e) {}
 }
 function setSize(i, quiet) {
-  szI = Math.min(SIZES.length - 1, Math.max(0, i)); $('ed').style.setProperty('--cz', SIZES[szI]); $('szDn').disabled = szI === 0; $('szUp').disabled = szI === SIZES.length - 1;
+  szI = clampIx(i, SIZES.length); $('ed').style.setProperty('--cz', SIZES[szI]); $('szDn').disabled = szI === 0; $('szUp').disabled = szI === SIZES.length - 1;
   try { localStorage.setItem('beacon-size', szI); } catch (e) {} if (!quiet) relayout();
 }
 $('synBtn').addEventListener('click', e => setSyn(synI + (e.shiftKey ? -1 : 1))); $('szDn').addEventListener('click', () => setSize(szI - 1)); $('szUp').addEventListener('click', () => setSize(szI + 1));
