@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -84,7 +85,7 @@ func (s *server) search(root, q string, def bool) map[string]any {
 			if end < 0 {
 				end = len(b) - from
 			}
-			if at := bytes.Index(hay[from:from+end], []byte(q)); at >= 0 {
+			if at := lineIndex(b[from:from+end], q, fold); at >= 0 {
 				text := strings.TrimRight(string(b[from:from+end]), "\r")
 				lead := len(text) - len(strings.TrimLeft(text, " \t"))
 				start := lead
@@ -113,6 +114,29 @@ func (s *server) search(root, q string, def bool) map[string]any {
 		return nil
 	})
 	return map[string]any{"ok": true, "hits": append(defs, hits...), "truncated": cut, "files": files, "defs": len(defs)}
+}
+
+// lineIndex is the byte offset of q in line, or -1. With fold the line is
+// lowered by itself: lowering can change the length of a letter or of a broken
+// byte, so the place found in the lowered line is walked back to the original.
+func lineIndex(line []byte, q string, fold bool) int {
+	if !fold {
+		return bytes.Index(line, []byte(q))
+	}
+	at := bytes.Index(bytes.ToLower(line), []byte(q))
+	if at < 0 {
+		return -1
+	}
+	if bytes.IndexFunc(line, func(r rune) bool { return r >= utf8.RuneSelf }) < 0 {
+		return at // plain ASCII keeps its length when lowered
+	}
+	i := 0
+	for j := 0; j < at && i < len(line); { // bytes.ToLower lowers rune by rune, a broken byte becomes U+FFFD
+		r, w := utf8.DecodeRune(line[i:])
+		j += utf8.RuneLen(unicode.ToLower(r))
+		i += w
+	}
+	return i
 }
 
 // peek returns a few lines around one place of a file, for a look without opening it.
