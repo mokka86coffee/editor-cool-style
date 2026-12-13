@@ -54,7 +54,8 @@ function peekPaths() {
   const row = h => {
     const k = h.path + ':' + h.line + (h.def ? '!' : ''); let html = pk.rows.get(k); if (html) return html;
     const segs = h.path.split('/'), tail = ':' + h.line, units = segs.map((s, i) => i < segs.length - 1 ? s + '/' : s + tail + (h.def ? ' ◆' : '')); let lines = fold(units);
-    for (let cut = 1; lines.length > 5 && cut < units.length; cut++) lines = fold(['…/'].concat(units.slice(cut)));
+    const tall = ls => ls.reduce((n, l) => { const t = l.join(''), k = [...t].length, per = Math.max(1, Math.floor(room / (tw(t) / k))); return n + (l.length === 1 && tw(t) > room ? Math.ceil(k / per) : 1); }, 0);   // a name wider than the column breaks between letters: as many lines as it takes
+    for (let cut = 1; tall(lines) > 5 && cut < units.length; cut++) lines = fold(['…/'].concat(units.slice(cut)));
     html = lines.map((l, n) => { const last = n === lines.length - 1, dir = (last ? l.slice(0, -1) : l).join(''), wide = l.length === 1 && tw(l[0]) > room;
       return `<span class="pl${wide ? ' brk' : ''}">${dir ? `<i>${esc(dir)}</i>` : ''}${last ? `<b>${esc(segs[segs.length - 1])}</b><u>${tail}</u>` : ''}</span>`; }).join('');
     pk.rows.set(k, html); return html;
