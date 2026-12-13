@@ -32,7 +32,9 @@
 #peek.po #pkList { flex-basis: 26%; min-width: 240px; }
 .pr.po { padding: 5px 6px 5px 16px; } .pr.po .w { flex: 1; min-width: 0; max-width: none; overflow: visible; text-overflow: clip; line-height: 15px; color: inherit; }
 .pr.po .pl { display: block; white-space: nowrap; } .pr.po .pl.brk { white-space: normal; overflow-wrap: anywhere; }   /* brk: one name wider than the column */
-.pr.po .pl i { font-style: normal; color: #5d7484; } .pr.po .pl b { font-weight: 400; color: #9db1c1; } .pr.po.on .pl i { color: #8299a8; } .pr.po.on .pl b { color: #fff; }
+.pr.po .pl i { font-style: normal; color: #5d7484; } .pr.po .pl b, .pr.po .pl u { font-weight: 400; color: #9db1c1; }
+.pr.po.same .pl i, .pr.po.same .pl b { color: #3a4d5a; }   /* same: the row repeats the path of the row above, only its line number stands out */
+.pr.po.on .pl u { color: #fff; } .pr.po.on .pl i { color: #8299a8; } .pr.po.on .pl b { color: #fff; }
 .pr.po.on::before { top: 10px; margin-top: 0; } .pr.po.def .w::after { content: none; } .pr.po.def .pl:last-child::after { content: " ◆"; color: var(--hot); }
 @media (max-width: 860px) { #peek.po #pkList { flex-basis: 100%; min-width: 0; } }
 /* def: the declaration alone, in a small window by the name that was clicked; the skin of #peek */
