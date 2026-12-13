@@ -1,15 +1,14 @@
 # F9: the pocket (js/tools/pocket.js, pocket.go). Alt+A with one line, five lines, nothing selected, the same piece twice (two cards); a new
-# card at the right edge under the others; Alt+Shift+digit into an indented line, undone by one Cmd+Z; a click on the code inserts nothing,
+# card at the right edge under the others; Alt+Shift+digit changes no text; a click on the code inserts nothing,
 # text in a card is selected by the mouse without moving it or opening anything; a double click on the head goes to the source line, finds it
 # after an edit above, stays put when the line is gone; another file; a missing file; the pin icon pins and unpins; the tenth card pushes out
 # the oldest unpinned; Backspace under the mouse (not with text selected in the card); a real drag by the head, over the code, the card there
 # takes the hover; the place survives a reload, a new run of the server and a smaller window; the menu item «карман»; typing; a clean console.
 # Review fixes: nothing is changed or saved before the first load answers, nor after a failed one until the next connection; a change of folder
 # keeps only the pinned cards at once; a pinned card from another project opens nothing here; a file opened meanwhile is not closed by a jump
-# that found nothing; a repaint during a drag; a button released outside the window; Alt+Shift+digit with the pocket hidden, with a window
-# open, in a read-only file.
+# that found nothing; a repaint during a drag; a button released outside the window.
 #   python3 .claude/tests/f9.py        (F9_SHOT=<file.png>: also a screenshot with three cards at rest: 12 long lines, 1 line, 5 lines)
-import json
+import json, re
 from beacon_test import *
 
 APP = '\n'.join(['function outer(x) {', '  if (x) {', '    const a = 1;', '    const b = 2;', '    return a + b;', '  }', '}', '',
@@ -44,14 +43,15 @@ with browser() as br:
     check('cards lie over the terminal and the code (z-index over both)', ev(pg, "+getComputedStyle($('pocket')).zIndex > Math.max(+getComputedStyle($('term')).zIndex || 0, +getComputedStyle($('ed')).zIndex || 0)"))
     sel(pg, 0, col=3); key(pg, 'Alt+a')
     check('the same piece twice: two cards', len(cards(pg)) == 4 and cards(pg)[3][0] == cards(pg)[2][0])
-
-    sel(pg, 4, col=4); key(pg, 'Alt+Shift+Digit2', .3)
-    piece = 'if (x) {\n      const a = 1;\n      const b = 2;\n      return a + b;\n    }'
-    lines = before.split('\n'); want = '\n'.join(lines[:4] + ['    ' + piece + 'return a + b;'] + lines[5:])
-    check('Alt+Shift+2 inserts at the caret with the indent of the line', text(pg) == want, text(pg)[:200])
-    check('Alt+Shift+2 does not switch tabs', state(pg)['file'] == 'app.ts')
-    key(pg, 'Meta+z', .3); check('one Cmd+Z takes the insert out', text(pg) == before)
+    sel(pg, 4, col=4); t = ev(pg, "order.findIndex(d => d.path === 'app.ts') + 1"); key(pg, f'Alt+Shift+Digit{t}', .3)
+    check('Alt+Shift+digit with a card present inserts nothing', text(pg) == before and state(pg)['file'] == 'app.ts', state(pg)['file'])
     sel(pg, 2, col=4); r0 = rect(pg, 0); el(pg, 0, 'pre').click(); time.sleep(.5)
+    cu = ev(pg, "(() => { const g = x => getComputedStyle(x).cursor, c = pocket.cards[0].el; return [g(c.querySelector('.pk-top')), g(c.querySelector('.pk-pin')), g(c.querySelector('pre')), g($('pocketBtn')), g($('mapBtn')), g($('fxBtn')), g($('fxIdleBtn')), g($('fmtBtn')), g($('termBtn')), g($('ta'))]; })()")
+    check('cursor: head and pin as a menu item, code of a card as the code, new menu items as the others', cu[0] == cu[1] == cu[3] == cu[4] == cu[5] == cu[6] == cu[7] == cu[8] and cu[2] == cu[9] and cu[0] != cu[2], cu)
+    LOOK = "(() => { const c = pocket.cards[0].el, g = x => getComputedStyle(x), s = g(c); return [s.backgroundColor, s.borderTopColor, s.borderRightColor, s.borderBottomColor, s.borderLeftColor, s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth, s.boxShadow, s.opacity, s.filter, s.transform, g(c.querySelector('.pk-pin')).opacity, g(c.querySelector('.pk-pin svg')).stroke]; })()"
+    pg.mouse.move(5, 5); time.sleep(.5); look0 = ev(pg, LOOK); el(pg, 0, '.pk-ttl').hover(); time.sleep(.5); look1 = ev(pg, LOOK); pg.mouse.move(5, 5); time.sleep(.2)
+    al = re.findall(r'[\d.]+', look0[0]); alpha = float(al[3]) if len(al) > 3 else 1
+    check('hover changes nothing in the look of a card; a frame on all four sides; the backing is dense', look0 == look1 and all(w == '1px' for w in look0[5:9]) and len(set(look0[1:5])) == 1 and alpha >= .85, [look0, look1])
     check('a click on the code inserts nothing and moves nothing', text(pg) == before and rect(pg, 0) == r0)
     p = ev(pg, "(() => { const r = pocket.cards[1].el.querySelector('pre').getBoundingClientRect(); return [r.left + 2, r.top + 6]; })()")
     pg.mouse.move(*p); pg.mouse.down(); pg.mouse.move(p[0] + 60, p[1] + 2, steps=5); pg.mouse.up(); time.sleep(.4)
@@ -159,14 +159,6 @@ with browser() as br:
     check('released outside the window: a move with no button ends the press, the card stays', rect(pg, i) == r0 and not ev(pg, f"pocket.cards[{i}].el.classList.contains('drag')"), [r0, rect(pg, i)])
     pg.mouse.up(); time.sleep(.3); check('and it keeps no place of its own', not ev(pg, f"!!pocket.cards[{i}].pos"))
 
-    open_file(pg, 'app.ts'); open_file(pg, 'lib/other.ts'); o2 = text(pg); pg.click('#pocketBtn'); time.sleep(.2); sel(pg, 0, col=0)
-    t = ev(pg, "order.findIndex(d => d.path === 'app.ts') + 1")
-    key(pg, f'Alt+Shift+Digit{t}', .3); check('pocket hidden: Alt+Shift+digit switches tabs as before, inserts nothing', state(pg)['file'] == 'app.ts' and text(pg) == before, state(pg)['file'])
-    pg.click('#pocketBtn'); time.sleep(.2); key(pg, 'Meta+p', .3); key(pg, f'Alt+Shift+Digit{t}', .3)
-    check('palette open: nothing inserted, a message', text(pg) == before and 'закройте окно' in state(pg)['tag'], state(pg)['tag'])
-    key(pg, 'Escape', .2); ev(pg, "ta.readOnly = true"); sel(pg, 0, col=0); key(pg, f'Alt+Shift+Digit{t}', .3)
-    check('read-only: nothing inserted, says so', text(pg) == before and 'только для чтения' in state(pg)['tag'], state(pg)['tag'])
-    ev(pg, "ta.readOnly = false")
     errs += pg.errs; stop(srv)
     check('console clean', not errs, errs)
 # D105: the whole piece at rest, the width and height limits, the head inside the card, Shift+click, tall cards without overlap
@@ -187,7 +179,7 @@ with browser() as br:
     hd = ev(pg, """pocket.cards.map(c => { const r = c.el.getBoundingClientRect(), t = c.el.querySelector('.pk-top');
       return [Math.max(...[...t.querySelectorAll('*')].map(x => x.getBoundingClientRect().right)) <= r.right + .5, c.el.querySelector('.pk-path').getBoundingClientRect().width > 20, c.el.querySelector('.pk-ttl').textContent]; })""")
     check('the head stays inside the card, the path is seen, the title is a word', all(h[0] and h[1] for h in hd) and hd[0][2] == 'OutsideWrapped', hd)
-    if SHOT: pg.screenshot(path=SHOT)
+    if SHOT: ev(pg, "setTheme(THEMES.findIndex(t => t[0] === 'лёд'))"); pg.mouse.move(5, 5); time.sleep(.5); pg.screenshot(path=SHOT)
     open_file(pg, 'long.ts'); sel(pg, 0, 0); key(pg, 'Alt+a'); time.sleep(.4)
     lw = ev(pg, "(() => { const e = pocket.cards[3].el, p = e.querySelector('pre'); return [e.offsetWidth, innerWidth, p.scrollWidth > p.clientWidth, getComputedStyle(p).overflowX, e.getBoundingClientRect().right]; })()")
     check('a 400-char line: the card within the window, the code scrolls sideways', lw[0] <= lw[1] - 24 + 1 and lw[2] and lw[3] == 'auto' and lw[4] <= lw[1], lw)

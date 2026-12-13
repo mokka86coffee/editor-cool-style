@@ -214,12 +214,14 @@ with browser() as br:
     if SHOTS:
         saver(pg); ev(pg, "fx.away.t += 6"); time.sleep(.5); pg.screenshot(path=os.path.join(SHOTS, 'f7-saver.png')); key(pg, 'Shift', .2); woke(pg)
 
-    # 10. the switch: three states by click and by Alt+X, remembered; the idle time 1 → 8 → 15, remembered, hidden unless «всё»
+    # 10. the switch: three states by click, remembered; the idle time 1 → 8 → 15, remembered, hidden unless «всё»
     states = []
     for _ in range(3): pg.click('#fxBtn'); time.sleep(.1); states.append(ev(pg, "[fx.mode, $('fxBtn').textContent, $('fxBtn').classList.contains('off'), $('fxIdleBtn').textContent]"))
     check('the menu item: all → sparks only → off → all', [s[0] for s in states] == [1, 2, 0] and states[1][2] and states[0][3] == '' and states[2][3] == 'заставка 8 мин', states)
-    pg.focus('#ta'); key(pg, 'Alt+x', .2); m1 = ev(pg, "[fx.mode, lsGet('beacon-fx', 0)]"); key(pg, 'Alt+x', .2)
-    check('Alt+X steps the state and it is stored', m1 == [1, 1] and ev(pg, "fx.mode") == 2, m1)
+    pg.click('#fxBtn'); time.sleep(.2); m1 = ev(pg, "[fx.mode, lsGet('beacon-fx', 0)]"); pg.click('#fxBtn'); time.sleep(.2)
+    check('the menu item steps the state and it is stored', m1 == [1, 1] and ev(pg, "fx.mode") == 2, m1)
+    pg.focus('#ta'); key(pg, 'Alt+x', .2); dp = ev(pg, "(() => { const e = new KeyboardEvent('keydown', {code: 'KeyX', key: 'x', altKey: true, bubbles: true, cancelable: true}); ta.dispatchEvent(e); return e.defaultPrevented; })()")
+    check('Alt+X does not change the mode and is not default-prevented', ev(pg, "fx.mode") == 2 and not dp, dp)
     pg.focus('#ta'); pg.keyboard.type('zz', delay=20); check('effects off: no canvas, nothing counted', ev(pg, "!$('fx') && fx.P.length === 0")); key(pg, 'Backspace'); key(pg, 'Backspace')
     check('effects off: no screensaver', not try_leave(pg))
     pg.reload(); ready(pg); open_file(pg, 'app.ts')

@@ -85,9 +85,6 @@ addEventListener('keydown', e => {
   }
   else if (e.key === 'Escape' && !$('wPop').hidden) { e.preventDefault(); wClose(); }
   else if (e.key === 'F12' && cur) { e.preventDefault(); if (online) defOpen(); }   // a draft has no server: the search window would open and do nothing
-  else if (e.altKey && !mod && e.code === 'KeyC') { e.preventDefault(); setTheme(themeI + (e.shiftKey ? -1 : 1)); }
-  else if (e.altKey && !mod && e.code === 'KeyP') { e.preventDefault(); pomoToggle(); }
-  else if (e.altKey && !mod && e.code === 'KeyS') { e.preventDefault(); sndToggle(); }
   else if (e.altKey && !mod && e.code === 'KeyE') { e.preventDefault(); setEdH(edHi + (e.shiftKey ? -1 : 1)); }
   else if (e.altKey && !mod && e.code === 'KeyK') { e.preventDefault(); cmOpen(); }
   else if (e.key === 'Escape' && !$('cm').hidden) { e.preventDefault(); cmClose(); }
@@ -99,15 +96,12 @@ addEventListener('keydown', e => {
   else if (e.altKey && !mod && e.code === 'KeyO') { e.preventDefault(); palette(!$('pal').hidden && palMode === 'dirs' ? false : 'dirs'); }   // Cmd+O is taken by some browsers for their own file dialog
   else if (e.altKey && !mod && e.code === 'KeyW') { e.preventDefault(); closeDoc(cur); }
   else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyA') { e.preventDefault(); pocketPut(); }   // the pocket (tools/pocket.js)
-  else if (e.altKey && !mod && e.shiftKey && /^Digit[1-9]$/.test(e.code) && pocket.on && pocket.cards[+e.code.slice(5) - 1]) { e.preventDefault(); pocketUse(+e.code.slice(5) - 1); }   // a card with that number on screen; else Alt+Shift+digit switches tabs as Alt+digit
   else if (e.altKey && !mod && /^Digit[1-9]$/.test(e.code)) { const d = order[+e.code.slice(5) - 1]; if (d) { e.preventDefault(); show(d); } }
   else if ((e.altKey && !mod && e.code === 'KeyT') || (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote')) { e.preventDefault(); termToggle(); }
   else if (e.code === 'KeyL' && !e.shiftKey && ((e.altKey && !mod) || (!e.altKey && (e.metaKey || (e.ctrlKey && document.activeElement !== $('tmIn')))))) { e.preventDefault(); liveToggle(); }   // Alt+L or Cmd/Ctrl+L; in the terminal Ctrl+L stays "clear"
   else if (e.altKey && !mod && e.code === 'KeyG') { e.preventDefault(); gitToggle(!gitOpen); }
   else if (e.key === 'Escape' && gitOpen) { e.preventDefault(); gitToggle(false); }
   else if (e.key === 'Escape' && !$('pal').hidden) { e.preventDefault(); palette(false); }   // the focus left the palette's box
-  else if (e.altKey && !mod && e.code === 'KeyF') { e.preventDefault(); setFont(fi + (e.shiftKey ? -1 : 1)); }
-  else if (e.altKey && !mod && e.code === 'KeyY') { e.preventDefault(); setSyn(synI + (e.shiftKey ? -1 : 1)); }
   else if (e.altKey && !mod && (e.code === 'Equal' || e.code === 'NumpadAdd')) { e.preventDefault(); setSize(szI + 1); }
   else if (e.altKey && !mod && (e.code === 'Minus' || e.code === 'NumpadSubtract')) { e.preventDefault(); setSize(szI - 1); }
 }, true);

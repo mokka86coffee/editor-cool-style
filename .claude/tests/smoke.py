@@ -46,7 +46,8 @@ def served(br, mode, cwd):
     pg.bring_to_front(); pg.focus('#ta'); key(pg, 'Alt+k'); opened = waits(pg, "!$('cm').hidden", 'commit window'); key(pg, 'Escape', .5)
     c('Alt+K opens the commit window, Esc closes it', opened and waits(pg, "$('cm').hidden", 'commit closed'))
     before = ev(pg, "[$('themeBtn').textContent, $('synBtn').textContent]"); pg.focus('#ta')
-    for k in ('Alt+c', 'Alt+c', 'Alt+y', 'Alt+f', 'Alt+e', 'Alt+s', 'Alt+s'): key(pg, k)
+    for b in ('themeBtn', 'themeBtn', 'synBtn', 'fontBtn'): pg.click('#' + b)
+    key(pg, 'Alt+e'); pg.click('#sndBtn'); pg.click('#sndBtn'); pg.focus('#ta')
     after = ev(pg, "[$('themeBtn').textContent, $('synBtn').textContent]")
     c('theme, syntax palette, font, height and sound switch', before[0] != after[0] and before[1] != after[1] and not pg.errs, pg.errs)
     cut_socket(pg); restore_socket(pg); c('the page comes back after the socket is cut', state(pg)['ses'] == '')
@@ -59,7 +60,7 @@ def as_file(br):
     ok = waits(pg, "/Vela Sahar/.test($('ta').value) && " + SHOWN, 'the draft')
     c('the draft opens, nothing in the console', ok and not pg.errs and ev(pg, "__early.length === 0"), pg.errs or ev(pg, "__early.join(' ')"))
     type_text(pg, 'const x = 1;\n'); c('typing paints', text(pg) == 'const x = 1;\n' and (line_classes(pg, 1) or [0, []])[1] != [])
-    for k in ('Alt+c', 'Alt+y'): key(pg, k)
+    for b in ('themeBtn', 'synBtn'): pg.click('#' + b)
     c('theme and syntax palette switch', not pg.errs, pg.errs); pg.context.close()
 
 BIN = build(SRC)

@@ -1,5 +1,5 @@
 'use strict';
-// ---- sounds: a few quiet synthesised ticks, no files; off with Alt+S ----
+// ---- sounds: a few quiet synthesised ticks, no files ----
 let ac = null, sndOn = lsGet('beacon-snd', 1) ? 1 : 0;
 function tone(f, at, dur, type, vol, f2) {
   const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, at); if (f2) o.frequency.exponentialRampToValueAtTime(f2, at + dur);

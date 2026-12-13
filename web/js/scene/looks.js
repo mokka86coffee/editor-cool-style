@@ -1,5 +1,5 @@
 'use strict';
-// ---- font try-out: click the caption in the top bar (or Alt+F) to walk through the candidates ----
+// ---- font try-out: click the caption in the top bar to walk through the candidates ----
 const FONTS = [
   ['SF Mono', '"SF Mono", ui-monospace, Menlo, monospace', 400, 1, '.1em'],
   ['Martian Mono', '"Martian Mono", monospace', 300, .9, '.06em'],

@@ -1,5 +1,5 @@
 'use strict';
-// ---- effects: sparks from typing and the idle screensaver; one switch «эффекты» in the left menu (Alt+X), `beacon-fx`: 0 all, 1 sparks only, 2 off ----
+// ---- effects: sparks from typing and the idle screensaver; one switch «эффекты» in the left menu, `beacon-fx`: 0 all, 1 sparks only, 2 off ----
 // Both are painted on #fx: a canvas inside the editor (#ed, above the code, pointer-events: none) stretched over the scene's area, so the sparks
 // may fly out of the code and the characters of the screensaver reach the column of digits at the left edge. The canvas exists only while the
 // effects are on; it is painted from the scene's frame (`drawFrame` in stage.js calls `fxTick`), and while the scene's loop is stopped (the code
@@ -261,7 +261,7 @@ document.addEventListener('scroll', e => {                                      
 document.addEventListener('visibilitychange', () => { fx.act = performance.now(); if (document.hidden && fx.away) fxGone(); });
 addEventListener('resize', () => { fx.geo = null; if (fx.away) fxBack(); });
 if (window.ResizeObserver) { const ro = new ResizeObserver(() => { fx.geo = null; }); ro.observe($('ed')); ro.observe(edBody); }
-// ---- the switch in the left menu, after «карта», and Alt+X ----
+// ---- the switch in the left menu, after «карта» ----
 const FX_NAMES = ['всё', 'только искры', 'выключены'];
 const fxBtn = document.createElement('button'); fxBtn.id = 'fxBtn'; fxBtn.type = 'button'; fxBtn.dataset.n = '·*˙.';
 const fxIdleBtn = document.createElement('button'); fxIdleBtn.id = 'fxIdleBtn'; fxIdleBtn.type = 'button'; fxIdleBtn.dataset.n = '_.·.'; fxIdleBtn.title = 'Через сколько минут без клавиш и мыши код уходит в цифры';
@@ -269,7 +269,7 @@ $('mapBtn').after(fxBtn); fxBtn.after(fxIdleBtn);
 function fxPaintBtn() {
   const m = still ? 2 : fx.mode; fxBtn.textContent = m === 1 ? 'искры' : 'эффекты'; fxBtn.classList.toggle('off', m === 2);
   fxIdleBtn.textContent = m === 0 ? `заставка ${fx.idle} мин` : '';                        // shown only with «всё»: an empty button is hidden by side.css
-  fxBtn.title = still ? 'Эффекты выключены: система просит меньше движения' : `Эффекты: ${FX_NAMES[fx.mode]} · Alt+X`;
+  fxBtn.title = still ? 'Эффекты выключены: система просит меньше движения' : `Эффекты: ${FX_NAMES[fx.mode]}`;
 }
 function fxSet(m) {
   fx.mode = (m % 3 + 3) % 3; lsSet('beacon-fx', fx.mode); fxPaintBtn();
@@ -281,8 +281,4 @@ function fxSet(m) {
 fxBtn.addEventListener('click', () => fxSet(fx.mode + 1));
 function fxIdleSet(min) { fx.idle = min; lsSet('beacon-fx-idle', min); fxPaintBtn(); fx.act = performance.now(); fxArm(); }   // a new value starts the count again
 fxIdleBtn.addEventListener('click', () => fxIdleSet(FX_IDLES[(FX_IDLES.indexOf(fx.idle) + 1) % FX_IDLES.length]));
-addEventListener('keydown', e => {
-  if (sess || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.code !== 'KeyX') return;
-  e.preventDefault(); fxSet(fx.mode + 1); flash('эффекты · ' + (still ? 'выключены: система просит меньше движения' : FX_NAMES[fx.mode]));
-});
 fxPaintBtn(); fxArm();

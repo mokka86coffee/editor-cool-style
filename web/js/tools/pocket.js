@@ -8,8 +8,7 @@
 // also after a reload: its place is kept in fractions of the window (pos: x and y in 1/10000) and held inside the window when it shrinks.
 // The card's head (path, number, title, line count) is its handle: dragged, it carries the card; a double click on it goes to where the piece
 // came from, if that place is still there (pocketGo). The pin in the head pins the card or unpins it (a dot by the number). The code in a
-// card is plain text: it can be selected and copied, presses on it start nothing. Alt+Shift+1…9 inserts the piece at the caret,
-// every line after the first with the indent of the line it lands on, as one step of the history. Backspace or Delete throws away the card under the mouse (pocketKey), so does Shift+click on it. Nine cards at most: a new
+// card is plain text: it can be selected and copied, presses on it start nothing. Backspace or Delete throws away the card under the mouse (pocketKey), so does Shift+click on it. Nine cards at most: a new
 // one pushes out the oldest unpinned. The server keeps them in ~/.beacon/pocket (pocket.go): pinned cards for every project, the others per project. The
 // menu item «карман» shows and hides them (`beacon-pocket`). A card is never updated from the code. Nothing runs on its own: the blinking is
 // CSS, the cards are placed when they change and when the window changes size, pointer moves are listened to only while a card is pressed.
@@ -73,18 +72,6 @@ function pocketPut() {
   if (cards.length >= POCKET_MAX) { const old = cards.findIndex(x => !x.pin); if (old < 0) return flash('карман полон: все девять закреплены'); cards.splice(old, 1); }
   cards.push(c); pocket.fresh = c; pocketSet(cards); flash('в кармане · ' + cards.length);
 }
-// typing.js calls it only while the pocket is shown and card i is there; with the palette, the search or definition window or the commit
-// window open it inserts nothing, nor into a file that is read-only
-function pocketUse(i) {
-  const c = pocket.cards[i]; if (!c) return;
-  if (!$('pal').hidden || !$('peek').hidden || !$('cm').hidden) return flash('карман: сначала закройте окно');
-  if (!cur) return flash('карман: нет открытого файла');
-  if (ta.readOnly) return flash('карман: файл только для чтения');
-  const v = ta.value, a = ta.selectionStart, b = ta.selectionEnd, ind = /^[ \t]*/.exec(v.slice(v.lastIndexOf('\n', a - 1) + 1, a))[0];
-  const put = c.code.split('\n').map((l, k) => k && l ? ind + l : l).join('\n'), at = a + put.length;
-  swapText(v.slice(0, a) + put + v.slice(b), () => [at, at], [a, b]);   // one step: Cmd/Ctrl+Z takes it out
-  const el = c.el; if (el && !still) { el.classList.remove('used'); void el.offsetWidth; el.classList.add('used'); }
-}
 // pocketFind: the 0-based line of text where the piece starts now: its saved line when that line (trimmed) is still its first line, else the
 // line with the same text nearest to the saved one; -1 when there is none
 function pocketFind(text, c) {
@@ -128,7 +115,7 @@ function pocketPaint() {
     pre.innerHTML = c.code.split('\n').map((l, k) => paint(l, sc.states[k] || 0, lang)).join('\n');
     const pin = document.createElement('button'); pin.type = 'button'; pin.className = 'pk-pin'; pin.title = c.pin ? 'Открепить' : 'Закрепить: карточка будет во всех проектах';
     pin.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1.5h4M5 1.5v3.2L3 7h6L7 4.7V1.5M6 7v3.5"/></svg>'; hd.appendChild(pin);   // fixed markup, no text from the card
-    top.className = 'pk-top'; top.title = 'Alt+Shift+' + (i + 1) + ' вставить · 2×клик к месту · Shift+клик выбросить';
+    top.className = 'pk-top'; top.title = '2×клик к месту · Shift+клик выбросить';
     top.append(pa, hd); el.append(top, pre); pocketEl.appendChild(el); c.el = el;
     top.addEventListener('pointerdown', e => { if (e.button === 0 && !pin.contains(e.target)) pocketDrag(c, e); });
     top.addEventListener('dblclick', e => { if (!pin.contains(e.target)) pocketGo(c); });
@@ -194,7 +181,7 @@ function pocketKey(e) {
 addEventListener('keydown', pocketKey, true);
 
 const pocketBtn = document.createElement('button'); pocketBtn.id = 'pocketBtn'; pocketBtn.type = 'button';
-pocketBtn.title = 'Карман: Alt+A — выделенное в карточку, Alt+Shift+1…9 — вставить';
+pocketBtn.title = 'Карман: Alt+A — выделенное в карточку';
 $('mapBtn').after(pocketBtn);
 function pocketPaintBtn() { pocketBtn.textContent = 'карман'; pocketBtn.classList.toggle('off', !pocket.on); }
 function pocketToggle() { pocket.on = pocket.on ? 0 : 1; lsSet('beacon-pocket', pocket.on); pocketPaintBtn(); pocketLayout(); }
