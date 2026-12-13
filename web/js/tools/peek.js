@@ -27,7 +27,7 @@ function peekRun(now) {
     if (hits.length) { const c = caret()[0] + 1, i = hits.findIndex(h => h.line >= c); pk.sel = i < 0 ? 0 : i; }       // start from the match nearest below the caret
     return peekPaint();
   }
-  pk.note = 'ищу…'; if (!pk.hits.length) peekPaint();
+  pk.note = 'ищу…'; pk.cache.clear(); if (!pk.hits.length) peekPaint();                  // each search reads the files afresh: they may have changed on disk
   pk.t = setTimeout(async () => {
     try { const r = await call('search', { text: q, def: !!pk.def }); if (seq !== pk.seq) return; pk.hits = (r.hits || []).map(peekUnits); pk.note = pk.hits.length ? '' : 'в проекте не найдено'; pk.more = r.truncated; pk.sel = 0; }
     catch (e) { if (seq !== pk.seq) return; pk.hits = []; pk.note = e.message === 'unknown command' ? 'сервер старой версии: перезапустите его' : ERR[e.message] || e.message; }
