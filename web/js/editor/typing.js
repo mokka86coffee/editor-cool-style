@@ -40,7 +40,6 @@ ta.addEventListener('keydown', e => {
 addEventListener('keydown', e => {
   if (sess) return sessKey(e);   // the session card is on screen: only its own keys and the browser's plain ones (net.js)
   const mod = e.metaKey || e.ctrlKey;
-  if (rd.focus && rdKey(e)) return;   // the radar has the focus: its digits and Esc (scene/radar.js)
   if (mod && !e.altKey && (e.code === 'KeyZ' || (e.code === 'KeyY' && e.ctrlKey)) && document.activeElement === ta) { e.preventDefault(); histStep(e.code === 'KeyY' || e.shiftKey ? 1 : -1); }
   else if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyX' && document.activeElement === ta && cur && ta.selectionStart === ta.selectionEnd) {   // nothing selected: the whole line goes to the clipboard
     e.preventDefault(); const v = ta.value, ln = lineAt(ta.selectionStart), a = starts[ln], last = ln + 1 >= nLines, b = last ? v.length : starts[ln + 1], text = v.slice(a, b) + (last ? '\n' : '');
@@ -101,7 +100,6 @@ addEventListener('keydown', e => {
   else if (e.altKey && !mod && /^Digit[1-9]$/.test(e.code)) { const d = order[+e.code.slice(5) - 1]; if (d) { e.preventDefault(); show(d); } }
   else if ((e.altKey && !mod && e.code === 'KeyT') || (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote')) { e.preventDefault(); termToggle(); }
   else if (e.code === 'KeyL' && !e.shiftKey && ((e.altKey && !mod) || (!e.altKey && (e.metaKey || (e.ctrlKey && document.activeElement !== $('tmIn')))))) { e.preventDefault(); liveToggle(); }   // Alt+L or Cmd/Ctrl+L; in the terminal Ctrl+L stays "clear"
-  else if (e.altKey && !mod && e.code === 'KeyR') { e.preventDefault(); rdFocus(!rd.focus); }
   else if (e.altKey && !mod && e.code === 'KeyG') { e.preventDefault(); gitToggle(!gitOpen); }
   else if (e.key === 'Escape' && gitOpen) { e.preventDefault(); gitToggle(false); }
   else if (e.key === 'Escape' && !$('pal').hidden) { e.preventDefault(); palette(false); }   // the focus left the palette's box

@@ -1,31 +1,23 @@
-/* project radar (js/scene/radar.js): rings of changed files around the beacon, three-line labels, the list on the right */
+/* project radar (js/scene/radar.js): rings of changed files around the beacon, three-line labels, the folder chip on hover */
 #rdC { z-index: 1; }
 .hero.rd-on #ring:not(.err) { filter: hue-rotate(var(--rdh, 0deg)); }   /* the ring takes the radar colour: the theme's own, orange where it has none; the error look (#ring.err) wins */
 #rd { position: absolute; inset: 0; pointer-events: none; }
 #rd[hidden] { display: none; }
 #rdLabs { position: absolute; inset: 0; }
-.rd-lab { position: absolute; z-index: 3; white-space: nowrap; pointer-events: none; text-shadow: 0 0 10px #05080d, 0 0 3px #05080d; }
-.rd-lab u { display: block; text-decoration: none; font: 8.5px var(--caps); letter-spacing: .36em; text-transform: uppercase; color: var(--teal); }
-.rd-lab b { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; font: 400 13px var(--caps); letter-spacing: .34em; text-transform: uppercase; color: #fff; text-shadow: 0 0 12px rgba(5,8,13,.9); margin: 1px 0; }
-.rd-lab i { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; font: italic 8.5px var(--mono); letter-spacing: .28em; text-transform: uppercase; color: #8aa3ae; }
+/* a label is a hit target of its file: hover and click as on the light */
+.rd-lab { position: absolute; z-index: 3; white-space: nowrap; pointer-events: auto; cursor: var(--mcp); text-shadow: 0 0 2px #05080d, 0 0 6px #05080d, 0 0 12px rgba(5,8,13,.9); }
+.rd-lab u { display: block; text-decoration: none; font: 7.5px var(--caps); letter-spacing: .26em; text-transform: uppercase; color: var(--teal); }
+/* the name: a light tone tinted by the theme, not pure white */
+.rd-lab b { display: block; max-width: 170px; overflow: hidden; text-overflow: ellipsis; font: 400 10px var(--caps); letter-spacing: .2em; text-transform: uppercase; color: #dfe8ee; color: color-mix(in srgb, var(--hot) 22%, #dfe8ee); margin: 1px 0; }
+.rd-lab i { display: block; max-width: 170px; overflow: hidden; text-overflow: ellipsis; font: italic 7.5px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #8aa3ae; }
+.rd-lab.on b { color: color-mix(in srgb, var(--hot) 12%, #f2f6f8); }
 .rd-lab.A u { color: #7dffb0; } .rd-lab.D u { color: #ff6b70; } .rd-lab.D b { text-decoration: line-through; text-decoration-color: rgba(255,107,112,.8); color: #c9d3d8; }
 #rdPath { position: absolute; z-index: 3; transform: translateX(-50%); font-size: 9px; letter-spacing: .34em; color: var(--teal); pointer-events: none; text-shadow: 0 0 10px #05080d; }
-/* the list: the corner brackets of the sample, the colours of the theme */
-#rdList { position: absolute; z-index: 3; right: 30px; top: 96px; width: 300px; max-height: calc(100% - 180px); overflow: auto; pointer-events: auto; font: 11px/1.6 var(--mono); color: #9fb2bf; scrollbar-width: none; padding: 4px; }
-#rdList[hidden] { display: none; }
-#rdList h2 { margin: 0 0 12px; font: 500 10px var(--caps); letter-spacing: .4em; text-transform: uppercase; color: #5d7482; } #rdList h2 b { color: #fff; font-weight: 500; }
-#rd.focus #rdList h2 { color: var(--rdc); }
-#rdList button { position: relative; display: flex; width: 100%; gap: 10px; align-items: baseline; text-align: left; background: rgba(8,14,20,.55); border: 1px solid rgba(79,209,197,.14); margin-bottom: 5px; padding: 7px 10px 6px; font: inherit; color: #9fb2bf; cursor: var(--mcp); transition: border-color .2s, color .2s, box-shadow .2s; }
-#rdList button::before, #rdList button::after { content: ""; position: absolute; width: 9px; height: 9px; border: 1px solid transparent; transition: border-color .2s; }
-#rdList button::before { left: -4px; top: -4px; border-right: 0; border-bottom: 0; } #rdList button::after { right: -4px; bottom: -4px; border-left: 0; border-top: 0; }
-#rdList button:hover, #rdList button.on { color: #fff; border-color: rgba(79,209,197,.5); box-shadow: 0 0 18px color-mix(in srgb, var(--rdc) 18%, transparent); }
-#rdList button:hover::before, #rdList button:hover::after, #rdList button.on::before, #rdList button.on::after { border-color: var(--rdc); }
-#rdList button i { font-style: normal; color: #46596a; width: 10px; flex: none; } #rdList button em { font-style: normal; width: 9px; flex: none; }
-#rd.focus #rdList button i { color: var(--rdc); }
-#rdList button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: .06em; } #rdList button span b { color: #fff; font-weight: 400; }
-#rdList button small { margin-left: auto; font-size: 10px; color: #c98a8a; white-space: nowrap; }
-#rdList button.D span b { text-decoration: line-through; text-decoration-color: rgba(255,107,112,.8); }
-#rdList em.M { color: var(--rdc); } #rdList em.A { color: #7dffb0; } #rdList em.D { color: #ff6b70; }
-#side #radarBtn::before { margin-right: 2.2em; } #side #radarBtn.on { color: var(--rdc); }
-@media (max-width: 860px) { #rd, #rdC, #radarBtn { display: none; } }
-@media (prefers-reduced-motion: reduce) { #rdList button, #rdList button::before, #rdList button::after { transition: none; } }
+/* the folder chip: the path of the hovered arc, a short spark when it appears */
+#rdChip { position: absolute; z-index: 4; white-space: nowrap; pointer-events: auto; cursor: var(--mcp); padding: 2px 4px; font: italic 8.5px var(--mono); letter-spacing: .2em; color: #dfe8ee; color: color-mix(in srgb, var(--rdc, var(--hot)) 55%, #dfe8ee); text-shadow: 0 0 6px #05080d, 0 0 2px #05080d; }
+#rdChip[hidden] { display: none; }
+#rdChip:hover { color: #f2f6f8; }
+#rdChip.spark { animation: rdSpark .22s ease-out; }
+@keyframes rdSpark { 0% { opacity: 0; transform: scale(.7); filter: brightness(2.6); } 55% { opacity: 1; transform: scale(1.06); } 100% { transform: none; filter: none; } }
+@media (max-width: 860px) { #rd, #rdC { display: none; } }
+@media (prefers-reduced-motion: reduce) { #rdChip.spark { animation: none; } }

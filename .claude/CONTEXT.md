@@ -73,7 +73,7 @@
 | монеты, встречи, окно `#wPop`; погода; фразы (`WAKE`); звуки; `setTheme`; таймер фокуса | `js/scene/strip.js`, `weather.js`, `wake.js`, `sounds.js`, `themes.js`, `pomo.js` |
 | шрифт кода, палитра синтаксиса, размер кода (`setFont`, `setSyn`, `setSize`) | `js/scene/looks.js` |
 | мини-карта «созвездие» справа от кода (`#map`, `mmap`, `mapSync` в `drawAfter` после `draw()`, пункт «карта», `beacon-map`; поле кода уже на 66 px через `.ed.map-on`) | `js/scene/minimap.js`, `css/scene/minimap.css` |
-| радар изменений вокруг маяка (`rd`, `rdLoad` из `gitchanges` с `prefix`/`add`/`del`, `rdLayout`, `rdPaint`, фокус `rdFocus`/`rdKey`, порог `RADAR_FLAT`) | `js/scene/radar.js`, `css/scene/radar.css` |
+| радар изменений вокруг маяка (`rd`, `rdLoad` из `gitchanges` с `prefix`/`add`/`del`, `rdLayout`, `rdPaint`, подписи `rdLabels`, путь папки при наведении `rdChip`, порог `RADAR_FLAT`) | `js/scene/radar.js`, `css/scene/radar.css` |
 
 Стили разложены так же: `css/base.css` (переменные, сцена, верхняя полоса), `css/side.css` (левая колонка), `css/editor/` (`code.css` — поле кода и цвета подсветки, `tabs-palette.css`, `marks.css`, `context.css`), `css/tools/` (`git-session.css`, `terminal.css`, `commit.css`, `peek.css` — поиск и окно объявления), `css/scene/` (`strip.css`, `ambient.css`). Файлы идут в `index.html` не по папкам, а в том порядке, в каком правила должны перекрывать друг друга: при равной силе селекторов побеждает правило из файла, подключённого позже.
 

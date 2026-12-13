@@ -1,16 +1,16 @@
 'use strict';
 // ---- project radar: the changed files of the opened folder, drawn around the beacon in place of a plain ring ----
 // An arc is a folder, a light is a changed file (modified in the radar colour, new green, deleted red), farther out = deeper.
-// Only changed files and the folders that hold them are drawn. Painted on events only: data, hover, focus, resize, theme.
+// Only changed files and the folders that hold them are drawn. Painted on events only: data, hover, resize, theme.
 const RADAR_FLAT = 15;                     // threshold: with more changed files the radar shows only its top folders, files spread inside their sectors
 const RD_RINGS = 4;                        // at most this many rings; a folder on the last ring carries one light with the count of what is inside
 const RD_OWN = { 'лёд': '#6fd6ff', 'янтарь': '#ffc94a', 'пурпур': '#d58cff' }, RD_DEF = '#ff9a3c', RD_NEW = '#7dffb0', RD_DEL = '#ff6b70';   // radar colour by theme, orange where the theme has none of its own
 const RD_WORD = { M: 'изменён', A: 'новый', D: 'удалён' };
-const rd = { chg: [], msg: '', hov: null, focus: false, seq: 0, ms: 0, lay: null, th: -1, soon: 0, raf: 0, mx: -1, my: 0, cols: null };
+const rd = { chg: [], msg: '', hov: null, seq: 0, ms: 0, lay: null, th: -1, soon: 0, raf: 0, mx: -1, my: 0, cols: null, pos: new Map(), chip: null, chipT: 0 };
 const rdC = document.createElement('canvas'), rdG = rdC.getContext('2d'), rdBox = document.createElement('div');
 rdC.id = 'rdC'; rdC.setAttribute('aria-hidden', 'true'); ringEl.before(rdC);
-rdBox.id = 'rd'; rdBox.innerHTML = '<div id="rdLabs" aria-hidden="true"></div><div id="rdPath" class="cap"></div><div id="rdList"></div>'; hero.appendChild(rdBox);
-const rdLabs = $('rdLabs'), rdPathEl = $('rdPath'), rdListEl = $('rdList');
+rdBox.id = 'rd'; rdBox.innerHTML = '<div id="rdLabs" aria-hidden="true"></div><div id="rdPath" class="cap"></div><div id="rdChip" hidden></div>'; hero.appendChild(rdBox);
+const rdLabs = $('rdLabs'), rdPathEl = $('rdPath'), rdChipEl = $('rdChip');
 
 // ---- data: gitchanges, kept to the opened folder, paths relative to it ----
 // git's two letters → D, A or M: deleted only when the file is gone from the worktree (worktree D, or a staged removal);
@@ -43,7 +43,7 @@ function rdSqueeze(n) {                                                         
 }
 function rdOn() { return !narrow && W >= 860; }
 function rdLayout() {
-  const on = rdOn(); hero.classList.toggle('rd-on', on); rd.hov = null;
+  const on = rdOn(); hero.classList.toggle('rd-on', on); rd.hov = null; rd.pos.clear(); rdChipHide();
   if (!on) { rd.lay = null; rdPaint(); return; }
   const under = rd.chg, root = rdNode('', ''), files = [], folds = [];
   for (const f of under) {
@@ -71,7 +71,7 @@ function rdLayout() {
     })(root, A0, A1, 1);
   }
   rd.lay = { flat, files, folds, rings, list: files.slice().sort((p, q) => p.a - q.a) };
-  rdGeo(); rdListPaint(); rdPaint();
+  rdGeo(); rdPaint();
 }
 // the rings fit the beacon's own ring and a little past it, never past the edge of the scene
 function rdGeo() {
@@ -110,10 +110,11 @@ function rdPaint() {
   const g = rdG; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   rdLabs.textContent = ''; rdBox.hidden = !rdOn();
   if (!rdOn()) return;
+  rdPathPaint(); const shown = rdLabels();
   const C = rd.cols = rdColors(), M = rdRGB(C.M), col = f => rdRGB(C[f.st]), hv = rd.hov, hf = hv && hv.f, hd = hv && hv.fold;
   const inside = f => hd ? f.path.startsWith(hd.path + '/') : f === hf, dim = f => hv && !inside(f);
   if (L) {
-    // folders: thin arcs with end ticks; the ones that hold the file in focus light up; names along the arc where they fit
+    // folders: thin arcs with end ticks; the ones that hold the hovered file light up; the name shows only on hover, as the chip
     g.save(); g.globalCompositeOperation = 'lighter';
     for (const fd of L.folds) {
       const hi = (hf && hf.path.startsWith(fd.path + '/')) || hd === fd;
@@ -122,15 +123,9 @@ function rdPaint() {
       for (const a of [fd.a0, fd.a1]) { g.moveTo(bx + Math.cos(a) * (fd.r - 4), by + Math.sin(a) * (fd.r - 4)); g.lineTo(bx + Math.cos(a) * (fd.r + 4), by + Math.sin(a) * (fd.r + 4)); }
       g.stroke();
     }
-    g.shadowBlur = 0; g.font = '500 8.5px "Avenir Next", "Helvetica Neue", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const fd of L.folds) {
-      const hi = (hf && hf.path.startsWith(fd.path + '/')) || hd === fd, t = fd.name.toUpperCase().split('').join('  '), w = g.measureText(t).width, len = (fd.a1 - fd.a0) * (fd.r - 11);
-      if (w > len - 6) continue;
-      const mid = (fd.a0 + fd.a1) / 2; let rot = mid + Math.PI / 2; if (Math.sin(mid) > 0) rot += Math.PI;
-      g.save(); g.translate(bx + Math.cos(mid) * (fd.r - 11), by + Math.sin(mid) * (fd.r - 11)); g.rotate(rot); g.fillStyle = hi ? '#fff' : 'rgba(138,163,174,.75)'; g.fillText(t, 0, 0); g.restore();
-    }
-    // threads from the beacon: a bundle to the numbered nine and the hovered one, a single thread to the rest
-    const bundle = new Set(L.list.slice(0, 9)); if (hf) bundle.add(hf);
+    g.shadowBlur = 0;
+    // threads from the beacon: a bundle to the labelled files and the hovered one, a single thread to the rest
+    const bundle = shown; if (hf) bundle.add(hf);
     g.lineWidth = .8; g.strokeStyle = 'rgba(210,224,255,.1)'; g.beginPath();
     for (const f of L.files) if (!bundle.has(f) && !dim(f)) { g.moveTo(bx, by); g.quadraticCurveTo((bx + f.x) / 2 + (f.y - by) * .08, (by + f.y) / 2 - (f.x - bx) * .08, f.x, f.y); }
     g.stroke();
@@ -155,78 +150,91 @@ function rdPaint() {
     }
     g.globalAlpha = 1; g.restore();
   }
-  rdPathPaint(); rdLabels();
   rd.ms = performance.now() - t0;
 }
 
-// ---- the three-line labels: the hovered file first, then the numbered nine; one that would touch a caption, a button, the list or another label is dropped ----
+// ---- the three-line labels: the hovered file first, then the files in list order, as long as they fit; one that would touch a caption, a button,
+// another label or another file's light is dropped (a label over a light would take its hover and click) ----
+// a file keeps the side and the step it had last time while that place is free, so a label does not jump under the pointer
 const RD_BUSY = ['.ed', '#side', '.nav', '#tag', '#gitBtn', '#cmBtn', '#strip', '#term', '.ghost', '#pos', '#rdPath', '#peek', '.pal-in', '#df', '#rv', '#cm', '#wPop', '#ses', '#gitView'];
-function rdBusy(noList) {
+const RD_TRY = 40, RD_MISS = 12;                                                    // at most this many files are tried per paint; this many misses in a row end the search
+function rdBusy() {
   const out = [];
   for (const s of RD_BUSY) for (const e of document.querySelectorAll(s)) {
     if (e.hidden || e.closest('[hidden]')) continue; const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1 || getComputedStyle(e).visibility === 'hidden') continue;
     out.push(r);
   }
-  if (!noList && rdListShown()) out.push(rdListEl.getBoundingClientRect());
   return out;
 }
 const rdHit = (a, b, m) => a.left < b.right + m && b.left < a.right + m && a.top < b.bottom + m && b.top < a.bottom + m;
 function rdLabels() {
-  const L = rd.lay; if (!L || !L.files.length) return;
-  const want = L.list.slice(0, 9), hf = rd.hov && rd.hov.f; if (hf) { const i = want.indexOf(hf); if (i >= 0) want.splice(i, 1); want.unshift(hf); }
-  const busy = rdBusy(), placed = [], hr = hero.getBoundingClientRect();
-  for (const f of want) {
+  const L = rd.lay, shown = new Set(); if (!L || !L.files.length) return shown;
+  const hf = rd.hov && rd.hov.f, want = hf ? [hf, ...L.list.filter(f => f !== hf)] : L.list;
+  const busy = rdBusy(), placed = [], hr = hero.getBoundingClientRect(), frag = document.createDocumentFragment(), els = []; let miss = 0;
+  for (const f of want.slice(0, RD_TRY)) {                                          // all the candidates go in at once and are measured in one pass
     const el = document.createElement('div'), dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : './', name = f.path.split('/').pop();
     const num = f.st === 'D' ? (f.del > 0 ? ' · −' + f.del : '') : (f.add > 0 ? ' · +' + f.add : '') + (f.del > 0 ? ' −' + f.del : '');
-    el.className = 'rd-lab ' + f.st + (f === hf ? ' on' : '');
+    el.className = 'rd-lab ' + f.st + (f === hf ? ' on' : ''); el.rdF = f;
     const u = document.createElement('u'), b = document.createElement('b'), i = document.createElement('i');
-    u.textContent = RD_WORD[f.st] + num + (f.st === 'D' && f === hf ? ' · Alt+G' : ''); b.textContent = name; i.textContent = dir; el.append(u, b, i); rdLabs.appendChild(el);
-    const w = el.offsetWidth, h = el.offsetHeight, right = Math.cos(f.a) >= -.05;
-    let ok = null;
-    for (const side of [right, !right]) {                                             // outward first, then the other side; a few steps up and down on each
-      for (const k of [0, -1, 1, -2, 2, -3, 3]) {
-        const x0 = side ? f.x + 14 : f.x - 14 - w, top = f.y - h / 2 + k * h * .55;
-        const r = { left: hr.left + x0, top: hr.top + top, right: hr.left + x0 + w, bottom: hr.top + top + h };
-        if (r.left < hr.left + 4 || r.right > hr.right - 4 || r.top < hr.top + 4 || r.bottom > hr.bottom - 4) continue;
-        if (busy.some(q => rdHit(r, q, 4)) || placed.some(q => rdHit(r, q, 3))) continue;
-        ok = [x0, top, r]; break;
-      }
-      if (ok) break;
-    }
-    if (!ok) { el.remove(); continue; }
-    el.style.left = ok[0] + 'px'; el.style.top = ok[1] + 'px'; placed.push(ok[2]);
+    u.textContent = RD_WORD[f.st] + num + (f.st === 'D' && f === hf ? ' · Alt+G' : ''); b.textContent = name; i.textContent = dir; el.append(u, b, i); frag.appendChild(el); els.push(el);
   }
+  rdLabs.appendChild(frag); const size = els.map(el => [el.offsetWidth, el.offsetHeight]);
+  for (const [n, el] of els.entries()) {
+    const f = el.rdF, [w, h] = size[n];
+    if (miss >= RD_MISS) { el.remove(); continue; }
+    const right = Math.cos(f.a) >= -.05, last = rd.pos.get(f.path), tries = [];
+    if (last) tries.push(last);
+    for (const side of [right, !right]) for (const k of [0, -1, 1, -2, 2, -3, 3]) tries.push([side, k]);   // outward first, then the other side; a few steps up and down on each
+    let ok = null;
+    for (const [side, k] of tries) {
+      const x0 = side ? f.x + 14 : f.x - 14 - w, top = f.y - h / 2 + k * h * .55;
+      const r = { left: hr.left + x0, top: hr.top + top, right: hr.left + x0 + w, bottom: hr.top + top + h };
+      if (r.left < hr.left + 4 || r.right > hr.right - 4 || r.top < hr.top + 4 || r.bottom > hr.bottom - 4) continue;
+      if (busy.some(q => rdHit(r, q, 4)) || placed.some(q => rdHit(r, q, 3))) continue;
+      if (L.files.some(o => o !== f && o.x > x0 - 10 && o.x < x0 + w + 10 && o.y > top - 10 && o.y < top + h + 10)) continue;
+      ok = [x0, top, r, side, k]; break;
+    }
+    if (!ok) { el.remove(); miss++; continue; }
+    miss = 0; el.style.left = ok[0] + 'px'; el.style.top = ok[1] + 'px'; placed.push(ok[2]); rd.pos.set(f.path, [ok[3], ok[4]]); shown.add(f);
+  }
+  return shown;
 }
 
-// ---- the quiet line under the beacon (not a git folder, no changes), and the list on the right ----
+// ---- the quiet line under the beacon (not a git folder, no changes) ----
 function rdPathPaint() { rdPathEl.textContent = rd.msg; rdPathEl.hidden = !rd.msg; rdPathEl.style.left = bx + 'px'; rdPathEl.style.top = by + 26 + 'px'; }
-function rdListShown() { return !rdListEl.hidden && rdBox.classList.contains('list'); }
-function rdListPaint() {
-  const L = rd.lay; rdListEl.textContent = ''; if (!L) return;
-  const h = document.createElement('h2'), n = document.createElement('b'); n.textContent = L.list.length; h.append('изменено · ', n); rdListEl.appendChild(h);
-  L.list.forEach((f, i) => {
-    const b = document.createElement('button'), num = document.createElement('i'), em = document.createElement('em'), sp = document.createElement('span'), nm = document.createElement('b'), sm = document.createElement('small');
-    b.type = 'button'; b.className = 'rd-row' + (f.st === 'D' ? ' D' : ''); if (f.st === 'D') b.title = 'удалён · Alt+G';
-    num.textContent = i < 9 ? i + 1 : ''; em.textContent = f.st; em.className = f.st;
-    const slash = f.path.lastIndexOf('/'); sp.append(f.path.slice(0, slash + 1)); nm.textContent = f.path.slice(slash + 1); sp.appendChild(nm);
-    sm.textContent = (f.add > 0 ? '+' + f.add : '') + (f.del > 0 ? ' −' + f.del : '');
-    b.append(num, em, sp, sm); f.row = b;
-    b.addEventListener('mouseenter', () => rdHover({ f })); b.addEventListener('mouseleave', () => rdHover(null)); b.addEventListener('click', () => rdPick(f));
-    rdListEl.appendChild(b);
-  });
-  rdListPlace();
-}
-// the list stands on the right where it covers neither the code nor a caption; where it would, it shows only while the radar has the focus
-function rdListPlace() {
-  rdBox.classList.add('list'); rdListEl.hidden = false; const r = rdListEl.getBoundingClientRect(), busy = rdBusy(true);
-  rdListEl.hidden = !rd.focus && (!rd.lay || busy.some(q => rdHit(r, q, 2)));
-}
 
-// ---- hover, click, keys ----
+// ---- the folder chip: an arc under the pointer shows its path beside it with a spark; it stays 5 s after the pointer leaves, a click on it opens the palette there ----
+function rdChipHide() { clearTimeout(rd.chipT); rd.chipT = 0; rd.chip = null; rdChipEl.hidden = true; }
+function rdChipLater() { clearTimeout(rd.chipT); rd.chipT = setTimeout(rdChipHide, 5000); }
+function rdChipShow(fd) {
+  clearTimeout(rd.chipT); rd.chipT = 0;
+  if (rd.chip === fd && !rdChipEl.hidden) return;
+  rd.chip = fd; rdChipEl.textContent = fd.path + '/'; rdChipEl.hidden = false;
+  rdChipEl.classList.remove('spark'); void rdChipEl.offsetWidth; rdChipEl.classList.add('spark');
+  const w = rdChipEl.offsetWidth, h = rdChipEl.offsetHeight, hr = hero.getBoundingClientRect(), busy = rdBusy();
+  for (const e of rdLabs.children) busy.push(e.getBoundingClientRect());
+  let ok = null;
+  for (const t of [.5, .3, .7, .15, .85]) {                                          // along the arc from its middle, just outside it; a few steps up and down at each point
+    const m = fd.a0 + (fd.a1 - fd.a0) * t, px = bx + Math.cos(m) * (fd.r + 10), py = by + Math.sin(m) * (fd.r + 10), x0 = Math.cos(m) >= 0 ? px : px - w;
+    for (const k of [0, -1, 1, -2, 2]) {
+      const top = py - h / 2 + k * h, r = { left: hr.left + x0, top: hr.top + top, right: hr.left + x0 + w, bottom: hr.top + top + h };
+      if (r.left < hr.left + 4 || r.right > hr.right - 4 || r.top < hr.top + 4 || r.bottom > hr.bottom - 4 || busy.some(q => rdHit(r, q, 3))) continue;
+      ok = [x0, top]; break;
+    }
+    if (ok) break;
+  }
+  if (!ok) { rdChipEl.hidden = true; rd.chip = null; return; }                       // no free place beside the arc: no path rather than a path over the code or a caption
+  rdChipEl.style.left = ok[0] + 'px'; rdChipEl.style.top = ok[1] + 'px';
+}
+rdChipEl.addEventListener('mouseenter', () => { clearTimeout(rd.chipT); rd.chipT = 0; });
+rdChipEl.addEventListener('mouseleave', rdChipLater);
+rdChipEl.addEventListener('click', () => { if (rd.chip) rdFolder(rd.chip); });
+
+// ---- hover, click ----
 function rdHover(h) {
-  const same = h === rd.hov || (h && rd.hov && h.f === rd.hov.f && h.fold === rd.hov.fold); if (same) return;
-  rd.hov = h; for (const f of rd.lay ? rd.lay.files : []) if (f.row) f.row.classList.toggle('on', !!h && h.f === f);
-  rdC.style.cursor = h ? 'var(--mcp)' : ''; rdPaint();
+  const same = h === rd.hov || (h && rd.hov && h.f === rd.hov.f && h.fold === rd.hov.fold);
+  if (!same) { rd.hov = h; rdC.style.cursor = h ? 'var(--mcp)' : ''; rdPaint(); }
+  if (h && h.fold) rdChipShow(h.fold); else if (rd.chip && !rd.chipT && !rdChipEl.matches(':hover')) rdChipLater();   // after the paint: the path keeps off the fresh labels
 }
 function rdAt(x, y) {                                                               // the file light nearest the point, else the folder arc under it
   const L = rd.lay; if (!L) return null; let best = null, bd = 13 * 13;
@@ -239,36 +247,18 @@ function rdAt(x, y) {                                                           
 function rdShow(path) { for (let d = path; d; d = dirOf(d)) expanded.add(d); }       // the folder becomes the open branch of the palette's tree (Cmd/Ctrl+P), as a walk down to it does
 function rdPick(f) {                                                                // a file opens in the code; its folder is the palette's, without opening the palette
   if (f.st === 'D') { flash('удалён · Alt+G'); return; }
-  rdFocus(false); rdShow(dirOf(f.path)); openFile(f.path);
+  rdShow(dirOf(f.path)); openFile(f.path);
 }
 function rdFolder(fd) {                                                             // a folder: the palette opens on it, its row selected, the search starting from there
-  rdFocus(false); rdShow(fd.path); palette('tree');
+  rdChipHide(); rdShow(fd.path); palette('tree');
   if ($('pal').hidden) return; const i = palHits.findIndex(r => r.t === 'dir' && r.path === fd.path); if (i >= 0) { palSel = i; palPaint(); }
 }
-function rdField() {                                                                // an input or a textarea other than the editor's own has the caret
-  const a = document.activeElement; return !!a && a !== ta && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
-}
-function rdFocus(on) {
-  if (on && rdField()) return;                                                      // Alt+R in the palette, the terminal or the commit message does nothing
-  if (on && !rdOn()) { flash('радар · окно уже 860 px'); return; }
-  rd.focus = on; rdBox.classList.toggle('focus', on); $('radarBtn').classList.toggle('on', on);
-  if (on) ta.blur(); else if (cur && document.activeElement === document.body) ta.focus({ preventScroll: true });
-  if (rd.lay) rdListPlace();
-}
-function rdKey(e) {                                                                 // keys while the radar has the focus: Esc and plain 1–9; false: the key goes on to the editor's own handling
-  if (e.altKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyR') { e.preventDefault(); rdFocus(false); return true; }
-  if (e.metaKey || e.ctrlKey || e.altKey) { rdFocus(false); return false; }
-  if (rdField()) { rdFocus(false); return false; }                                  // a field has the caret: its keys are its own
-  if (e.shiftKey) return false;
-  if (e.key === 'Escape') { e.preventDefault(); rdFocus(false); return true; }
-  if (!/^Digit[1-9]$/.test(e.code)) return false;                                   // F-keys, Tab, arrows, space, letters go on untouched
-  e.preventDefault(); const f = rd.lay && rd.lay.list[+e.code.slice(5) - 1]; if (f) rdPick(f);
-  return true;
-}
-addEventListener('focusin', e => { if (rd.focus && rdField()) rdFocus(false); });   // the palette, a window or any field taking the caret ends the radar focus
 rdC.addEventListener('mousemove', e => { rd.mx = e.offsetX; rd.my = e.offsetY; if (!rd.raf) rd.raf = requestAnimationFrame(() => { rd.raf = 0; rdHover(rdAt(rd.mx, rd.my)); }); });
 rdC.addEventListener('mouseleave', () => rdHover(null));
-rdC.addEventListener('click', e => { const h = rdAt(e.offsetX, e.offsetY); if (!h) { if (rd.focus) rdFocus(false); return; } if (h.f) rdPick(h.f); else rdFolder(h.fold); });
-addEventListener('mousedown', e => { if (rd.focus && !rdBox.contains(e.target) && e.target !== rdC && e.target !== $('radarBtn')) rdFocus(false); }, true);
-$('radarBtn').addEventListener('click', () => rdFocus(!rd.focus));
+rdC.addEventListener('click', e => { const h = rdAt(e.offsetX, e.offsetY); if (!h) return; if (h.f) rdPick(h.f); else rdFolder(h.fold); });
+// a label is the file's light too: hover lights it, a click opens it (the labels are rebuilt on every paint, so the events are taken on their box)
+const rdLabOf = t => t && t.closest && t.closest('.rd-lab');
+rdLabs.addEventListener('mouseover', e => { const l = rdLabOf(e.target); if (!l) return; cancelAnimationFrame(rd.raf); rd.raf = 0; rdHover({ f: l.rdF }); });   // a move still pending from the canvas must not take the hover back
+rdLabs.addEventListener('mouseout', e => { if (rdLabOf(e.target) && !rdLabOf(e.relatedTarget) && e.relatedTarget !== rdC) rdHover(null); });
+rdLabs.addEventListener('click', e => { const l = rdLabOf(e.target); if (l) rdPick(l.rdF); });
 new MutationObserver(() => { if (rd.lay && rd.th !== themeI) { rd.th = themeI; rdPaint(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });   // a new theme sets --hot on <html>

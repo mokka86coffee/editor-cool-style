@@ -1,7 +1,8 @@
 # The project radar (js/scene/radar.js): the changed files of the opened folder drawn around the beacon, in place of its plain ring.
 # Projects of 20, 500 and 5000 files; no changes; one change; 15 (tree) / 16 and 30 (flat view); 400 changes (hover repaint time);
-# not a git folder; a file 10 levels deep (at most 4 rings, squeezed chains, a light with a count); opening by digit, by a light,
-# by a row; a click on a folder opens the palette on it; a deleted file does not open; the scene's captions stay where they were;
+# not a git folder; a file 10 levels deep (at most 4 rings, squeezed chains, a light with a count); opening by a real mouse click
+# near a light and on a label; no list, no menu button, Alt+R untouched; small tinted labels; no folder names on arcs, the folder
+# chip on hover (stays 5 s, opens the palette); a deleted file does not open; the scene's captions stay where they were;
 # a narrow window; reduced motion; the nine themes.
 #   python3 .claude/tests/radar.py        (RADAR_SHOTS=<folder>: also the three screenshots for the owner)
 from beacon_test import *
@@ -18,10 +19,10 @@ def repo(n_files, changed, deleted=(), extra=None, nest=lambda i: f'pkg{i % 7}/s
 
 LOAD = "(async () => { const t = performance.now(); await rdLoad(); return performance.now() - t; })()"
 LABS = "[...document.querySelectorAll('.rd-lab')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })"
-BUSY = "rdBusy(true).map(r => [r.left, r.top, r.right, r.bottom])"
+BUSY = "rdBusy().map(r => [r.left, r.top, r.right, r.bottom])"
 def cross(a, b): return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 def labels_clean(pg):
-    labs, busy = ev(pg, LABS), ev(pg, BUSY) + ([ev(pg, "(r => [r.left, r.top, r.right, r.bottom])($('rdList').getBoundingClientRect())")] if not ev(pg, "$('rdList').hidden") else [])
+    labs, busy = ev(pg, LABS), ev(pg, BUSY)
     bad = [(a, b) for i, a in enumerate(labs) for b in labs[i + 1:] if cross(a, b)] + [(a, b) for a in labs for b in busy if cross(a, b)]
     return labs, bad
 def fresh(br, d, w=1440, h=900, motion='no-preference'):
@@ -56,7 +57,8 @@ with browser() as br:
 
     # ---- one changed file ----
     srv, pg = fresh(br, repo(10, [3]))
-    check('one changed file: one light, one label, one row', loaded(pg, 1) and ev(pg, "[rd.lay.files.length, document.querySelectorAll('.rd-lab').length, document.querySelectorAll('#rdList button').length]") == [1, 1, 1])
+    check('one changed file: one light, one label', loaded(pg, 1) and ev(pg, "[rd.lay.files.length, document.querySelectorAll('.rd-lab').length]") == [1, 1])
+    check('no list on the right, no radar button in the menu', ev(pg, "!document.getElementById('rdList') && !document.getElementById('radarBtn')"))
     end(srv, pg, 'one change')
 
     # ---- 15 → tree, 16 → flat ----
@@ -69,16 +71,14 @@ with browser() as br:
         check(f'{n} changes: no two lights in one place', len(pts) == n, len(pts))
         end(srv, pg, f'{n} changes')
 
-    # ---- 30 changes: labels do not overlap each other, the captions, the buttons or the list; nine numbered ----
+    # ---- 30 changes: labels do not overlap each other, the captions or the buttons ----
     srv, pg = fresh(br, repo(90, list(range(0, 90, 3)), deleted=[1]))
     loaded(pg, 31); labs, bad = labels_clean(pg)
-    check('30 changes: flat view; some labels, none overlapping another, a caption, a button or the list', ev(pg, "rd.lay.flat") and 3 <= len(labs) <= 10 and not bad, (len(labs), bad[:2]))
-    nums = ev(pg, "[...document.querySelectorAll('#rdList button i')].map(i => i.textContent).filter(Boolean)")
-    check('30 changes: the list «изменено · 31», exactly nine numbered rows', nums == [str(i) for i in range(1, 10)] and 'изменено · 31' in ev(pg, "$('rdList').textContent"), nums)
+    check('30 changes: flat view; some labels, the rest lights; none overlapping another, a caption or a button', ev(pg, "rd.lay.flat") and 3 <= len(labs) < 31 and not bad, (len(labs), bad[:2]))
     f = ev(pg, "rd.lay.list[12]"); pg.mouse.move(f['x'], f['y']); time.sleep(.3)
     labs, bad = labels_clean(pg)
-    check('hover on a light: its label shown, its row lit, still no overlaps', ev(pg, "!!rd.hov && rd.hov.f === rd.lay.list[12] && rd.lay.list[12].row.classList.contains('on')")
-          and any(f['path'].split('/')[-1].upper() in t.upper() for t in ev(pg, "[...document.querySelectorAll('.rd-lab.on b')].map(b => b.textContent)")) and not bad, bad[:2])
+    check('hover on a light: its label shown, still no overlaps', ev(pg, "!!rd.hov && rd.hov.f === rd.lay.list[12]")
+          and any(f['path'].split('/')[-1].upper() in t.upper() for t in ev(pg, "[...document.querySelectorAll('.rd-lab.on b')].map(b => b.textContent)")) and not bad, (bad[:2], ev(pg, "[rd.hov && rd.hov.f && rd.hov.f.path, rd.lay.list[12].path, [...document.querySelectorAll('.rd-lab.on b')].map(b => b.textContent)]")))
     if SHOTS: pg.screenshot(path=os.path.join(SHOTS, 'radar-30.png'))
     end(srv, pg, '30 changes')
 
@@ -99,6 +99,24 @@ with browser() as br:
     check('10 levels: at most 4 rings', L['d'] <= 4, L)
     check('10 levels: a chain of single folders is one arc «chain/a/b/c»', 'chain/a/b/c' in L['names'], L['names'])
     check('10 levels: the folder on the 4th ring carries one light with the count of what is deeper', len(L['deep']) == 1 and L['deep'][0][1] == 2, L['deep'])
+    # no folder names drawn on the arcs: the only text on the canvas is the count of the deep folder
+    drawn = ev(pg, "(() => { const t = []; const f = rdG.fillText; rdG.fillText = function (s, ...a) { t.push(String(s)); return f.call(this, s, ...a); }; rdPaint(); rdG.fillText = f; return t; })()")
+    check('no folder text on the arcs', all(x.isdigit() for x in drawn) and not any(fd.upper().replace('/', '') in x.replace(' ', '') for fd in L['names'] for x in drawn), drawn)
+    # hover on an arc: the folder's path in a chip beside it, with a spark; it stays 5 s after the pointer left, then goes
+    ARC = "(() => { const f = rd.lay.folds.find(f => f.name === %r); const m = (f.a0 + f.a1) / 2; return [bx + Math.cos(m) * f.r, by + Math.sin(m) * f.r]; })()"
+    pg.mouse.move(*ev(pg, ARC % 'chain/a/b/c')); time.sleep(.3)
+    chip = ev(pg, "[$('rdChip').hidden, $('rdChip').textContent, getComputedStyle($('rdChip')).animationName]")
+    check('hover on an arc: the chip with the folder path, a spark', chip[0] is False and chip[1].startswith('chain/a/b/c') and chip[2] == 'rdSpark', chip)
+    pg.mouse.move(5, 450); time.sleep(3)
+    check('the chip is still there 3 s after the pointer left', ev(pg, "!$('rdChip').hidden"))
+    time.sleep(3)
+    check('the chip is gone after ~6 s', ev(pg, "$('rdChip').hidden"))
+    pg.mouse.move(*ev(pg, ARC % 'chain/a/b/c')); time.sleep(.3); oth = ev(pg, "rd.lay.folds.find(f => f.name !== 'chain/a/b/c' && f.d === 1).name"); pg.mouse.move(*ev(pg, ARC % oth)); time.sleep(.3)
+    check('hover on another arc: the chip changes to it', ev(pg, "$('rdChip').textContent").startswith(oth + '/') and not ev(pg, "$('rdChip').hidden"), ev(pg, "$('rdChip').textContent"))
+    pg.mouse.move(*ev(pg, ARC % 'chain/a/b/c')); time.sleep(.3)
+    cb = ev(pg, "(r => [r.left + r.width / 2, r.top + r.height / 2])($('rdChip').getBoundingClientRect())"); pg.mouse.move(5, 450); time.sleep(.5); pg.mouse.click(*cb); time.sleep(.4)
+    check('a click on the chip: the palette opens with that folder current', ev(pg, "!$('pal').hidden && palHits[palSel] && palHits[palSel].path === 'chain/a/b/c' && $('rdChip').hidden"), ev(pg, "palHits[palSel] && palHits[palSel].path"))
+    key(pg, 'Escape'); wait(pg, "$('pal').hidden", 'palette closed')
     # a click on a folder arc: the palette opens on it, its row selected
     fd = ev(pg, "(() => { const f = rd.lay.folds.find(f => f.name === 'chain/a/b/c'); const m = (f.a0 + f.a1) / 2; return [bx + Math.cos(m) * f.r, by + Math.sin(m) * f.r]; })()")
     pg.mouse.click(*fd); time.sleep(.4)
@@ -115,20 +133,29 @@ with browser() as br:
     labs, bad = labels_clean(pg)
     check('file labels do not cross the captions and buttons of the scene', labs and not bad, bad[:2])
     nw = ev(pg, "rd.lay.list.find(f => f.path === 'web/new.ts')"); check('a new untracked file: green, +3', nw and nw['st'] == 'A' and nw['add'] == 3, nw)
-    ix = ev(pg, "rd.lay.list.findIndex((f, i) => i > 0 && f.st !== 'D')"); first = ev(pg, f"rd.lay.list[{ix}].path"); key(pg, 'Alt+r')
-    check('Alt+R: the radar takes the focus, the list is shown', ev(pg, "rd.focus && !$('rdList').hidden && $('rd').classList.contains('focus')"))
-    key(pg, 'a'); key(pg, 'Escape')
-    check('Esc leaves the focus; a letter did nothing', ev(pg, "!rd.focus && $('pal').hidden && !cur"))
-    key(pg, 'Alt+r'); key(pg, str(ix + 1), .6)
-    check(f'digit {ix + 1}: that file of the list opens, the radar lets go of the focus', waits(pg, f"cur && cur.path === {first!r} && !rd.focus", 'opened by digit'))
-    check('the file opened: its folder is the palette\'s current one', ev(pg, f"expanded.has(dirOf({first!r}))"))
-    t0 = text(pg); key(pg, 'Alt+r'); key(pg, 'x'); key(pg, 'Escape')
-    check('letters typed while the radar has the focus do not reach the code', text(pg) == t0)
-    f = ev(pg, "rd.lay.list.find(f => f.st === 'M' && f.path !== cur.path)")
-    pg.mouse.click(f['x'], f['y']); check('a click on a light opens the file', waits(pg, f"cur && cur.path === {f['path']!r}", 'opened by click', 4))
+    EP = "((x, y) => { const e = document.elementFromPoint(x, y); return e ? e.tagName + '#' + e.id + '.' + e.className : ''; })"
+    f = ev(pg, "rd.lay.list.find(f => f.st === 'M')"); print('radar: under a light +6 px:', ev(pg, f"{EP}({f['x'] + 6}, {f['y']})"))
+    pg.mouse.click(f['x'] + 6, f['y']); check('a real click 6 px off a light opens the file', waits(pg, f"cur && cur.path === {f['path']!r}", 'opened by click', 4))
     check('after the click the palette\'s current folder is the file\'s folder', ev(pg, f"expanded.has(dirOf({f['path']!r}))"))
-    key(pg, 'Alt+r'); row = ev(pg, "rd.lay.list.findIndex(f => f.st === 'A')")
-    pg.click(f'#rdList button:nth-of-type({row + 1})'); check('a click on a row of the list opens the file', waits(pg, "cur && cur.path === 'web/new.ts'", 'opened by row', 4))
+    lb = ev(pg, "(() => { for (const l of document.querySelectorAll('.rd-lab')) { if (l.rdF.st === 'D' || (cur && l.rdF.path === cur.path)) continue; const r = l.querySelector('b').getBoundingClientRect(); return [l.rdF.path, r.left + r.width / 2, r.top + r.height / 2]; } })()")
+    print('radar: under a label name:', ev(pg, f"{EP}({lb[1]}, {lb[2]})"))
+    pg.mouse.move(lb[1], lb[2]); time.sleep(.3)
+    check('hover on a label: its file is hovered, a pointer cursor', ev(pg, f"!!rd.hov && rd.hov.f && rd.hov.f.path === {lb[0]!r}") and ev(pg, f"getComputedStyle(document.elementFromPoint({lb[1]}, {lb[2]}).closest('.rd-lab')).cursor") != 'auto', ev(pg, f"[rd.hov && rd.hov.f && rd.hov.f.path, {lb[0]!r}, getComputedStyle(document.elementFromPoint({lb[1]}, {lb[2]}).closest('.rd-lab')).cursor]"))
+    pg.mouse.click(lb[1], lb[2]); check('a real click on a label opens the file', waits(pg, f"cur && cur.path === {lb[0]!r}", 'opened by label', 4))
+    # with a file open the editor stands beside the ring: a folder path never lies over the code, the tabs, the captions or a file label
+    CHIP = """(() => { const c = $('rdChip'); if (c.hidden) return null; const r = c.getBoundingClientRect(), x = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const over = [...rdBusy(), ...[...document.querySelectorAll('.rd-lab')].map(e => e.getBoundingClientRect())].filter(q => x(r, q)).length;
+      const ed = document.querySelector('.ed').getBoundingClientRect(), pts = [[r.left + 2, r.top + 2], [r.right - 2, r.bottom - 2], [(r.left + r.right) / 2, (r.top + r.bottom) / 2]];
+      return [over, pts.filter(([px, py]) => px > ed.left && px < ed.right && py > ed.top && py < ed.bottom && document.elementFromPoint(px, py) === c).length]; })()"""
+    seen, badc, nfold = 0, [], ev(pg, "rd.lay.folds.length")
+    for i in range(nfold):
+        pg.mouse.move(*ev(pg, f"(f => {{ const m = (f.a0 + f.a1) / 2; return [bx + Math.cos(m) * f.r, by + Math.sin(m) * f.r]; }})(rd.lay.folds[{i}])")); time.sleep(.25)
+        c = ev(pg, CHIP)
+        if c: seen += 1
+        if c and (c[0] or c[1]): badc.append((i, c))
+    print(f'radar: editor open, {nfold} arcs hovered, path shown at {seen}')
+    check('editor open: a folder path never covers the code, a caption, a button or a file label', not badc, badc)
+    pg.mouse.move(5, 450); ev(pg, "rdChipHide()")
     dl = ev(pg, "rd.lay.list.find(f => f.st === 'D')"); was = ev(pg, "cur.path")
     pg.mouse.move(dl['x'], dl['y']); time.sleep(.3)
     hint = ev(pg, "[...document.querySelectorAll('.rd-lab.on u')].map(u => u.textContent).join()")
@@ -141,35 +168,24 @@ with browser() as br:
     check('a save: the radar asks git again and shows the new change', loaded(pg, 7))
     end(srv, pg, 'open')
 
-    # ---- the radar's keys: only Esc and plain 1–9; a field with a caret keeps its keys; the status letters ----
+    # ---- Alt+R belongs to nobody: the radar does not take it; the status letters ----
     srv, pg = fresh(br, repo(10, [1, 2, 3]))
     loaded(pg, 3)
-    ev(pg, "palette('tree')"); wait(pg, "!$('pal').hidden", 'palette open')
-    ev(pg, "(i => { i.focus(); i.value = ''; })($('pal').querySelector('input'))")
-    key(pg, 'Alt+r'); pg.keyboard.type('12')
-    check('Alt+R in the palette input: no radar focus, «12» lands in the input', ev(pg, "!rd.focus && $('pal').querySelector('input').value") == '12',
-          ev(pg, "[rd.focus, $('pal').querySelector('input').value]"))
-    key(pg, 'Escape'); wait(pg, "$('pal').hidden", 'palette closed')
     was = ev(pg, "fileList.find(p => !rd.chg.some(f => f.path === p))"); ev(pg, f"openFile({was!r})"); wait(pg, f"cur && cur.path === {was!r}", 'an unchanged file')
-    key(pg, 'Alt+r')
-    PREV = "(k => { const e = new KeyboardEvent('keydown', { key: k, code: k, bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; })"
-    prev = {k: ev(pg, f"{PREV}({k!r})") for k in ('F5', 'Tab')}
-    rest = ev(pg, "[['ArrowDown', 'ArrowDown'], [' ', 'Space'], ['a', 'KeyA'], ['F5', 'F5'], ['F12', 'F12']].map(([key, code]) => rdKey(new KeyboardEvent('keydown', { key, code, cancelable: true })))")
-    check('radar focus: F5, Tab are not default-prevented; F12 (to the editor), arrows, space, letters go on', ev(pg, "rd.focus") and not any(prev.values()) and rest == [False] * 5, (prev, rest))
-    pg.keyboard.press('Shift+Digit1'); time.sleep(.3)
-    check('radar focus: Shift+1 opens nothing', ev(pg, "cur ? cur.path : ''") == was, ev(pg, "cur && cur.path"))
+    ev(pg, "addEventListener('keydown', e => { if (e.code === 'KeyR' && e.altKey) window.__altR = e.defaultPrevented; })"); t0 = text(pg); key(pg, 'Alt+r', .3)
+    check('Alt+R: not default-prevented, nothing of the radar changes', ev(pg, "window.__altR") is False and ev(pg, "typeof rdFocus === 'undefined' && typeof rdKey === 'undefined' && $('pal').hidden"), ev(pg, "window.__altR"))
     st = ev(pg, "[['R', ' '], ['R', 'M'], ['A', 'D'], ['D', ' '], ['M', 'D'], ['A', 'M'], ['?', '?'], ['M', ' ']].map(([x, y]) => rdSt(x, y))")
     check('status: renamed is modified; D only when the worktree letter is D (or a staged removal)', st == ['M', 'M', 'D', 'D', 'D', 'A', 'A', 'M'], st)
     end(srv, pg, 'keys')
 
     # ---- a narrow window; reduced motion ----
     srv, pg = fresh(br, repo(10, [1, 2]), w=820, h=800)
-    time.sleep(.6); key(pg, 'Alt+r')
-    check('narrow window (820 px): no radar, Alt+R does not take the focus', ev(pg, "!rd.lay && !rd.focus && getComputedStyle($('rdC')).display === 'none'"))
+    time.sleep(.6)
+    check('narrow window (820 px): no radar', ev(pg, "!rd.lay && getComputedStyle($('rdC')).display === 'none'"))
     end(srv, pg, 'narrow')
     srv, pg = fresh(br, repo(10, [1, 2]), motion='reduce')
-    loaded(pg, 2); key(pg, 'Alt+r')
-    check('reduced motion: nothing in the radar moves', ev(pg, "getComputedStyle(document.querySelector('#rdList button')).transitionDuration === '0s' && !document.getAnimations().some(a => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('#rd'))"))
+    loaded(pg, 2); fd = ev(pg, "(f => { const m = (f.a0 + f.a1) / 2; return [bx + Math.cos(m) * f.r, by + Math.sin(m) * f.r]; })(rd.lay.folds[0])"); pg.mouse.move(*fd); time.sleep(.3)
+    check('reduced motion: nothing in the radar moves, the chip shows without a spark', ev(pg, "!$('rdChip').hidden && getComputedStyle($('rdChip')).animationName === 'none' && !document.getAnimations().some(a => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('#rd'))"))
     end(srv, pg, 'reduced motion')
 
     # ---- the nine themes: three status colours told apart; the screenshots ----
@@ -181,6 +197,11 @@ with browser() as br:
         dd = min(dist(c['M'], c['A']), dist(c['M'], c['D']), dist(c['A'], c['D']))
         if dd < 60: bad.append((ev(pg, "THEMES[themeI][0]"), c, round(dd)))
     check('nine themes: modified, new and deleted are pairwise distinct in each', n == 9 and not bad, bad)
+    NAME = "(b => { const c = getComputedStyle(b); return [parseFloat(c.fontSize), c.color]; })(document.querySelector('.rd-lab:not(.D) b'))"
+    names = []
+    for i in range(n): ev(pg, f"setTheme({i})"); time.sleep(.15); names.append(ev(pg, NAME))
+    print('radar: label name size/colour by theme:', sorted({c for _, c in names}))
+    check('label names: at most 10 px, not pure white, light in every theme', all(sz <= 10 and c not in ('rgb(255, 255, 255)', '') for sz, c in names), names)
     if SHOTS:
         ev(pg, "setTheme(0)"); time.sleep(.4); pg.screenshot(path=os.path.join(SHOTS, 'radar-default.png'))
         ev(pg, "setTheme(1)"); time.sleep(.4); pg.screenshot(path=os.path.join(SHOTS, 'radar-blue.png'))
