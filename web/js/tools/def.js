@@ -31,7 +31,7 @@ async function defOpen() {
   const n = nameAt(), d = cur; if (!online) return peekOpen('proj', true);                 // no server (a draft): the project search window instead
   if (!n) return;                                                                          // no name at the caret (an empty line, a keyword, a string): nothing to ask
   const seq = df.wait = ++df.seq; df.t = performance.now(); let r;
-  try { r = await call('def', Object.assign({ path: d.path, text: n.name, line: n.line, qual: n.qual }, d.dirty ? { src: ta.value } : null)); }
+  try { r = await call('def', Object.assign({ path: d.path, text: n.name, line: n.line, qual: n.qual }, d.dirty ? { src: ta.value, buf: true } : null)); }
   catch (e) { if (seq === df.seq && cur === d) { df.wait = 0; peekOpen('proj', true); } return; }
   if (seq !== df.seq || cur !== d) return;
   df.wait = 0;

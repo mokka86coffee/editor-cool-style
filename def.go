@@ -1320,7 +1320,7 @@ func (s *server) def(r *request, root string) map[string]any {
 	cur := path.Clean(filepath.ToSlash(r.Path))
 	d := &defLook{root: root, cur: "", seen: map[string]bool{}, text: map[string]*string{}, cfg: map[string]*tsconfig{}, stop: time.Now().Add(defTime)}
 	src := strings.ReplaceAll(r.Src, "\r\n", "\n")
-	if src == "" { // the page sends the text only when it differs from the file
+	if !r.Buf && src == "" { // the page sends the text (with buf) only when it differs from the file
 		if st, err := os.Stat(p); err != nil || !st.Mode().IsRegular() || st.Size() > maxFile {
 			return fail("not a file")
 		}

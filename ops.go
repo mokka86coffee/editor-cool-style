@@ -46,6 +46,7 @@ type request struct {
 	Qual  string   `json:"qual"` // def: what stands before the dot, for a.b
 	From  string   `json:"from"` // gitdiff: the old name of a renamed file
 	Src   string   `json:"src"`  // def: the text of the file as the page has it, when it is not saved
+	Buf   bool     `json:"buf"`  // def: src is sent, even when it is the empty string
 
 	gen [2]int64 // termGen and commitGen of the socket when the request was read: see runSteps
 }
