@@ -4,7 +4,7 @@ const pk = { scope: 'file', hits: [], sel: 0, seq: 0, t: 0, q: '', cache: new Ma
 function peekOpen(scope, def) {
   if (!cur && scope === 'file') scope = 'proj';
   if (scope !== 'file' && toolStop(false, true)) return;
-  pk.def = !!def;
+  pk.def = !!def; pk.at = def && cur ? { path: cur.path, line: caret()[0] + 1 } : null;   // the declaration the window was opened from
   const was = !$('peek').hidden; pk.scope = scope; $('peek').hidden = false; palette(false);
   if (!was || document.activeElement !== $('pkIn')) {                                      // start from the selection, or the word under the caret
     const v = ta.value, a = ta.selectionStart, b = ta.selectionEnd; let w = a !== b ? v.slice(a, b) : '';
@@ -29,7 +29,8 @@ function peekRun(now) {
   }
   pk.note = 'ищу…'; pk.cache.clear(); if (!pk.hits.length) peekPaint();                  // each search reads the files afresh: they may have changed on disk
   pk.t = setTimeout(async () => {
-    try { const r = await call('search', { text: q, def: !!pk.def }); if (seq !== pk.seq) return; pk.hits = (r.hits || []).map(peekUnits); pk.note = pk.hits.length ? '' : 'в проекте не найдено'; pk.more = r.truncated; pk.sel = 0; }
+    try { const r = await call('search', { text: q, def: !!pk.def }); if (seq !== pk.seq) return; pk.hits = (r.hits || []).map(peekUnits); pk.note = pk.hits.length ? '' : 'в проекте не найдено'; pk.more = r.truncated; pk.sel = 0;
+      if (pk.def && pk.at) { const a = pk.at, i = pk.hits.findIndex(h => h.def && h.path === a.path && h.line === a.line); if (i >= 0) pk.sel = i; } }   // opened from a declaration: that declaration is the selected row
     catch (e) { if (seq !== pk.seq) return; pk.hits = []; pk.note = e.message === 'unknown command' ? 'сервер старой версии: перезапустите его' : ERR[e.message] || e.message; }
     peekPaint();
   }, now ? 0 : 200);
@@ -87,7 +88,7 @@ async function peekGo() {
     ta.setSelectionRange(b + c, b + c + n); draw();
   }
 }
-$('pkIn').addEventListener('input', () => { pk.def = false; peekRun(false); });
+$('pkIn').addEventListener('input', () => { pk.def = false; pk.at = null; peekRun(false); });
 // while Cmd/Ctrl is down, the name under the pointer shows that it can be followed; keywords and words in strings and comments are not names
 const jl = document.createElement('div'); jl.id = 'jl'; jl.hidden = true; edIn.appendChild(jl); let jm = null;
 function jumpHint(modDown) {
