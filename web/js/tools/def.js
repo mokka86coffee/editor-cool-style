@@ -1,5 +1,5 @@
 'use strict';
-// ---- def: Cmd/Ctrl+click or F12 on a name. Where the name is only used, its declaration alone opens in a small window by the name;
+// ---- def: Cmd+click (Ctrl+click on Windows; on a Mac Ctrl+click is the context menu) or F12 on a name. Where the name is only used, its declaration alone opens in a small window by the name;
 // on the line that declares it, the search window opens with every place it is used. The caret stays where it is ----
 const df = { defs: [], i: 0, seq: 0, wait: 0, t: 0, name: '', at: null, more: false, pkg: '' };   // wait: the seq of the request still on its way (0 when none), t: when it was sent
 function nameAt() {                                                                        // the name at the caret and what stands before its dot. A caret just after the name (the right half of its last letter) still belongs to it
@@ -7,13 +7,29 @@ function nameAt() {                                                             
   const v = ta.value, W = /[\p{L}\p{N}_$]/u; let at = ta.selectionStart;
   if (at > 0 && !W.test(v[at] || '') && W.test(v[at - 1])) at--;
   let i = at, j = at; while (i > 0 && W.test(v[i - 1])) i--; while (j < v.length && W.test(v[j])) j++;
-  const name = v.slice(i, j); if (!name || /^\d/.test(name) || name.length > 80) return null;
+  const name = v.slice(i, j); if (!name || /^\d/.test(name) || name.length > 80 || !codeWord(i, j)) return null;
   let qual = ''; if (v[i - 1] === '.' && v[i - 2] !== '.') { let e = v[i - 2] === '?' ? i - 2 : i - 1, k = e; while (k > 0 && W.test(v[k - 1])) k--; qual = v.slice(k, e) || '?'; }   // "?": a field of something that has no name
   return { name, qual, s: i, line: lineAt(i) + 1 };
 }
+// whether the word at [s, e) of the text can be a name: not a keyword of the language (the soft ones often name things and stay names),
+// not inside a string or a comment as the highlighter paints that line
+const DF_SOFT = new Set('from as async await type namespace declare readonly public private protected static get set of implements interface enum match use mod final auto override union impl signed'.split(' '));
+let dfLine = null;                                                                         // the last line looked at: [number, text, start state, its string and comment stretches]
+function codeWord(s, e) {
+  const w = ta.value.slice(s, e); if (lang.kw.has(w) && !DF_SOFT.has(w)) return false;
+  const ln = lineAt(s), l = lineText(ln, ta.value); if (l.length > 2000) return true;      // the highlighter leaves such lines plain: all code
+  if (!dfLine || dfLine[0] !== ln || dfLine[1] !== l || dfLine[2] !== states[ln]) {
+    const t = document.createElement('template'), cut = []; t.innerHTML = paint(l, states[ln], lang);
+    const it = document.createTreeWalker(t.content, NodeFilter.SHOW_TEXT); let o = 0, n;
+    while ((n = it.nextNode())) { const c = n.parentElement && n.parentElement.className.split(' ')[0]; if (c === 's' || c === 'c') cut.push([o, o + n.length]); o += n.length; }
+    dfLine = [ln, l, states[ln], cut];
+  }
+  const x = s - starts[ln]; return !dfLine[3].some(([a, b]) => x >= a && x < b);
+}
 async function defOpen() {
   if (toolStop(false, true)) return;
-  const n = nameAt(), d = cur; if (!n || !online) return peekOpen('proj', true);            // no server (a draft): the project search window instead
+  const n = nameAt(), d = cur; if (!online) return peekOpen('proj', true);                 // no server (a draft): the project search window instead
+  if (!n) return;                                                                          // no name at the caret (an empty line, a keyword, a string): nothing to ask
   const seq = df.wait = ++df.seq; df.t = performance.now(); let r;
   try { r = await call('def', Object.assign({ path: d.path, text: n.name, line: n.line, qual: n.qual }, d.dirty ? { src: ta.value } : null)); }
   catch (e) { if (seq === df.seq && cur === d) { df.wait = 0; peekOpen('proj', true); } return; }

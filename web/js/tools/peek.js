@@ -88,7 +88,7 @@ async function peekGo() {
   }
 }
 $('pkIn').addEventListener('input', () => { pk.def = false; peekRun(false); });
-// while Cmd/Ctrl is down, the name under the pointer shows that it can be followed
+// while Cmd/Ctrl is down, the name under the pointer shows that it can be followed; keywords and words in strings and comments are not names
 const jl = document.createElement('div'); jl.id = 'jl'; jl.hidden = true; edIn.appendChild(jl); let jm = null;
 function jumpHint(modDown) {
   let hit = null;
@@ -98,7 +98,7 @@ function jumpHint(modDown) {
       const a = starts[ln], line = ta.value.slice(a, ln + 1 < nLines ? starts[ln + 1] - 1 : ta.value.length); let col = 0, i = 0; const vcol = [];
       for (; i < line.length; i++) { vcol.push(col); col += line[i] === '\t' ? tab - col % tab : 1; } vcol.push(col);
       i = vcol.findIndex((c, k) => vx >= c && vx < (vcol[k + 1] === undefined ? c : vcol[k + 1]));
-      if (i >= 0 && /[\w$]/.test(line[i] || '')) { let s0 = i, e0 = i + 1; while (s0 > 0 && /[\w$]/.test(line[s0 - 1])) s0--; while (e0 < line.length && /[\w$]/.test(line[e0])) e0++; if (!/^\d/.test(line.slice(s0, e0))) hit = { ln, x: pl + vcol[s0] * CHW, w: (vcol[e0] - vcol[s0]) * CHW }; }
+      if (i >= 0 && /[\w$]/.test(line[i] || '')) { let s0 = i, e0 = i + 1; while (s0 > 0 && /[\w$]/.test(line[s0 - 1])) s0--; while (e0 < line.length && /[\w$]/.test(line[e0])) e0++; if (!/^\d/.test(line.slice(s0, e0)) && codeWord(a + s0, a + e0)) hit = { ln, x: pl + vcol[s0] * CHW, w: (vcol[e0] - vcol[s0]) * CHW }; }
     }
   }
   hero.classList.toggle('jump', !!hit); jl.hidden = !hit;
@@ -110,7 +110,7 @@ addEventListener('keydown', e => { if (e.key === 'Meta' || e.key === 'Control') 
 addEventListener('keyup', e => { if (e.key === 'Meta' || e.key === 'Control') jumpHint(false); });
 addEventListener('blur', () => jumpHint(false));
 edBody.addEventListener('scroll', () => { if (!jl.hidden) jumpHint(true); }, { passive: true });
-ta.addEventListener('click', e => { if ((e.metaKey || e.ctrlKey) && !e.altKey && nameAt()) defOpen(); });   // Cmd/Ctrl+click on a name: what it is. The right half of the last letter leaves the caret just after it; nameAt still takes that name
+ta.addEventListener('click', e => { if ((e.metaKey || e.ctrlKey) && !e.altKey && nameAt()) defOpen(); });   // Cmd+click (Ctrl+click off a Mac: there it is the context menu) on a name: what it is. The right half of the last letter leaves the caret just after it; nameAt still takes that name
 $('pkIn').addEventListener('keydown', e => {
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.shiftKey) { e.preventDefault(); $('pkPrev').scrollTop += (e.key === 'ArrowDown' ? 3 : -3) * 19; }
   else if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); $('pkPrev').scrollTop += (e.key === 'PageDown' ? 1 : -1) * $('pkPrev').clientHeight * .8; }
