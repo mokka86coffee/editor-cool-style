@@ -94,7 +94,9 @@ function draw() {
   for (let i = a; i < b; i++) { const l = v.slice(starts[i], i + 1 < nLines ? starts[i + 1] - 1 : v.length); const f = mk ? mk[i] | (i === nLines - 1 && mk[nLines] ? 8 : 0) : 0; html += `<span class="l${i === ln ? ' cur' : ''}${f & 2 ? ' mm' : f & 1 ? ' ma' : ''}">${l.length > LONG ? longPiece(l) : paint(l, states[i], lang) || ' '}${lv && lv.items.has(i + 1) ? liveNote(lv, i + 1) : ''}${i === ln ? '<i></i>' : ''}${f & 4 ? '<s class="dl"></s>' : ''}${f & 8 ? '<s class="dl b"></s>' : ''}</span>`; }
   hl.style.transform = `translateY(${a * LH}px)`; hl.innerHTML = html; stickPaint(top, v);
   posEl.textContent = cur ? `стр ${ln + 1} · кол ${col + 1}` : '';
+  for (const f of drawAfter) f();                                                           // what follows the painted lines: the minimap (scene/minimap.js)
 }
+const drawAfter = [];                                                                      // functions run after each `draw()`, added by files loaded later
 const queueDraw = () => { if (!drawQ) drawQ = requestAnimationFrame(draw); };
 function reveal() {                                                                        // keep the caret line in the clear part of the strip
   const [ln, col] = caret(), y = ln * LH, h = edBody.clientHeight, w = edBody.clientWidth, v = ta.value;

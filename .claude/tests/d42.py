@@ -25,7 +25,7 @@ INPUT = """(() => { const ta = $('ta'); let best = 1e9; for (let r = 0; r < 5; r
 BIN = build()
 with browser() as br:
     srv = start(BIN, project(FILES), cwd=REPO, home=tempfile.mkdtemp(prefix='home-', dir=TMP))
-    pg = page(br, srv.url); ready(pg)
+    pg = page(br, srv.url, "localStorage.setItem('beacon-map', '0')"); ready(pg)          # the widths were measured without the minimap (F3), which takes 66 px
     ends = {}
     for f in ('cjkl.txt', 'cjk.txt'): open_file(pg, f); ev(pg, "document.querySelector('.ed-body').scrollLeft = 1e9"); time.sleep(.2); ends[f] = ev(pg, LAST)
     check('3600 and 300 wide characters: scrolled to the end, the last one is in view', all(a[2] - a[0] > -4 for a in ends.values()), ends)

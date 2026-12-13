@@ -1,0 +1,147 @@
+# F3: the minimap «созвездие» (#map: a canvas of dots and a frame, js/scene/minimap.js) at the right edge of the code. The strip and the end of a
+# long line; dots by line length; a changed line in the theme colour and back after undo; a search match in white; the frame follows scrolling
+# without a repaint; click and drag; typing cost in a 50 000-line file with and without the strip; the switch and its memory; theme; reduced
+# motion; the cards above the strip; a clean console.
+#   python3 .claude/tests/f3.py        (F3_SHOTS=<folder>: also two screenshots for the owner, default theme and «лёд»)
+from beacon_test import *
+
+LONG = 'const longLine = "' + 'x' * 380 + '"; // ZZEND'
+BIG = ([f'const longName{i:02d} = "{"abcdefghij" * 5}";' for i in range(50)] + [''] * 50
+       + [('  ' * (i % 4)) + f'value{i} = compute(value{i - 1}, {i}); // needle' if i == 199 else ('  ' * (i % 4)) + f'value{i} = compute(value{i - 1}, {i});' for i in range(100, 300)])
+BIG[10] = LONG; BIG[120] = 'function target() { return 1; }'; BIG[121] = 'target();'
+HUGE = [f'const h{i} = {i}; // line of the huge file' for i in range(50000)]
+J = lambda ls: '\n'.join(ls) + '\n'
+d = project({'big.ts': J(BIG), 'huge.ts': J(HUGE)}, git=True)
+
+INIT_RAF = """window.__raf = []; (() => { const R = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = f => { __raf.push(String(new Error().stack)); return R(f); }; })()"""
+# pixels of the strip in the rows of lines a..b (from 0): lit (alpha > 20), alpha sum, theme-coloured, white
+PIX = """([a, b]) => { const c = document.querySelector('#map canvas'), x = c.getContext('2d'), k = mmap.k, y0 = Math.max(0, Math.floor(k * (6 + a * mmap.pitch) - 2 * k)), y1 = Math.min(c.height, Math.ceil(k * (6 + (b + 1) * mmap.pitch) + 2 * k));
+  const p = x.getImageData(0, y0, c.width, Math.max(1, y1 - y0)).data, h = getComputedStyle(document.documentElement).getPropertyValue('--hot').trim().replace('#', ''), H = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
+  let lit = 0, sum = 0, hot = 0, white = 0;
+  for (let i = 0; i < p.length; i += 4) { const A = p[i + 3]; if (A > 20) lit++; sum += A; if (A > 150 && Math.abs(p[i] - H[0]) + Math.abs(p[i + 1] - H[1]) + Math.abs(p[i + 2] - H[2]) < 45) hot++; if (A > 200 && p[i] > 235 && p[i + 1] > 235 && p[i + 2] > 235) white++; }
+  return { lit, sum, hot, white }; }"""
+def pix(pg, a, b): return pg.evaluate(PIX, [a, b])
+def redraws(pg): return ev(pg, "mmap.redraws")
+def settle(pg, t=.35): time.sleep(t)
+def caret_to(pg, line, col=0): pg.evaluate("([l, c]) => { ta.focus(); const i = starts[l] + c; ta.setSelectionRange(i, i); reveal(); draw(); }", [line, col])
+SHOTS = os.environ.get('F3_SHOTS')
+
+BIN = build()
+with browser() as br:
+    srv = start(BIN, d, cwd=REPO, home=tempfile.mkdtemp(prefix='home-', dir=TMP))
+    pg = page(br, srv.url); pg.set_viewport_size({'width': 1280, 'height': 800}); ready(pg)
+    open_file(pg, 'big.ts'); wait(pg, "mmap.shown && mmap.d === cur && mmap.redraws > 0", 'the strip painted'); settle(pg)
+
+    # 1. the strip at the right edge, the code area left of it: the end of the long line, scrolled to with End, stands left of the strip
+    caret_to(pg, 10); key(pg, 'Meta+ArrowRight', .3)          # the end of the line (End on a Mac scrolls the page)
+    g = ev(pg, "(() => { const m = $('map').getBoundingClientRect(), e = $('ed').getBoundingClientRect(), b = edBody.getBoundingClientRect(), l = lineText(10, ta.value);"
+               " const x = b.left + 16 + colX(l, l.length) - edBody.scrollLeft; return { w: Math.round(m.width), right: Math.round(e.right - m.right), gap: Math.round(m.left - b.right), end: Math.round(m.left - x), endIn: x <= b.right, sl: edBody.scrollLeft }; })()")
+    check('the strip is 58 px at the right edge; the end of a long line after Cmd+→ is in view, left of the strip', g['w'] == 58 and g['right'] == 0 and g['gap'] >= 4 and g['end'] > 0 and g['endIn'] and g['sl'] > 0, g)
+    # 1b. scrolled to the very end: the right edge of the long line's last character, as drawn, is left of the strip
+    ev(pg, "edBody.scrollLeft = 1e9"); time.sleep(.2)
+    e2 = ev(pg, "(() => { const w = document.createTreeWalker($('hl'), NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode()) && !n.data.endsWith('ZZEND')); if (!n) return null;"
+                " const r = document.createRange(); r.setStart(n, n.data.length - 1); r.setEnd(n, n.data.length); return [r.getBoundingClientRect().right, $('map').getBoundingClientRect().left, edBody.scrollLeft]; })()")
+    check('scrolled to the end with the strip on, the right edge of the last character of a long line is left of the strip', bool(e2) and e2[2] > 0 and e2[0] <= e2[1], e2)
+    ev(pg, "edBody.scrollLeft = 0"); caret_to(pg, 0)
+
+    # 2. not blank; long lines brighter than empty ones
+    full, longs, empties = pix(pg, 0, 299), pix(pg, 3, 45), pix(pg, 55, 95)
+    check('the canvas is not blank, and rows of long lines are brighter than rows of empty lines', full['lit'] > 200 and longs['sum'] > 5 * max(1, empties['sum']), [full['lit'], longs['sum'], empties['sum']])
+
+    # 3. a changed line in the theme colour; the theme recolours it; undo takes it away
+    r0 = redraws(pg); caret_to(pg, 150); pg.keyboard.insert_text('zz '); wait(pg, "cur.marks && cur.marks[150] && mmap.mk === cur.marks", 'marks painted'); settle(pg)
+    hot1 = pix(pg, 149, 151)['hot']
+    ev(pg, "setTheme(1)"); settle(pg, .5); hot2 = pix(pg, 149, 151)['hot']; r1 = redraws(pg)
+    ev(pg, "setTheme(0)"); settle(pg, .5)
+    pg.focus('#ta'); key(pg, 'Meta+z', .2); wait(pg, "!(cur.marks && cur.marks[150])", 'marks cleared', 4); settle(pg, .5)
+    check('a changed line glows in --hot, in the new --hot after a theme change, and loses it after undo', hot1 > 0 and hot2 > 0 and r1 > r0 and pix(pg, 0, 299)['hot'] == 0, [hot1, hot2, r0, r1, pix(pg, 0, 299)['hot']])
+
+    # 3b. a deletion below the last line (flag 8 at index nLines) lights the last line's dot, as the editor's gutter shows it on the last line
+    ev(pg, "window.__mk = cur.marks; const m = new Uint8Array(nLines + 1); m[nLines] = 8; cur.marks = m; draw()")
+    wait(pg, "mmap.mk === cur.marks && !mmap.q", 'marks painted'); settle(pg); last = ev(pg, "nLines - 1"); hot3 = pix(pg, last - 1, last)['hot']
+    ev(pg, "cur.marks = window.__mk; draw()"); wait(pg, "mmap.mk === cur.marks && !mmap.q", 'marks restored'); settle(pg)
+    check('a deletion at the end of the file (flag 8 below the last line) lights the last line on the strip', hot3 > 0, [last, hot3])
+
+    # 4. a search in the file: the match is white
+    key(pg, 'Meta+f', .3); pg.keyboard.type('needle'); wait(pg, "mmap.hits && mmap.hits.length === 1", 'the match on the strip'); settle(pg)
+    check('with the search window open on the file, the row of the match has white pixels, other rows none', pix(pg, 198, 200)['white'] > 0 and pix(pg, 0, 150)['white'] == 0, pix(pg, 198, 200))
+    key(pg, 'Escape', .3)
+
+    # 5. the frame: top and height by scrollTop and clientHeight, it follows scrolling without a repaint
+    FR = "(() => { const b = $('map').querySelector('i'), m = $('map').getBoundingClientRect(), r = b.getBoundingClientRect(), p = mmap.pitch; return [r.top - m.top, r.height, 6 + edBody.scrollTop / LH * p, edBody.clientHeight / LH * p]; })()"
+    settle(pg); r0 = redraws(pg); out = []
+    for st in (0, 1500, 3200):
+        ev(pg, f"edBody.scrollTop = {st}"); waits(pg, f"(f => Math.abs(f[0] - f[2]) <= 2)({FR})", 'the frame at the new scrollTop', 2); f = ev(pg, FR); out.append([round(v, 1) for v in f])
+    check('the frame matches scrollTop/clientHeight (±2 px) and follows scrolling without a repaint', all(abs(f[0] - f[2]) <= 2 and abs(f[1] - f[3]) <= 2 for f in out) and out[0][0] < out[1][0] < out[2][0] and redraws(pg) == r0, [out, r0, redraws(pg)])
+
+    # 6. a click at 75 % of the strip shows the line at 75 % of the file
+    m = ev(pg, "(() => { const r = $('map').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
+    pg.mouse.click(m[0] + 30, m[1] + m[3] * .75); time.sleep(.2)
+    vis = ev(pg, "[edBody.scrollTop / LH, (edBody.scrollTop + edBody.clientHeight) / LH]")
+    check('a click at 75 % of the strip height scrolls line 225 of 300 into view', vis[0] <= 225 <= vis[1], vis)
+
+    # 6b. the click keeps the focus in the editor: a character typed after it lands in the code
+    caret_to(pg, 5); pg.mouse.click(m[0] + 30, m[1] + m[3] * .5); time.sleep(.2); pg.keyboard.type('Q'); time.sleep(.2)
+    fo = ev(pg, "[document.activeElement === ta, (document.activeElement || {}).id || document.activeElement.tagName, lineText(5, ta.value).startsWith('Q')]")
+    if fo[2]: key(pg, 'Meta+z', .2)
+    check('after a click on the strip the textarea keeps the focus and a typed character goes into the code', fo[0] and fo[2], fo)
+
+    # 6c. a wheel in lines (deltaMode 1, Firefox) over the strip scrolls by lines
+    wh = ev(pg, "(() => { edBody.scrollTop = 0; $('map').dispatchEvent(new WheelEvent('wheel', { deltaY: 3, deltaMode: 1, bubbles: true })); return [edBody.scrollTop, 3 * LH]; })()")
+    check('a wheel of 3 lines over the strip scrolls the code by 3 line heights', abs(wh[0] - wh[1]) <= 1, wh)
+
+    # 7. a drag scrolls continuously, also when the pointer leaves the strip; no text selection starts
+    caret_to(pg, 5, 2); ev(pg, "edBody.scrollTop = 0"); trail = []
+    pg.mouse.move(m[0] + 30, m[1] + m[3] * .2); pg.mouse.down()
+    for f in (.3, .4, .5, .6): pg.mouse.move(m[0] + 30, m[1] + m[3] * f, steps=3); time.sleep(.05); trail.append(ev(pg, "edBody.scrollTop"))
+    pg.mouse.move(m[0] - 500, m[1] + m[3] * .8, steps=3); time.sleep(.05); trail.append(ev(pg, "edBody.scrollTop")); pg.mouse.up()
+    sel = ev(pg, "[ta.selectionStart, ta.selectionEnd, starts[5] + 2]")
+    check('a drag scrolls step by step, outside the strip too, and selects no text', all(a < b for a, b in zip(trail, trail[1:])) and sel[0] == sel[1] == sel[2], [trail, sel])
+
+    # 8. typing in a 50 000-line file with and without the strip: the input handlers' time over 20 keystrokes
+    open_file(pg, 'huge.ts'); wait(pg, "mmap.d === cur && mmap.n === 50001", 'the huge file on the strip', 15); settle(pg, .6)
+    TYPE = """async () => { ta.focus(); ta.setSelectionRange(starts[200], starts[200]); let s = 0;
+      for (let k = 0; k < 20; k++) { const t0 = performance.now(); document.execCommand('insertText', false, 'x'); s += performance.now() - t0; await new Promise(r => setTimeout(r, 35)); } return s; }"""
+    on, off = [], []; pg.evaluate(TYPE); settle(pg, .4)                          # a warm-up round, not counted
+    for want in (0, 1, 1, 0, 0, 1, 1, 0):                                           # ABBA order, medians: the editor's own time per keystroke drifts
+        if ev(pg, "mmap.on") != want: ev(pg, "mapToggle()")
+        settle(pg, .4); (on if want else off).append(pg.evaluate(TYPE)); settle(pg, .4)
+    if not ev(pg, "mmap.on"): ev(pg, "mapToggle()")
+    ms = ev(pg, "mmap.ms"); med = lambda x: sorted(x)[len(x) // 2 - 1:len(x) // 2 + 1]; a, b = sum(med(off)) / 2, sum(med(on)) / 2
+    print(f'      typing 20 keys in 50 000 lines: without the strip {a:.1f} ms, with {b:.1f} ms (+{(b / a - 1) * 100:.0f} %); one full repaint of the strip {ms:.1f} ms')
+    check('50 000 lines: typing with the strip costs within +10 % of typing without it', b <= a * 1.10, [off, on, ms])
+
+    # 9. the switch: off → no strip, the code area takes the width back; remembered after a reload
+    open_file(pg, 'big.ts'); w_on = ev(pg, "edBody.clientWidth"); ev(pg, "$('mapBtn').click()"); time.sleep(.3)
+    w_off = ev(pg, "edBody.clientWidth"); hid = ev(pg, "$('map').hidden && $('mapBtn').classList.contains('off')")
+    pg.reload(); ready(pg); open_file(pg, 'big.ts'); time.sleep(.3)
+    kept = ev(pg, "!mmap.on && $('map').hidden && $('mapBtn').classList.contains('off') && $('mapBtn').textContent === 'карта'")
+    check('switched off: the strip goes, the code area grows by 66 px, the state survives a reload', hid and w_off - w_on == 66 and kept, [w_on, w_off, hid, kept])
+    ev(pg, "$('mapBtn').click()"); time.sleep(.3)
+
+    # 10. reduced motion: no animation frames requested while idle
+    errs = pg.errs[:]; pg.close(); pg = page(br, srv.url, INIT_RAF); pg.set_viewport_size({'width': 1280, 'height': 800}); pg.emulate_media(reduced_motion='reduce'); pg.reload(); ready(pg)
+    open_file(pg, 'big.ts'); wait(pg, "mmap.shown && mmap.redraws > 0", 'the strip'); time.sleep(1); ev(pg, "__raf.length = 0"); time.sleep(1)
+    raf = ev(pg, "[__raf.length, __raf.filter(s => /minimap/.test(s)).length]")
+    check('prefers-reduced-motion: idle for 1 s — no animation frames from the strip (nor the page)', raf[1] == 0 and raf[0] == 0, raf)
+
+    # 11. the definition card and the revert window open above the strip
+    caret_to(pg, 121, 2); key(pg, 'F12', .3); df = waits(pg, "!$('df').hidden", 'def card', 4)
+    ABOVE = "(id => { const c = $(id), r = c.getBoundingClientRect(), z = +getComputedStyle(c).zIndex; return c.parentElement === $('ed').parentElement && z > +getComputedStyle($('ed')).zIndex && c.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })"
+    dfa = df and ev(pg, ABOVE + "('df')"); key(pg, 'Escape', .2)
+    caret_to(pg, 150); pg.keyboard.insert_text('qq '); waits(pg, "cur.marks && cur.marks[150]", 'mark', 4); time.sleep(.3)
+    xy = ev(pg, "(() => { const r = ta.getBoundingClientRect(); return [r.left + 3, r.top + 150.4 * LH]; })()"); ev(pg, "marksNow()")
+    pg.mouse.click(*xy); rv = waits(pg, "!$('rv').hidden", 'revert card', 4); rva = rv and ev(pg, ABOVE + "('rv')"); key(pg, 'Escape', .2)
+    check('the definition card and the revert window open above the strip', dfa and rva, [df, dfa, rv, rva])
+
+    if SHOTS:
+        pg.emulate_media(reduced_motion='no-preference'); ev(pg, "setTheme(0)")
+        for ln in (40, 41, 42, 220, 221): caret_to(pg, ln); pg.keyboard.insert_text('// edit ')
+        caret_to(pg, 60); time.sleep(.4); key(pg, 'Meta+f', .3); pg.keyboard.type('value2'); time.sleep(.8)
+        ev(pg, "edBody.scrollTop = 30 * LH"); time.sleep(.4)
+        pg.screenshot(path=os.path.join(SHOTS, 'f3-default.png')); ev(pg, "setTheme(1)"); time.sleep(.8)
+        pg.screenshot(path=os.path.join(SHOTS, 'f3-blue.png')); ev(pg, "setTheme(0)")
+
+    check('console clean', not errs and not pg.errs, errs + pg.errs)
+    stop(srv)
+done('f3')

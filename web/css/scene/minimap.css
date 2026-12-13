@@ -1,0 +1,10 @@
+/* ---------- the minimap «созвездие»: a strip of dots right of the code (js/scene/minimap.js) ---------- */
+/* the code area gives up the strip's width plus a gap, so the end of a long line scrolls into view left of the strip, never under it */
+.ed.map-on .ed-body { margin-right: 66px; }
+.ed.map-on #stick { right: 66px; }
+#map { position: absolute; z-index: 5; right: 0; top: 0; width: 58px; cursor: var(--mcp); touch-action: none; user-select: none; -webkit-user-select: none; }
+#map[hidden] { display: none; }
+#map canvas { position: relative; inset: auto; display: block; width: 58px; }   /* not the full-size layer of `.hero canvas` */
+#map i { position: absolute; left: 1px; right: 1px; top: 0; height: 0; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--teal) 38%, transparent); border-radius: 2px;
+  background: color-mix(in srgb, var(--teal) 6%, transparent); pointer-events: none; will-change: transform; }   /* the part on screen */
+#side #mapBtn.off { color: rgba(170,205,210,.6); } #side #mapBtn.off:hover { color: #fff; }

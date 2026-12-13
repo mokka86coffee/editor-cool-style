@@ -1,0 +1,124 @@
+'use strict';
+// ---- the minimap «созвездие»: the whole file as a strip of dots at the right edge of the code ----
+// A dot is a line (or a group of lines when the file is taller than the strip): the longer the line, the larger and brighter the dot, the deeper
+// its indentation, the further right. Changed lines (the change marks, `cur.marks`) glow in the theme colour and neighbours are joined by a thin
+// line; matches of the search window in this file are white. The dots are painted on the canvas only when the text, the marks, the matches, the
+// size, the font or the theme change; scrolling only moves the frame (a DOM element over the canvas). Nothing animates while idle.
+const MAP_W = 58, MAP_GAP = 8, MAP_MIN = 520, MAP_PAD = 6, MAP_PITCH = 4, MAP_BIG = 5000;   // strip width, gap to the code, narrowest code area that keeps it, top/bottom margin, max px per line, lines after which an edit waits for a pause
+const mmap = { on: lsGet('beacon-map', 1) ? 1 : 0, shown: false, redraws: 0, ms: 0, W: MAP_W, H: 0, k: 1, n: 1, pitch: 1,
+  s: null, d: null, mk: null, hits: null, lh: 0, len: null, ind: null, q: 0, t: 0, drag: null, hot: '', col: null };
+const mapEl = document.createElement('div'), mapCv = document.createElement('canvas'), mapBox = document.createElement('i'), mapCx = mapCv.getContext('2d');
+mapEl.id = 'map'; mapEl.hidden = true; mapEl.setAttribute('aria-hidden', 'true'); mapEl.title = 'Мини-карта: клик или перетаскивание прокручивают код';
+mapEl.append(mapCv, mapBox); $('ed').appendChild(mapEl);
+
+function mapColours() {                                                                    // read once per theme: canvas needs plain values
+  const cs = getComputedStyle(document.documentElement), g = n => cs.getPropertyValue(n).trim();
+  mmap.col = { hot: g('--hot') || g('--teal'), dot: g('--mute') || g('--ink'), hit: '#fff' };
+}
+function mapHits() {                                                                       // the search window's matches, while it searches this file
+  if (!cur || $('peek').hidden || pk.scope !== 'file' || !pk.hits.length || pk.hits[0].path !== cur.path) return null;
+  return pk.hits;
+}
+// per line: the length without the indentation and the indentation in columns. Counted from `starts`, reading only the leading blanks of each line
+function mapData() {
+  const v = ta.value, n = nLines, len = new Uint16Array(n), ind = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const s = starts[i], e = i + 1 < n ? starts[i + 1] - 1 : v.length; let k = s, c = 0;
+    for (; k < e && c < 64; k++) { const ch = v.charCodeAt(k); if (ch === 32) c++; else if (ch === 9) c += 4; else break; }
+    while (k < e && (v.charCodeAt(k) === 32 || v.charCodeAt(k) === 9)) k++;
+    ind[i] = c; len[i] = Math.min(65535, e - k);
+  }
+  mmap.len = len; mmap.ind = ind;
+}
+function mapSize() {
+  const k = Math.min(devicePixelRatio || 1, 2), H = edBody.clientHeight;
+  if (H === mmap.H && k === mmap.k && mapCv.width) return false;
+  mmap.H = H; mmap.k = k; mapCv.width = Math.round(MAP_W * k); mapCv.height = Math.round(H * k); mapCv.style.height = H + 'px'; return true;
+}
+const mapY = i => MAP_PAD + (i + .5) * mmap.pitch;
+const mapX = i => 9 + Math.min(mmap.ind[i], 16) * 2.1 + ((i * 37) % 5 - 2) * .5;
+function mapPaint() {
+  mmap.q = 0; clearTimeout(mmap.t); mmap.t = 0; if (!mmap.shown) return;
+  const t0 = performance.now();
+  if (mmap.s !== starts || mmap.d !== cur || !mmap.len) { mapData(); mmap.s = starts; mmap.d = cur; }
+  if (!mmap.col) mapColours();
+  mapSize();
+  const { W, H, k, col } = mmap, n = mmap.n = nLines, len = mmap.len, ind = mmap.ind, cx = mapCx;
+  const mk = mmap.mk = cur && cur.marks, hl = mmap.hits = mapHits(), hit = new Set(hl ? hl.map(h => h.line - 1) : []);
+  mmap.lh = LH; mmap.pitch = Math.min(MAP_PITCH, (H - 2 * MAP_PAD) / Math.max(1, n));
+  cx.setTransform(k, 0, 0, k, 0, 0); cx.clearRect(0, 0, W, H);
+  if (n > 1 || len[0]) {
+    // one dot per group of lines: two pixels of strip per dot at most; in a group a match wins, then a change, then the longest line
+    // a line is changed by its own marks; the last one also by a deletion below it (flag 8 at index n), as the editor's gutter shows it
+    const ch = i => !!(mk && (mk[i] & 7 || i === n - 1 && mk[n] & 8));
+    const G = Math.max(1, Math.ceil(n * 2 / Math.max(2, H - 2 * MAP_PAD))), pick = [];
+    for (let a = 0; a < n; a += G) {
+      let best = -1, bs = -1;
+      for (let i = a, b = Math.min(n, a + G); i < b; i++) { const s = (hit.has(i) ? 3e5 : 0) + (ch(i) ? 2e5 : 0) + len[i]; if (s > bs) { bs = s; best = i; } }
+      pick.push(best);
+    }
+    cx.strokeStyle = col.hot; cx.globalAlpha = .55; cx.lineWidth = 1; cx.beginPath();   // changed dots in a row are joined, like stars of one constellation
+    for (let j = 0; j + 1 < pick.length; j++) if (ch(pick[j]) && ch(pick[j + 1])) { cx.moveTo(mapX(pick[j]), mapY(pick[j])); cx.lineTo(mapX(pick[j + 1]), mapY(pick[j + 1])); }
+    cx.stroke();
+    for (const i of pick) {
+      const l = Math.min(len[i], 70) / 70, h = hit.has(i), c = ch(i); if (!len[i] && !h && !c) continue;
+      const x = mapX(i), y = mapY(i), tw = .82 + .18 * Math.sin(i * 1.7);                  // brightness varies a little from line to line and stays fixed for each dot
+      let r = .55 + l * .75, a = Math.min(1, (.28 + l * .6) * tw), fill = col.dot, glow = 0;
+      if (h) { fill = col.hit; r = 1.5; a = .95; glow = 7; }
+      if (c) { fill = col.hot; r = 1.7; a = 1; glow = 9; }
+      cx.globalAlpha = a; cx.fillStyle = fill; cx.shadowColor = fill; cx.shadowBlur = glow;
+      cx.beginPath(); cx.arc(x, y, r, 0, 6.2832); cx.fill();
+      if (h && c) { cx.shadowBlur = 0; cx.strokeStyle = col.hit; cx.globalAlpha = .9; cx.beginPath(); cx.arc(x, y, r + 2.2, 0, 6.2832); cx.stroke(); }
+    }
+    cx.shadowBlur = 0; cx.globalAlpha = 1;
+  }
+  mmap.redraws++; mmap.ms = performance.now() - t0;
+  mapFrame();
+}
+// the part on screen: moved, never painted. The code area's height is the one `mapSize` keeps from the ResizeObserver: reading clientHeight
+// right after `draw()` rewrote the highlight would force a layout on every keystroke and scroll frame
+function mapFrame() {
+  const p = mmap.pitch, top = MAP_PAD + edBody.scrollTop / LH * p, h = Math.max(4, mmap.H / LH * p);
+  const a = Math.max(0, Math.min(mmap.H - 4, top)), b = Math.min(mmap.H, Math.max(a + 4, top + h));
+  mapBox.style.transform = `translateY(${a}px)`; mapBox.style.height = (b - a) + 'px';
+}
+function mapQueue(wait) {
+  if (!mmap.shown || mmap.q) return;
+  if (wait) { clearTimeout(mmap.t); mmap.t = setTimeout(() => { mmap.t = 0; mapQueue(false); }, 150); return; }
+  mmap.q = requestAnimationFrame(mapPaint);
+}
+// run after every `draw()` (`drawAfter`): compares what the dots are made of and moves the frame
+function mapSync() {
+  if (!mmap.shown) return;
+  if (mmap.s !== starts || mmap.d !== cur) mapQueue(mmap.d === cur && nLines > MAP_BIG);        // typing in a big file: painted in the first pause
+  else if (mmap.mk !== (cur && cur.marks) || mmap.hits !== mapHits() || mmap.lh !== LH) mapQueue(false);   // a new height comes through the ResizeObserver
+  mapFrame();
+}
+function mapLayout() {                                                                     // shown when switched on and the code area is wide enough
+  const show = !!mmap.on && $('ed').clientWidth >= MAP_MIN;
+  if (show !== mmap.shown) { mmap.shown = show; mapEl.hidden = !show; $('ed').classList.toggle('map-on', show); rescan(); draw(); }
+  if (show && mapSize()) mapQueue(false);
+}
+// pointer: a click centres the clicked line, a drag keeps scrolling, also outside the strip; no text selection starts from here
+function mapGo(e) {
+  const r = mapCv.getBoundingClientRect(), i = Math.max(0, Math.min(mmap.n - 1, (e.clientY - r.top - MAP_PAD) / mmap.pitch - .5));
+  edBody.scrollTop = (i + .5) * LH - edBody.clientHeight / 2;
+}
+mapEl.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); mmap.drag = e.pointerId; mapEl.setPointerCapture(e.pointerId); mapGo(e); });
+mapEl.addEventListener('mousedown', e => e.preventDefault());                               // the focus stays in the editor's textarea
+mapEl.addEventListener('pointermove', e => { if (mmap.drag === e.pointerId) mapGo(e); });
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) mapEl.addEventListener(t, e => { if (mmap.drag === e.pointerId) mmap.drag = null; });
+mapEl.addEventListener('wheel', e => { const u = e.deltaMode === 1 ? LH : 1; edBody.scrollTop += e.deltaY * u; edBody.scrollLeft += e.deltaX * u; }, { passive: true });   // deltaMode 1: lines (Firefox)
+// the search window's list is rewritten on every search, and the window opens and closes: the matches may have changed
+new MutationObserver(() => { if (mmap.shown && mmap.hits !== mapHits()) mapQueue(false); }).observe($('peek'), { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true });
+// the theme sets --hot on <html>: colours are read again only when that value changes
+new MutationObserver(() => { const h = document.documentElement.style.getPropertyValue('--hot'); if (h === mmap.hot) return; mmap.hot = h; mmap.col = null; mapQueue(false); })
+  .observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+if (window.ResizeObserver) { const ro = new ResizeObserver(() => mapLayout()); ro.observe($('ed')); ro.observe(edBody); }
+addEventListener('resize', () => mapLayout());                                               // also a change of devicePixelRatio
+// the switch in the left menu, next to «звук»
+const mapBtn = document.createElement('button'); mapBtn.id = 'mapBtn'; mapBtn.type = 'button'; mapBtn.dataset.n = '*.:*'; mapBtn.title = 'Мини-карта файла справа от кода';
+$('sndBtn').after(mapBtn);
+function mapPaintBtn() { mapBtn.textContent = 'карта'; mapBtn.classList.toggle('off', !mmap.on); }
+function mapToggle() { mmap.on = mmap.on ? 0 : 1; lsSet('beacon-map', mmap.on); mapPaintBtn(); mapLayout(); }
+drawAfter.push(mapSync); mapBtn.addEventListener('click', mapToggle); mapPaintBtn(); mmap.hot = document.documentElement.style.getPropertyValue('--hot'); mapLayout();

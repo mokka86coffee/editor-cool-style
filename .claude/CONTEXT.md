@@ -72,6 +72,7 @@
 | шейдер облаков, сцены и таблица тем (`THEMES`), `build`, цифры слева, кадр (`drawFrame`, `kick`) | `js/scene/matter.js`, `scenes.js`, `stage.js` |
 | монеты, встречи, окно `#wPop`; погода; фразы (`WAKE`); звуки; `setTheme`; таймер фокуса | `js/scene/strip.js`, `weather.js`, `wake.js`, `sounds.js`, `themes.js`, `pomo.js` |
 | шрифт кода, палитра синтаксиса, размер кода (`setFont`, `setSyn`, `setSize`) | `js/scene/looks.js` |
+| мини-карта «созвездие» справа от кода (`#map`, `mmap`, `mapSync` в `drawAfter` после `draw()`, пункт «карта», `beacon-map`; поле кода уже на 66 px через `.ed.map-on`) | `js/scene/minimap.js`, `css/scene/minimap.css` |
 
 Стили разложены так же: `css/base.css` (переменные, сцена, верхняя полоса), `css/side.css` (левая колонка), `css/editor/` (`code.css` — поле кода и цвета подсветки, `tabs-palette.css`, `marks.css`, `context.css`), `css/tools/` (`git-session.css`, `terminal.css`, `commit.css`, `peek.css` — поиск и окно объявления), `css/scene/` (`strip.css`, `ambient.css`). Файлы идут в `index.html` не по папкам, а в том порядке, в каком правила должны перекрывать друг друга: при равной силе селекторов побеждает правило из файла, подключённого позже.
 
@@ -112,7 +113,11 @@
 
 ## Настройки в браузере
 
+<<<<<<< ours
 `localStorage`: `beacon-coins`, `beacon-meets`, `beacon-wx`, `beacon-theme`, `beacon-font`, `beacon-snd`, `beacon-fmt`, `beacon-pomo`, `beacon-term`, `beacon-term-h`, `beacon-edh`, `beacon-commit-msg`, `beacon-commit-push`. В файлы проекта ничего из этого не попадает.
+=======
+`localStorage`: `beacon-coins`, `beacon-meets`, `beacon-wx`, `beacon-theme`, `beacon-font`, `beacon-snd`, `beacon-map`, `beacon-pomo`, `beacon-term`, `beacon-term-h`, `beacon-edh`, `beacon-commit-msg`, `beacon-commit-push`. В файлы проекта ничего из этого не попадает.
+>>>>>>> theirs
 
 ## Как работать с владельцем
 
