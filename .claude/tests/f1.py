@@ -57,10 +57,10 @@ with browser() as br:
     check('modified: ctx 3-4, было 5-6, сейчас 5-6, ctx 7-8',
           [x[:2] for x in r] == [['ctx', '3'], ['ctx', '4'], ['old', '5'], ['old', '6'], ['new', '5'], ['new', '6'], ['ctx', '7'], ['ctx', '8']]
           and r[2][2] == 'const v5 = 5;' and r[4][2] == 'const x5 = 50;' and ev(pg, "[...$('rvCode').querySelectorAll('.old i, .new i')].map(i => i.textContent).join('')") == '−−++', r)
-    check('the button «откатить» bottom right, the hint says Enter and Esc', ev(pg, "(() => { const b = $('rvGo').getBoundingClientRect(), w = $('rv').getBoundingClientRect(); return w.right - b.right < 40 && w.bottom - b.bottom < 30 && /откатить/.test($('rvGo').textContent); })()")
+    check('the button «откатить» out on the right at the middle of the card, the hint says Enter and Esc', ev(pg, "(() => { const b = $('rvGo').getBoundingClientRect(), w = $('rv').getBoundingClientRect(); return b.right > w.right && Math.abs((b.top + b.bottom - w.top - w.bottom) / 2) <= 3 && /откатить/.test($('rvGo').textContent); })()")
           and ev(pg, "$('rvHint').textContent") == 'Enter откатить · Esc закрыть', ev(pg, "$('rvHint').textContent"))
     cut = ev(pg, "(() => { const c = [...$('rvCode').querySelectorAll('.q.cut')], s = c[0] && getComputedStyle(c[0], '::after'); return [c.length, c[0] && c[0].previousElementSibling.classList.contains('old') && c[0].classList.contains('new'), s && parseFloat(s.height), s && s.animationName]; })()")
-    check('modified: one dividing line between «было» and «сейчас», with height and a running shimmer', cut[:2] == [1, True] and cut[2] > 0 and cut[3] == 'rv-cut', cut)
+    check('modified: one dividing line between «было» and «сейчас», a hair of at most 1px with a running shimmer', cut[:2] == [1, True] and 0 < cut[2] <= 1 and cut[3] == 'rv-cut', cut)
     COLOR = "(s => { const m = s.match(/[\\d.]+/g).map(Number), k = s.startsWith('color(') ? 255 : 1; return [m[0] * k, m[1] * k, m[2] * k, m.length > 3 ? m[3] : 1]; })"
     tones = []
     for th in (0, 1):                                                              # the default theme and «лёд», the blue one
@@ -87,8 +87,8 @@ with browser() as br:
     # an added stretch: no «было» block; revert by the button
     open_file(pg, 'add.js'); marks_ready(pg); click_mark(pg, 8); r = rows(pg)
     check('added: no «было», «сейчас» 7-8, ctx 5-6 and 9-10', [x[:2] for x in r] == [['ctx', '5'], ['ctx', '6'], ['new', '7'], ['new', '8'], ['ctx', '9'], ['ctx', '10']], r)
-    b = ev(pg, "(() => { const b = $('rvGo').getBoundingClientRect(), w = $('rv').getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom, w.right, innerWidth, innerHeight, $('rv').classList.contains('go-in')]; })()")
-    check('the button stands out of the card on the right, over its edge, whole in the window', b[1] > b[4] and b[0] < b[4] and b[0] >= 0 and b[1] <= b[5] and b[2] >= 0 and b[3] <= b[6] and not b[7], b)
+    b = ev(pg, "(() => { const b = $('rvGo').getBoundingClientRect(), w = $('rv').getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom, w.right, innerWidth, innerHeight, $('rv').classList.contains('go-in'), (b.top + b.bottom) / 2 - (w.top + w.bottom) / 2]; })()")
+    check('the button stands out of the card on the right, over its edge, at its vertical middle, whole in the window', abs(b[8]) <= 3 and b[1] > b[4] and b[0] < b[4] and b[0] >= 0 and b[1] <= b[5] and b[2] >= 0 and b[3] <= b[6] and not b[7], b)
     pg.click('#rvGo'); time.sleep(.1)
     check('added: the button takes the lines out', text(pg) == J(BASE) and waits(pg, "$('rv').hidden && cur.hunks.length === 0", 'closed', 3), text(pg))
 

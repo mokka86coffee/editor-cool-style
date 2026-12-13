@@ -8,12 +8,12 @@
 #rvCode .q.ctx { color: #5d7482; opacity: .7; }
 #ta.on-mark { cursor: var(--mcp); }
 
-/* the line that sets the change off (.cut: the first «сейчас» row, or the first «было» row when nothing came instead): a thin teal-to-theme line
-   over the whole width with a glow, the colours drifting along it and a light running back and forth */
-#rvCode .q.cut::after { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 1.5px; pointer-events: none;
+/* the line that sets the change off (.cut: the first «сейчас» row, or the first «было» row when nothing came instead): a hair of half a pixel
+   (1px squeezed in half: a true half pixel on a dense screen, a half-bright pixel on a plain one), teal to the theme colour over the whole width with a faint glow, the colours drifting along it and a light running back and forth */
+#rvCode .q.cut::after { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 1px; transform: scaleY(.5); pointer-events: none;
   background: linear-gradient(90deg, transparent 0 38%, rgba(255,255,255,.95) 50%, transparent 62% 100%) 0 0 / 300% 100% no-repeat,
               linear-gradient(90deg, var(--teal), var(--hot) 50%, var(--teal)) 0 0 / 200% 100%;
-  box-shadow: 0 0 8px color-mix(in srgb, var(--hot) 70%, transparent), 0 0 2px var(--hot); animation: rv-cut 4.5s ease-in-out infinite alternate; }
+  box-shadow: 0 0 3px color-mix(in srgb, var(--hot) 25%, transparent), 0 0 1px color-mix(in srgb, var(--hot) 35%, transparent); animation: rv-cut 4.5s ease-in-out infinite alternate; }
 @keyframes rv-cut { from { background-position: 100% 0, 0 0; } to { background-position: 0 0, 100% 0; } }
 
 /* the revert itself: the new lines drift left, blur and fade, the old ones light up; then the card closes (revert.js) */
@@ -21,19 +21,19 @@
 #rv.done #rvCode .q.new { opacity: 0; filter: blur(4px); transform: translateX(-18px); }
 #rv.done #rvCode .q.old { color: #fff; text-shadow: 0 0 14px rgba(79,209,197,.6); }
 
-/* the button: outside the card on its right, over its right edge by 14px, level with the hint; a dense plate of its own so it reads over the scene.
+/* the button: outside the card on its right, over its right edge by 14px, at the card's vertical middle; a dense plate of its own so it reads over the scene.
    An arrow and a line under the word, the line ebbs to the left and the arrow pulls the word after it.
    .go-in (revert.js, no room on the right): the button stands inside the card, bottom right, without the plate */
 #rvFoot { position: static; display: flex; align-items: center; gap: 18px; padding-right: 4px; }
 #rvHint { flex: 1; }
-.rv-go { position: absolute; left: calc(100% - 14px); bottom: 6px; z-index: 1; display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px 11px 13px; white-space: nowrap;
+.rv-go { position: absolute; left: calc(100% - 14px); top: 50%; transform: translateY(-50%); z-index: 1; display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px 11px 13px; white-space: nowrap;
   border: 1px solid color-mix(in srgb, var(--hot) 38%, transparent); border-radius: 10px; background: rgba(11,15,22,.97);
   box-shadow: 0 14px 40px rgba(0,0,0,.65), 0 0 18px color-mix(in srgb, var(--hot) 16%, transparent), inset 0 1px 0 rgba(255,255,255,.05);
   color: var(--hot); font: 500 11px var(--caps); letter-spacing: .34em; text-transform: uppercase; text-shadow: 0 0 10px color-mix(in srgb, var(--hot) 50%, transparent); cursor: var(--mcp); }
 .rv-go .ar { display: inline-block; animation: rv-ar 1.6s ease-in-out infinite; }
 .rv-go::after { content: ""; position: absolute; left: 13px; right: 16px; bottom: 6px; height: 1.5px; background: linear-gradient(90deg, var(--hot), color-mix(in srgb, var(--hot) 20%, transparent));
   box-shadow: 0 0 8px var(--hot); transform-origin: left; animation: rv-line 1.6s ease-in-out infinite; }
-#rv.go-in .rv-go { position: relative; left: auto; bottom: auto; flex: none; padding: 0 0 7px; border: 0; border-radius: 0; background: none; box-shadow: none; }
+#rv.go-in .rv-go { position: relative; left: auto; top: auto; transform: none; flex: none; padding: 0 0 7px; border: 0; border-radius: 0; background: none; box-shadow: none; }
 #rv.go-in .rv-go::after { left: 0; right: 0; bottom: 0; }
 @keyframes rv-line { 0% { transform: scaleX(1); opacity: 1; } 70% { transform: scaleX(.08); opacity: 1; } 71%, 100% { transform: scaleX(1); opacity: 0; } }
 @keyframes rv-ar { 0%, 100% { transform: none; } 50% { transform: translateX(-5px); } }
