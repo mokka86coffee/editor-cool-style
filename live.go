@@ -9,6 +9,7 @@ import (
 	"embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,54 +26,65 @@ var liveFS embed.FS
 
 // ---------- live: run the saved file and show what it prints, next to the lines ----------
 
-var (
-	liveOnce sync.Once
-	livePath string
-	liveErr  error
-)
+var liveMu sync.Mutex
 
-// liveDir is where the runner scripts are on disk. Run from the source folder
-// it is ./live; otherwise the embedded copies are written out once.
+// liveEmbedded returns the embedded runner scripts and the name of the folder
+// they are written out to: "live-" and a stamp of their contents.
+func liveEmbedded() (string, map[string][]byte, error) {
+	ents, err := liveFS.ReadDir("live")
+	if err != nil {
+		return "", nil, err
+	}
+	h := sha1.New()
+	files := map[string][]byte{}
+	for _, e := range ents {
+		b, _ := liveFS.ReadFile("live/" + e.Name())
+		files[e.Name()] = b
+		h.Write([]byte(e.Name()))
+		h.Write(b)
+	}
+	return "live-" + hex.EncodeToString(h.Sum(nil)[:4]), files, nil
+}
+
+// liveDir is where the runner scripts are on disk: live/ in Beacon's own
+// source folder (srcDir), or else the embedded copies, written out to a
+// live-<stamp> folder in Beacon's own folder: ~/.beacon for a remote server,
+// the user's cache folder otherwise (never the shared system temp: without
+// an own folder Live answers with an error). The written copies are compared
+// with the embedded ones on every run and written again where they differ
+// or are missing.
 func (s *server) liveDir() (string, error) {
-	liveOnce.Do(func() {
-		if _, err := os.Stat(filepath.Join("live", "driver.js")); err == nil {
-			livePath, liveErr = filepath.Abs("live")
-			return
+	if d := srcDir(); d != "" {
+		return filepath.Join(d, "live"), nil
+	}
+	liveMu.Lock()
+	defer liveMu.Unlock()
+	name, files, err := liveEmbedded()
+	if err != nil {
+		return "", err
+	}
+	base := ""
+	if self, err := os.Executable(); err == nil && s.tmp != "" {
+		base = filepath.Dir(self) // a remote server keeps everything in its own folder
+	} else if c, err := os.UserCacheDir(); err == nil {
+		base = filepath.Join(c, "beacon")
+	}
+	if base == "" {
+		return "", errors.New("no folder of its own for the Live scripts (user cache folder unknown)")
+	}
+	dir := filepath.Join(base, name)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	for n, b := range files {
+		if d, err := os.ReadFile(filepath.Join(dir, n)); err == nil && bytes.Equal(d, b) {
+			continue
 		}
-		ents, err := liveFS.ReadDir("live")
-		if err != nil {
-			liveErr = err
-			return
+		if err := os.WriteFile(filepath.Join(dir, n), b, 0o600); err != nil {
+			return "", err
 		}
-		h := sha1.New()
-		files := map[string][]byte{}
-		for _, e := range ents {
-			b, _ := liveFS.ReadFile("live/" + e.Name())
-			files[e.Name()] = b
-			h.Write([]byte(e.Name()))
-			h.Write(b)
-		}
-		base := os.TempDir()
-		if self, err := os.Executable(); err == nil && s.tmp != "" {
-			base = filepath.Dir(self) // a remote server keeps everything in its own folder
-		} else if c, err := os.UserCacheDir(); err == nil {
-			base = filepath.Join(c, "beacon")
-		}
-		dir := filepath.Join(base, "live-"+hex.EncodeToString(h.Sum(nil)[:4]))
-		if liveErr = os.MkdirAll(dir, 0o700); liveErr != nil {
-			return
-		}
-		for name, b := range files {
-			if st, err := os.Stat(filepath.Join(dir, name)); err == nil && st.Size() == int64(len(b)) {
-				continue
-			}
-			if liveErr = os.WriteFile(filepath.Join(dir, name), b, 0o600); liveErr != nil {
-				return
-			}
-		}
-		livePath = dir
-	})
-	return livePath, liveErr
+	}
+	return dir, nil
 }
 
 func (c *conn) stopLive() {
@@ -102,7 +114,7 @@ func (s *server) live(c *conn, r *request, root string) map[string]any {
 	}
 	dir, err := s.liveDir()
 	if err != nil {
-		return fail("cannot prepare the live runner")
+		return fail("cannot prepare the live runner: " + err.Error())
 	}
 	c.stopLive()
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)

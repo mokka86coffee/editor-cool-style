@@ -44,9 +44,12 @@ def project(files=None, git=False):
     return d
 class Server: pass
 def start(binary, folder, cwd=None, home=None):
-    """cwd: where the server runs (the repo folder = the page is read from disk; anywhere else = the embedded page). home: a HOME of its own."""
+    """cwd: the repo folder = the page and Live scripts are read from disk (passed to the server as BEACON_DEV; the server never reads
+    them from its working folder); anything else or None = the embedded page. home: a HOME of its own."""
     s = Server(); s.dir = folder; s.log = os.path.join(tempfile.mkdtemp(prefix='run-', dir=TMP), 'server.log')
-    env = dict(os.environ, HOME=home) if home else None
+    env = dict(os.environ); env.pop('BEACON_DEV', None)
+    if home: env['HOME'] = home
+    if cwd and os.path.isfile(os.path.join(cwd, 'go.mod')) and os.path.isfile(os.path.join(cwd, 'web', 'index.html')): env['BEACON_DEV'] = os.path.abspath(cwd)
     s.p = subprocess.Popen([binary, '-no-open', '-port', '0', folder], cwd=cwd or os.path.dirname(s.log), stdout=open(s.log, 'w'), stderr=subprocess.STDOUT, env=env)
     for _ in range(200):
         m = re.search(r'open:\s+(http\S+)', open(s.log).read())

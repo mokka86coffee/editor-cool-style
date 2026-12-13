@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 )
 
@@ -24,19 +25,22 @@ var webFS embed.FS
 //go:embed web/git.html
 var gitHTML []byte
 
-// page returns the page to serve and a short stamp of its contents. When the
-// program runs from its own folder (go run .), web/ is read from disk on every
-// request, so an updated page only needs a refresh of the tab. Every style
+// page returns the page to serve and a short stamp of its contents. When
+// Beacon's own source folder is known (srcDir), web/ is read from there on
+// every request, so an updated page only needs a refresh of the tab; else the
+// embedded copy is served. Every style
 // sheet and script that index.html names is put in place of its tag, so the
 // browser gets one document and the stamp covers every part. A part that
 // cannot be read is logged once and replaced by a script that says so in the
 // browser console.
 func page() ([]byte, string) {
 	var src fs.FS
-	b, err := os.ReadFile(filepath.Join("web", "index.html"))
-	if err == nil && bytes.Contains(b, []byte("__BEACON_PAGE__")) {
-		src = os.DirFS("web")
-	} else {
+	var b []byte
+	if d := srcDir(); d != "" {
+		src = os.DirFS(filepath.Join(d, "web"))
+		b, _ = fs.ReadFile(src, "index.html")
+	}
+	if !bytes.Contains(b, []byte("__BEACON_PAGE__")) {
 		src, _ = fs.Sub(webFS, "web")
 		b, _ = fs.ReadFile(src, "index.html")
 	}
@@ -58,6 +62,78 @@ func page() ([]byte, string) {
 	sum := sha1.Sum(b)
 	stamp := hex.EncodeToString(sum[:4])
 	return bytes.ReplaceAll(b, []byte("__BEACON_PAGE__"), []byte(stamp)), stamp
+}
+
+// srcDir is Beacon's own source folder on disk, found once at start, or ""
+// when there is none: then the page, the git screen and the Live scripts are
+// the copies embedded in the program. It is the only place that decides
+// whether any of them is read from disk.
+var srcDir = sync.OnceValue(func() string {
+	exe, _ := os.Executable()
+	d := sourceDir(exe, os.Getenv("BEACON_DEV"))
+	if d != "" {
+		log.Printf("page, git screen and Live scripts are read from %s", d)
+	}
+	return d
+})
+
+// sourceDir answers where Beacon's sources are: the folder named by BEACON_DEV
+// if it is Beacon's source folder (nothing otherwise), or else the folder of
+// the executable or one of its three nearest parents that is. The current
+// working folder is never looked at: a project that happens to hold web/ or
+// live/ is never served or run as Beacon's own.
+func sourceDir(exe, dev string) string {
+	if dev != "" {
+		if d, err := filepath.Abs(dev); err == nil && isSourceDir(d) {
+			return d
+		}
+		log.Printf("BEACON_DEV=%s is not Beacon's source folder: the embedded page is used", dev)
+		return ""
+	}
+	if exe == "" {
+		return ""
+	}
+	if r, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = r
+	}
+	d := filepath.Dir(exe)
+	for i := 0; i < 4; i++ {
+		if isSourceDir(d) {
+			return d
+		}
+		up := filepath.Dir(d)
+		if up == d {
+			break
+		}
+		d = up
+	}
+	return ""
+}
+
+// isSourceDir: all of Beacon's own marks are there together: go.mod of the
+// module beacon, main.go, web/index.html with the page stamp, web/git.html,
+// live/driver.js and live/runtime.js.
+func isSourceDir(d string) bool {
+	mod, err := os.ReadFile(filepath.Join(d, "go.mod"))
+	if err != nil {
+		return false
+	}
+	named := false
+	for _, l := range strings.Split(string(mod), "\n") {
+		if strings.TrimSpace(l) == "module beacon" {
+			named = true
+		}
+	}
+	idx, err := os.ReadFile(filepath.Join(d, "web", "index.html"))
+	if !named || err != nil || !bytes.Contains(idx, []byte("__BEACON_PAGE__")) {
+		return false
+	}
+	for _, f := range []string{"main.go", "web/git.html", "live/driver.js", "live/runtime.js"} {
+		if st, err := os.Stat(filepath.Join(d, filepath.FromSlash(f))); err != nil || !st.Mode().IsRegular() {
+			return false
+		}
+	}
+	return true
 }
 
 // pageMissing remembers the parts page could not read, so each is logged once.
@@ -99,8 +175,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		b := gitHTML
-		if d, err := os.ReadFile(filepath.Join("web", "git.html")); err == nil && bytes.Contains(d, []byte("beacon-close-git")) {
-			b = d
+		if dir := srcDir(); dir != "" {
+			if d, err := os.ReadFile(filepath.Join(dir, "web", "git.html")); err == nil && bytes.Contains(d, []byte("beacon-close-git")) {
+				b = d
+			}
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")

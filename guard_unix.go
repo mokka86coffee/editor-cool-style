@@ -51,3 +51,9 @@ func guardKill(groups map[int]bool) {
 		_ = syscall.Kill(-g, syscall.SIGKILL)
 	}
 }
+
+// pidAlive tells whether a process with this pid exists.
+func pidAlive(pid int) bool {
+	err := syscall.Kill(pid, 0)
+	return err == nil || err == syscall.EPERM
+}

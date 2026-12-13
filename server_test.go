@@ -364,3 +364,115 @@ func TestSaveEndingsFollowDisk(t *testing.T) {
 		}
 	}
 }
+
+// fakeTree writes files (slash paths) under d.
+func fakeTree(t *testing.T, d string, files map[string]string) {
+	t.Helper()
+	for name, text := range files {
+		p := filepath.Join(d, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+var beaconMarks = map[string]string{
+	"go.mod": "module beacon\n\ngo 1.21\n", "main.go": "package main\n",
+	"web/index.html": "<html>__BEACON_PAGE__</html>", "web/git.html": "beacon-close-git",
+	"live/driver.js": "//", "live/runtime.js": "//",
+}
+
+// A project with web/index.html and live/driver.js in the working folder is
+// never taken for Beacon's sources; a repo around the executable is.
+func TestSourceDir(t *testing.T) {
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	proj := filepath.Join(root, "proj")
+	fakeTree(t, proj, map[string]string{"web/index.html": "__BEACON_PAGE__ hostile", "live/driver.js": "evil()"})
+	wd, _ := os.Getwd()
+	if err := os.Chdir(proj); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(wd)
+	if d := sourceDir(filepath.Join(root, "bin", "beacon"), ""); d != "" {
+		t.Fatalf("cwd project accepted: %q", d)
+	}
+	if d := sourceDir(filepath.Join(proj, "beacon"), ""); d != "" {
+		t.Fatalf("project without go.mod accepted next to the executable: %q", d)
+	}
+	repo := filepath.Join(root, "repo")
+	fakeTree(t, repo, beaconMarks)
+	if d := sourceDir(filepath.Join(repo, "beacon"), ""); d != repo {
+		t.Fatalf("repo next to executable: %q", d)
+	}
+	if d := sourceDir(filepath.Join(repo, "bin", "x", "beacon"), ""); d != repo {
+		t.Fatalf("repo two levels up: %q", d)
+	}
+}
+
+// BEACON_DEV counts only when it names a folder with all the marks.
+func TestSourceDirDev(t *testing.T) {
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	repo := filepath.Join(root, "repo")
+	fakeTree(t, repo, beaconMarks)
+	if d := sourceDir("", repo); d != repo {
+		t.Fatalf("BEACON_DEV repo: %q", d)
+	}
+	for _, drop := range []string{"go.mod", "live/runtime.js", "web/index.html"} {
+		other := filepath.Join(root, "no-"+filepath.Base(drop))
+		m := map[string]string{}
+		for k, v := range beaconMarks {
+			if k != drop {
+				m[k] = v
+			}
+		}
+		fakeTree(t, other, m)
+		if d := sourceDir(filepath.Join(repo, "beacon"), other); d != "" {
+			t.Fatalf("BEACON_DEV without %s accepted: %q", drop, d)
+		}
+	}
+	fakeTree(t, filepath.Join(root, "othermod"), beaconMarks)
+	fakeTree(t, filepath.Join(root, "othermod"), map[string]string{"go.mod": "module beacon2\n"})
+	if d := sourceDir("", filepath.Join(root, "othermod")); d != "" {
+		t.Fatalf("other module accepted: %q", d)
+	}
+}
+
+// Stale live-* folders and commit folders of dead servers go; the current
+// ones, live servers' ones and anything foreign stay.
+func TestRemoteClean(t *testing.T) {
+	own := t.TempDir()
+	tmp := filepath.Join(own, "tmp")
+	for _, d := range []string{"live-aaaa", "live-cur", "keep", "tmp/beacon-commit-111-1", "tmp/beacon-commit-222-2", "tmp/beacon-commit-333", "tmp/other-commit-111-1"} {
+		if err := os.MkdirAll(filepath.Join(own, filepath.FromSlash(d)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fakeTree(t, own, map[string]string{"tmp/beacon-commit-111-1/ready": "", "live-file": "x", "tmp/beacon-commit-9-file": "x"})
+	remoteClean(own, tmp, "live-cur", func(pid int) bool { return pid == 222 })
+	for d, want := range map[string]bool{"live-aaaa": false, "tmp/beacon-commit-111-1": false, "tmp/beacon-commit-333": false,
+		"live-cur": true, "keep": true, "live-file": true, "tmp/beacon-commit-222-2": true, "tmp/other-commit-111-1": true, "tmp/beacon-commit-9-file": true} {
+		if _, err := os.Stat(filepath.Join(own, filepath.FromSlash(d))); (err == nil) != want {
+			t.Errorf("%s: exists=%v, want %v", d, err == nil, want)
+		}
+	}
+}
+
+// The cleanups run once, the last added first.
+func TestRunCleanupsOnce(t *testing.T) {
+	exitMu.Lock()
+	saved, savedDone := exitFns, exitDone
+	exitFns, exitDone = nil, false
+	exitMu.Unlock()
+	defer func() { exitMu.Lock(); exitFns, exitDone = saved, savedDone; exitMu.Unlock() }()
+	var got []int
+	atExit(func() { got = append(got, 1) })
+	atExit(func() { got = append(got, 2) })
+	runCleanups()
+	runCleanups()
+	if len(got) != 2 || got[0] != 2 || got[1] != 1 {
+		t.Fatalf("cleanups ran %v", got)
+	}
+}

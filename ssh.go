@@ -12,38 +12,100 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
 // remoteSetup prepares a server started over ssh on another machine. It must
-// leave nothing behind: it stops as soon as the ssh connection is gone (its
-// standard input closes), keeps temporary files in its own folder in the home
-// directory instead of the project, and clears out older copies of itself.
+// leave nothing behind but its own files in ~/.beacon: it stops as soon as the
+// ssh connection is gone (its standard input closes), keeps temporary files
+// in its own folder in the home directory instead of the project, removes its
+// commit folders on the way out, and at start clears out what older copies of
+// itself left there. Its live-<stamp> folder stays on the way out: another
+// server of the same build may be using it.
 func remoteSetup(s *server) {
+	self, err := os.Executable()
+	own := ""
+	if err == nil {
+		own = filepath.Dir(self)
+		if tmp := filepath.Join(own, "tmp"); os.MkdirAll(tmp, 0o700) == nil {
+			s.tmp = tmp
+		}
+	}
+	atExit(func() { // registered before anything can call shutdown
+		if s.tmp != "" {
+			mine, _ := filepath.Glob(filepath.Join(s.tmp, commitPrefix+strconv.Itoa(os.Getpid())+"-*"))
+			for _, d := range mine {
+				_ = os.RemoveAll(d)
+			}
+		}
+	})
 	go func() {
 		_, _ = io.Copy(io.Discard, os.Stdin)
-		termKillAll()
-		os.Exit(0)
+		shutdown(0)
 	}()
-	self, err := os.Executable()
-	if err != nil {
+	if own == "" || !isHomeBeacon(own) { // cleaning only ever happens in ~/.beacon
 		return
 	}
-	own := filepath.Dir(self)
-	if tmp := filepath.Join(own, "tmp"); os.MkdirAll(tmp, 0o700) == nil {
-		s.tmp = tmp
-		if old, err := os.ReadDir(tmp); err == nil { // leftovers of a session that was cut off mid-save
-			for _, e := range old {
-				_ = os.Remove(filepath.Join(tmp, e.Name()))
+	if old, err := os.ReadDir(s.tmp); err == nil && s.tmp != "" { // leftovers of a session that was cut off mid-save
+		for _, e := range old {
+			if !strings.HasPrefix(e.Name(), commitPrefix) { // commit folders: remoteClean
+				_ = os.Remove(filepath.Join(s.tmp, e.Name()))
 			}
 		}
 	}
+	live, _, _ := liveEmbedded()
+	remoteClean(own, s.tmp, live, pidAlive)
 	if ents, err := os.ReadDir(own); err == nil {
 		for _, e := range ents {
 			if n := e.Name(); strings.HasPrefix(n, "beacon-") && n != filepath.Base(self) && !e.IsDir() {
 				_ = os.Remove(filepath.Join(own, n)) // a copy that is still running cannot be removed; that is fine
 			}
 		}
+	}
+}
+
+// isHomeBeacon tells whether dir is ~/.beacon.
+func isHomeBeacon(dir string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return false
+	}
+	a, err1 := filepath.EvalSymlinks(dir)
+	b, err2 := filepath.EvalSymlinks(filepath.Join(home, ".beacon"))
+	return err1 == nil && err2 == nil && a == b
+}
+
+// remoteClean removes what servers that are gone left in a remote server's
+// folder: Live script folders (live-<stamp>) other than the one named live,
+// and in tmp the commit folders (commitPrefix) whose server pid is not alive,
+// or that carry no pid. Nothing without those prefixes is touched.
+func remoteClean(own, tmp, live string, alive func(int) bool) {
+	if ents, err := os.ReadDir(own); err == nil {
+		for _, e := range ents {
+			if n := e.Name(); e.IsDir() && strings.HasPrefix(n, "live-") && n != live {
+				_ = os.RemoveAll(filepath.Join(own, n))
+			}
+		}
+	}
+	if tmp == "" {
+		return
+	}
+	ents, err := os.ReadDir(tmp)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		rest, ok := strings.CutPrefix(e.Name(), commitPrefix)
+		if !ok || !e.IsDir() {
+			continue
+		}
+		if p, _, hasPid := strings.Cut(rest, "-"); hasPid {
+			if pid, err := strconv.Atoi(p); err == nil && pid > 0 && alive(pid) {
+				continue
+			}
+		}
+		_ = os.RemoveAll(filepath.Join(tmp, e.Name()))
 	}
 }
 
@@ -72,16 +134,14 @@ func sshMain(args []string) {
 	}
 	die := func(format string, a ...any) {
 		fmt.Fprintf(os.Stderr, "beacon: "+format+"\n", a...)
-		os.Exit(1)
+		shutdown(1)
 	}
 	if strings.HasPrefix(host, "-") || strings.ContainsAny(host, "\"' ") || strings.ContainsAny(rpath, "\"\n") {
 		die("bad host or folder")
 	}
-	if _, err := os.Stat("main.go"); err != nil {
-		die("run this from the editor's own folder: the server for the other machine is built from its source")
-	}
-	if _, err := os.Stat(filepath.Join("web", "index.html")); err != nil {
-		die("web/index.html is missing next to main.go")
+	src := srcDir()
+	if src == "" {
+		die("Beacon's sources were not found: the server for the other machine is built from them. Build beacon inside its source folder (go build -o beacon .) or set BEACON_DEV=<that folder>")
 	}
 	ask := func(command string) (string, error) { // one command on the other machine
 		out, err := exec.Command("ssh", "-o", "ConnectTimeout=12", host, command).Output()
@@ -136,13 +196,14 @@ func sshMain(args []string) {
 	if err != nil {
 		die("%v", err)
 	}
-	defer os.RemoveAll(tmp)
+	atExit(func() { _ = os.RemoveAll(tmp) }) // Ctrl+C or an error before the copy is done
 	ext := ""
 	if goos == "windows" {
 		ext = ".exe"
 	}
 	built := filepath.Join(tmp, "beacon"+ext)
 	build := exec.Command("go", "build", "-trimpath", "-o", built, ".")
+	build.Dir = src
 	build.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0")
 	if out, err := build.CombinedOutput(); err != nil {
 		die("build failed:\n%s", out)
@@ -160,6 +221,7 @@ func sshMain(args []string) {
 	if out, err := exec.Command("scp", "-q", "-o", "ConnectTimeout=12", built, host+":.beacon/"+name).CombinedOutput(); err != nil {
 		fmt.Printf("beacon: copy said: %s (going on: the same build may already be there)\n", firstLine(out, err.Error()))
 	}
+	_ = os.RemoveAll(tmp) // the build is on the other machine: nothing of it stays here
 
 	sep := "/"
 	if goos == "windows" {

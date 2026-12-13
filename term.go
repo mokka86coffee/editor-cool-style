@@ -39,10 +39,67 @@ func init() {
 	signal.Notify(ch, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP) // SIGHUP: the window the server runs in was closed
 	go func() {
 		<-ch
-		termKillAll()
-		os.Exit(130)
+		shutdown(130)
 	}()
 }
+
+var (
+	exitMu   sync.Mutex
+	exitDone bool
+	exitFns  []func()
+)
+
+// atExit adds a cleanup for shutdown to run.
+func atExit(f func()) {
+	exitMu.Lock()
+	exitFns = append(exitFns, f)
+	exitMu.Unlock()
+}
+
+// runCleanups runs the cleanups added by atExit, the last added first, once:
+// a second call does nothing.
+func runCleanups() {
+	exitMu.Lock()
+	fns := exitFns
+	if exitDone {
+		fns = nil
+	}
+	exitDone = true
+	exitMu.Unlock()
+	for i := len(fns) - 1; i >= 0; i-- {
+		fns[i]()
+	}
+}
+
+var (
+	shutOnce sync.Once
+	shutDone = make(chan struct{})
+)
+
+// shutdown is the one way the program ends on its own: on a signal (above),
+// when a remote server's ssh connection is gone (remoteSetup), when beacon
+// ssh gives up (sshMain) and when the server stops serving (main). The
+// commands still running are stopped first, then the cleanups run, then the
+// program exits with code. A second call (a second Ctrl+C, an error at the
+// same moment) waits until the first one has cleaned up, then exits.
+func shutdown(code int) {
+	first := false
+	shutOnce.Do(func() { first = true })
+	if !first {
+		<-shutDone
+		os.Exit(code)
+	}
+	termKillAll()
+	runCleanups()
+	close(shutDone)
+	os.Exit(code)
+}
+
+// commitPrefix starts the name of every commit folder, followed by the pid of
+// the server that made it: "beacon-commit-<pid>-<random>". The pid tells a
+// folder left by a server that is gone (removed at the next remote start)
+// from one in use.
+const commitPrefix = "beacon-commit-"
 
 // stopTerm and stopCommit stop the run in their slot. They also count the
 // stop, so that a run asked for before it and not yet started does not start
@@ -437,7 +494,7 @@ func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
 		return fail("cannot find myself")
 	}
 	base := s.tmp
-	dir, err := os.MkdirTemp(base, "beacon-commit-")
+	dir, err := os.MkdirTemp(base, commitPrefix+strconv.Itoa(os.Getpid())+"-")
 	if err != nil {
 		return fail("cannot make a temporary folder")
 	}

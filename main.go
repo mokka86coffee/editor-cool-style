@@ -98,7 +98,8 @@ func main() {
 	if !*noOpen && !*remote {
 		openBrowser(url)
 	}
-	log.Fatal(http.Serve(ln, s))
+	log.Printf("beacon: %v", http.Serve(ln, s))
+	shutdown(1)
 }
 
 func openBrowser(url string) {
