@@ -13,7 +13,7 @@ let myDir = '';
 const AWAY_OPS = new Set(['hello', 'dirs', 'chroot', 'termkill', 'commitkill', 'livestop', 'close']);   // the commands with no folder in them, the same list as freeOps in ops.go: the way out, and stopping this socket's own processes
 window.beaconDir = () => myDir;
 function call(op, args) {
-  return new Promise((res, rej) => { if (!myDir && op !== 'hello') return rej(new Error('no folder')); if (away && !AWAY_OPS.has(op)) return rej(new Error('folder away')); if (!online) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, op === 'hello' ? { sid: SID } : { root: myDir }, args))); });
+  return new Promise((res, rej) => { if (!myDir && op !== 'hello') return rej(new Error('no folder')); if (away && !AWAY_OPS.has(op)) return rej(new Error('folder away')); if (!online || ws.readyState !== 1) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, op === 'hello' ? { sid: SID } : { root: myDir }, args))); });
 }
 async function onDiskChange(path, mtime, gone) {
   const d = docs.get(path); if (!d || (!gone && mtime === d.mtime)) return;
@@ -61,11 +61,40 @@ function takeRefused() {
   fetch('/', { method: 'HEAD', cache: 'no-store' }).then(r => say(r.status === 403 ? 'сервер перезапущен · откройте новую ссылку из его окна' : 'сервер отвечает, но эту вкладку не пускает · откройте ссылку из его окна заново'), () => say('сервер не отвечает · запустите его и откройте новую ссылку'));
 }
 function sessStay() { if (sess !== 'ask') return; sessShow('idle'); try { ws.close(); } catch (e) {} }
+// haltRuns: what this tab ran on the server is over (the socket closed, the session went to another tab, the folder is away), so nothing on the
+// page waits for it any longer. The terminal takes input again and its log says why the command stopped. The commit window stops its clock,
+// says what became of the commit and stays open with the message as typed; cut off while git was saving, the commit may have been made, so the
+// phase is 'lost' and the next press of the disk looks at HEAD first (cmDisk). Live stays on: a cut-off run is marked halted and its values
+// stale, and enter runs it again once the tab is back at work. While the socket still holds the session (away) the server is told to stop them.
+// The run numbers of all three always go to 0 and what waited for a number is dropped: the server counts runs per socket from 1, so a new run
+// numbered below an old one is still taken; an event of an old run that comes late waits for its number and is dropped when the next run starts.
+// shut: the git screen closes too
+function haltRuns(why, shut) {
+  if (tm.busy) {
+    if (online) call('termkill').catch(() => {});
+    tm.busy = false; tm.line = null; tm.carry = ''; tmIn.readOnly = false;
+    tmAdd(why + ' · команда остановлена', 'err'); tmPaint(); tmBottom();
+  }
+  tm.run = 0; tm.early = null;
+  if (!cmEl.hidden && (cmBusy || cm.phase === 'ready')) {
+    if (online) call('commitkill').catch(() => {});
+    const was = cm.phase;
+    cmClock(false); cmBusy = false; cm.armed = false; cm.restart = false; cmLine = null; cmCarry = '';
+    if (cmOut.querySelector('.idle')) cmOut.textContent = '';
+    const what = was === 'push' ? 'коммит сделан, push остановлен' : was === 'save' ? 'коммит мог состояться · диск проверит' : 'git остановлен, коммита нет';
+    cm.phase = was === 'push' ? 'pushfail' : was === 'save' ? 'lost' : 'bad'; cmAdd('✘ ' + why + ' · ' + what, 'err'); cmState('bad', 'остановлено'); cmNote(why + ' · ' + what);
+  }
+  cm.run = 0; cm.early = [];
+  let lvRan = false;
+  for (const d of order) if (d.lv) {
+    d.lv.run = 0;
+    if (d.lv.on && d.lv.busy) { d.lv.busy = false; d.lv.jestBusy = false; d.lv.halted = true; if (d.lv.items.size) d.lv.stale = true; lvRan = true; }
+  }
+  if (lvRan) { if (online) call('livestop').catch(() => {}); queueDraw(); paintLive(); }
+  if (shut && gitOpen) gitToggle(false);
+}
 function sessLost() {   // the server says another tab took the session: whatever ran here was stopped there, the text stays on screen
-  online = false; sessShow('out');
-  if (tm.busy) onTerm({ run: tm.run, k: 'end', killed: true });
-  for (const d of order) if (d.lv) { d.lv.busy = false; d.lv.jestBusy = false; } paintLive();
-  cmClose(); if (gitOpen) gitToggle(false);
+  online = false; sessShow('out'); haltRuns(ERR['not in session'], true);
 }
 $('sesGo').addEventListener('click', sessTake); $('sesNo').addEventListener('click', sessStay);
 // sessKey: while the card is on screen (sess non-empty) nothing else on the page hears the keyboard (typing.js hands every key here first).
@@ -87,7 +116,7 @@ function sessKey(e) {
 // enter says hello and, when the session is this tab's, loads the folder. take: take the session from the tab that holds it.
 // Each time the session becomes this tab's (first load, reconnect, taking it over) the server is put back into the tab's own folder;
 // when that fails the tab is away
-function goAway() { const was = away; away = true; paintBranch(null); cmClose(); if (gitOpen) gitToggle(false); if (was) paintTag(); else flash(ERR['folder away'], true); }   // the caption keeps the message: it flashes once
+function goAway() { const was = away; away = true; paintBranch(null); haltRuns(ERR['folder away'], true); if (was) paintTag(); else flash(ERR['folder away'], true); }   // the caption keeps the message: it flashes once
 async function enter(take) {
   if (entering) return; entering = true; online = true;
   try {
@@ -102,6 +131,7 @@ async function enter(take) {
     }
     away = false;
     setFiles((await call('tree')).files); document.title = rootName + ' · Beacon';
+    if (cur && cur.lv && cur.lv.halted && cur.lv.on && !cur.lv.busy && !cur.dirty) runLive(cur);   // a Live run cut off by haltRuns runs again
     for (const d of order) call('open', { path: d.path }).then(r => { if (r.mtime !== d.mtime) { if (d.dirty) d.conflict = true; else onDiskChange(d.path, r.mtime); } }).catch(() => {});   // after a reconnect: watch the open files again
   } catch (e) {} finally { entering = false; }
   paintTag(); readBranch(); if (!order.length) palette('tree');
@@ -120,7 +150,7 @@ function connect() {
   };
   ws.onclose = () => {
     if (w !== ws) return;                                                                     // an older socket: a newer one is already at work
-    online = false; paintBranch(null); for (const p of pend.values()) p[1](new Error('offline')); pend.clear(); paintTag();
+    online = false; paintBranch(null); for (const p of pend.values()) p[1](new Error('offline')); pend.clear(); haltRuns('связь оборвалась'); paintTag();
     if (wantTake && !w.opened) { wantTake = false; takeRefused(); }                           // Enter or the button asked for the session and the socket was never let in: no retries, the card says why
     else if (sess !== 'out' && sess !== 'idle') setTimeout(connect, 1500);                    // a tab that gave the session away does not creep back for it
   };

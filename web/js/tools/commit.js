@@ -46,7 +46,7 @@ async function cmOpen() {
   if (cm.opening) return;                                                                   // a second Alt+K while the list is still loading must not start a second git and call the first one busy
   cm.opening = true;
   try {
-    let r; try { r = await call('gitchanges'); } catch (e) { return flash('git не ответил', true); }
+    let r; try { r = await call('gitchanges'); } catch (e) { return flash(ERR[e.message] || 'git не ответил', true); }
     if (r.none) return flash('здесь нет репозитория', true);
     if (!r.files.length) return flash('нечего коммитить: изменений нет');
     const all = !r.anyStaged;                                                              // nothing prepared by hand: take everything, like "git add -A"
@@ -59,8 +59,9 @@ async function cmPrep(all) {                                                    
   if (!all && cmNone()) { cmBusy = false; cm.restart = false; cm.phase = 'bad'; cmClock(false); cmState('bad', 'не выбрано'); cmNote('не выбрано ни одного файла'); return; }
   cm.phase = 'hook'; cm.armed = false; cm.restart = false; cmBusy = true; cmOut.textContent = ''; cmLine = null; cmCarry = ''; $('cmRun').textContent = '';
   cmAdd('запускаю git…', 'idle'); cmState('hook', 'идут проверки'); cmClock(true);
+  cm.head = null; const prep = cm.prep = (cm.prep || 0) + 1; call('gitlog').then(r => { if (cm.prep === prep) cm.head = r.head || ''; }).catch(() => {});   // HEAD before this commit: a save cut off half-way is checked against it (cmDisk)
   let r; try { r = await call('gitprep', { def: !!all }); }
-  catch (e) { const why = e && e.message || 'ошибка'; return cmFail(why === 'busy' ? 'прошлый запуск git ещё не закончился: попробуйте через пару секунд' : 'сервер ответил: ' + (ERR[why] || why)); }
+  catch (e) { const why = e && e.message || 'ошибка'; if (cm.phase !== 'hook') return; return cmFail(why === 'busy' ? 'прошлый запуск git ещё не закончился: попробуйте через пару секунд' : why === 'offline' ? offMsg() : 'сервер ответил: ' + (ERR[why] || why)); }   // not hook: haltRuns already said why
   cmOut.textContent = ''; cmAdopt(r.run);
 }
 function cmReady(o) {                                                                       // the hooks are through and git is waiting for the message
@@ -75,8 +76,8 @@ async function cmSubmit() {
   if (!msg) { cm.armed = false; cmNote('напишите сообщение коммита'); cmState(cm.phase === 'ready' ? 'rdy' : 'hook', cm.phase === 'ready' ? 'сохранить' : 'идут проверки'); return cmMsg.focus(); }
   cmNote(''); lsSet('beacon-commit-msg', cmMsg.value); lsSet('beacon-commit-push', $('cmPush').checked ? 1 : 0);
   if (cm.phase === 'hook') { cm.armed = true; return cmState('hook armed', 'сохраню после проверок'); }
-  cm.phase = 'save'; cmState('save', 'сохраняю'); cmClock(true);
-  try { await call('gitmsg', { text: msg }); } catch (e) { cm.phase = 'ready'; cmClock(false); cmState('rdy', 'жду сообщение'); cmNote('не удалось передать сообщение: ' + (e && e.message || 'ошибка')); }
+  cm.subj = msg.split('\n')[0]; cm.phase = 'save'; cmState('save', 'сохраняю'); cmClock(true);
+  try { await call('gitmsg', { text: msg }); } catch (e) { if (cm.phase !== 'save') return; cm.phase = 'ready'; cmClock(false); cmState('rdy', 'жду сообщение'); cmNote('не удалось передать сообщение: ' + (e && e.message || 'ошибка')); }
 }
 async function cmEnd(o) {
   const was = cm.phase; cmClock(false); cmBusy = false; cmLine = null;
@@ -87,7 +88,7 @@ async function cmEnd(o) {
     else { cmAdd('✘ коммит сделан, но push не прошёл' + (o.killed ? ' (остановлен)' : ', код ' + o.code), 'err'); cmState('bad', 'push не прошёл'); cm.phase = 'pushfail'; flash('push не прошёл', true); }
   } else if (o.code === 0 && !o.killed) {                                                    // committed
     lsSet('beacon-commit-msg', ''); cmMsg.value = ''; cmGrow(); ringEl.classList.add('ping'); setTimeout(() => ringEl.classList.remove('ping'), 760);
-    if ($('cmPush').checked) { cm.phase = 'push'; cmBusy = true; cmState('save', 'push'); cmClock(true); try { const r = await call('gitpush'); cmAdopt(r.run); } catch (e) { cmBusy = false; cmClock(false); cm.phase = 'pushfail'; cmAdd('✘ push не запустился: ' + (e && (ERR[e.message] || e.message) || 'ошибка'), 'err'); cmState('bad', 'push не прошёл'); } }
+    if ($('cmPush').checked) { cm.phase = 'push'; cmBusy = true; cmState('save', 'push'); cmClock(true); try { const r = await call('gitpush'); cmAdopt(r.run); } catch (e) { if (cm.phase !== 'push') return; cmBusy = false; cmClock(false); cm.phase = 'pushfail'; cmAdd('✘ push не запустился: ' + (e && (ERR[e.message] || e.message) || 'ошибка'), 'err'); cmState('bad', 'push не прошёл'); } }
     else { cmAdd('✔ закоммичено', 'ok'); cmState('ok', 'готово'); cm.phase = 'done'; flash('закоммичено'); snd('save'); }
   } else {
     cm.phase = 'bad';
@@ -100,13 +101,21 @@ async function cmEnd(o) {
   call('gitchanges').then(r2 => { if (!r2.none) { cmFilesPaint(r2, false); cmPaint(); } }).catch(() => {});
 }
 function cmDisk() {                                                                         // the disk, or Enter in the message
+  if (cm.phase === 'lost') return call('gitlog').then(r => {                                // the save was cut off (haltRuns): HEAD moved to a commit with this subject = it was made
+    const c = r.head && r.head !== cm.head && (r.commits || []).find(x => x.h === r.head);
+    if (c && c.s === cm.subj) {
+      lsSet('beacon-commit-msg', ''); cmMsg.value = ''; cmGrow(); cm.phase = 'done'; cmNote(''); cmAdd('✔ коммит сделан', 'ok'); cmState('ok', 'готово'); flash('коммит сделан'); snd('save');
+      readBranch(); headsRefresh(true); return call('gitchanges').then(r2 => { if (!r2.none) { cmFilesPaint(r2, false); cmPaint(); } }).catch(() => {});
+    }
+    cm.phase = 'bad'; cmDisk();
+  }).catch(e => cmNote(ERR[e.message] || 'git не ответил'));
   if (cm.phase === 'hook' || cm.phase === 'ready') return cmSubmit();
   if (cm.phase === 'save' || cm.phase === 'push') return;
-  if (cm.phase === 'pushfail') { cm.phase = 'push'; cmBusy = true; cmState('save', 'push'); cmClock(true); return call('gitpush').then(r => cmAdopt(r.run)).catch(e => { cmBusy = false; cmClock(false); cm.phase = 'pushfail'; cmState('bad', 'push не прошёл'); cmNote('push не запустился: ' + (e && (ERR[e.message] || e.message) || 'ошибка')); }); }
+  if (cm.phase === 'pushfail') { cm.phase = 'push'; cmBusy = true; cmState('save', 'push'); cmClock(true); return call('gitpush').then(r => cmAdopt(r.run)).catch(e => { if (cm.phase !== 'push') return; cmBusy = false; cmClock(false); cm.phase = 'pushfail'; cmState('bad', 'push не прошёл'); cmNote('push не запустился: ' + (e && (ERR[e.message] || e.message) || 'ошибка')); }); }
   call('gitchanges').then(r => {                                                            // done or failed: once more
     if (r.none || !r.files.length) { cmNote('изменений нет: коммитить нечего'); return; }
     const all = !r.anyStaged; cmFilesPaint(r, all); cmPaint(); cmNote(''); cmPrep(all);
-  }).catch(() => cmNote('git не ответил'));
+  }).catch(e => cmNote(ERR[e.message] || 'git не ответил'));
 }
 function cmClose() {
   if (cmEl.hidden) return; lsSet('beacon-commit-msg', cmMsg.value);

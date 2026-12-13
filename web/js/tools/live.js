@@ -16,7 +16,7 @@ function paintLive() {
   b.className = 'cap' + (lv && lv.on ? ' on' : '') + (lv && lv.busy ? ' run' : '') + (lv && lv.on && !lv.busy && t && t.fail ? ' bad' : '');
 }
 async function runLive(d) {
-  const lv = d.lv; lv.items = new Map(); lv.tests = null; lv.stale = false; lv.busy = true; lv.jestBusy = false; if (d === cur) { queueDraw(); paintLive(); }
+  const lv = d.lv; lv.items = new Map(); lv.tests = null; lv.stale = false; lv.halted = false; lv.busy = true; lv.jestBusy = false; if (d === cur) { queueDraw(); paintLive(); }
   try { lv.run = (await call('live', { path: d.path })).run; }
   catch (e) { lv.busy = false; lv.on = false; paintLive(); flash(({ 'node not found': 'для live нужен node, а его нет в PATH', 'unknown command': 'сервер старой версии: перезапустите его' })[e.message] || ERR[e.message] || e.message, true); }
 }

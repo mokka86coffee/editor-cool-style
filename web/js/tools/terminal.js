@@ -43,10 +43,9 @@ function tmAdopt(run) { tm.run = run; const early = tm.early || []; tm.early = n
 function onTerm(o) {
   if (o.run > tm.run) { (tm.early = tm.early || []).push(o); if (tm.early.length > 400) tm.early.shift(); return; }
   if (o.run !== tm.run) return;
-  if (o.k === 'out') return (tm.sink || tmWrite)(o.s);
+  if (o.k === 'out') return tmWrite(o.s);
   tm.line = null; tm.carry = ''; tm.busy = false; tm.cwd = o.cwd || tm.cwd; tmIn.readOnly = false;
-  if (tm.onEnd) { const f = tm.onEnd; tm.onEnd = null; try { f(o); } catch (e) {} }                // a run started elsewhere (the commit window) reports its own ending
-  else if (o.killed) tmAdd('^C', 'note'); else if (o.code) tmAdd('✘ ' + o.code, 'err');
+  if (o.killed) tmAdd('^C', 'note'); else if (o.code) tmAdd('✘ ' + o.code, 'err');
   tmPaint(); tmBottom(); readBranch(); headsRefresh(true);
 }
 async function tmRun(cmd) {
@@ -58,7 +57,7 @@ async function tmRun(cmd) {
   if (cmd === 'exit') { tmPaint(); return termToggle(false); }
   tm.busy = true; tmIn.readOnly = true; tm.line = null; tmPaint(); tmBottom();
   try { const r = await call('term', { text: cmd }); tmAdopt(r.run); }
-  catch (e) { tm.busy = false; tmIn.readOnly = false; tmAdd(online ? 'не запустилось: ' + (e && (ERR[e.message] || e.message) || 'ошибка') : offMsg(), 'err'); tmPaint(); tmBottom(); }
+  catch (e) { if (!tm.busy) return; tm.busy = false; tmIn.readOnly = false; tmAdd(online ? 'не запустилось: ' + (e && (ERR[e.message] || e.message) || 'ошибка') : offMsg(), 'err'); tmPaint(); tmBottom(); }
 }
 function tmCwd() { if (online && !tm.busy) call('term', { text: '' }).then(r => { tm.cwd = r.cwd || ''; tmPaint(); }).catch(() => {}); }
 function termToggle(on, quiet) {
