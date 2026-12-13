@@ -14,12 +14,13 @@ J = lambda ls: '\n'.join(ls) + '\n'
 d = project({'big.ts': J(BIG), 'huge.ts': J(HUGE)}, git=True)
 
 INIT_RAF = """window.__raf = []; (() => { const R = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = f => { __raf.push(String(new Error().stack)); return R(f); }; })()"""
-# pixels of the strip in the rows of lines a..b (from 0): lit (alpha > 20), alpha sum, theme-coloured, white
+# pixels of the strip in the rows of lines a..b (from 0): lit (alpha > 20), alpha sum, theme-coloured, white, and near the gutter's mark colours: red (deletion, red-dominant), amb (changed), grn (added)
 PIX = """([a, b]) => { const c = document.querySelector('#map canvas'), x = c.getContext('2d'), k = mmap.k, y0 = Math.max(0, Math.floor(k * (6 + a * mmap.pitch) - 2 * k)), y1 = Math.min(c.height, Math.ceil(k * (6 + (b + 1) * mmap.pitch) + 2 * k));
   const p = x.getImageData(0, y0, c.width, Math.max(1, y1 - y0)).data, h = getComputedStyle(document.documentElement).getPropertyValue('--hot').trim().replace('#', ''), H = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
-  let lit = 0, sum = 0, hot = 0, white = 0;
-  for (let i = 0; i < p.length; i += 4) { const A = p[i + 3]; if (A > 20) lit++; sum += A; if (A > 150 && Math.abs(p[i] - H[0]) + Math.abs(p[i + 1] - H[1]) + Math.abs(p[i + 2] - H[2]) < 45) hot++; if (A > 200 && p[i] > 235 && p[i + 1] > 235 && p[i + 2] > 235) white++; }
-  return { lit, sum, hot, white }; }"""
+  const C = c => c.match(/\\d+/g).map(Number), D = C(mmap.col.del), M = C(mmap.col.chg), N = C(mmap.col.add), near = (i, X) => Math.abs(p[i] - X[0]) + Math.abs(p[i + 1] - X[1]) + Math.abs(p[i + 2] - X[2]) < 45;
+  let lit = 0, sum = 0, hot = 0, white = 0, red = 0, amb = 0, grn = 0;
+  for (let i = 0; i < p.length; i += 4) { const A = p[i + 3]; if (A > 20) lit++; sum += A; if (A > 150 && Math.abs(p[i] - H[0]) + Math.abs(p[i + 1] - H[1]) + Math.abs(p[i + 2] - H[2]) < 45) hot++; if (A > 200 && p[i] > 235 && p[i + 1] > 235 && p[i + 2] > 235) white++; if (A > 150 && p[i] > p[i + 1] + 90 && p[i] > p[i + 2] + 90 && near(i, D)) red++; if (A > 150 && near(i, M)) amb++; if (A > 150 && near(i, N)) grn++; }
+  return { lit, sum, hot, white, red, amb, grn }; }"""
 def pix(pg, a, b): return pg.evaluate(PIX, [a, b])
 def redraws(pg): return ev(pg, "mmap.redraws")
 def settle(pg, t=.35): time.sleep(t)
@@ -48,19 +49,25 @@ with browser() as br:
     full, longs, empties = pix(pg, 0, 299), pix(pg, 3, 45), pix(pg, 55, 95)
     check('the canvas is not blank, and rows of long lines are brighter than rows of empty lines', full['lit'] > 200 and longs['sum'] > 5 * max(1, empties['sum']), [full['lit'], longs['sum'], empties['sum']])
 
-    # 3. a changed line in the theme colour; the theme recolours it; undo takes it away
+    # 3. a changed line in the gutter's amber, the same after a theme change; undo takes it away
     r0 = redraws(pg); caret_to(pg, 150); pg.keyboard.insert_text('zz '); wait(pg, "cur.marks && cur.marks[150] && mmap.mk === cur.marks", 'marks painted'); settle(pg)
-    hot1 = pix(pg, 149, 151)['hot']
-    ev(pg, "setTheme(1)"); settle(pg, .5); hot2 = pix(pg, 149, 151)['hot']; r1 = redraws(pg)
+    hot1 = pix(pg, 149, 151)['amb']
+    ev(pg, "setTheme(1)"); settle(pg, .5); hot2 = pix(pg, 149, 151)['amb']; r1 = redraws(pg)
     ev(pg, "setTheme(0)"); settle(pg, .5)
     pg.focus('#ta'); key(pg, 'Meta+z', .2); wait(pg, "!(cur.marks && cur.marks[150])", 'marks cleared', 4); settle(pg, .5)
-    check('a changed line glows in --hot, in the new --hot after a theme change, and loses it after undo', hot1 > 0 and hot2 > 0 and r1 > r0 and pix(pg, 0, 299)['hot'] == 0, [hot1, hot2, r0, r1, pix(pg, 0, 299)['hot']])
+    check('a changed line glows in the gutter\'s amber, also after a theme change, and loses it after undo', hot1 > 0 and hot2 > 0 and r1 > r0 and pix(pg, 0, 299)['amb'] == 0, [hot1, hot2, r0, r1, pix(pg, 0, 299)['amb']])
 
     # 3b. a deletion below the last line (flag 8 at index nLines) lights the last line's dot, as the editor's gutter shows it on the last line
     ev(pg, "window.__mk = cur.marks; const m = new Uint8Array(nLines + 1); m[nLines] = 8; cur.marks = m; draw()")
-    wait(pg, "mmap.mk === cur.marks && !mmap.q", 'marks painted'); settle(pg); last = ev(pg, "nLines - 1"); hot3 = pix(pg, last - 1, last)['hot']
+    wait(pg, "mmap.mk === cur.marks && !mmap.q", 'marks painted'); settle(pg); last = ev(pg, "nLines - 1"); p3 = pix(pg, last - 1, last)
     ev(pg, "cur.marks = window.__mk; draw()"); wait(pg, "mmap.mk === cur.marks && !mmap.q", 'marks restored'); settle(pg)
-    check('a deletion at the end of the file (flag 8 below the last line) lights the last line on the strip', hot3 > 0, [last, hot3])
+    check('a deletion at the end of the file (flag 8 below the last line) lights the last line on the strip in the gutter\'s red', p3['red'] > 0 and p3['amb'] == 0 and p3['grn'] == 0, [last, p3])
+
+    # 3c. on the strip the gutter's colours: a deletion mark (flag 4) at line 100 red, a changed line (flag 2) at 200 amber, an added one (flag 1) at 250 green
+    ev(pg, "window.__mk = cur.marks; const m = new Uint8Array(nLines + 1); m[100] = 4; m[200] = 2; m[250] = 1; cur.marks = m; draw()")
+    wait(pg, "mmap.mk === cur.marks && !mmap.q", 'marks painted'); settle(pg); pd, pc, pa = pix(pg, 100, 100), pix(pg, 200, 200), pix(pg, 250, 250)
+    ev(pg, "cur.marks = window.__mk; draw()"); wait(pg, "mmap.mk === cur.marks && !mmap.q", 'marks restored'); settle(pg)
+    check('on the strip a deletion is red, a changed line amber, an added line green, as in the gutter', pd['red'] > 0 and pd['amb'] + pd['grn'] == 0 and pc['amb'] > 0 and pc['red'] + pc['grn'] == 0 and pa['grn'] > 0 and pa['red'] + pa['amb'] == 0, [pd, pc, pa])
 
     # 4. a search in the file: the match is white
     key(pg, 'Meta+f', .3); pg.keyboard.type('needle'); wait(pg, "mmap.hits && mmap.hits.length === 1", 'the match on the strip'); settle(pg)

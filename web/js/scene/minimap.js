@@ -1,8 +1,8 @@
 'use strict';
 // ---- the minimap «созвездие»: the whole file as a strip of dots at the right edge of the code ----
 // A dot is a line (or a group of lines when the file is taller than the strip): the longer the line, the larger and brighter the dot, the deeper
-// its indentation, the further right. Changed lines (the change marks, `cur.marks`) glow in the theme colour and neighbours are joined by a thin
-// line; matches of the search window in this file are white. The dots are painted on the canvas only when the text, the marks, the matches, the
+// its indentation, the further right. Changed lines (the change marks, `cur.marks`) glow in the gutter's colours (added green, changed amber,
+// next to removed lines red), and neighbours are joined by a thin line; matches of the search window in this file are white. The dots are painted on the canvas only when the text, the marks, the matches, the
 // size, the font or the theme change; scrolling only moves the frame (a DOM element over the canvas). Nothing animates while idle.
 const MAP_W = 58, MAP_GAP = 8, MAP_MIN = 520, MAP_PAD = 6, MAP_PITCH = 4, MAP_BIG = 5000;   // strip width, gap to the code, narrowest code area that keeps it, top/bottom margin, max px per line, lines after which an edit waits for a pause
 const mmap = { on: lsGet('beacon-map', 1) ? 1 : 0, shown: false, redraws: 0, ms: 0, W: MAP_W, H: 0, k: 1, n: 1, pitch: 1,
@@ -13,7 +13,13 @@ mapEl.append(mapCv, mapBox); $('ed').appendChild(mapEl);
 
 function mapColours() {                                                                    // read once per theme: canvas needs plain values
   const cs = getComputedStyle(document.documentElement), g = n => cs.getPropertyValue(n).trim();
-  mmap.col = { hot: g('--hot') || g('--teal'), dot: g('--mute') || g('--ink'), hit: '#fff' };
+  mmap.col = Object.assign({ hot: g('--hot') || g('--teal'), dot: g('--mute') || g('--ink'), hit: '#fff' }, mapMarkColours());
+}
+function mapMarkColours() {                     // the colours of the gutter's marks (css/editor/marks.css): green bar added, amber bar changed, red tick deletion
+  const hl = $('hl'), probe = (cls, el, pseudo, def) => { const l = document.createElement('span'); l.className = cls; l.style.visibility = 'hidden';
+    const t = el ? l.appendChild(document.createElement(el)) : l; if (el) t.className = 'dl'; hl.appendChild(l);
+    const c = getComputedStyle(t, pseudo).backgroundColor; l.remove(); return c && c !== 'rgba(0, 0, 0, 0)' ? c : def; };
+  return { add: probe('l ma', null, '::before', '#5fd38a'), chg: probe('l mm', null, '::before', '#e0b34f'), del: probe('l', 's', null, '#ff6b5c') };
 }
 function mapHits() {                                                                       // the search window's matches, while it searches this file
   if (!cur || $('peek').hidden || pk.scope !== 'file' || !pk.hits.length || pk.hits[0].path !== cur.path) return null;
@@ -51,6 +57,9 @@ function mapPaint() {
     // one dot per group of lines: two pixels of strip per dot at most; in a group a match wins, then a change, then the longest line
     // a line is changed by its own marks; the last one also by a deletion below it (flag 8 at index n), as the editor's gutter shows it
     const ch = i => !!(mk && (mk[i] & 7 || i === n - 1 && mk[n] & 8));
+    // the dots take the gutter's colours: changed (flag 2) amber, added (flag 1) green, lines removed next to it (flags 4 and 8) red; a line both
+    // changed or added and next to removed ones is a red dot in a ring of its bar's colour, as the gutter shows the bar beside the red tick
+    const del = i => !!(mk && (mk[i] & 12 || i === n - 1 && mk[n] & 8));
     const G = Math.max(1, Math.ceil(n * 2 / Math.max(2, H - 2 * MAP_PAD))), pick = [];
     for (let a = 0; a < n; a += G) {
       let best = -1, bs = -1;
@@ -65,10 +74,13 @@ function mapPaint() {
       const x = mapX(i), y = mapY(i), tw = .82 + .18 * Math.sin(i * 1.7);                  // brightness varies a little from line to line and stays fixed for each dot
       let r = .55 + l * .75, a = Math.min(1, (.28 + l * .6) * tw), fill = col.dot, glow = 0;
       if (h) { fill = col.hit; r = 1.5; a = .95; glow = 7; }
-      if (c) { fill = col.hot; r = 1.7; a = 1; glow = 9; }
+      const dl = c && del(i);
+      const bar = mk && mk[i] & 2 ? col.chg : col.add;
+      if (c) { fill = dl ? col.del : bar; r = 1.7; a = 1; glow = 9; }
       cx.globalAlpha = a; cx.fillStyle = fill; cx.shadowColor = fill; cx.shadowBlur = glow;
       cx.beginPath(); cx.arc(x, y, r, 0, 6.2832); cx.fill();
       if (h && c) { cx.shadowBlur = 0; cx.strokeStyle = col.hit; cx.globalAlpha = .9; cx.beginPath(); cx.arc(x, y, r + 2.2, 0, 6.2832); cx.stroke(); }
+      else if (dl && mk[i] & 3) { cx.shadowBlur = 0; cx.strokeStyle = bar; cx.globalAlpha = .9; cx.beginPath(); cx.arc(x, y, r + 2.2, 0, 6.2832); cx.stroke(); }
     }
     cx.shadowBlur = 0; cx.globalAlpha = 1;
   }
