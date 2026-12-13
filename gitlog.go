@@ -237,31 +237,7 @@ func commitBody(msg string) string {
 // takes several fields: "R100", old, new in --name-status and "add\tdel\t",
 // old, new in --numstat; the entry of a renamed file carries the old name in "from".
 func nameStatus(ns, nu []byte) []map[string]any {
-	type count struct{ add, del int }
-	counts := map[string]count{} // by the (new) path
-	nums := strings.Split(string(nu), "\x00")
-	for i := 0; i < len(nums); i++ {
-		n := strings.SplitN(nums[i], "\t", 3)
-		if len(n) < 3 {
-			continue
-		}
-		path := n[2]
-		if path == "" { // a rename: the old and the new name follow as fields of their own
-			if i+2 >= len(nums) {
-				break
-			}
-			path = nums[i+2]
-			i += 2
-		}
-		c := count{-1, -1} // "-" for a binary file
-		if a, err := strconv.Atoi(n[0]); err == nil {
-			c.add = a
-		}
-		if d, err := strconv.Atoi(n[1]); err == nil {
-			c.del = d
-		}
-		counts[path] = c
-	}
+	counts := numCounts(nu)
 	files := []map[string]any{}
 	names := strings.Split(string(ns), "\x00")
 	for i := 0; i+1 < len(names); i += 2 {
@@ -281,7 +257,7 @@ func nameStatus(ns, nu []byte) []map[string]any {
 			file["from"] = old
 		}
 		if c, ok := counts[names[i+1]]; ok {
-			file["add"], file["del"] = c.add, c.del
+			file["add"], file["del"] = c[0], c[1]
 		}
 		files = append(files, file)
 	}

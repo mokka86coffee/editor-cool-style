@@ -111,6 +111,7 @@ function build() {
     else { h.strokeStyle = 'rgba(255,150,60,.5)'; h.lineWidth = 1; h.beginPath(); for (let j = 0; j < 22; j++) { const a = .1 + j * .034, r0 = RAD * 1.11, r1 = RAD * (j % 5 ? 1.14 : 1.18); h.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); h.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); } h.stroke(); }
   });
   const pd = RAD * 1.84; pulse.style.cssText = `width:${pd}px;height:${pd}px;margin:${-pd / 2}px`;
+  typeof rdLayout === 'function' && rdLayout();                                                   // the radar follows the beacon (scene/radar.js)
   buildDigits(); lastT = 0;
   drawFrame(performance.now());
 }

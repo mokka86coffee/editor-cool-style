@@ -45,6 +45,7 @@ async function save() {
     d.saved = text; d.mtime = r.mtime; d.crlf = r.crlf; d.conflict = d.force = false; d.dirty = (d === cur ? ta.value : d.text) !== text;
     ringEl.classList.remove('ping'); void ringEl.offsetWidth; ringEl.classList.add('ping'); clearTimeout(save.t); save.t = setTimeout(() => ringEl.classList.remove('ping'), 760); if (fmtErr) flash('записан без форматирования · ' + fmtErr, true); else { flash('записан на диск'); snd('save'); }
     if (d.lv && d.lv.on && !d.dirty) runLive(d);
+    rdSoon();
   } catch (e) {
     if (e.message === 'conflict') warn();
     else flash(ERR[e.message] || e.message, true);

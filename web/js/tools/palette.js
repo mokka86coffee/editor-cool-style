@@ -9,6 +9,7 @@ function rank(q, p) {
   return j < q.length ? -1 : 1000 - (last - first) - p.length;
 }
 function setFiles(list) {                                                                   // the flat list from the server, also folded into a tree
+  try { rdSoon(); } catch (e) {}                                                            // a folder opened or the files changed: the radar asks git again
   fileList = list; tree = { dirs: new Map(), files: [] };
   for (const p of list) { const parts = p.split('/'); let n = tree, at = ''; for (let i = 0; i < parts.length - 1; i++) { at += (at ? '/' : '') + parts[i]; if (!n.dirs.has(parts[i])) n.dirs.set(parts[i], { path: at, dirs: new Map(), files: [] }); n = n.dirs.get(parts[i]); } n.files.push(p); }
 }

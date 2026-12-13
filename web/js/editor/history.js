@@ -80,6 +80,6 @@ function marksNow(d) { d = d || cur; if (!d) return; const h = d.hunks = []; d.m
 function marksSoon() { clearTimeout(marksT); marksT = setTimeout(() => marksNow(), 140); }
 async function headFetch(d) { if (!online) return; try { const r = await call('githead', { path: d.path }); const h = r.none ? null : r.text; if (h !== d.head) { d.head = h; marksNow(d); } } catch (e) {} }
 let headsAt = 0;
-function headsRefresh(force) { const now = Date.now(); if (!force && now - headsAt < 4000) return; headsAt = now; for (const d of order) headFetch(d); }   // a commit or a checkout moves what "changed" means
+function headsRefresh(force) { const now = Date.now(); if (!force && now - headsAt < 4000) return; headsAt = now; for (const d of order) headFetch(d); rdSoon(); }   // a commit or a checkout moves what "changed" means
 addEventListener('focus', () => headsRefresh(false));
 ta.addEventListener('input', () => { histRecord(); marksSoon(); });

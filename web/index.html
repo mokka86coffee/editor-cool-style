@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="css/scene/strip.css">
 <link rel="stylesheet" href="css/scene/ambient.css">
 <link rel="stylesheet" href="css/scene/minimap.css">
+<link rel="stylesheet" href="css/scene/radar.css">
 <link rel="stylesheet" href="css/side.css">
 <link rel="stylesheet" href="css/editor/context.css">
 <link rel="stylesheet" href="css/tools/commit.css">
@@ -31,7 +32,7 @@
   <div id="ring" aria-hidden="true"><canvas></canvas><canvas></canvas><div class="pulse"></div><div class="glow"></div><svg id="pomo" aria-hidden="true"><circle class="tr"/><circle class="ar"/></svg></div>
   <div class="nav cap"><b><i></i>Beacon</b><button class="cap" id="rootBtn" type="button" title="Выбрать папку · Ctrl+O или Alt+O"></button><span class="sp"></span></div>
   <span id="pos" class="cap"></span>
-  <div id="side"><div id="tabs"></div><button data-n="%>x$" id="termBtn" type="button" title="Терминал · Alt+T">term</button><button data-n=":}f>" id="liveBtn" type="button" title="Live: при сохранении выполнять файл и показывать значения, console.log, ошибки и тесты в строках · Alt+L"></button><button data-n="[b=#" id="pomoBtn" type="button" title="Фокус 25 минут, потом перерыв 5 · Alt+P · ещё раз — остановить"></button><button data-n="/>( " id="sndBtn" type="button" title="Звуки: сохранение, встреча, конец фокуса · Alt+S"></button><button data-n="~#;=" id="fmtBtn" type="button" title="Форматировать при сохранении: prettier из node_modules проекта, gofmt для Go"></button><button data-n=".$ [" id="themeBtn" type="button" title="Тема сцены · Alt+C, с Shift назад"></button><button data-n="z=]x" id="fontBtn" type="button" title="Сменить шрифт кода (Alt + F)"></button><div class="srow"><button data-n="}0&:" id="synBtn" type="button" title="Подсветка синтаксиса · Alt+Y, с Shift назад"></button><button id="szDn" type="button" title="Шрифт кода мельче · Alt+−" aria-label="Шрифт кода мельче">−</button><button id="szUp" type="button" title="Шрифт кода крупнее · Alt++" aria-label="Шрифт кода крупнее">+</button></div></div>
+  <div id="side"><div id="tabs"></div><button data-n="(*)~" id="radarBtn" type="button" title="Радар изменений · Alt+R">radar</button><button data-n="%>x$" id="termBtn" type="button" title="Терминал · Alt+T">term</button><button data-n=":}f>" id="liveBtn" type="button" title="Live: при сохранении выполнять файл и показывать значения, console.log, ошибки и тесты в строках · Alt+L"></button><button data-n="[b=#" id="pomoBtn" type="button" title="Фокус 25 минут, потом перерыв 5 · Alt+P · ещё раз — остановить"></button><button data-n="/>( " id="sndBtn" type="button" title="Звуки: сохранение, встреча, конец фокуса · Alt+S"></button><button data-n="~#;=" id="fmtBtn" type="button" title="Форматировать при сохранении: prettier из node_modules проекта, gofmt для Go"></button><button data-n=".$ [" id="themeBtn" type="button" title="Тема сцены · Alt+C, с Shift назад"></button><button data-n="z=]x" id="fontBtn" type="button" title="Сменить шрифт кода (Alt + F)"></button><div class="srow"><button data-n="}0&:" id="synBtn" type="button" title="Подсветка синтаксиса · Alt+Y, с Shift назад"></button><button id="szDn" type="button" title="Шрифт кода мельче · Alt+−" aria-label="Шрифт кода мельче">−</button><button id="szUp" type="button" title="Шрифт кода крупнее · Alt++" aria-label="Шрифт кода крупнее">+</button></div></div>
   <div class="ghost cap" id="buildTag" style="left:clamp(18px, 3.5vw, 52px);bottom:14px;font-size:8px;opacity:.7">сборка __BEACON_PAGE__</div>
   <div class="ghost cap" id="g1">Vela Sahar</div>
   <div class="ghost cap" id="g2">Nord Kesh</div>
@@ -90,6 +91,7 @@
 <script src="js/tools/revert.js"></script>
 <script src="js/tools/git.js"></script>
 <script src="js/tools/terminal.js"></script>
+<script src="js/scene/radar.js"></script>
 <script src="js/editor/history.js"></script>
 <script src="js/store.js"></script>
 <script src="js/scene/strip.js"></script>

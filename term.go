@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"io"
 	"log"
 	"os"
 	"os/exec"
@@ -522,7 +523,12 @@ func badRepoPath(f string) bool {
 
 // gitChanges lists the changed, new and deleted files of the working tree
 // with git's two status letters; "staged" says whether the file is (also) in
-// the index, that is, whether the next commit takes it.
+// the index, that is, whether the next commit takes it. Paths run from the top
+// of the repository; "prefix" is where the opened folder sits under it ("" at
+// the top, "web/" one level down). "add" and "del" count the lines against the
+// last commit, staged and unstaged together; a new untracked file counts all
+// its lines (a regular file only, never through a symlink; at most 200 files
+// and 8 MB per call), a binary, too big or uncounted file has -1 in both.
 func (s *server) gitChanges(root string) map[string]any {
 	top, ok := gitTop(root)
 	if !ok {
@@ -543,7 +549,7 @@ func (s *server) gitChanges(root string) map[string]any {
 		x, y, path := e[0:1], e[1:2], e[3:]
 		staged := x != " " && x != "?"
 		some = some || staged
-		f := map[string]any{"x": x, "y": y, "path": path, "staged": staged, "partly": staged && y != " "}
+		f := map[string]any{"x": x, "y": y, "path": path, "staged": staged, "partly": staged && y != " ", "add": -1, "del": -1}
 		if x == "R" || x == "C" { // the next entry is where it came from
 			if i+1 < len(parts) {
 				f["from"] = parts[i+1]
@@ -555,10 +561,99 @@ func (s *server) gitChanges(root string) map[string]any {
 			break
 		}
 	}
+	// line counts: one diff of the whole working tree against the last commit
+	nu, _ := git(top, "diff", "-z", "-M", "--numstat", workBase(top))
+	counts := numCounts(nu)
+	bud := &lineBudget{files: 200, bytes: 8 << 20} // untracked files: the first 200 in git's order, 8 MB in all
+	for _, f := range files {
+		path := f["path"].(string)
+		if c, ok := counts[path]; ok {
+			f["add"], f["del"] = c[0], c[1]
+		} else if f["x"] == "?" && !badRepoPath(path) {
+			f["add"] = fileLines(filepath.Join(top, filepath.FromSlash(path)), bud)
+			if f["add"] != -1 {
+				f["del"] = 0
+			}
+		}
+	}
+	prefix := ""
+	if out, err := git(root, "rev-parse", "--show-prefix"); err == nil {
+		prefix = strings.TrimSpace(string(out))
+	}
 	// the branch HEAD points at, even before its first commit; a detached HEAD has none
 	br, _ := git(top, "symbolic-ref", "--quiet", "--short", "HEAD")
 	_, upErr := git(top, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
-	return map[string]any{"ok": true, "files": files, "anyStaged": some, "branch": strings.TrimSpace(string(br)), "upstream": upErr == nil}
+	return map[string]any{"ok": true, "files": files, "anyStaged": some, "branch": strings.TrimSpace(string(br)), "upstream": upErr == nil, "prefix": prefix}
+}
+
+// numCounts reads `git diff -z --numstat` into added and removed lines by the
+// (new) path; a binary file has -1 in both. With -z a rename is
+// "add\tdel\t", then the old and the new name as fields of their own.
+func numCounts(nu []byte) map[string][2]int {
+	counts := map[string][2]int{}
+	nums := strings.Split(string(nu), "\x00")
+	for i := 0; i < len(nums); i++ {
+		n := strings.SplitN(nums[i], "\t", 3)
+		if len(n) < 3 {
+			continue
+		}
+		path := n[2]
+		if path == "" {
+			if i+2 >= len(nums) {
+				break
+			}
+			path = nums[i+2]
+			i += 2
+		}
+		c := [2]int{-1, -1}
+		if a, err := strconv.Atoi(n[0]); err == nil {
+			c[0] = a
+		}
+		if d, err := strconv.Atoi(n[1]); err == nil {
+			c[1] = d
+		}
+		counts[path] = c
+	}
+	return counts
+}
+
+// lineBudget is what one gitchanges call may still read to count the lines of
+// untracked files: how many files and how many bytes in all.
+type lineBudget struct {
+	files int
+	bytes int64
+}
+
+// fileLines counts the lines of a file git does not track yet; -1 for anything
+// but a regular file (a symlink is never followed), a file larger than maxFile
+// or than what is left of the budget, one past the budget's file count, one
+// that cannot be read, or a binary one (a NUL in its first 8000 bytes, the test
+// git itself uses).
+func fileLines(path string, bud *lineBudget) int {
+	st, err := os.Lstat(path)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > maxFile || st.Size() > bud.bytes || bud.files <= 0 {
+		return -1
+	}
+	bud.files--
+	f, err := os.Open(path)
+	if err != nil {
+		return -1
+	}
+	defer f.Close()
+	if ost, err := f.Stat(); err != nil || !os.SameFile(st, ost) { // replaced between the look and the open
+		return -1
+	}
+	limit := min(int64(maxFile), bud.bytes)
+	b, err := io.ReadAll(io.LimitReader(f, limit+1))
+	bud.bytes -= int64(len(b))
+	if err != nil || int64(len(b)) > limit || bytes.IndexByte(b[:min(len(b), 8000)], 0) >= 0 {
+		return -1
+	}
+	n := bytes.Count(b, []byte{'\n'})
+	if len(b) > 0 && b[len(b)-1] != '\n' {
+		n++
+	}
+	return n
 }
 
 // gitStage puts one file into the index or takes it out (the checkbox).
