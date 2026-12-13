@@ -18,8 +18,12 @@ BIN = build(REPO)
 cards, lists = [], []
 with browser() as br:
     srv = start(BIN, project(FILES), home=tempfile.mkdtemp(prefix='home-', dir=TMP)); pg = page(br, srv.url)
+    # headless Chrome hands the page the 'resize' of a new viewport only at its next frame, which may come seconds later, while a card
+    # is open (any resize closes the card): the test asks for frames until the page has taken the new size and rebuilt the scene for it
+    ev(pg, "(window.__rs = 0, addEventListener('resize', () => __rs++), 1)")
     pg.set_viewport_size({'width': 1280, 'height': 800})
-    up = waits(pg, lambda s: s['ses'] == '' and s['ws'] == 1, 'the page to connect'); time.sleep(.4)
+    up = waits(pg, lambda s: s['ses'] == '' and s['ws'] == 1, 'the page to connect')
+    up = waits(pg, "(requestAnimationFrame(() => 0), __rs > 0 && lw === hero.clientWidth && lh === hero.clientHeight)", 'the new size') and up
     open_file(pg, 'app.ts')
     for sz in (0, 1, 2):                                                       # smallest (also the default), middle, largest
         if sz: pg.focus('#ta'); key(pg, 'Alt+Equal', 1)                        # «+», as the owner presses it
