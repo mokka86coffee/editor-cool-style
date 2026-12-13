@@ -2,6 +2,8 @@
 // ---- typing ----
 function insert(text) { ta.focus({ preventScroll: true }); if (!document.execCommand('insertText', false, text)) { ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); } }
 const PAIR = { '(': ')', '[': ']', '{': '}' };
+const CLOSE = { ...PAIR, '"': '"', "'": "'", '`': '`' };   // what each opener pairs with: a quote closes with itself
+const single = (c, before) => CLOSE[c] === c && (/[\p{L}\p{N}_\\]/u.test(before || '') || before === c);   // a quote after a letter (don't), a backslash or the same quote is not an opening one
 ta.addEventListener('input', () => { energy = Math.min(1, energy + .22); if (cur) { cur.dirty = ta.value !== cur.saved; cur.closing = false; if (cur.lv && cur.lv.items.size) cur.lv.stale = cur.dirty; } rescan(); reveal(); draw(); paintTabs(); if (!flashMsg) paintTag(); });
 ta.addEventListener('keyup', e => { if (/^(Arrow|Page|Home|End)/.test(e.key)) reveal(); });
 document.addEventListener('selectionchange', () => { if (document.activeElement === ta) queueDraw(); });
@@ -22,9 +24,10 @@ ta.addEventListener('keydown', e => {
     const deeper = PAIR[prev] || (prev === ':' && lang.kw === KWS.py);
     if (deeper && PAIR[prev] && PAIR[prev] === next) { insert('\n' + ind + unit + '\n' + ind); const p = ta.selectionStart - ind.length - 1; ta.setSelectionRange(p, p); const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s, en]; h.s1 = [p, p]; h.lock = true; } }
     else insert('\n' + ind + (deeper ? unit : ''));
-  } else if (PAIR[k]) {
-    if (s !== en) { e.preventDefault(); insert(k + v.slice(s, en) + PAIR[k]); ta.setSelectionRange(s + 1, en + 1); const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s, en]; h.s1 = [s + 1, en + 1]; h.lock = true; } }
-    else if (v[s] === undefined || /[\s)\]},;]/.test(v[s])) { e.preventDefault(); insert(k + PAIR[k]); ta.setSelectionRange(s + 1, s + 1); }
+  } else if (CLOSE[k] === k && s === en && v[s] === k && !/[\s\\([{,=:]/.test(v[s - 1] || ' ')) { e.preventDefault(); ta.setSelectionRange(s + 1, s + 1); }   // a quote before the same quote steps over it, unless it is escaped (\") or the right one opens a string (after a space, a bracket, , = :)
+  else if (CLOSE[k]) {
+    if (s !== en) { e.preventDefault(); insert(k + v.slice(s, en) + CLOSE[k]); ta.setSelectionRange(s + 1, en + 1); const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s, en]; h.s1 = [s + 1, en + 1]; h.lock = true; } }
+    else if ((v[s] === undefined || /[\s)\]},;]/.test(v[s])) && !single(k, v[s - 1])) { e.preventDefault(); insert(k + CLOSE[k]); ta.setSelectionRange(s + 1, s + 1); }
   } else if ((k === ')' || k === ']' || k === '}') && s === en && v[s] === k) { e.preventDefault(); ta.setSelectionRange(s + 1, s + 1); }
   else if (e.shiftKey && k === 'Backspace' && s === en && (v[s - 1] === ' ' || v[s - 1] === '\t')) {   // Shift+Backspace takes the spaces and tabs left of the caret, up to the code or the start of the line; the line itself stays. One step of undo, apart from the backspaces before it
     e.preventDefault(); let a = s; while (a > 0 && (v[a - 1] === ' ' || v[a - 1] === '\t')) a--;
@@ -32,7 +35,7 @@ ta.addEventListener('keydown', e => {
     ta.setSelectionRange(a, s); insert(''); ta.setSelectionRange(a, a);                     // at the end of the file the browser leaves the caret before the last line break
     const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s, s]; h.s1 = [a, a]; h.lock = true; }
   }
-  else if (k === 'Backspace' && s === en && s > 0 && PAIR[v[s - 1]] && PAIR[v[s - 1]] === v[s]) { e.preventDefault(); ta.setSelectionRange(s - 1, s + 1); insert(''); }   // at the end of the file both sides are missing, and undefined === undefined must not count as a pair
+  else if (k === 'Backspace' && s === en && s > 0 && CLOSE[v[s - 1]] && CLOSE[v[s - 1]] === v[s] && !single(v[s - 1], v[s - 2])) { e.preventDefault(); ta.setSelectionRange(s - 1, s + 1); insert(''); }   // at the end of the file both sides are missing, and undefined === undefined must not count as a pair; two quotes are a pair only where the left one could open ("a"|"b" loses one)
 });
 addEventListener('keydown', e => {
   if (sess) return sessKey(e);   // the session card is on screen: only its own keys and the browser's plain ones (net.js)
