@@ -24,25 +24,27 @@ const (
 func defPattern(name string) *regexp.Regexp {
 	n := regexp.QuoteMeta(name)
 	mods := `(?:(?:export|default|declare|public|private|protected|static|async|readonly|abstract|override|get|set)\s+)*`
-	return regexp.MustCompile(`(?:^|[^\w$.])(?:function\*?|class|interface|type|enum|namespace|module|const|let|var|def|func|struct|trait|fn)\s+` + n + `(?:[^\w$]|$)` +
-		`|func\s*\([^)]*\)\s*` + n + `(?:[^\w$]|$)` +
+	return regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])(?:function\*?|class|interface|type|enum|namespace|module|const|let|var|def|func|struct|trait|fn)\s+` + n + `(?:[^\p{L}\p{N}_$]|$)` +
+		`|func\s*\([^)]*\)\s*` + n + `(?:[^\p{L}\p{N}_$]|$)` +
 		`|^\s*` + mods + n + `\s*(?:<[^>]*>)?\s*\([^)]*\)\s*(?::\s*[^{;]+)?\{\s*$` +
 		`|^\s*` + mods + n + `\s*[:=]\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*(?::[^=]+)?=>|[\w$]+\s*=>)` +
 		`|^\s*` + n + `\s+(?:struct|interface|func)\b`)
 }
 
 // search looks for a text in the files of the folder. With def set, the query
-// is a name: lines that declare it come first and are marked.
+// is a name: only the whole name counts (not a part of a longer one), and the
+// lines that declare it come first and are marked.
 func (s *server) search(root, q string, def bool) map[string]any {
 	hits := []map[string]any{}
 	var defs []map[string]any
 	var defRe *regexp.Regexp
-	if def && regexp.MustCompile(`^[\w$]{1,80}$`).MatchString(q) {
+	if def && nameRe.MatchString(q) {
 		defRe = defPattern(q)
 	}
 	if len(strings.TrimSpace(q)) < 2 {
 		return map[string]any{"ok": true, "hits": hits}
 	}
+	whole := defRe != nil
 	fold := q == strings.ToLower(q) && defRe == nil
 	deadline, cut, files := time.Now().Add(4*time.Second), false, 0
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -76,7 +78,7 @@ func (s *server) search(root, q string, def bool) map[string]any {
 		if !bytes.Contains(hay, []byte(q)) {
 			return nil
 		}
-		files++
+		found := false
 		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
 		line, from := 1, 0
@@ -85,7 +87,8 @@ func (s *server) search(root, q string, def bool) map[string]any {
 			if end < 0 {
 				end = len(b) - from
 			}
-			if at := lineIndex(b[from:from+end], q, fold); at >= 0 {
+			if at := findIn(b[from:from+end], q, fold, whole); at >= 0 {
+				found = true
 				text := strings.TrimRight(string(b[from:from+end]), "\r")
 				lead := len(text) - len(strings.TrimLeft(text, " \t"))
 				start := lead
@@ -111,9 +114,74 @@ func (s *server) search(root, q string, def bool) map[string]any {
 			from += end + 1
 			line++
 		}
+		if found {
+			files++
+		}
 		return nil
 	})
 	return map[string]any{"ok": true, "hits": append(defs, hits...), "truncated": cut, "files": files, "defs": len(defs)}
+}
+
+// nameRe is a name: letters of any script, digits, _ and $.
+var nameRe = regexp.MustCompile(`^[\p{L}\p{N}_$]{1,80}$`)
+
+// isNameRune tells the runes a name is made of, as nameRe does.
+func isNameRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsNumber(r) || r == '_' || r == '$'
+}
+
+// maxMisses caps the places on one line where q is only a part of a longer name.
+const maxMisses = 1000
+
+// findIn is the byte offset of q in line, or -1. With whole only a place where
+// q is not part of a longer name counts: the first such place on the line.
+// With fold the line is lowered once and walked with two offsets, one in the
+// lowered line and one in the line itself (lowering can change lengths).
+func findIn(line []byte, q string, fold, whole bool) int {
+	if !whole {
+		return lineIndex(line, q, fold)
+	}
+	hay := line
+	if fold {
+		hay = bytes.ToLower(line)
+	}
+	i, j := 0, 0 // the same place: i in line, j in hay
+	step := func() rune {
+		r, w := utf8.DecodeRune(line[i:])
+		if fold {
+			j += utf8.RuneLen(unicode.ToLower(r)) // bytes.ToLower lowers rune by rune, a broken byte becomes U+FFFD
+		} else {
+			j += w
+		}
+		i += w
+		return r
+	}
+	for miss := 0; miss < maxMisses && j <= len(hay); miss++ {
+		k := bytes.Index(hay[j:], []byte(q))
+		if k < 0 {
+			return -1
+		}
+		k += j
+		for j < k && i < len(line) {
+			step()
+		}
+		at := i
+		for j < k+len(q) && i < len(line) {
+			step()
+		}
+		before, _ := utf8.DecodeLastRune(line[:at])
+		after, _ := utf8.DecodeRune(line[i:])
+		if (at == 0 || !isNameRune(before)) && (i == len(line) || !isNameRune(after)) {
+			return at
+		}
+		for i < len(line) { // the rest of this longer name holds no whole q
+			if r, _ := utf8.DecodeRune(line[i:]); !isNameRune(r) {
+				break
+			}
+			step()
+		}
+	}
+	return -1
 }
 
 // lineIndex is the byte offset of q in line, or -1. With fold the line is
