@@ -8,16 +8,16 @@ import (
 	"strings"
 )
 
-// rootOps are the editor page's commands that write a file, run something in
-// the opened folder, change the index or commit, or hand a file's text to a tab.
-// Each must name the folder the page has open (request.Root, as hello and
-// chroot gave it in "dir"); handle refuses it when that is not the server's
-// folder, and otherwise the command works in exactly the folder that was
-// compared, whatever chroot does meanwhile.
-// Not checked: the git screen's commands (gitlog gitshow gitdiff gitfetch
-// gitbranchdel gitpushdel), which do not send the folder, and the commands
-// that only read (tree branch search peek def githead gitchanges).
-var rootOps = map[string]bool{"open": true, "save": true, "live": true, "term": true, "gitstage": true, "gitprep": true, "gitpush": true}
+// freeOps are the commands that do not depend on the opened folder: hello
+// enters the session, dirs and chroot choose a folder by their own path,
+// termkill commitkill livestop stop this socket's own process, close forgets a
+// watched file. Every other command must name the folder the page has open
+// (request.Root, as hello and chroot gave it in "dir"); handle refuses it with
+// errFolder when the root is missing or is not the server's folder, and
+// otherwise the command works in exactly the folder that was compared,
+// whatever chroot does meanwhile. The page keeps the same list as AWAY_OPS
+// (web/js/net.js); .claude/tests/root_check.py compares the two.
+var freeOps = map[string]bool{"hello": true, "dirs": true, "chroot": true, "termkill": true, "commitkill": true, "livestop": true, "close": true}
 
 // ---------- commands ----------
 
@@ -39,7 +39,7 @@ type request struct {
 	Push  bool     `json:"push"`
 	Sid   string   `json:"sid"`  // hello: the id of the page load; the git frame shows its parent's
 	Take  bool     `json:"take"` // hello: take the session from the tab that holds it
-	Root  string   `json:"root"` // rootOps: the folder the page has open, as hello and chroot named it in "dir"
+	Root  string   `json:"root"` // all but freeOps: the folder the page has open, as hello and chroot named it in "dir"
 	Qual  string   `json:"qual"` // def: what stands before the dot, for a.b
 	Src   string   `json:"src"`  // def: the text of the file as the page has it, when it is not saved
 }
@@ -50,8 +50,8 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 	if r.Op != "hello" && !s.inSession(c) {
 		return fail(errNoSession)
 	}
-	root := s.rootDir() // read once: what a command of rootOps is checked against is what it then works in
-	if rootOps[r.Op] && r.Root != s.display(root) {
+	root := s.rootDir() // read once: what a command is checked against is what it then works in
+	if !freeOps[r.Op] && r.Root != s.display(root) {
 		return fail(errFolder)
 	}
 	switch r.Op {
@@ -61,7 +61,7 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		_, stamp := page()
 		return map[string]any{"ok": true, "root": filepath.Base(root), "dir": s.display(root), "v": serverVer, "page": stamp, "label": s.label, "busy": !in}
 	case "tree":
-		files, cut := s.tree()
+		files, cut := s.tree(root)
 		return map[string]any{"ok": true, "files": files, "truncated": cut}
 	case "open":
 		return s.open(c, r, root)
@@ -75,19 +75,19 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		name, detached := gitBranch(root) // no git binary, or it failed: at least the branch name
 		return map[string]any{"ok": true, "branch": name, "detached": detached}
 	case "search":
-		return s.search(r.Text, r.Def)
+		return s.search(root, r.Text, r.Def)
 	case "githead":
-		return s.gitHead(r.Path)
+		return s.gitHead(root, r.Path)
 	case "peek":
-		return s.peek(r.Path, r.Line)
+		return s.peek(root, r.Path, r.Line)
 	case "def":
-		return s.def(r)
+		return s.def(r, root)
 	case "live":
 		return s.live(c, r, root)
 	case "term":
 		return s.term(c, r, root)
 	case "gitchanges":
-		return s.gitChanges()
+		return s.gitChanges(root)
 	case "gitprep":
 		return s.gitPrep(c, r, root)
 	case "gitmsg":
@@ -106,17 +106,17 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		c.stopLive()
 		return map[string]any{"ok": true}
 	case "gitbranchdel":
-		return gitBranchDelete(s.rootDir(), r.Path, r.Force)
+		return gitBranchDelete(root, r.Path, r.Force)
 	case "gitpushdel":
-		return gitRemoteDelete(s.rootDir(), r.Path)
+		return gitRemoteDelete(root, r.Path)
 	case "gitfetch":
-		return gitFetch(s.rootDir())
+		return gitFetch(root)
 	case "gitlog":
-		return gitLog(s.rootDir(), r.Path)
+		return gitLog(root, r.Path)
 	case "gitshow":
-		return gitShow(s.rootDir(), r.Hash)
+		return gitShow(root, r.Hash)
 	case "gitdiff":
-		return gitDiff(s.rootDir(), r.Hash, r.Path)
+		return gitDiff(root, r.Hash, r.Path)
 	case "dirs": // subfolders of a folder under home, for the folder picker
 		dir, err := s.folder(r.Path, false)
 		if err != nil {
@@ -144,7 +144,7 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		s.roots[dir] = true
 		s.mu.Unlock()
 		c.mu.Lock()
-		c.watch = map[string]int64{}
+		c.watch = map[string]watched{}
 		c.mu.Unlock()
 		return map[string]any{"ok": true, "root": filepath.Base(dir), "dir": s.display(dir)}
 	case "close":

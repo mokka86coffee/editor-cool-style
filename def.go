@@ -153,7 +153,7 @@ func (b *defBlock) json() map[string]any {
 
 // defLook carries one question through the files it leads to.
 type defLook struct {
-	s    *server
+	root string // the folder handle checked the request against
 	cur  string // the file the question came from, and its text as the page has it
 	src  string
 	seen map[string]bool
@@ -173,7 +173,7 @@ func (d *defLook) read(rel string) (string, bool) {
 		return *t, true
 	}
 	d.text[rel] = nil
-	p, err := d.s.resolve(rel)
+	p, err := resolveIn(d.root, rel)
 	if err != nil {
 		return "", false
 	}
@@ -194,7 +194,7 @@ func (d *defLook) isFile(rel string) bool {
 	if rel == "" || rel == ".." || strings.HasPrefix(rel, "../") {
 		return false
 	}
-	p, err := d.s.resolve(rel)
+	p, err := resolveIn(d.root, rel)
 	if err != nil {
 		return false
 	}
@@ -868,17 +868,17 @@ func stmtEnd(lines []string, at int, kind string) (end int, body, ok bool) {
 }
 
 // def answers a click on a name: decl when that line declares it, otherwise the blocks that do.
-func (s *server) def(r *request) map[string]any {
+func (s *server) def(r *request, root string) map[string]any {
 	name := r.Text
 	if !defNameRe.MatchString(name) {
 		return fail("bad name")
 	}
-	p, err := s.resolve(r.Path)
+	p, err := resolveIn(root, r.Path)
 	if err != nil {
 		return fail(err.Error())
 	}
 	cur := path.Clean(filepath.ToSlash(r.Path))
-	d := &defLook{s: s, cur: "", seen: map[string]bool{}, text: map[string]*string{}, cfg: map[string]*tsconfig{}}
+	d := &defLook{root: root, cur: "", seen: map[string]bool{}, text: map[string]*string{}, cfg: map[string]*tsconfig{}}
 	src := strings.ReplaceAll(r.Src, "\r\n", "\n")
 	if src == "" { // the page sends the text only when it differs from the file
 		if st, err := os.Stat(p); err != nil || !st.Mode().IsRegular() || st.Size() > maxFile {
@@ -929,7 +929,7 @@ func (s *server) def(r *request) map[string]any {
 		}
 	}
 	// not led anywhere by an import: every declaration of the name in the folder, this file and its language first
-	res := s.search(name, true)
+	res := s.search(root, name, true)
 	hits, _ := res["hits"].([]map[string]any)
 	type cand struct {
 		path string

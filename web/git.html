@@ -137,9 +137,14 @@ const demo = location.protocol === 'file:';
 let ws = null, seq = 0, online = false, out = false; const pend = new Map();
 // one tab per server: this frame belongs to the session of the editor page around it and shows that page's id (the page puts it in the frame's address)
 const SID = new URLSearchParams(location.search).get('s') || '';
+// every command but hello names the editor tab's own folder (beaconDir in net.js, read anew each time): the server refuses it while it is in another
+// folder, so this screen never shows or deletes another project's branches
+function myDir() { try { return parent !== window && typeof parent.beaconDir === 'function' ? parent.beaconDir() : ''; } catch (e) { return ''; } }
+const FOLDER = 'сервер сейчас в другой папке · git этой вкладки недоступен', NOPARENT = 'экран git открывается из редактора · Alt+G';
 function call(op, args) {
   if (demo) return Promise.resolve(mock(op, args || {}));
-  return new Promise((res, rej) => { if (!online) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, op === 'hello' ? { sid: SID } : null, args))); });
+  const root = op === 'hello' ? '' : myDir(); if (op !== 'hello' && !root) return Promise.reject(new Error(parent === window ? 'no parent' : 'folder changed'));
+  return new Promise((res, rej) => { if (!online) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, op === 'hello' ? { sid: SID } : { root }, args))); });
 }
 // the session is in another tab: this screen goes quiet and does not reconnect until the editor opens it again
 function lost() { out = true; online = false; try { ws.close(); } catch (e) {} if (!CM.length) empty('сессия в другой вкладке'); say('сессия в другой вкладке · здесь ничего не работает', true); }
@@ -184,11 +189,12 @@ function refsOf(c) {
     .map(r => { const tag = r.startsWith('tag: '), name = tag ? r.slice(5) : r, remote = !tag && name.includes('/') && !BR.some(b => b.n === name); return `<span class="ref${remote ? ' rm' : ''}" style="color:rgb(${tag ? '200,210,220' : LANE[c.l % LANE.length]})">${esc(name)}</span>`; }).join('');
 }
 
+let shownDir = null;   // the tab's folder BR and CM were read for
 async function load(afterFetch) {
-  let r;
+  const dir = demo ? '' : myDir(); let r;
   try { r = await call('gitlog', { path: extra }); }
-  catch (e) { BR = []; CM = []; render(); return empty(e.message === 'unknown command' ? 'сервер старой версии: остановите его и запустите заново' : e.message === 'not a repository' ? 'эта папка не в git-репозитории' : 'нет связи с сервером'); }
-  const keep = sel >= 0 && CM[sel] ? CM[sel].h : null;
+  catch (e) { shownDir = null; BR = []; CM = []; render(); return empty(e.message === 'unknown command' ? 'сервер старой версии: остановите его и запустите заново' : e.message === 'not a repository' ? 'эта папка не в git-репозитории' : e.message === 'folder changed' ? FOLDER : e.message === 'no parent' ? NOPARENT : 'нет связи с сервером'); }
+  shownDir = dir; const keep = sel >= 0 && CM[sel] ? CM[sel].h : null;
   prefix = r.prefix || ''; shown = r.all ? '*' : r.scope || r.branch || ''; if (!r.all && !r.scope) extra = '';
   const loc = r.branches || []; nLocal = loc.length; maxRemotes = r.maxRemotes || 15; BR = loc.concat(r.remotes || []); CM = r.commits || [];
   // what is changed and not committed yet sits on top of HEAD as a row of its own (only when the graph shows the current branch)
@@ -267,7 +273,7 @@ async function fetchNow(force) {
   if (demo || !online || fetching || (!force && Date.now() - fetchedAt < 60000)) return;
   const b = $('fetchB'); fetching = true; b.className = 'run'; b.textContent = 'fetch…'; b.title = 'идёт git fetch';
   try { await call('gitfetch'); fetchedAt = Date.now(); b.className = 'ok'; b.textContent = 'fetch · только что'; b.title = 'Обновлено. Клик — обновить ещё раз'; fetching = false; await load(true); }
-  catch (e) { fetching = false; b.className = 'err'; b.textContent = 'fetch не прошёл'; b.title = e.message === 'unknown command' ? 'сервер старой версии: перезапустите его' : e.message; }
+  catch (e) { fetching = false; b.className = 'err'; b.textContent = 'fetch не прошёл'; b.title = e.message === 'unknown command' ? 'сервер старой версии: перезапустите его' : e.message === 'folder changed' ? FOLDER : e.message === 'no parent' ? NOPARENT : e.message; }
 }
 setInterval(() => { const b = $('fetchB'); if (fetchedAt && !fetching && b.className === 'ok') { const m = (Date.now() - fetchedAt) / 60000 | 0; b.textContent = m ? `fetch · ${m} мин назад` : 'fetch · только что'; } }, 20000);
 
@@ -356,7 +362,7 @@ async function act(btn) {
     if (e.message === 'not merged') {                                                       // git refused: the branch has commits that live nowhere else
       armed = { key, force: true }; row.querySelector('span').textContent = 'не слита! ещё клик удалит с коммитами'; armT = setTimeout(disarm, 6000); return;
     }
-    disarm(); say(({ 'this is the current branch': 'нельзя удалить текущую ветку', 'protected branch': 'main и master отсюда не удаляются', 'no remote branch': 'у ветки нет пары на сервере', 'unknown command': 'сервер старой версии: перезапустите его', 'push timed out': 'сервер не ответил' })[e.message] || e.message, true);
+    disarm(); say(({ 'this is the current branch': 'нельзя удалить текущую ветку', 'protected branch': 'main и master отсюда не удаляются', 'no remote branch': 'у ветки нет пары на сервере', 'unknown command': 'сервер старой версии: перезапустите его', 'push timed out': 'сервер не ответил', 'folder changed': FOLDER + ' · ничего не удалено', 'no parent': NOPARENT })[e.message] || e.message, true);
   }
 }
 $('branches').addEventListener('click', async e => {                                       // the graph follows the branch that was clicked
@@ -379,7 +385,10 @@ addEventListener('keydown', e => {
 });
 $('back').addEventListener('click', back);
 $('fetchB').addEventListener('click', () => fetchNow(true));
-addEventListener('message', e => { if (e.data !== 'beacon-git-open' || e.source !== parent) return; if (demo || online) load(); else if (out) connect(); });
+addEventListener('message', e => { if (e.data !== 'beacon-git-open' || e.source !== parent) return;
+  disarm();   // nothing stays armed; the lists and the chosen commit go only when the tab's folder is another one now, before load answers
+  if (!demo && myDir() !== shownDir) { BR = []; CM = []; sel = -1; render(); empty('…'); }
+  if (demo || online) load(); else if (out) connect(); });
 addEventListener('focus', () => { if (demo || online) load(); });
 let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { render(); }, 160); });
 

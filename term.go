@@ -298,8 +298,8 @@ func badRepoPath(f string) bool {
 // gitChanges lists the changed, new and deleted files of the working tree
 // with git's two status letters; "staged" says whether the file is (also) in
 // the index, that is, whether the next commit takes it.
-func (s *server) gitChanges() map[string]any {
-	top, ok := gitTop(s.rootDir())
+func (s *server) gitChanges(root string) map[string]any {
+	top, ok := gitTop(root)
 	if !ok {
 		return map[string]any{"ok": true, "none": true}
 	}

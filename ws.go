@@ -24,7 +24,7 @@ type conn struct {
 	nc    net.Conn
 	wmu   sync.Mutex
 	mu    sync.Mutex
-	watch map[string]int64 // rel path -> mtime the page knows
+	watch map[string]watched // rel path -> the folder it was opened in and the mtime the page knows
 
 	liveStop func() // stops the live run in progress, if any
 	liveSeq  int64
@@ -54,7 +54,7 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 	if rw.Flush() != nil {
 		return
 	}
-	c := &conn{srv: s, rw: rw, nc: nc, watch: map[string]int64{}}
+	c := &conn{srv: s, rw: rw, nc: nc, watch: map[string]watched{}}
 	done := make(chan struct{})
 	defer close(done)
 	defer s.leave(c)

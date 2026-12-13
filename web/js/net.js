@@ -6,12 +6,14 @@ let ws = null, seq = 0; const pend = new Map();
 // kept in memory only: a duplicated tab gets a new one. hello carries it, and the git frame shows the same one
 const SID = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
 // myDir is the folder this tab works in, '' until it has one: the server's when the tab first enters the session, afterwards only what the tab itself
-// opened (Alt+O). hello never changes it. Every command but hello carries it as root, and the server refuses to open, save or run anything when its
-// own folder is another one. While the tab is away (see docs.js) call asks nothing but hello, and dirs and chroot for the folder picker
+// opened (Alt+O). hello never changes it. Every command but hello carries it as root, and the server refuses everything but AWAY_OPS when the root
+// is not its own folder. Until the tab has a folder it sends nothing but hello; while the tab is away (see docs.js) only AWAY_OPS.
+// The git frame (git.html) asks beaconDir for the same folder before each of its commands
 let myDir = '';
-const AWAY_OPS = new Set(['hello', 'dirs', 'chroot', 'termkill', 'commitkill', 'livestop', 'close']);   // away: the way out, and stopping this socket's own processes (no folder in them)
+const AWAY_OPS = new Set(['hello', 'dirs', 'chroot', 'termkill', 'commitkill', 'livestop', 'close']);   // the commands with no folder in them, the same list as freeOps in ops.go: the way out, and stopping this socket's own processes
+window.beaconDir = () => myDir;
 function call(op, args) {
-  return new Promise((res, rej) => { if (away && !AWAY_OPS.has(op)) return rej(new Error('folder away')); if (!online) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, op === 'hello' ? { sid: SID } : { root: myDir }, args))); });
+  return new Promise((res, rej) => { if (!myDir && op !== 'hello') return rej(new Error('no folder')); if (away && !AWAY_OPS.has(op)) return rej(new Error('folder away')); if (!online) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, op === 'hello' ? { sid: SID } : { root: myDir }, args))); });
 }
 async function onDiskChange(path, mtime, gone) {
   const d = docs.get(path); if (!d || (!gone && mtime === d.mtime)) return;
@@ -23,7 +25,7 @@ async function onDiskChange(path, mtime, gone) {
   } catch (e) {}
 }
 // the page and the server have to be the same build: an old tab on a new server (or the other way round) is the usual reason for "it stopped working"
-const PAGE = '__BEACON_PAGE__', NEED_SERVER = 24;
+const PAGE = '__BEACON_PAGE__', NEED_SERVER = 25;
 if (PAGE === '__BEACON_PAGE__') $('buildTag').hidden = true;                                 // opened as a file: the stamp was never written, so the placeholder stays hidden
 function stale(h) {
   if ((h.v || 0) < NEED_SERVER) { online = false; flashMsg = ['сервер старой версии · остановите его и запустите заново', true]; clearTimeout(flashT); paintTag(); return true; }

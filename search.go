@@ -32,7 +32,7 @@ func defPattern(name string) *regexp.Regexp {
 
 // search looks for a text in the files of the folder. With def set, the query
 // is a name: lines that declare it come first and are marked.
-func (s *server) search(q string, def bool) map[string]any {
+func (s *server) search(root, q string, def bool) map[string]any {
 	hits := []map[string]any{}
 	var defs []map[string]any
 	var defRe *regexp.Regexp
@@ -43,7 +43,7 @@ func (s *server) search(q string, def bool) map[string]any {
 		return map[string]any{"ok": true, "hits": hits}
 	}
 	fold := q == strings.ToLower(q) && defRe == nil
-	root, deadline, cut, files := s.rootDir(), time.Now().Add(4*time.Second), false, 0
+	deadline, cut, files := time.Now().Add(4*time.Second), false, 0
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -116,8 +116,8 @@ func (s *server) search(q string, def bool) map[string]any {
 }
 
 // peek returns a few lines around one place of a file, for a look without opening it.
-func (s *server) peek(rel string, line int) map[string]any {
-	p, err := s.resolve(rel)
+func (s *server) peek(root, rel string, line int) map[string]any {
+	p, err := resolveIn(root, rel)
 	if err != nil {
 		return fail(err.Error())
 	}

@@ -17,8 +17,7 @@ import (
 var skipDirs = map[string]bool{".git": true, "node_modules": true, ".venv": true, "venv": true, "__pycache__": true,
 	"dist": true, "build": true, ".idea": true, ".next": true, "target": true, ".cache": true, ".DS_Store": true}
 
-func (s *server) tree() ([]string, bool) {
-	root := s.rootDir()
+func (s *server) tree(root string) ([]string, bool) {
 	files, cut := []string{}, false
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -47,7 +46,11 @@ func (s *server) tree() ([]string, bool) {
 
 // resolve turns a path sent by the page into a real path, and refuses anything
 // that would land outside the opened folder (.., absolute paths, symlinks out).
-func (s *server) resolve(rel string) (string, error) { return resolveIn(s.rootDir(), rel) }
+// watched is a file a page has open: the folder open and save found it in, and the mtime the page knows.
+type watched struct {
+	root  string
+	mtime int64
+}
 
 // resolveIn is resolve for a folder the caller has already read.
 func resolveIn(root, rel string) (string, error) {
@@ -99,7 +102,7 @@ func (s *server) open(c *conn, r *request, root string) map[string]any {
 		text = strings.ReplaceAll(text, "\r\n", "\n")
 	}
 	c.mu.Lock()
-	c.watch[r.Path] = mtimeMs(st)
+	c.watch[r.Path] = watched{root, mtimeMs(st)}
 	c.mu.Unlock()
 	return map[string]any{"ok": true, "text": text, "mtime": mtimeMs(st), "crlf": crlf}
 }
@@ -164,7 +167,7 @@ func (s *server) save(c *conn, r *request, root string) map[string]any {
 		return fail("write failed")
 	}
 	c.mu.Lock()
-	c.watch[r.Path] = mtimeMs(st)
+	c.watch[r.Path] = watched{root, mtimeMs(st)}
 	c.mu.Unlock()
 	return map[string]any{"ok": true, "mtime": mtimeMs(st)}
 }
@@ -180,13 +183,17 @@ func (s *server) watchLoop(c *conn, done <-chan struct{}) {
 		case <-t.C:
 		}
 		c.mu.Lock()
-		paths := make([]string, 0, len(c.watch))
-		for p := range c.watch {
-			paths = append(paths, p)
+		paths := make(map[string]string, len(c.watch))
+		for p, w := range c.watch {
+			paths[p] = w.root
 		}
 		c.mu.Unlock()
-		for _, rel := range paths {
-			p, err := s.resolve(rel)
+		cur := s.rootDir()
+		for rel, root := range paths {
+			if root != cur { // opened in a folder the server has left: not this project's file, nothing to report until the folder is back
+				continue
+			}
+			p, err := resolveIn(root, rel)
 			if err != nil {
 				continue
 			}
@@ -195,12 +202,12 @@ func (s *server) watchLoop(c *conn, done <-chan struct{}) {
 			known, still := c.watch[rel]
 			var ev map[string]any
 			switch {
-			case !still:
+			case !still || known.root != root:
 			case err != nil:
 				delete(c.watch, rel)
 				ev = map[string]any{"ev": "gone", "path": rel}
-			case mtimeMs(st) != known:
-				c.watch[rel] = mtimeMs(st)
+			case mtimeMs(st) != known.mtime:
+				c.watch[rel] = watched{root, mtimeMs(st)}
 				ev = map[string]any{"ev": "changed", "path": rel, "mtime": mtimeMs(st)}
 			}
 			c.mu.Unlock()

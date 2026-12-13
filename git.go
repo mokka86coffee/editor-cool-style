@@ -54,12 +54,11 @@ func gitBranch(dir string) (string, bool) {
 }
 
 // gitHead returns the committed text of a file, for the changed-line marks.
-func (s *server) gitHead(rel string) map[string]any {
-	p, err := s.resolve(rel)
+func (s *server) gitHead(root, rel string) map[string]any {
+	p, err := resolveIn(root, rel)
 	if err != nil {
 		return fail(err.Error())
 	}
-	root := s.rootDir()
 	in, err := filepath.Rel(root, p)
 	if err != nil {
 		return fail("bad path")
