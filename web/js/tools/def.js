@@ -1,10 +1,10 @@
 'use strict';
 // ---- def: Cmd/Ctrl+click or F12 on a name. Where the name is only used, its declaration alone opens in a small window by the name;
 // on the line that declares it, the search window opens with every place it is used. The caret stays where it is ----
-const df = { defs: [], i: 0, seq: 0, name: '', at: null, more: false };
+const df = { defs: [], i: 0, seq: 0, name: '', at: null, more: false, pkg: '' };
 function nameAt() {                                                                        // the name at the caret and what stands before its dot. A caret just after the name (the right half of its last letter) still belongs to it
   if (!cur || ta.selectionStart !== ta.selectionEnd) return null;
-  const v = ta.value, W = /[\w$]/; let at = ta.selectionStart;
+  const v = ta.value, W = /[\p{L}\p{N}_$]/u; let at = ta.selectionStart;
   if (at > 0 && !W.test(v[at] || '') && W.test(v[at - 1])) at--;
   let i = at, j = at; while (i > 0 && W.test(v[i - 1])) i--; while (j < v.length && W.test(v[j])) j++;
   const name = v.slice(i, j); if (!name || /^\d/.test(name) || name.length > 80) return null;
@@ -19,12 +19,12 @@ async function defOpen() {
   catch (e) { if (seq === df.seq && cur === d) peekOpen('proj', true); return; }
   if (seq !== df.seq || cur !== d) return;
   if (r.decl) return peekOpen('proj', true);                                               // the declaration itself was clicked: where it is used
-  df.name = n.name; df.at = n; df.defs = r.defs || []; df.more = !!r.more; df.i = 0; if (!$('peek').hidden) peekClose(); dfPaint();
+  df.name = n.name; df.at = n; df.defs = r.defs || []; df.more = !!r.more; df.pkg = r.pkg || ''; df.i = 0; if (!$('peek').hidden) peekClose(); dfPaint();
 }
 function dfPaint() {
   const el = $('df'), code = $('dfCode'), b = df.defs[df.i], many = df.defs.length > 1; el.hidden = false;
   $('dfPath').textContent = b ? '\u200e' + b.path + ':' + b.line : ''; $('dfPath').hidden = !b; $('dfCount').textContent = many ? `${df.i + 1}/${df.defs.length}${df.more ? '+' : ''}` : '';
-  if (!b) code.innerHTML = `<span class="q note">объявление «${esc(df.name)}» не найдено</span>`;
+  if (!b) code.innerHTML = `<span class="q note">${df.pkg ? 'из пакета ' + esc(df.pkg) : 'объявление «' + esc(df.name) + '» не найдено'}</span>`;
   else { const L = langOf(b.path), st = scan(b.lines.join('\n'), L).states;
     code.innerHTML = b.lines.map((l, i) => `<span class="q${b.from + i === b.line ? ' at' : ''}" data-n="${b.from + i}">${l.length > 600 ? esc(l.slice(0, 600)) + '…' : paint(l, st[i], L) || ' '}</span>`).join('') + (b.cut ? `<span class="q note">… ещё ${b.all - b.lines.length} строк: блок длинный, показано начало</span>` : ''); }
   // by the name: under its line when the block fits there, over it otherwise; as tall as the block, up to the room there is
@@ -41,7 +41,7 @@ function dfPaint() {
 function dfClose(back) { if ($('df').hidden) return; $('df').hidden = true; df.seq++; if (back && cur) ta.focus({ preventScroll: true }); }
 async function dfGo() {
   const b = df.defs[df.i]; if (!b) return; dfClose(); await openFile(b.path);
-  if (cur && cur.path === b.path) { gotoLine(b.line); const c = lineText(Math.min(b.line, nLines) - 1, ta.value).search(new RegExp('(?<![\\w$])' + df.name.replace(/\$/g, '\\$') + '(?![\\w$])')); if (c >= 0) { const s = starts[Math.min(b.line, nLines) - 1] + c; ta.setSelectionRange(s, s + df.name.length); draw(); } }
+  if (cur && cur.path === b.path) { gotoLine(b.line); const c = lineText(Math.min(b.line, nLines) - 1, ta.value).search(new RegExp('(?<![\\p{L}\\p{N}_$])' + df.name.replace(/\$/g, '\\$') + '(?![\\p{L}\\p{N}_$])', 'u')); if (c >= 0) { const s = starts[Math.min(b.line, nLines) - 1] + c; ta.setSelectionRange(s, s + df.name.length); draw(); } }
 }
 $('df').addEventListener('keydown', e => {
   const code = $('dfCode'), many = df.defs.length > 1; let hit = true;

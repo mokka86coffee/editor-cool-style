@@ -1,0 +1,29 @@
+# Go to definition on the page: names in any script, a name imported from a package, an ordinary name.
+#   python3 .claude/tests/def_page.py
+from beacon_test import *
+
+FILES = {'uni.js': 'const имя = 1;\nconsole.log(имя)\n',
+         'pkg.js': "import { x } from 'left-pad';\nconsole.log(x);\n",
+         'plain.js': 'function plain() { return 1; }\nplain();\n'}
+
+def f12_at(pg, needle, nth=-1, shift=1):                                         # the caret inside the last (nth) occurrence of needle, then F12
+    pg.evaluate("([n, k, s]) => { const t = document.getElementById('ta'); t.focus(); const i = k < 0 ? t.value.lastIndexOf(n) : t.value.indexOf(n); t.setSelectionRange(i + s, i + s); }", [needle, nth, shift])
+    key(pg, 'F12', .4)
+
+BIN = build()
+with browser() as br:
+    srv = start(BIN, project(FILES), home=tempfile.mkdtemp(prefix='home-', dir=TMP))
+    pg = page(br, srv.url)
+    waits(pg, lambda s: s['ses'] == '' and s['ws'] == 1, 'the page to connect')
+    open_file(pg, 'uni.js'); f12_at(pg, 'имя)', -1, 1)
+    check('a name with Cyrillic letters: the declaration is shown', waits(pg, "!$('df').hidden && /const имя/.test($('dfCode').textContent)", 'def card'), ev(pg, "$('dfCode').textContent"))
+    key(pg, 'Escape')
+    open_file(pg, 'pkg.js'); f12_at(pg, 'x);', -1, 0)
+    check('a name from a package: the caption says «из пакета left-pad»', waits(pg, "!$('df').hidden && /из пакета left-pad/.test($('dfCode').textContent)", 'package caption'), ev(pg, "$('dfCode').textContent"))
+    key(pg, 'Escape')
+    open_file(pg, 'plain.js'); f12_at(pg, 'plain();', -1, 2)
+    check('an ordinary name still finds its declaration', waits(pg, "!$('df').hidden && /function plain/.test($('dfCode').textContent)", 'def card'), ev(pg, "$('dfCode').textContent"))
+    key(pg, 'Escape')
+    check('no page errors', not pg.errs, pg.errs)
+    pg.context.close(); stop(srv)
+done('def_page')
