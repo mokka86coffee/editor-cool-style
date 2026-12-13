@@ -41,7 +41,7 @@ with browser() as br:
     cls = ev(pg, "[...document.querySelectorAll('#hl .l')].map(l => l.className.split(' ').filter(c => c.startsWith('cf-')).join(''))")
     check('tinted lines: markers, ours, theirs', cls[:8] == ['', 'cf-m', 'cf-u', 'cf-u', 'cf-m', 'cf-t', 'cf-m', ''], cls[:8])
     lab = ev(pg, "[...document.querySelectorAll('#hl .cf-lab')].map(l => l.textContent)")
-    check('caption: names and actions', len(lab) == 2 and 'Updated upstream' in lab[0] and 'Stashed changes' in lab[0] and lab[0].endswith('ours · theirs · оба'), lab)
+    check('caption: only the three actions', lab == ['ourstheirsоба'] * 2 and ev(pg, "[...document.querySelectorAll('#hl .cf-lab')].every(l => l.children.length === 3 && [...l.children].every(u => u.tagName === 'U' && u.dataset.k))"), lab)
     at(pg, 0); key(pg, 'Alt+KeyU')
     check('Alt+U keeps ours of the next block below the caret', text(pg) == 'head\na1\na2\nmid\n' + blk(['c1'], ['d1', 'd2'], 'HEAD', 'feature') + 'tail\n', text(pg))
     check('counter 1, caret on the first kept line', tag(pg) == 'конфликтов: 1' and ev(pg, "caret()[0]") == 1, [tag(pg), ev(pg, "caret()")])
@@ -91,13 +91,38 @@ with browser() as br:
     def box(sel):                                                                # waits for the caption: a click may redraw the lines
         waits(pg, lambda _: ev(pg, f"!!document.querySelector('#hl .cf-lab {sel}')"), 'caption ' + sel, 5)
         return ev(pg, f"(() => {{ const u = document.querySelector('#hl .cf-lab {sel}').getBoundingClientRect(); return [u.left + u.width / 2, u.top + u.height / 2]; }})()")
-    box('b'); check('long marker: the caption moved over it', ev(pg, "parseFloat(document.querySelector('#hl .cf-lab').style.left) < edBody.clientWidth"), ev(pg, "document.querySelector('#hl .cf-lab').style.left"))
-    pg.mouse.click(*box('b')); time.sleep(.3)
+    def gap():                                                                   # between «ours» and «theirs»: over the marker's text, on no action
+        box('u[data-k=n]')
+        return ev(pg, "(() => { const a = document.querySelector('#hl .cf-lab u[data-k=u]').getBoundingClientRect(), b = document.querySelector('#hl .cf-lab u[data-k=n]').getBoundingClientRect(); return [(a.right + b.left) / 2, (a.top + a.bottom) / 2]; })()")
+    gap(); check('long marker: the caption moved over it, inside the field', ev(pg, "document.querySelector('#hl .cf-lab').getBoundingClientRect().right <= edBody.getBoundingClientRect().right"), ev(pg, "document.querySelector('#hl .cf-lab').style.left"))
+    pg.mouse.click(*gap()); time.sleep(.3)
     check('a click on the marker text under the caption only puts the caret', text(pg) == L and ev(pg, "caret()[0]") == 1, [ev(pg, "caret()"), text(pg)[:20]])
     pg.keyboard.down('Shift'); pg.mouse.click(*box('u[data-k=n]')); pg.keyboard.up('Shift'); time.sleep(.3)
     check('Shift+click on «theirs» does not resolve', text(pg) == L, text(pg)[:20])
     pg.mouse.click(*box('u[data-k=n]')); time.sleep(.3)
     check('a plain click on «theirs» of a moved caption resolves', text(pg) == 'x\nt\ny\n', repr(text(pg)[:30]))
+    # D108: the owner's block (package.json): two different tints in the default theme and in «лёд»; the caption only the three actions,
+    # after the marker's text and apart from each other, at the largest size with two fonts; a click on each still resolves
+    open_file(pg, 'package.json'); at(pg, len(PKG)); time.sleep(.3)
+    BG = "(s => getComputedStyle(document.querySelector('#hl .l.' + s)).backgroundColor)"
+    for th in (0, 1):
+        ev(pg, f"setTheme({th})"); time.sleep(.3); u, t = ev(pg, BG + "('cf-u')"), ev(pg, BG + "('cf-t')")
+        check(f'theme {th}: ours and theirs tinted differently', u != t and 'rgba(0, 0, 0, 0)' not in (u, t), [u, t])
+    GEO = """(() => { const l = document.querySelector('#hl .cf-lab'), r = n => { const b = n.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+      const g = document.createRange(); g.selectNodeContents(l.parentNode); g.setEndBefore(l);
+      return [l.textContent, [...l.children].map(r), r(g)]; })()"""
+    meet = lambda a, b: a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+    _, rest = PKG.split('>>>>>>> Stashed changes\n'); o, t = '  "version": "10.5.3-37d091220261303",\n', '  "version": "10.5.3-37d091220261421",\n'
+    ev(pg, "setSize(SIZES.length - 1)")
+    for fn in ('Martian Mono', 'Azeret Mono'):
+        ev(pg, f"setFont(FONTS.findIndex(f => f[0] === '{fn}'))"); ev(pg, "document.fonts.ready.then(() => 0)"); time.sleep(.6); box('u')
+        txt, w, mk = ev(pg, GEO)
+        check(f'{fn}: the caption is the three actions only', txt == 'ourstheirsоба' and len(w) == 3, txt)
+        check(f'{fn}: the actions apart from each other and after the marker text', not any(meet(w[i], w[k]) for i in range(3) for k in range(i + 1, 3)) and not any(meet(x, mk) for x in w) and w[0][0] > mk[2], [w, mk])
+        for k, kept in (('u', o), ('n', t), ('b', o + t)):
+            pg.mouse.click(*box(f'u[data-k={k}]')); time.sleep(.3)
+            check(f'{fn}: a click on «{k}» resolves', text(pg) == '{\n' + kept + rest, repr(text(pg)[:60]))
+            undo(pg); time.sleep(.2); at(pg, len(PKG))
     if SHOT:
         open_file(pg, 'package.json'); at(pg, 0); time.sleep(.5); pg.screenshot(path=SHOT)
         open_file(pg, 'grid.ts'); at(pg, 0); time.sleep(.5); pg.screenshot(path=SHOT.replace('.png', '-ts.png'))

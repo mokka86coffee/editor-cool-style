@@ -6,9 +6,11 @@
 // The blocks are kept until the text changes: typing and paste (an `input` event, seen first by a capturing listener on the window) and every
 // script that sets `ta.value` (a file switch, undo and redo, a reload from disk; the property of `ta` is wrapped for that) raise `cf.dirty`.
 // `cfBlocks()`, asked from `draw()` through `drawAfter`, the caption and the minimap, tests that flag and only then runs `cfScan`, which reads
-// past one `indexOf` only when the text holds `<<<<<<<`. In the code field ours lines are tinted teal, theirs amber, the marker lines and the base part dimmed, and the
-// `<<<<<<<` line carries a caption at its right end (moved left over the marker's text when the field is too narrow for both): the names
-// from the markers next to «ours» and «theirs» and the actions «ours · theirs · оба». A plain click on an action is caught by a mousedown on
+// past one `indexOf` only when the text holds `<<<<<<<`. In the code field ours lines are tinted in the gutter's "added" green, theirs in its
+// "changed" amber (fixed colours, not the theme's accent, so the sides differ in every theme), the marker lines and the base part dimmed, and
+// the `<<<<<<<` line carries a caption after its text, in the line's own flow: only the actions «ours · theirs · оба», each in its side's
+// colour (the side names are read in the marker lines). When the field is too narrow for both, the caption is shifted left over the
+// marker's text, by its width measured once per text, window, theme, font and size. A plain click on an action is caught by a mousedown on
 // the text box, which lies over the painted lines; only the boxes of the three action words count, so a click anywhere else on the caption,
 // or with Shift, Ctrl, Cmd or Alt held, goes to the text as usual. Alt+U keeps ours, Alt+N theirs, Alt+B both (ours then theirs) for the
 // block under the caret or the next one below it; markers and the base part go. The four keys act only when the open file has a block, the
@@ -24,6 +26,13 @@ const cf = { dirty: true, blocks: [], set: null, w: [] };          // w: the mea
 }
 addEventListener('input', e => { if (e.target === ta) cf.dirty = true; }, true);
 addEventListener('resize', () => { cf.w = []; });
+// the caption's width depends on the font: forget it after a theme, font or size change and when a web font has loaded
+new MutationObserver(() => { cf.w = []; }).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-syn'] });
+new MutationObserver(() => { cf.w = []; }).observe($('ed'), { attributes: true, attributeFilter: ['style'] });
+if (document.fonts) {
+  const again = () => { cf.w = []; if (cf.blocks.length) try { draw(); } catch (e) {} };
+  document.fonts.ready.then(again); document.fonts.addEventListener('loadingdone', again);
+}
 const CF_OPEN = /^<{7}(?: |$)/, CF_BASE = /^\|{7}(?: |$)/, CF_CLOSE = /^>{7}(?: |$)/;
 function cfBlocks() {                                                                     // the blocks of the open file, scanned again only after a change
   if (!cur) return [];
@@ -104,7 +113,7 @@ function cfKey(e) {
 }
 addEventListener('keydown', cfKey, true);
 // the painted lines: run after each `draw()` (which builds the lines of `#hl` anew, captions gone with them); only the visible lines of blocks
-// are touched, and a caption's width is read from the page once per text and window size
+// are touched, and a caption's width is read from the page once per text, window, theme, font and size
 function cfPaint() {
   const bl = cfBlocks(); if (!bl.length) return;
   const kids = hl.children, m = /translateY\((-?[\d.]+)px\)/.exec(hl.style.transform), a = m ? Math.round(+m[1] / LH) : 0, z = a + kids.length - 1, v = ta.value;
@@ -114,20 +123,17 @@ function cfPaint() {
       const el = kids[i - a]; if (!el || !el.classList.contains('l')) continue;
       el.classList.add(i === b.a || i === b.base || i === b.mid || i === b.z ? 'cf-m' : i < (b.base >= 0 ? b.base : b.mid) ? 'cf-u' : i < b.mid ? 'cf-b' : 'cf-t');
     }
-    if (b.a >= a && b.a <= z && kids[b.a - a]) {                                           // kept inside the visible width: over the marker's end when it is long
-      const lab = kids[b.a - a].appendChild(cfLabel(b, j, v)), room = edBody.scrollLeft + edBody.clientWidth - 40 - (cf.w[j] ??= lab.offsetWidth);
-      if (parseFloat(lab.style.left) > room) lab.style.left = Math.max(edBody.scrollLeft, room) + 'px';
+    if (b.a >= a && b.a <= z && kids[b.a - a]) {                                           // after the marker's text; shifted left over it only when it would leave the field
+      const line = v.slice(b.a0, b.a1).replace(/\r$/, ''), x = colX(line, line.length) + Math.round(3 * CHW);
+      const lab = kids[b.a - a].appendChild(cfLabel(j, Math.round(3 * CHW))), room = edBody.scrollLeft + edBody.clientWidth - 40 - (cf.w[j] ??= lab.offsetWidth);
+      if (x > room) lab.style.left = Math.round(Math.max(edBody.scrollLeft, room) - x) + 'px';
     }
   }
 }
-function cfLabel(b, j, v) {
-  const lab = document.createElement('span'), t = (tag, txt, cls) => { const n = document.createElement(tag); n.textContent = txt; if (cls) n.className = cls; lab.appendChild(n); return n; };
-  lab.className = 'cf-lab'; lab.dataset.j = j;
-  const line = v.slice(b.a0, b.a1).replace(/\r$/, '');
-  lab.style.left = Math.round(colX(line, line.length) + 3 * CHW) + 'px';
-  t('b', 'ours', 'u'); if (b.nu) t('i', b.nu); t('span', ' · '); t('b', 'theirs', 'n'); if (b.nt) t('i', b.nt);
-  t('span', '  ', 'gap');
-  t('u', 'ours', 'u').dataset.k = 'u'; t('span', ' · '); t('u', 'theirs', 'n').dataset.k = 'n'; t('span', ' · '); t('u', 'оба').dataset.k = 'b';
+function cfLabel(j, gap) {                                                                 // the three actions, nothing else
+  const lab = document.createElement('span');
+  lab.className = 'cf-lab'; lab.dataset.j = j; lab.style.marginLeft = gap + 'px';
+  for (const [k, txt] of [['u', 'ours'], ['n', 'theirs'], ['b', 'оба']]) { const u = document.createElement('u'); u.className = k; u.dataset.k = k; u.textContent = txt; lab.appendChild(u); }
   return lab;
 }
 drawAfter.push(cfPaint);

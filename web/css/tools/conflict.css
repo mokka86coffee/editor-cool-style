@@ -1,13 +1,17 @@
-/* merge conflict blocks in the code field (js/tools/conflict.js): ours tinted teal, theirs amber, markers and the base part dimmed */
-#hl .l.cf-u { background: color-mix(in srgb, var(--teal) 9%, transparent); box-shadow: -10px 0 0 color-mix(in srgb, var(--teal) 9%, transparent); }
-#hl .l.cf-t { background: color-mix(in srgb, var(--hot) 9%, transparent); box-shadow: -10px 0 0 color-mix(in srgb, var(--hot) 9%, transparent); }
+/* merge conflict blocks in the code field (js/tools/conflict.js): ours in the gutter's "added" green, theirs in its "changed" amber (marks.css),
+   fixed colours rather than the theme's accent, so the two sides differ in every theme; a faint tint and a 2 px bar on the left, the code
+   keeps its own colours. Markers and the base part dimmed. */
+#hl .l.cf-u { --cfc: #5fd38a; } #hl .l.cf-t { --cfc: #e0b34f; }
+#hl .l.cf-u, #hl .l.cf-t { background: color-mix(in srgb, var(--cfc) 11%, transparent); box-shadow: -10px 0 0 color-mix(in srgb, var(--cfc) 11%, transparent); }
+#hl .l.cf-u::after, #hl .l.cf-t::after { content: ""; position: absolute; left: -10px; top: 0; bottom: 0; width: 2px; background: var(--cfc); }
+/* the caret's line keeps its underline (code.css) next to the bar: both drawn by the one ::after */
+#hl .l.cur.cf-u::after, #hl .l.cur.cf-t::after { right: 0; width: auto; height: auto;
+  background: linear-gradient(var(--cfc), var(--cfc)) 0 0 / 2px 100% no-repeat,
+              linear-gradient(90deg, rgba(79,209,197,.7), rgba(79,209,197,.1) 35%, rgba(79,209,197,0)) 2px calc(100% - 3px) / calc(100% - 2px) 1px no-repeat; }
 #hl .l.cf-m, #hl .l.cf-b { opacity: .42; }
-#hl .l.cf-m { background: color-mix(in srgb, var(--mute) 8%, transparent); }
-/* the caption at the right end of the `<<<<<<<` line: names from the markers and the actions; absolute, so no line moves */
-#hl .cf-lab { position: absolute; top: 0; height: var(--lh); display: flex; align-items: center; gap: .5em; font: 500 8px/1 var(--caps); letter-spacing: .3em; text-transform: uppercase; color: var(--mute); white-space: nowrap; text-shadow: none; padding: 0 8px; background: rgba(5,8,13,.82); border-radius: 2px; }
-#hl .cf-lab b { font-weight: 600; } #hl .cf-lab .u { color: var(--teal); } #hl .cf-lab .n { color: var(--hot); }
-#hl .cf-lab i { font-style: normal; letter-spacing: .18em; opacity: .7; }
-#hl .cf-lab .gap { width: 2em; }
-#hl .cf-lab u { text-decoration: none; padding: 2px 6px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 2px; color: #cfdbe4; }
-#hl .cf-lab u.u { color: var(--teal); } #hl .cf-lab u.n { color: var(--hot); }
+/* the caption after the `<<<<<<<` line's text: the three actions in the line's flow, no backing; shifted left (relative) only when too long */
+#hl .cf-lab { position: relative; display: inline-flex; align-items: center; gap: 1.3em; vertical-align: middle; font: 500 .72em/1 var(--caps); letter-spacing: .24em; text-transform: uppercase; white-space: nowrap; text-shadow: none; }
+#hl .cf-lab u { position: relative; text-decoration: none; padding: 2px 5px 2px 6px; border: 1px solid color-mix(in srgb, currentColor 40%, transparent); border-radius: 2px; color: #cfdbe4; }
+#hl .cf-lab u.u { color: #5fd38a; } #hl .cf-lab u.n { color: #e0b34f; }
+#hl .cf-lab u + u::before { content: "·"; position: absolute; left: -.95em; top: 50%; transform: translateY(-50%); letter-spacing: 0; color: var(--mute); pointer-events: none; }
 #hl .l.cf-m:has(.cf-lab) { opacity: 1; } #hl .l.cf-m:has(.cf-lab) > :not(.cf-lab) { opacity: .42; }
