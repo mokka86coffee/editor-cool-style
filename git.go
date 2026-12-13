@@ -82,19 +82,23 @@ func git(dir string, args ...string) ([]byte, error) {
 	return cmd.Output()
 }
 
+// netWait is how long a git command that talks to the remote (fetch, the
+// delete on the server) may take; then it is stopped with all it started.
+var netWait = 45 * time.Second
+
 // gitFetch updates what is known about the remote (git fetch). It is the one
 // git command here that touches the network and the repository, and it only
 // moves remote-tracking refs: no merge, no checkout. It never asks anything:
 // if the remote wants a password typed in, it fails instead of hanging.
 func gitFetch(dir string) map[string]any {
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), netWait)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", "-C", dir, "fetch", "--quiet")
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
 	if os.Getenv("GIT_SSH_COMMAND") == "" {
 		cmd.Env = append(cmd.Env, "GIT_SSH_COMMAND=ssh -oBatchMode=yes")
 	}
-	out, err := cmd.CombinedOutput()
+	out, err := groupOutput(cmd, true)
 	if ctx.Err() != nil {
 		return fail("fetch timed out")
 	}
@@ -152,7 +156,7 @@ func gitBranchDelete(dir, name string, force bool) map[string]any {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", "-C", dir, "branch", flag, "--", name)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
-	if out, err := cmd.CombinedOutput(); err != nil {
+	if out, err := groupOutput(cmd, true); err != nil {
 		if strings.Contains(string(out), "not fully merged") {
 			return fail("not merged")
 		}
@@ -185,14 +189,14 @@ func gitRemoteDelete(dir, name string) map[string]any {
 	if branch == "main" || branch == "master" {
 		return fail("protected branch")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), netWait)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", "-C", dir, "push", remote, "--delete", branch)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
 	if os.Getenv("GIT_SSH_COMMAND") == "" {
 		cmd.Env = append(cmd.Env, "GIT_SSH_COMMAND=ssh -oBatchMode=yes")
 	}
-	res, err := cmd.CombinedOutput()
+	res, err := groupOutput(cmd, true)
 	if ctx.Err() != nil {
 		return fail("push timed out")
 	}

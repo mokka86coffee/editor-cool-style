@@ -23,6 +23,8 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"errors"
 	"log"
 	"os"
 	"os/exec"
@@ -79,6 +81,31 @@ func endGroup(cmd *exec.Cmd) {
 	termLive.Delete(cmd)
 	groupMu.Unlock()
 	guardSend("-" + strconv.Itoa(cmd.Process.Pid))
+}
+
+// groupOutput runs cmd, made with exec.CommandContext, as a group of its own
+// and returns what it printed (with stderr when combined). When the context
+// ends first, the whole group is killed at once: git and the ssh or credential
+// helper it started. Whatever still holds the output open after that is not
+// waited for longer than a second, so the answer comes right after the time
+// limit.
+func groupOutput(cmd *exec.Cmd, combined bool) ([]byte, error) {
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if combined {
+		cmd.Stderr = &out
+	}
+	cmd.Cancel = func() error { termKill(cmd, true); return nil }
+	cmd.WaitDelay = time.Second
+	if err := startGroup(cmd); err != nil {
+		return nil, err
+	}
+	err := cmd.Wait()
+	endGroup(cmd)
+	if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState.Success() { // it ended well; a helper left in the background held the output
+		err = nil
+	}
+	return out.Bytes(), err
 }
 
 // lateKill is the SIGKILL that follows a Ctrl+C that was not enough. It goes

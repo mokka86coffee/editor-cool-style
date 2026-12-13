@@ -10,8 +10,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"sync"
 )
@@ -78,18 +80,32 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 		c.mu.Unlock()
 		if slowOps[req.Op] { // must not hold up what is asked next on this connection: a fetch can wait on the network for most of a minute
 			go func(req request) {
-				res := s.handle(c, &req)
+				res := safeAnswer(req.Op, func() map[string]any { return s.handle(c, &req) })
 				res["id"] = req.ID
 				_ = c.send(res)
 			}(req)
 			continue
 		}
-		res := s.handle(c, &req)
+		res := safeAnswer(req.Op, func() map[string]any { return s.handle(c, &req) })
 		res["id"] = req.ID
 		if c.send(res) != nil {
 			return
 		}
 	}
+}
+
+// safeAnswer runs the handler of one request. A panic in it ends only that
+// request: it is written to the log with its stack and answered with
+// "internal error"; the server and the socket go on. Locks in the handlers
+// are held only over assignments and map operations, so none is left held.
+func safeAnswer(op string, h func() map[string]any) (res map[string]any) {
+	defer func() {
+		if p := recover(); p != nil {
+			log.Printf("panic in %q: %v\n%s", op, p, debug.Stack())
+			res = fail("internal error")
+		}
+	}()
+	return h()
 }
 
 // read returns the next complete text message, answering pings on the way.

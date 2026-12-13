@@ -3,13 +3,11 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 )
@@ -56,15 +54,13 @@ func termKill(cmd *exec.Cmd, hard bool) {
 	_ = syscall.Kill(-cmd.Process.Pid, sig)
 }
 
-var (
-	shellPathOnce sync.Once
-	shellPathVal  string
-)
-
 // shellPath is the PATH of the user's own interactive shell. The server may
 // have been started from somewhere that has less in it (no nvm, no Homebrew),
 // and then a git hook would not find node or the linter, though the same
-// commit works in a terminal window. Asked once, then remembered.
+// commit works in a terminal window. Asked once, then remembered, also when
+// the shell did not answer in time: a hung rc file must not hold up every
+// commit. The wait is hard: the group is killed at the limit, and if something
+// it left behind still holds the output, the answer is not waited for.
 func shellPath() string {
 	shellPathOnce.Do(func() {
 		sh := os.Getenv("BEACON_SHELL")
@@ -74,20 +70,21 @@ func shellPath() string {
 		if b := filepath.Base(sh); b != "zsh" && b != "bash" {
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), shellPathWait)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, sh, "-ilc", `printf '\036%s\036' "$PATH"`)
 		cmd.Env = append(os.Environ(), "TERM=xterm-256color")
-		cmd.Cancel = func() error { termKill(cmd, true); return nil }
-		cmd.WaitDelay = 2 * time.Second
-		var out bytes.Buffer
-		cmd.Stdout = &out
-		if startGroup(cmd) == nil {
-			_ = cmd.Wait()
-			endGroup(cmd)
-		}
-		if p := strings.Split(out.String(), "\x1e"); len(p) >= 3 && strings.Contains(p[1], "/") {
-			shellPathVal = p[1]
+		got := make(chan string, 1)
+		go func() {
+			out, _ := groupOutput(cmd, false)
+			got <- string(out)
+		}()
+		select {
+		case out := <-got:
+			if p := strings.Split(out, "\x1e"); len(p) >= 3 && strings.Contains(p[1], "/") {
+				shellPathVal = p[1]
+			}
+		case <-time.After(shellPathWait + 1500*time.Millisecond): // groupOutput should have given up by now: do not wait for it
 		}
 	})
 	return shellPathVal

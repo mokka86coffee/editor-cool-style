@@ -9,11 +9,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -197,13 +199,41 @@ func (s *server) runSteps(c *conn, r *request, steps []termStep, dir string, ev 
 		}
 	}()
 	go func() {
-		freed := false
-		defer func() { // whatever way this ends, the slot is given back
-			c.mu.Lock()
-			if !freed {
+		freed, piped := false, false
+		var running *exec.Cmd // started and not yet let go by endGroup
+		// A safeguard for a panic below: the running step is stopped, the pipe
+		// closed, the slot given back and the page told the run is over.
+		defer func() {
+			p := recover()
+			if p == nil {
+				return
+			}
+			log.Printf("panic in a %s run: %v\n%s", ev, p, debug.Stack())
+			if running != nil { // killed with its group, reaped, let go
+				termKill(running, true)
+				_ = running.Wait()
+				endGroup(running)
+			}
+			if !piped {
+				pw.Close()
+				pr.Close()
+				close(done)
+			}
+			if !c.mu.TryLock() { // the panic came while c.mu was held here: the slot cannot be given back
+				log.Printf("%s run: its slot stays busy until the socket closes", ev)
+				return
+			}
+			lost := !freed
+			if lost {
 				*slot = nil
 			}
 			c.mu.Unlock()
+			if lost {
+				if after != nil {
+					after()
+				}
+				_ = c.push(map[string]any{"ev": ev, "run": run, "k": "end", "code": -1, "cwd": s.display(dir), "killed": false})
+			}
 		}()
 		code := 0
 		for _, st := range steps {
@@ -223,6 +253,7 @@ func (s *server) runSteps(c *conn, r *request, steps []termStep, dir string, ev 
 				code = -1
 				break
 			}
+			running = st.cmd
 			c.mu.Lock()
 			live = st.cmd
 			stop = killed // a stop that came while it was starting found nothing to stop: do it now
@@ -232,6 +263,7 @@ func (s *server) runSteps(c *conn, r *request, steps []termStep, dir string, ev 
 			}
 			werr := st.cmd.Wait()
 			endGroup(st.cmd)
+			running = nil
 			var ee *exec.ExitError
 			if errors.As(werr, &ee) {
 				code = ee.ExitCode()
@@ -250,6 +282,7 @@ func (s *server) runSteps(c *conn, r *request, steps []termStep, dir string, ev 
 		pr.Close()
 		<-read
 		close(done)
+		piped = true
 		cwd := dir
 		if p := strings.Split(string(held), string(rune(termMark))); len(p) >= 3 {
 			if n, err := strconv.Atoi(strings.TrimSpace(p[1])); err == nil {
@@ -290,6 +323,14 @@ func gitTop(root string) (string, bool) {
 	}
 	return strings.TrimSpace(string(out)), true
 }
+
+// What shellPath (term_unix.go) asks the user's shell once and remembers; on
+// Windows no shell is asked.
+var (
+	shellPathOnce sync.Once
+	shellPathVal  string
+	shellPathWait = 8 * time.Second // then the PATH of the server is used, and the shell is not asked again
+)
 
 func gitEnv() []string {
 	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
