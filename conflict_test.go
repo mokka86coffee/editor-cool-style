@@ -66,3 +66,58 @@ func TestWorkTreeConflict(t *testing.T) {
 		t.Fatalf("unlisted conflict not added first: %v", got)
 	}
 }
+
+// gitOp names the half-done operation by git's own files: a merge, a
+// cherry-pick and a rebase that stopped on a conflict, nothing after an
+// abort, and in a linked worktree the worktree's own state only.
+func TestGitOp(t *testing.T) {
+	dir := t.TempDir()
+	run := func(d string, args ...string) {
+		t.Helper()
+		c := exec.Command("git", args...)
+		c.Dir = d
+		c.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t", "GIT_EDITOR=true")
+		c.Run()
+	}
+	put := func(d, text string) {
+		if err := os.WriteFile(filepath.Join(d, "f.txt"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(dir, "init", "-q", "-b", "main")
+	put(dir, "1\n")
+	run(dir, "add", ".")
+	run(dir, "commit", "-qm", "one")
+	run(dir, "checkout", "-qb", "other")
+	put(dir, "other\n")
+	run(dir, "commit", "-qam", "other")
+	run(dir, "checkout", "-q", "main")
+	put(dir, "main\n")
+	run(dir, "commit", "-qam", "main")
+	if got := gitOp(dir); got != "" {
+		t.Fatalf("clean: %q", got)
+	}
+	for _, c := range []struct {
+		op, abort string
+		args      []string
+	}{
+		{"merge", "merge", []string{"merge", "other"}},
+		{"cherry", "cherry-pick", []string{"cherry-pick", "other"}},
+		{"rebase", "rebase", []string{"rebase", "other"}},
+	} {
+		run(dir, c.args...)
+		if got := gitOp(dir); got != c.op {
+			t.Fatalf("%s: %q", c.op, got)
+		}
+		run(dir, c.abort, "--abort")
+		if got := gitOp(dir); got != "" {
+			t.Fatalf("after %s --abort: %q", c.op, got)
+		}
+	}
+	wt := filepath.Join(t.TempDir(), "wt")
+	run(dir, "worktree", "add", "-q", "-b", "side", wt, "main")
+	run(wt, "merge", "other")
+	if got, main := gitOp(wt), gitOp(dir); got != "merge" || main != "" {
+		t.Fatalf("worktree: %q, main checkout: %q", got, main)
+	}
+}

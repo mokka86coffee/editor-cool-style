@@ -21,8 +21,12 @@ addEventListener('message', async e => {
 
 // ---- current branch under the GIT mark, re-read every few seconds ----
 const GITMARK = { '=': 'есть конфликты слияния', '$': 'есть спрятанное в stash', '✘': 'есть удалённые файлы', '»': 'есть переименованные файлы', '!': 'есть изменённые файлы', '+': 'есть подготовленное к коммиту (stage)', '?': 'есть новые неотслеживаемые файлы' };
+let gitOp = '', gitOpDir = null;                                                          // the operation the repository is in: merge, rebase, cherry or '' (tools/conflict.js names the sides by it), and the folder it was read for
 function paintBranch(r) {                                                                   // the same marks as in a shell prompt: [$+] ⇡2 ⇣1
   const e = $('gitBranch'), tips = [];
+  let op = gitOp;                                                                           // no answer or no field: the last known one; a new folder forgets it
+  if (r) { if (myDir !== gitOpDir) { gitOpDir = myDir; op = ''; } if ('gitop' in r) op = r.gitop || ''; }
+  if (op !== gitOp) { gitOp = op; if (cur) queueDraw(); }
   if (!r || !r.branch) { e.textContent = online ? 'нет репозитория' : '—'; e.className = 'none'; e.title = ''; $('cmBtn').classList.remove('has'); return; }
   let html = esc(r.branch);
   if (r.detached) tips.push('HEAD не на ветке');

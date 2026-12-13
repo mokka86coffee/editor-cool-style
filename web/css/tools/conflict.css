@@ -1,17 +1,42 @@
-/* merge conflict blocks in the code field (js/tools/conflict.js): ours in the gutter's "added" green, theirs in its "changed" amber (marks.css),
-   fixed colours rather than the theme's accent, so the two sides differ in every theme; a faint tint and a 2 px bar on the left, the code
-   keeps its own colours. Markers and the base part dimmed. */
-#hl .l.cf-u { --cfc: #5fd38a; } #hl .l.cf-t { --cfc: #e0b34f; }
-#hl .l.cf-u, #hl .l.cf-t { background: color-mix(in srgb, var(--cfc) 11%, transparent); box-shadow: -10px 0 0 color-mix(in srgb, var(--cfc) 11%, transparent); }
-#hl .l.cf-u::after, #hl .l.cf-t::after { content: ""; position: absolute; left: -10px; top: 0; bottom: 0; width: 2px; background: var(--cfc); }
+/* merge conflict blocks in the code field (js/tools/conflict.js). Ours (top) a quiet teal, theirs (bottom) amber: fixed colours rather than
+   the theme's accent, so the two sides differ in every theme («лёд» included); a faint tint fading to the right and a 2 px bar on the left,
+   the code keeps its own colours. The base part (diff3) pale. Marker lines keep their height; their text is hidden and #cfLayer draws a
+   hairline with a caption on them; the line under the caret (.cf-raw) shows its raw text. */
+#hl, #cfLayer { --cfa: 79, 209, 197; --cfb: 255, 190, 110; --cfx: 255, 107, 112; }
+#hl .l.cf-u { --cfc: var(--cfa); } #hl .l.cf-t { --cfc: var(--cfb); }
+#hl .l.cf-u, #hl .l.cf-t { background: linear-gradient(90deg, rgba(var(--cfc), .11), transparent 75%); box-shadow: -10px 0 0 rgba(var(--cfc), .11); transition: opacity .25s, filter .25s; }
+#hl .l.cf-u::after, #hl .l.cf-t::after { content: ""; position: absolute; left: -10px; top: 0; bottom: 0; width: 2px; background: rgba(var(--cfc), .7); }
 /* the caret's line keeps its underline (code.css) next to the bar: both drawn by the one ::after */
 #hl .l.cur.cf-u::after, #hl .l.cur.cf-t::after { right: 0; width: auto; height: auto;
-  background: linear-gradient(var(--cfc), var(--cfc)) 0 0 / 2px 100% no-repeat,
+  background: linear-gradient(rgba(var(--cfc), .7), rgba(var(--cfc), .7)) 0 0 / 2px 100% no-repeat,
               linear-gradient(90deg, rgba(79,209,197,.7), rgba(79,209,197,.1) 35%, rgba(79,209,197,0)) 2px calc(100% - 3px) / calc(100% - 2px) 1px no-repeat; }
-#hl .l.cf-m, #hl .l.cf-b { opacity: .42; }
-/* the caption after the `<<<<<<<` line's text: the three actions in the line's flow, no backing; shifted left (relative) only when too long */
-#hl .cf-lab { position: relative; display: inline-flex; align-items: center; gap: 1.3em; vertical-align: middle; font: 500 .72em/1 var(--caps); letter-spacing: .24em; text-transform: uppercase; white-space: nowrap; text-shadow: none; }
-#hl .cf-lab u { position: relative; text-decoration: none; padding: 2px 5px 2px 6px; border: 1px solid color-mix(in srgb, currentColor 40%, transparent); border-radius: 2px; color: #cfdbe4; }
-#hl .cf-lab u.u { color: #5fd38a; } #hl .cf-lab u.n { color: #e0b34f; }
-#hl .cf-lab u + u::before { content: "·"; position: absolute; left: -.95em; top: 50%; transform: translateY(-50%); letter-spacing: 0; color: var(--mute); pointer-events: none; }
-#hl .l.cf-m:has(.cf-lab) { opacity: 1; } #hl .l.cf-m:has(.cf-lab) > :not(.cf-lab) { opacity: .42; }
+#hl .l.cf-b { opacity: .38; }
+#hl .l.cf-m, #hl .l.cf-m * { color: transparent !important; text-shadow: none !important; }
+#hl .l.cf-raw { opacity: .6; }
+/* pointing at a side: it lights up, the other dims and is struck through; the middle line lights both */
+#hl .l.cf-u.cfh-u, #hl .l.cf-t.cfh-n { filter: brightness(1.45); } #hl .l:is(.cf-u, .cf-t).cfh-b { filter: brightness(1.3); }
+#hl .l.cf-t.cfh-u, #hl .l.cf-u.cfh-n { opacity: .32; text-decoration: line-through; text-decoration-color: rgba(var(--cfx), .7); }
+#hl .l.cf-b:is(.cfh-u, .cfh-n, .cfh-b) { opacity: .2; }
+/* the kept lines flash once after a choice */
+#hl .l.cf-kept { animation: cf-kept .9s ease-out both; } @keyframes cf-kept { 0% { filter: brightness(2.2); text-shadow: 0 0 14px #fff; } }
+/* the layer over the text box: captions, strips and the middle line; only the captions a click chooses with take the pointer, with the
+   cursor of a button (base.css). The strips are drawn only: the text box under them takes the pointer and shows a button's cursor while a
+   side's strip is lit (.cf-pick); the code text and the rest of the middle line keep the text box and its cursor */
+#cfLayer { position: absolute; left: 0; top: 0; right: 0; height: 0; pointer-events: none; z-index: 2; }
+#cfLayer > div { position: absolute; }
+#cfLayer .cf-cap, #cfLayer .cf-mid { right: 24px; display: flex; align-items: center; gap: 1.2em; white-space: nowrap; overflow: hidden;
+  font: 500 calc(clamp(8.5px, .6vw, 10px) * var(--cs, 1) * var(--cz, 1) * .74) var(--caps); letter-spacing: .3em; text-transform: uppercase; color: var(--mute); }
+#cfLayer .cf-cap::after, #cfLayer .cf-mid::after { content: ""; flex: 1; min-width: 2em; height: 1px; background: linear-gradient(90deg, rgba(120,160,175,.35), transparent); }
+#cfLayer .cf-cap.u { color: rgba(var(--cfa), .9); } #cfLayer .cf-cap.n { color: rgba(var(--cfb), .9); }
+#cfLayer .cf-cap.u::after { background: linear-gradient(90deg, rgba(var(--cfa), .4), transparent); } #cfLayer .cf-cap.n::after { background: linear-gradient(90deg, rgba(var(--cfb), .4), transparent); }
+#cfLayer .who { flex: none; } #cfLayer .who[data-k] { pointer-events: auto; cursor: var(--mcp); transition: filter .2s; } #cfLayer .who[data-k]:hover { filter: brightness(1.5); }
+#cfLayer em { font-style: normal; text-transform: none; letter-spacing: .12em; margin-left: 1.1em; opacity: .55; }
+#cfLayer .cf-mid .both { flex: none; align-self: stretch; display: flex; align-items: center; padding: 0 1.2em 0 .5em; margin-left: -.5em; pointer-events: auto; cursor: var(--mcp);
+  opacity: 0; color: var(--ink, #dfeaea); transition: opacity .2s; } #cfLayer .cf-mid:is(:hover, .on) .both { opacity: 1; }
+#cfLayer .cf-mid:is(:hover, .on)::after { background: linear-gradient(90deg, rgba(var(--cfa), .6), rgba(var(--cfb), .5) 40%, transparent); }
+#cfLayer .cf-strip { left: 0; } #ta.cf-pick { cursor: var(--mcp); }
+#cfLayer .cf-strip.u.on { background: linear-gradient(90deg, transparent 30%, rgba(var(--cfa), .16)); } #cfLayer .cf-strip.n.on { background: linear-gradient(90deg, transparent 30%, rgba(var(--cfb), .16)); }
+/* a file with conflicts: a mark on its tab and on its row in the commit window */
+.tab.cf span::before, #cmFiles i.cf { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; vertical-align: middle; background: #ff6b5c; box-shadow: 0 0 6px rgba(255,107,92,.6); }
+#cmFiles i.cf { flex: none; margin: 0; }
+@media (prefers-reduced-motion: reduce) { #hl .l.cf-kept { animation: none; } #hl .l.cf-u, #hl .l.cf-t { transition: none; } }

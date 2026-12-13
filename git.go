@@ -73,6 +73,32 @@ func (s *server) gitHead(root, rel string) map[string]any {
 
 // ---------- git, read-only ----------
 
+// gitOp names the operation that left the repository of dir half done, by the
+// files git keeps for it: "rebase" (rebase-merge or rebase-apply), "cherry"
+// (CHERRY_PICK_HEAD), "merge" (MERGE_HEAD), or "" for none, or when git
+// fails. The paths come from `git rev-parse --git-path`, so a linked worktree
+// is asked about its own state, not the main checkout's.
+func gitOp(dir string) string {
+	out, err := git(dir, "rev-parse", "--git-path", "rebase-merge", "--git-path", "rebase-apply", "--git-path", "CHERRY_PICK_HEAD", "--git-path", "MERGE_HEAD")
+	if err != nil {
+		return ""
+	}
+	names := []string{"rebase", "rebase", "cherry", "merge"}
+	for i, p := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		p = strings.TrimSpace(p)
+		if i >= len(names) || p == "" {
+			break
+		}
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(dir, p)
+		}
+		if _, err := os.Stat(p); err == nil {
+			return names[i]
+		}
+	}
+	return ""
+}
+
 // git runs a git command in dir and returns its output. Nothing here writes to
 // the repository: no fetch, no checkout, and no optional index locks.
 func git(dir string, args ...string) ([]byte, error) {

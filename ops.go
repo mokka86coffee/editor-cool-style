@@ -82,6 +82,7 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 	case "branch":
 		if st := gitStatus(root); st != nil {
 			st["ok"] = true
+			st["gitop"] = gitOp(root)
 			return st
 		}
 		name, detached := gitBranch(root) // no git binary, or it failed: at least the branch name

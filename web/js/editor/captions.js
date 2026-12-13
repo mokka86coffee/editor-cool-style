@@ -16,7 +16,7 @@ function paintTabs() {
     if (!el) { el = document.createElement('button'); el.type = 'button'; el.className = 'tab in'; el.innerHTML = '<i></i><span></span>'; tabEls.set(d, el); box.appendChild(el); setTimeout(() => el.classList.remove('in'), 600); }
     const dir = tabDir(d), name = base(d.path);
     if (el.firstChild.textContent !== dir) el.firstChild.textContent = dir; if (el.lastChild.textContent !== name) el.lastChild.textContent = name;
-    el.dataset.i = i; el.title = d.path + ' · Alt+клик закрывает'; el.classList.toggle('on', d === cur); el.classList.toggle('dirty', !!d.dirty);
+    el.dataset.i = i; el.title = d.path + ' · Alt+клик закрывает'; el.classList.toggle('on', d === cur); el.classList.toggle('dirty', !!d.dirty); el.classList.toggle('cf', cfCount(d) > 0);
     if (d === cur && tabCur !== d) { el.classList.remove('sw'); void el.offsetWidth; el.classList.add('sw'); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   });
   tabCur = cur;
