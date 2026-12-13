@@ -2,7 +2,6 @@
 // ---- scenes: themes that replace the matter with another picture; same beacon point B, Q is the ring radius in screen heights ----
 const SC_HEAD = `precision highp float;
 uniform vec2 R, B; uniform float T, E, Q, F, L; uniform vec3 C;
-float h1(float n){return fract(sin(n*127.1)*43758.5453);}
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}

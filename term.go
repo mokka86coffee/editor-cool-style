@@ -300,6 +300,7 @@ func (s *server) runSteps(c *conn, r *request, steps []termStep, dir string, ev 
 	}
 	c.termSeq++
 	run := c.termSeq
+	startRoot := c.termRoot // the folder the run started in
 	*slot = func() {
 		c.mu.Lock()
 		killed = true
@@ -426,7 +427,7 @@ func (s *server) runSteps(c *conn, r *request, steps []termStep, dir string, ev 
 		}
 		c.mu.Lock()
 		*slot, freed = nil, true
-		if ev == "term" {
+		if ev == "term" && c.termRoot == startRoot { // another folder opened meanwhile keeps its own
 			c.termCwd = cwd
 		}
 		if after != nil {
