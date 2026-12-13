@@ -30,7 +30,9 @@ function measure() {
   // a whole number of pixels per line: fractional line heights are snapped differently by the two layers, and over thousands of lines the caret drifts off its text
   LH = Math.max(10, Math.round(parseFloat(getComputedStyle(hl).fontSize) * 1.85)); $('ed').style.setProperty('--lh', LH + 'px');
   { const cs = getComputedStyle(hl); stick.style.fontFamily = cs.fontFamily; stick.style.fontSize = cs.fontSize; stick.style.fontWeight = cs.fontWeight; stick.style.letterSpacing = cs.letterSpacing; stick.style.tabSize = cs.tabSize; stick.style.textTransform = cs.textTransform; stickKey = '~'; }
-  const s = document.createElement('span'); s.textContent = '0'.repeat(50); s.style.visibility = 'hidden'; hl.appendChild(s); CHW = s.getBoundingClientRect().width / 50 || 6; s.remove();
+  // a long sample: the piece of a long line is placed tens of thousands of characters in, where the error of a short one adds up to pixels
+  const s = document.createElement('span'); s.textContent = '0'.repeat(5000); s.style.visibility = 'hidden'; hl.appendChild(s); CHW = s.getBoundingClientRect().width / 5000 || 6; s.remove();
+  { const cs = getComputedStyle(hl); TAB = +cs.tabSize || 4; wideW.clear(); wideCtx.font = cs.font; wideCtx.letterSpacing = cs.letterSpacing; }
 }
 function rescan() {
   const r = scan(ta.value, lang); starts = r.starts; states = r.states; nLines = starts.length;
@@ -39,12 +41,28 @@ function rescan() {
 }
 function lineAt(off) { let a = 0, b = nLines - 1; while (a < b) { const m = (a + b + 1) >> 1; if (starts[m] <= off) a = m; else b = m - 1; } return a; }
 function caret() { const at = ta.selectionDirection === 'backward' ? ta.selectionStart : ta.selectionEnd, ln = lineAt(at); return [ln, at - starts[ln]]; }
+const LONG = 2000;                                                                         // longer lines (minified files) are not coloured, and only the part of them in view is laid out: shadowed text 100 000 characters wide takes seconds to paint
+let TAB = 4; const wideW = new Map(), wideCtx = document.createElement('canvas').getContext('2d');   // the width of each character outside ASCII, measured once in the layer's font
+function longPiece(l) {                                                                    // the piece of a long line around the visible part, plain, moved to where it stands in the line
+  const from = edBody.scrollLeft - 200 * CHW, to = edBody.scrollLeft + edBody.clientWidth + 200 * CHW;
+  let x = 0, k = 0, c0 = -1, x0 = 0;
+  while (k < l.length && x < to) {                                                         // by code points, so the piece never cuts a surrogate pair
+    if (c0 < 0 && x >= from) { c0 = k; x0 = x; }
+    const c = l.charCodeAt(k), n = c >= 0xd800 && c < 0xdc00 ? 2 : 1;
+    if (c === 9) x += (TAB - Math.round(x / CHW) % TAB) * CHW;                            // to the next tab stop, as the textarea does
+    else if (c < 128) x += CHW;
+    else { const ch = l.substr(k, n); let w = wideW.get(ch); if (w === undefined) wideW.set(ch, w = wideCtx.measureText(ch).width); x += w; }
+    k += n;
+  }
+  if (c0 < 0) { c0 = k; x0 = x; }
+  return `<span data-c0="${c0}" style="margin-left:${x0.toFixed(2)}px">${esc(l.slice(c0, k))}</span>`;
+}
 function draw() {
   drawQ = 0;
   const top = edBody.scrollTop, a = Math.max(0, Math.floor(top / LH) - 4), b = Math.min(nLines, Math.ceil((top + edBody.clientHeight) / LH) + 4), v = ta.value, [ln, col] = caret();
   let html = '';
   const lv = cur && cur.lv && cur.lv.items.size ? cur.lv : null, mk = cur && cur.marks;
-  for (let i = a; i < b; i++) { const l = v.slice(starts[i], i + 1 < nLines ? starts[i + 1] - 1 : v.length); const f = mk ? mk[i] | (i === nLines - 1 && mk[nLines] ? 8 : 0) : 0; html += `<span class="l${i === ln ? ' cur' : ''}${f & 2 ? ' mm' : f & 1 ? ' ma' : ''}">${paint(l, states[i], lang) || ' '}${lv && lv.items.has(i + 1) ? liveNote(lv, i + 1) : ''}${i === ln ? '<i></i>' : ''}${f & 4 ? '<s class="dl"></s>' : ''}${f & 8 ? '<s class="dl b"></s>' : ''}</span>`; }
+  for (let i = a; i < b; i++) { const l = v.slice(starts[i], i + 1 < nLines ? starts[i + 1] - 1 : v.length); const f = mk ? mk[i] | (i === nLines - 1 && mk[nLines] ? 8 : 0) : 0; html += `<span class="l${i === ln ? ' cur' : ''}${f & 2 ? ' mm' : f & 1 ? ' ma' : ''}">${l.length > LONG ? longPiece(l) : paint(l, states[i], lang) || ' '}${lv && lv.items.has(i + 1) ? liveNote(lv, i + 1) : ''}${i === ln ? '<i></i>' : ''}${f & 4 ? '<s class="dl"></s>' : ''}${f & 8 ? '<s class="dl b"></s>' : ''}</span>`; }
   hl.style.transform = `translateY(${a * LH}px)`; hl.innerHTML = html; stickPaint(top, v);
   posEl.textContent = cur ? `стр ${ln + 1} · кол ${col + 1}` : '';
 }
