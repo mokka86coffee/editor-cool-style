@@ -4,6 +4,17 @@
 .ed-cap .f { color: #fff; display: flex; align-items: center; gap: 9px; }
 .ed-cap .f i { width: 4px; height: 4px; border-radius: 50%; background: var(--hot); box-shadow: 0 0 9px 2px var(--hot); }
 .ed-body { max-height: var(--edh, 45vh); overflow: auto; scrollbar-width: none; } .ed-body::-webkit-scrollbar { display: none; }
+/* the last step of Alt+E: the code area over the whole window, on the opaque ground of the page, above the scene, the menu, the strip and the terminal;
+   the open files run in a row along its top, the beacon's caption (saved, errors) sits small in its lower right corner; cards, the palette and the commit window stay above it */
+html.edfull { --edpx: clamp(16px, 2.4vw, 36px); --edpt: 58px; }
+html.edfull .ed { position: fixed; z-index: 6; inset: 0 !important; padding: var(--edpt) var(--edpx) 30px; background: var(--bg); }
+html.edfull .ed-body { max-height: none; height: 100%; -webkit-mask-image: none; mask-image: none; }
+html.edfull #stick { top: var(--edpt); left: var(--edpx); right: var(--edpx); } html.edfull .ed.map-on #stick { right: calc(var(--edpx) + 66px); }
+html.edfull #map { top: var(--edpt); right: var(--edpx); } html.edfull #term { display: none; }
+html.edfull #side { z-index: 7; top: 14px; left: calc(var(--edpx) + 30px); right: var(--edpx); } html.edfull #side > button, html.edfull #side > .srow { display: none; }
+html.edfull #tabs { flex-direction: row; max-height: none; overflow: hidden; margin: 0; }
+html.edfull #tag { position: fixed; z-index: 7; left: auto !important; top: auto !important; right: var(--edpx); bottom: 7px; transform: none; text-align: right; } html.edfull #tag .m, html.edfull #tag .c { display: none; }
+@media (max-width: 860px) { html.edfull { --edpt: 16px; --edpx: 10px; } }
 .ed-in { position: relative; }   /* room below the last line, so the end of the file can be scrolled up out of the dissolving zone */
 .ed-body { --top: 0px; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--top), #000 52%, rgba(0,0,0,.45) 78%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 var(--top), #000 52%, rgba(0,0,0,.45) 78%, transparent 100%); }   /* the code dissolves towards the bottom of the strip, and at the top once scrolled */
 .ed::before { display: none; content: ""; position: absolute; z-index: -1; inset: -30px -40px -40px -40px; opacity: .5; pointer-events: none; background: radial-gradient(closest-side, rgba(5,8,13,.8), rgba(5,8,13,.62) 55%, rgba(5,8,13,0)); }   /* a soft shadow under the code, so it reads over bright matter */

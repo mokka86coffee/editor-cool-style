@@ -60,7 +60,7 @@
 | вкладки слева, подпись у маяка, `flash` | `js/editor/captions.js` |
 | ввод и все горячие клавиши (`insert`, обработчики `keydown`) | `js/editor/typing.js` |
 | своя отмена (`histRecord`, `histStep`), изменённые строки (`lineMarks`) | `js/editor/history.js` |
-| высота поля кода (`EDH`, `setEdH`) | `js/editor/height.js` |
+| высота поля кода (`EDH`, `setEdH`; последняя ступень — всё окно: `edFull` (объявлен в `stage.js`, гасит `kick`), класс `html.edfull`, стили в `css/editor/code.css`) | `js/editor/height.js` |
 | палитра файлов и дерево, смена папки | `js/tools/palette.js` |
 | Live | `js/tools/live.js` |
 | окно поиска (в файле, по проекту) | `js/tools/peek.js` |

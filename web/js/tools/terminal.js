@@ -64,6 +64,7 @@ function tmCwd() { if (online && !tm.busy) call('term', { text: '' }).then(r => 
 function termToggle(on, quiet) {
   if (on === undefined) on = !(tm.on && document.activeElement === tmIn);      // open → focus → close
   if (on && !quiet && toolStop(false, true)) return;   // quiet: the terminal of the last visit, opened while the page loads, before the socket
+  if (on && edFull) setEdH(0);                                         // the code area over the whole window steps back to its first height
   if (on && !tm.cwd) tmCwd();
   tm.on = on; tmEl.hidden = !on; hero.classList.toggle('term-on', on); $('termBtn').classList.toggle('on', on);
   try { localStorage.setItem('beacon-term', on ? '1' : '0'); } catch (e) {}
