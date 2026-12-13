@@ -44,13 +44,8 @@ function rvGo() {
   const d = rv.d, h = rv.h, el = $('rv'); if (!h || el.hidden || rv.busy) return;
   if (d !== cur || ta.value !== rv.v || d.head !== rv.head || typeof d.head !== 'string') return rvClose(true);   // the text or the committed text moved on under the card: nothing to put back from it
   const v = rv.v, B = v.split('\n'), w = B.slice(0, h.b).concat(rv.head.split('\n').slice(h.a, h.a + h.na), B.slice(h.b + h.nb)).join('\n');
-  let p = 0, q = 0; const m = Math.min(v.length, w.length);
-  while (p < m && v.charCodeAt(p) === w.charCodeAt(p)) p++;
-  while (q < m - p && v.charCodeAt(v.length - 1 - q) === w.charCodeAt(w.length - 1 - q)) q++;
-  const at = Math.min(w.length, h.b ? B.slice(0, h.b).join('\n').length + 1 : 0), was = d.hist[d.hist.length - 1];
-  if (was) was.lock = true;                                // one step of its own, not glued to the typing before it
-  rv.busy = true; ta.setSelectionRange(p, v.length - q); insert(w.slice(p, w.length - q));   // the way typing and paste go: the history, the unsaved mark, the marks
-  ta.setSelectionRange(at, at); const op = d.hist[d.hist.length - 1]; if (op) { op.s0 = [at, at]; op.s1 = [at, at]; op.lock = true; }
+  const at = Math.min(w.length, h.b ? B.slice(0, h.b).join('\n').length + 1 : 0);
+  rv.busy = true; swapText(w, () => [at, at]);                // one step of its own in the history, the caret at the start of the stretch
   marksNow(d); reveal(); draw();
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return rvClose(false);
   el.classList.add('done'); rv.t = setTimeout(() => rvClose(false), 650);   // the new lines drift left and fade, the old ones light up (revert.css)

@@ -18,6 +18,18 @@ function histRecord() {
   }
   d.hist.push(op); if (d.hist.length > 800) d.hist.shift();
 }
+// swapText puts w in place of the current file's text as one step of the history of its own (one Cmd/Ctrl+Z gives the old text back).
+// Only the part that differs is replaced, through insert, the way typing and paste go: the unsaved mark, the marks. caret(p, q) is where the
+// caret goes, p and q being the lengths of the unchanged head and tail; sel0 is where undo puts it back (the same place when not given).
+function swapText(w, caret, sel0) {
+  const d = cur, v = ta.value; if (!d || v === w) return;
+  let p = 0, q = 0; const m = Math.min(v.length, w.length);
+  while (p < m && v.charCodeAt(p) === w.charCodeAt(p)) p++;
+  while (q < m - p && v.charCodeAt(v.length - 1 - q) === w.charCodeAt(w.length - 1 - q)) q++;
+  const was = d.hist[d.hist.length - 1]; if (was) was.lock = true;                         // not glued to the typing before it
+  ta.setSelectionRange(p, v.length - q); insert(w.slice(p, w.length - q));
+  const at = caret(p, q); ta.setSelectionRange(at[0], at[1]); const op = d.hist[d.hist.length - 1]; if (op) { op.s0 = sel0 || at; op.s1 = at; op.lock = true; }
+}
 function histStep(dir) {
   const d = cur; if (!d) return; histRecord();
   const op = (dir < 0 ? d.hist : d.redo).pop(); if (!op) return;

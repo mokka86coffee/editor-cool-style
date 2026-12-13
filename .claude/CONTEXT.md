@@ -2,7 +2,7 @@
 
 Этот файл написан для следующего чата с Claude (или человека), который продолжит проект с нуля. Подробности для пользователя лежат в `README.md` и `HOTKEYS.md`; здесь то, чего там нет: как всё устроено внутри, как принято работать и что осталось открытым.
 
-Состояние на 13 декабря 2026: `serverVer = 26` в `main.go`, `NEED_SERVER = 26` в `web/js/net.js`.
+Состояние на 13 декабря 2026: `serverVer = 27` в `main.go`, `NEED_SERVER = 27` в `web/js/net.js`.
 
 ## Что это
 
@@ -25,6 +25,7 @@
 | `gitlog.go` | экран git: `gitLog`, `gitShow`, `gitDiff`, рабочее дерево |
 | `live.go` | Live: встроенные `live/`, `liveDir`, `live`, `stopLive` |
 | `ssh.go` | режим SSH: `sshMain`, `remoteSetup` |
+| `fmt.go` | команда `fmt` (форматирование на сохранении): `prettier` из `node_modules/.bin` проекта (`projectPrettier`) или `gofmt`, срок `fmtWait`, отмена новым `fmt` (`fmtStop`), предел вывода; в режиме SSH отвечает `same` |
 | `def.go` | команда `def`: объявление имени. Разбор импортов TS/JS, `tsconfig` (`paths`, `baseUrl`), реэкспорты, вырезание блока кода (`stmtEnd`, `pyEnd`, `blockAt`) |
 | `term.go` | терминал (`term`, `runSteps`) и весь коммит (`gitChanges`, `gitPrep`, `gitMsg`, `gitStage`, `gitPush`, `beaconEditor`) |
 | `term_unix.go`, `term_windows.go` | запуск команд под конкретную систему, `shellPath()` |
@@ -67,6 +68,7 @@
 | фрейм экрана git, текущая ветка под GIT | `js/tools/git.js` |
 | терминал | `js/tools/terminal.js` |
 | окно коммита | `js/tools/commit.js` |
+| форматирование на сохранении (`fmtBuf`, выключатель `fmtBtn`); правка всего текста одним шагом истории — `swapText` в `history.js` | `js/tools/format.js` |
 | шейдер облаков, сцены и таблица тем (`THEMES`), `build`, цифры слева, кадр (`drawFrame`, `kick`) | `js/scene/matter.js`, `scenes.js`, `stage.js` |
 | монеты, встречи, окно `#wPop`; погода; фразы (`WAKE`); звуки; `setTheme`; таймер фокуса | `js/scene/strip.js`, `weather.js`, `wake.js`, `sounds.js`, `themes.js`, `pomo.js` |
 | шрифт кода, палитра синтаксиса, размер кода (`setFont`, `setSyn`, `setSize`) | `js/scene/looks.js` |
@@ -79,7 +81,7 @@
 
 Страница шлёт `{id, op, ...}`, сервер отвечает `{id, ok, ...}`; события идут без `id` с полем `ev`.
 
-Команды (`op`): `hello tree open save close dirs chroot branch search peek def githead gitlog gitshow gitdiff gitfetch gitbranchdel gitpushdel gitchanges gitprep gitmsg gitstage gitpush commitkill term termkill live livestop`.
+Команды (`op`): `hello tree open fmt save close dirs chroot branch search peek def githead gitlog gitshow gitdiff gitfetch gitbranchdel gitpushdel gitchanges gitprep gitmsg gitstage gitpush commitkill term termkill live livestop`.
 
 События (`ev`): изменения файлов на диске, `live`, `term`, `commit`, `session`.
 
@@ -110,7 +112,7 @@
 
 ## Настройки в браузере
 
-`localStorage`: `beacon-coins`, `beacon-meets`, `beacon-wx`, `beacon-theme`, `beacon-font`, `beacon-snd`, `beacon-pomo`, `beacon-term`, `beacon-term-h`, `beacon-edh`, `beacon-commit-msg`, `beacon-commit-push`. В файлы проекта ничего из этого не попадает.
+`localStorage`: `beacon-coins`, `beacon-meets`, `beacon-wx`, `beacon-theme`, `beacon-font`, `beacon-snd`, `beacon-fmt`, `beacon-pomo`, `beacon-term`, `beacon-term-h`, `beacon-edh`, `beacon-commit-msg`, `beacon-commit-push`. В файлы проекта ничего из этого не попадает.
 
 ## Как работать с владельцем
 

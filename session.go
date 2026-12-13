@@ -96,6 +96,7 @@ func (c *conn) evict() {
 	_ = c.nc.SetWriteDeadline(time.Now().Add(2 * time.Second)) // a frozen tab must not hold up the one taking over
 	_ = c.send(map[string]any{"ev": "session", "k": "moved"})
 	c.stopLive()
+	c.stopFmt()
 	c.stopTerm()
 	c.commitCancel()
 	_ = c.frame(8, nil)

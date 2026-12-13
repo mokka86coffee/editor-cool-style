@@ -31,6 +31,9 @@ type conn struct {
 	liveStop func() // stops the live run in progress, if any
 	liveSeq  int64
 
+	fmtStop func() // stops the formatter in progress, if any
+	fmtSeq  int64
+
 	termStop   func() // stops the terminal command in progress, if any
 	commitStop func() // the same for a commit
 	commitDir  string // where the waiting git editor looks for the message
@@ -63,6 +66,7 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 	defer close(done)
 	defer s.leave(c)
 	defer c.stopLive()
+	defer c.stopFmt()
 	defer c.stopTerm()
 	defer c.commitCancel()
 	go s.watchLoop(c, done)

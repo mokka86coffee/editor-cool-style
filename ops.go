@@ -24,7 +24,7 @@ var freeOps = map[string]bool{"hello": true, "dirs": true, "chroot": true, "term
 // slowOps may take seconds (the network, a big tree, git on a big repository,
 // the user's shell starting up); each runs beside the others.
 var slowOps = map[string]bool{"gitfetch": true, "gitpushdel": true, "gitbranchdel": true, "search": true, "gitprep": true, "gitpush": true, "gitlog": true, "def": true,
-	"gitchanges": true, "gitshow": true, "gitdiff": true, "branch": true, "tree": true}
+	"gitchanges": true, "gitshow": true, "gitdiff": true, "branch": true, "tree": true, "fmt": true}
 
 type request struct {
 	ID    int64    `json:"id"`
@@ -75,6 +75,8 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		return map[string]any{"ok": true, "files": files, "truncated": cut}
 	case "open":
 		return s.open(c, r, root)
+	case "fmt":
+		return s.fmtText(c, r, root)
 	case "save":
 		return s.save(c, r, root)
 	case "branch":

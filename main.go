@@ -20,7 +20,7 @@ import (
 )
 
 // serverVer grows when the page needs something new from the server.
-const serverVer = 26
+const serverVer = 27
 
 const (
 	maxFile  = 4 << 20  // largest file the page may open
