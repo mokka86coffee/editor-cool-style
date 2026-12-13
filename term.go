@@ -501,10 +501,23 @@ func gitCmd(top string, env []string, args ...string) *exec.Cmd {
 	return cmd
 }
 
-// badRepoPath refuses a path that leaves the repository. A name that starts
-// with "-" is fine: it goes to git after "--", as a literal pathspec.
+// badRepoPath refuses a path that may leave the repository, the same on every
+// system: empty, NUL, a start with "/" or "\" (rooted, UNC, device), a drive
+// ("C:", "C:x"), a ".." part between either separator. A name that starts
+// with "-" or ":" is fine: it goes to git after "--", as a literal pathspec.
 func badRepoPath(f string) bool {
-	return f == "" || strings.ContainsRune(f, 0) || filepath.IsAbs(f) || f == ".." || strings.HasPrefix(f, "../") || strings.Contains(f, "/../")
+	if f == "" || strings.ContainsRune(f, 0) || filepath.IsAbs(f) || f[0] == '/' || f[0] == '\\' {
+		return true
+	}
+	if len(f) >= 2 && f[1] == ':' && ('a' <= f[0]|0x20 && f[0]|0x20 <= 'z') {
+		return true
+	}
+	for _, p := range strings.FieldsFunc(f, func(r rune) bool { return r == '/' || r == '\\' }) {
+		if p == ".." {
+			return true
+		}
+	}
+	return false
 }
 
 // gitChanges lists the changed, new and deleted files of the working tree
