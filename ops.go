@@ -39,6 +39,7 @@ type request struct {
 	Push  bool     `json:"push"`
 	Sid   string   `json:"sid"`  // hello: the id of the page load; the git frame shows its parent's
 	Take  bool     `json:"take"` // hello: take the session from the tab that holds it
+	Boot  string   `json:"boot"` // hello: the bootStamp of the tab's first hello, '' before it
 	Root  string   `json:"root"` // all but freeOps: the folder the page has open, as hello and chroot named it in "dir"
 	Qual  string   `json:"qual"` // def: what stands before the dot, for a.b
 	Src   string   `json:"src"`  // def: the text of the file as the page has it, when it is not saved
@@ -58,10 +59,13 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 	}
 	switch r.Op {
 	case "hello":
+		_, stamp := page()
+		if r.Boot != "" && r.Boot != bootStamp { // a tab from an earlier run: stays out and learns only that the run is another, not this run's folder
+			return map[string]any{"ok": true, "v": serverVer, "page": stamp, "boot": bootStamp, "old": true}
+		}
 		in := s.enter(c, r.Sid, r.Take)
 		root := s.rootDir()
-		_, stamp := page()
-		return map[string]any{"ok": true, "root": filepath.Base(root), "dir": s.display(root), "v": serverVer, "page": stamp, "label": s.label, "busy": !in}
+		return map[string]any{"ok": true, "root": filepath.Base(root), "dir": s.display(root), "v": serverVer, "page": stamp, "label": s.label, "busy": !in, "boot": bootStamp}
 	case "tree":
 		files, cut := s.tree(root)
 		return map[string]any{"ok": true, "files": files, "truncated": cut}

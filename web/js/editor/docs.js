@@ -1,7 +1,7 @@
 'use strict';
 // ---- open files ----
 const docs = new Map(); let order = [], cur = null, fileList = [], rootName = '', online = false, flashT = 0, flashMsg = null;
-let sess = '';   // one tab per server: '' this tab holds the session · 'ask' another tab does and the question is on screen · 'out' the session was taken from this tab · 'idle' this tab chose to stay out
+let sess = '';   // one tab per server: '' this tab holds the session · 'ask' another tab does and the question is on screen · 'out' the session was taken from this tab · 'idle' this tab chose to stay out · 'gone' this tab is from an earlier run of the server (oldRun in net.js)
 // away: the tab's folder (myDir) could not be opened again on entering the session (renamed, deleted, or never this server's), so the server stays in
 // another folder. The tab keeps its text; call refuses everything but what leads out, and the tools that would show the server's folder say
 // ERR['folder away'] instead (toolStop). The next entry (window focus, reconnect) tries the folder again; Alt+O may pick another one
@@ -13,7 +13,7 @@ function toolStop(awayOk, draftOk) {
   const why = sess ? ERR['not in session'] : away && !awayOk ? ERR['folder away'] : !online && !(demo && draftOk) ? offMsg() : '';
   if (why) flash(why, true); return !!why;
 }
-function offMsg() { return sess ? ERR['not in session'] : demo ? 'черновик · сервера нет' : ERR.offline; }   // why the server does not answer this tab
+function offMsg() { return sess === 'gone' ? 'сервер перезапущен · откройте новую ссылку' : sess ? ERR['not in session'] : demo ? 'черновик · сервера нет' : ERR.offline; }   // why the server does not answer this tab
 const base = p => p.split('/').pop(), dirOf = p => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
 function unitOf(text) { if (/^\t/m.test(text)) return '\t'; const m = /^( +)\S/m.exec(text); return m && m[1].length < 4 ? ' '.repeat(m[1].length) : '    '; }
 function stash() { if (cur) { cur.text = ta.value; cur.sel = [ta.selectionStart, ta.selectionEnd]; cur.scroll = [edBody.scrollTop, edBody.scrollLeft]; } }

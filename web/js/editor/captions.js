@@ -25,8 +25,8 @@ $('tabs').addEventListener('mousedown', e => { const b = e.target.closest('.tab[
 function paintTag() {
   const s = $('tagS'); let txt, col = 'var(--hot)';
   if (flashMsg) { txt = flashMsg[0]; col = flashMsg[1] ? 'var(--red)' : 'var(--teal)'; }
-  else if (sess) txt = sess === 'ask' ? 'сервер занят другой вкладкой' : 'сессия в другой вкладке';
-  else if (!online && !demo) { txt = 'нет связи'; col = 'var(--red)'; }
+  else if (sess) { txt = sess === 'ask' ? 'сервер занят другой вкладкой' : sess === 'gone' ? 'сервер перезапущен · несохранённый текст скопируйте · откройте новую ссылку' : 'сессия в другой вкладке'; if (sess === 'gone') col = 'var(--red)'; }
+  else if (!online && !demo) { txt = offWhy || 'нет связи'; col = 'var(--red)'; }
   else if (away) { txt = ERR['folder away']; col = 'var(--red)'; }
   else if (!cur) txt = 'файл не выбран';
   else if (cur.conflict) { txt = 'изменён на диске'; col = 'var(--red)'; }
@@ -38,7 +38,7 @@ function paintTag() {
   $('coords').textContent = cur ? (dirOf(cur.path) || rootName || '·') : (online ? 'Ctrl+P файлы · Alt+O папка' : '');
 }
 function flash(msg, isErr) {
-  if (sess && msg === ERR.offline) msg = 'сессия в другой вкладке · отсюда это не работает';   // not a lost connection: this tab gave the session away
+  if (sess && sess !== 'gone' && msg === ERR.offline) msg = 'сессия в другой вкладке · отсюда это не работает';   // not a lost connection: this tab gave the session away
   flashMsg = [msg, !!isErr]; clearTimeout(flashT); flashT = setTimeout(() => { flashMsg = null; paintTag(); }, isErr ? 3200 : 1500); paintTag();
   if (isErr) { ringEl.classList.add('err'); setTimeout(() => ringEl.classList.remove('err'), 1200); snd('err'); }
 }

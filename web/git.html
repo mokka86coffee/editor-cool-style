@@ -139,18 +139,20 @@ let ws = null, seq = 0, online = false, out = false; const pend = new Map();
 const SID = new URLSearchParams(location.search).get('s') || '';
 // every command but hello names the editor tab's own folder (beaconDir in net.js, read anew each time): the server refuses it while it is in another
 // folder, so this screen never shows or deletes another project's branches
+// the run stamp of the editor page (beaconBoot in net.js) goes in hello: a frame of a tab from an earlier run of the server is kept out of the session
+function myBoot() { try { return parent !== window && typeof parent.beaconBoot === 'function' ? parent.beaconBoot() : ''; } catch (e) { return ''; } }
 function myDir() { try { return parent !== window && typeof parent.beaconDir === 'function' ? parent.beaconDir() : ''; } catch (e) { return ''; } }
 const FOLDER = 'сервер сейчас в другой папке · git этой вкладки недоступен', NOPARENT = 'экран git открывается из редактора · Alt+G';
 function call(op, args) {
   if (demo) return Promise.resolve(mock(op, args || {}));
   const root = op === 'hello' ? '' : myDir(); if (op !== 'hello' && !root) return Promise.reject(new Error(parent === window ? 'no parent' : 'folder changed'));
-  return new Promise((res, rej) => { if (!online) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, op === 'hello' ? { sid: SID } : { root }, args))); });
+  return new Promise((res, rej) => { if (!online) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, op === 'hello' ? { sid: SID, boot: myBoot() } : { root }, args))); });
 }
-// the session is in another tab: this screen goes quiet and does not reconnect until the editor opens it again
+// the session is in another tab: this screen goes quiet (a frame of a tab from an earlier run of the server, hello says old, goes quiet without a word) and does not reconnect until the editor opens it again
 function lost() { out = true; online = false; try { ws.close(); } catch (e) {} if (!CM.length) empty('сессия в другой вкладке'); say('сессия в другой вкладке · здесь ничего не работает', true); }
 function connect() {
   const w = ws = new WebSocket(`ws://${location.host}/ws`); out = false;
-  ws.onopen = async () => { online = true; try { if ((await call('hello')).busy) return lost(); } catch (e) { return; } load(); };
+  ws.onopen = async () => { online = true; try { const h = await call('hello'); if (h.old) { out = true; online = false; try { ws.close(); } catch (e) {} return; } if (h.busy) return lost(); } catch (e) { return; } load(); };
   ws.onmessage = m => { let o; try { o = JSON.parse(m.data); } catch (e) { return; } if (o.ev === 'session') return lost(); if (o.ev) return; const p = pend.get(o.id); if (!p) return; pend.delete(o.id); o.ok ? p[0](o) : p[1](new Error(o.err || 'error')); };
   ws.onclose = () => { if (w !== ws) return; online = false; for (const p of pend.values()) p[1](new Error('offline')); pend.clear(); if (!out) setTimeout(connect, 1500); };
 }

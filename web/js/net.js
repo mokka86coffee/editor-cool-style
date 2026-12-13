@@ -12,8 +12,14 @@ const SID = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toStrin
 let myDir = '';
 const AWAY_OPS = new Set(['hello', 'dirs', 'chroot', 'termkill', 'commitkill', 'livestop', 'close']);   // the commands with no folder in them, the same list as freeOps in ops.go: the way out, and stopping this socket's own processes
 window.beaconDir = () => myDir;
+window.beaconBoot = () => boot;   // the git frame sends it in its hello too, so a frame of a tab from an earlier run stays out as well
+// boot: the server's run stamp from this tab's first hello, '' before it. Every hello carries it back; a server started again has another
+// stamp and keeps a tab that shows the old one out of the session (see oldRun)
+let boot = '';
+// offWhy: why the socket gets no connection, said by the status line instead of a bare «нет связи»; '' while connected or not yet known
+let offWhy = '';
 function call(op, args) {
-  return new Promise((res, rej) => { if (!myDir && op !== 'hello') return rej(new Error('no folder')); if (away && !AWAY_OPS.has(op)) return rej(new Error('folder away')); if (!online || ws.readyState !== 1) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, op === 'hello' ? { sid: SID } : { root: myDir }, args))); });
+  return new Promise((res, rej) => { if (!myDir && op !== 'hello') return rej(new Error('no folder')); if (away && !AWAY_OPS.has(op)) return rej(new Error('folder away')); if (!online || ws.readyState !== 1) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, op === 'hello' ? { sid: SID, boot } : { root: myDir }, args))); });
 }
 async function onDiskChange(path, mtime, gone) {
   const d = docs.get(path); if (!d || (!gone && mtime === d.mtime)) return;
@@ -25,7 +31,7 @@ async function onDiskChange(path, mtime, gone) {
   } catch (e) {}
 }
 // the page and the server have to be the same build: an old tab on a new server (or the other way round) is the usual reason for "it stopped working"
-const PAGE = '__BEACON_PAGE__', NEED_SERVER = 25;
+const PAGE = '__BEACON_PAGE__', NEED_SERVER = 26;
 if (PAGE === '__BEACON_PAGE__') $('buildTag').hidden = true;                                 // opened as a file: the stamp was never written, so the placeholder stays hidden
 function stale(h) {
   if ((h.v || 0) < NEED_SERVER) { online = false; flashMsg = ['сервер старой версии · остановите его и запустите заново', true]; clearTimeout(flashT); paintTag(); return true; }
@@ -41,12 +47,13 @@ const SES = {   // caption, headline, what it means, the action, the way out
   ask: ['сервер занят', 'Этот сервер уже открыт в другой вкладке', 'Если продолжить здесь, та вкладка отключится, а всё, что в ней запущено, остановится: команда в терминале, Live, начатый коммит. Несохранённый текст останется в ней на экране, но сохранить его оттуда будет нельзя, пока она не вернёт сессию себе.', 'продолжить здесь <i>Enter</i>', 'не открывать <i>Esc</i>'],
   out: ['сессия перенесена', 'Редактор теперь открыт в другой вкладке', 'Текст здесь остался как был: его можно читать и копировать. Сохранение, терминал, Live и git отсюда не работают. Если вернуть сессию сюда, отключится уже та вкладка.', 'вернуть сессию сюда'],
   idle: ['вкладка не подключена', 'Сервер остался за другой вкладкой', 'Там ничего не тронуто. Если открыть редактор здесь, та вкладка отключится, а всё запущенное в ней остановится.', 'открыть здесь'],
+  gone: ['сервер перезапущен', 'Сервер запущен заново, возможно в другой папке', 'Несохранённый текст остался здесь: его можно выделить и скопировать, но сохранить отсюда нельзя. Затем откройте новую ссылку из окна сервера.', ''],
 };
 let wantTake = false, entering = false;
 function sessShow(k) {
   const was = sess, el = $('ses'); sess = k; el.hidden = !k; el.className = k;
   ta.readOnly = !!k || !cur;   // under the card the text is read and copied only: no paste from the menu, no dropped text
-  if (k) { const t = SES[k]; $('sesC').textContent = t[0]; $('sesT').textContent = t[1]; $('sesD').textContent = t[2]; $('sesGo').innerHTML = t[3]; $('sesNo').innerHTML = t[4] || ''; $('sesNo').hidden = !t[4]; if (k === 'ask') $('sesGo').focus(); }
+  if (k) { const t = SES[k]; $('sesC').textContent = t[0]; $('sesT').textContent = t[1]; $('sesD').textContent = t[2]; $('sesGo').innerHTML = t[3]; $('sesGo').hidden = !t[3]; $('sesNo').innerHTML = t[4] || ''; $('sesNo').hidden = !t[4]; if (k === 'ask') $('sesGo').focus(); }
   else if (was && cur) ta.focus({ preventScroll: true });
   paintTag();
 }
@@ -54,11 +61,22 @@ function sessTake() {   // "continue here" and "take it back": the tab that hold
   if (!sess || entering) return;
   if (ws && ws.readyState === 1) enter(true); else { wantTake = true; if (!ws || ws.readyState > 1) connect(); }
 }
-// takeRefused: taking the session got no socket. The page address answers 403: the server was started again and has a new link (the cookie of
-// this tab is the old one); another answer: the server is there but lets the socket of this tab in no more; no answer: the server is gone
-function takeRefused() {
-  const say = t => { $('sesD').textContent = t; flash(t, true); };
-  fetch('/', { method: 'HEAD', cache: 'no-store' }).then(r => say(r.status === 403 ? 'сервер перезапущен · откройте новую ссылку из его окна' : 'сервер отвечает, но эту вкладку не пускает · откройте ссылку из его окна заново'), () => say('сервер не отвечает · запустите его и откройте новую ссылку'));
+// refusal: why a socket got no connection, one of REFUSED. The page address answers 403 — 'new': the server was started again and has a new
+// link (the cookie of this tab is the old one); another answer — 'deny': the server is there but lets the socket of this tab in no more;
+// no answer — 'none': nothing listens on the port
+const REFUSED = { new: 'сервер перезапущен · откройте новую ссылку из его окна', deny: 'сервер отвечает, но эту вкладку не пускает · откройте ссылку из его окна заново', none: 'сервер не отвечает' };
+function refusal(then) { fetch('/', { method: 'HEAD', cache: 'no-store' }).then(r => then(r.status === 403 ? 'new' : 'deny'), () => then('none')); }
+function takeRefused() {   // taking the session got no socket: the card and the caption say why
+  refusal(k => { const t = k === 'none' ? REFUSED.none + ' · запустите его и откройте новую ссылку' : REFUSED[k]; $('sesD').textContent = t; flash(t, true); });
+}
+// oldRun: hello came from another run of the server than this tab's first one (it was started again, maybe in another folder). The server
+// kept the tab out of the session, and the tab sends nothing more: no chroot back into its folder, no tree. Without unsaved text the page
+// reloads and enters the new run as a fresh tab; with unsaved text the 'gone' card stays over it (the text is read and copied only, the
+// socket is closed and not opened again) until the owner copies it and opens the new link
+function oldRun() {
+  online = false; haltRuns('сервер перезапущен', true); stash();
+  if (!order.some(d => d.dirty)) { location.reload(); return; }
+  sessShow('gone'); try { ws.close(); } catch (e) {}
 }
 function sessStay() { if (sess !== 'ask') return; sessShow('idle'); try { ws.close(); } catch (e) {} }
 // haltRuns: what this tab ran on the server is over (the socket closed, the session went to another tab, the folder is away), so nothing on the
@@ -114,15 +132,17 @@ function sessKey(e) {
   e.preventDefault();
 }
 // enter says hello and, when the session is this tab's, loads the folder. take: take the session from the tab that holds it.
-// Each time the session becomes this tab's (first load, reconnect, taking it over) the server is put back into the tab's own folder;
-// when that fails the tab is away
+// Each time the session becomes this tab's (first load, reconnect, taking it over) on the same run of the server, the server is put back
+// into the tab's own folder; when that fails the tab is away. Order: stale page, busy, run stamp (oldRun), folder, tree
 function goAway() { const was = away; away = true; paintBranch(null); haltRuns(ERR['folder away'], true); if (was) paintTag(); else flash(ERR['folder away'], true); }   // the caption keeps the message: it flashes once
 async function enter(take) {
   if (entering) return; entering = true; online = true;
   try {
-    const h = await call('hello', take ? { take: true } : null); sshLabel = h.label || ''; if (stale(h)) return;
+    const h = await call('hello', take ? { take: true } : null); if (!h.old) sshLabel = h.label || ''; if (stale(h)) return;
     if (!myDir) rootName = h.root;   // a tab without a folder of its own shows the server's
     if (h.busy) { online = false; if (sess) paintTag(); else sessShow('ask'); return; }   // another tab is at work: the server refuses everything but hello until this one takes over
+    if (boot && h.boot !== boot) return oldRun();                                            // the server was started again: this tab is from the run before
+    boot = h.boot;
     if (sess) sessShow('');
     if (!myDir) myDir = h.dir;
     else if (h.dir !== myDir) {   // another tab moved the server to another folder while this one was away; this tab's files belong to its own
@@ -138,7 +158,7 @@ async function enter(take) {
 }
 function connect() {
   const w = ws = new WebSocket(`ws://${location.host}/ws`);
-  ws.onopen = () => { w.opened = true; const take = wantTake; wantTake = false; enter(take); };
+  ws.onopen = () => { w.opened = true; offWhy = ''; const take = wantTake; wantTake = false; enter(take); };
   ws.onmessage = m => {
     let o; try { o = JSON.parse(m.data); } catch (e) { return; }
     if (o.ev === 'session') return sessLost();
@@ -152,6 +172,8 @@ function connect() {
     if (w !== ws) return;                                                                     // an older socket: a newer one is already at work
     online = false; paintBranch(null); for (const p of pend.values()) p[1](new Error('offline')); pend.clear(); haltRuns('связь оборвалась'); paintTag();
     if (wantTake && !w.opened) { wantTake = false; takeRefused(); }                           // Enter or the button asked for the session and the socket was never let in: no retries, the card says why
-    else if (sess !== 'out' && sess !== 'idle') setTimeout(connect, 1500);                    // a tab that gave the session away does not creep back for it
+    else if (sess === 'out' || sess === 'idle' || sess === 'gone') {}                         // a tab that gave the session away (or is from the run before) does not creep back for it
+    else if (w.opened) setTimeout(connect, 1500);                                             // the connection broke: try again at once
+    else refusal(k => { offWhy = k === 'deny' ? '' : REFUSED[k]; paintTag(); setTimeout(connect, k === 'new' ? 10000 : 1500); });   // no way in: the caption says why (a refused socket of a server that is there stays «нет связи»); a new run is asked rarely, until its link is opened here
   };
 }

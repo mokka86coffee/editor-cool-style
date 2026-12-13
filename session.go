@@ -2,6 +2,8 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -25,6 +27,11 @@ type server struct {
 	sesID    string         // the page load that holds the session: one editor tab per server, because the opened folder is shared
 	sesConns map[*conn]bool // its open sockets: the page's own and the one of its git frame
 }
+
+// bootStamp names this run of the server: random, made once at start-up and sent in hello. A tab remembers the stamp of its first hello
+// and sends it back in every later one; a tab that shows another stamp is from an earlier run (the server was started again, maybe in
+// another folder, and the new link refreshed the cookie of that tab too) and is not let into the session: hello answers it and nothing more.
+var bootStamp = func() string { b := make([]byte, 8); _, _ = rand.Read(b); return hex.EncodeToString(b) }()
 
 // errNoSession answers every command but hello from a socket outside the current session.
 const errNoSession = "not in session"
