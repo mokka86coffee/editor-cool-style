@@ -1,0 +1,15 @@
+/* now and then a phrase surfaces out of green glyphs in the background */
+#wake { position: absolute; z-index: 3; left: 21%; top: 61vh; pointer-events: none; white-space: nowrap; font: 400 clamp(17px, 1.95vw, 30px)/1 var(--mono); color: #3fae62; text-shadow: 0 0 7px #05080d, 0 0 2px #05080d; transition: opacity .6s; } #wake[hidden] { display: none; }
+#wake span { display: inline-block; width: 1.3em; text-align: center; opacity: 0; transition: opacity .5s; }
+#wake span.g { opacity: .44; } #wake span.h { opacity: .6; color: #7dff9a; } #wake span.on { opacity: .95; animation: wakeon 1.3s ease-out forwards; }
+@keyframes wakeon { from { color: #fff; text-shadow: 0 0 22px #7dff9a, 0 0 4px #fff; } to { color: #9dffb4; text-shadow: 0 0 14px rgba(125,255,154,.75); } }
+#themeBtn, #pomoBtn, #sndBtn { background: none; border: 0; padding: 6px 0; color: var(--mute); cursor: var(--mcp); white-space: nowrap; } #themeBtn:hover, #pomoBtn:hover, #sndBtn:hover { color: var(--ink); }
+#themeBtn b { display: inline; font-weight: 500; color: var(--hot); } #pomoBtn.run { color: var(--hot); } #pomoBtn.rest { color: var(--teal); } #sndBtn.off { opacity: .45; text-decoration: line-through; }
+#ring { filter: hue-rotate(var(--rh, 0deg)); }
+/* scenes: in space the planet stands where the beacon is, so its core is hidden and the arcs become a faint orbit */
+[data-scene="space"] #ring .glow { opacity: 0; } [data-scene="space"] #ring canvas { opacity: .3; }
+[data-scene="ocean"] #ring canvas { opacity: .55; }
+/* focus timer: an arc inside the ring fills over the session and drains over the break */
+#pomo { position: absolute; overflow: visible; transform: rotate(-90deg); pointer-events: none; opacity: 0; transition: opacity .8s; } #pomo.run, #pomo.rest { opacity: 1; }
+#pomo circle { fill: none; stroke-width: 2; stroke-linecap: round; } #pomo .tr { stroke: rgba(255,150,60,.13); stroke-width: 1; } #pomo .ar { stroke: #ffb070; filter: drop-shadow(0 0 5px rgba(255,140,50,.9)); transition: stroke-dashoffset 1s linear; }
+#pomo.rest .ar { stroke: #8ff3e6; filter: drop-shadow(0 0 5px rgba(79,209,197,.9)); } #pomo.rest .tr { stroke: rgba(79,209,197,.13); }

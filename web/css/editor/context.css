@@ -1,0 +1,13 @@
+/* Cmd/Ctrl held over a name: it is underlined and the pointer turns into the "press" ring, so it is clear a click will jump to where the name is declared */
+#jl { position: absolute; z-index: 3; height: 1px; background: var(--teal); box-shadow: 0 0 6px var(--teal); pointer-events: none; } #jl[hidden] { display: none; }
+.hero.jump #ta { cursor: var(--mcp); }
+/* pinned context: the lines that open the blocks you are inside stay at the top while the code scrolls under them */
+#stick { position: absolute; z-index: 5; left: 0; right: 0; top: 0; color: #7f96a3; text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(190,230,235,.16); } #stick[hidden] { display: none; }
+#stick .sl { display: block; height: var(--lh, 18px); line-height: var(--lh, 18px); padding: 0 24px 0 16px; white-space: pre; overflow: hidden; background: rgba(6,10,15,.93); cursor: var(--mcp); transition: background-color .2s; }
+#stick .sl:hover { background: rgba(14,24,32,.97); } #stick .sl:last-child { box-shadow: 0 9px 14px -8px rgba(0,0,0,.95), inset 0 -1px 0 rgba(79,209,197,.3); }
+#stick .sl u { float: right; margin-left: 14px; text-decoration: none; color: #4b6272; font-size: .86em; }
+/* the code now starts at the very top, so the bar keeps to the left column (logo and folder, wrapping if the name is long) and the caret position sits in the bottom right corner */
+.nav { right: auto; width: calc(19% - 10px); flex-wrap: wrap; row-gap: 10px; padding-right: 0; } .nav .sp { display: none; }
+#rootBtn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#pos { position: absolute; z-index: 4; right: clamp(16px, 3vw, 48px); bottom: 14px; color: var(--mute); text-shadow: 0 0 10px #05080d, 0 1px 2px #05080d; pointer-events: none; }
+@media (max-width: 860px) { .nav { width: auto; right: 0; } #pos { display: none; } }

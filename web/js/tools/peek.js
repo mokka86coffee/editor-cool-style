@@ -1,0 +1,117 @@
+'use strict';
+// ---- peek: find something and look at it without leaving the line you are on ----
+const pk = { scope: 'file', hits: [], sel: 0, seq: 0, t: 0, q: '', cache: new Map() };
+function peekOpen(scope, def) {
+  if (!cur && scope === 'file') scope = 'proj';
+  pk.def = !!def;
+  const was = !$('peek').hidden; pk.scope = scope; $('peek').hidden = false; palette(false);
+  if (!was || document.activeElement !== $('pkIn')) {                                      // start from the selection, or the word under the caret
+    const v = ta.value, a = ta.selectionStart, b = ta.selectionEnd; let w = a !== b ? v.slice(a, b) : '';
+    if (!w && cur) { let i = a, j = a; while (i > 0 && /[\w$]/.test(v[i - 1])) i--; while (j < v.length && /[\w$]/.test(v[j])) j++; w = v.slice(i, j); }
+    if (w && !w.includes('\n') && w.length <= 80) $('pkIn').value = w;
+  }
+  $('pkIn').focus(); $('pkIn').select(); peekRun(true);
+}
+function peekClose() { $('peek').hidden = true; clearTimeout(pk.t); pk.seq++; if (cur) ta.focus({ preventScroll: true }); }
+function peekRun(now) {
+  const q = $('pkIn').value, seq = ++pk.seq; pk.q = q; clearTimeout(pk.t);
+  $('pkScope').textContent = pk.scope === 'file' ? 'в файле' : pk.def ? 'определение' : 'в проекте';
+  if (q.length < (pk.scope === 'file' ? 1 : 2)) { pk.hits = []; pk.note = q ? 'ещё символ…' : 'что ищем?'; return peekPaint(); }
+  const fold = q === q.toLowerCase();
+  if (pk.scope === 'file') {                                                               // the open buffer, saved or not
+    const hits = [], v = ta.value, hay = fold ? v.toLowerCase() : v; let from = 0, at;
+    while ((at = hay.indexOf(q, from)) >= 0 && hits.length < 500) { const ln = lineAt(at), s = starts[ln], e = ln + 1 < nLines ? starts[ln + 1] - 1 : v.length, raw = v.slice(s, e), lead = raw.length - raw.trimStart().length, cut = at - s - lead > 60 ? at - s - 60 : lead;
+      hits.push({ path: cur.path, line: ln + 1, col: at - s, text: raw.slice(cut, cut + 220), at: at - s - cut, n: q.length }); from = at + Math.max(1, q.length); }
+    pk.hits = hits; pk.note = hits.length ? '' : 'в этом файле нет'; pk.sel = 0;
+    if (hits.length) { const c = caret()[0] + 1, i = hits.findIndex(h => h.line >= c); pk.sel = i < 0 ? 0 : i; }       // start from the match nearest below the caret
+    return peekPaint();
+  }
+  pk.note = 'ищу…'; if (!pk.hits.length) peekPaint();
+  pk.t = setTimeout(async () => {
+    try { const r = await call('search', { text: q, def: !!pk.def }); if (seq !== pk.seq) return; pk.hits = r.hits || []; pk.note = pk.hits.length ? '' : 'в проекте не найдено'; pk.more = r.truncated; pk.sel = 0; }
+    catch (e) { if (seq !== pk.seq) return; pk.hits = []; pk.note = e.message === 'unknown command' ? 'сервер старой версии: перезапустите его' : ERR[e.message] || e.message; }
+    peekPaint();
+  }, now ? 0 : 200);
+}
+function peekPaint() {
+  const many = new Set(pk.hits.map(h => h.path)).size;
+  $('pkCount').textContent = pk.hits.length ? `${pk.sel + 1} из ${pk.hits.length}${pk.more ? '+' : ''}${pk.scope === 'proj' ? ` · файлов ${many}` : ''}` : '';
+  const po = pk.scope === 'proj'; $('peek').classList.toggle('po', po);                    // across the project: paths only, the code is on the right
+  $('pkList').innerHTML = !pk.hits.length ? `<div class="pr none">${esc(pk.note || '')}</div>` : po ? peekPaths() : pk.hits.map((h, i) => `<div class="pr${i === pk.sel ? ' on' : ''}${h.def ? ' def' : ''}" data-i="${i}"><span class="w"><u>${h.line}</u></span><span class="x">${esc(h.text.slice(0, h.at))}<b>${esc(h.text.slice(h.at, h.at + h.n))}</b>${esc(h.text.slice(h.at + h.n))}</span></div>`).join('');
+  const on = $('pkList').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  peekShow();
+}
+// the rows of a search across the project: the whole path and the line, nothing else. A path that does not fit goes on to the next line after a slash;
+// past five lines it loses folders from the left, at a slash, so the file name and the line stay in sight
+function peekPaths() {
+  const box = $('pkList'), cs = getComputedStyle(box), font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, room = box.clientWidth - 23, key = font + '|' + room;
+  if (pk.lay !== key) { pk.lay = key; pk.rows = new Map(); pk.tw = new Map(); }
+  const cx = peekPaths.cx || (peekPaths.cx = document.createElement('canvas').getContext('2d')); cx.font = font; const ls = parseFloat(cs.letterSpacing) || 0;
+  const tw = t => { let w = pk.tw.get(t); if (w === undefined) { w = cx.measureText(t).width + ls * [...t].length; pk.tw.set(t, w); } return w; };
+  const fold = units => { const out = [[]]; let w = 0; for (const u of units) { const uw = tw(u); if (w && w + uw > room) { out.push([]); w = 0; } out[out.length - 1].push(u); w += uw; } return out; };
+  const row = h => {
+    const k = h.path + ':' + h.line + (h.def ? '!' : ''); let html = pk.rows.get(k); if (html) return html;
+    const segs = h.path.split('/'), tail = ':' + h.line, units = segs.map((s, i) => i < segs.length - 1 ? s + '/' : s + tail + (h.def ? ' ◆' : '')); let lines = fold(units);
+    for (let cut = 1; lines.length > 5 && cut < units.length; cut++) lines = fold(['…/'].concat(units.slice(cut)));
+    html = lines.map((l, n) => { const last = n === lines.length - 1, dir = (last ? l.slice(0, -1) : l).join(''), wide = l.length === 1 && tw(l[0]) > room;
+      return `<span class="pl${wide ? ' brk' : ''}">${dir ? `<i>${esc(dir)}</i>` : ''}${last ? `<b>${esc(segs[segs.length - 1])}</b><u>${tail}</u>` : ''}</span>`; }).join('');
+    pk.rows.set(k, html); return html;
+  };
+  return pk.hits.map((h, i) => `<div class="pr po${i === pk.sel ? ' on' : ''}${h.def ? ' def' : ''}" data-i="${i}" title="${esc(h.path)}:${h.line}"><span class="w">${row(h)}</span></div>`).join('');
+}
+addEventListener('resize', () => { if (!$('peek').hidden && pk.scope === 'proj') peekPaint(); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { pk.lay = ''; if (!$('peek').hidden && pk.scope === 'proj') peekPaint(); });
+async function peekShow() {                                                                // the place itself: the found line in the middle, the rest of the file within a scroll
+  const h = pk.hits[pk.sel], el = $('pkPrev'), seq = pk.seq; $('pkPath').textContent = h ? '\u200e' + h.path : ''; if (!h) { el.innerHTML = ''; return; }
+  let from, lines; const d = docs.get(h.path);
+  if (d) { const all = (d === cur ? ta.value : d.text).split('\n'); from = Math.max(1, h.line - 120); lines = all.slice(from - 1, h.line + 120); }
+  else {
+    const key = h.path + ':' + h.line; let r = pk.cache.get(key);
+    if (!r) { try { r = await call('peek', { path: h.path, line: h.line }); pk.cache.set(key, r); if (pk.cache.size > 60) pk.cache.clear(); } catch (e) { if (seq === pk.seq) el.innerHTML = `<span class="q" data-n="">не удалось прочитать файл</span>`; return; } }
+    if (seq !== pk.seq || pk.hits[pk.sel] !== h) return; from = r.from; lines = r.lines;
+  }
+  const L = langOf(h.path), pad = '<span class="q" data-n=""> </span>'.repeat(11);          // blank lines at both ends, so the first and the last line can reach the middle too
+  el.innerHTML = pad + lines.map((l, i) => `<span class="q${from + i === h.line ? ' hit' : ''}" data-n="${from + i}">${l.length > 600 ? esc(l.slice(0, 600)) + '…' : paint(l, 0, L) || ' '}</span>`).join('') + pad;
+  const centre = () => { const hit = el.querySelector('.hit'); if (!hit) return; const a = el.getBoundingClientRect(), b = hit.getBoundingClientRect(); el.scrollTop += b.top - a.top - (a.height - b.height) / 2; };
+  el.scrollLeft = 0; centre(); requestAnimationFrame(() => { if (seq === pk.seq && pk.hits[pk.sel] === h) centre(); });   // again once the layout has settled (fonts, a window that has just appeared)
+}
+async function peekGo() {
+  const h = pk.hits[pk.sel]; if (!h) return; peekClose(); await openFile(h.path);
+  if (cur && cur.path === h.path) { gotoLine(h.line); const s = starts[h.line - 1] + h.col; ta.setSelectionRange(s, s + h.n); draw(); }
+}
+$('pkIn').addEventListener('input', () => { pk.def = false; peekRun(false); });
+// while Cmd/Ctrl is down, the name under the pointer shows that it can be followed
+const jl = document.createElement('div'); jl.id = 'jl'; jl.hidden = true; edIn.appendChild(jl); let jm = null;
+function jumpHint(modDown) {
+  let hit = null;
+  if (modDown && jm && cur && document.elementFromPoint(jm[0], jm[1]) === ta) {
+    const r = ta.getBoundingClientRect(), cs = getComputedStyle(ta), pl = parseFloat(cs.paddingLeft) || 0, tab = +cs.tabSize || 4, ln = Math.floor((jm[1] - r.top) / LH), vx = (jm[0] - r.left - pl) / CHW;
+    if (ln >= 0 && ln < nLines && vx >= 0) {
+      const a = starts[ln], line = ta.value.slice(a, ln + 1 < nLines ? starts[ln + 1] - 1 : ta.value.length); let col = 0, i = 0; const vcol = [];
+      for (; i < line.length; i++) { vcol.push(col); col += line[i] === '\t' ? tab - col % tab : 1; } vcol.push(col);
+      i = vcol.findIndex((c, k) => vx >= c && vx < (vcol[k + 1] === undefined ? c : vcol[k + 1]));
+      if (i >= 0 && /[\w$]/.test(line[i] || '')) { let s0 = i, e0 = i + 1; while (s0 > 0 && /[\w$]/.test(line[s0 - 1])) s0--; while (e0 < line.length && /[\w$]/.test(line[e0])) e0++; if (!/^\d/.test(line.slice(s0, e0))) hit = { ln, x: pl + vcol[s0] * CHW, w: (vcol[e0] - vcol[s0]) * CHW }; }
+    }
+  }
+  hero.classList.toggle('jump', !!hit); jl.hidden = !hit;
+  if (hit) { jl.style.left = hit.x + 'px'; jl.style.top = (hit.ln + 1) * LH - Math.max(2, Math.round(LH * .16)) + 'px'; jl.style.width = hit.w + 'px'; }
+}
+ta.addEventListener('mousemove', e => { jm = [e.clientX, e.clientY]; if (e.metaKey || e.ctrlKey || !jl.hidden) jumpHint((e.metaKey || e.ctrlKey) && !e.altKey); });
+ta.addEventListener('mouseleave', () => { jm = null; jumpHint(false); });
+addEventListener('keydown', e => { if (e.key === 'Meta' || e.key === 'Control') jumpHint(true); });
+addEventListener('keyup', e => { if (e.key === 'Meta' || e.key === 'Control') jumpHint(false); });
+addEventListener('blur', () => jumpHint(false));
+edBody.addEventListener('scroll', () => { if (!jl.hidden) jumpHint(true); }, { passive: true });
+ta.addEventListener('click', e => { if ((e.metaKey || e.ctrlKey) && !e.altKey && nameAt()) defOpen(); });   // Cmd/Ctrl+click on a name: what it is. The right half of the last letter leaves the caret just after it; nameAt still takes that name
+$('pkIn').addEventListener('keydown', e => {
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.shiftKey) { e.preventDefault(); $('pkPrev').scrollTop += (e.key === 'ArrowDown' ? 3 : -3) * 19; }
+  else if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); $('pkPrev').scrollTop += (e.key === 'PageDown' ? 1 : -1) * $('pkPrev').clientHeight * .8; }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (pk.hits.length) { pk.sel = (pk.sel + (e.key === 'ArrowDown' ? 1 : -1) + pk.hits.length) % pk.hits.length; peekPaint(); } }
+  else if (e.key === 'Enter') { e.preventDefault(); peekGo(); }
+  else if (e.key === 'Tab') { e.preventDefault(); pk.scope = pk.scope === 'file' && online ? 'proj' : cur ? 'file' : 'proj'; peekRun(true); }
+  else if (e.key === 'Escape') { e.preventDefault(); peekClose(); }
+});
+$('pkList').addEventListener('mousedown', e => { const r = e.target.closest('.pr[data-i]'); if (!r) return; e.preventDefault(); const i = +r.dataset.i; if (i === pk.sel && e.detail > 1) return peekGo(); pk.sel = i; peekPaint(); $('pkIn').focus(); });
+$('pkScope').addEventListener('click', () => { pk.scope = pk.scope === 'file' && online ? 'proj' : cur ? 'file' : 'proj'; peekRun(true); $('pkIn').focus(); });
+
+$('pkX').addEventListener('click', peekClose);

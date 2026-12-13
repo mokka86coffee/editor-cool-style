@@ -1,0 +1,119 @@
+# Shared helper for the scenarios in this folder: build the server once, run it on a temporary project,
+# drive the page in Chromium (Playwright, sync API), count checks.
+#
+#   from beacon_test import *
+#   binary = build()                                  # once per run, into a temporary folder
+#   srv = start(binary, project(git=True))            # srv.url has the key; srv.dir is the project
+#   with browser() as br:
+#       pg = page(br, srv.url); ready(pg); open_file(pg, 'app.ts'); ...
+#   stop(srv); done()
+#
+# Python with Playwright: PW_PY below, or any python3 that has the package. BEACON_QUIET=1 prints only failures.
+import atexit, contextlib, glob, os, re, shutil, subprocess, sys, tempfile, time
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+PW_PY = '/private/tmp/claude-501/s/992392477083/scratchpad/onetab/venv/bin/python'
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:                                                           # started with a python that has no Playwright: start again with the one that has
+    if os.path.exists(PW_PY) and not os.environ.get('BEACON_PW'): os.execve(PW_PY, [PW_PY] + sys.argv, dict(os.environ, BEACON_PW='1'))
+    raise
+ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+TMP = tempfile.mkdtemp(prefix='beacon-test-')
+_n = [0, 0]; _servers = []
+atexit.register(lambda: ([stop(s) for s in list(_servers)], shutil.rmtree(TMP, ignore_errors=True)))   # also when a scenario dies half-way
+
+def check(name, cond, note=''):
+    _n[0 if cond else 1] += 1
+    if not cond or not os.environ.get('BEACON_QUIET'): print(('PASS  ' if cond else 'FAIL  ') + name + (('  — ' + str(note)[:160]) if note and not cond else ''))
+    return bool(cond)
+def done(label=''):
+    for s in list(_servers): stop(s)
+    print(f"{label + ': ' if label else ''}{_n[0]} passed, {_n[1]} failed"); sys.exit(1 if _n[1] else 0)
+
+# ---- the server ----
+def build(src=REPO, name='beacon'):
+    out = os.path.join(TMP, 'bin', name); os.makedirs(os.path.dirname(out), exist_ok=True)
+    subprocess.run(['go', 'build', '-o', out, '.'], cwd=src, check=True); return out
+def project(files=None, git=False):
+    d = tempfile.mkdtemp(prefix='proj-', dir=TMP)
+    for f, text in (files or {'app.ts': 'const a = 1;\n'}).items():
+        p = os.path.join(d, f); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, 'w', encoding='utf-8').write(text)
+    if git:
+        for c in (['init', '-q'], ['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'first']): subprocess.run(['git'] + c, cwd=d, check=True)
+    return d
+class Server: pass
+def start(binary, folder, cwd=None, home=None):
+    """cwd: where the server runs (the repo folder = the page is read from disk; anywhere else = the embedded page). home: a HOME of its own."""
+    s = Server(); s.dir = folder; s.log = os.path.join(tempfile.mkdtemp(prefix='run-', dir=TMP), 'server.log')
+    env = dict(os.environ, HOME=home) if home else None
+    s.p = subprocess.Popen([binary, '-no-open', '-port', '0', folder], cwd=cwd or os.path.dirname(s.log), stdout=open(s.log, 'w'), stderr=subprocess.STDOUT, env=env)
+    for _ in range(200):
+        m = re.search(r'open:\s+(http\S+)', open(s.log).read())
+        if m: s.url = m.group(1); _servers.append(s); return s
+        time.sleep(.05)
+    s.p.terminate(); raise SystemExit('server did not start: ' + open(s.log).read()[:300])
+def stop(s):
+    if s in _servers: _servers.remove(s)
+    s.p.terminate()                                                           # only the process started here, by its pid
+    try: s.p.wait(3)
+    except Exception: s.p.kill()
+
+# ---- the browser ----
+def _chrome():
+    for p in sorted(glob.glob(os.path.expanduser('~/Library/Caches/ms-playwright/chromium-*/chrome-mac*/*.app/Contents/MacOS/*')), reverse=True): return p
+# the page's script is not reachable from a test in every layout, so the test drives keys and the DOM, and holds a WebSocket it can cut
+INIT = """(() => { const Real = WebSocket; window.__ws = []; window.__block = false;
+  window.WebSocket = class extends Real { constructor(u, ...a) { super(window.__block ? 'ws://127.0.0.1:9/' : u, ...a); window.__ws.push(this); } }; })()"""
+@contextlib.contextmanager
+def browser():
+    with sync_playwright() as pw:
+        try: br = pw.chromium.launch(args=ARGS)
+        except Exception: br = pw.chromium.launch(executable_path=_chrome(), args=ARGS)
+        try: yield br
+        finally: br.close()
+def page(br, url, init=''):
+    """A fresh context: nothing kept from other pages, the outside network closed. pg.errs collects console errors and exceptions."""
+    ctx = br.new_context(viewport={'width': 1440, 'height': 900}); ctx.add_init_script(INIT + ';' + init)
+    ctx.route(lambda u: not u.startswith(('http://127.0.0.1', 'file:')), lambda r: r.abort())   # weather, rates and fonts stay unasked
+    pg = ctx.new_page(); pg.errs = []
+    pg.on('pageerror', lambda e: pg.errs.append('exception: ' + str(e)))
+    pg.on('console', lambda m: m.type == 'error' and 'net::ERR' not in m.text and 'Failed to load resource' not in m.text and pg.errs.append('console: ' + m.text))
+    pg.goto(url); return pg
+
+G = "(id => document.getElementById(id))"
+STATE = "({ses: $('ses').hidden ? '' : $('ses').className, tag: $('tagS').textContent, root: $('rootBtn').textContent, file: $('tagM').textContent, ws: window.__ws && __ws.length ? __ws[__ws.length - 1].readyState : -1, tabs: [...document.querySelectorAll('#tabs .tab[data-i] span')].map(e => e.textContent), text: $('ta').value})".replace("$(", G + "(")
+def state(pg): return pg.evaluate(STATE)
+def ev(pg, js): return pg.evaluate(js.replace("$(", G + "("))                 # $('id') works in the expression
+def wait(pg, cond, what, t=8):
+    """cond: a function of state(), or a JS expression (with $('id')) that turns true."""
+    end = time.time() + t
+    while time.time() < end:
+        try:
+            if (ev(pg, cond) if isinstance(cond, str) else cond(state(pg))): return True
+        except Exception: pass
+        time.sleep(.05)
+    raise AssertionError('timeout waiting for ' + what)
+def waits(pg, cond, what, t=8):                                               # the same, as a value for check()
+    try: return wait(pg, cond, what, t)
+    except AssertionError: return False
+def ready(pg):
+    wait(pg, lambda s: s['ses'] == '' and s['ws'] == 1 and s['tag'] not in ('нет связи', ''), 'the page to connect'); time.sleep(.4)
+def key(pg, k, pause=.15): pg.keyboard.press(k); time.sleep(pause)
+def open_file(pg, name):
+    pg.bring_to_front(); key(pg, 'Escape'); key(pg, 'Meta+p'); pg.fill('#palIn', name); time.sleep(.3); key(pg, 'Enter')
+    wait(pg, lambda s: s['file'] == name.split('/')[-1] and name.split('/')[-1] in s['tabs'], 'file ' + name)
+def type_text(pg, text, replace=True):
+    pg.focus('#ta')
+    if replace: key(pg, 'Meta+a', .05)
+    pg.keyboard.insert_text(text); time.sleep(.2)
+def save(pg): pg.focus('#ta'); key(pg, 'Meta+s', .7)
+def text(pg): return pg.evaluate("document.getElementById('ta').value")
+def line_classes(pg, n):
+    """Classes of line n (from 1) in the painted layer: [line's own, [each span's]]; None when the line is not on screen."""
+    return pg.evaluate("n => { const top = document.querySelector('#hl .l'); const lh = top ? top.getBoundingClientRect().height : 0; const all = [...document.querySelectorAll('#hl .l')];"
+                       " const first = top ? Math.round((top.offsetTop || 0) / (lh || 1)) : 0; const l = all[n - 1 - first]; return l ? [l.className, [...l.querySelectorAll('span')].map(s => s.className)] : null; }", n)
+def cut_socket(pg):
+    pg.evaluate("__block = true; __ws[__ws.length - 1].close()"); wait(pg, lambda s: s['tag'] == 'нет связи', 'no connection')
+def restore_socket(pg):
+    pg.evaluate("__block = false"); wait(pg, lambda s: s['ws'] == 1 and s['tag'] != 'нет связи', 'the connection back', 12)   # the page retries by itself every 1.5 s

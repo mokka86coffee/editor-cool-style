@@ -1,0 +1,46 @@
+'use strict';
+// ---- open files ----
+const docs = new Map(); let order = [], cur = null, fileList = [], rootName = '', online = false, flashT = 0, flashMsg = null;
+let sess = '';   // one tab per server: '' this tab holds the session · 'ask' another tab does and the question is on screen · 'out' the session was taken from this tab · 'idle' this tab chose to stay out
+const base = p => p.split('/').pop(), dirOf = p => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+function unitOf(text) { if (/^\t/m.test(text)) return '\t'; const m = /^( +)\S/m.exec(text); return m && m[1].length < 4 ? ' '.repeat(m[1].length) : '    '; }
+function stash() { if (cur) { cur.text = ta.value; cur.sel = [ta.selectionStart, ta.selectionEnd]; cur.scroll = [edBody.scrollTop, edBody.scrollLeft]; } }
+function show(d) {
+  stash(); cur = d; lang = langOf(d ? d.path : 'x.txt'); ta.value = d ? d.text : ''; ta.readOnly = !d;
+  if (d) ta.setSelectionRange(d.sel[0], d.sel[1]);
+  rescan(); edBody.scrollTop = d ? d.scroll[0] : 0; edBody.scrollLeft = d ? d.scroll[1] : 0; draw(); paintTabs(); paintTag(); paintLive(); if (d && $('pal').hidden) ta.focus({ preventScroll: true });
+}
+function addDoc(path, text, mtime, crlf) { const d = { path, text, saved: text, mtime, crlf, sel: [0, 0], scroll: [0, 0], dirty: false, conflict: false, unit: unitOf(text), last: text, hist: [], redo: [], marks: null, head: undefined }; docs.set(path, d); order.push(d); return d; }
+const opening = new Set();                                                                  // a second open of the same path before the first answer must not add a second tab
+async function openFile(path) {
+  if (docs.has(path)) return show(docs.get(path));
+  if (opening.has(path)) return;
+  opening.add(path);
+  try { const r = await call('open', { path }); if (docs.has(path)) return show(docs.get(path)); const d = addDoc(path, r.text, r.mtime, r.crlf); show(d); headFetch(d); }
+  catch (e) { flash(ERR[e.message] || e.message, true); }
+  finally { opening.delete(path); }
+}
+async function save() {
+  const d = cur; if (!d) return;
+  if (!online) return flash(demo ? 'черновик · сервера нет' : 'нет связи с сервером', true);
+  const text = ta.value, warn = () => { d.conflict = true; d.force = true; setTimeout(() => { d.force = false; }, 5000); flash('изменён на диске · ещё раз, чтобы перезаписать', true); };
+  if (d.conflict && !d.force) return warn();                                              // the first press only warns, the second one overwrites
+  try {
+    const r = await call('save', { path: d.path, text, mtime: d.mtime, crlf: d.crlf, force: !!d.force });
+    d.saved = text; d.mtime = r.mtime; d.conflict = d.force = false; d.dirty = (d === cur ? ta.value : d.text) !== text;
+    ringEl.classList.remove('ping'); void ringEl.offsetWidth; ringEl.classList.add('ping'); clearTimeout(save.t); save.t = setTimeout(() => ringEl.classList.remove('ping'), 760); flash('записан на диск'); snd('save');
+    if (d.lv && d.lv.on && !d.dirty) runLive(d);
+  } catch (e) {
+    if (e.message === 'conflict') warn();
+    else flash(ERR[e.message] || e.message, true);
+  }
+  paintTabs();
+}
+function closeDoc(d) {
+  if (!d) return;
+  if (d.dirty && !d.closing) { d.closing = true; setTimeout(() => { d.closing = false; }, 3000); return flash('не сохранён · ещё раз, чтобы закрыть', true); }
+  if (online) call('close', { path: d.path }).catch(() => {});
+  const i = order.indexOf(d); order.splice(i, 1); docs.delete(d.path);
+  if (d === cur) { cur = null; show(order[Math.min(i, order.length - 1)] || null); } else paintTabs();
+}
+const ERR = { 'not a text file': 'это не текстовый файл', 'file is too large': 'файл слишком большой', 'outside the opened folder': 'вне открытой папки', 'not a file': 'файл не найден', 'write failed': 'ошибка записи', 'cannot write here': 'сюда нельзя писать', 'bad path': 'плохой путь', 'offline': 'нет связи с сервером', 'folder not found': 'папка не найдена', 'outside the home folder': 'можно только внутри домашней папки', 'not in session': 'сессия в другой вкладке', 'folder changed': 'на сервере открыта другая папка · здесь ничего не изменено', 'no home folder': 'домашняя папка не определена', 'cannot read folder': 'нет доступа к папке (macOS мог не дать разрешение терминалу)', 'unknown command': 'сервер старой версии: остановите его и запустите заново (go run . или go build)' };

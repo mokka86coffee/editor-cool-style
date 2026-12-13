@@ -39,8 +39,11 @@ import (
 	"unicode/utf8"
 )
 
-//go:embed web/index.html
-var indexHTML []byte
+// The editor's page: index.html holds the markup and names its style sheets
+// (web/css) and scripts (web/js) in the order they apply.
+//
+//go:embed web/index.html web/css web/js
+var webFS embed.FS
 
 //go:embed web/git.html
 var gitHTML []byte
@@ -55,17 +58,38 @@ var liveFS embed.FS
 const serverVer = 24
 
 // page returns the page to serve and a short stamp of its contents. When the
-// program runs from its own folder (go run .), web/index.html is read from disk
-// on every request, so an updated page only needs a refresh of the tab.
+// program runs from its own folder (go run .), web/ is read from disk on every
+// request, so an updated page only needs a refresh of the tab. Every style
+// sheet and script that index.html names is put in place of its tag, so the
+// browser gets one document and the stamp covers every part.
 func page() ([]byte, string) {
-	b := indexHTML
-	if d, err := os.ReadFile(filepath.Join("web", "index.html")); err == nil && bytes.Contains(d, []byte("__BEACON_PAGE__")) {
-		b = d
+	var src fs.FS
+	b, err := os.ReadFile(filepath.Join("web", "index.html"))
+	if err == nil && bytes.Contains(b, []byte("__BEACON_PAGE__")) {
+		src = os.DirFS("web")
+	} else {
+		src, _ = fs.Sub(webFS, "web")
+		b, _ = fs.ReadFile(src, "index.html")
 	}
+	b = pagePart.ReplaceAllFunc(b, func(tag []byte) []byte {
+		m := pagePart.FindSubmatch(tag)
+		name, open, end := string(m[1]), "<style>\n", "</style>"
+		if name == "" {
+			name, open, end = string(m[2]), "<script>\n", "//# sourceURL="+string(m[2])+"\n</script>"
+		}
+		d, err := fs.ReadFile(src, name)
+		if err != nil {
+			return tag
+		}
+		return append(append([]byte(open), d...), end...)
+	})
 	sum := sha1.Sum(b)
 	stamp := hex.EncodeToString(sum[:4])
 	return bytes.ReplaceAll(b, []byte("__BEACON_PAGE__"), []byte(stamp)), stamp
 }
+
+// pagePart matches a tag of index.html that names one of the page's own files.
+var pagePart = regexp.MustCompile(`<link rel="stylesheet" href="(css/[a-z0-9/-]+\.css)">|<script src="(js/[a-z0-9/-]+\.js)"></script>`)
 
 const (
 	maxFile  = 4 << 20  // largest file the page may open

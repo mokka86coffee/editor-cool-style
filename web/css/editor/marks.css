@@ -1,0 +1,5 @@
+/* changed lines against the last commit: a thin bar in the margin */
+#hl .l.ma::before, #hl .l.mm::before { content: ""; position: absolute; left: -15px; top: 1px; bottom: 1px; width: 2px; border-radius: 1px; background: #5fd38a; box-shadow: 0 0 6px rgba(95,211,138,.55); }
+#hl .l.mm::before { background: #e0b34f; box-shadow: 0 0 6px rgba(224,179,79,.55); }
+#hl .l s.dl { position: absolute; left: -17px; top: -2px; width: 6px; height: 3px; border-radius: 1px; background: #ff6b5c; box-shadow: 0 0 6px rgba(255,107,92,.6); } #hl .l s.dl.b { top: auto; bottom: -2px; }
+.pr.def .w::after { content: " ◆"; color: var(--hot); }

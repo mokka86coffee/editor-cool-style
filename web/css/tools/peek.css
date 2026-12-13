@@ -1,0 +1,46 @@
+#peek { position: absolute; z-index: 7; left: 17%; width: min(1360px, 80vw); top: 34vh; display: flex; flex-direction: column; padding: 0 18px 12px 6px; --rows: 19;
+  background: rgba(11,15,22,.96); border: 1px solid rgba(255,255,255,.07); border-radius: 12px; box-shadow: 0 24px 70px rgba(0,0,0,.7), 0 0 0 1px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05); }
+#peek[hidden] { display: none; }
+/* the title bar of the little window: three lights (the first one closes), the file being looked at, the count */
+.pk-bar { display: flex; align-items: center; gap: 16px; height: 40px; padding: 0 2px 0 12px; flex: none; }
+.pk-bar .dots { display: flex; gap: 8px; flex: none; } .pk-bar .dots > * { width: 11px; height: 11px; border-radius: 50%; border: 0; padding: 0; display: block; }
+#pkX, #dfX { background: #ff5f57; cursor: var(--mcp); } #pkX:hover, #dfX:hover { box-shadow: 0 0 10px #ff5f57; } .pk-bar .dots i:nth-child(2) { background: #febc2e; } .pk-bar .dots i:nth-child(3) { background: #28c840; }
+.pk-bar #pkPath, .pk-bar #dfPath { flex: 1; text-align: center; max-width: none; color: #7f96a3; } .pk-bar #pkCount { color: var(--mute); flex: none; }
+.pk-top { display: flex; align-items: baseline; gap: 18px; padding: 4px 4px 12px 16px; flex: none; }
+#pkScope { background: none; border: 0; padding: 0; color: var(--hot); cursor: var(--mcp); flex: none; }
+#pkIn { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: #fff; caret-color: var(--teal); font: 400 13px/1.4 var(--mono); letter-spacing: .08em; }
+.pk-body { display: flex; gap: 2.4vw; height: calc(10.5px * 1.8 * var(--rows)); min-height: 0; }
+#pkList { flex: 0 0 30%; min-width: 0; overflow: auto; scrollbar-width: none; font: 400 10.5px/1 var(--mono); letter-spacing: .07em; } #pkList::-webkit-scrollbar { display: none; }
+.pr { position: relative; display: flex; align-items: baseline; gap: 12px; padding: 7px 6px 7px 16px; color: #6f8796; white-space: nowrap; cursor: var(--mcp); }
+.pr .w { color: #9db1c1; flex: none; max-width: 42%; overflow: hidden; text-overflow: ellipsis; } .pr .w u { text-decoration: none; color: #50687a; }
+.pr .x { overflow: hidden; text-overflow: ellipsis; min-width: 0; } .pr .x b { font-weight: 400; color: #fff; text-shadow: 0 0 10px rgba(255,154,60,.8); }
+.pr.on { color: #c3d0db; } .pr.on .w { color: #fff; } .pr.on::before { content: ""; position: absolute; left: 2px; top: 50%; width: 5px; height: 5px; margin-top: -3px; border-radius: 50%; background: var(--hot); box-shadow: 0 0 9px 2px var(--hot); }
+.pr.none { cursor: var(--mcd); color: #50687a; }
+#pkPrev { flex: 1; min-width: 0; margin: 0; overflow: auto; scrollbar-width: none; font: 400 10.5px/1.8 var(--mono); letter-spacing: .07em; color: #7f96a3; tab-size: 4; text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(190,230,235,.12);
+  border-left: 1px solid rgba(79,209,197,.14); padding-left: 6px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 16%, #000 84%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 16%, #000 84%, transparent 100%); }   /* the found line sits in the middle, a few lines above and below fade out; the window scrolls */
+#pkPrev::-webkit-scrollbar { display: none; }
+#pkPrev .q, #dfCode .q { display: block; position: relative; padding-left: 44px; white-space: pre; } #pkPrev .q::before, #dfCode .q::before { content: attr(data-n); position: absolute; left: 0; width: 30px; text-align: right; color: #3d4f5d; font-size: .85em; }
+#pkPrev .q.hit { color: #dbe6ee; } #pkPrev .q.hit::before { color: var(--hot); } #pkPrev .q.hit::after { content: ""; position: absolute; left: 38px; right: 0; bottom: 2px; height: 1px; background: linear-gradient(90deg, rgba(255,154,60,.8), rgba(255,154,60,0) 70%); }
+#pkPath, #dfPath { font: 400 10.5px/1 var(--mono); letter-spacing: .07em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
+#pkPrev .q, #dfCode .q { min-width: max-content; }
+.pk-foot { flex: none; padding: 10px 0 0 16px; color: #3d4f5d; font-size: 8px; white-space: normal; line-height: 1.6; }
+@media (max-width: 860px) { #peek { left: 8px; width: auto; right: 8px; } #pkPrev { display: none; } #pkList { flex-basis: 100%; } }
+@media (max-height: 860px) { #peek { --rows: 15; top: 32vh; } }
+@media (max-height: 700px) { #peek { --rows: 9; top: 36vh; } }
+/* across the project the list holds paths only (the code is on the right): the whole path, broken after a slash onto as many lines as it needs, up to five */
+#peek.po #pkList { flex-basis: 26%; min-width: 240px; }
+.pr.po { padding: 5px 6px 5px 16px; } .pr.po .w { flex: 1; min-width: 0; max-width: none; overflow: visible; text-overflow: clip; line-height: 15px; color: inherit; }
+.pr.po .pl { display: block; white-space: nowrap; } .pr.po .pl.brk { white-space: normal; overflow-wrap: anywhere; }   /* brk: one name wider than the column */
+.pr.po .pl i { font-style: normal; color: #5d7484; } .pr.po .pl b { font-weight: 400; color: #9db1c1; } .pr.po.on .pl i { color: #8299a8; } .pr.po.on .pl b { color: #fff; }
+.pr.po.on::before { top: 10px; margin-top: 0; } .pr.po.def .w::after { content: none; } .pr.po.def .pl:last-child::after { content: " ◆"; color: var(--hot); }
+@media (max-width: 860px) { #peek.po #pkList { flex-basis: 100%; min-width: 0; } }
+/* def: the declaration alone, in a small window by the name that was clicked; the skin of #peek */
+#df { position: absolute; z-index: 8; display: flex; flex-direction: column; min-width: 300px; max-width: min(1000px, 76vw); padding: 0 16px 10px 6px; outline: none;
+  background: rgba(11,15,22,.96); border: 1px solid rgba(255,255,255,.07); border-radius: 12px; box-shadow: 0 24px 70px rgba(0,0,0,.7), 0 0 0 1px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05); }
+#df[hidden] { display: none; }
+#df .pk-bar { height: 36px; gap: 14px; } #dfPath { background: none; border: 0; padding: 4px 0; cursor: var(--mcp); } #dfPath:hover { color: #dbe6ee; } #dfCount { color: var(--hot); flex: none; min-width: 34px; text-align: right; letter-spacing: .2em; }
+#dfCode { margin: 0; padding-bottom: 3px; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; font: 400 10.5px/1.8 var(--mono); letter-spacing: .07em; color: #7f96a3; tab-size: 4; text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(190,230,235,.12); }
+#dfCode::-webkit-scrollbar { display: none; }
+#dfCode .q.at::before { color: var(--hot); } #dfCode .q.note { color: #50687a; padding-left: 12px; } #dfCode .q.note::before { content: none; }
+#df .pk-foot { padding-left: 12px; }

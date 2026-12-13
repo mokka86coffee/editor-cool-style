@@ -1,0 +1,37 @@
+/* ---------- a few editable lines of code, straight on the scene ---------- */
+.ed { position: absolute; z-index: 4; left: 19%; right: clamp(16px, 3vw, 48px); top: clamp(12px, 1.8vh, 20px); }
+.ed-cap { display: flex; justify-content: space-between; margin: 0 0 18px 46px; color: var(--mute); text-shadow: 0 0 8px #05080d; }
+.ed-cap .f { color: #fff; display: flex; align-items: center; gap: 9px; }
+.ed-cap .f i { width: 4px; height: 4px; border-radius: 50%; background: var(--hot); box-shadow: 0 0 9px 2px var(--hot); }
+.ed-body { max-height: var(--edh, 45vh); overflow: auto; scrollbar-width: none; } .ed-body::-webkit-scrollbar { display: none; }
+.ed-in { position: relative; }   /* room below the last line, so the end of the file can be scrolled up out of the dissolving zone */
+.ed-body { --top: 0px; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--top), #000 52%, rgba(0,0,0,.45) 78%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 var(--top), #000 52%, rgba(0,0,0,.45) 78%, transparent 100%); }   /* the code dissolves towards the bottom of the strip, and at the top once scrolled */
+.ed::before { display: none; content: ""; position: absolute; z-index: -1; inset: -30px -40px -40px -40px; opacity: .5; pointer-events: none; background: radial-gradient(closest-side, rgba(5,8,13,.8), rgba(5,8,13,.62) 55%, rgba(5,8,13,0)); }   /* a soft shadow under the code, so it reads over bright matter */
+#hl { overflow: visible !important; }
+#hl, #ta { margin: 0; padding: 0 24px 0 16px; border: 0; font: var(--cw, 400) calc(clamp(8.5px, .6vw, 10px) * var(--cs, 1) * var(--cz, 1))/var(--lh, 1.85) var(--cf, var(--mono)); letter-spacing: var(--cl, .1em); text-transform: var(--ct, none); tab-size: 4; white-space: pre; overflow: hidden; }
+#hl { position: absolute; left: 0; top: 0; right: 0; will-change: transform; pointer-events: none; color: #7f96a3; min-height: 2em; text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(190,230,235,.16), 0 0 10px rgba(5,8,13,.9); }   /* cut into the surface: dark upper edge, a thin light lip below */
+#hl .l { display: block; position: relative; counter-increment: ln; }
+#hl .l.cur::after { content: ""; position: absolute; left: -8px; right: 0; bottom: 3px; height: 1px; background: linear-gradient(90deg, rgba(79,209,197,.7), rgba(79,209,197,.1) 35%, rgba(79,209,197,0)); }
+#hl .l.cur i { position: absolute; left: -11px; bottom: 1px; width: 5px; height: 5px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 10px 2px var(--teal); }
+#ta { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; outline: none; background: none; color: transparent; caret-color: #fff; }
+#ta::selection { background: rgba(79,209,197,.28); color: transparent; }
+.k { color: #5f9ea3; } .p { color: #5f7686; } .o { display: inline-block; transform: scale(1.26); color: #a5b4ff; font-weight: 500; text-shadow: 0 0 10px rgba(140,160,255,.35), 0 -1px 0 rgba(0,0,0,.9); } .o.br { color: #a3b6c3; text-shadow: inherit; }   /* + = ( ) { } and the like: bigger and brighter, without changing the width of the line */
+#pkPrev .o, #dfCode .o { transform: scale(1.18); }
+.p0 { color: #4d6270; } .s { color: #b08a62; } .n { color: #c98a4a; } .c { color: #50687a; font-style: italic; }
+.u { color: #6fc1b8; } .f2 { color: #a9bcc7; } .t { color: #6f8796; } .x, .v, .t2 { color: #8fa6b3; }
+/* syntax palettes (data-syn on <html>): 1 keeps the engraved calm but gives functions, types and properties their own tones; 2 is cold for the structure of the code and warm for its data.
+   Palettes 1 and 2 also read the marks paint() puts on names after a dot: the last name of a chain (.mb), called or not, takes the tone of a keyword, a call the chain goes on after (.mc) the tone of a call, a keyword in the middle (.k.mi) the tone of a property.
+   Palette 0 has no rules for these marks */
+[data-syn="1"] #hl { color: #9aaeb8; }
+[data-syn="1"] :is(#hl, #pkPrev, #dfCode) :is(.x) { color: #9aaeb8; } [data-syn="1"] :is(#hl, #pkPrev, #dfCode) .k { color: #58b8ad; } [data-syn="1"] :is(#hl, #pkPrev, #dfCode) .f2 { color: #dfe9ec; }
+[data-syn="1"] :is(#hl, #pkPrev, #dfCode) :is(.t, .t2) { color: #7fa6d6; } [data-syn="1"] :is(#hl, #pkPrev, #dfCode) .v { color: #8fb7b0; } [data-syn="1"] :is(#hl, #pkPrev, #dfCode) .u { color: #7fd0c4; }
+[data-syn="1"] :is(#hl, #pkPrev, #dfCode) .s { color: #c9a06a; } [data-syn="1"] :is(#hl, #pkPrev, #dfCode) .n { color: #dd9a55; } [data-syn="1"] :is(#hl, #pkPrev, #dfCode) .c { color: #4f6677; }
+[data-syn="1"] :is(#hl, #pkPrev, #dfCode) .o { color: #aab6ff; } [data-syn="1"] :is(#hl, #pkPrev, #dfCode) .o.br { color: #9fb2bf; }
+[data-syn="1"] :is(#hl, #pkPrev, #dfCode) .mb { color: #58b8ad; } [data-syn="1"] :is(#hl, #pkPrev, #dfCode) .mc { color: #dfe9ec; } [data-syn="1"] :is(#hl, #pkPrev, #dfCode) .k.mi { color: #8fb7b0; }
+[data-syn="2"] #hl { color: #a9b9c6; }
+[data-syn="2"] :is(#hl, #pkPrev, #dfCode) :is(.x) { color: #a9b9c6; } [data-syn="2"] :is(#hl, #pkPrev, #dfCode) .k { color: #6fb6ff; } [data-syn="2"] :is(#hl, #pkPrev, #dfCode) .f2 { color: #f2f6f8; }
+[data-syn="2"] :is(#hl, #pkPrev, #dfCode) :is(.t, .t2) { color: #8fd3ff; font-style: italic; } [data-syn="2"] :is(#hl, #pkPrev, #dfCode) .v { color: #a9c4d8; } [data-syn="2"] :is(#hl, #pkPrev, #dfCode) .u { color: #ffb880; }
+[data-syn="2"] :is(#hl, #pkPrev, #dfCode) .s { color: #ffc46b; } [data-syn="2"] :is(#hl, #pkPrev, #dfCode) .n { color: #ff9a4d; } [data-syn="2"] :is(#hl, #pkPrev, #dfCode) .c { color: #4b6072; } [data-syn="2"] :is(#hl, #pkPrev, #dfCode) .p { color: #556b7c; }
+[data-syn="2"] :is(#hl, #pkPrev, #dfCode) .o { color: #ffd9a0; text-shadow: 0 0 10px rgba(255,190,110,.3), 0 -1px 0 rgba(0,0,0,.9); } [data-syn="2"] :is(#hl, #pkPrev, #dfCode) .o.br { color: #7f97aa; text-shadow: inherit; }
+[data-syn="2"] :is(#hl, #pkPrev, #dfCode) .mb { color: #6fb6ff; font-style: normal; } [data-syn="2"] :is(#hl, #pkPrev, #dfCode) .mc { color: #f2f6f8; font-style: normal; } [data-syn="2"] :is(#hl, #pkPrev, #dfCode) .k.mi { color: #a9c4d8; }
+@media (max-width: 860px) { .ed { left: 12px; right: 12px; top: 8vh; } #hl, #ta { font-size: calc(8.5px * var(--cs, 1) * var(--cz, 1)); } }

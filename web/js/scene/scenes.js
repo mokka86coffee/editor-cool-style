@@ -1,0 +1,138 @@
+'use strict';
+// ---- scenes: themes that replace the matter with another picture; same beacon point B, Q is the ring radius in screen heights ----
+const SC_HEAD = `precision highp float;
+uniform vec2 R, B; uniform float T, E, Q, F, L; uniform vec3 C;
+float h1(float n){return fract(sin(n*127.1)*43758.5453);}
+float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+17.;a*=.5;}return s;}
+vec2 P(){return (gl_FragCoord.xy-B*R)/R.y;}
+vec3 fin(vec3 c){vec2 uv=gl_FragCoord.xy/R;
+  c*=mix(.16,1.,smoothstep(.98,.6,uv.y));                 // the top is kept dark for the code
+  c*=1.-.3*dot(uv-.5,uv-.5)*2.;
+  return c+(h2(gl_FragCoord.xy+floor(T*12.)*7.3)-.5)*.02;}
+`;
+const SCENE_FS = {
+  // a slow flight through stars; the beacon is a planet with a ring, lit from the upper left
+  space: `void main(){
+  vec2 p=P();
+  vec3 c=vec3(.012,.016,.03)+vec3(.05,.03,.09)*fbm(p*1.3+4.)*.6;
+  for(int i=0;i<7;i++){float fi=float(i);
+    float z=fract(T*.03+fi/7.);float sc=mix(26.,1.5,z);
+    vec2 q=p*sc+fi*37.;vec2 id=floor(q),f=fract(q)-.5;
+    vec2 o=vec2(h2(id+3.1),h2(id+7.7))-.5;
+    float s=smoothstep(.07,0.,length(f-o*.7))*step(.62,h2(id+fi))*sin(z*3.14159);
+    c+=s*mix(vec3(.7,.8,1.),vec3(1.,.85,.7),h2(id+9.))*1.3;}
+  float r0=Q*.86,r=length(p);
+  vec3 Ld=normalize(vec3(-.65,.5,.55));
+  vec2 q=mat2(.94,-.34,.34,.94)*p;
+  float rr=length(vec2(q.x,q.y*3.6))/r0;
+  float ring=smoothstep(1.42,1.5,rr)*smoothstep(2.37,2.26,rr);
+  ring*=.45+.55*vn(vec2(rr*25.,1.));
+  vec3 rc=mix(vec3(.75,.68,.55),vec3(.55,.7,.95),vn(vec2(rr*8.,3.)))*ring*.8;
+  bool behind=q.y>0.;
+  if(behind)c+=rc;
+  if(r<r0){vec3 n=vec3(p/r0,sqrt(max(0.,1.-r*r/(r0*r0))));
+    float df=max(0.,dot(n,Ld));
+    float bands=fbm(vec2(n.x*1.5+T*.02+fbm(n.xy*3.)*.6,n.y*9.));
+    vec3 sf=mix(vec3(.12,.2,.42),vec3(.62,.5,.42),bands);
+    sf=mix(sf,vec3(.85,.8,.7),smoothstep(.62,.8,bands)*.5);
+    c=sf*(df*1.15+.02)+C*pow(1.-n.z,3.)*(df+.12)*1.4;}
+  c+=C*exp(-max(0.,r-r0)*26.)*(.5+E*.8)*step(r0,r)*(.35+.65*max(0.,dot(normalize(p),Ld.xy)));
+  if(!behind)c=mix(c,rc*1.2,min(1.,ring*1.1));
+  gl_FragColor=vec4(fin(c),1.);}`,
+  // dark water under a night sky; the beam of the lighthouse goes round and lights the waves when it faces you
+  ocean: `void main(){
+  vec2 p=P();float hy=-.012;
+  float th=T*.5;
+  vec2 d=vec2(cos(th),sin(th)*.2);float len=length(d);vec2 dn=d/len;
+  float along=dot(p,dn),perp=abs(dot(p,vec2(-dn.y,dn.x)));
+  float beam=step(0.,along)*smoothstep(.012+along*.16,0.,perp)*exp(-along*1.4/(len+.15))*(.25+len);
+  float flare=pow(max(0.,-sin(th)),14.);
+  float r=length(p);vec3 c;
+  if(p.y>hy){
+    float cl=fbm(vec2(p.x*1.6+T*.012,p.y*4.));
+    c=mix(vec3(.03,.05,.085),vec3(.008,.012,.025),smoothstep(hy,.7,p.y));
+    c+=vec3(.08,.1,.14)*smoothstep(.45,.8,cl)*smoothstep(.6,hy,p.y);
+    vec2 sq=p*46.;vec2 id=floor(sq);
+    c+=smoothstep(.12,0.,length(fract(sq)-.5-(vec2(h2(id),h2(id+5.))-.5)*.7))*step(.86,h2(id+2.))*(.4+.6*sin(T*(1.+h2(id)*3.)+h2(id)*40.))*.55;
+    c+=C*beam*(.6+.5*fbm(p*5.-T*.1))*(1.+E);
+  }else{
+    float z=1./(hy-p.y);vec2 w=vec2(p.x*z,z);
+    float wv=vn(vec2(w.x*2.2+T*.25,w.y*2.6-T*.7))*.6+vn(vec2(w.x*6.-T*.4,w.y*7.+T*.9))*.4;
+    float fade=exp(-z*.05);
+    c=vec3(.008,.026,.042)+vec3(.035,.1,.13)*wv*fade;
+    c+=C*pow(wv,4.)*exp(-abs(p.x)*(4.+z*.4))*(1.3+flare*5.+E*2.)*1.8;
+    c+=C*pow(wv,3.)*exp(-abs(p.x-cos(th)*(hy-p.y)*5.)*8.)*len*.6;
+    c+=vec3(.14,.22,.28)*pow(wv,7.)*2.4*fade;
+    c+=vec3(.05,.09,.12)*exp(-(hy-p.y)*40.);
+  }
+  c+=C*(.002/(r*r+.0012))*(.5+flare*3.);
+  c+=C*flare*exp(-r*3.)*.8;
+  gl_FragColor=vec4(fin(c),1.);}`,
+  // rolling clouds and rain; F is the flash of a lightning, L picks where it strikes
+  storm: `void main(){
+  vec2 p=P();
+  vec2 q=p*1.5+vec2(T*.035,0.);
+  float w1=fbm(q+fbm(q*1.7+T*.03)*1.3);
+  float w2=fbm(q*2.3-vec2(T*.05,T*.01)+w1);
+  float cl=smoothstep(.25,.85,w1*.65+w2*.45);
+  vec3 c=mix(vec3(.012,.016,.024),vec3(.085,.1,.125),cl);
+  c+=vec3(.03,.04,.055)*pow(w2,3.)*2.;
+  float bx=(L-.5)*.9;
+  float jag=(fbm(vec2(p.y*5.+L*40.,L*9.))-.5)*.34+(vn(vec2(p.y*38.,L*70.))-.5)*.035;
+  float d=abs(p.x-bx-jag*smoothstep(.75,-.1,p.y));
+  float gate=smoothstep(-.34,-.22,p.y);
+  float bolt=(smoothstep(.0045,0.,d)*2.2+.006/(d+.004))*gate;
+  float br=abs(p.x-bx-jag-(fbm(vec2(p.y*7.+L*11.,4.))-.35)*.5*smoothstep(.25,-.25,p.y));
+  bolt+=smoothstep(.003,0.,br)*step(p.y,.22)*gate*.9;
+  c+=vec3(.62,.72,1.)*F*(cl*(.5+1.4*exp(-abs(p.x-bx)*2.2))+.06);
+  c+=vec3(.85,.9,1.)*bolt*F;
+  vec2 rp=vec2(p.x+p.y*.22,p.y);float rain=0.;
+  for(int i=0;i<3;i++){float fi=float(i);
+    vec2 g=rp*vec2(70.+fi*45.,5.+fi*2.)+vec2(fi*13.,T*(9.+fi*5.));
+    rain+=smoothstep(.09,0.,abs(fract(g.x)-.5))*step(.75,h2(floor(g)))*(.5-fi*.12);}
+  c+=vec3(.5,.6,.75)*rain*(.09+F*.5);
+  float r=length(p);
+  c+=C*exp(-r*r*(26.-E*12.))*(.1+.45*cl)*(1.+E*1.6);
+  gl_FragColor=vec4(fin(c),1.);}`,
+};
+let prog = null, uR, uT, uB, uS, uE, uC, uM, uQ, uF, uL, glScale = 1, scene = '', glAttr = 0;
+const progs = {}; let glSized = false;
+const bolt = { at: 4, seed: .37 }; let boltF = 0;
+// scene themes: the accent of the interface, the light of the beacon, the tint of the matter, and how far to turn the hue of the ring
+const THEMES = [['маяк', '#ff9a3c', [1, .48, .14], [1, 1, 1], 0], ['лёд', '#6fd6ff', [.2, .62, 1], [.82, 1, 1.18], 172], ['кислота', '#9dff5a', [.42, 1, .18], [.8, 1.12, .84], 72],
+  ['янтарь', '#ffc94a', [1, .7, .16], [1.12, 1.02, .82], 16], ['пурпур', '#d58cff', [.72, .32, 1], [1.06, .92, 1.2], 248], ['уголь', '#ff5a5f', [1, .16, .12], [1.1, .92, .9], -28],
+  ['космос', '#9fc4ff', [.3, .55, 1], [1, 1, 1], 190, 'space'], ['океан', '#ffd58a', [1, .84, .55], [1, 1, 1], 12, 'ocean'], ['гроза', '#bcd4ff', [1, .6, .28], [1, 1, 1], 0, 'storm']];
+function slot(raw, len) { const n = Math.trunc(+raw); return Number.isInteger(n) && n >= 0 && n < len ? n : 0; }   // a stored index outside the list (-1, 1.5, junk) is the first item, so it cannot index off the array
+function clampIx(raw, len) { const n = Math.trunc(+raw); return Number.isFinite(n) ? Math.min(len - 1, Math.max(0, n)) : 0; }
+function wrap(i, len) { i = Math.trunc(+i); return Number.isFinite(i) ? ((i % len) + len) % len : 0; }             // the next and previous step, including the step past either end
+let themeI = 0; try { themeI = slot(localStorage.getItem('beacon-theme'), THEMES.length); } catch (e) {}
+function glProgram(name) {                                                                 // compiled on first use; a scene that fails to compile falls back to the matter
+  if (progs[name]) return progs[name];
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+  const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, name === 'matter' ? '#extension GL_OES_standard_derivatives : enable\n' + FS : SC_HEAD + SCENE_FS[name]));
+  gl.bindAttribLocation(p, glAttr, 'p'); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return progs[name] = p;
+}
+function glScene(name) {
+  if (name === scene) return;
+  let p; try { p = glProgram(name); } catch (e) { console.warn('scene ' + name + ': ' + e.message); if (name === 'matter') return; return glScene('matter'); }
+  prog = p; scene = name; gl.useProgram(p); document.documentElement.dataset.scene = name;
+  const u = k => gl.getUniformLocation(p, k); uR = u('R'); uT = u('T'); uB = u('B'); uS = u('S'); uE = u('E'); uC = u('C'); uM = u('M'); uQ = u('Q'); uF = u('F'); uL = u('L');
+  if (glSized) glUniforms();
+}
+function glUniforms() { gl.uniform2f(uR, glC.width, glC.height); gl.uniform1f(uS, glC.width / W); gl.uniform2f(uB, bx / W, 1 - by / H); gl.uniform1f(uQ, RAD / H); }
+function glTheme() { if (gl && prog) { const t = THEMES[themeI] || THEMES[0]; glScene(t[5] || 'matter'); gl.uniform3f(uC, t[2][0], t[2][1], t[2][2]); gl.uniform3f(uM, t[3][0], t[3][1], t[3][2]); } }
+try { glScale = Math.min(1, Math.max(.5, +sessionStorage.getItem('beacon-q') || 1)); } catch (e) {}
+function sizeGL() {                                                                         // the matter is soft, it does not need every pixel
+  const k = Math.min(1, 1100 / W) * glScale; glC.width = Math.round(W * k); glC.height = Math.round(H * k);
+  if (gl) { gl.viewport(0, 0, glC.width, glC.height); glSized = true; glUniforms(); }
+}
+if (gl) {
+  gl.getExtension('OES_standard_derivatives');
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(glAttr); gl.vertexAttribPointer(glAttr, 2, gl.FLOAT, false, 0, 0);
+  glScene('matter'); glTheme();
+}

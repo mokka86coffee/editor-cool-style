@@ -1,0 +1,22 @@
+'use strict';
+// ---- sounds: a few quiet synthesised ticks, no files; off with Alt+S ----
+let ac = null, sndOn = lsGet('beacon-snd', 1) ? 1 : 0;
+function tone(f, at, dur, type, vol, f2) {
+  const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, at); if (f2) o.frequency.exponentialRampToValueAtTime(f2, at + dur);
+  g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + .006); g.gain.exponentialRampToValueAtTime(.0001, at + dur); o.connect(g).connect(ac.destination); o.start(at); o.stop(at + dur + .02);
+}
+function snd(kind) {
+  if (!sndOn) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); const t = ac.currentTime + .01;
+    if (kind === 'save') { tone(190, t, .1, 'sine', .14, 85); tone(2600, t, .02, 'square', .012); }
+    else if (kind === 'err') tone(150, t, .2, 'triangle', .1, 70);
+    else if (kind === 'meet') for (let i = 0; i < 3; i++) { tone(1320, t + i * .9, .55, 'sine', .07); tone(1980, t + i * .9, .3, 'sine', .025); }
+    else if (kind === 'pomo') [660, 880, 1320].forEach((f, i) => tone(f, t + i * .17, .9, 'sine', .08));
+    else if (kind === 'rest') { tone(880, t, .5, 'sine', .06); tone(660, t + .2, .7, 'sine', .06); }
+    else if (kind === 'tick') tone(1800, t, .03, 'sine', .03);
+  } catch (e) {}
+}
+function sndPaint() { const b = $('sndBtn'); b.textContent = 'звук'; b.classList.toggle('off', !sndOn); }
+function sndToggle() { sndOn = sndOn ? 0 : 1; lsSet('beacon-snd', sndOn); sndPaint(); snd('tick'); }
+$('sndBtn').addEventListener('click', sndToggle); sndPaint();

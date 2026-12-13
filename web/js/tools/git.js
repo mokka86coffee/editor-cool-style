@@ -1,0 +1,38 @@
+'use strict';
+// ---- the git screen lives in a frame over the editor; the scene sleeps while it is open ----
+let gitOpen = false;
+function gitToggle(open) {
+  if (open && sess) return flash(ERR.offline, true);
+  const v = $('gitView'), f = v.querySelector('iframe'); gitOpen = open; v.hidden = !open;
+  if (open) { if (!f.getAttribute('src')) f.src = demo ? 'git.html' : '/git?s=' + SID; else f.contentWindow.postMessage('beacon-git-open', demo ? '*' : location.origin); f.focus(); }   // every opening re-reads the repository
+  else { if (cur) ta.focus({ preventScroll: true }); kick(); headsRefresh(true); }
+}
+$('gitBtn').addEventListener('click', () => gitToggle(true));
+function gotoLine(n) { const ln = Math.max(0, Math.min(nLines - 1, n - 1)); ta.setSelectionRange(starts[ln], starts[ln]); edBody.scrollTop = Math.max(0, ln * LH - edBody.clientHeight * .25); edBody.scrollLeft = 0; draw(); ta.focus({ preventScroll: true }); }
+addEventListener('message', async e => {
+  if (e.source !== $('gitView').querySelector('iframe').contentWindow) return;
+  if (e.data === 'beacon-close-git') return gitToggle(false);
+  if (e.data && e.data.t === 'beacon-open-file' && typeof e.data.path === 'string') {      // the git screen asks to open a changed file
+    gitToggle(false); palette(false); await openFile(e.data.path);
+    if (cur && cur.path === e.data.path && e.data.line > 0) gotoLine(e.data.line);
+  }
+});
+
+// ---- current branch under the GIT mark, re-read every few seconds ----
+const GITMARK = { '=': 'есть конфликты слияния', '$': 'есть спрятанное в stash', '✘': 'есть удалённые файлы', '»': 'есть переименованные файлы', '!': 'есть изменённые файлы', '+': 'есть подготовленное к коммиту (stage)', '?': 'есть новые неотслеживаемые файлы' };
+function paintBranch(r) {                                                                   // the same marks as in a shell prompt: [$+] ⇡2 ⇣1
+  const e = $('gitBranch'), tips = [];
+  if (!r || !r.branch) { e.textContent = online ? 'нет репозитория' : '—'; e.className = 'none'; e.title = ''; $('cmBtn').classList.remove('has'); return; }
+  let html = esc(r.branch);
+  if (r.detached) tips.push('HEAD не на ветке');
+  if (r.flags) { html += ` <b>[${esc(r.flags)}]</b>`; for (const c of r.flags) tips.push(c + ' — ' + GITMARK[c]); }
+  if (r.ahead && r.behind) { html += ` <u>⇕${r.ahead}/${r.behind}</u>`; tips.push(`⇕ — разошлись: ${r.ahead} не запушено, ${r.behind} надо спулить`); }
+  else if (r.ahead) { html += ` <u>⇡${r.ahead}</u>`; tips.push(`⇡ — не запушено коммитов: ${r.ahead}`); }
+  else if (r.behind) { html += ` <u>⇣${r.behind}</u>`; tips.push(`⇣ — надо спулить коммитов: ${r.behind} (по последнему fetch)`); }
+  e.innerHTML = html; e.className = r.detached ? 'det' : ''; e.title = tips.join('\n');
+  $('cmBtn').classList.toggle('has', /[!+?✘»]/.test(r.flags || ''));                           // something to commit
+}
+function readBranch() { if (online && !document.hidden) call('branch').then(paintBranch).catch(() => {}); }
+setInterval(readBranch, 4000); paintBranch(null);
+
+$('rootBtn').addEventListener('click', () => palette('dirs'));

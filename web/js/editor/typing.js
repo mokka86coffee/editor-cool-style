@@ -1,0 +1,106 @@
+'use strict';
+// ---- typing ----
+function insert(text) { ta.focus({ preventScroll: true }); if (!document.execCommand('insertText', false, text)) { ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); } }
+const PAIR = { '(': ')', '[': ']', '{': '}' };
+ta.addEventListener('input', () => { energy = Math.min(1, energy + .22); if (cur) { cur.dirty = ta.value !== cur.saved; cur.closing = false; if (cur.lv && cur.lv.items.size) cur.lv.stale = cur.dirty; } rescan(); reveal(); draw(); paintTabs(); if (!flashMsg) paintTag(); });
+ta.addEventListener('keyup', e => { if (/^(Arrow|Page|Home|End)/.test(e.key)) reveal(); });
+document.addEventListener('selectionchange', () => { if (document.activeElement === ta) queueDraw(); });
+edBody.addEventListener('scroll', () => { edBody.style.setProperty('--top', Math.min(48, edBody.scrollTop) + 'px'); queueDraw(); }, { passive: true });
+ta.addEventListener('keydown', e => {
+  if (!cur || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  const v = ta.value, s = ta.selectionStart, en = ta.selectionEnd, unit = cur.unit, k = e.key;
+  if (k === 'Tab') {
+    e.preventDefault();
+    if (s === en && !e.shiftKey) return insert(unit);
+    const a = v.lastIndexOf('\n', s - 1) + 1; let b = v.indexOf('\n', en > s && v[en - 1] === '\n' ? en - 1 : en); if (b < 0) b = v.length;
+    const out = v.slice(a, b).split('\n').map(l => e.shiftKey ? (l.startsWith(unit) ? l.slice(unit.length) : l.replace(/^[ \t]{1,4}/, m => m[0] === '\t' ? m.slice(1) : '')) : (l ? unit + l : l)).join('\n');
+    ta.setSelectionRange(a, b); insert(out); ta.setSelectionRange(s === en ? Math.max(a, s + out.length - (b - a)) : a, a + out.length); if (s === en) ta.setSelectionRange(ta.selectionStart, ta.selectionStart);
+    const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s, en]; h.s1 = [ta.selectionStart, ta.selectionEnd]; h.lock = true; }   // the caret is moved after the input is recorded
+  } else if (k === 'Enter') {
+    e.preventDefault();
+    const before = v.slice(v.lastIndexOf('\n', s - 1) + 1, s), ind = /^[ \t]*/.exec(before)[0], prev = before.trimEnd().slice(-1), next = v[en];
+    const deeper = PAIR[prev] || (prev === ':' && lang.kw === KWS.py);
+    if (deeper && PAIR[prev] && PAIR[prev] === next) { insert('\n' + ind + unit + '\n' + ind); const p = ta.selectionStart - ind.length - 1; ta.setSelectionRange(p, p); const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s, en]; h.s1 = [p, p]; h.lock = true; } }
+    else insert('\n' + ind + (deeper ? unit : ''));
+  } else if (PAIR[k]) {
+    if (s !== en) { e.preventDefault(); insert(k + v.slice(s, en) + PAIR[k]); ta.setSelectionRange(s + 1, en + 1); const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s, en]; h.s1 = [s + 1, en + 1]; h.lock = true; } }
+    else if (v[s] === undefined || /[\s)\]},;]/.test(v[s])) { e.preventDefault(); insert(k + PAIR[k]); ta.setSelectionRange(s + 1, s + 1); }
+  } else if ((k === ')' || k === ']' || k === '}') && s === en && v[s] === k) { e.preventDefault(); ta.setSelectionRange(s + 1, s + 1); }
+  else if (e.shiftKey && k === 'Backspace' && s === en && (v[s - 1] === ' ' || v[s - 1] === '\t')) {   // Shift+Backspace takes the spaces and tabs left of the caret, up to the code or the start of the line; the line itself stays. One step of undo, apart from the backspaces before it
+    e.preventDefault(); let a = s; while (a > 0 && (v[a - 1] === ' ' || v[a - 1] === '\t')) a--;
+    const was = cur.hist[cur.hist.length - 1]; if (was) was.lock = true;
+    ta.setSelectionRange(a, s); insert(''); ta.setSelectionRange(a, a);                     // at the end of the file the browser leaves the caret before the last line break
+    const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s, s]; h.s1 = [a, a]; h.lock = true; }
+  }
+  else if (k === 'Backspace' && s === en && s > 0 && PAIR[v[s - 1]] && PAIR[v[s - 1]] === v[s]) { e.preventDefault(); ta.setSelectionRange(s - 1, s + 1); insert(''); }   // at the end of the file both sides are missing, and undefined === undefined must not count as a pair
+});
+addEventListener('keydown', e => {
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && !e.altKey && (e.code === 'KeyZ' || (e.code === 'KeyY' && e.ctrlKey)) && document.activeElement === ta) { e.preventDefault(); histStep(e.code === 'KeyY' || e.shiftKey ? 1 : -1); }
+  else if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyX' && document.activeElement === ta && cur && ta.selectionStart === ta.selectionEnd) {   // nothing selected: the whole line goes to the clipboard
+    e.preventDefault(); const v = ta.value, ln = lineAt(ta.selectionStart), a = starts[ln], last = ln + 1 >= nLines, b = last ? v.length : starts[ln + 1], text = v.slice(a, b) + (last ? '\n' : '');
+    selWas = [ta.selectionStart, ta.selectionStart]; ta.setSelectionRange(last && a > 0 ? a - 1 : a, b);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(() => {});
+    const keep = selWas; insert(''); const at = Math.min(last && a > 0 ? starts[Math.max(0, ln - 1)] : a, ta.value.length); ta.setSelectionRange(at, at); const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = keep; h.s1 = [at, at]; h.lock = true; } reveal(); draw();
+  }
+  else if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyD' && document.activeElement === ta && cur) {                                            // a copy of the line, or of every line the selection touches, right below
+    e.preventDefault(); const v = ta.value, s0 = ta.selectionStart, e0 = ta.selectionEnd, l1 = lineAt(s0), l2 = lineAt(e0 > s0 && v[e0 - 1] === '\n' ? e0 - 1 : e0), a = starts[l1], b = l2 + 1 < nLines ? starts[l2 + 1] - 1 : v.length, text = v.slice(a, b);
+    ta.setSelectionRange(b, b); insert('\n' + text); ta.setSelectionRange(s0 + text.length + 1, e0 + text.length + 1); const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s0, e0]; h.s1 = [s0 + text.length + 1, e0 + text.length + 1]; h.lock = true; } reveal(); draw();
+  }
+  else if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyK' && document.activeElement === ta && cur) {                                            // a log line: the selection goes into console.log on a new line below; nothing selected: an empty one at the caret
+    e.preventDefault(); if (!/\.(js|ts|jsx|tsx)$/i.test(cur.path)) return;                         // only where console.log means something
+    const v = ta.value, s0 = ta.selectionStart, e0 = ta.selectionEnd, sel = v.slice(s0, e0).trim(), fn = 'console.log';
+    if (!sel) { insert(fn + '()'); const at = ta.selectionStart - 1; ta.setSelectionRange(at, at); }
+    else {
+      const ln = lineAt(e0 > s0 && v[e0 - 1] === '\n' ? e0 - 1 : e0), a = starts[ln], b = ln + 1 < nLines ? starts[ln + 1] - 1 : v.length, line = v.slice(a, b), ind = /^[ \t]*/.exec(line)[0] + (/[{(\[]\s*$/.test(line) ? cur.unit : '');
+      ta.setSelectionRange(b, b); insert('\n' + ind + fn + '(' + sel.replace(/\s*\n\s*/g, ' ') + ')'); const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s0, e0]; h.lock = true; }
+    }
+    reveal(); draw();
+  }
+  else if (mod && !e.altKey && !e.shiftKey && e.code === 'Slash' && document.activeElement === ta && cur) {                                          // comment the lines out, or back in if they all are
+    e.preventDefault(); const LC = lang.line, BL = !LC && lang.block; if (!LC && !BL) return;
+    const v = ta.value, s0 = ta.selectionStart, e0 = ta.selectionEnd, l1 = lineAt(s0), l2 = lineAt(e0 > s0 && v[e0 - 1] === '\n' ? e0 - 1 : e0), a = starts[l1], b = l2 + 1 < nLines ? starts[l2 + 1] - 1 : v.length, L = v.slice(a, b).split('\n');
+    const full = L.filter(x => x.trim()), ind = x => /^[ \t]*/.exec(x)[0], open = LC || BL[0], close = LC ? '' : BL[1];
+    const isOn = x => { const t = x.trim(); return t.startsWith(open) && (!close || t.endsWith(close)); }, on = full.length > 0 && full.every(isOn), min = full.reduce((m, x) => Math.min(m, ind(x).length), 1e9);
+    const out = L.map(x => { if (!x.trim()) return x;
+      if (on) { const i = ind(x); let t = x.slice(i.length + open.length); if (t[0] === ' ') t = t.slice(1); if (close) { t = t.replace(/\s+$/, ''); t = t.slice(0, t.length - close.length).replace(/ $/, ''); } return i + t; }
+      return x.slice(0, min) + open + ' ' + x.slice(min) + (close ? ' ' + close : ''); }).join('\n');
+    const d1 = out.split('\n')[0].length - L[0].length, dAll = out.length - (b - a);
+    ta.setSelectionRange(a, b); insert(out);
+    if (s0 === e0) { const at = Math.max(a, s0 + (s0 - a >= Math.min(min, ind(L[0]).length) ? d1 : 0)); ta.setSelectionRange(at, at); } else ta.setSelectionRange(Math.max(a, s0 + (s0 - a >= min ? d1 : 0)), e0 + dAll);
+    const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s0, e0]; h.s1 = [ta.selectionStart, ta.selectionEnd]; h.lock = true; } draw();
+  }
+  else if (e.altKey && !mod && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && document.activeElement === ta && cur) {               // carry the line, or the selected lines, up or down
+    e.preventDefault(); const v = ta.value, s0 = ta.selectionStart, e0 = ta.selectionEnd, l1 = lineAt(s0), l2 = lineAt(e0 > s0 && v[e0 - 1] === '\n' ? e0 - 1 : e0), up = e.key === 'ArrowUp';
+    if (up ? l1 === 0 : l2 + 1 >= nLines) return;
+    const end = l => l + 1 < nLines ? starts[l + 1] - 1 : v.length, a = starts[l1], b = end(l2), block = v.slice(a, b);
+    if (up) { const na = starts[l1 - 1], nb = v.slice(na, a - 1); ta.setSelectionRange(na, b); insert(block + '\n' + nb); ta.setSelectionRange(s0 - nb.length - 1, e0 - nb.length - 1); }
+    else { const nb = v.slice(b + 1, end(l2 + 1)); ta.setSelectionRange(a, end(l2 + 1)); insert(nb + '\n' + block); ta.setSelectionRange(s0 + nb.length + 1, e0 + nb.length + 1); }
+    const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s0, e0]; h.s1 = [ta.selectionStart, ta.selectionEnd]; h.lock = true; } reveal(); draw();
+  }
+  else if (e.key === 'Escape' && !$('wPop').hidden) { e.preventDefault(); wClose(); }
+  else if (e.key === 'F12' && cur) { e.preventDefault(); if (online) defOpen(); }   // a draft has no server: the search window would open and do nothing
+  else if (e.altKey && !mod && e.code === 'KeyC') { e.preventDefault(); setTheme(themeI + (e.shiftKey ? -1 : 1)); }
+  else if (e.altKey && !mod && e.code === 'KeyP') { e.preventDefault(); pomoToggle(); }
+  else if (e.altKey && !mod && e.code === 'KeyS') { e.preventDefault(); sndToggle(); }
+  else if (e.altKey && !mod && e.code === 'KeyE') { e.preventDefault(); setEdH(edHi + (e.shiftKey ? -1 : 1)); }
+  else if (e.altKey && !mod && e.code === 'KeyK') { e.preventDefault(); cmOpen(); }
+  else if (e.key === 'Escape' && !$('cm').hidden) { e.preventDefault(); cmClose(); }
+  else if (e.altKey && !mod && e.code === 'KeyM') { e.preventDefault(); wOpen($('wPop').dataset.m === 'meet' && !$('wPop').hidden ? '' : 'meet'); }
+  else if (mod && !e.altKey && e.code === 'KeyS') { e.preventDefault(); save(); }
+  else if (mod && !e.altKey && e.code === 'KeyF') { e.preventDefault(); peekOpen(e.shiftKey ? 'proj' : 'file'); }
+  else if (e.key === 'Escape' && !$('peek').hidden && !gitOpen && $('pal').hidden) { e.preventDefault(); peekClose(); }
+  else if (mod && !e.altKey && (e.code === 'KeyP' || e.code === 'KeyO')) { e.preventDefault(); const m = e.code === 'KeyO' ? 'dirs' : 'tree'; palette(!$('pal').hidden && palMode === m ? false : m); }
+  else if (e.altKey && !mod && e.code === 'KeyO') { e.preventDefault(); palette(!$('pal').hidden && palMode === 'dirs' ? false : 'dirs'); }   // Cmd+O is taken by some browsers for their own file dialog
+  else if (e.altKey && !mod && e.code === 'KeyW') { e.preventDefault(); closeDoc(cur); }
+  else if (e.altKey && !mod && /^Digit[1-9]$/.test(e.code)) { const d = order[+e.code.slice(5) - 1]; if (d) { e.preventDefault(); show(d); } }
+  else if ((e.altKey && !mod && e.code === 'KeyT') || (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote')) { e.preventDefault(); termToggle(); }
+  else if (e.code === 'KeyL' && !e.shiftKey && ((e.altKey && !mod) || (!e.altKey && (e.metaKey || (e.ctrlKey && document.activeElement !== $('tmIn')))))) { e.preventDefault(); liveToggle(); }   // Alt+L or Cmd/Ctrl+L; in the terminal Ctrl+L stays "clear"
+  else if (e.altKey && !mod && e.code === 'KeyG') { e.preventDefault(); gitToggle(!gitOpen); }
+  else if (e.key === 'Escape' && gitOpen) { e.preventDefault(); gitToggle(false); }
+  else if (e.altKey && !mod && e.code === 'KeyF') { e.preventDefault(); setFont(fi + (e.shiftKey ? -1 : 1)); }
+  else if (e.altKey && !mod && e.code === 'KeyY') { e.preventDefault(); setSyn(synI + (e.shiftKey ? -1 : 1)); }
+  else if (e.altKey && !mod && (e.code === 'Equal' || e.code === 'NumpadAdd')) { e.preventDefault(); setSize(szI + 1); }
+  else if (e.altKey && !mod && (e.code === 'Minus' || e.code === 'NumpadSubtract')) { e.preventDefault(); setSize(szI - 1); }
+}, true);
+addEventListener('beforeunload', e => { stash(); if (order.some(d => d.dirty)) { e.preventDefault(); e.returnValue = ''; } });

@@ -1,0 +1,43 @@
+'use strict';
+// ---- captions: tabs in the top bar, state next to the beacon ----
+// a tab: the file name, and its folder small underneath
+function tabDir(d) {                                                                    // the whole folder, cut from the left when long: the end of a path says more than its start
+  const dir = dirOf(d.path); if (!dir) return './'; if (dir.length <= 36) return dir + '/';
+  const tail = dir.slice(-34), cut = tail.indexOf('/'); return '…' + (cut >= 0 && cut < 16 ? tail.slice(cut) : tail) + '/';
+}
+const tabEls = new Map(); let tabCur = null;
+function sideFit() { const hr = hero.getBoundingClientRect(), nb = document.querySelector('.nav').getBoundingClientRect().bottom - hr.top; hero.style.setProperty('--sidetop', Math.round(nb - 8) + 'px'); const b = $('side').getBoundingClientRect().bottom - hr.top; dgC.style.clipPath = narrow ? '' : `inset(${Math.round(b + 14)}px 0 0 0)`; }   // the running text starts under the tabs and the menu
+if (window.ResizeObserver) { const ro = new ResizeObserver(sideFit); ro.observe($('side')); ro.observe(document.querySelector('.nav')); } addEventListener('resize', sideFit);
+function paintTabs() {
+  const box = $('tabs');
+  for (const [d, el] of tabEls) if (!docs.has(d.path) || docs.get(d.path) !== d) { tabEls.delete(d); el.classList.add('out'); el.removeAttribute('data-i'); setTimeout(() => el.remove(), 230); }
+  order.forEach((d, i) => {
+    let el = tabEls.get(d);
+    if (!el) { el = document.createElement('button'); el.type = 'button'; el.className = 'tab in'; el.innerHTML = '<i></i><span></span>'; tabEls.set(d, el); box.appendChild(el); setTimeout(() => el.classList.remove('in'), 600); }
+    const dir = tabDir(d), name = base(d.path);
+    if (el.firstChild.textContent !== dir) el.firstChild.textContent = dir; if (el.lastChild.textContent !== name) el.lastChild.textContent = name;
+    el.dataset.i = i; el.title = d.path + ' · Alt+клик закрывает'; el.classList.toggle('on', d === cur); el.classList.toggle('dirty', !!d.dirty);
+    if (d === cur && tabCur !== d) { el.classList.remove('sw'); void el.offsetWidth; el.classList.add('sw'); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  });
+  tabCur = cur;
+}
+$('tabs').addEventListener('mousedown', e => { const b = e.target.closest('.tab[data-i]'); if (!b) return; e.preventDefault(); const d = order[+b.dataset.i]; if (e.altKey || e.button === 1) closeDoc(d); else show(d); });
+function paintTag() {
+  const s = $('tagS'); let txt, col = 'var(--hot)';
+  if (flashMsg) { txt = flashMsg[0]; col = flashMsg[1] ? 'var(--red)' : 'var(--teal)'; }
+  else if (sess) txt = sess === 'ask' ? 'сервер занят другой вкладкой' : 'сессия в другой вкладке';
+  else if (!online && !demo) { txt = 'нет связи'; col = 'var(--red)'; }
+  else if (!cur) txt = 'файл не выбран';
+  else if (cur.conflict) { txt = 'изменён на диске'; col = 'var(--red)'; }
+  else if (cur.dirty) txt = 'не сохранён';
+  else { txt = demo ? 'черновик' : 'сохранён'; col = 'var(--teal)'; }
+  s.textContent = txt; s.style.color = col;
+  $('rootBtn').innerHTML = (sshLabel ? `<span class="ssh">SSH · ${esc(sshLabel)}</span>` : '') + esc(rootName ? rootName + ' ▾' : (online ? 'папка ▾' : ''));
+  $('tagM').textContent = cur ? base(cur.path) : (rootName || 'Beacon');
+  $('coords').textContent = cur ? (dirOf(cur.path) || rootName || '·') : (online ? 'Ctrl+P файлы · Alt+O папка' : '');
+}
+function flash(msg, isErr) {
+  if (sess && msg === ERR.offline) msg = 'сессия в другой вкладке · отсюда это не работает';   // not a lost connection: this tab gave the session away
+  flashMsg = [msg, !!isErr]; clearTimeout(flashT); flashT = setTimeout(() => { flashMsg = null; paintTag(); }, isErr ? 3200 : 1500); paintTag();
+  if (isErr) { ringEl.classList.add('err'); setTimeout(() => ringEl.classList.remove('err'), 1200); snd('err'); }
+}

@@ -1,0 +1,145 @@
+'use strict';
+// ---- stage: the layout around the beacon, the column of digits, the frame loop ----
+let W = 0, H = 0, DPR = 1, bx = 0, by = 0, RAD = 0, narrow = false, tiles = [], statics = null;
+// the bundle: strands gathering from the raw text into a throat and on into the beacon, with light running along them
+const flC = document.getElementById('fl'), fl = flC.getContext('2d'); let strands = [], flow = [], flowT = 0, flBox = [0, 0, 0, 0];
+const bez = (c, t) => { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, d = 3 * u * t * t, e = t * t * t; return [a * c[0] + b * c[2] + d * c[4] + e * c[6], a * c[1] + b * c[3] + d * c[5] + e * c[7]]; };
+const strandPt = (st, t) => t < .7 ? bez(st.a, t / .7) : bez(st.b, (t - .7) / .3);
+// running digits: a column of raw text whose words keep turning into bits, and a wall of bits that flips and ripples
+const TEAL = ['#2c8e89', '#4fd1c5', '#7fe3da', '#c4f5f0'], HOT = ['#ff9a3c', '#ffffff', '#ffd08a'];
+let words = [], flick = [], tFont = '', tlh = 12, cells = [], rowLen = [], ripples = [], cw = 9, ch = 14, wFont = '', rowsN = 0, wy0 = 0, ripT = 0;
+function drawCell(ctx, cl, color, alpha) {
+  ctx.globalAlpha = alpha;
+  if (cl.big) { ctx.beginPath(); ctx.arc(cl.x, cl.y, cw * .36, 0, 6.283); ctx.lineWidth = 1.2; ctx.strokeStyle = color; ctx.stroke(); }
+  else { ctx.fillStyle = color; ctx.fillText(cl.d, cl.x, cl.y); }
+}
+function buildDigits() {
+  dgC.width = Math.round(W * DPR); dgC.height = Math.round(H * DPR); dg.setTransform(DPR, 0, 0, DPR, 0, 0); dg.clearRect(0, 0, W, H);
+  const r = mulberry(11), chars = '01{}[]();:=<>/_.-#$%&*abcdefxyz'; words = []; flick = []; cells = []; rowLen = []; ripples = [];
+  // ---- raw text down the left edge ----
+  if (!narrow) {
+    tlh = Math.max(9.5, H / 76); const fs = tlh * .72, tw = W * .15; tFont = `${fs}px ui-monospace, Menlo, Consolas, monospace`; dg.font = tFont; dg.textAlign = 'left'; dg.textBaseline = 'middle';
+    hero.style.setProperty('--dgf', tFont); hero.style.setProperty('--dgl', tlh + 'px');
+    for (let y = H * .1; y < H * .66; y += tlh) {                                               // the top of the column is covered by the tabs and the menu (#side): sideFit() clips it there
+      let x = 6, n = 1 + (r() * 5 | 0);
+      for (let k = 0; k < n && x < tw; k++) {
+        let wd = ''; const len = 2 + (r() * 9 | 0); for (let i = 0; i < len; i++) wd += chars[(r() * chars.length) | 0];
+        const w = { x, y, n: len, s: wd, w: 0, col: r() < .08 ? 'rgba(255,170,90,.8)' : `rgba(170,205,210,${(.2 + r() * .4) * (1 - x / tw * .6)})` };
+        dg.fillStyle = w.col; dg.fillText(wd, x, y); w.w = dg.measureText(wd).width; words.push(w); x += w.w + fs * (.6 + r() * 1.6);
+      }
+    }
+  }
+  rowsN = 0;
+  dg.globalAlpha = 1;
+}
+function runDigits(t, dt, h) {
+  // words of the raw text flip into bits for a moment, then come back
+  dg.font = tFont; dg.textAlign = 'left'; dg.textBaseline = 'middle'; dg.globalAlpha = 1;
+  while (flick.length < 22 && words.length) { const w = words[(Math.random() * words.length) | 0]; if (!w.busy) { w.busy = true; flick.push({ w, until: t + .5 + Math.random() * 1.8, next: 0, hot: Math.random() < .2 }); } else break; }
+  for (let i = flick.length - 1; i >= 0; i--) {
+    const f = flick[i], w = f.w, done = t > f.until; if (!done && t < f.next) continue; f.next = t + .07;
+    dg.clearRect(w.x - 1, w.y - tlh / 2, w.w + 2, tlh);
+    if (done) { dg.fillStyle = w.col; dg.fillText(w.s, w.x, w.y); w.busy = false; flick.splice(i, 1); continue; }
+    let s2 = ''; for (let k = 0; k < w.n; k++) s2 += Math.random() < .5 ? '0' : '1';
+    dg.fillStyle = f.hot ? 'rgba(255,180,100,.95)' : 'rgba(235,248,250,.95)'; dg.fillText(s2, w.x, w.y);
+  }
+}
+function build() {
+  W = hero.clientWidth; H = hero.clientHeight; DPR = Math.min(devicePixelRatio || 1, 1.5); narrow = W < 860;
+  hudC.width = Math.round(W * DPR); hudC.height = Math.round(H * DPR); hud.setTransform(DPR, 0, 0, DPR, 0, 0);
+  bx = W * (narrow ? .5 : .58); by = H * (narrow ? .74 : .71); RAD = Math.min(W * (narrow ? .28 : .12), H * .23);
+  sizeGL();
+  const tag = document.getElementById('tag'); tag.style.left = bx + 16 + 'px'; tag.style.top = by + 'px';
+  { const gm = document.getElementById('gitBtn'), cb = document.getElementById('cmBtn'); gm.style.left = cb.style.left = bx + 'px'; gm.style.top = by + RAD * .46 + 'px'; cb.style.top = by + RAD * .46 + 42 + 'px'; }
+  [['g1', .2, .6], ['g2', .23, .86], ['g3', .66, .4]].forEach(([id, x, y]) => { document.getElementById(id).style.cssText = `left:${W * x}px;top:${H * y}px`; });
+
+  // ---- things that never change, drawn once: sample frames, wire volumes, columns of readouts ----
+  statics = document.createElement('canvas'); statics.width = hudC.width; statics.height = hudC.height;
+  const g = statics.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0); const r = mulberry(31);
+  tiles = []; for (let i = 0; i < (narrow ? 5 : 9); i++) { const s = RAD * (.2 + r() * .34); tiles.push({ x: bx + (r() * 2 - 1) * RAD * 3 - s / 2, y: by + (r() * 2 - 1) * RAD * 1.5 - s / 2, s }); }
+  if (!narrow) {
+    // small wire volumes scattered in the depth, tied together with hairlines
+    const u = Math.min(W * .075, H * .14), pts = [];
+    const box = (ox, oy, s, al) => { const dx = s * .34, dy = -s * .22, A = [[0, 0], [s, 0], [s, s * .8], [0, s * .8]]; g.strokeStyle = `rgba(79,209,197,${al})`; g.beginPath();
+      for (const o of [[0, 0], [dx, dy]]) { A.forEach(([x, y], i) => (i ? g.lineTo : g.moveTo).call(g, ox + x + o[0], oy + y + o[1])); g.closePath(); }
+      A.forEach(([x, y]) => { g.moveTo(ox + x, oy + y); g.lineTo(ox + x + dx, oy + y + dy); }); g.stroke(); pts.push([ox + s + dx, oy + dy], [ox, oy + s * .8]); };
+    const mesh = (ox, oy, s, al) => { g.strokeStyle = `rgba(79,209,197,${al})`; g.beginPath(); for (let i = 0; i <= 5; i++) { g.moveTo(ox + s * i / 5, oy); g.lineTo(ox + s * i / 5, oy + s); g.moveTo(ox, oy + s * i / 5); g.lineTo(ox + s, oy + s * i / 5); } g.stroke(); pts.push([ox, oy], [ox + s, oy + s]); };
+    g.lineWidth = .8;
+    box(W * .66, H * .3, u, .32); box(W * .8, H * .5, u * .8, .26); box(W * .56, H * .68, u * .7, .22); box(W * .9, H * .22, u * .6, .22); box(W * .25, H * .12, u * .6, .18);
+    mesh(W * .74, H * .68, u * .8, .22); mesh(W * .88, H * .74, u * .6, .18); mesh(W * .6, H * .16, u * .55, .18); mesh(W * .1, H * .72, u * .6, .14);
+    g.strokeStyle = 'rgba(79,209,197,.16)'; g.beginPath();
+    [[0, 3], [1, 10], [2, 11], [5, 13], [6, 12], [4, 15]].forEach(([i, j]) => { g.moveTo(pts[i][0], pts[i][1]); g.lineTo(pts[j][0], pts[j][1]); });
+    g.moveTo(pts[1][0], pts[1][1]); g.lineTo(bx + RAD * 1.08, by + RAD * .2); g.stroke();
+    g.font = '8px ui-monospace, Menlo, monospace';
+    [[.5, .88, 'rgba(79,209,197,.6)'], [.9, .16, 'rgba(200,225,120,.6)']].forEach(([fx, fy, col]) => {
+      for (let i = 0; i < 4; i++) { g.fillStyle = col; g.globalAlpha = 1 - i * .22; let t = ''; const n = 10 + (r() * 14 | 0); for (let j = 0; j < n; j++) t += r() < .2 ? ' ' : '0123456789ABCDEF.:'[(r() * 18) | 0]; g.fillText(t, W * fx, H * fy + i * 11); } });
+    g.globalAlpha = 1;
+  }
+  paintTag(); relayout();
+  // static layer, painted once
+  hud.clearRect(0, 0, W, H); hud.drawImage(statics, 0, 0, W, H);
+  tiles.forEach(q => { hud.fillStyle = 'rgba(150,180,195,.1)'; hud.fillRect(q.x, q.y, q.s, q.s); hud.strokeStyle = 'rgba(200,220,230,.16)'; hud.lineWidth = 1; hud.strokeRect(q.x + .5, q.y + .5, q.s, q.s); });
+  // the bundle, painted once on the static layer
+  strands = []; flow = [];
+  flC.width = W; flC.height = H; fl.setTransform(1, 0, 0, 1, 0, 0);
+  if (!narrow) {
+    const sr = mulberry(5), R2 = (a, b) => a + sr() * (b - a), tx = bx - RAD * 1.42, ty = by;
+    hud.globalCompositeOperation = 'lighter'; hud.lineWidth = .8;
+    for (const [fy, cnt] of [[.38, 8], [.45, 9], [.52, 10], [.58, 10], [.63, 10]]) {                 // only strands arriving from above the throat
+      const y0 = H * fy, far = (y0 - ty) / H, x0 = W * R2(0, .1), reach = tx * R2(.3, .75), lift = H * R2(-.02, .14) * far * 2.4;
+      for (let i = 0; i < cnt; i++) {
+        const sy = y0 + R2(-.035, .035) * H, sx = x0 + R2(-.02, .05) * W, tyy = ty + R2(-.022, .022) * H, j = R2(-.012, .012) * H;
+        const a = [sx, sy, sx + reach + R2(-.02, .02) * W, sy + lift + j, tx - W * R2(.035, .06), tyy + (sy - ty) * (.3 + Math.abs(far) * .9) + j, tx, tyy];
+        const b = [tx, tyy, tx + RAD * .5, tyy - (a[5] - tyy) * .25, bx - RAD * .5, by + R2(-.3, .3) * RAD, bx - RAD * .04, by + R2(-.06, .06) * RAD];
+        strands.push({ a, b }); hud.strokeStyle = `rgba(210,224,255,${R2(.14, .38)})`;
+        hud.beginPath(); hud.moveTo(a[0], a[1]); hud.bezierCurveTo(a[2], a[3], a[4], a[5], a[6], a[7]); hud.bezierCurveTo(b[2], b[3], b[4], b[5], b[6], b[7]); hud.stroke();
+      }
+    }
+    const g = hud.createRadialGradient(tx, ty, 0, tx, ty, RAD * .5); g.addColorStop(0, 'rgba(235,242,255,.5)'); g.addColorStop(.3, 'rgba(190,210,255,.14)'); g.addColorStop(1, 'rgba(190,210,255,0)');
+    hud.fillStyle = g; hud.beginPath(); hud.arc(tx, ty, RAD * .5, 0, 6.283); hud.fill(); hud.globalCompositeOperation = 'source-over';
+    flBox = [0, H * .3, bx + 12, H * .7];
+  }
+  // ring sprites: arcs on one, tick marks on the other, each drawn once and rotated by CSS
+  const ringEl = document.getElementById('ring'), S = Math.ceil(RAD * 1.2 + 34) * 2, cs = ringEl.querySelectorAll('canvas'), pulse = ringEl.querySelector('.pulse');
+  ringEl.style.left = bx + 'px'; ringEl.style.top = by + 'px';
+  { const pr = RAD * .9, sz = pr * 2 + 12, sv = document.getElementById('pomo'); sv.setAttribute('width', sz); sv.setAttribute('height', sz); sv.style.margin = -sz / 2 + 'px'; for (const c of sv.children) { c.setAttribute('cx', sz / 2); c.setAttribute('cy', sz / 2); c.setAttribute('r', pr); c.setAttribute('pathLength', 1); } }
+  cs.forEach((c, i) => {
+    c.width = c.height = Math.round(S * DPR); c.style.cssText = `width:${S}px;height:${S}px;left:${-S / 2}px;top:${-S / 2}px`;
+    const h = c.getContext('2d'); h.setTransform(DPR, 0, 0, DPR, 0, 0); h.translate(S / 2, S / 2); h.globalCompositeOperation = 'lighter';
+    const arc = (rad, a0, a1, w, al) => { h.strokeStyle = `rgba(255,128,44,${al})`; h.lineWidth = w; h.beginPath(); h.arc(0, 0, rad, a0, a1); h.stroke(); };
+    if (!i) { h.shadowColor = 'rgba(255,110,24,.95)'; h.shadowBlur = 22; arc(RAD, -2.3, 2.5, 2.6, .9); arc(RAD, -2.3, 2.5, 7, .14); h.shadowBlur = 10; arc(RAD * 1.08, -.9, -.1, 1, .5); arc(RAD * 1.08, 2.9, 3.5, 1, .35); }
+    else { h.strokeStyle = 'rgba(255,150,60,.5)'; h.lineWidth = 1; h.beginPath(); for (let j = 0; j < 22; j++) { const a = .1 + j * .034, r0 = RAD * 1.11, r1 = RAD * (j % 5 ? 1.14 : 1.18); h.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); h.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); } h.stroke(); }
+  });
+  const pd = RAD * 1.84; pulse.style.cssText = `width:${pd}px;height:${pd}px;margin:${-pd / 2}px`;
+  buildDigits(); lastT = 0;
+  drawFrame(performance.now());
+}
+let lastT = 0, odd = false, fpsN = 0, fpsT = 0, slow = 0, energy = 0, clock = 0, glowE = -1;   // energy: 0 calm … 1 typing hard
+// lightning for the storm scene: a strike every 7-20 seconds, two quick flickers and a fade; the code brightens with it
+function boltFlash(t) {
+  if (t > bolt.at + 1.2) { bolt.at = t + 7 + Math.random() * 13; bolt.seed = Math.random(); }
+  const d = t - bolt.at; return d < 0 ? 0 : d < .09 ? 1 : d < .16 ? .25 : d < .26 ? .9 : Math.exp(-(d - .26) * 5.5) * .8;
+}
+function drawFrame(ms) {                                   // per frame: only the shader (every second frame) and a few patched words
+  const t = ms / 1000, dt = Math.min(.05, lastT ? t - lastT : 0); lastT = t; odd = !odd;
+  energy = Math.max(0, energy - dt * .5); clock += dt * (1 + energy * 2.4);                 // the matter flows faster while you type and settles when you stop
+  const zap = scene === 'storm' && !still ? boltFlash(t) : 0; if (zap !== boltF) { boltF = zap; document.getElementById('hl').style.filter = zap > .02 ? `brightness(${(1 + zap * .7).toFixed(2)})` : ''; }
+  if (gl && (odd || still || zap > 0)) { gl.uniform1f(uT, still ? 40 : clock); gl.uniform1f(uE, energy); gl.uniform1f(uF, zap); gl.uniform1f(uL, bolt.seed); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  if (Math.abs(energy - glowE) > .02) { glowE = energy; const g = ringEl.querySelector('.glow'); if (g) { g.style.transform = `scale(${1 + energy * .55})`; g.style.filter = energy > .02 ? `brightness(${1 + energy * .6})` : ''; } }
+  // governor: if the page cannot hold its frame rate, render the matter a step smaller (it is stretched back, only a little softer)
+  fpsN++; if (t - fpsT > 2.5) { const fps = fpsN / (t - fpsT); fpsN = 0; fpsT = t; if (!still && dt > 0 && fps < 44 && glScale > .5 && ++slow >= 2) { slow = 0; glScale = Math.max(.5, glScale - .13); try { sessionStorage.setItem('beacon-q', glScale); } catch (e) {} sizeGL(); } else if (fps >= 44) slow = 0; }
+  if (!still) runDigits(t, dt, hud);
+  if (!still && strands.length && odd) {                                                  // light running along the bundle
+    fl.clearRect(flBox[0], flBox[1], flBox[2], flBox[3]); fl.globalCompositeOperation = 'lighter';
+    flowT += dt * 2 * (1 + energy * 3); while (flowT > .075) { flowT -= .075; flow.push({ c: strands[(Math.random() * strands.length) | 0], t: 0, v: (.36 + Math.random() * .42) * (1 + energy * .9) }); }
+    for (let i = flow.length - 1; i >= 0; i--) {
+      const p = flow[i]; p.t += p.v * dt * 2; if (p.t >= 1) { flow.splice(i, 1); continue; }
+      for (let j = 0; j < 4; j++) { const q = strandPt(p.c, Math.max(0, p.t - j * .013)); fl.fillStyle = `rgba(220,232,255,${(.9 - j * .22) * Math.min(1, p.t * 6)})`; fl.beginPath(); fl.arc(q[0], q[1], 1.4 - j * .25, 0, 6.283); fl.fill(); }
+    }
+    fl.globalCompositeOperation = 'source-over';
+  }
+}
+// one loop only, however many things ask for it: the scene sleeps off screen, under the git view, and with reduced motion
+let running = false;
+function kick() { if (!running && !still && vis && !gitOpen) { running = true; requestAnimationFrame(frame); } }
+function frame(ms) { running = false; drawFrame(ms); kick(); }

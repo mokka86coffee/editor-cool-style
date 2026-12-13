@@ -1,0 +1,72 @@
+'use strict';
+// ---- undo that belongs to the file, not to the text box: it survives switching tabs ----
+let selWas = null;
+ta.addEventListener('beforeinput', e => {
+  if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') { e.preventDefault(); return histStep(e.inputType === 'historyRedo' ? 1 : -1); }
+  selWas = [ta.selectionStart, ta.selectionEnd];
+});
+function histRecord() {
+  const d = cur; if (!d) return; const a = d.last == null ? d.text : d.last, b = ta.value; if (a === b) return;
+  let p = 0, ea = a.length, eb = b.length; const m = Math.min(ea, eb);
+  while (p < m && a.charCodeAt(p) === b.charCodeAt(p)) p++;
+  while (ea > p && eb > p && a.charCodeAt(ea - 1) === b.charCodeAt(eb - 1)) { ea--; eb--; }
+  const op = { p, del: a.slice(p, ea), ins: b.slice(p, eb), s0: selWas || [ea, ea], s1: [ta.selectionStart, ta.selectionEnd], t: performance.now() }, last = d.hist[d.hist.length - 1];
+  selWas = null; d.last = b; d.redo.length = 0;
+  if (last && !last.lock && op.t - last.t < 900) {                                         // a run of typing, or of backspaces, is one step
+    if (!op.del && !last.del && op.ins.length === 1 && op.ins !== '\n' && op.p === last.p + last.ins.length && !(/\s/.test(last.ins.slice(-1)) && /\S/.test(op.ins))) { last.ins += op.ins; last.s1 = op.s1; last.t = op.t; return; }
+    if (!op.ins && !last.ins && op.del.length === 1 && op.p + 1 === last.p) { last.del = op.del + last.del; last.p = op.p; last.s1 = op.s1; last.t = op.t; return; }
+  }
+  d.hist.push(op); if (d.hist.length > 800) d.hist.shift();
+}
+function histStep(dir) {
+  const d = cur; if (!d) return; histRecord();
+  const op = (dir < 0 ? d.hist : d.redo).pop(); if (!op) return;
+  const v = ta.value, put = dir < 0 ? op.del : op.ins, gone = dir < 0 ? op.ins : op.del, sel = dir < 0 ? op.s0 : op.s1;
+  op.lock = true; (dir < 0 ? d.redo : d.hist).push(op);
+  ta.value = d.last = v.slice(0, op.p) + put + v.slice(op.p + gone.length); ta.setSelectionRange(Math.min(sel[0], ta.value.length), Math.min(sel[1], ta.value.length));
+  ta.dispatchEvent(new Event('input')); reveal(); draw();
+}
+
+// ---- changed lines: the buffer against the last commit, as you type ----
+function lineMarks(A, B) {                                                                 // per line of B: 1 added, 2 changed, 4 lines were removed just above
+  const out = new Uint8Array(B.length + 1); let s = 0, ea = A.length, eb = B.length;
+  while (s < ea && s < eb && A[s] === B[s]) s++;
+  while (ea > s && eb > s && A[ea - 1] === B[eb - 1]) { ea--; eb--; }
+  const n = ea - s, m = eb - s, blk = (bi, na, nb) => { for (let k = 0; k < nb; k++) out[bi + k] |= k < na ? 2 : 1; if (!nb && na) out[bi] |= 4; };
+  if (!n || !m) { blk(s, n, m); return out; }
+  const ids = new Map(), id = x => { let v = ids.get(x); if (v === undefined) ids.set(x, v = ids.size); return v; }, a = new Int32Array(n), b = new Int32Array(m);
+  for (let i = 0; i < n; i++) a[i] = id(A[s + i]); for (let j = 0; j < m; j++) b[j] = id(B[s + j]);
+  const MAX = Math.min(n + m, 500), off = MAX + 1, V = new Int32Array(2 * MAX + 3), trace = []; let found = -1;
+  for (let d = 0; d <= MAX && found < 0; d++) {
+    trace.push(V.slice());
+    for (let k = -d; k <= d; k += 2) {
+      let x = (k === -d || (k !== d && V[off + k - 1] < V[off + k + 1])) ? V[off + k + 1] : V[off + k - 1] + 1, y = x - k;
+      while (x < n && y < m && a[x] === b[y]) { x++; y++; }
+      V[off + k] = x; if (x >= n && y >= m) { found = d; break; }
+    }
+  }
+  if (found < 0) { blk(s, n, m); return out; }                                             // too different to bother: the whole stretch is changed
+  const delA = new Uint8Array(n), insB = new Uint8Array(m); let x = n, y = m;
+  for (let d = found; d > 0; d--) {
+    const Vp = trace[d], k = x - y, pk2 = (k === -d || (k !== d && Vp[off + k - 1] < Vp[off + k + 1])) ? k + 1 : k - 1, px = Vp[off + pk2], py = px - pk2;
+    if (pk2 === k + 1) insB[py] = 1; else delA[px] = 1;
+    x = px; y = py;
+  }
+  let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && !delA[i] && !insB[j]) { i++; j++; continue; }
+    let na = 0, nb = 0; const bj = j;
+    for (;;) { if (i < n && delA[i]) { i++; na++; } else if (j < m && insB[j]) { j++; nb++; } else break; }
+    if (!na && !nb) break;
+    blk(s + bj, na, nb);
+  }
+  return out;
+}
+let marksT = 0;
+function marksNow(d) { d = d || cur; if (!d) return; d.marks = typeof d.head === 'string' ? lineMarks(d.head.split('\n'), (d === cur ? ta.value : d.text).split('\n')) : null; if (d === cur) queueDraw(); }
+function marksSoon() { clearTimeout(marksT); marksT = setTimeout(() => marksNow(), 140); }
+async function headFetch(d) { if (!online) return; try { const r = await call('githead', { path: d.path }); const h = r.none ? null : r.text; if (h !== d.head) { d.head = h; marksNow(d); } } catch (e) {} }
+let headsAt = 0;
+function headsRefresh(force) { const now = Date.now(); if (!force && now - headsAt < 4000) return; headsAt = now; for (const d of order) headFetch(d); }   // a commit or a checkout moves what "changed" means
+addEventListener('focus', () => headsRefresh(false));
+ta.addEventListener('input', () => { histRecord(); marksSoon(); });
