@@ -73,6 +73,9 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 		}
 		var req request
 		if json.Unmarshal(msg, &req) != nil {
+			if c.send(badRequest(msg)) != nil {
+				return
+			}
 			continue
 		}
 		c.mu.Lock() // here, in the order of arrival, not in the goroutine of a slow op
@@ -92,6 +95,22 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+}
+
+// badRequest answers a message that does not decode into a request (broken
+// JSON, a field of the wrong type) without running it. The answer carries the
+// message's id when that alone can be read as a number, so the page's waiting
+// call ends; otherwise it has no id.
+func badRequest(msg []byte) map[string]any {
+	res := fail("bad request")
+	var head struct {
+		ID json.RawMessage `json:"id"`
+	}
+	var id int64
+	if json.Unmarshal(msg, &head) == nil && string(head.ID) != "null" && json.Unmarshal(head.ID, &id) == nil {
+		res["id"] = id
+	}
+	return res
 }
 
 // safeAnswer runs the handler of one request. A panic in it ends only that
