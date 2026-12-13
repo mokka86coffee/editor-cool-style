@@ -87,6 +87,21 @@ func (s *server) liveDir() (string, error) {
 	return dir, nil
 }
 
+// lookPathIn finds an executable file named name in the folders of the list
+// path (absolute folders only), or returns "".
+func lookPathIn(name, path string) string {
+	for _, d := range filepath.SplitList(path) {
+		if !filepath.IsAbs(d) {
+			continue
+		}
+		f := filepath.Join(d, name)
+		if st, err := os.Stat(f); err == nil && st.Mode().IsRegular() && st.Mode()&0o111 != 0 {
+			return f
+		}
+	}
+	return ""
+}
+
 func (c *conn) stopLive() {
 	c.mu.Lock()
 	stop := c.liveStop
@@ -108,9 +123,18 @@ func (s *server) live(c *conn, r *request, root string) map[string]any {
 	if st, err := os.Stat(p); err != nil || !st.Mode().IsRegular() {
 		return fail("not a file")
 	}
-	node, err := exec.LookPath("node")
-	if err != nil {
-		return fail("node not found")
+	// node, and what the runner starts (go, the test runner), are looked for
+	// on the PATH of the user's shell, as in the user's terminal; without it,
+	// on the PATH of the server.
+	env, node := os.Environ(), ""
+	if sp := shellPath(); sp != "" {
+		env = append(env, "PATH="+sp)
+		node = lookPathIn("node", sp)
+	}
+	if node == "" {
+		if node, err = exec.LookPath("node"); err != nil {
+			return fail("node not found")
+		}
 	}
 	dir, err := s.liveDir()
 	if err != nil {
@@ -120,6 +144,7 @@ func (s *server) live(c *conn, r *request, root string) map[string]any {
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 	cmd := exec.CommandContext(ctx, node, filepath.Join(dir, "driver.js"))
 	cmd.Dir = filepath.Dir(p)
+	cmd.Env = env
 	// Stopped (a new run, livestop, the page gone, the time up): Ctrl+C to the
 	// runner and everything it started, all of it killed if still there after
 	// 2 s. The group is let go (endGroup) only after Wait, so the late kill

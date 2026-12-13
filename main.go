@@ -63,6 +63,10 @@ func main() {
 	if st, err := os.Stat(root); err != nil || !st.IsDir() {
 		log.Fatalf("beacon: %s is not a folder", root)
 	}
+	// The user's shell is asked for its PATH in the background at start, so
+	// that the first Live run and the first git hook find it ready (both wait
+	// for the rest of the asking if it is not over yet).
+	go shellPath()
 
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
 	if err != nil && *strict {
