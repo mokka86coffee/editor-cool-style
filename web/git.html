@@ -287,7 +287,7 @@ setInterval(() => { if (asleep()) return; const b = $('fetchB'); if (fetchedAt &
 async function select(i, quiet) {
   if (!CM[i]) return; sel = i; mark(); const c = CM[i], my = ++selSeq;
   if (!quiet) { const y = GEO.y(i); if (y < graph.scrollTop + GEO.rh || y > graph.scrollTop + graph.clientHeight * .8) graph.scrollTop = Math.max(0, y - graph.clientHeight * .35); }
-  const label = c.wt ? 'рабочая папка' : c.h.slice(0, 7), who = c.wt ? 'относительно последнего коммита' : `${esc(c.a)} · ${ago(c.t)} назад`;
+  const label = c.wt ? 'рабочая папка' : c.h.slice(0, 7), who = c.wt ? (c.p.length ? 'относительно последнего коммита' : 'коммитов ещё нет') : `${esc(c.a)} · ${ago(c.t)} назад`;
   $('chB').hidden = true; $('chH').textContent = c.s; $('chS').innerHTML = `<b>${label}</b> · ${who}`;
   files = []; $('files').innerHTML = ''; $('diff').innerHTML = '<div class="empty">читаю…</div>';   // never the previous commit's files under this one's name
   let r; try { r = await call('gitshow', { hash: c.h }); } catch (e) { if (my === selSeq) { $('files').innerHTML = ''; $('diff').innerHTML = `<div class="empty">не удалось прочитать коммит</div>`; } return; }

@@ -14,7 +14,8 @@ import (
 	"unicode/utf8"
 )
 
-var hashRe = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
+// hashRe is a commit id, short or full: 40 hex digits in a SHA-1 repository, 64 in a SHA-256 one.
+var hashRe = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 
 // workTree stands for "what is changed right now and not committed yet" where a commit hash is expected.
 const workTree = "WORKTREE"
@@ -60,8 +61,14 @@ func gitLog(dir, extra string) map[string]any {
 			args = append(args, ref+"@{upstream}")
 		}
 	}
+	head := ""
+	if out, err := git(dir, "rev-parse", "--verify", "--quiet", "HEAD"); err == nil {
+		head = strings.TrimSpace(string(out))
+	}
 	scope := ""
-	if all || extra == "" {
+	// on a branch with no commit yet HEAD names nothing, and git log fails on
+	// it outright: the other branches are drawn without it
+	if (all && head != "") || extra == "" {
 		withUpstream("HEAD")
 	}
 	read := func(ns string, more ...string) []map[string]any {
@@ -143,12 +150,14 @@ func gitLog(dir, extra string) map[string]any {
 	if out, err := git(dir, "rev-parse", "--show-prefix"); err == nil {
 		prefix = strings.TrimSpace(string(out))
 	}
-	head := ""
-	if out, err := git(dir, "rev-parse", "--verify", "--quiet", "HEAD"); err == nil {
-		head = strings.TrimSpace(string(out))
-	}
 	fl, _ := st["flags"].(string)
 	dirty := strings.Trim(fl, "$") != "" // something differs from the last commit, or there is none yet (a stash alone does not count)
+	if dirty && !strings.ContainsAny(fl, "?=") {
+		// the marks speak of the index too: a file added to it and then
+		// deleted from disk is marked, yet the working tree is the last commit
+		_, err := git(dir, "diff", "--quiet", workBase(dir))
+		dirty = err != nil
+	}
 	return map[string]any{"ok": true, "head": head, "dirty": dirty, "prefix": prefix, "branch": cur, "branches": locals, "remotes": remotes, "maxRemotes": maxRemotes, "commits": commits, "flags": st["flags"], "all": all, "scope": scope}
 }
 
@@ -312,6 +321,12 @@ func gitShowWorkTree(dir string) map[string]any {
 	}
 	nu, _ := git(dir, "diff", "-z", "-M", "--numstat", base)
 	files := nameStatus(ns, nu)
+	// a file taken out of the index but left on disk is both deleted (from
+	// what the next commit holds) and untracked: it is listed once, as deleted
+	listed := map[string]bool{}
+	for _, f := range files {
+		listed[f["path"].(string)] = true
+	}
 	// ":/" lists from the top of the repository, like the diff above does, not
 	// from the opened folder; --full-name keeps the paths relative to the top
 	files, total := clipFiles(files)
@@ -322,7 +337,7 @@ func gitShowWorkTree(dir string) map[string]any {
 			if end < 0 {
 				end = len(out)
 			}
-			if end > 0 {
+			if end > 0 && !listed[string(out[:end])] {
 				if total++; len(files) < maxFiles {
 					files = append(files, map[string]any{"k": "A", "path": string(out[:end]), "add": -1, "del": -1, "new": true})
 				}
@@ -365,12 +380,15 @@ func gitDiffWorkTree(dir, path, from string) map[string]any {
 		st, err := os.Lstat(full)
 		if err == nil && st.Mode()&os.ModeSymlink != 0 {
 			// a link is shown the way git stores it, as the path it points
-			// at: what is behind it is never read
+			// at: what is behind it is never read. A path may hold a line
+			// break; each of its lines is an added line of the patch
 			to, err := os.Readlink(full)
 			if err != nil {
 				return map[string]any{"ok": true, "patch": ""}
 			}
-			return map[string]any{"ok": true, "patch": strings.ToValidUTF8("@@ -0,0 +1,1 @@\n+"+to+"\n", "?"), "cut": false}
+			lines := strings.Split(to, "\n")
+			p := fmt.Sprintf("@@ -0,0 +1,%d @@\n+%s\n", len(lines), strings.Join(lines, "\n+"))
+			return map[string]any{"ok": true, "patch": strings.ToValidUTF8(p, "?"), "cut": false}
 		}
 		if err != nil || !st.Mode().IsRegular() || st.Size() == 0 { // an empty file has no lines to show
 			return map[string]any{"ok": true, "patch": ""}
