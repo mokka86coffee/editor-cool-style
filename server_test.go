@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -147,5 +148,219 @@ func TestPanicAnswered(t *testing.T) {
 	}
 	if res := safeAnswer("fine", func() map[string]any { return map[string]any{"ok": true} }); res["ok"] != true {
 		t.Errorf("a normal answer changed: %v", res)
+	}
+}
+
+// saveEnv is a folder for open/save tests: a real path, as the server keeps its root.
+func saveEnv(t *testing.T) (*server, *conn, string) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &server{}, &conn{watch: map[string]watched{}}, root
+}
+
+func put(t *testing.T, p, text string) {
+	t.Helper()
+	if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func read(t *testing.T, p string) string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// edit opens rel, changes its text with f and saves it the way the page does; it returns the save answer.
+func edit(t *testing.T, s *server, c *conn, root, rel string, f func(string) string) map[string]any {
+	t.Helper()
+	o := s.open(c, &request{Path: rel}, root)
+	if o["ok"] != true {
+		t.Fatalf("open %s: %v", rel, o)
+	}
+	return s.save(c, &request{Path: rel, Text: f(o["text"].(string)), Mtime: o["mtime"].(int64), CRLF: o["crlf"].(bool)}, root)
+}
+
+func noSymlinks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks and hard links need rights on Windows")
+	}
+}
+
+func TestSaveLineEndings(t *testing.T) {
+	s, c, root := saveEnv(t)
+	p := filepath.Join(root, "m.txt")
+	mixed := "a\r\nb\nc\r\nd\n"
+	same := func(x string) string { return x }
+	cases := []struct {
+		name, start string
+		f           func(string) string
+		want        string
+	}{
+		{"mixed unchanged", mixed, same, mixed},
+		{"mixed one LF line edited", mixed, func(x string) string { return strings.Replace(x, "b", "B", 1) }, "a\r\nB\nc\r\nd\n"},
+		{"mixed line inserted", mixed, func(x string) string { return strings.Replace(x, "c\n", "c\nnew\n", 1) }, "a\r\nb\nc\r\nnew\nd\n"}, // the new line takes the ending of the old line at its place (d),
+		{"all CRLF", "x\r\ny\r\n", func(x string) string { return x + "z\n" }, "x\r\ny\r\nz\r\n"},
+		{"all LF", "x\ny", same, "x\ny"},
+	}
+	for _, k := range cases {
+		put(t, p, k.start)
+		if res := edit(t, s, c, root, "m.txt", k.f); res["ok"] != true {
+			t.Errorf("%s: %v", k.name, res)
+		} else if got := read(t, p); got != k.want {
+			t.Errorf("%s: %q, want %q", k.name, got, k.want)
+		}
+	}
+	if res := s.save(c, &request{Path: "n.txt", Text: "a\nb\n"}, root); res["ok"] != true || read(t, filepath.Join(root, "n.txt")) != "a\nb\n" {
+		t.Errorf("new file: %v", res)
+	}
+}
+
+func TestSaveRefuses(t *testing.T) {
+	s, c, root := saveEnv(t)
+	p := filepath.Join(root, "f.txt")
+	put(t, p, "keep\n")
+	cases := []struct{ name, text, err string }{
+		{"over 4 MB", strings.Repeat("x", maxFile+1), "file is too large"},
+		{"NUL byte", "a\x00b", "not a text file"},
+	}
+	for _, k := range cases {
+		if res := edit(t, s, c, root, "f.txt", func(string) string { return k.text }); res["err"] != k.err || read(t, p) != "keep\n" {
+			t.Errorf("%s: %v", k.name, res)
+		}
+	}
+	for _, rel := range []string{"../x.txt", "/x.txt", root + "/x.txt", "a/../../x.txt"} {
+		if res := s.save(c, &request{Path: rel, Text: "x"}, root); res["ok"] != false {
+			t.Errorf("%s saved: %v", rel, res)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(root), "x.txt")); err == nil {
+		t.Error("a file appeared outside the folder")
+	}
+	if os.Geteuid() != 0 {
+		_ = os.Chmod(p, 0o444)
+		if res := edit(t, s, c, root, "f.txt", func(string) string { return "new" }); res["err"] != "read only" || read(t, p) != "keep\n" {
+			t.Errorf("read-only file: %v", res)
+		}
+		_ = os.Chmod(p, 0o644)
+	}
+}
+
+func TestSaveNewFoldersAndConflict(t *testing.T) {
+	s, c, root := saveEnv(t)
+	if res := s.save(c, &request{Path: "a/b/c/new.txt", Text: "hi\n"}, root); res["ok"] != true || read(t, filepath.Join(root, "a", "b", "c", "new.txt")) != "hi\n" {
+		t.Fatalf("new file in new folders: %v", res)
+	}
+	p := filepath.Join(root, "a", "b", "c", "new.txt")
+	o := s.open(c, &request{Path: "a/b/c/new.txt"}, root)
+	old := time.Now().Add(-time.Hour)
+	_ = os.Chtimes(p, old, old) // changed on disk after open
+	if res := s.save(c, &request{Path: "a/b/c/new.txt", Text: "x", Mtime: o["mtime"].(int64)}, root); res["err"] != "conflict" {
+		t.Errorf("conflict not reported: %v", res)
+	}
+	o = s.open(c, &request{Path: "a/b/c/new.txt"}, root)
+	m := o["mtime"].(int64)
+	for i := 0; i < 2; i++ {
+		res := s.save(c, &request{Path: "a/b/c/new.txt", Text: "v" + string(rune('0'+i)), Mtime: m}, root)
+		if res["ok"] != true {
+			t.Fatalf("save %d after a save: %v", i, res)
+		}
+		m = res["mtime"].(int64)
+	}
+}
+
+func TestSaveLinks(t *testing.T) {
+	noSymlinks(t)
+	for _, remote := range []bool{false, true} { // remote: the temporary file is outside the folder, with the in-place fallback
+		s, c, root := saveEnv(t)
+		if remote {
+			s.tmp = t.TempDir()
+		}
+		out := t.TempDir()
+		outFile := filepath.Join(out, "secret.txt")
+		put(t, outFile, "outside\n")
+		put(t, filepath.Join(root, "in.txt"), "in\n")
+		_ = os.Symlink(filepath.Join(out, "none.txt"), filepath.Join(root, "dangling"))
+		_ = os.Symlink(outFile, filepath.Join(root, "out"))
+		_ = os.Symlink("in.txt", filepath.Join(root, "inner"))
+		_ = os.Symlink(out, filepath.Join(root, "dir"))
+		_ = os.Mkdir(filepath.Join(root, "pkg"), 0o755)
+		_ = os.Symlink("pkg", filepath.Join(root, "idir"))
+		put(t, filepath.Join(root, "f"), "")
+		for _, rel := range []string{"dangling", "out", "dir/secret.txt", "dir/new.txt", "dir/a/new.txt", "f/x.txt"} {
+			if res := s.save(c, &request{Path: rel, Text: "x", Force: true}, root); res["ok"] != false {
+				t.Errorf("remote=%v %s saved: %v", remote, rel, res)
+			}
+		}
+		// links inside the folder: what open reads, save writes (to the target; the link stays a link)
+		put(t, filepath.Join(root, "pkg", "x.txt"), "x\n")
+		for _, rel := range []string{"inner", "idir/x.txt"} {
+			if res := edit(t, s, c, root, rel, func(string) string { return "via\n" }); res["ok"] != true {
+				t.Errorf("remote=%v %s: %v", remote, rel, res)
+			}
+		}
+		if res := s.save(c, &request{Path: "idir/n/y.txt", Text: "via\n"}, root); res["ok"] != true {
+			t.Errorf("remote=%v new file through an inner folder link: %v", remote, res)
+		}
+		if fi, err := os.Lstat(filepath.Join(root, "inner")); err != nil || fi.Mode()&os.ModeSymlink == 0 || read(t, filepath.Join(root, "in.txt")) != "via\n" || read(t, filepath.Join(root, "pkg", "n", "y.txt")) != "via\n" {
+			t.Errorf("remote=%v: saving through an inner link went wrong", remote)
+		}
+		put(t, filepath.Join(root, "in.txt"), "in\n")
+		if fi, err := os.Lstat(filepath.Join(root, "dangling")); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("remote=%v: the dangling symlink was replaced", remote)
+		}
+		if _, err := os.Stat(filepath.Join(out, "none.txt")); err == nil || read(t, outFile) != "outside\n" || read(t, filepath.Join(root, "in.txt")) != "in\n" {
+			t.Errorf("remote=%v: something was written through a symlink", remote)
+		}
+		if _, err := os.Stat(filepath.Join(out, "new.txt")); err == nil {
+			t.Errorf("remote=%v: a file was created through a symlinked folder", remote)
+		}
+		// hard link: both names see the new text and stay one file
+		a, b := filepath.Join(root, "h1.txt"), filepath.Join(root, "h2.txt")
+		put(t, a, "one\n")
+		if err := os.Link(a, b); err != nil {
+			t.Fatal(err)
+		}
+		if res := edit(t, s, c, root, "h1.txt", func(string) string { return "two\n" }); res["ok"] != true {
+			t.Errorf("remote=%v hard link: %v", remote, res)
+		}
+		st, _ := os.Stat(a)
+		if read(t, b) != "two\n" || linkCount(st) != 2 {
+			t.Errorf("remote=%v: hard link broken (%q, %d links)", remote, read(t, b), linkCount(st))
+		}
+	}
+}
+
+func TestSaveEndingsFollowDisk(t *testing.T) {
+	s, c, root := saveEnv(t)
+	p := filepath.Join(root, "m.txt")
+	put(t, p, "a\r\nb\nc\n")
+	o := s.open(c, &request{Path: "m.txt"}, root)
+	m, crlf := o["mtime"].(int64), o["crlf"].(bool)
+	for i := 0; i < 2; i++ { // the only CRLF line deleted, then saved twice the way the page does
+		res := s.save(c, &request{Path: "m.txt", Text: "b\nc\n", Mtime: m, CRLF: crlf}, root)
+		if res["ok"] != true || read(t, p) != "b\nc\n" {
+			t.Fatalf("save %d: %v %q", i, res, read(t, p))
+		}
+		m, crlf = res["mtime"].(int64), res["crlf"].(bool)
+	}
+	put(t, p, "x\ny\n") // became LF outside; the page still asks for CRLF
+	if res := s.save(c, &request{Path: "m.txt", Text: "x\ny\nz\n", CRLF: true, Force: true}, root); res["ok"] != true || read(t, p) != "x\ny\nz\n" {
+		t.Errorf("LF on disk: %v %q", res, read(t, p))
+	}
+	if os.Geteuid() != 0 && runtime.GOOS != "windows" { // a writable file in a folder without write permission
+		d := filepath.Join(root, "ro")
+		_ = os.Mkdir(d, 0o755)
+		put(t, filepath.Join(d, "w.txt"), "old\n")
+		_ = os.Chmod(d, 0o555)
+		defer os.Chmod(d, 0o755)
+		if res := edit(t, s, c, root, "ro/w.txt", func(string) string { return "new\n" }); res["ok"] != true || read(t, filepath.Join(d, "w.txt")) != "new\n" {
+			t.Errorf("file in a read-only folder: %v", res)
+		}
 	}
 }
