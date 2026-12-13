@@ -32,26 +32,55 @@ function measure() {
   { const cs = getComputedStyle(hl); stick.style.fontFamily = cs.fontFamily; stick.style.fontSize = cs.fontSize; stick.style.fontWeight = cs.fontWeight; stick.style.letterSpacing = cs.letterSpacing; stick.style.tabSize = cs.tabSize; stick.style.textTransform = cs.textTransform; stickKey = '~'; }
   // a long sample: the piece of a long line is placed tens of thousands of characters in, where the error of a short one adds up to pixels
   const s = document.createElement('span'); s.textContent = '0'.repeat(5000); s.style.visibility = 'hidden'; hl.appendChild(s); CHW = s.getBoundingClientRect().width / 5000 || 6; s.remove();
-  { const cs = getComputedStyle(hl); TAB = +cs.tabSize || 4; wideW.clear(); wideCtx.font = cs.font; wideCtx.letterSpacing = cs.letterSpacing; }
+  { const cs = getComputedStyle(hl); TAB = +cs.tabSize || 4; wideW.clear(); lineW = new Map(); plainC.clear(); wideCtx.font = cs.font; wideCtx.letterSpacing = cs.letterSpacing;
+    // Latin, Greek and Cyrillic letters are as wide as ASCII in a monospaced font: then only the other characters make a line wider than its length
+    const same = ch => Math.abs(wideCtx.measureText(ch).width - CHW) < CHW * .02;
+    WIDE = same('é') && same('ω') && same('ж') ? '[^\\x00-\\x7f\\u00a0-\\u04ff]' : '[^\\x00-\\x7f]'; }
 }
 function rescan() {
   const r = scan(ta.value, lang); starts = r.starts; states = r.states; nLines = starts.length;
   edIn.style.height = nLines * LH + Math.round((parseFloat(getComputedStyle(edBody).maxHeight) || edBody.clientHeight) * .6) + 'px';      // room below the last line, so the end of the file scrolls up out of the dissolving zone
-  edIn.style.width = Math.max(edBody.clientWidth, Math.ceil((r.maxLen + 8) * CHW) + 48) + 'px';
+  edIn.style.width = Math.max(edBody.clientWidth, Math.ceil(widest(ta.value, r.maxLen * CHW) + 8 * CHW) + 48) + 'px';
+}
+// the width of the widest line: `scan` counts characters, which is the width while every character is as wide as ASCII; lines with wider ones
+// (`WIDE`: CJK, emoji, and the rest when the font sets them apart) are laid out by `colX`. The widths of one pass are kept by the text of their line
+// and serve the next pass, so a keystroke measures only the line it changed, and lines that left the file leave the cache with it
+let lineW = new Map(), WIDE = '[^\\x00-\\x7f]';
+function widest(v, w) {
+  const re = new RegExp(WIDE, 'g'), seen = new Map(); let m;
+  while ((m = re.exec(v))) {
+    const i = lineAt(m.index), l = v.slice(starts[i], i + 1 < nLines ? starts[i + 1] - 1 : v.length);
+    let lw = lineW.get(l); if (lw === undefined) lw = colX(l, l.length);
+    seen.set(l, lw); if (lw > w) w = lw;
+    if (i + 1 >= nLines) break; re.lastIndex = starts[i + 1];
+  }
+  lineW = seen;
+  return w;
 }
 function lineAt(off) { let a = 0, b = nLines - 1; while (a < b) { const m = (a + b + 1) >> 1; if (starts[m] <= off) a = m; else b = m - 1; } return a; }
 function caret() { const at = ta.selectionDirection === 'backward' ? ta.selectionStart : ta.selectionEnd, ln = lineAt(at); return [ln, at - starts[ln]]; }
 const LONG = 2000;                                                                         // longer lines (minified files) are not coloured, and only the part of them in view is laid out: shadowed text 100 000 characters wide takes seconds to paint
 let TAB = 4; const wideW = new Map(), wideCtx = document.createElement('canvas').getContext('2d');   // the width of each character outside ASCII, measured once in the layer's font
+function wideOf(ch) {                                                                     // a width within 2 % of ASCII is taken as ASCII, so such text adds up the same as `scan` counts it
+  let w = wideW.get(ch); if (w === undefined) { w = wideCtx.measureText(ch).width; if (Math.abs(w - CHW) < CHW * .02) w = CHW; wideW.set(ch, w); } return w; }
+const tabTo = x => { const s = TAB * CHW; return Math.ceil(x / s + 1e-6) * s - x; };       // from x to the next tab stop, as the textarea does, also after characters of fractional width
+const plainC = new Map();                                                                  // whether a line has neither tabs nor wide characters, by its text: asked once per line
+function plain(l) { let p = plainC.get(l); if (p === undefined) { if (plainC.size > 64) plainC.clear(); plainC.set(l, p = !new RegExp('\t|' + WIDE).test(l)); } return p; }
+function colX(l, c) {                                                                      // the pixel x of column c of line l: a plain line is c characters wide, tabs and wide characters are laid out
+  c = Math.min(c, l.length);
+  if (plain(l)) return c * CHW;
+  if (c === l.length && lineW.has(l)) return lineW.get(l);                                // the whole line: measured by `widest` in this pass or the last
+  let x = 0;
+  for (let k = 0; k < c;) { const ch = l.charCodeAt(k), n = ch >= 0xd800 && ch < 0xdc00 ? 2 : 1; x += ch === 9 ? tabTo(x) : ch < 128 ? CHW : wideOf(l.substr(k, n)); k += n; }
+  return x;
+}
 function longPiece(l) {                                                                    // the piece of a long line around the visible part, plain, moved to where it stands in the line
   const from = edBody.scrollLeft - 200 * CHW, to = edBody.scrollLeft + edBody.clientWidth + 200 * CHW;
   let x = 0, k = 0, c0 = -1, x0 = 0;
   while (k < l.length && x < to) {                                                         // by code points, so the piece never cuts a surrogate pair
     if (c0 < 0 && x >= from) { c0 = k; x0 = x; }
     const c = l.charCodeAt(k), n = c >= 0xd800 && c < 0xdc00 ? 2 : 1;
-    if (c === 9) x += (TAB - Math.round(x / CHW) % TAB) * CHW;                            // to the next tab stop, as the textarea does
-    else if (c < 128) x += CHW;
-    else { const ch = l.substr(k, n); let w = wideW.get(ch); if (w === undefined) wideW.set(ch, w = wideCtx.measureText(ch).width); x += w; }
+    x += c === 9 ? tabTo(x) : c < 128 ? CHW : wideOf(l.substr(k, n));
     k += n;
   }
   if (c0 < 0) { c0 = k; x0 = x; }
@@ -68,7 +97,8 @@ function draw() {
 }
 const queueDraw = () => { if (!drawQ) drawQ = requestAnimationFrame(draw); };
 function reveal() {                                                                        // keep the caret line in the clear part of the strip
-  const [ln, col] = caret(), y = ln * LH, h = edBody.clientHeight, x = 16 + col * CHW, w = edBody.clientWidth;
+  const [ln, col] = caret(), y = ln * LH, h = edBody.clientHeight, w = edBody.clientWidth, v = ta.value;
+  const x = 16 + colX(v.slice(starts[ln], ln + 1 < nLines ? starts[ln + 1] - 1 : v.length), col);
   if (y < edBody.scrollTop + LH) edBody.scrollTop = Math.max(0, y - LH); else if (y + LH > edBody.scrollTop + h * .62) edBody.scrollTop = y + LH - h * .62;
   if (x < edBody.scrollLeft + 30) edBody.scrollLeft = Math.max(0, x - 90); else if (x > edBody.scrollLeft + w - 50) edBody.scrollLeft = x - w + 130;
 }
