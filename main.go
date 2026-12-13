@@ -52,7 +52,7 @@ var gitHTML []byte
 var liveFS embed.FS
 
 // serverVer grows when the page needs something new from the server.
-const serverVer = 23
+const serverVer = 24
 
 // page returns the page to serve and a short stamp of its contents. When the
 // program runs from its own folder (go run .), web/index.html is read from disk
@@ -94,6 +94,20 @@ type server struct {
 
 // errNoSession answers every command but hello from a socket outside the current session.
 const errNoSession = "not in session"
+
+// errFolder answers a command of rootOps whose page has another folder open than the server.
+const errFolder = "folder changed"
+
+// rootOps are the editor page's commands that write a file, run something in
+// the opened folder, change the index or commit, or hand a file's text to a tab.
+// Each must name the folder the page has open (request.Root, as hello and
+// chroot gave it in "dir"); handle refuses it when that is not the server's
+// folder, and otherwise the command works in exactly the folder that was
+// compared, whatever chroot does meanwhile.
+// Not checked: the git screen's commands (gitlog gitshow gitdiff gitfetch
+// gitbranchdel gitpushdel), which do not send the folder, and the commands
+// that only read (tree branch search peek def githead gitchanges).
+var rootOps = map[string]bool{"open": true, "save": true, "live": true, "term": true, "gitstage": true, "gitprep": true, "gitpush": true}
 
 // enter is hello's part in the session rule. A socket joins when it shows the
 // id of the page that holds the session, or when no socket of that page is
@@ -719,6 +733,7 @@ type request struct {
 	Push  bool     `json:"push"`
 	Sid   string   `json:"sid"`  // hello: the id of the page load; the git frame shows its parent's
 	Take  bool     `json:"take"` // hello: take the session from the tab that holds it
+	Root  string   `json:"root"` // rootOps: the folder the page has open, as hello and chroot named it in "dir"
 	Qual  string   `json:"qual"` // def: what stands before the dot, for a.b
 	Src   string   `json:"src"`  // def: the text of the file as the page has it, when it is not saved
 }
@@ -728,6 +743,10 @@ func fail(msg string) map[string]any { return map[string]any{"ok": false, "err":
 func (s *server) handle(c *conn, r *request) map[string]any {
 	if r.Op != "hello" && !s.inSession(c) {
 		return fail(errNoSession)
+	}
+	root := s.rootDir() // read once: what a command of rootOps is checked against is what it then works in
+	if rootOps[r.Op] && r.Root != s.display(root) {
+		return fail(errFolder)
 	}
 	switch r.Op {
 	case "hello":
@@ -739,11 +758,10 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		files, cut := s.tree()
 		return map[string]any{"ok": true, "files": files, "truncated": cut}
 	case "open":
-		return s.open(c, r)
+		return s.open(c, r, root)
 	case "save":
-		return s.save(c, r)
+		return s.save(c, r, root)
 	case "branch":
-		root := s.rootDir()
 		if st := gitStatus(root); st != nil {
 			st["ok"] = true
 			return st
@@ -759,19 +777,19 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 	case "def":
 		return s.def(r)
 	case "live":
-		return s.live(c, r)
+		return s.live(c, r, root)
 	case "term":
-		return s.term(c, r)
+		return s.term(c, r, root)
 	case "gitchanges":
 		return s.gitChanges()
 	case "gitprep":
-		return s.gitPrep(c, r)
+		return s.gitPrep(c, r, root)
 	case "gitmsg":
 		return s.gitMsg(c, r)
 	case "gitstage":
-		return s.gitStage(r)
+		return s.gitStage(r, root)
 	case "gitpush":
-		return s.gitPush(c)
+		return s.gitPush(c, root)
 	case "commitkill":
 		c.commitCancel()
 		return map[string]any{"ok": true}
@@ -1081,8 +1099,8 @@ func (c *conn) stopLive() {
 // live starts the runner for one saved file and returns at once; results
 // arrive as "live" events tagged with the run number. A new run, or the page
 // going away, stops the previous one.
-func (s *server) live(c *conn, r *request) map[string]any {
-	p, err := s.resolve(r.Path)
+func (s *server) live(c *conn, r *request, root string) map[string]any {
+	p, err := resolveIn(root, r.Path)
 	if err != nil {
 		return fail(err.Error())
 	}
@@ -1108,7 +1126,7 @@ func (s *server) live(c *conn, r *request) map[string]any {
 		return cmd.Process.Signal(os.Interrupt)
 	}
 	cmd.WaitDelay = 2 * time.Second
-	req, _ := json.Marshal(map[string]any{"file": p, "root": s.rootDir()})
+	req, _ := json.Marshal(map[string]any{"file": p, "root": root})
 	cmd.Stdin = bytes.NewReader(req)
 	out, err := cmd.StdoutPipe()
 	if err == nil {
@@ -1719,11 +1737,13 @@ func (s *server) tree() ([]string, bool) {
 
 // resolve turns a path sent by the page into a real path, and refuses anything
 // that would land outside the opened folder (.., absolute paths, symlinks out).
-func (s *server) resolve(rel string) (string, error) {
+func (s *server) resolve(rel string) (string, error) { return resolveIn(s.rootDir(), rel) }
+
+// resolveIn is resolve for a folder the caller has already read.
+func resolveIn(root, rel string) (string, error) {
 	if rel == "" || strings.ContainsRune(rel, 0) || filepath.IsAbs(rel) || strings.HasPrefix(rel, "/") {
 		return "", errors.New("bad path")
 	}
-	root := s.rootDir()
 	full := filepath.Join(root, filepath.FromSlash(rel))
 	real, err := filepath.EvalSymlinks(full)
 	if errors.Is(err, fs.ErrNotExist) { // a new file: its folder has to exist inside the root
@@ -1744,8 +1764,8 @@ func (s *server) resolve(rel string) (string, error) {
 
 func mtimeMs(st fs.FileInfo) int64 { return st.ModTime().UnixMilli() }
 
-func (s *server) open(c *conn, r *request) map[string]any {
-	p, err := s.resolve(r.Path)
+func (s *server) open(c *conn, r *request, root string) map[string]any {
+	p, err := resolveIn(root, r.Path)
 	if err != nil {
 		return fail(err.Error())
 	}
@@ -1774,8 +1794,8 @@ func (s *server) open(c *conn, r *request) map[string]any {
 	return map[string]any{"ok": true, "text": text, "mtime": mtimeMs(st), "crlf": crlf}
 }
 
-func (s *server) save(c *conn, r *request) map[string]any {
-	p, err := s.resolve(r.Path)
+func (s *server) save(c *conn, r *request, root string) map[string]any {
+	p, err := resolveIn(root, r.Path)
 	if err != nil {
 		return fail(err.Error())
 	}

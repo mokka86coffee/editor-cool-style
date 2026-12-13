@@ -60,8 +60,7 @@ func (c *conn) stopCommit() {
 	}
 }
 
-func (s *server) termDir(c *conn) string {
-	root := s.rootDir()
+func (s *server) termDir(c *conn, root string) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.termRoot != root { // another folder was opened: start there
@@ -79,9 +78,9 @@ type termStep struct {
 	echo string
 }
 
-func (s *server) term(c *conn, r *request) map[string]any {
+func (s *server) term(c *conn, r *request, root string) map[string]any {
 	line := strings.TrimSpace(r.Text)
-	dir := s.termDir(c)
+	dir := s.termDir(c, root)
 	if line == "" {
 		return map[string]any{"ok": true, "cwd": s.display(dir)}
 	}
@@ -250,9 +249,9 @@ func (s *server) runSteps(c *conn, steps []termStep, dir string, ev string, afte
 // prints goes to the page, and when git calls its editor that editor is this
 // same program (beaconEditor): it waits until the page hands the message over.
 
-// gitTop is the top folder of the repository the open folder belongs to.
-func (s *server) gitTop() (string, bool) {
-	out, err := git(s.rootDir(), "rev-parse", "--show-toplevel")
+// gitTop is the top folder of the repository the folder root belongs to.
+func gitTop(root string) (string, bool) {
+	out, err := git(root, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return "", false
 	}
@@ -285,7 +284,7 @@ func badRepoPath(f string) bool {
 // with git's two status letters; "staged" says whether the file is (also) in
 // the index, that is, whether the next commit takes it.
 func (s *server) gitChanges() map[string]any {
-	top, ok := s.gitTop()
+	top, ok := gitTop(s.rootDir())
 	if !ok {
 		return map[string]any{"ok": true, "none": true}
 	}
@@ -322,8 +321,8 @@ func (s *server) gitChanges() map[string]any {
 }
 
 // gitStage puts one file into the index or takes it out (the checkbox).
-func (s *server) gitStage(r *request) map[string]any {
-	top, ok := s.gitTop()
+func (s *server) gitStage(r *request, root string) map[string]any {
+	top, ok := gitTop(root)
 	if !ok {
 		return fail("not a git repository")
 	}
@@ -354,8 +353,8 @@ func gitWrite(dir string, args ...string) ([]byte, error) {
 
 // gitPrep starts "git commit": the hooks run at once, then git waits for the
 // message in beaconEditor. With all set, everything is staged first.
-func (s *server) gitPrep(c *conn, r *request) map[string]any {
-	top, ok := s.gitTop()
+func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
+	top, ok := gitTop(root)
 	if !ok {
 		return fail("not a git repository")
 	}
@@ -452,8 +451,8 @@ func (c *conn) commitCancel() {
 }
 
 // gitPush pushes the current branch, with -u the first time.
-func (s *server) gitPush(c *conn) map[string]any {
-	top, ok := s.gitTop()
+func (s *server) gitPush(c *conn, root string) map[string]any {
+	top, ok := gitTop(root)
 	if !ok {
 		return fail("not a git repository")
 	}

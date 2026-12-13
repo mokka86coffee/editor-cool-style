@@ -947,7 +947,7 @@ function closeDoc(d) {
   const i = order.indexOf(d); order.splice(i, 1); docs.delete(d.path);
   if (d === cur) { cur = null; show(order[Math.min(i, order.length - 1)] || null); } else paintTabs();
 }
-const ERR = { 'not a text file': 'это не текстовый файл', 'file is too large': 'файл слишком большой', 'outside the opened folder': 'вне открытой папки', 'not a file': 'файл не найден', 'write failed': 'ошибка записи', 'cannot write here': 'сюда нельзя писать', 'bad path': 'плохой путь', 'offline': 'нет связи с сервером', 'folder not found': 'папка не найдена', 'outside the home folder': 'можно только внутри домашней папки', 'not in session': 'сессия в другой вкладке', 'no home folder': 'домашняя папка не определена', 'cannot read folder': 'нет доступа к папке (macOS мог не дать разрешение терминалу)', 'unknown command': 'сервер старой версии: остановите его и запустите заново (go run . или go build)' };
+const ERR = { 'not a text file': 'это не текстовый файл', 'file is too large': 'файл слишком большой', 'outside the opened folder': 'вне открытой папки', 'not a file': 'файл не найден', 'write failed': 'ошибка записи', 'cannot write here': 'сюда нельзя писать', 'bad path': 'плохой путь', 'offline': 'нет связи с сервером', 'folder not found': 'папка не найдена', 'outside the home folder': 'можно только внутри домашней папки', 'not in session': 'сессия в другой вкладке', 'folder changed': 'на сервере открыта другая папка · здесь ничего не изменено', 'no home folder': 'домашняя папка не определена', 'cannot read folder': 'нет доступа к папке (macOS мог не дать разрешение терминалу)', 'unknown command': 'сервер старой версии: остановите его и запустите заново (go run . или go build)' };
 
 // ---- captions: tabs in the top bar, state next to the beacon ----
 // a tab: the file name, and its folder small underneath
@@ -1151,7 +1151,7 @@ async function chroot(path) {
   stash(); const dirty = order.filter(d => d.dirty).map(d => base(d.path));
   if (dirty.length) return palError('не сохранён: ' + dirty.join(', ') + ' · сохраните или закройте (Alt+W дважды)');
   try {
-    const r = await call('chroot', { path }); rootName = r.root; rootDir = r.dir; document.title = rootName + ' · Beacon';
+    const r = await call('chroot', { path }); rootName = r.root; rootDir = myDir = r.dir; document.title = rootName + ' · Beacon';
     docs.clear(); order = []; cur = null; show(null); expanded.clear(); expanded.add(''); dirCache.clear();
     setFiles((await call('tree')).files); flash('открыта папка ' + r.dir); readBranch(); palette('tree');
   } catch (e) { palError(ERR[e.message] || e.message); }
@@ -1504,7 +1504,7 @@ async function tmRun(cmd) {
   if (cmd === 'exit') { tmPaint(); return termToggle(false); }
   tm.busy = true; tmIn.readOnly = true; tm.line = null; tmPaint(); tmBottom();
   try { const r = await call('term', { text: cmd }); tmAdopt(r.run); }
-  catch (e) { tm.busy = false; tmIn.readOnly = false; tmAdd(online ? 'не запустилось: ' + (e && e.message || 'ошибка') : 'нет связи с сервером', 'err'); tmPaint(); tmBottom(); }
+  catch (e) { tm.busy = false; tmIn.readOnly = false; tmAdd(online ? 'не запустилось: ' + (e && (ERR[e.message] || e.message) || 'ошибка') : 'нет связи с сервером', 'err'); tmPaint(); tmBottom(); }
 }
 function tmCwd() { if (online && !tm.busy) call('term', { text: '' }).then(r => { tm.cwd = r.cwd || ''; tmPaint(); }).catch(() => {}); }
 function termToggle(on, quiet) {
@@ -1886,7 +1886,7 @@ async function cmPrep(all) {                                                    
   cm.phase = 'hook'; cm.armed = false; cm.restart = false; cmBusy = true; cmOut.textContent = ''; cmLine = null; cmCarry = ''; $('cmRun').textContent = '';
   cmAdd('запускаю git…', 'idle'); cmState('hook', 'идут проверки'); cmClock(true);
   let r; try { r = await call('gitprep', { def: !!all }); }
-  catch (e) { const why = e && e.message || 'ошибка'; return cmFail(why === 'busy' ? 'прошлый запуск git ещё не закончился: попробуйте через пару секунд' : 'сервер ответил: ' + why); }
+  catch (e) { const why = e && e.message || 'ошибка'; return cmFail(why === 'busy' ? 'прошлый запуск git ещё не закончился: попробуйте через пару секунд' : 'сервер ответил: ' + (ERR[why] || why)); }
   cmOut.textContent = ''; cmAdopt(r.run);
 }
 function cmReady(o) {                                                                       // the hooks are through and git is waiting for the message
@@ -1912,7 +1912,7 @@ async function cmEnd(o) {
     else { cmAdd('✘ коммит сделан, но push не прошёл' + (o.killed ? ' (остановлен)' : ', код ' + o.code), 'err'); cmState('bad', 'push не прошёл'); cm.phase = 'pushfail'; flash('push не прошёл', true); }
   } else if (o.code === 0 && !o.killed) {                                                    // committed
     lsSet('beacon-commit-msg', ''); cmMsg.value = ''; cmGrow(); ringEl.classList.add('ping'); setTimeout(() => ringEl.classList.remove('ping'), 760);
-    if ($('cmPush').checked) { cm.phase = 'push'; cmBusy = true; cmState('save', 'push'); cmClock(true); try { const r = await call('gitpush'); cmAdopt(r.run); } catch (e) { cmBusy = false; cmClock(false); cm.phase = 'pushfail'; cmAdd('✘ push не запустился: ' + (e && e.message || 'ошибка'), 'err'); cmState('bad', 'push не прошёл'); } }
+    if ($('cmPush').checked) { cm.phase = 'push'; cmBusy = true; cmState('save', 'push'); cmClock(true); try { const r = await call('gitpush'); cmAdopt(r.run); } catch (e) { cmBusy = false; cmClock(false); cm.phase = 'pushfail'; cmAdd('✘ push не запустился: ' + (e && (ERR[e.message] || e.message) || 'ошибка'), 'err'); cmState('bad', 'push не прошёл'); } }
     else { cmAdd('✔ закоммичено', 'ok'); cmState('ok', 'готово'); cm.phase = 'done'; flash('закоммичено'); snd('save'); }
   } else {
     cm.phase = 'bad';
@@ -1926,7 +1926,7 @@ async function cmEnd(o) {
 function cmDisk() {                                                                         // the disk, or Enter in the message
   if (cm.phase === 'hook' || cm.phase === 'ready') return cmSubmit();
   if (cm.phase === 'save' || cm.phase === 'push') return;
-  if (cm.phase === 'pushfail') { cm.phase = 'push'; cmBusy = true; cmState('save', 'push'); cmClock(true); return call('gitpush').then(r => cmAdopt(r.run)).catch(e => { cmBusy = false; cmClock(false); cm.phase = 'pushfail'; cmState('bad', 'push не прошёл'); cmNote('push не запустился: ' + (e && e.message || 'ошибка')); }); }
+  if (cm.phase === 'pushfail') { cm.phase = 'push'; cmBusy = true; cmState('save', 'push'); cmClock(true); return call('gitpush').then(r => cmAdopt(r.run)).catch(e => { cmBusy = false; cmClock(false); cm.phase = 'pushfail'; cmState('bad', 'push не прошёл'); cmNote('push не запустился: ' + (e && (ERR[e.message] || e.message) || 'ошибка')); }); }
   call('gitchanges').then(r => {                                                            // done or failed: once more
     if (r.none || !r.files.length) { cmNote('изменений нет: коммитить нечего'); return; }
     const all = !r.anyStaged; cmFilesPaint(r, all); cmPaint(); cmNote(''); cmPrep(all);
@@ -2015,8 +2015,12 @@ let ws = null, seq = 0; const pend = new Map();
 // one tab per server (the opened folder is shared, so a second tab could save into another project). Every load of the page has its own id,
 // kept in memory only: a duplicated tab gets a new one. hello carries it, and the git frame shows the same one
 const SID = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
+// myDir is the folder this tab works in, '' until it has one: the server's when the tab first enters the session, afterwards only what the tab itself
+// opened (Alt+O). hello never changes it. Every command but hello carries it as root, and the server refuses to open, save or run anything when its
+// own folder is another one
+let myDir = '';
 function call(op, args) {
-  return new Promise((res, rej) => { if (!online) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, op === 'hello' ? { sid: SID } : null, args))); });
+  return new Promise((res, rej) => { if (!online) return rej(new Error('offline')); const id = ++seq; pend.set(id, [res, rej]); ws.send(JSON.stringify(Object.assign({ id, op }, op === 'hello' ? { sid: SID } : { root: myDir }, args))); });
 }
 async function onDiskChange(path, mtime, gone) {
   const d = docs.get(path); if (!d || (!gone && mtime === d.mtime)) return;
@@ -2028,7 +2032,7 @@ async function onDiskChange(path, mtime, gone) {
   } catch (e) {}
 }
 // the page and the server have to be the same build: an old tab on a new server (or the other way round) is the usual reason for "it stopped working"
-const PAGE = '__BEACON_PAGE__', NEED_SERVER = 23;
+const PAGE = '__BEACON_PAGE__', NEED_SERVER = 24;
 function stale(h) {
   if ((h.v || 0) < NEED_SERVER) { online = false; flashMsg = ['сервер старой версии · остановите его и запустите заново', true]; clearTimeout(flashT); paintTag(); return true; }
   setTimeout(() => { if (tm.on) tmCwd(); }, 0);
@@ -2067,15 +2071,18 @@ addEventListener('keydown', e => {   // while the question is open nothing else 
   if (sess !== 'ask') return; e.stopImmediatePropagation();
   if (e.key === 'Enter') { e.preventDefault(); sessTake(); } else if (e.key === 'Escape') { e.preventDefault(); sessStay(); }
 }, true);
-// enter says hello and, when the session is this tab's, loads the folder. take: take the session from the tab that holds it
+// enter says hello and, when the session is this tab's, loads the folder. take: take the session from the tab that holds it.
+// Each time the session becomes this tab's (first load, reconnect, taking it over) the server is put back into the tab's own folder
 async function enter(take) {
   if (entering) return; entering = true; online = true;
   try {
-    const dir0 = rootDir, mine = take && order.length > 0, h = await call('hello', take ? { take: true } : null); rootName = h.root; rootDir = h.dir; sshLabel = h.label || ''; if (stale(h)) return;
+    const h = await call('hello', take ? { take: true } : null); sshLabel = h.label || ''; if (stale(h)) return;
+    if (!myDir) { rootName = h.root; rootDir = h.dir; }   // a tab without a folder of its own shows the server's
     if (h.busy) { online = false; if (sess) paintTag(); else sessShow('ask'); return; }   // another tab is at work: the server refuses everything but hello until this one takes over
     if (sess) sessShow('');
-    if (mine && h.dir !== dir0) {   // the other tab moved the server to another folder; this tab's files belong to its own
-      try { const r = await call('chroot', { path: dir0 }); rootName = r.root; rootDir = r.dir; }
+    if (!myDir) myDir = h.dir;
+    else if (h.dir !== myDir) {   // another tab moved the server to another folder while this one was away; this tab's files belong to its own
+      try { const r = await call('chroot', { path: myDir }); rootName = r.root; rootDir = myDir = r.dir; }
       catch (e) { for (const d of order) d.conflict = true; flash('папка на сервере теперь другая: ' + h.dir, true); }
     }
     setFiles((await call('tree')).files); document.title = rootName + ' · Beacon';
