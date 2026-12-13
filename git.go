@@ -63,9 +63,10 @@ func (s *server) gitHead(root, rel string) map[string]any {
 	if err != nil {
 		return fail("bad path")
 	}
-	out, err := git(root, "show", "HEAD:./"+filepath.ToSlash(in))
+	// cat-file blob: a folder is a tree in git, and "show" would list it
+	out, err := git(root, "cat-file", "blob", "HEAD:./"+filepath.ToSlash(in))
 	if err != nil || len(out) > 2<<20 || bytes.IndexByte(out[:min(len(out), 4096)], 0) >= 0 {
-		return map[string]any{"ok": true, "none": true} // not in a repository, a new file, or not text
+		return map[string]any{"ok": true, "none": true} // not in a repository, a new file, a folder, or not text
 	}
 	return map[string]any{"ok": true, "text": strings.ReplaceAll(strings.ToValidUTF8(string(out), "?"), "\r\n", "\n")}
 }

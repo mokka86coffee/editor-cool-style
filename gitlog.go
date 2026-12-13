@@ -169,6 +169,10 @@ func gitShow(dir, hash string) map[string]any {
 	if !hashRe.MatchString(hash) {
 		return fail("bad hash")
 	}
+	// a tree or a file has the same shape as a commit hash, and git would show
+	// it too: ^{commit} makes git refuse anything that is not a commit (a tag
+	// object is taken as the commit it points at)
+	hash += "^{commit}"
 	meta, err := git(dir, "show", "-s", "--format=%an%x1f%ct%x1f%B", hash)
 	if err != nil {
 		return fail("commit not found")
@@ -401,6 +405,7 @@ func gitDiff(dir, hash, path, from string) map[string]any {
 	if !hashRe.MatchString(hash) || path == "" || strings.ContainsRune(path, 0) {
 		return fail("bad request")
 	}
+	hash += "^{commit}" // only a commit, as in gitShow
 	// git reports paths from the top of the repository, but reads a plain path as relative to the opened folder:
 	// say so explicitly, and take the name literally (no wildcards)
 	spec := specs(path, from)

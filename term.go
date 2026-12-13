@@ -523,7 +523,8 @@ func (s *server) gitChanges(root string) map[string]any {
 			break
 		}
 	}
-	br, _ := git(top, "rev-parse", "--abbrev-ref", "HEAD")
+	// the branch HEAD points at, even before its first commit; a detached HEAD has none
+	br, _ := git(top, "symbolic-ref", "--quiet", "--short", "HEAD")
 	_, upErr := git(top, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
 	return map[string]any{"ok": true, "files": files, "anyStaged": some, "branch": strings.TrimSpace(string(br)), "upstream": upErr == nil}
 }
