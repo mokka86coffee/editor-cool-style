@@ -45,6 +45,7 @@ func termEndMark() (string, error) {
 // the end mark on (held). Without a mark everything is shown.
 type termScanner struct {
 	mark       []byte
+	lead       []byte // dropped when it stands right before the mark
 	pend, held []byte
 }
 
@@ -63,13 +64,13 @@ func (t *termScanner) feed(b []byte) []byte {
 		if i := bytes.Index(t.pend, t.mark); i >= 0 {
 			t.held = append([]byte{}, t.pend[i:]...)
 			cut = i
-		} else {
-			for k := min(len(t.mark)-1, cut); k > 0; k-- {
-				if bytes.HasPrefix(t.mark, t.pend[cut-k:]) {
-					cut -= k
-					break
-				}
+			if len(t.lead) > 0 && bytes.HasSuffix(t.pend[:i], t.lead) {
+				cut -= len(t.lead)
+			} else if len(t.lead) > 2 && bytes.HasSuffix(t.pend[:i], t.lead[2:]) {
+				cut -= len(t.lead) - 2
 			}
+		} else {
+			cut -= t.maybeMark()
 		}
 	}
 	if t.held == nil {
@@ -88,6 +89,23 @@ func (t *termScanner) feed(b []byte) []byte {
 		t.pend = nil
 	}
 	return out
+}
+
+// maybeMark is the length of the longest end of pend that may grow into the
+// mark, the lead and the mark, or the lead without its "\r\n" and the mark.
+func (t *termScanner) maybeMark() int {
+	whole := [][]byte{t.mark}
+	if len(t.lead) > 2 {
+		whole = append(whole, append(append([]byte{}, t.lead...), t.mark...), append(append([]byte{}, t.lead[2:]...), t.mark...))
+	}
+	for k := min(len(t.pend), len(t.lead)+len(t.mark)-1); k > 0; k-- {
+		for _, w := range whole {
+			if k < len(w) && bytes.HasPrefix(w, t.pend[len(t.pend)-k:]) {
+				return k
+			}
+		}
+	}
+	return 0
 }
 
 // rest is what was kept back when the output ended without the mark.
@@ -312,7 +330,7 @@ func (s *server) runSteps(c *conn, r *request, steps []termStep, dir string, ev 
 	}
 	c.mu.Unlock()
 
-	sc := &termScanner{mark: []byte(steps[len(steps)-1].mark)}
+	sc := &termScanner{mark: []byte(steps[len(steps)-1].mark), lead: termLead()}
 	read := make(chan struct{})
 	go func() {
 		defer close(read)

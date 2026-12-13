@@ -6,18 +6,18 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"syscall"
 )
 
 // termCommand: a process outliving a crashed server is not handled on Windows.
 func termCommand(line, dir, mark string) *exec.Cmd {
-	// The hex part comes from the variable __bm: the command line does not hold the mark, but the command sees it in its environment.
-	m := mark[:1] + "!__bm!"
-	script := "chcp 65001>nul & set \"__bm=" + mark[1:] + "\" & " + line + " & echo " + m + "!errorlevel!" + m + "!cd!" + m
+	args, input := winTermScript(line, mark)
 	cmd := exec.Command("cmd.exe")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "NO_COLOR=1")
-	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `cmd.exe /d /v:on /s /c "` + script + `"`, HideWindow: true}
+	cmd.Env = append(os.Environ(), "NO_COLOR=1", "PROMPT="+winPrompt)
+	cmd.Stdin = strings.NewReader(input)
+	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: "cmd.exe " + args, HideWindow: true}
 	return cmd
 }
 
