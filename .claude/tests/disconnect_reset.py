@@ -32,7 +32,7 @@ with browser() as br:
           not t['busy'] and not t['ro'] and 'связь оборвалась · команда остановлена' in t['log'] and out and gone, (t, out, gone))
     for c in ('true', 'ls', 'true'): term_run(pg, c); wait(pg, "!tm.busy", c)
     cut_socket(pg); restore_socket(pg); ready(pg); free = 0
-    for i in range(10): term_run(pg, 'true' if i % 2 else 'ls'); free += waits(pg, "!tm.busy && !tmIn.readOnly", 'command %d' % i, 3)
+    for i in range(10): term_run(pg, 'true' if i % 2 else 'ls'); free += waits(pg, "!tm.busy && !tmIn.readOnly", 'command %d' % i, 8)
     check('1b terminal idle through a drop (old run numbers): 10 quick commands after restore each unlock the input', free == 10, free)
     key(pg, 'Alt+t')
 

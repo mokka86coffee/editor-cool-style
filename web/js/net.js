@@ -94,13 +94,14 @@ function haltRuns(why, shut) {
     tmAdd(why + ' · команда остановлена', 'err'); tmPaint(); tmBottom();
   }
   tm.run = 0; tm.early = null;
-  if (!cmEl.hidden && (cmBusy || cm.phase === 'ready')) {
+  if ((!cmEl.hidden || cm.phase === 'push') && (cmBusy || cm.phase === 'ready')) {   // push goes on with the window closed
     if (online) call('commitkill').catch(() => {});
     const was = cm.phase;
     cmClock(false); cmBusy = false; cm.armed = false; cm.restart = false; cmLine = null; cmCarry = '';
     if (cmOut.querySelector('.idle')) cmOut.textContent = '';
     const what = was === 'push' ? 'коммит сделан, push остановлен' : was === 'save' ? 'коммит мог состояться · диск проверит' : 'git остановлен, коммита нет';
     cm.phase = was === 'push' ? 'pushfail' : was === 'save' ? 'lost' : 'bad'; cmAdd('✘ ' + why + ' · ' + what, 'err'); cmState('bad', 'остановлено'); cmNote(why + ' · ' + what);
+    if (cmEl.hidden) flash(why + ' · ' + what, true);                                         // push went on with the window closed: say it here
   }
   cm.run = 0; cm.early = [];
   let lvRan = false;

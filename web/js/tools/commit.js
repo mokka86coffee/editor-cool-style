@@ -43,6 +43,7 @@ function cmNone() { const boxes = [...$('cmFiles').querySelectorAll('input')]; r
 async function cmOpen() {
   if (toolStop()) return;
   if (!cmEl.hidden) return cmMsg.focus();
+  if (cm.phase === 'push' || cm.phase === 'pushfail') { cmEl.hidden = false; cmGrow(); return cmMsg.focus(); }   // closed during push: shown as it is; after a failed push the disk pushes again
   if (cm.opening) return;                                                                   // a second Alt+K while the list is still loading must not start a second git and call the first one busy
   cm.opening = true;
   try {
@@ -56,7 +57,7 @@ async function cmOpen() {
   } finally { cm.opening = false; }
 }
 async function cmPrep(all) {                                                                // start git: the hooks run now, while the message is being written
-  if (!all && cmNone()) { cmBusy = false; cm.restart = false; cm.phase = 'bad'; cmClock(false); cmState('bad', 'не выбрано'); cmNote('не выбрано ни одного файла'); return; }
+  if (!all && cmNone()) { cmBusy = false; cm.restart = false; cm.phase = 'bad'; cmClock(false); cmOut.textContent = ''; cmLine = null; cmCarry = ''; $('cmRun').textContent = ''; cmAdd('✘ не выбрано ни одного файла', 'err'); cmState('bad', 'не выбрано'); cmNote('не выбрано ни одного файла'); return; }   // the log of the last run no longer applies
   cm.phase = 'hook'; cm.armed = false; cm.restart = false; cmBusy = true; cmOut.textContent = ''; cmLine = null; cmCarry = ''; $('cmRun').textContent = '';
   cmAdd('запускаю git…', 'idle'); cmState('hook', 'идут проверки'); cmClock(true);
   cm.head = null; const prep = cm.prep = (cm.prep || 0) + 1; call('gitlog').then(r => { if (cm.prep === prep) cm.head = r.head || ''; }).catch(() => {});   // HEAD before this commit: a save cut off half-way is checked against it (cmDisk)
@@ -112,6 +113,7 @@ function cmDisk() {                                                             
   if (cm.phase === 'hook' || cm.phase === 'ready') return cmSubmit();
   if (cm.phase === 'save' || cm.phase === 'push') return;
   if (cm.phase === 'pushfail') { cm.phase = 'push'; cmBusy = true; cmState('save', 'push'); cmClock(true); return call('gitpush').then(r => cmAdopt(r.run)).catch(e => { if (cm.phase !== 'push') return; cmBusy = false; cmClock(false); cm.phase = 'pushfail'; cmState('bad', 'push не прошёл'); cmNote('push не запустился: ' + (e && (ERR[e.message] || e.message) || 'ошибка')); }); }
+  if (cm.phase === 'bad' && cmNone()) return cmPrep(false);                                 // all ticks taken off: say so, do not tick everything and "git add -A"
   call('gitchanges').then(r => {                                                            // done or failed: once more
     if (r.none || !r.files.length) { cmNote('изменений нет: коммитить нечего'); return; }
     const all = !r.anyStaged; cmFilesPaint(r, all); cmPaint(); cmNote(''); cmPrep(all);
@@ -119,6 +121,7 @@ function cmDisk() {                                                             
 }
 function cmClose() {
   if (cmEl.hidden) return; lsSet('beacon-commit-msg', cmMsg.value);
+  if (cm.phase === 'push') { cmEl.hidden = true; if (cur) ta.focus({ preventScroll: true }); return; }   // the commit is made: push goes on, its result comes as a flash (cmEnd)
   if (cmBusy || cm.phase === 'ready') { cm.closing = true; call('commitkill').catch(() => {}); }   // git is still waiting: let it go, nothing is committed
   cmClock(false); cmBusy = false; cm.phase = ''; cmState('', ''); cmEl.hidden = true; if (cur) ta.focus({ preventScroll: true }); readBranch();
 }

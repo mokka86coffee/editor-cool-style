@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,7 +15,7 @@ import (
 
 // termCommand is the command for one line of the terminal strip. Stdin of the
 // shell, its rc files included, and of the command is /dev/null.
-func termCommand(line, dir string) *exec.Cmd {
+func termCommand(line, dir, mark string) *exec.Cmd {
 	sh := os.Getenv("BEACON_SHELL")
 	if sh == "" {
 		sh = os.Getenv("SHELL")
@@ -27,7 +28,11 @@ func termCommand(line, dir string) *exec.Cmd {
 	default:
 		sh = "/bin/sh"
 	}
-	script := line + "\n__beacon=$?; printf '\\036%s\\036%s\\036' \"$__beacon\" \"$PWD\""
+	m := "" // the mark in octal escapes: printf prints it, the script does not hold it
+	for _, b := range []byte(mark) {
+		m += fmt.Sprintf("\\%03o", b)
+	}
+	script := line + "\n__beacon=$?; printf '" + m + "%s" + m + "%s" + m + "' \"$__beacon\" \"$PWD\""
 	if filepath.Base(sh) == "bash" { // "bash -i" gives each command a process group of its own even without a terminal; then stopping the shell's group would miss it
 		script = "set +m; " + script
 	}

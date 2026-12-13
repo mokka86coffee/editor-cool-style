@@ -8,6 +8,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"log"
 	"os"
@@ -24,7 +26,95 @@ import (
 	"unicode/utf8"
 )
 
-const termMark = 0x1e // the shell prints <mark>exit code<mark>folder<mark> after the command
+const termMark = 0x1e // a command line holding it is refused
+
+// termEndMark is a new mark for each command: after the command the shell
+// prints <mark>exit code<mark>folder<mark>. It is 0x1e and 16 random hex
+// digits, and the shell script spells it in pieces (termCommand), so neither
+// what a command prints nor its own command line (ps) holds it by chance.
+// Without random bytes there is no mark and the command is not started.
+func termEndMark() (string, error) {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return string(rune(termMark)) + hex.EncodeToString(b), nil
+}
+
+// termScanner splits what a run prints into what is shown and what comes from
+// the end mark on (held). Without a mark everything is shown.
+type termScanner struct {
+	mark       []byte
+	pend, held []byte
+}
+
+// feed takes the next bytes and gives back those ready to show. It keeps back
+// a character that arrived in halves and a piece that may be the start of the
+// mark.
+func (t *termScanner) feed(b []byte) []byte {
+	if t.held != nil {
+		t.held = append(t.held, b...)
+		return nil
+	}
+	t.pend = append(t.pend, b...)
+	t.pend = termNoise.ReplaceAll(t.pend, nil)
+	cut := len(t.pend)
+	if len(t.mark) > 0 {
+		if i := bytes.Index(t.pend, t.mark); i >= 0 {
+			t.held = append([]byte{}, t.pend[i:]...)
+			cut = i
+		} else {
+			for k := min(len(t.mark)-1, cut); k > 0; k-- {
+				if bytes.HasPrefix(t.mark, t.pend[cut-k:]) {
+					cut -= k
+					break
+				}
+			}
+		}
+	}
+	if t.held == nil {
+		for k := 1; k <= 3 && k <= cut; k++ {
+			if utf8.RuneStart(t.pend[cut-k]) {
+				if !utf8.FullRune(t.pend[cut-k : cut]) {
+					cut -= k
+				}
+				break
+			}
+		}
+	}
+	out := append([]byte{}, t.pend[:cut]...)
+	t.pend = append(t.pend[:0], t.pend[cut:]...)
+	if t.held != nil {
+		t.pend = nil
+	}
+	return out
+}
+
+// rest is what was kept back when the output ended without the mark.
+func (t *termScanner) rest() []byte {
+	if t.held != nil {
+		return nil
+	}
+	out := t.pend
+	t.pend = nil
+	return out
+}
+
+// end reads the exit code and the folder after the mark.
+func (t *termScanner) end() (code int, cwd string, ok bool) {
+	if len(t.mark) == 0 {
+		return 0, "", false
+	}
+	p := bytes.Split(t.held, t.mark)
+	if len(p) < 3 {
+		return 0, "", false
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(string(p[1])))
+	if err != nil {
+		return 0, "", false
+	}
+	return n, string(p[2]), true
+}
 
 var termNoise = regexp.MustCompile(`(?m)^bash: (cannot set terminal process group[^\n]*|no job control in this shell)\r?\n`)
 
@@ -137,9 +227,11 @@ func (s *server) termDir(c *conn, root string) string {
 }
 
 // termStep is one command of a run; echo, if set, is printed before it starts.
+// mark, if set, is the end mark the command prints (termEndMark).
 type termStep struct {
 	cmd  *exec.Cmd
 	echo string
+	mark string
 }
 
 func (s *server) term(c *conn, r *request, root string) map[string]any {
@@ -151,7 +243,11 @@ func (s *server) term(c *conn, r *request, root string) map[string]any {
 	if strings.ContainsRune(line, termMark) || len(line) > 16<<10 {
 		return fail("bad command")
 	}
-	return s.runSteps(c, r, []termStep{{cmd: termCommand(line, dir)}}, dir, "term", nil)
+	mark, err := termEndMark()
+	if err != nil {
+		return fail("cannot start")
+	}
+	return s.runSteps(c, r, []termStep{{cmd: termCommand(line, dir, mark), mark: mark}}, dir, "term", nil)
 }
 
 // runSteps runs the commands one after another, stopping at the first that
@@ -215,42 +311,23 @@ func (s *server) runSteps(c *conn, r *request, steps []termStep, dir string, ev 
 	}
 	c.mu.Unlock()
 
-	var held []byte // from the mark on: not shown
+	sc := &termScanner{mark: []byte(steps[len(steps)-1].mark)}
 	read := make(chan struct{})
 	go func() {
 		defer close(read)
+		show := func(b []byte) {
+			if len(b) > 0 {
+				_ = c.push(map[string]any{"ev": ev, "run": run, "k": "out", "s": string(bytes.ToValidUTF8(b, []byte("�")))})
+			}
+		}
 		buf := make([]byte, 32<<10)
-		var pend []byte
 		for {
 			n, err := pr.Read(buf)
 			if n > 0 {
-				if held != nil {
-					held = append(held, buf[:n]...)
-				} else {
-					pend = append(pend, buf[:n]...)
-					pend = termNoise.ReplaceAll(pend, nil)
-					if i := bytes.IndexByte(pend, termMark); i >= 0 {
-						held = append([]byte{}, pend[i:]...)
-						pend = pend[:i]
-					}
-					cut := len(pend)
-					if held == nil { // keep back a character that arrived in halves
-						for k := 1; k <= 3 && k <= cut; k++ {
-							if utf8.RuneStart(pend[cut-k]) {
-								if !utf8.FullRune(pend[cut-k:]) {
-									cut -= k
-								}
-								break
-							}
-						}
-					}
-					if cut > 0 {
-						_ = c.push(map[string]any{"ev": ev, "run": run, "k": "out", "s": string(bytes.ToValidUTF8(pend[:cut], []byte("�")))})
-					}
-					pend = append(pend[:0], pend[cut:]...)
-				}
+				show(sc.feed(buf[:n]))
 			}
 			if err != nil {
+				show(sc.rest())
 				return
 			}
 		}
@@ -341,12 +418,10 @@ func (s *server) runSteps(c *conn, r *request, steps []termStep, dir string, ev 
 		close(done)
 		piped = true
 		cwd := dir
-		if p := strings.Split(string(held), string(rune(termMark))); len(p) >= 3 {
-			if n, err := strconv.Atoi(strings.TrimSpace(p[1])); err == nil {
-				code = n
-			}
-			if st, err := os.Stat(p[2]); err == nil && st.IsDir() {
-				cwd = p[2]
+		if n, p, ok := sc.end(); ok {
+			code = n
+			if st, err := os.Stat(p); err == nil && st.IsDir() {
+				cwd = p
 			}
 		}
 		c.mu.Lock()
@@ -407,8 +482,10 @@ func gitCmd(top string, env []string, args ...string) *exec.Cmd {
 	return cmd
 }
 
+// badRepoPath refuses a path that leaves the repository. A name that starts
+// with "-" is fine: it goes to git after "--", as a literal pathspec.
 func badRepoPath(f string) bool {
-	return f == "" || strings.ContainsRune(f, 0) || filepath.IsAbs(f) || strings.HasPrefix(f, "-") || f == ".." || strings.HasPrefix(f, "../") || strings.Contains(f, "/../")
+	return f == "" || strings.ContainsRune(f, 0) || filepath.IsAbs(f) || f == ".." || strings.HasPrefix(f, "../") || strings.Contains(f, "/../")
 }
 
 // gitChanges lists the changed, new and deleted files of the working tree
@@ -482,6 +559,11 @@ func gitWrite(dir string, args ...string) ([]byte, error) {
 	return cmd.CombinedOutput()
 }
 
+// commitArgs are those of "git commit" in gitPrep. --no-verbose: with
+// commit.verbose set git puts the diff into what it hands the editor, and the
+// page would take it for the message prepared by a hook.
+var commitArgs = []string{"commit", "--cleanup=whitespace", "--no-verbose"}
+
 // gitPrep starts "git commit": the hooks run at once, then git waits for the
 // message in beaconEditor. With all set, everything is staged first.
 func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
@@ -501,9 +583,9 @@ func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
 	env := append(gitEnv(), "BEACON_COMMIT_DIR="+dir, "GIT_EDITOR=\""+filepath.ToSlash(self)+"\" git-editor")
 	var steps []termStep
 	if r.Def { // "all"
-		steps = append(steps, termStep{gitCmd(top, env, "add", "-A"), "$ git add -A"})
+		steps = append(steps, termStep{cmd: gitCmd(top, env, "add", "-A"), echo: "$ git add -A"})
 	}
-	steps = append(steps, termStep{gitCmd(top, env, "commit", "--cleanup=whitespace"), "$ git commit"})
+	steps = append(steps, termStep{cmd: gitCmd(top, env, commitArgs...), echo: "$ git commit"})
 	stop := make(chan struct{})
 	res := s.runSteps(c, r, steps, top, "commit", func() {
 		close(stop)
@@ -589,9 +671,9 @@ func (s *server) gitPush(c *conn, r *request, root string) map[string]any {
 	}
 	env := gitEnv()
 	if _, err := git(top, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"); err == nil {
-		return s.runSteps(c, r, []termStep{{gitCmd(top, env, "push"), "$ git push"}}, top, "commit", nil)
+		return s.runSteps(c, r, []termStep{{cmd: gitCmd(top, env, "push"), echo: "$ git push"}}, top, "commit", nil)
 	}
-	return s.runSteps(c, r, []termStep{{gitCmd(top, env, "push", "-u", "origin", "HEAD"), "$ git push -u origin HEAD"}}, top, "commit", nil)
+	return s.runSteps(c, r, []termStep{{cmd: gitCmd(top, env, "push", "-u", "origin", "HEAD"), echo: "$ git push -u origin HEAD"}}, top, "commit", nil)
 }
 
 // beaconEditor is what git runs as its editor during a commit from the page:
