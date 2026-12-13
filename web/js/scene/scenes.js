@@ -109,16 +109,19 @@ function slot(raw, len) { const n = Math.trunc(+raw); return Number.isInteger(n)
 function clampIx(raw, len) { const n = Math.trunc(+raw); return Number.isFinite(n) ? Math.min(len - 1, Math.max(0, n)) : 0; }
 function wrap(i, len) { i = Math.trunc(+i); return Number.isFinite(i) ? ((i % len) + len) % len : 0; }             // the next and previous step, including the step past either end
 let themeI = 0; try { themeI = slot(localStorage.getItem('beacon-theme'), THEMES.length); } catch (e) {}
-function glProgram(name) {                                                                 // compiled on first use; a scene that fails to compile falls back to the matter
-  if (progs[name]) return progs[name];
+function glProgram(name) {                                                                 // compiled on first use; a scene that fails to compile falls back to the matter. The failure is kept (null) and reported once
+  if (name in progs) return progs[name];
+  try { return progs[name] = glBuild(name); } catch (e) { console.warn('scene ' + name + ': ' + e.message); return progs[name] = null; }
+}
+function glBuild(name) {
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
   const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, name === 'matter' ? '#extension GL_OES_standard_derivatives : enable\n' + FS : SC_HEAD + SCENE_FS[name]));
   gl.bindAttribLocation(p, glAttr, 'p'); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-  return progs[name] = p;
+  return p;
 }
 function glScene(name) {
   if (name === scene) return;
-  let p; try { p = glProgram(name); } catch (e) { console.warn('scene ' + name + ': ' + e.message); if (name === 'matter') return; return glScene('matter'); }
+  const p = glProgram(name); if (!p) return name === 'matter' ? undefined : glScene('matter');
   prog = p; scene = name; gl.useProgram(p); document.documentElement.dataset.scene = name;
   const u = k => gl.getUniformLocation(p, k); uR = u('R'); uT = u('T'); uB = u('B'); uS = u('S'); uE = u('E'); uC = u('C'); uM = u('M'); uQ = u('Q'); uF = u('F'); uL = u('L');
   if (glSized) glUniforms();

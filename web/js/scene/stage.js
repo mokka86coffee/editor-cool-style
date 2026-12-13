@@ -124,7 +124,7 @@ function drawFrame(ms) {                                   // per frame: only th
   const t = ms / 1000, dt = Math.min(.05, lastT ? t - lastT : 0); lastT = t; odd = !odd;
   energy = Math.max(0, energy - dt * .5); clock += dt * (1 + energy * 2.4);                 // the matter flows faster while you type and settles when you stop
   const zap = scene === 'storm' && !still ? boltFlash(t) : 0; if (zap !== boltF) { boltF = zap; document.getElementById('hl').style.filter = zap > .02 ? `brightness(${(1 + zap * .7).toFixed(2)})` : ''; }
-  if (gl && (odd || still || zap > 0)) { gl.uniform1f(uT, still ? 40 : clock); gl.uniform1f(uE, energy); gl.uniform1f(uF, zap); gl.uniform1f(uL, bolt.seed); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  if (gl && prog && (odd || still || zap > 0)) { gl.uniform1f(uT, still ? 40 : clock); gl.uniform1f(uE, energy); gl.uniform1f(uF, zap); gl.uniform1f(uL, bolt.seed); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
   if (Math.abs(energy - glowE) > .02) { glowE = energy; const g = ringEl.querySelector('.glow'); if (g) { g.style.transform = `scale(${1 + energy * .55})`; g.style.filter = energy > .02 ? `brightness(${1 + energy * .6})` : ''; } }
   // governor: if the page cannot hold its frame rate, render the matter a step smaller (it is stretched back, only a little softer)
   fpsN++; if (t - fpsT > 2.5) { const fps = fpsN / (t - fpsT); fpsN = 0; fpsT = t; if (!still && dt > 0 && fps < 44 && glScale > .5 && ++slow >= 2) { slow = 0; glScale = Math.max(.5, glScale - .13); try { sessionStorage.setItem('beacon-q', glScale); } catch (e) {} sizeGL(); } else if (fps >= 44) slow = 0; }
