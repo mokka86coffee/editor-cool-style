@@ -18,3 +18,34 @@ function sideNoise(b) {
 function sideNoiseAll() { const s = document.getElementById('side'); if (s) s.querySelectorAll(':scope > button, :scope > .srow > button:first-child').forEach(sideNoise); }
 sideNoiseAll();
 new MutationObserver(sideNoiseAll).observe(document.getElementById('side'), { childList: true });
+
+// A row never runs past the code area: after layout, and whenever the menu, the code area or the window changes size or a row's text changes, a
+// row whose right edge (noise and the −/+ buttons included) is closer than 12 px to the code area's left edge drops, in this order, the noise
+// behind its label (sn-t), the gap after the leading noise (sn-o), the leading noise (sn-n). The label and the buttons are never clipped.
+const SIDE_FIT = ['', 'sn-t', 'sn-t sn-o', 'sn-t sn-o sn-n'];
+let sideFitQ = 0;
+let sideFitRuns = 0, sideRO = null;
+function sideFit() {
+  sideFitQ = 0; sideFitRuns++;
+  const side = document.getElementById('side'), ed = document.getElementById('ed'); if (!side || !ed) return;
+  const lim = ed.getBoundingClientRect().left - 12;
+  side.querySelectorAll(':scope > button, :scope > .srow').forEach(row => {
+    if (sideRO) sideRO.observe(row);
+    const b = row.classList.contains('srow') ? row.querySelector('button') : row; if (!b || !row.offsetParent) return;
+    for (let i = 0; i < SIDE_FIT.length; i++) {
+      b.classList.remove('sn-t', 'sn-o', 'sn-n'); if (SIDE_FIT[i]) b.classList.add(...SIDE_FIT[i].split(' '));
+      if (row.getBoundingClientRect().right <= lim) break;
+    }
+  });
+}
+function sideFitSoon() { if (!sideFitQ) sideFitQ = requestAnimationFrame(sideFit); }
+{
+  const side = document.getElementById('side'), ed = document.getElementById('ed');
+  // the file tabs (#tabs) live inside #side and are redrawn on every switch and unsaved mark; they are not menu rows, so their records are skipped
+  const inTabs = n => { const e = n.closest ? n : n.parentElement; return !!(e && e.closest('#tabs')); };
+  new MutationObserver(ms => { if (ms.some(m => !inTabs(m.target))) sideFitSoon(); }).observe(side, { childList: true, characterData: true, subtree: true });
+  if (window.ResizeObserver) { sideRO = new ResizeObserver(sideFitSoon); if (ed) sideRO.observe(ed); }
+  addEventListener('resize', sideFitSoon);
+  if (document.fonts && document.fonts.ready) { document.fonts.ready.then(sideFitSoon); document.fonts.addEventListener('loadingdone', sideFitSoon); }
+  sideFitSoon();
+}

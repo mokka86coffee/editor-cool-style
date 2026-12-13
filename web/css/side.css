@@ -15,3 +15,9 @@
 #side #sndBtn.off, #side #fmtBtn.off { opacity: 1; text-decoration: none; } #side #liveBtn::before, #side #liveBtn.on::before { background: none; box-shadow: none; animation: none; width: auto; height: auto; opacity: 1; }
 #side #sndBtn.off, #side #fmtBtn.off, #side #liveBtn:not(.on) { color: rgba(170,205,210,.6); } #side #sndBtn.off:hover, #side #fmtBtn.off:hover, #side #liveBtn:not(.on):hover { color: #fff; }
 @media (max-width: 860px) { #side { left: 6px; right: 6px; top: 40px; } #side > button, #side > .srow { display: none; } #tabs { flex-direction: row; max-height: none; overflow: hidden; margin: 0; } .tab { max-width: 46vw; } .ed { top: 86px !important; } }
+/* the size buttons stand at the start of their row, left of the word «синтаксис»; the markup keeps the word first */
+#side #szDn { order: -2; } #side #szUp { order: -1; }
+/* js/scene/sidenoise.js drops noise from a row that would reach the code area: behind the label, the gap after the leading noise, the leading noise */
+#side .sn-t::after { content: none !important; }
+#side .sn-o::before { margin-right: .3em !important; }
+#side .sn-n::before { content: none !important; }
