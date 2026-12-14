@@ -74,3 +74,8 @@
 #wPop .tk-act button { background: none; border: 0; padding: 4px 0; color: #7f96a3; font: inherit; font-size: 8.5px; letter-spacing: .24em; text-transform: uppercase; cursor: var(--mcp); }
 #wPop .tk-act button:first-child { margin-right: auto; } #wPop .tk-act button:hover { color: #fff; } #wPop .tk-act .del:hover { color: var(--red); }
 @media (prefers-reduced-motion: reduce) { #wPop .tk-go-f, #wPop .tk-go-b { animation: none; } }
+/* D124: dark system scrollbar everywhere; where ::-webkit-scrollbar exists (Chrome/Safari) the styled 6px bar above is used, Firefox keeps thin + scrollbar-color */
+#wPop .tk-scroll, #wPop .tk-body, #wPop .tk-txt, #wPop .tk-f textarea { color-scheme: dark; }
+@supports selector(::-webkit-scrollbar) {
+  #wPop .tk-scroll, #wPop .tk-body, #wPop .tk-txt, #wPop .tk-f textarea { scrollbar-width: auto; scrollbar-color: auto; }
+}
