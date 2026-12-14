@@ -1,5 +1,11 @@
 /* project radar (js/scene/radar.js): rings of changed files around the beacon, three-line labels, the folder chip on hover */
-#rdC { z-index: 1; }
+#rdC, #rdH { z-index: 1; }
+#rdH { pointer-events: none; }
+/* the pointer targets of the lights and arcs (rdPaint): transparent, only the shapes take the pointer */
+#rdHit { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: visible; }
+#rdHit[hidden] { display: none; }
+#rdHit .rd-hit { pointer-events: auto; cursor: var(--mcp); }
+#rdHit path.rd-hit { pointer-events: stroke; }
 .hero.rd-on #ring:not(.err) { filter: hue-rotate(var(--rdh, 0deg)); }   /* the ring takes the radar colour: the theme's own, orange where it has none; the error look (#ring.err) wins */
 #rd { position: absolute; inset: 0; pointer-events: none; }
 #rd[hidden] { display: none; }
@@ -8,7 +14,6 @@
    a thin dark edge keeps the ring visible over light threads; only transform and opacity move, each file in its own phase (--ph) */
 #rdBc { position: absolute; inset: 0; z-index: 2; pointer-events: none; --c: #ff9a3c; }
 .rd-bc { position: absolute; width: 0; height: 0; }
-.rd-bc.dm { opacity: .25; }
 .rd-bc::before, .rd-bc::after { content: ''; position: absolute; border-radius: 50%; animation: 3.2s ease-out var(--ph, 0s) infinite both; }
 .rd-bc::before { left: -5px; top: -5px; width: 10px; height: 10px; background: radial-gradient(circle, #fff 0 22%, var(--c) 45%, transparent 72%); animation-name: rdBcCore; }
 .rd-bc::after { left: -7px; top: -7px; width: 14px; height: 14px; box-sizing: border-box; border: 1.6px solid var(--c); box-shadow: 0 0 6px var(--c), 0 0 0 .6px rgba(5,8,13,.55), inset 0 0 0 .6px rgba(5,8,13,.4); animation-name: rdBcRing; }
@@ -29,5 +34,5 @@
 #rdChip:hover { color: #f2f6f8; }
 #rdChip.spark { animation: rdSpark .22s ease-out; }
 @keyframes rdSpark { 0% { opacity: 0; transform: scale(.7); filter: brightness(2.6); } 55% { opacity: 1; transform: scale(1.06); } 100% { transform: none; filter: none; } }
-@media (max-width: 860px) { #rd, #rdC { display: none; } }
+@media (max-width: 860px) { #rd, #rdC, #rdH, #rdHit { display: none; } }
 @media (prefers-reduced-motion: reduce) { #rdChip.spark { animation: none; } .rd-bc::before, .rd-bc::after { animation: none; } .rd-bc::after { opacity: .6; transform: scale(1.5); } }

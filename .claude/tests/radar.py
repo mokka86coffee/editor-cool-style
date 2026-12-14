@@ -6,7 +6,7 @@
 # a narrow window; reduced motion; the nine themes.
 #   python3 .claude/tests/radar.py        (RADAR_SHOTS=<folder>: also the three screenshots for the owner)
 from beacon_test import *
-import json
+import json, subprocess
 
 def repo(n_files, changed, deleted=(), extra=None, nest=lambda i: f'pkg{i % 7}/sub{i % 3}'):
     """A git project of n_files files, then `changed` of them modified, `deleted` removed, `extra` added (untracked)."""
@@ -249,4 +249,46 @@ with browser() as br:
         ev(pg, "setTheme(1)"); time.sleep(.4); pg.screenshot(path=os.path.join(SHOTS, 'radar-blue.png'))
     ev(pg, "setTheme(0)")
     end(srv, pg, 'themes')
+    # ---- D119: hover does not repaint the radar: a real mouse over 15 lights in ~1 s; no full clear of the base canvas, no layout,
+    # the labels stay, nothing else dims (no class, the base pixel on another light unchanged); the hovered one lit on its own layer, cleared after;
+    # a first click on a label opens the file; the ring name stays after the click and after the tab closes, the same labels come back ----
+    SPY = r"""(() => { const c = window.d119 = { rdHover: 0, rdPaint: 0, rdLayout: 0, clear: 0, labs: 0 };
+      for (const n of ['rdHover', 'rdPaint', 'rdLayout']) { const f = window[n]; window[n] = function () { c[n]++; return f.apply(this, arguments); }; }
+      const cr = CanvasRenderingContext2D.prototype.clearRect; CanvasRenderingContext2D.prototype.clearRect = function () { if (this === rdG) c.clear++; return cr.apply(this, arguments); };
+      new MutationObserver(ms => { for (const m of ms) c.labs += m.addedNodes.length + m.removedNodes.length; }).observe(rdLabs, { childList: true }); return true; })()"""
+    POS = "Object.fromEntries([...rd.labs].map(([p, l]) => [p, [l.style.left, l.style.top]]))"
+    NAME = "(s => { const r = s.getBoundingClientRect(); return s.style.display !== 'none' && s.style.visibility !== 'hidden' && r.width > 10 && !!s.textContent.trim(); })(document.getElementById('ringName'))"
+    PIX = "(p => { const f = rd.lay.files.find(f => f.path === p), d = Math.min(devicePixelRatio || 1, 2); return [...rdG.getImageData(Math.round(f.x * d), Math.round(f.y * d), 1, 1).data]; })(%r)"
+    HPIX = "(p => { const f = rd.lay.files.find(f => f.path === p), d = Math.min(devicePixelRatio || 1, 2); return rdHG.getImageData(Math.round(f.x * d), Math.round(f.y * d), 1, 1).data[3]; })(%r)"
+    DIM = "document.querySelectorAll('.dm').length + [...document.querySelectorAll('.rd-bc, .rd-lab:not(.on)')].filter(e => getComputedStyle(e).opacity !== '1').length"
+    for w, h in ((1490, 1180), (1728, 1117)):
+        d = repo(70, list(range(0, 60, 4))); srv, pg = fresh(br, d, w, h); loaded(pg, 15)
+        wait(pg, "lw === hero.clientWidth && Math.abs(hero.clientHeight - lh) < 120", 'the stage built for this size'); time.sleep(.5)
+        L = ev(pg, "rd.lay.list.map(f => [f.path, f.x, f.y])"); other = L[-1][0]; pg.mouse.move(5, 5); ev(pg, SPY); p0 = ev(pg, POS); px0 = ev(pg, PIX % other)
+        t0 = time.time()
+        for path, x, y in L[:-1]: pg.mouse.move(x, y, steps=5)
+        el = time.time() - t0; c = ev(pg, "window.d119")
+        hov = ev(pg, "rd.hov && rd.hov.f && rd.hov.f.path"); lit = ev(pg, HPIX % hov); on = ev(pg, "[...document.querySelectorAll('.rd-lab.on')].map(l => l.rdF.path)")
+        p1 = ev(pg, POS); px1 = ev(pg, PIX % other); dim = ev(pg, DIM)
+        print(f'radar: D119 {w}x{h}: a pass over 14 lights in {el:.1f} s: {c}')
+        check(f'D119 {w}: a mouse pass: no full repaint of the base canvas, no layout, no label rebuilt', c['clear'] == 0 and c['rdPaint'] == 0 and c['rdLayout'] == 0 and c['labs'] <= 2 * len(L), c)
+        check(f'D119 {w}: during hover every label stays where it was', p1 == p0, (p0, p1))
+        check(f'D119 {w}: nothing else dims: no class, same opacity, the base pixel on another light unchanged', dim == 0 and px0 == px1, (dim, px0, px1))
+        check(f'D119 {w}: the hovered file is lit on the hover layer, its label marked', hov == L[-2][0] and lit > 0 and on in ([hov], []), (hov, lit, on))
+        pg.mouse.move(5, 5); time.sleep(.2)
+        check(f'D119 {w}: after the pointer leaves the light is unlit', ev(pg, "rd.hov") is None and ev(pg, HPIX % hov) == 0 and not ev(pg, "document.querySelectorAll('.rd-lab.on, .rd-lab.tmp').length"))
+        n0 = ev(pg, NAME); labs0 = sorted(p0)
+        lb = ev(pg, "(l => { const r = l.querySelector('b').getBoundingClientRect(); return [l.rdF.path, r.left + r.width / 2, r.top + r.height / 2]; })([...rd.labs.values()][3])")
+        pg.mouse.move(lb[1] - 40, lb[2] + 30); pg.mouse.move(lb[1], lb[2], steps=6); pg.mouse.click(lb[1], lb[2])
+        check(f'D119 {w}: the first click on a label opens the file', waits(pg, f"cur && cur.path === {lb[0]!r}", 'opened', 3))
+        time.sleep(.6); n1 = ev(pg, NAME); key(pg, 'Alt+KeyW', .8); pg.mouse.move(5, 5); time.sleep(.4)
+        check(f'D119 {w}: the ring name is there before the click, with the file open and after the tab closes', n0 and n1 and ev(pg, NAME), (n0, n1))
+        check(f'D119 {w}: after the tab closes the same labels', sorted(ev(pg, POS)) == labs0, (labs0, sorted(ev(pg, POS))))
+        # the data changes under a still pointer: the hovered file stops being changed; its light, threads and label must not stay lit
+        gone = ev(pg, "rd.lay.files.find(f => !rd.labs.has(f.path)) || rd.lay.files[0]"); pg.mouse.move(gone['x'], gone['y'], steps=4); time.sleep(.3)
+        h0 = ev(pg, "rd.hov && rd.hov.f && rd.hov.f.path"); subprocess.run(['git', '-C', d, 'checkout', '--', gone['path']], check=True, capture_output=True)
+        ev(pg, "rdLoad()"); ok = waits(pg, "rd.chg.length === 14", '14 changes', 8); time.sleep(.2)
+        stale = ev(pg, "(p => { const d = Math.min(devicePixelRatio || 1, 2); return [rd.hov && (rd.hov.f || rd.hov.fold).path, rdHG.getImageData(Math.round(p[0] * d), Math.round(p[1] * d), 1, 1).data[3], document.querySelectorAll('.rd-lab.on, .rd-lab.tmp').length]; })(%r)" % [gone['x'], gone['y']])
+        check(f'D119 {w}: a file that stops being changed under a still pointer leaves no hover of it (a light that moved under the pointer may light up)', h0 == gone['path'] and ok and stale[0] != gone['path'] and (stale[0] or (stale[1] == 0 and stale[2] == 0)), (h0, gone['path'], stale))
+        end(srv, pg, f'D119 {w}')
 done('radar')
