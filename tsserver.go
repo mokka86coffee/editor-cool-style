@@ -452,7 +452,12 @@ func (sv *tsService) launch(file, text string, withText bool, command string, ar
 
 // wait waits tsWait for the answer of seq.
 func (sv *tsService) wait(seq int, ch chan *tsResp) (*tsResp, string) {
-	t := time.NewTimer(tsWait)
+	return sv.waitFor(seq, ch, tsWait)
+}
+
+// waitFor waits d for the answer of seq.
+func (sv *tsService) waitFor(seq int, ch chan *tsResp, d time.Duration) (*tsResp, string) {
+	t := time.NewTimer(d)
 	defer t.Stop()
 	select {
 	case r := <-ch:

@@ -1,0 +1,432 @@
+// Messages about a saved file (F15): the errors of the project's TypeScript
+// service (tsserver.go) and the messages of the project's ESLint, through a
+// host process of Beacon's own (live/eslint-host.js). The op diag.
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"io"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// diagItem is one message for the page: lines and columns from 1, columns in
+// UTF-16 units, the end column after the last character.
+type diagItem struct {
+	Line    int    `json:"line"`
+	Col     int    `json:"col"`
+	EndLine int    `json:"endLine"`
+	EndCol  int    `json:"endCol"`
+	Sev     string `json:"sev"` // "error" | "warn"
+	Msg     string `json:"msg"`
+	Code    string `json:"code"` // the number of a TypeScript error, the name of an ESLint rule
+}
+
+var diagWait = 4 * time.Second // a ready service answers in this time, or the page gets "busy"
+
+// diag: {path, text, src: "ts"|"lint"} → {state, items}. text is the file as
+// it was saved; the page asks only after a save.
+func (s *server) diag(r *request, root string) map[string]any {
+	p, err := resolveIn(root, r.Path)
+	if err != nil {
+		return fail(err.Error())
+	}
+	switch r.Src {
+	case "ts":
+		return tsDiag(root, p, r.Text)
+	case "lint":
+		return lintDiag(root, p, r.Text)
+	}
+	return fail("unknown src")
+}
+
+func tsDiag(root, p, text string) map[string]any {
+	res := map[string]any{"ok": true, "state": "none", "items": []diagItem{}}
+	sv := tsFor(root, p)
+	if sv == nil {
+		return res
+	}
+	items := []diagItem{}
+	end := time.Now().Add(diagWait)
+	for _, command := range []string{"syntacticDiagnosticsSync", "semanticDiagnosticsSync"} {
+		state, seq, ch := sv.ask(p, text, true, command, map[string]any{"file": p})
+		if ch == nil {
+			res["state"] = state
+			return res
+		}
+		resp, state := sv.waitFor(seq, ch, time.Until(end))
+		res["state"] = state
+		if resp == nil {
+			if state == "ready" { // the service refused: nothing to say about this file
+				continue
+			}
+			return res
+		}
+		var body []struct {
+			Start    tsLoc  `json:"start"`
+			End      tsLoc  `json:"end"`
+			Text     string `json:"text"`
+			Code     int    `json:"code"`
+			Category string `json:"category"`
+		}
+		if json.Unmarshal(resp.Body, &body) != nil {
+			continue
+		}
+		for _, d := range body {
+			sev := "error"
+			switch d.Category {
+			case "error":
+			case "warning":
+				sev = "warn"
+			default: // suggestions and messages are not shown
+				continue
+			}
+			items = append(items, diagItem{d.Start.Line, d.Start.Offset, d.End.Line, d.End.Offset, sev, d.Text, "TS" + strconv.Itoa(d.Code)})
+		}
+	}
+	res["items"] = items
+	return res
+}
+
+// One ESLint host per project, for the current root only, started when the
+// project is opened (services.go) or by the first request; it answers
+// "starting" until it has made its ESLint. It lives as long as its root is
+// the project, with no stop for being idle: it is stopped on a change of root
+// and with the server (a group of startGroup, so termKillAll gets it), and
+// started again by the next request after a crash, not sooner than
+// lintRestartGap after the last start.
+var (
+	lintMu         sync.Mutex
+	lintAll        = map[string]*lintHost{} // by root
+	lintRestartGap = 5 * time.Second
+	lintServer     atomic.Pointer[server] // whose live folder has eslint-host.js (set by hello and chroot)
+)
+
+type lintHost struct {
+	root string
+
+	mu        sync.Mutex
+	cmd       *exec.Cmd
+	out       chan []byte
+	done      chan struct{}
+	gen       int
+	ready     bool
+	seq       int
+	pending   map[int]chan *lintResp
+	started   time.Time
+	launching bool
+	logged    bool
+	noNode    bool
+}
+
+type lintResp struct {
+	ID    int    `json:"id"`
+	Ok    bool   `json:"ok"`
+	Err   string `json:"err"`
+	Items []struct {
+		Line    int    `json:"line"`
+		Col     int    `json:"col"`
+		EndLine int    `json:"endLine"`
+		EndCol  int    `json:"endCol"`
+		Sev     int    `json:"sev"`
+		Msg     string `json:"msg"`
+		Rule    string `json:"rule"`
+	} `json:"items"`
+}
+
+func lintHasEslint(dir string) bool {
+	return isFile(filepath.Join(dir, "node_modules", "eslint", "package.json"))
+}
+
+// lintSign gives the node_modules/eslint of root, or of a folder of root's
+// first level that has a package.json; "" when there is none.
+func lintSign(root string) string {
+	if lintHasEslint(root) {
+		return filepath.Join(root, "node_modules", "eslint")
+	}
+	list, _ := os.ReadDir(root)
+	for _, e := range list {
+		if n := e.Name(); e.IsDir() && n != "node_modules" && !strings.HasPrefix(n, ".") {
+			if dir := filepath.Join(root, n); isFile(filepath.Join(dir, "package.json")) && lintHasEslint(dir) {
+				return filepath.Join(dir, "node_modules", "eslint")
+			}
+		}
+	}
+	return ""
+}
+
+// lintFind: whether there is an ESLint from the folder of file up to root.
+func lintFind(root, file string) bool {
+	for dir := filepath.Dir(file); ; {
+		if lintHasEslint(dir) {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if dir == root || parent == dir || !strings.HasPrefix(dir, root) {
+			return false
+		}
+		dir = parent
+	}
+}
+
+// lintFor gives the host of root, made when missing; the hosts of other
+// roots stop.
+func lintFor(root string) *lintHost {
+	lintStopOther(root)
+	lintMu.Lock()
+	defer lintMu.Unlock()
+	h := lintAll[root]
+	if h == nil {
+		h = &lintHost{root: root}
+		lintAll[root] = h
+	}
+	return h
+}
+
+// lintStopOther stops the hosts of other roots than root.
+func lintStopOther(root string) {
+	lintMu.Lock()
+	for k, h := range lintAll {
+		if k != root {
+			delete(lintAll, k)
+			go h.stop()
+		}
+	}
+	lintMu.Unlock()
+}
+
+// lintStopAll stops every host and waits for them to be gone.
+func lintStopAll() {
+	lintMu.Lock()
+	all := lintAll
+	lintAll = map[string]*lintHost{}
+	lintMu.Unlock()
+	for _, h := range all {
+		h.stop()
+	}
+}
+
+// lintPid is the pid of the running host of root, 0 when none (for tests).
+func lintPid(root string) (int, bool) {
+	lintMu.Lock()
+	h := lintAll[root]
+	lintMu.Unlock()
+	if h == nil {
+		return 0, false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.cmd == nil {
+		return 0, false
+	}
+	return h.cmd.Process.Pid, h.ready
+}
+
+func (h *lintHost) stop() {
+	h.mu.Lock()
+	cmd, done := h.cmd, h.done
+	h.mu.Unlock()
+	if cmd == nil {
+		return
+	}
+	termKill(cmd, true)
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+	}
+}
+
+// lintWarm (services.go): the host of root starts and makes its ESLint.
+func lintWarm(root, _ string) {
+	lintFor(root).ask(nil)
+}
+
+// ask sends a request to a ready host (nil: only start it). It gives the
+// state when there is no answer to wait for ("starting", "none").
+func (h *lintHost) ask(req map[string]any) (string, int, chan *lintResp) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.cmd == nil {
+		if h.noNode {
+			return "none", 0, nil
+		}
+		if h.launching || !h.started.IsZero() && time.Since(h.started) < lintRestartGap {
+			return "starting", 0, nil
+		}
+		h.launching, h.started = true, time.Now()
+		go h.launch()
+		return "starting", 0, nil
+	}
+	if !h.ready || req == nil {
+		return "starting", 0, nil
+	}
+	seq, ch := h.send(req)
+	return "ready", seq, ch
+}
+
+// send queues a request; the answer comes on the channel (closed if the
+// process ends first). h.mu is held and the process is running.
+func (h *lintHost) send(req map[string]any) (int, chan *lintResp) {
+	h.seq++
+	req["id"] = h.seq
+	b, _ := json.Marshal(req)
+	ch := make(chan *lintResp, 1)
+	h.pending[h.seq] = ch
+	select {
+	case h.out <- append(b, '\n'):
+	default:
+		delete(h.pending, h.seq)
+		close(ch)
+	}
+	return h.seq, ch
+}
+
+// launch starts the process away from the request and has it make its
+// ESLint (the "warm" request); the host is ready when that is answered.
+func (h *lintHost) launch() {
+	node, env, err := tsNode()
+	dir := ""
+	if err == nil {
+		s := lintServer.Load()
+		if s == nil {
+			s = &server{}
+		}
+		dir, err = s.liveDir()
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.launching = false
+	if err != nil {
+		h.noNode = dir == ""
+		if !h.logged {
+			log.Printf("eslint host: %v", err)
+			h.logged = true
+		}
+		return
+	}
+	cmd := exec.Command(node, filepath.Join(dir, "eslint-host.js"))
+	cmd.Dir, cmd.Env = h.root, env
+	in, err1 := cmd.StdinPipe()
+	stdout, err2 := cmd.StdoutPipe()
+	if err1 != nil || err2 != nil {
+		return
+	}
+	h.started = time.Now()
+	if err := startGroup(cmd); err != nil {
+		if !h.logged {
+			log.Printf("eslint host: %v", err)
+			h.logged = true
+		}
+		return
+	}
+	h.gen++
+	h.cmd, h.ready, h.seq = cmd, false, 0
+	h.out, h.done = make(chan []byte, 256), make(chan struct{})
+	h.pending = map[int]chan *lintResp{}
+	go func(out chan []byte) {
+		for b := range out {
+			if _, err := in.Write(b); err != nil {
+				termKill(cmd, true)
+				break
+			}
+		}
+		for range out {
+		}
+		in.Close()
+	}(h.out)
+	go h.read(cmd, stdout, h.done)
+	_, ch := h.send(map[string]any{"warm": true, "file": filepath.Join(h.root, "index.js")})
+	gen := h.gen
+	go func() {
+		if r := <-ch; r != nil {
+			h.mu.Lock()
+			if h.gen == gen && h.cmd != nil {
+				h.ready = true
+			}
+			h.mu.Unlock()
+		}
+	}()
+}
+
+// read takes the answers of the process until it ends, then lets it go.
+func (h *lintHost) read(cmd *exec.Cmd, stdout io.Reader, done chan struct{}) {
+	sc := bufio.NewScanner(stdout)
+	sc.Buffer(make([]byte, 64<<10), maxFrame)
+	for sc.Scan() {
+		var r lintResp
+		if json.Unmarshal(sc.Bytes(), &r) != nil {
+			continue
+		}
+		h.mu.Lock()
+		if ch := h.pending[r.ID]; ch != nil && h.cmd == cmd {
+			delete(h.pending, r.ID)
+			ch <- &r
+		}
+		h.mu.Unlock()
+	}
+	termKill(cmd, true)
+	_ = cmd.Wait()
+	endGroup(cmd)
+	h.mu.Lock()
+	if h.cmd == cmd {
+		h.cmd, h.ready = nil, false
+		close(h.out)
+		for _, ch := range h.pending {
+			close(ch)
+		}
+		h.pending = nil
+	}
+	h.mu.Unlock()
+	close(done)
+}
+
+func lintDiag(root, p, text string) map[string]any {
+	res := map[string]any{"ok": true, "state": "none", "items": []diagItem{}}
+	if !lintFind(root, p) {
+		return res
+	}
+	h := lintFor(root)
+	state, seq, ch := h.ask(map[string]any{"file": p, "text": text})
+	res["state"] = state
+	if ch == nil {
+		return res
+	}
+	t := time.NewTimer(diagWait)
+	defer t.Stop()
+	select {
+	case r := <-ch:
+		if r == nil {
+			res["state"] = "starting" // the process ended: the next request starts it
+			return res
+		}
+		items := []diagItem{}
+		for _, m := range r.Items {
+			sev := "warn"
+			if m.Sev >= 2 {
+				sev = "error"
+			}
+			if m.EndLine == 0 {
+				m.EndLine, m.EndCol = m.Line, m.Col
+			}
+			items = append(items, diagItem{m.Line, m.Col, m.EndLine, m.EndCol, sev, m.Msg, m.Rule})
+		}
+		res["items"] = items
+		if !r.Ok && r.Err != "" {
+			res["err"] = r.Err
+		}
+	case <-t.C:
+		h.mu.Lock()
+		delete(h.pending, seq)
+		h.mu.Unlock()
+		res["state"] = "busy"
+	}
+	return res
+}

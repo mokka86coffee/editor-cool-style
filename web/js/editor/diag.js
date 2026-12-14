@@ -1,0 +1,76 @@
+// F15 · what TypeScript and ESLint say about the file, asked only after a save (op `diag`, diag.go; ESLint through live/eslint-host.js).
+// Each document keeps its own set (d.dg): {text: the saved text asked about, ts, lint: the answers, by: line → items, edit: the first line
+// changed since, -1 when none, at: when the answers came (the fade in goes on across repaints)}. The page draws a message at the end of its
+// line, after a Live value, and a thin glowing stroke under the range; only lines in view, from `draw()` (view.js calls `dgNote`). The layer
+// lies under the textarea, so no hover: a cut message rolls to its end while the caret rests on its line.
+// After an edit the changed line and every line below it lose their messages (Live has no way to move notes with their lines), the lines
+// above keep theirs at half strength, until the next save. Typing costs one `lineAt` in `beforeinput`; the mouse costs nothing.
+const DG_EXT = /\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/i, DG_SRC = ['ts', 'lint'], DG_RANK = { error: 2, warn: 1 };
+
+function dgSaved(d, text) {                                                               // save() (docs.js), when the server has the text
+  if (!DG_EXT.test(d.path)) return;
+  const o = d.dg, keep = src => (o && o[src] || []).filter(m => o.edit < 0 || m.line - 1 < o.edit);   // what was in view stays until its answer comes
+  d.dg = { text, ts: keep('ts'), lint: keep('lint'), edit: -1, at: o ? o.at : 0, by: null };
+  dgIndex(d.dg);
+  for (const src of DG_SRC) dgAsk(d, d.dg, src, 0);
+}
+function dgAsk(d, dg, src, tries) {
+  call('diag', { path: d.path, text: dg.text, src }).then(r => {
+    if (d.dg !== dg) return;                                                               // a later save asks again
+    if (r.state === 'starting' && tries < 3) { setTimeout(() => d.dg === dg && dgAsk(d, dg, src, tries + 1), 1500); return; }
+    if (r.state === 'busy') return;                                                        // no news: what is shown stays
+    dg[src] = r.items || []; dg.at = performance.now(); dgIndex(dg);
+    if (d === cur) queueDraw();
+  }).catch(() => {});
+}
+function dgIndex(dg) {                                                                     // line → its messages, the heaviest first
+  const by = new Map();
+  for (const src of DG_SRC) for (const m of dg[src] || []) { if (!by.has(m.line)) by.set(m.line, []); by.get(m.line).push(m); }
+  for (const list of by.values()) list.sort((a, b) => DG_RANK[b.sev] - DG_RANK[a.sev] || a.col - b.col);
+  dg.by = by.size ? by : null;
+}
+
+ta.addEventListener('beforeinput', e => {                                                  // the cheap mark: the first line this edit touches
+  const dg = cur && cur.dg; if (!dg || !dg.by) return;
+  const back = e.inputType === 'deleteContentBackward' && ta.selectionStart === ta.selectionEnd, ln = lineAt(Math.max(0, ta.selectionStart - (back ? 1 : 0)));
+  if (dg.edit < 0 || ln < dg.edit) dg.edit = ln;
+});
+
+let dgCur = { line: -1, at: 0 };                                                           // the caret's line and since when: a cut message starts rolling after a short rest
+function dgFor(d, ln) {                                                                    // from draw(): the lines with messages, or null; ln: the caret's line
+  const dg = d && d.dg; if (!dg || !dg.by) return null;
+  if (!dg.by.has(ln + 1)) dgCur.line = -1;
+  if (dg.edit >= 0 && !d.dirty && d.saved === dg.text) dg.edit = -1;                       // undone back to the text asked about
+  else if (dg.edit < 0 && d.dirty && ta.value !== dg.text) {                               // changed without typing (undo, a reload): once
+    const v = ta.value, t = dg.text; let k = 0; const n = Math.min(v.length, t.length); while (k < n && v.charCodeAt(k) === t.charCodeAt(k)) k++;
+    dg.edit = lineAt(Math.max(0, k - 1));
+  }
+  return dg;
+}
+const dgText = m => m.msg.replace(/\s*\n\s*/g, ' ');
+function dgNote(dg, line, l, liveHtml, isCur) {                                            // the html of one line's strokes and message
+  const list = dg.by.get(line); if (!list || dg.edit >= 0 && line - 1 >= dg.edit) return '';
+  const now = performance.now(), fade = now - dg.at < 220 ? `animation-delay:${-(now - dg.at).toFixed(0)}ms;` : 'animation:none;', old = dg.edit >= 0 ? ' old' : '';
+  let html = '';
+  for (const m of list) {                                                                  // the strokes, under each range of this line
+    const a = Math.max(0, m.col - 1), b = m.endLine > m.line ? l.length : Math.max(a + 1, m.endCol - 1);
+    const x = colX(l, a), w = Math.max(CHW, colX(l, Math.min(b, l.length)) - x);
+    html += `<s class="dg-u ${m.sev}${old}" style="left:${x.toFixed(1)}px;width:${w.toFixed(1)}px;${fade}"></s>`;
+  }
+  const top = list[0]; let more = list.length > 1 ? `<em>+${list.length - 1}</em>` : '';
+  const left = edBody.scrollLeft - 16, right = left + edBody.clientWidth - 30;
+  const live = liveHtml ? liveHtml.replace(/<[^>]*>/g, '').length * CHW + 2.6 * CHW : 0;
+  const end = (l.length > LONG ? l.length * CHW : colX(l, l.length)) + live + 2.4 * CHW, room = right - end;
+  let words = esc(dgText(top));
+  if (isCur && !old) {                                                                     // the caret on the line: a cut message rolls slowly to its end and back
+    if (dgCur.line !== line) dgCur = { line, at: now };
+    const w = (room >= 14 * CHW ? room : Math.min(46 * CHW, (right - left) * .5)) - 3 * CHW;
+    if (dgText(top).length * CHW * .9 + (more ? 4 * CHW : 0) > w) words = `<span class="dg-roll" style="--mw:${w.toFixed(0)}px;animation-delay:${(500 - (now - dgCur.at)).toFixed(0)}ms">${words}${more}</span>`, more = '';
+  }
+  if (room >= 14 * CHW) html += `<span class="dg ${top.sev}${old}" style="max-width:${room.toFixed(0)}px;${fade}"><b></b>${words}${more}</span>`;
+  else {                                                                                   // the line runs past the edge: the note rests on the edge, over a veil
+    const w = Math.min(46 * CHW, (right - left) * .5), edge = left + edBody.clientWidth - 6;
+    html += `<span class="dg pin ${top.sev}${old}" style="left:${(edge - w).toFixed(0)}px;width:${w.toFixed(0)}px;max-width:${w.toFixed(0)}px;${fade}"><b></b>${words}${more}</span>`;
+  }
+  return html;
+}

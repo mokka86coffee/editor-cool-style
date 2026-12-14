@@ -14,7 +14,8 @@ var projectServices = []struct {
 	sign func(root string) string
 	warm func(root, found string)
 }{
-	{tsSign, tsWarm}, // node_modules/typescript/lib/tsserver.js → the TypeScript service, the project loaded
+	{tsSign, tsWarm},     // node_modules/typescript/lib/tsserver.js → the TypeScript service, the project loaded
+	{lintSign, lintWarm}, // node_modules/eslint → the ESLint host (diag.go), its ESLint made
 }
 
 // servicesOpen: root is the project now (opened, changed, a tab has entered
@@ -22,6 +23,7 @@ var projectServices = []struct {
 // the request, and a running one is left as it is.
 func servicesOpen(root string) {
 	tsStopOther(root)
+	lintStopOther(root)
 	if root == "" {
 		return
 	}

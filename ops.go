@@ -25,7 +25,7 @@ var freeOps = map[string]bool{"hello": true, "dirs": true, "chroot": true, "term
 // slowOps may take seconds (the network, a big tree, git on a big repository,
 // the user's shell starting up); each runs beside the others.
 var slowOps = map[string]bool{"gitfetch": true, "gitpushdel": true, "gitbranchdel": true, "search": true, "gitprep": true, "gitpush": true, "gitlog": true, "def": true,
-	"gitchanges": true, "gitshow": true, "gitdiff": true, "branch": true, "tree": true, "fmt": true, "complete": true, "completeApply": true}
+	"gitchanges": true, "gitshow": true, "gitdiff": true, "branch": true, "tree": true, "fmt": true, "complete": true, "completeApply": true, "diag": true}
 
 type request struct {
 	ID     int64           `json:"id"`
@@ -46,7 +46,7 @@ type request struct {
 	Root   string          `json:"root"`   // all but freeOps: the folder the page has open, as hello and chroot named it in "dir"
 	Qual   string          `json:"qual"`   // def: what stands before the dot, for a.b
 	From   string          `json:"from"`   // gitdiff: the old name of a renamed file
-	Src    string          `json:"src"`    // def: the text of the file as the page has it, when it is not saved
+	Src    string          `json:"src"`    // def: the text of the file as the page has it, when it is not saved; diag: "ts" or "lint"
 	Buf    bool            `json:"buf"`    // def: src is sent, even when it is the empty string
 	Col    int             `json:"col"`    // complete, completeApply: the caret's column, 1-based, in UTF-16 units
 	Prefix string          `json:"prefix"` // complete: the part of the name before the caret
@@ -76,6 +76,7 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		in := s.enter(c, r.Sid, r.Take)
 		root := s.rootDir()
 		if in {
+			lintServer.Store(s)
 			servicesOpen(root) // the project is open: its services start in the background, at once (services.go)
 		}
 		return map[string]any{"ok": true, "root": filepath.Base(root), "dir": s.display(root), "v": serverVer, "page": stamp, "label": s.label, "busy": !in, "boot": bootStamp}
@@ -108,6 +109,8 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		return s.complete(r, root)
 	case "completeApply":
 		return s.completeApply(r, root)
+	case "diag": // messages of TypeScript or ESLint about a saved file (diag.go)
+		return s.diag(r, root)
 	case "live":
 		return s.live(c, r, root)
 	case "term":
@@ -169,6 +172,7 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		s.root = dir
 		s.roots[dir] = true
 		s.mu.Unlock()
+		lintServer.Store(s)
 		servicesOpen(dir) // the services of the folder left stop, the ones this one needs start in the background (services.go)
 
 		c.mu.Lock()
