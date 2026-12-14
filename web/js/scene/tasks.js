@@ -1,31 +1,69 @@
 'use strict';
 // ---- tasks: the strip's second quiet button, «задачи · N»; numbers and titles only inside the window (#wPop, mode 'task') ----
-// Each project has its own list: localStorage `beacon-tasks:<machine:>folder`, never in the project's files or on the server. Another folder
-// (chroot) switches the list and the count at once and drops a half-typed task. Adding goes by slides on one spot: number and title, body,
+// Each project has its own list, kept by the server in ~/.beacon/tasks (tasks.go), never in the project's files: the same list on any port and over
+// SSH. Read (op tasks) when the tab enters a folder (every connection, net.js enter) and after a change of folder (chroot); until it answers the
+// button has no number and the window says «загрузка», not «пусто». Every change sends the whole list (taskssave), one save at a time, the
+// newest list wins; a failed save keeps the list on screen as typed, shows a quiet «не сохранено» and is sent again with the next change or
+// connection. localStorage keeps only what the server never had: a list from before (`beacon-tasks:<machine:>folder`) is moved to the server
+// once, added to its list without repeating ids, and removed after the server took it. Another folder switches the list and the count at once
+// and drops a half-typed task. Adding goes by slides on one spot: number and title, body,
 // expected, actual; the card shows them apart, the two results side by side. Loaded before typing.js: its key listener comes first, so keys
 // typed in a task field reach no editor shortcut (they still count as activity for the screensaver, fxKey).
 const TK_STEPS = [['номер и заголовок'], ['тело', 'body', 'что сделать, как воспроизвести'], ['ожидаемый результат', 'want', 'как должно быть'], ['фактический результат', 'got', 'как есть сейчас']];
 const TK_MOD = /Mac|iP/.test(navigator.platform) ? 'Cmd' : 'Ctrl';   // a word, not ⌘: not every scene font has the sign
-const tk = { key: '', list: [], view: 'list', step: 0, dir: 0, d: null, edit: '', open: '', msg: '' };
+const tk = { key: '', list: [], view: 'list', step: 0, dir: 0, d: null, edit: '', open: '', msg: '', loaded: false, seq: 0, dirty: false, saving: false, err: false, old: '' };
+// loaded: this folder's list came from the server; seq: the last load asked, an older answer is dropped; dirty: a change not yet taken by the server;
+// saving: a save is on its way (one at a time); err: the last save failed, «не сохранено» shows until one succeeds; old: the localStorage key to remove after the next good save
 const tkBtn = document.getElementById('tkBtn'), tkPop = document.getElementById('wPop');
 tkPop.tabIndex = -1;   // the list and the card keep the focus inside the window, so Esc there goes back step by step
 
 function tkKeyName() { return typeof myDir === 'string' && myDir ? 'beacon-tasks:' + (typeof sshLabel === 'string' && sshLabel ? sshLabel + ':' : '') + myDir : ''; }
 function tkValid(t) { return t && typeof t.id === 'string' && ['num', 'title', 'body', 'want', 'got'].every(k => typeof t[k] === 'string'); }
-// called when the tab's folder may have changed (net.js enter, palette.js chroot); force: read the list again even for the same folder
+// called when the tab enters its folder (net.js enter: each connection) or opens another (palette.js chroot). Another folder: its list is
+// unknown until the server answers. The same folder: a list not loaded yet is asked again, a change the server has not taken is sent again
 function tkRoot(force) {
-  const key = tkKeyName(); if (key === tk.key && !force) return;
-  if (key !== tk.key) { tk.d = null; tk.edit = ''; tk.msg = ''; }   // a drafted task belongs to the folder it was begun in
-  tk.key = key; const l = key ? lsGet(key, []) : []; tk.list = Array.isArray(l) ? l.filter(tkValid) : []; tk.view = 'list'; tkCount();
-  if (!tkPop.hidden && tkPop.dataset.m === 'task') { if (key) tkPaint(); else wClose(); }
+  const key = tkKeyName();
+  if (key !== tk.key) {
+    tk.d = null; tk.edit = ''; tk.msg = ''; tk.key = key; tk.list = []; tk.loaded = tk.dirty = tk.err = false; tk.old = ''; tk.seq++; tk.view = 'list'; tkCount();
+    if (!tkPop.hidden && tkPop.dataset.m === 'task') { if (key) tkPaint(); else wClose(); }
+  }
+  if (!key) return;
+  if (!tk.loaded || (force && !tk.dirty)) tkLoad(); else tkFlush();
 }
-function tkCount() { const n = tk.list.length; tkBtn.hidden = !tk.key; tkBtn.textContent = n ? 'задачи · ' + n : 'задачи'; }
-function tkSave() { if (tk.key) lsSet(tk.key, tk.list); tkCount(); }
+// the list from the server, with anything typed here before it answered and a list from before in localStorage added, ids not repeated
+function tkLoad() {
+  const my = ++tk.seq, key = tk.key;
+  call('tasks').then(r => {
+    if (my !== tk.seq || key !== tk.key) return;                                            // another folder or a newer load: not this list
+    const list = (Array.isArray(r.items) ? r.items : []).filter(tkValid), ids = new Set(list.map(t => t.id));
+    const add = t => { if (tkValid(t) && !ids.has(t.id)) { ids.add(t.id); list.push(t); return true; } return false; };
+    let more = false; for (const t of tk.list) more = add(t) || more;
+    const was = lsGet(key, null);
+    if (was !== null) { tk.old = key; if (Array.isArray(was)) for (const t of was) more = add(t) || more; }
+    tk.list = list; tk.loaded = true; tkCount();
+    if (more) tkSave(); else tkGone();
+    if (!tkPop.hidden && tkPop.dataset.m === 'task' && tk.view !== 'slides') tkPaint();
+  }).catch(() => {});                                                                          // stays unloaded: the next connection asks again
+}
+function tkGone() { if (tk.old) { try { localStorage.removeItem(tk.old); } catch (e) {} tk.old = ''; } }
+function tkCount() { const n = tk.list.length; tkBtn.hidden = !tk.key; tkBtn.textContent = n && tk.loaded ? 'задачи · ' + n : 'задачи'; }
+function tkSave() { tk.dirty = true; tkCount(); tkFlush(); }
+// sends the whole list; one save at a time, a change made meanwhile goes right after it. Nothing is sent before the list is loaded: it
+// would wipe the stored one (what was typed is added to it on load)
+function tkFlush() {
+  if (!tk.loaded || !tk.dirty || tk.saving || !tk.key) return;
+  const key = tk.key; tk.saving = true; tk.dirty = false;
+  call('taskssave', { items: tk.list }).then(() => { if (key === tk.key) { tk.err = false; tkGone(); } })
+    .catch(() => { if (key === tk.key) { tk.dirty = tk.err = true; } })
+    .finally(() => { tk.saving = false; tkMark(); if (!tk.err) tkFlush(); });
+}
+function tkMark() { const m = tkPop.dataset.m === 'task' && tkPop.querySelector('.tk-unsaved'); if (m) m.hidden = !tk.err; }
 function tkFind(id) { return tk.list.find(t => t.id === id); }
 const tkTxt = s => esc(s).replace(/>/g, '&gt;');
 
 function tkPaint() {
   const v = tk.view; tkPop.dataset.v = v;
+  const unsaved = `<div class="msg dim tk-unsaved"${tk.err ? '' : ' hidden'}>не сохранено</div>`;
   if (v === 'slides') {
     const s = tk.step, st = TK_STEPS[s];
     tkPop.innerHTML = `<h3><span>${tk.edit ? 'правка задачи' : 'новая задача'}</span><span></span></h3>`
@@ -49,15 +87,15 @@ function tkPaint() {
       + (t.num ? `<div class="tk-num">${tkTxt(t.num)}</div>` : '') + (t.title ? `<div class="tk-title">${tkTxt(t.title)}</div>` : '')
       + (t.body ? `<span class="tk-cap">тело</span><div class="tk-body">${tkTxt(t.body)}</div>` : '')
       + (t.want || t.got ? `<div class="tk-res">${blk('tk-want', 'ожидаемый', t.want)}${blk('tk-got', 'фактический', t.got)}</div>` : '')
-      + `</div></div><div class="tk-act"><button type="button" data-tk="list">← список</button><button type="button" data-tk="edit">править</button><button type="button" data-tk="del" class="del">удалить</button></div>`;
+      + `</div></div><div class="tk-act"><button type="button" data-tk="list">← список</button><button type="button" data-tk="edit">править</button><button type="button" data-tk="del" class="del">удалить</button></div>` + unsaved;
   } else {
     tk.view = tkPop.dataset.v = 'list';
     const l = tk.list.slice().sort((a, b) => b.t - a.t);
     tkPop.innerHTML = `<h3><span>задачи</span><span>${l.length || ''}</span></h3><div class="tk-scroll">`
       + (l.length ? l.map(t => `<div class="row tk-row" tabindex="0" role="button" data-tk-open="${t.id}"><span class="k">${tkTxt(t.num)}</span><span class="t">${tkTxt(t.title)}</span>`
           + `<button type="button" data-tk-del="${t.id}" aria-label="Удалить задачу" title="Удалить">×</button></div>`).join('')
-        : `<div class="row tk-empty"><span class="st">задач нет · первая — по знаку ниже</span></div>`)
-      + `</div><button type="button" class="tk-add" data-tk="new"><i></i>${tk.d && !tk.edit && ['num', 'title', 'body', 'want', 'got'].some(k => tk.d[k].trim()) ? 'продолжить черновик' : 'новая задача'}</button>`;
+        : tk.loaded ? `<div class="row tk-empty"><span class="st">задач нет · первая — по знаку ниже</span></div>` : `<div class="row tk-wait"><span class="st">загрузка</span></div>`)
+      + `</div><button type="button" class="tk-add" data-tk="new"><i></i>${tk.d && !tk.edit && ['num', 'title', 'body', 'want', 'got'].some(k => tk.d[k].trim()) ? 'продолжить черновик' : 'новая задача'}</button>` + unsaved;
   }
   if (!tkPop.contains(document.activeElement)) tkPop.focus({ preventScroll: true });
 }
@@ -127,4 +165,4 @@ addEventListener('keydown', e => {
     if (f === 'num') { e.preventDefault(); tkPop.querySelector('[data-f=title]').focus(); }
   } else if (tk.view === 'list' && t.dataset.tkOpen) { e.preventDefault(); tkGo('card', t.dataset.tkOpen); }
 }, true);
-tkBtn.addEventListener('click', () => { if (tkPop.dataset.m === 'task' && !tkPop.hidden) return wClose(); tk.view = 'list'; wOpen('task'); });
+tkBtn.addEventListener('click', () => { if (tkPop.dataset.m === 'task' && !tkPop.hidden) return wClose(); tk.view = 'list'; wOpen('task'); if (tk.key && !tk.loaded) tkLoad(); });

@@ -27,6 +27,7 @@
 | `tsserver.go` | F14: автоподстановка через `node_modules/typescript/lib/tsserver.js` самого проекта (ищется от папки файла вверх до корня). Один процесс на найденный typescript, только для текущего корня; запускается сразу при открытии проекта (`servicesOpen` в `services.go`: из `hello` вошедшей вкладки и из `chroot`; таблица `projectServices` «признак → служба», сейчас одна строка: `node_modules/typescript` в корне или в подпапке первого уровня с `package.json` → служба открывает первый `.ts/.tsx/.js/.jsx` из `src/`, `app/`, корня и грузит проект; Go/Python — ничего) или первым запросом (`launch`, в фоне); живёт, пока открыт проект: гасится при смене корня (`tsStopOther`) и с сервером (группа `startGroup`), остановки по простою нет; после падения поднимается следующим запросом, не чаще раза в 5 с. Текст страницы уходит в службу `updateOpen` (новый файл — `openFiles`, изменённый — `changedFiles` с заменой всего текста; по длине+FNV не шлётся повторно), `close` закрывает файл и в службе. Op `complete` `{path,text,line,col,prefix}` → `{state:"ready"\|"starting"\|"none"\|"busy", items:[{name,kind,sort,source,hasAction,data}]}` (≤50, по началу имени без регистра; при пустом prefix только члены); op `completeApply` `{path,line,col,name,source,data[,text]}` → `{state, edits:[{line,col,endLine,endCol,text}]}` (правки этого файла, строка `import`). Строки и столбцы с 1, столбцы в UTF-16 |
 | `ssh.go` | режим SSH: `sshMain`, `remoteSetup` |
 | `pocket.go` | команды `pocket`, `pocketsave`: карточки кармана в `~/.beacon/pocket/` (`pinned.json` общий, `<sha256 папки>.json` на проект), пределы `pocketMax`/`pocketCode`/`pocketLine`/`pocketTextMax`, запись через `writeRenamed` |
+| `tasks.go` | команды `tasks`, `taskssave`: задачи проекта в `~/.beacon/tasks/<sha256 папки>.json`, список заменяется целиком, до 1 МБ |
 | `fmt.go` | команда `fmt` (форматирование на сохранении): `prettier` из `node_modules/.bin` проекта (`projectPrettier`) или `gofmt`, срок `fmtWait`, отмена новым `fmt` (`fmtStop`), предел вывода; в режиме SSH отвечает `same` |
 | `fix.go` | команда `fix` (F16, починка на сохранении JS/TS): `fixImports` (служба TS, `organizeImports` с `mode:RemoveUnused`, только TS ≥ 4.9, пропуск при синтаксической ошибке, `fixImportsWait` 2 с; правки — `tsApply`, UTF-16) → `fixLint` (хозяин ESLint, запрос `fix:true` → `output`, `fixLintWait` 4 с) → `fmtText`; ответ `{ok, text\|same, steps:[{step, state}]}`; ошибка форматтера — ошибка всего ответа (страница пишет как набрано) |
 | `def.go` | команда `def`: объявление имени. Разбор импортов TS/JS, `tsconfig` (`paths`, `baseUrl`), реэкспорты, вырезание блока кода (`stmtEnd`, `pyEnd`, `blockAt`) |
@@ -74,7 +75,7 @@
 | окно коммита | `js/tools/commit.js` |
 | форматирование на сохранении (`fmtBuf`, выключатель `fmtBtn`; для JS/TS — op `fix`, `FIX_EXT`, старый сервер без `fix` → `fmt`); правка всего текста одним шагом истории — `swapText` в `history.js` | `js/tools/format.js` |
 | шейдер облаков, сцены и таблица тем (`THEMES`), `build`, цифры слева, кадр (`drawFrame`, `kick`) | `js/scene/matter.js`, `scenes.js`, `stage.js` |
-| задачи: кнопка `#tkBtn`, режим `task` окна `#wPop` (список, слайды, карточка), ключ по папке, перехват клавиш в своих полях раньше `typing.js`; `tkRoot()` зовут `net.js` и `palette.js` после смены папки | `js/scene/tasks.js` (грузится перед `typing.js`), `css/scene/tasks.css` |
+| задачи: кнопка `#tkBtn`, режим `task` окна `#wPop` (список, слайды, карточка), список с сервера (`tasks`/`taskssave`, по одному сохранению, «не сохранено» и повтор при правке и при `enter`), одноразовый перенос старого ключа `localStorage`, перехват клавиш в своих полях раньше `typing.js`; `tkRoot()` зовут `net.js` (каждое подключение) и `palette.js` после смены папки | `js/scene/tasks.js` (грузится перед `typing.js`), `css/scene/tasks.css` |
 | монеты, встречи, окно `#wPop`; погода; фразы (`WAKE`); звуки; `setTheme`; таймер фокуса | `js/scene/strip.js`, `weather.js`, `wake.js`, `sounds.js`, `themes.js`, `pomo.js` |
 | шрифт кода, палитра синтаксиса, размер кода (`setFont`, `setSyn`, `setSize`) | `js/scene/looks.js` |
 | мини-карта «созвездие» справа от кода (`#map`, `mmap`, `mapSync` в `drawAfter` после `draw()`, пункт «карта», `beacon-map`; поле кода уже на 66 px через `.ed.map-on`) | `js/scene/minimap.js`, `css/scene/minimap.css` |
@@ -95,7 +96,7 @@
 
 Страница шлёт `{id, op, ...}`, сервер отвечает `{id, ok, ...}`; события идут без `id` с полем `ev`.
 
-Команды (`op`): `hello tree open fmt fix save close dirs chroot branch search peek def githead gitlog gitshow gitdiff gitfetch gitbranchdel gitpushdel gitchanges gitprep gitmsg gitstage gitpush pocket pocketsave commitkill term termkill live livestop`.
+Команды (`op`): `hello tree open fmt fix save close dirs chroot branch search peek def githead gitlog gitshow gitdiff gitfetch gitbranchdel gitpushdel gitchanges gitprep gitmsg gitstage gitpush pocket pocketsave tasks taskssave commitkill term termkill live livestop`.
 
 События (`ev`): изменения файлов на диске, `live`, `term`, `commit`, `session`.
 
@@ -129,7 +130,7 @@
 
 ## Настройки в браузере
 
-`localStorage`: `beacon-coins`, `beacon-meets`, `beacon-meets-rung` (сработавшие напоминания, только сегодняшние), `beacon-tasks:<ssh-метка:>папка` (задачи, свои у каждого проекта), `beacon-wx`, `beacon-theme`, `beacon-font`, `beacon-snd`, `beacon-map`, `beacon-fx`, `beacon-fx-idle`, `beacon-fmt`, `beacon-pomo`, `beacon-term`, `beacon-term-h`, `beacon-edh`, `beacon-commit-msg`, `beacon-commit-push`. В файлы проекта ничего из этого не попадает.
+`localStorage`: `beacon-coins`, `beacon-meets`, `beacon-meets-rung` (сработавшие напоминания, только сегодняшние), `beacon-tasks:<ssh-метка:>папка` (только прежнее хранение задач: переносится на сервер и удаляется), `beacon-wx`, `beacon-theme`, `beacon-font`, `beacon-snd`, `beacon-map`, `beacon-fx`, `beacon-fx-idle`, `beacon-fmt`, `beacon-pomo`, `beacon-term`, `beacon-term-h`, `beacon-edh`, `beacon-commit-msg`, `beacon-commit-push`. В файлы проекта ничего из этого не попадает.
 
 ## Как работать с владельцем
 

@@ -2,7 +2,9 @@
 # and title, newest on top, × removes a row in one click without opening it; adding by four slides (number and title, body, expected,
 # actual: Enter, Cmd+Enter, the arrows, back keeps the text, empty slides pass, neither number nor title = no task, Esc keeps the draft);
 # the card: number, title, body with line breaks and links as plain text, expected and actual side by side at 1440, an empty block hidden;
-# edit, delete, a reload keeps them; each project has its own (localStorage `beacon-tasks:<folder>`), a drafted task stays behind;
+# edit, delete, a reload keeps them; each project has its own, kept by the server under HOME/.beacon/tasks (the test's own HOME), a drafted task stays behind;
+# the list outlives a restart of the server on another port in a clean browser context; a list from before in localStorage moves to the
+# server once (added without repeating ids, the key removed); a failed save shows «не сохранено», keeps the list and goes through on reconnect;
 # meetings as before; editor keys typed in a task field do nothing; a clean console.
 #   python3 .claude/tests/f17.py        (F17_SHOTS=<folder>: f17-a..d.png)
 from beacon_test import *
@@ -109,7 +111,10 @@ with browser() as br:
     click(pg, '[data-tk=new]')
     check('the draft of B did not come along', q(pg, '[data-f=title]', 'x.value') == '' and q(pg, '[data-f=num]', 'x.value') == '')
     close(pg)
-    check('no project folder in the key is shared: two keys in localStorage', pg.evaluate("Object.keys(localStorage).filter(k => k.startsWith('beacon-tasks:')).length") == 2)
+    TD = os.path.join(TMP, '.beacon', 'tasks')
+    def stored(): return {f: open(os.path.join(TD, f), encoding='utf-8').read() for f in os.listdir(TD)} if os.path.isdir(TD) else {}
+    check('kept by the server: two files under HOME/.beacon/tasks, none in localStorage', len(stored()) == 2 and pg.evaluate("Object.keys(localStorage).filter(k => k.startsWith('beacon-tasks:')).length") == 0, (list(stored()), pg.evaluate("Object.keys(localStorage)")))
+    check('nothing written into the projects', sorted(os.listdir(A)) == ['app.ts'] and sorted(os.listdir(B)) == ['b.ts'], (os.listdir(A), os.listdir(B)))
     # meetings as before
     pg.click('#meetBtn'); time.sleep(.3)
     check('meetings open as before', view(pg).startswith('meet') and pg.is_visible('#wPop input'))
@@ -123,7 +128,7 @@ with browser() as br:
         T = [dict(id='d1', num='DEMO-101', title='Сетка — контекстное меню', body=LONG, want='Появляется меню с пунктами «копировать», «экспорт», «скрыть столбец».', got='Меню не появляется, срабатывает выделение текста страницы.', t=4),
              dict(id='d2', num='DEMO-104', title='Фильтр по дате сбрасывается', body='', want='', got='', t=3), dict(id='d3', num='DEMO-117', title='Экспорт в CSV теряет кодировку', body='', want='', got='', t=2),
              dict(id='d4', num='DEMO-120', title='Подсказка перекрывает кнопку', body='', want='', got='', t=1)]
-        pg.evaluate("t => { localStorage.setItem(tkKeyName(), JSON.stringify(t)); tkRoot(true); }", T)
+        pg.evaluate("t => { tk.list = t; tkSave(); }", T)
         fi = pg.evaluate("FONTS.findIndex(f => JSON.stringify(f).includes('Martian'))")
         ev(pg, f"(setTheme(THEMES.findIndex(t => t[0] === 'лёд')), setFont({fi}))"); time.sleep(.8)
         open_list(pg); time.sleep(.6); pg.screenshot(path=os.path.join(shots, 'f17-a.png'))
@@ -132,4 +137,30 @@ with browser() as br:
         key(pg, 'Escape', .3); pg.click('#wPop .tk-row >> text=DEMO-101'); time.sleep(.6); pg.screenshot(path=os.path.join(shots, 'f17-c.png'))
         ev(pg, "setTheme(0)"); time.sleep(.8); pg.screenshot(path=os.path.join(shots, 'f17-d.png'))
     check('a clean console', not pg.errs, pg.errs)
+    # D121: the server again on another port, a clean browser context
+    port1 = re.search(r':(\d+)/', srv.url).group(1); stop(srv); time.sleep(.3)
+    srv = start(binary, A, cwd=REPO, home=TMP); p2 = page(br, srv.url); ready(p2); nopal(p2)
+    check('restart on another port: the port is new', re.search(r':(\d+)/', srv.url).group(1) != port1, srv.url)
+    check('restart + clean context: A keeps its task', waits(p2, "$('tkBtn').textContent.endsWith('· 1')", 'count after restart') and (open_list(p2) or rows(p2) == [['DEMO-101', 'Сетка — контекстное меню']]), (btn(p2), rows(p2)))
+    old = ev(p2, 'myDir'); p2.evaluate("p => chroot(p)", B); waits(p2, f"myDir !== {old!r} && tk.loaded", 'chroot B'); nopal(p2); open_list(p2)
+    check('restart: B has only its own', rows(p2) == [['B-1', '']] and btn(p2).endswith('· 1'), rows(p2))
+    # the list from before (localStorage) joins the server's, ids not repeated, the key removed
+    bid = ev(p2, "tk.list[0] ? tk.list[0].id : ''"); close(p2)
+    p2.evaluate("i => localStorage.setItem(tkKeyName(), JSON.stringify([{id: i, num: 'B-1', title: '', body: '', want: '', got: '', t: 1}, {id: 'm1', num: 'OLD-1', title: 'из старого', body: '', want: '', got: '', t: 2}]))", bid)
+    p2.evaluate("p => chroot(p)", A); waits(p2, "tk.loaded && $('tkBtn').textContent.endsWith('· 1')", 'chroot A'); nopal(p2)
+    p2.evaluate("p => chroot(p)", B); waits(p2, "tk.loaded && $('tkBtn').textContent.endsWith('· 2')", 'chroot B again'); nopal(p2)
+    fileB = lambda: [v for v in stored().values() if 'B-1' in v]
+    check('merge: B-1 once, OLD-1 added, on the server', waits(p2, "!tk.saving && !tk.dirty", 'saved') and len(fileB()) == 1 and fileB()[0].count('B-1') == 1 and 'OLD-1' in fileB()[0], fileB())
+    check('merge: the old key removed', p2.evaluate("Object.keys(localStorage).filter(k => k.startsWith('beacon-tasks:')).length") == 0, p2.evaluate("Object.keys(localStorage)"))
+    C = project({'c.ts': 'const c = 3;\n'}); old = ev(p2, 'myDir'); p2.evaluate("p => chroot(p)", C); waits(p2, f"myDir !== {old!r} && tk.loaded", 'chroot C'); nopal(p2)
+    p2.evaluate("localStorage.setItem(tkKeyName(), JSON.stringify([{id: 'c1', num: 'C-1', title: 'только локально', body: '', want: '', got: '', t: 5}])); tkRoot(true)")
+    check('move: an empty project takes the old list, the key removed', waits(p2, "$('tkBtn').textContent.endsWith('· 1') && !Object.keys(localStorage).some(k => k.startsWith('beacon-tasks:'))", 'moved') and any('C-1' in v for v in stored().values()), (btn(p2), list(stored())))
+    # a failed save: the list stays, «не сохранено», saved after the connection is back
+    p2.evaluate("window.__rc = call; window.call = (op, a) => op === 'taskssave' ? Promise.reject(new Error('write failed')) : __rc(op, a); 0")
+    open_list(p2); click(p2, '[data-tk=new]'); typ(p2, 'C-2'); key(p2, 'Enter'); key(p2, 'Enter')
+    for _ in range(3): key(p2, 'Meta+Enter', .35)
+    check('save failed: the task on screen, «не сохранено» shown', ['C-2', ''] in rows(p2) and btn(p2).endswith('· 2') and p2.is_visible('#wPop .tk-unsaved') and not any('C-2' in v for v in stored().values()), (rows(p2), btn(p2)))
+    p2.evaluate("window.call = __rc; 0"); cut_socket(p2); restore_socket(p2)
+    check('connection back: saved, the line gone', waits(p2, "!tk.err && !tk.dirty && !tk.saving", 'resaved') and any('C-2' in v for v in stored().values()) and not p2.is_visible('#wPop .tk-unsaved'), list(stored()))
+    check('a clean console after restart', not p2.errs, p2.errs)
 done('f17')

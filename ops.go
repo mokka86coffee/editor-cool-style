@@ -53,6 +53,7 @@ type request struct {
 	Name   string          `json:"name"`   // completeApply: the chosen item's name, source and data as complete gave them
 	Source string          `json:"source"`
 	Data   json.RawMessage `json:"data"`
+	Items  json.RawMessage `json:"items"` // taskssave: the project's whole list of tasks
 
 	gen [2]int64 // termGen and commitGen of the socket when the request was read: see runSteps
 }
@@ -185,6 +186,10 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		return s.pocketGet(root)
 	case "pocketsave":
 		return s.pocketSave(r, root)
+	case "tasks":
+		return s.tasksGet(root)
+	case "taskssave":
+		return s.tasksSave(r, root)
 	case "close":
 		c.mu.Lock()
 		delete(c.watch, r.Path)
