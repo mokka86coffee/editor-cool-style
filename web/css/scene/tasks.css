@@ -10,6 +10,11 @@
 #wPop[data-m=task]::after { content: ""; position: absolute; top: 0; right: 0; width: 16px; height: 16px; pointer-events: none;
   background: linear-gradient(to top right, transparent calc(50% - .6px), rgba(79,209,197,.28) 50%, transparent calc(50% + .6px)); }
 #wPop:focus { outline: 0; }
+/* one thin dark scrollbar for every scrolling area of the tasks window (same look as #cmFiles) */
+#wPop .tk-scroll::-webkit-scrollbar, #wPop .tk-body::-webkit-scrollbar, #wPop .tk-txt::-webkit-scrollbar, #wPop .tk-f textarea::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
+#wPop .tk-scroll::-webkit-scrollbar-track, #wPop .tk-body::-webkit-scrollbar-track, #wPop .tk-txt::-webkit-scrollbar-track, #wPop .tk-f textarea::-webkit-scrollbar-track, #wPop .tk-f textarea::-webkit-scrollbar-corner { background: transparent; }
+#wPop .tk-scroll::-webkit-scrollbar-thumb, #wPop .tk-body::-webkit-scrollbar-thumb, #wPop .tk-txt::-webkit-scrollbar-thumb, #wPop .tk-f textarea::-webkit-scrollbar-thumb { background: rgba(157,177,193,.25); border-radius: 3px; }
+#wPop .tk-scroll::-webkit-scrollbar-thumb:hover, #wPop .tk-body::-webkit-scrollbar-thumb:hover, #wPop .tk-txt::-webkit-scrollbar-thumb:hover, #wPop .tk-f textarea::-webkit-scrollbar-thumb:hover { background: rgba(157,177,193,.5); }
 #wPop .tk-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(157,177,193,.25) transparent; }
 
 /* the list */
@@ -57,7 +62,7 @@
 #wPop .tk-num { font-size: 10.5px; color: var(--hot); letter-spacing: .16em; }
 #wPop .tk-title { margin: 8px 0 16px; font: 400 21px/1.2 'Oswald', 'Arial Narrow', sans-serif; letter-spacing: .03em; color: #f1f2f5; text-shadow: 2px 4px 8px rgba(0,0,0,.6); overflow-wrap: anywhere; }
 #wPop .tk-cap { display: block; margin: 0 0 7px; font: 500 8px/1 var(--caps); letter-spacing: .38em; text-transform: uppercase; color: #5d7482; }
-#wPop .tk-body, #wPop .tk-txt { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; letter-spacing: .02em; font-size: 11px; color: #cfdbe4; overflow: auto; scrollbar-width: thin; }
+#wPop .tk-body, #wPop .tk-txt { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; letter-spacing: .02em; font-size: 11px; color: #cfdbe4; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(157,177,193,.25) transparent; }
 #wPop .tk-body { max-height: 32vh; padding-left: 12px; border-left: 1px solid rgba(157,177,193,.18); }
 #wPop .tk-res { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 18px; }
 #wPop .tk-res section { position: relative; padding: 10px 12px 11px; background: rgba(255,255,255,.025); border-top: 1px solid rgba(79,209,197,.55);

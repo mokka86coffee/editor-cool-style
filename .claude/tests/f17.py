@@ -80,6 +80,7 @@ with browser() as br:
     check('a row opens the card: number, title, body', view(pg) == 'task:card' and q(pg, '.tk-num', 'x.textContent') == 'DEMO-101' and q(pg, '.tk-title', 'x.textContent') == 'Сетка — контекстное меню'
           and q(pg, '.tk-body', 'x.innerText') == 'строка1\nстрока2 http://example.test/x')
     check('a link is plain selectable text', not q(pg, '.tk-body a') and q(pg, '.tk-body', "getComputedStyle(x).userSelect !== 'none'"))
+    check('the body scrollbar is thin and dark', q(pg, '.tk-body', "getComputedStyle(x).scrollbarWidth === 'thin' && getComputedStyle(x).scrollbarColor.includes('157, 177, 193')"))
     tops = pg.evaluate("['.tk-want', '.tk-got'].map(s => { const e = document.querySelector('#wPop ' + s); return e ? Math.round(e.getBoundingClientRect().top) : null; })")
     check('expected and actual in one row at 1440', None not in tops and tops[0] == tops[1], tops)
     click(pg, '[data-tk=list]')
