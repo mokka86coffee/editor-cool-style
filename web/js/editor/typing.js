@@ -9,8 +9,10 @@ ta.addEventListener('keyup', e => { if (/^(Arrow|Page|Home|End)/.test(e.key)) re
 document.addEventListener('selectionchange', () => { if (document.activeElement === ta) queueDraw(); });
 edBody.addEventListener('scroll', () => { edBody.style.setProperty('--top', Math.min(48, edBody.scrollTop) + 'px'); queueDraw(); }, { passive: true });
 ta.addEventListener('keydown', e => {
-  if (!cur || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  const altBk = e.altKey && !e.shiftKey && !e.metaKey && !e.ctrlKey && e.key === 'Backspace';   // the one Alt key this handler takes
+  if (!cur || e.metaKey || e.ctrlKey || (e.altKey && !altBk) || e.isComposing) return;
   const v = ta.value, s = ta.selectionStart, en = ta.selectionEnd, unit = cur.unit, k = e.key;
+  if (altBk && !(s === en && (v[s - 1] === ' ' || v[s - 1] === '\t'))) return;                 // no blank left of the caret: the browser deletes the word
   if (k === 'Tab') {
     e.preventDefault();
     if (s === en && !e.shiftKey) return insert(unit);
@@ -29,7 +31,7 @@ ta.addEventListener('keydown', e => {
     if (s !== en) { e.preventDefault(); insert(k + v.slice(s, en) + CLOSE[k]); ta.setSelectionRange(s + 1, en + 1); const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s, en]; h.s1 = [s + 1, en + 1]; h.lock = true; } }
     else if ((v[s] === undefined || /[\s)\]},;]/.test(v[s])) && !single(k, v[s - 1])) { e.preventDefault(); insert(k + CLOSE[k]); ta.setSelectionRange(s + 1, s + 1); }
   } else if ((k === ')' || k === ']' || k === '}') && s === en && v[s] === k) { e.preventDefault(); ta.setSelectionRange(s + 1, s + 1); }
-  else if (e.shiftKey && k === 'Backspace' && s === en && (v[s - 1] === ' ' || v[s - 1] === '\t')) {   // Shift+Backspace takes the spaces and tabs left of the caret, up to the code or the start of the line; the line itself stays. One step of undo, apart from the backspaces before it
+  else if (altBk) {   // Alt+Backspace takes the spaces and tabs left of the caret, up to the code or the start of the line; the line itself stays. One step of undo, apart from the backspaces before it
     e.preventDefault(); let a = s; while (a > 0 && (v[a - 1] === ' ' || v[a - 1] === '\t')) a--;
     const was = cur.hist[cur.hist.length - 1]; if (was) was.lock = true;
     ta.setSelectionRange(a, s); insert(''); ta.setSelectionRange(a, a);                     // at the end of the file the browser leaves the caret before the last line break
