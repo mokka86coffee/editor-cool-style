@@ -2,7 +2,7 @@
 
 Этот файл написан для следующего чата с Claude (или человека), который продолжит проект с нуля. Подробности для пользователя лежат в `README.md` и `HOTKEYS.md`; здесь то, чего там нет: как всё устроено внутри, как принято работать и что осталось открытым.
 
-Состояние на 13 декабря 2026: `serverVer = 30` в `main.go`, `NEED_SERVER = 30` в `web/js/net.js`.
+Состояние на 13 декабря 2026: `serverVer = 32` в `main.go`, `NEED_SERVER = 32` в `web/js/net.js`.
 
 ## Что это
 
@@ -24,6 +24,7 @@
 | `git.go` | `git`, `gitBranch`, `gitHead`, `gitStatus`, `gitFetch`, удаление веток |
 | `gitlog.go` | экран git: `gitLog`, `gitShow`, `gitDiff`, рабочее дерево |
 | `live.go` | Live: встроенные `live/`, `liveDir`, `live`, `stopLive` |
+| `tsserver.go` | F14: автоподстановка через `node_modules/typescript/lib/tsserver.js` самого проекта (ищется от папки файла вверх до корня). Один процесс на найденный typescript, только для текущего корня; запуск ленивый в фоне (`launch`), гасится через 10 мин простоя, при `chroot`, с сервером (группа `startGroup`); после падения поднимается следующим запросом, не чаще раза в 5 с. Текст страницы уходит в службу `updateOpen` (новый файл — `openFiles`, изменённый — `changedFiles` с заменой всего текста; по длине+FNV не шлётся повторно), `close` закрывает файл и в службе. Op `complete` `{path,text,line,col,prefix}` → `{state:"ready"\|"starting"\|"none"\|"busy", items:[{name,kind,sort,source,hasAction,data}]}` (≤50, по началу имени без регистра; при пустом prefix только члены); op `completeApply` `{path,line,col,name,source,data[,text]}` → `{state, edits:[{line,col,endLine,endCol,text}]}` (правки этого файла, строка `import`). Строки и столбцы с 1, столбцы в UTF-16 |
 | `ssh.go` | режим SSH: `sshMain`, `remoteSetup` |
 | `pocket.go` | команды `pocket`, `pocketsave`: карточки кармана в `~/.beacon/pocket/` (`pinned.json` общий, `<sha256 папки>.json` на проект), пределы `pocketMax`/`pocketCode`/`pocketLine`/`pocketTextMax`, запись через `writeRenamed` |
 | `fmt.go` | команда `fmt` (форматирование на сохранении): `prettier` из `node_modules/.bin` проекта (`projectPrettier`) или `gofmt`, срок `fmtWait`, отмена новым `fmt` (`fmtStop`), предел вывода; в режиме SSH отвечает `same` |
@@ -94,7 +95,7 @@
 
 События (`ev`): изменения файлов на диске, `live`, `term`, `commit`, `session`.
 
-Поля запроса общие на все команды (`request` в `ops.go`): `path`, `text`, `hash`, `line`, `def`, `files`, `push`, `qual`, `src` и другие. Несколько команд переиспользуют поля не по названию: `gitprep` читает `def` как «взять всё», `gitstage` читает `push` как «включить».
+Поля запроса общие на все команды (`request` в `ops.go`): `path`, `text`, `hash`, `line`, `def`, `files`, `push`, `qual`, `src`, `col`, `prefix`, `name`, `source`, `data` и другие. Несколько команд переиспользуют поля не по названию: `gitprep` читает `def` как «взять всё», `gitstage` читает `push` как «включить».
 
 Запросы из `slowOps` (fetch, поиск, запуск коммита и т. п.) выполняются в отдельных горутинах. Остальные идут строго по очереди на соединение. Если добавляется команда, которая может ждать сеть или долго считать, её нужно внести в `slowOps`, иначе она заблокирует всё за собой (так уже ломался экран git).
 

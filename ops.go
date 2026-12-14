@@ -2,6 +2,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"sort"
@@ -24,29 +25,34 @@ var freeOps = map[string]bool{"hello": true, "dirs": true, "chroot": true, "term
 // slowOps may take seconds (the network, a big tree, git on a big repository,
 // the user's shell starting up); each runs beside the others.
 var slowOps = map[string]bool{"gitfetch": true, "gitpushdel": true, "gitbranchdel": true, "search": true, "gitprep": true, "gitpush": true, "gitlog": true, "def": true,
-	"gitchanges": true, "gitshow": true, "gitdiff": true, "branch": true, "tree": true, "fmt": true}
+	"gitchanges": true, "gitshow": true, "gitdiff": true, "branch": true, "tree": true, "fmt": true, "complete": true, "completeApply": true}
 
 type request struct {
-	ID    int64    `json:"id"`
-	Op    string   `json:"op"`
-	Path  string   `json:"path"`
-	Text  string   `json:"text"`
-	Mtime int64    `json:"mtime"`
-	Force bool     `json:"force"`
-	CRLF  bool     `json:"crlf"`
-	Hash  string   `json:"hash"`
-	Line  int      `json:"line"`
-	Def   bool     `json:"def"`
-	Files []string `json:"files"`
-	Push  bool     `json:"push"`
-	Sid   string   `json:"sid"`  // hello: the id of the page load; the git frame shows its parent's
-	Take  bool     `json:"take"` // hello: take the session from the tab that holds it
-	Boot  string   `json:"boot"` // hello: the bootStamp of the tab's first hello, '' before it
-	Root  string   `json:"root"` // all but freeOps: the folder the page has open, as hello and chroot named it in "dir"
-	Qual  string   `json:"qual"` // def: what stands before the dot, for a.b
-	From  string   `json:"from"` // gitdiff: the old name of a renamed file
-	Src   string   `json:"src"`  // def: the text of the file as the page has it, when it is not saved
-	Buf   bool     `json:"buf"`  // def: src is sent, even when it is the empty string
+	ID     int64           `json:"id"`
+	Op     string          `json:"op"`
+	Path   string          `json:"path"`
+	Text   string          `json:"text"`
+	Mtime  int64           `json:"mtime"`
+	Force  bool            `json:"force"`
+	CRLF   bool            `json:"crlf"`
+	Hash   string          `json:"hash"`
+	Line   int             `json:"line"`
+	Def    bool            `json:"def"`
+	Files  []string        `json:"files"`
+	Push   bool            `json:"push"`
+	Sid    string          `json:"sid"`    // hello: the id of the page load; the git frame shows its parent's
+	Take   bool            `json:"take"`   // hello: take the session from the tab that holds it
+	Boot   string          `json:"boot"`   // hello: the bootStamp of the tab's first hello, '' before it
+	Root   string          `json:"root"`   // all but freeOps: the folder the page has open, as hello and chroot named it in "dir"
+	Qual   string          `json:"qual"`   // def: what stands before the dot, for a.b
+	From   string          `json:"from"`   // gitdiff: the old name of a renamed file
+	Src    string          `json:"src"`    // def: the text of the file as the page has it, when it is not saved
+	Buf    bool            `json:"buf"`    // def: src is sent, even when it is the empty string
+	Col    int             `json:"col"`    // complete, completeApply: the caret's column, 1-based, in UTF-16 units
+	Prefix string          `json:"prefix"` // complete: the part of the name before the caret
+	Name   string          `json:"name"`   // completeApply: the chosen item's name, source and data as complete gave them
+	Source string          `json:"source"`
+	Data   json.RawMessage `json:"data"`
 
 	gen [2]int64 // termGen and commitGen of the socket when the request was read: see runSteps
 }
@@ -95,6 +101,10 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		return s.peek(root, r.Path, r.Line)
 	case "def":
 		return s.def(r, root)
+	case "complete": // completion from the project's TypeScript service (tsserver.go)
+		return s.complete(r, root)
+	case "completeApply":
+		return s.completeApply(r, root)
 	case "live":
 		return s.live(c, r, root)
 	case "term":
@@ -156,6 +166,8 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		s.root = dir
 		s.roots[dir] = true
 		s.mu.Unlock()
+		tsStopOther(dir) // the TypeScript services of the folder left
+
 		c.mu.Lock()
 		c.watch = map[string]watched{}
 		c.mu.Unlock()
@@ -168,6 +180,9 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		c.mu.Lock()
 		delete(c.watch, r.Path)
 		c.mu.Unlock()
+		if p, err := resolveIn(root, r.Path); err == nil {
+			tsClose(p)
+		}
 		return map[string]any{"ok": true}
 	}
 	return fail("unknown command")

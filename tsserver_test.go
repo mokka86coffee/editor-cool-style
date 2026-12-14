@@ -1,0 +1,240 @@
+package main
+
+import (
+	"bufio"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"testing/iotest"
+	"time"
+	"unicode/utf16"
+)
+
+func TestTsFrames(t *testing.T) {
+	two := "Content-Length: 8\r\n\r\n{\"a\":1}\n\r\nContent-Length: 12\r\n\r\n{\"b\":\"жж\"}\n"
+	for name, br := range map[string]*bufio.Reader{
+		"glued": bufio.NewReader(strings.NewReader(two)),
+		"split": bufio.NewReader(iotest.OneByteReader(strings.NewReader(two))),
+	} {
+		var got []string
+		for {
+			b, err := tsReadFrame(br)
+			if err != nil {
+				break
+			}
+			got = append(got, strings.TrimSpace(string(b)))
+		}
+		if len(got) != 2 || got[0] != `{"a":1}` || got[1] != `{"b":"жж"}` {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
+func TestTsEnd(t *testing.T) {
+	for text, want := range map[string][2]int{"": {1, 1}, "ab": {1, 3}, "a\n": {2, 1}, "a\r\nbc": {2, 3}, "x\ry😀": {2, 4}} {
+		if l, o := tsEnd(text); l != want[0] || o != want[1] {
+			t.Errorf("%q: %d:%d, want %v", text, l, o, want)
+		}
+	}
+}
+
+// tsProject makes a project with the real typescript linked in; it skips the
+// test when typescript or node is missing.
+func tsProject(t *testing.T) (*server, *conn, string) {
+	t.Helper()
+	ts := os.Getenv("BEACON_TEST_TS")
+	if ts == "" {
+		ts = "/Users/evgenijminko/sandbox/saga-playground/node_modules/typescript"
+	}
+	if _, err := os.Stat(filepath.Join(ts, "lib", "tsserver.js")); err != nil {
+		t.Skip("no typescript at " + ts)
+	}
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("no node")
+	}
+	s, c, root := saveEnv(t)
+	if err := os.MkdirAll(filepath.Join(root, "node_modules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(ts, filepath.Join(root, "node_modules", "typescript")); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(root, "tsconfig.json"), `{"compilerOptions":{"strict":true,"module":"esnext","moduleResolution":"bundler","target":"es2020","jsx":"preserve","noEmit":true}}`)
+	put(t, filepath.Join(root, "hooks.ts"), "export function useForceUpdate() { const updater = 1; const forceUpdate = () => {}; return { updater, forceUpdate }; }\n")
+	put(t, filepath.Join(root, "view.tsx"), "import {useForceUpdate} from './hooks'; const {updater, } = useForceUpdate();\n")
+	t.Cleanup(tsStopAll)
+	return s, c, root
+}
+
+// caret takes "|" out of text and gives its line and column (1-based, UTF-16).
+func caret(text string) (string, int, int) {
+	i := strings.Index(text, "|")
+	before := text[:i]
+	line := strings.Count(before, "\n") + 1
+	last := before[strings.LastIndex(before, "\n")+1:]
+	return text[:i] + text[i+1:], line, len(utf16.Encode([]rune(last))) + 1
+}
+
+func tsAsk(t *testing.T, s *server, root, rel, text, prefix string) map[string]any {
+	t.Helper()
+	text, line, col := caret(text)
+	return s.complete(&request{Op: "complete", Path: rel, Text: text, Line: line, Col: col, Prefix: prefix}, root)
+}
+
+// tsReady asks until the service has loaded the project.
+func tsReady(t *testing.T, s *server, root, rel, text, prefix string) map[string]any {
+	t.Helper()
+	end := time.Now().Add(60 * time.Second)
+	for {
+		res := tsAsk(t, s, root, rel, text, prefix)
+		if res["state"] == "ready" || time.Now().After(end) {
+			return res
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+func tsNames(res map[string]any) []string {
+	var out []string
+	items, _ := res["items"].([]tsItem)
+	for _, it := range items {
+		out = append(out, it.Name)
+	}
+	return out
+}
+
+func has(list []string, name string) bool {
+	for _, n := range list {
+		if n == name {
+			return true
+		}
+	}
+	return false
+}
+
+func TestTsComplete(t *testing.T) {
+	s, _, root := tsProject(t)
+	view := "import {useForceUpdate} from './hooks'; const {updater, |} = useForceUpdate();\n"
+	t0 := time.Now()
+	if res := tsAsk(t, s, root, "view.tsx", view, ""); res["state"] != "starting" {
+		t.Fatalf("first answer: %#v", res)
+	}
+	t.Logf("first answer in %v", time.Since(t0))
+	res := tsReady(t, s, root, "view.tsx", view, "")
+	t.Logf("ready after %v", time.Since(t0))
+	// (а) destructuring, empty prefix
+	if names := tsNames(res); res["state"] != "ready" || !has(names, "forceUpdate") || has(names, "Array") {
+		t.Fatalf("(а) %#v", res)
+	}
+	t1 := time.Now()
+	tsAsk(t, s, root, "view.tsx", view, "")
+	t.Logf("repeat answer in %v", time.Since(t1))
+
+	// (б) after a dot, with a wide character before it on the line; CRLF text
+	obj := "const obj = { alpha: 1, beta: 'x' };\r\nconst s = '😀'; obj.|\r\n"
+	res = tsAsk(t, s, root, "view.tsx", obj, "")
+	if names := tsNames(res); !has(names, "alpha") || !has(names, "beta") || has(names, "useForceUpdate") {
+		t.Errorf("(б) %#v", res)
+	}
+	res = tsAsk(t, s, root, "view.tsx", strings.Replace(obj, "obj.|", "obj.al|", 1), "al")
+	if names := tsNames(res); len(names) != 1 || names[0] != "alpha" {
+		t.Errorf("(б) prefix: %#v", res)
+	}
+	// the text replaced again after that one: the end of a CRLF text was right
+	res = tsAsk(t, s, root, "view.tsx", view, "")
+	if !has(tsNames(res), "forceUpdate") {
+		t.Errorf("(б) back: %#v", res)
+	}
+	res = tsAsk(t, s, root, "view.tsx", "const v = 1;\r\nob|", "ob") // nothing of the old texts is left
+	if has(tsNames(res), "obj") {
+		t.Errorf("(б) old text left: %#v", res)
+	}
+
+	// (г) the text of the request, not the disk
+	put(t, filepath.Join(root, "other.ts"), "export const x = 1;\n")
+	res = tsReady(t, s, root, "other.ts", "export const x = 1;\nconst o = { gamma: 2 }; o.|\n", "")
+	if !has(tsNames(res), "gamma") {
+		t.Errorf("(г) %#v", res)
+	}
+
+	// (в) a name from another file, with its import
+	text, line, col := caret("export const x = 1;\nuseF|\n")
+	res = s.complete(&request{Path: "other.ts", Text: text, Line: line, Col: col, Prefix: "useF"}, root)
+	items, _ := res["items"].([]tsItem)
+	var it *tsItem
+	for i := range items {
+		if items[i].Name == "useForceUpdate" {
+			it = &items[i]
+		}
+	}
+	if it == nil || !it.HasAction {
+		t.Fatalf("(в) %#v", res)
+	}
+	ap := s.completeApply(&request{Path: "other.ts", Line: line, Col: col, Name: it.Name, Source: it.Source, Data: it.Data}, root)
+	edits, _ := ap["edits"].([]tsEdit)
+	if len(edits) != 1 || !strings.Contains(edits[0].Text, "import { useForceUpdate } from \"./hooks\"") || edits[0].Line != 1 {
+		t.Errorf("(в) apply: %#v", ap)
+	}
+}
+
+func TestTsNone(t *testing.T) {
+	s, _, root := saveEnv(t)
+	put(t, filepath.Join(root, "a.ts"), "")
+	if res := tsAsk(t, s, root, "a.ts", "const a = 1; a.|", ""); res["state"] != "none" {
+		t.Errorf("(д) %#v", res)
+	}
+}
+
+func alive(pid int) bool {
+	p, err := os.FindProcess(pid)
+	return err == nil && p.Signal(syscall.Signal(0)) == nil
+}
+
+func TestTsLife(t *testing.T) {
+	s, _, root := tsProject(t)
+	view := "import {useForceUpdate} from './hooks'; const {updater, |} = useForceUpdate();\n"
+	tsReady(t, s, root, "view.tsx", view, "")
+	pid := tsPid(root)
+	if pid == 0 || !alive(pid) {
+		t.Fatal("no service process")
+	}
+	// (е) killed: the next request starts it again
+	gap := tsRestartGap
+	tsRestartGap = 0
+	defer func() { tsRestartGap = gap }()
+	p, _ := os.FindProcess(pid)
+	_ = p.Kill()
+	end := time.Now().Add(5 * time.Second)
+	for tsPid(root) == pid && time.Now().Before(end) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if res := tsReady(t, s, root, "view.tsx", view, ""); !has(tsNames(res), "forceUpdate") {
+		t.Fatalf("(е) %#v", res)
+	}
+	pid2 := tsPid(root)
+	if pid2 == 0 || pid2 == pid {
+		t.Fatalf("(е) pid %d after %d", pid2, pid)
+	}
+	// (ж) the server stops: so does the service (shutdown kills every group)
+	termKillAll()
+	end = time.Now().Add(5 * time.Second)
+	for alive(pid2) && time.Now().Before(end) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if alive(pid2) {
+		t.Errorf("(ж) service %d still there", pid2)
+	}
+	// idle: stopped after the quiet time
+	idle := tsIdle
+	tsIdle = 300 * time.Millisecond
+	defer func() { tsIdle = idle }()
+	tsReady(t, s, root, "view.tsx", view, "")
+	pid3 := tsPid(root)
+	time.Sleep(2 * time.Second)
+	if pid3 == 0 || alive(pid3) || tsPid(root) != 0 {
+		t.Errorf("idle: %d alive %v", pid3, alive(pid3))
+	}
+}
