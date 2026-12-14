@@ -8,7 +8,9 @@
 #ring { filter: hue-rotate(var(--rh, 0deg)); }
 /* the folder name along the ring (js/scene/ringname.js): ring orange, turned with the ring's hue; still, with a soft glow */
 #ringName { position: absolute; overflow: visible; pointer-events: none; filter: drop-shadow(0 0 2.5px rgba(255,150,60,1)) drop-shadow(0 0 14px rgba(255,110,24,.75)); }   /* near and far glow */
-#ringName text { fill: #ffdcb8; font: 500 15px var(--caps); text-transform: uppercase; }
+#ringName text { fill: #ffdcb8; font: 500 12px var(--caps); text-transform: uppercase; }
+#ringName tspan.rn-dim { fill-opacity: .22; } #ringName tspan.rn-off { fill-opacity: 0; }
+#ringName text.rn-spin { fill: #fff; text-transform: none; }   /* a letter spinning through the wake glyphs, a touch brighter */
 #ringName path { fill: none; stroke: none; }
 html.edfull #ringName { display: none; }
 /* scenes: in space the planet stands where the beacon is, so its core is hidden and the arcs become a faint orbit */
