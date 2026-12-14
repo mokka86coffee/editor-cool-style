@@ -62,7 +62,7 @@
 #wPop .tk-num { font-size: 10.5px; color: var(--hot); letter-spacing: .16em; }
 #wPop .tk-title { margin: 8px 0 16px; font: 400 21px/1.2 'Oswald', 'Arial Narrow', sans-serif; letter-spacing: .03em; color: #f1f2f5; text-shadow: 2px 4px 8px rgba(0,0,0,.6); overflow-wrap: anywhere; }
 #wPop .tk-cap { display: block; margin: 0 0 7px; font: 500 8px/1 var(--caps); letter-spacing: .38em; text-transform: uppercase; color: #5d7482; }
-#wPop .tk-body, #wPop .tk-txt { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; letter-spacing: .02em; font-size: 11px; color: #cfdbe4; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(157,177,193,.25) transparent; }
+#wPop .tk-body, #wPop .tk-txt { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; letter-spacing: .02em; font-size: 11px; color: #e6eef4; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(157,177,193,.25) transparent; }
 #wPop .tk-body { max-height: 32vh; padding-left: 12px; border-left: 1px solid rgba(157,177,193,.18); }
 #wPop .tk-res { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 18px; }
 #wPop .tk-res section { position: relative; padding: 10px 12px 11px; background: rgba(255,255,255,.025); border-top: 1px solid rgba(79,209,197,.55);
