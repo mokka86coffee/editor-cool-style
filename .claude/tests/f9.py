@@ -161,7 +161,7 @@ with browser() as br:
 
     errs += pg.errs; stop(srv)
     check('console clean', not errs, errs)
-# D105: the whole piece at rest, the width and height limits, the head inside the card, Shift+click, tall cards without overlap
+# D105: the whole piece at rest, the width and height limits, the head inside the card, Alt+click, tall cards without overlap
 IMP = ['import { OutsideWrapped } from "app/components/shared/OutsideWrapped/OutsideWrapped";', '',
        *[f'  import {{ useThing{i}, useOther{i} }} from "../../shared/hooks/useThing{i}/index";' for i in range(4)], '',
        *[f'import useHook{i} from "../../shared/hooks/useHook{i}";' for i in range(5)]]
@@ -186,13 +186,15 @@ with browser() as br:
     open_file(pg, 'long.ts'); sel(pg, 0, 0); key(pg, 'Alt+a'); time.sleep(.4)
     lw = ev(pg, "(() => { const e = pocket.cards[3].el, p = e.querySelector('pre'); return [e.offsetWidth, innerWidth, p.scrollWidth > p.clientWidth, getComputedStyle(p).overflowX, e.getBoundingClientRect().right]; })()")
     check('a 400-char line: the card within the window, the code scrolls sideways', lw[0] <= lw[1] - 24 + 1 and lw[2] and lw[3] == 'auto' and lw[4] <= lw[1], lw)
-    t0, c0, s0 = text(pg), ev(pg, '[ta.selectionStart, ta.selectionEnd]'), ev(pg, 'String(getSelection())'); n0 = cards(pg)
     p = ev(pg, "(() => { const r = pocket.cards[1].el.querySelector('pre').getBoundingClientRect(); return [r.left + 4, r.top + 5]; })()")
-    pg.keyboard.down('Shift'); pg.mouse.click(*p); pg.keyboard.up('Shift'); waits(pg, 'pocket.cards.length === 3', 'a card gone', 3)
-    check('Shift+click throws away exactly that card; text, caret, tab and selection untouched', cards(pg) == n0[:1] + n0[2:] and text(pg) == t0 and ev(pg, '[ta.selectionStart, ta.selectionEnd]') == c0 and ev(pg, 'cur.path') == 'long.ts' and ev(pg, 'String(getSelection())') == s0, [len(cards(pg)), len(n0), text(pg) == t0, c0, ev(pg, '[ta.selectionStart, ta.selectionEnd]'), ev(pg, 'cur.path'), ev(pg, 'String(getSelection())')])
+    pg.keyboard.down('Shift'); pg.mouse.click(*p); pg.keyboard.up('Shift'); time.sleep(.4)
+    check('Shift+click does not throw the card away', len(cards(pg)) == 4, [len(cards(pg)), 4])
+    t0, c0, s0 = text(pg), ev(pg, '[ta.selectionStart, ta.selectionEnd]'), ev(pg, 'String(getSelection())'); n0 = cards(pg)
+    pg.keyboard.down('Alt'); pg.mouse.click(*p); pg.keyboard.up('Alt'); waits(pg, 'pocket.cards.length === 3', 'a card gone', 3)
+    check('Alt+click throws away exactly that card; text, caret, tab and selection untouched', cards(pg) == n0[:1] + n0[2:] and text(pg) == t0 and ev(pg, '[ta.selectionStart, ta.selectionEnd]') == c0 and ev(pg, 'cur.path') == 'long.ts' and ev(pg, 'String(getSelection())') == s0, [len(cards(pg)), len(n0), text(pg) == t0, c0, ev(pg, '[ta.selectionStart, ta.selectionEnd]'), ev(pg, 'cur.path'), ev(pg, 'String(getSelection())')])
     p = ev(pg, "(() => { const r = pocket.cards[0].el.querySelector('.pk-pin').getBoundingClientRect(); return [r.left + 6, r.top + 6]; })()")
-    pg.keyboard.down('Shift'); pg.mouse.click(*p); pg.keyboard.up('Shift'); waits(pg, 'pocket.cards.length === 2', 'a card gone', 3)
-    cs = cards(pg); check('Shift+click on the pin throws away too, pins nothing', len(cs) == 2 and not any(c[3] for c in cs), [(c[0][:14], c[3]) for c in cs])
+    pg.keyboard.down('Alt'); pg.mouse.click(*p); pg.keyboard.up('Alt'); waits(pg, 'pocket.cards.length === 2', 'a card gone', 3)
+    cs = cards(pg); check('Alt+click on the pin throws away too, pins nothing', len(cs) == 2 and not any(c[3] for c in cs), [(c[0][:14], c[3]) for c in cs])
     open_file(pg, 'tall.ts'); sel(pg, 0, 59); key(pg, 'Alt+a'); sel(pg, 0, 39); key(pg, 'Alt+a'); time.sleep(.5)
     rs = [rect(pg, i) for i in range(len(cards(pg)))]; H2 = ev(pg, 'innerHeight')
     ov = [(a, b) for i, a in enumerate(rs) for b in rs[i + 1:] if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]]
