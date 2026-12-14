@@ -34,7 +34,7 @@
 .pk-pin svg { display: block; width: 12px; height: 12px; fill: none; stroke: var(--teal); stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
 .pk-pin:focus-visible { outline: none; }
 .pk-card.pin .pk-pin { opacity: 1; } .pk-card.pin .pk-pin svg { stroke: var(--hot); filter: drop-shadow(0 0 4px var(--hot)); }
-.pk-card pre { flex: 0 1 auto; min-height: 0; margin: 6px 0 0; padding-bottom: 2px; font: inherit; letter-spacing: .3px; white-space: pre; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; cursor: var(--mct); user-select: text; -webkit-user-select: text; }
+.pk-card pre { flex: 0 1 auto; min-height: 0; margin: 6px 0 0; padding-bottom: 2px; font: var(--code-fw, 400) var(--code-fs, 10px)/var(--code-lh, 15px) var(--code-ff, var(--mono)); letter-spacing: var(--code-ls, .3px); text-transform: var(--code-tt, none);   /* the editor's code face (editor/view.js measure, D122) */ white-space: pre; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; cursor: var(--mct); user-select: text; -webkit-user-select: text; }
 .pk-card pre::-webkit-scrollbar { display: none; }
 .pk-card pre, .pk-ttl { text-shadow: 0 -1px 0 color-mix(in srgb, var(--bg) 90%, transparent), 0 1px 0 color-mix(in srgb, var(--ink) 14%, transparent); }
 .pk-card.drag { z-index: 1; }

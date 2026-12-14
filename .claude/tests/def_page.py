@@ -23,6 +23,12 @@ with browser() as br:
     key(pg, 'Escape')
     open_file(pg, 'plain.js'); f12_at(pg, 'plain();', -1, 2)
     check('an ordinary name still finds its declaration', waits(pg, "!$('df').hidden && /function plain/.test($('dfCode').textContent)", 'def card'), ev(pg, "$('dfCode').textContent"))
+    # D122: the window code in the editor's face (editor/view.js measure → --code-*), also after a change of font and size in the menu while it is open
+    FACE = "(e => { const s = getComputedStyle(e); return [s.fontFamily, s.fontSize, s.lineHeight]; })"
+    for step in ('', 'setFont(fi + 1); setSize(szI === 2 ? 1 : szI + 1)'):
+        if step: ev(pg, step); time.sleep(.4)
+        m = ev(pg, f"[{FACE}(document.getElementById('hl')), {FACE}($('dfCode').querySelector('.q'))]")
+        check('D122: the window code as the editor code' + (' after another font and size' if step else ''), ev(pg, "!$('df').hidden") and m[0] == m[1], m)
     key(pg, 'Escape')
     check('no page errors', not pg.errs, pg.errs)
     pg.context.close(); stop(srv)

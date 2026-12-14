@@ -33,6 +33,12 @@ with browser() as br:
     pg = page(br, srv.url); ready(pg); open_file(pg, 'app.ts'); before = text(pg)
     sel(pg, 2); key(pg, 'Alt+a')
     check('one line: the line without its indent, its path and line', cards(pg) == [['const a = 1;', 'app.ts', 3, False]], cards(pg))
+    # D122: the code in a card in the size, line height, face and spacing of the editor's code, at every size of the editor and after a change of it
+    for sz, font in ((2, ''), (0, 'setFont(fi + 1); ')):
+        ev(pg, f"{font}setSize({sz})"); time.sleep(.3)
+        m = ev(pg, "(() => { const f = e => { const s = getComputedStyle(e); return [s.fontSize, s.lineHeight, s.fontFamily, s.letterSpacing]; }; return [f(document.getElementById('hl')), f(pocket.cards[0].el.querySelector('pre'))]; })()")
+        check(f'D122 size {sz}{" another font" if font else ""}: the card code as the editor code (size, line height, face, spacing)', m[0] == m[1], m)
+    ev(pg, 'setFont(fi - 1)')
     sel(pg, 1, 5); key(pg, 'Alt+a')
     check('five lines: the common indent stripped', cards(pg)[1][0] == 'if (x) {\n  const a = 1;\n  const b = 2;\n  return a + b;\n}', cards(pg))
     sel(pg, 0, col=3); key(pg, 'Alt+a')

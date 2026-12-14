@@ -29,7 +29,11 @@ stick.addEventListener('wheel', e => { edBody.scrollTop += e.deltaY; }, { passiv
 function measure() {
   // a whole number of pixels per line: fractional line heights are snapped differently by the two layers, and over thousands of lines the caret drifts off its text
   LH = Math.max(10, Math.round(parseFloat(getComputedStyle(hl).fontSize) * 1.85)); $('ed').style.setProperty('--lh', LH + 'px');
-  { const cs = getComputedStyle(hl); stick.style.fontFamily = cs.fontFamily; stick.style.fontSize = cs.fontSize; stick.style.fontWeight = cs.fontWeight; stick.style.letterSpacing = cs.letterSpacing; stick.style.tabSize = cs.tabSize; stick.style.textTransform = cs.textTransform; stickKey = '~'; }
+  { const cs = getComputedStyle(hl); stick.style.fontFamily = cs.fontFamily; stick.style.fontSize = cs.fontSize; stick.style.fontWeight = cs.fontWeight; stick.style.letterSpacing = cs.letterSpacing; stick.style.tabSize = cs.tabSize; stick.style.textTransform = cs.textTransform; stickKey = '~';
+    // the same face for the code shown outside the editor (a pocket card, the definition window): on the root, so a change of font or size in the menu
+    // (scene/looks.js sets them on #ed only, relayout brings it here) reaches the cards and windows already open
+    const rs = document.documentElement.style; rs.setProperty('--code-ff', cs.fontFamily); rs.setProperty('--code-fs', cs.fontSize); rs.setProperty('--code-lh', LH + 'px');
+    rs.setProperty('--code-fw', cs.fontWeight); rs.setProperty('--code-ls', cs.letterSpacing); rs.setProperty('--code-tt', cs.textTransform); }
   // a long sample: the piece of a long line is placed tens of thousands of characters in, where the error of a short one adds up to pixels
   const s = document.createElement('span'); s.textContent = '0'.repeat(5000); s.style.visibility = 'hidden'; hl.appendChild(s); CHW = s.getBoundingClientRect().width / 5000 || 6; s.remove();
   { const cs = getComputedStyle(hl); TAB = +cs.tabSize || 4; wideW.clear(); lineW = new Map(); plainC.clear(); wideCtx.font = cs.font; wideCtx.letterSpacing = cs.letterSpacing;

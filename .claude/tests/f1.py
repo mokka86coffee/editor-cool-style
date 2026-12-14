@@ -32,13 +32,7 @@ DFGEO = ("(() => { const e = document.getElementById('df'), r = e.getBoundingCli
          " return JSON.stringify([Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), c.backgroundColor, c.borderRadius, c.boxShadow, c.padding, q('.pk-bar'), q('#dfX'),"
          " q('.dots i:nth-child(2)'), q('#dfPath'), q('#dfCode'), q('#dfCode .q'), q('.pk-foot'), document.getElementById('dfFoot').textContent]); })()")
 # the definition card measured before F1 (the same file, server and window size): the frame must not move by a pixel
-DF_BEFORE = ('[240,120,300,130,"rgba(11, 15, 22, 0.96)","12px","rgba(0, 0, 0, 0.7) 0px 24px 70px 0px, rgba(0, 0, 0, 0.5) 0px 0px 0px 1px, rgba(255, 255, 255, 0.05) 0px 1px 0px 0px inset","0px 16px 10px 6px",'
-             '[7,1,276,36,"rgba(0, 0, 0, 0)","0px","16px / 24.8px system-ui, -apple-system, \\"Segoe UI\\", Roboto, sans-serif"],[19,14,11,11,"rgb(255, 95, 87)","50%","13.3333px Arial"],'
-             '[38,14,11,11,"rgb(254, 188, 46)","50%","italic 16px / 24.8px system-ui, -apple-system, \\"Segoe UI\\", Roboto, sans-serif"],'
-             '[82,10,151,19,"rgba(0, 0, 0, 0)","0px","10.5px / 10.5px \\"JetBrains Mono\\", \\"SF Mono\\", ui-monospace, Menlo, Consolas, monospace"],'
-             '[7,37,276,60,"rgba(0, 0, 0, 0)","0px","10.5px / 18.9px \\"JetBrains Mono\\", \\"SF Mono\\", ui-monospace, Menlo, Consolas, monospace"],'
-             '[7,37,276,19,"rgba(0, 0, 0, 0)","0px","10.5px / 18.9px \\"JetBrains Mono\\", \\"SF Mono\\", ui-monospace, Menlo, Consolas, monospace"],'
-             '[7,97,276,23,"rgba(0, 0, 0, 0)","0px","500 8px / 12.8px \\"Avenir Next\\", \\"Helvetica Neue\\", system-ui, sans-serif"],"Enter открыть · Esc закрыть"]')
+DF_BEFORE = ('[240,120,300,122,"rgba(11, 15, 22, 0.96)","12px","rgba(0, 0, 0, 0.7) 0px 24px 70px 0px, rgba(0, 0, 0, 0.5) 0px 0px 0px 1px, rgba(255, 255, 255, 0.05) 0px 1px 0px 0px inset","0px 16px 10px 6px",[7,1,276,36,"rgba(0, 0, 0, 0)","0px","16px / 24.8px system-ui, -apple-system, \\"Segoe UI\\", Roboto, sans-serif"],[19,14,11,11,"rgb(255, 95, 87)","50%","13.3333px Arial"],[38,14,11,11,"rgb(254, 188, 46)","50%","italic 16px / 24.8px system-ui, -apple-system, \\"Segoe UI\\", Roboto, sans-serif"],[82,10,151,19,"rgba(0, 0, 0, 0)","0px","10.5px / 10.5px \\"JetBrains Mono\\", \\"SF Mono\\", ui-monospace, Menlo, Consolas, monospace"],[7,37,276,51,"rgba(0, 0, 0, 0)","0px","8.64px / 16px \\"SF Mono\\", ui-monospace, Menlo, monospace"],[7,37,276,16,"rgba(0, 0, 0, 0)","0px","8.64px / 16px \\"SF Mono\\", ui-monospace, Menlo, monospace"],[7,88,276,23,"rgba(0, 0, 0, 0)","0px","500 8px / 12.8px \\"Avenir Next\\", \\"Helvetica Neue\\", system-ui, sans-serif"],"Enter открыть · Esc закрыть"]')
 SHOTS = os.environ.get('F1_SHOTS')
 def shot(pg, name):                                                              # a screenshot resizes the window once, which closes the cards: held back for the shot
     pg.evaluate("window.__hold = e => e.stopImmediatePropagation(); addEventListener('resize', __hold, true)")
@@ -155,7 +149,7 @@ with browser() as br:
     check('no page errors', not pg.errs, pg.errs)
     pg.context.close(); stop(srv)
 
-    # the definition card looks as it did before F1 (the same file, a fresh page, the default window size)
+    # the definition card keeps its frame, place and look; its code is in the editor's font and size (the same file, a fresh page, the default window size)
     srv = start(BIN, project({'plain.js': 'function plain() {\n  return 1;\n}\n\n\nplain();\n'}), home=tempfile.mkdtemp(prefix='home-', dir=TMP))
     pg = page(br, srv.url); ready(pg); open_file(pg, 'plain.js'); f12_at(pg, 'lain();')
     wait(pg, "!$('df').hidden && /function plain/.test($('dfCode').textContent)", 'def card'); time.sleep(.3)

@@ -42,7 +42,7 @@
   background: rgba(11,15,22,.96); border: 1px solid rgba(255,255,255,.07); border-radius: 12px; box-shadow: 0 24px 70px rgba(0,0,0,.7), 0 0 0 1px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05); }
 #df[hidden], #rv[hidden] { display: none; }
 #df .pk-bar, #rv .pk-bar { height: 36px; gap: 14px; } #dfPath { background: none; border: 0; padding: 4px 0; cursor: var(--mcp); } #dfPath:hover { color: #dbe6ee; } #dfCount { color: var(--hot); flex: none; min-width: 34px; text-align: right; letter-spacing: .2em; }
-#dfCode, #rvCode { margin: 0; padding-bottom: 3px; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; font: 400 10.5px/1.8 var(--mono); letter-spacing: .07em; color: #7f96a3; tab-size: 4; text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(190,230,235,.12); }
+#dfCode, #rvCode { margin: 0; padding-bottom: 3px; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; font: var(--code-fw, 400) var(--code-fs, 10.5px)/var(--code-lh, 1.8) var(--code-ff, var(--mono)); letter-spacing: var(--code-ls, .07em); text-transform: var(--code-tt, none); color: #7f96a3; tab-size: 4; text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(190,230,235,.12); }   /* the editor's code face (editor/view.js measure, D122) */
 #dfCode::-webkit-scrollbar, #rvCode::-webkit-scrollbar { display: none; }
 #dfCode .q.at::before { color: var(--hot); } #dfCode .q.note, #rvCode .q.note { color: #50687a; padding-left: 12px; } #dfCode .q.note::before, #rvCode .q.note::before { content: none; }
 #df .pk-foot, #rv .pk-foot { padding-left: 12px; }
