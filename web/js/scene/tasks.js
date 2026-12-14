@@ -105,11 +105,18 @@ tkPop.addEventListener('click', e => {
   if (a === 'new') tkGo('slides'); else if (a === 'next') tkNext(); else if (a === 'back') tkBack();
   else if (a === 'list') tkGo('list'); else if (a === 'edit') tkGo('slides', tk.open); else if (a === 'del') tkDel(tk.open);
 });
-// first in line (window, capture, before typing.js and pocket.js): inside the task window no editor key fires
+// first in line (window, capture, before typing.js and pocket.js): inside #wPop (tasks, meetings, coins, weather) no editor key fires
 addEventListener('keydown', e => {
-  if (tkPop.hidden || tkPop.dataset.m !== 'task' || !tkPop.contains(e.target)) return;
+  if (tkPop.hidden || !tkPop.contains(e.target)) return;
   if (typeof fxKey === 'function' && fxKey(e)) return;                                     // the key that wakes the screensaver goes nowhere, as everywhere
+  const other = tkPop.dataset.m !== 'task';
+  if (other && e.altKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyM') return;          // Alt+M still opens and closes the meetings, as from anywhere
   e.stopImmediatePropagation();
+  if (other) {                                                                             // the other lists: Esc closes, Enter submits their form
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && e.code === 'KeyS') e.preventDefault();    // not the browser's «save page»
+    else if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); wClose(); }
+    return;
+  }
   const t = e.target, f = t.dataset.f, mod = e.metaKey || e.ctrlKey;
   if (e.isComposing) return;
   if (mod && !e.altKey && e.code === 'KeyS') return e.preventDefault();                   // not the browser's «save page»

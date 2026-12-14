@@ -70,13 +70,33 @@ function meetToday() {
 }
 function meetTick() {
   const list = meetToday(), left = list.filter(o => o.state !== 'done').length, soon = list.find(o => o.state === 'next' && o.in <= 5), now = list.find(o => o.state === 'now' && o.in > -5), b = $('meetBtn');
-  b.className = now ? 'now' : soon ? 'soon' : ''; b.textContent = now ? 'встреча сейчас' : soon ? `встреча через ${soon.in} мин` : left ? `встречи · ${left}` : 'встречи';
+  b.classList.toggle('now', !!now); b.classList.toggle('soon', !now && !!soon); meetRemind(list, b); b.textContent = now ? 'встреча сейчас' : soon ? `встреча через ${soon.in} мин` : left ? `встречи · ${left}` : 'встречи';
   const key = now ? 'n' + now.m.at : soon ? 's' + soon.m.at : '';
   if (key && key !== meetKey) { ringEl.classList.remove('call'); void ringEl.offsetWidth; ringEl.classList.add('call'); setTimeout(() => ringEl.classList.remove('call'), 2900); energy = 1; kick(); snd('meet'); }   // the beacon calls: three rings, no words
   meetKey = key; document.title = (key ? '◉ ' : '') + document.title.replace(/^◉ /, '');
   if ($('wPop').dataset.m === 'meet' && !$('wPop').hidden) wPaint(true);
 }
 setInterval(meetTick, 15000);
+// reminders, on the same tick: at 90 and at 60 minutes before the next meeting a quiet sound (two different ones) and ~20 s of a soft blink
+// of the button; from 30 minutes to the start it breathes like a beacon. Only the strip's button moves; the list just marks the next one.
+// A threshold rings once per meeting: only a crossing seen by this page rings (a page opened inside it is silent), and what has rung is
+// kept in localStorage `beacon-meets-rung` (two tabs, a reload). The blink and the beacon are CSS classes, the sound obeys «звук».
+let meetSeen = { id: '', st: -1 }, meetPingT = 0, meetPingK = '';
+function meetPingOff(b) { clearTimeout(meetPingT); meetPingT = 0; meetPingK = ''; b.classList.remove('ping'); }
+function meetRemind(list, b) {
+  const nx = list.find(o => o.state === 'next' && o.in > 0), id = nx ? dayKey() + ' ' + nx.m.at + ' ' + nx.m.title : '';
+  const st = !nx ? 0 : nx.in <= 30 ? 30 : nx.in <= 60 ? 60 : nx.in <= 90 ? 90 : 0, was = meetSeen.id === id ? meetSeen.st : -1;
+  meetSeen = { id, st }; b.classList.toggle('beacon', st === 30);
+  if (meetPingK !== id + st) meetPingOff(b);                                                        // passed, gone, edited or one threshold nearer: the blink stops
+  if (!id || st === was || was === -1) return;                                                     // nothing new, or the first look: no missed sound is played
+  if (st === 90 || st === 60) {
+    let rung = lsGet('beacon-meets-rung', {}); if (!rung || typeof rung !== 'object') rung = {};
+    if (rung[id] && rung[id] <= st) return;
+    for (const k in rung) if (!k.startsWith(dayKey() + ' ')) delete rung[k];
+    rung[id] = st; lsSet('beacon-meets-rung', rung); snd(st === 90 ? 'meet90' : 'meet60');
+    meetPingOff(b); void b.offsetWidth; b.classList.add('ping'); meetPingK = id + st; meetPingT = setTimeout(() => meetPingOff(b), 20000);
+  }
+}
 
 // the small list above the strip: coins or meetings, add and remove
 const wp = $('wPop'); let wMsg = '';
@@ -97,7 +117,7 @@ function wPaint(keep) {
   } else {
     const d = new Date(), list = meetToday();
     wp.innerHTML = `<h3><span>встречи</span><span>${d.toLocaleDateString('ru', { day: 'numeric', month: 'long' })}</span></h3><form><input type="text" maxlength="80" spellcheck="false" autocomplete="off" placeholder="10:30 название" aria-label="Время и название"><button type="button" id="wKind" title="Переключить: только сегодня или каждый будний день">${meetOnce ? 'сегодня' : 'по будням'}</button></form>`
-      + (list.length ? list.map(o => `<div class="row ${o.state}"><time>${o.m.at}</time><span class="t">${esc(o.m.title)}</span><span class="st">${o.state === 'now' ? 'сейчас' : o.state === 'done' ? '' : o.m.wd ? 'будни' : 'сегодня'}</span><button type="button" data-i="${o.i}" aria-label="Убрать">×</button></div>`).join('') : `<div class="row"><span class="st">${d.getDay() % 6 ? 'на сегодня ничего' : 'выходной, встреч нет'}</span></div>`)
+      + (list.length ? list.map(o => `<div class="row ${o.state}${o === list.find(n => n.state === 'next' && n.in > 0) ? ' near' : ''}"><time>${o.m.at}</time><span class="t">${esc(o.m.title)}</span><span class="st">${o.state === 'now' ? 'сейчас' : o.state === 'done' ? '' : o.m.wd ? 'будни' : 'сегодня'}</span><button type="button" data-i="${o.i}" aria-label="Убрать">×</button></div>`).join('') : `<div class="row"><span class="st">${d.getDay() % 6 ? 'на сегодня ничего' : 'выходной, встреч нет'}</span></div>`)
       + `<div class="msg">${esc(wMsg)}</div>`;
   }
   const n = wp.querySelector('input'); if (n && keep) { n.value = val; if (foc) n.focus(); }

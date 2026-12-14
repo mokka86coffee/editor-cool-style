@@ -33,6 +33,14 @@
 #meetBtn { text-transform: uppercase; letter-spacing: .3em !important; font-size: 8.5px !important; display: flex; align-items: center; gap: 8px; }
 #meetBtn::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .5; }
 #meetBtn.soon, #meetBtn.now { color: var(--hot); } #meetBtn.soon::before, #meetBtn.now::before { opacity: 1; box-shadow: 0 0 9px 2px var(--hot); animation: liveblink .9s steps(2) infinite; }
+/* meeting reminders (strip.js meetRemind): at 90 and 60 minutes the button blinks softly ~20 s, from 30 minutes to the start it breathes
+   like a beacon; opacity only. The next meeting in the list is marked, nothing in the list moves. */
+#meetBtn.ping::before { opacity: 1; box-shadow: 0 0 8px 1px currentColor; } #meetBtn.ping { animation: meetPing 1.25s ease-in-out 16; }
+@keyframes meetPing { 50% { opacity: .5; } }
+#meetBtn.beacon { color: var(--hot); animation: meetBeacon 2.6s ease-in-out infinite; } #meetBtn.beacon::before { opacity: 1; box-shadow: 0 0 10px 2px var(--hot); }
+@keyframes meetBeacon { 0%, 100% { opacity: 1; } 50% { opacity: .22; } }
+@media (prefers-reduced-motion: reduce) { #meetBtn.ping, #meetBtn.beacon, #meetBtn.soon::before, #meetBtn.now::before { animation: none; } }
+#wPop .row.near { box-shadow: inset 2px 0 0 #4fd1c5; padding-left: 9px; } #wPop .row.near .t { color: #fff; } #wPop .row.near time { color: #8ff3e6; text-shadow: 0 0 10px rgba(79,209,197,.55); }
 #ring.call .pulse { animation: ping .9s ease-out 3; border-color: rgba(255,170,90,.95); border-width: 2px; }
 #wPop { position: absolute; z-index: 8; left: 19%; bottom: 172px; width: min(340px, 86vw); padding: 14px 16px 12px; border-radius: 10px; background: rgba(7,11,16,.94); border: 1px solid rgba(79,209,197,.16); box-shadow: 0 18px 60px rgba(0,0,0,.6); font: 400 10.5px/1 var(--mono); letter-spacing: .08em; color: #9db1c1; }
 #wPop[hidden] { display: none; } #wPop h3 { margin: 0 0 10px; font: inherit; font-size: 8.5px; letter-spacing: .32em; text-transform: uppercase; color: #5d7482; display: flex; justify-content: space-between; }

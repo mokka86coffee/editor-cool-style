@@ -1,0 +1,85 @@
+# F18: meeting reminders (js/scene/strip.js meetRemind, css/scene/strip.css). 90 minutes before the next meeting: one quiet sound and
+# ~20 s of a soft blink of the strip's «встречи» button; 60 minutes: a different sound and the same blink; from 30 minutes to the start:
+# the button breathes like a beacon. «звук» off: no sound, the blink stays. A page opened inside a threshold plays nothing; a reload
+# does not ring a threshold again (localStorage `beacon-meets-rung`). In the list the next meeting is marked and nothing moves.
+# A removed meeting recomputes the button at once; after the start the button is calm. Editor keys typed in the meetings' field do nothing.
+# The clock is moved by an init script (Date with an offset kept in sessionStorage); sounds are counted by a wrapper over snd() and,
+# across a reload, by the oscillators made.
+#   python3 .claude/tests/f18.py        (F18_SHOT=<file.png>: the open list, theme «лёд», Martian Mono)
+from beacon_test import *
+
+A = project({'app.ts': 'const a = 1;\n', 'b.ts': 'const b = 2;\n'})
+binary = build()
+CLOCK = """(() => { try {
+  const R = Date, off = () => +(sessionStorage.getItem('__off') || 0);
+  class D extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off()); } static now() { return R.now() + off(); } }
+  window.Date = D; window.__osc = 0;
+  const AC = window.AudioContext; if (AC) { const c = AC.prototype.createOscillator; AC.prototype.createOscillator = function () { window.__osc++; return c.call(this); }; }
+} catch (e) {} })()"""
+WRAP = "(() => { window.__k = []; const o = snd; window.snd = k => { if (sndOn) __k.push(k); o(k); }; })()"
+def at(pg, h, m, tick=True):                                                  # the page's clock: today at h:m:30
+    pg.evaluate("([h, m, t]) => { const R = Object.getPrototypeOf(Date), d = new R(); d.setHours(h, m, 30, 0); sessionStorage.setItem('__off', String(d - R.now())); if (t) meetTick(); }", [h, m, tick])
+def cls(pg): return pg.evaluate("document.getElementById('meetBtn').className")
+def has(pg, c): return c in cls(pg).split()
+def snds(pg): return pg.evaluate("window.__k")
+def anim(pg): return pg.evaluate("getComputedStyle(document.getElementById('meetBtn')).animationName")
+def setm(pg, ms): pg.evaluate("ms => { meets.length = 0; ms.forEach(([at, title]) => meets.push({ at, title, day: dayKey() })); lsSet('beacon-meets', meets); meetTick(); }", ms)
+def nopal(pg):                                                                # a reload opens the folder's tree in the palette
+    if pg.is_visible('#pal'): pg.focus('#pal input') if pg.is_visible('#pal input') else None; key(pg, 'Escape', .3)
+def reload(pg): pg.reload(); ready(pg); time.sleep(1.2); nopal(pg); pg.evaluate(WRAP)
+def lst(pg): return pg.evaluate("[...document.querySelectorAll('#wPop .row')].map(r => [r.classList.contains('near'), r.querySelector('.t') ? r.querySelector('.t').textContent : '', [r, ...r.querySelectorAll('*')].every(x => getComputedStyle(x).animationName === 'none')])")
+
+with browser() as br:
+    srv = start(binary, A, cwd=REPO, home=TMP)
+    pg = page(br, srv.url, CLOCK); ready(pg); open_file(pg, 'app.ts'); pg.evaluate(WRAP)
+    at(pg, 10, 0, False); setm(pg, [['11:35', 'демо A'], ['14:00', 'демо B']])
+    check('95 minutes: the button is calm, no sound', not has(pg, 'ping') and not has(pg, 'beacon') and snds(pg) == [] and anim(pg) == 'none', (cls(pg), snds(pg)))
+    check('nothing but a count on the button', 'демо' not in pg.inner_text('#strip'), pg.inner_text('#meetBtn'))
+    at(pg, 10, 5)
+    check('90 minutes: one sound and the blink', snds(pg) == ['meet90'] and has(pg, 'ping') and anim(pg) == 'meetPing', (snds(pg), cls(pg), anim(pg)))
+    at(pg, 10, 6)
+    check('the next tick inside the threshold rings nothing more', snds(pg) == ['meet90'], snds(pg))
+    time.sleep(20.5)
+    check('~20 s later the blink is gone', not has(pg, 'ping'), cls(pg))
+    at(pg, 10, 35)
+    check('60 minutes: a second, different sound and the blink', snds(pg) == ['meet90', 'meet60'] and has(pg, 'ping'), (snds(pg), cls(pg)))
+    at(pg, 11, 5)
+    check('30 minutes: the beacon holds, the blink is over', has(pg, 'beacon') and not has(pg, 'ping') and anim(pg) == 'meetBeacon', (cls(pg), anim(pg)))
+    at(pg, 11, 20)
+    check('still the beacon at 15 minutes, no more sounds', has(pg, 'beacon') and snds(pg) == ['meet90', 'meet60'], (cls(pg), snds(pg)))
+    pg.emulate_media(reduced_motion='reduce'); time.sleep(.2)
+    check('reduced motion: no animation, the beacon stays lit', anim(pg) == 'none' and has(pg, 'beacon'), anim(pg))
+    pg.emulate_media(reduced_motion='no-preference')
+    pg.click('#meetBtn'); time.sleep(.3); L = lst(pg)
+    check('the list: the next meeting marked, the other not, nothing moves', [r[0] for r in L] == [True, False] and L[0][1] == 'демо A' and all(r[2] for r in L), L)
+    pg.focus('#wPop input'); tabs0, cur0 = ev(pg, 'document.querySelectorAll(".tab").length'), ev(pg, 'cur && cur.path')
+    key(pg, 'Alt+w', .3); key(pg, 'Alt+e', .2)
+    check('Alt+W in the meetings field closes no file', ev(pg, 'cur && cur.path') == cur0 and ev(pg, 'document.querySelectorAll(".tab").length') == tabs0 and pg.is_visible('#wPop'), (cur0, ev(pg, 'cur && cur.path')))
+    key(pg, 'Escape', .3)
+    check('Esc still closes the list', not pg.is_visible('#wPop'))
+    # a reload inside a rung threshold: at 62 minutes the page opens, at 60 it sees the crossing, the store says it has rung
+    at(pg, 10, 33, False); reload(pg)
+    check('a page opened inside a threshold plays nothing', ev(pg, 'window.__osc') == 0 and not has(pg, 'ping'), ev(pg, 'window.__osc'))
+    at(pg, 10, 35)
+    check('a reload does not ring the 60 again', snds(pg) == [] and not has(pg, 'ping'), snds(pg))
+    pg.click('#meetBtn'); time.sleep(.3); pg.click('#wPop .row button[data-i]'); time.sleep(.3)
+    check('the meeting removed: the button recomputed at once', not has(pg, 'ping') and not has(pg, 'beacon') and len(lst(pg)) == 1, cls(pg))
+    key(pg, 'Escape', .3)
+    # «звук» off: no sound, the blink stays
+    ev(pg, 'sndToggle()'); at(pg, 12, 25); at(pg, 12, 30)
+    check('sound off: no sound, the blink is there', snds(pg) == [] and has(pg, 'ping'), (snds(pg), cls(pg)))
+    ev(pg, 'sndToggle()')
+    at(pg, 13, 10, False); reload(pg)
+    check('opened at 50 minutes: no sound, no blink', ev(pg, 'window.__osc') == 0 and not has(pg, 'ping') and not has(pg, 'beacon'), (ev(pg, 'window.__osc'), cls(pg)))
+    at(pg, 13, 35, False); reload(pg)
+    check('opened at 25 minutes: the beacon at once, no sound', ev(pg, 'window.__osc') == 0 and has(pg, 'beacon'), (ev(pg, 'window.__osc'), cls(pg)))
+    at(pg, 14, 0)
+    check('the meeting started: no beacon, no blink', not has(pg, 'beacon') and not has(pg, 'ping') and has(pg, 'now'), cls(pg))
+    shot = os.environ.get('F18_SHOT')
+    if shot:
+        at(pg, 9, 50); setm(pg, [['09:30', 'утренний созвон'], ['10:30', 'разбор задач команды'], ['16:00', 'планирование спринта']])
+        fi = pg.evaluate("FONTS.findIndex(f => JSON.stringify(f).includes('Martian'))")
+        ev(pg, f"(setTheme(THEMES.findIndex(t => t[0] === 'лёд')), setFont({fi}))"); time.sleep(.8)
+        pg.click('#meetBtn'); time.sleep(.6); pg.screenshot(path=shot)
+    check('a clean console', not pg.errs, pg.errs)
+done('f18')
