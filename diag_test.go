@@ -53,12 +53,13 @@ func TestDiagTs(t *testing.T) {
 
 const eslintStub = `console.log('a plugin that prints');   // the host must keep this off its answers
 class ESLint {
-  constructor(o) { this.cwd = o.cwd; }
+  constructor(o) { this.cwd = o.cwd; this.fix = !!o.fix; }
   async isPathIgnored(f) { return f.endsWith('ignored.js'); }
   async lintText(text, o) {
     const messages = [];
     text.split('\n').forEach((l, i) => { const c = l.indexOf('console.log'); if (c >= 0) messages.push({ line: i + 1, column: c + 1, endLine: i + 1, endColumn: c + 12, severity: 1, message: 'Unexpected console statement.', ruleId: 'no-console' }); });
     if (text.includes('BOOM')) throw new Error('boom');
+    if (this.fix) return [{ filePath: o.filePath, messages, output: text.includes("var ") ? text.replace(/var /g, "let ") : undefined }];
     return [{ filePath: o.filePath, messages }];
   }
 }

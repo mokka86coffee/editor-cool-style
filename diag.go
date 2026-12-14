@@ -128,10 +128,11 @@ type lintHost struct {
 }
 
 type lintResp struct {
-	ID    int    `json:"id"`
-	Ok    bool   `json:"ok"`
-	Err   string `json:"err"`
-	Items []struct {
+	ID     int     `json:"id"`
+	Ok     bool    `json:"ok"`
+	Err    string  `json:"err"`
+	Output *string `json:"output"` // a fix request: the text after ESLint's fixes, when they changed it
+	Items  []struct {
 		Line    int    `json:"line"`
 		Col     int    `json:"col"`
 		EndLine int    `json:"endLine"`
