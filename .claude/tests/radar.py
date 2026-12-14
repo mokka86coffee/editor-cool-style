@@ -6,6 +6,7 @@
 # a narrow window; reduced motion; the nine themes.
 #   python3 .claude/tests/radar.py        (RADAR_SHOTS=<folder>: also the three screenshots for the owner)
 from beacon_test import *
+import json
 
 def repo(n_files, changed, deleted=(), extra=None, nest=lambda i: f'pkg{i % 7}/sub{i % 3}'):
     """A git project of n_files files, then `changed` of them modified, `deleted` removed, `extra` added (untracked)."""
@@ -194,6 +195,30 @@ with browser() as br:
     st = ev(pg, "[['R', ' '], ['R', 'M'], ['A', 'D'], ['D', ' '], ['M', 'D'], ['A', 'M'], ['?', '?'], ['M', ' ']].map(([x, y]) => rdSt(x, y))")
     check('status: renamed is modified; D only when the worktree letter is D (or a staged removal)', st == ['M', 'M', 'D', 'D', 'D', 'A', 'A', 'M'], st)
     end(srv, pg, 'keys')
+
+    # ---- D115: the radar follows git, not the tabs: two files opened by their labels, the first closed by Alt+click on its tab, then the current by Alt+W ----
+    srv, pg = fresh(br, repo(60, [5, 22, 41])); loaded(pg, 3)
+    RS = "(() => { rdPaint(); return [[...document.querySelectorAll('.rd-lab')].map(l => l.rdF.path).sort(), rd.lay.files.length, !!rd.hov, [...rd.bc.values()].filter(e => e.classList.contains('dm')).length]; })()"
+    def lab_open(skip):
+        lb = ev(pg, "(s => { for (const l of document.querySelectorAll('.rd-lab')) { if (s.includes(l.rdF.path)) continue; const r = l.querySelector('b').getBoundingClientRect(); return [l.rdF.path, r.left + r.width / 2, r.top + r.height / 2]; } })(%s)" % json.dumps(skip))
+        pg.mouse.move(lb[1], lb[2]); time.sleep(.2); pg.mouse.click(lb[1], lb[2]); wait(pg, f"cur && cur.path === {lb[0]!r}", 'opened by label', 4); return lb[0]
+    def tab_at(p): return ev(pg, f"(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('.tab[data-i=\"' + order.findIndex(d => d.path === {p!r}) + '\"]').getBoundingClientRect())")
+    s0 = ev(pg, RS); a = lab_open([]); b = lab_open([a])
+    t = tab_at(a); pg.mouse.move(*t, steps=8); pg.keyboard.down('Alt'); pg.mouse.click(*t); pg.keyboard.up('Alt'); time.sleep(.5)
+    s1 = ev(pg, RS)
+    check('D115: Alt+click on the tab of an earlier file: every light, label and beacon stays, none dimmed', ev(pg, "order.map(d => d.path)") == [b] and s0[1] == 3 and s1 == s0, [s0, s1])
+    key(pg, 'Alt+KeyW', .5); s2 = ev(pg, RS)
+    check('D115: Alt+W on the current tab: the radar stays the same', ev(pg, "order.length") == 0 and s2 == s0, [s0, s2])
+    end(srv, pg, 'D115 tabs')
+
+    # ---- D115: the code field grows over the labels and shrinks back (a tall file opened, then the tabs closed): the labels come back by themselves ----
+    srv, pg = fresh(br, repo(60, [5, 22, 41]), 2000, 1140); loaded(pg, 3)
+    NL = "document.querySelectorAll('.rd-lab').length"
+    def frames(): pg.mouse.move(5, 5); pg.mouse.move(6, 6); time.sleep(.4)          # a headless page draws frames (and so resize callbacks) only on input
+    n0 = ev(pg, NL); ev(pg, "document.querySelector('.ed').style.cssText += ';top:0;bottom:0;left:0;right:0;height:auto;width:auto'"); frames(); n1 = ev(pg, NL)
+    ev(pg, "document.querySelector('.ed').style.cssText = ''"); frames(); n2 = ev(pg, NL)
+    check('D115: the code field covers the radar, then shrinks: the labels step aside and come back without a manual repaint', [n0, n1, n2] == [3, 0, 3], [n0, n1, n2])
+    end(srv, pg, 'D115 resize')
 
     # ---- a narrow window; reduced motion ----
     srv, pg = fresh(br, repo(10, [1, 2]), w=820, h=800)

@@ -6,7 +6,7 @@ const RADAR_FLAT = 15;                     // threshold: with more changed files
 const RD_RINGS = 4;                        // at most this many rings; a folder on the last ring carries one light with the count of what is inside
 const RD_OWN = { 'лёд': '#6fd6ff', 'янтарь': '#ffc94a', 'пурпур': '#d58cff' }, RD_DEF = '#ff9a3c', RD_NEW = '#7dffb0', RD_DEL = '#ff6b70';   // radar colour by theme, orange where the theme has none of its own
 const RD_WORD = { M: 'изменён', A: 'новый', D: 'удалён' };
-const rd = { chg: [], msg: '', hov: null, seq: 0, ms: 0, lay: null, th: -1, soon: 0, raf: 0, mx: -1, my: 0, cols: null, pos: new Map(), chip: null, chipT: 0, bc: new Map() };
+const rd = { chg: [], msg: '', hov: null, seq: 0, ms: 0, lay: null, th: -1, soon: 0, raf: 0, edRaf: 0, mx: -1, my: 0, cols: null, pos: new Map(), chip: null, chipT: 0, bc: new Map() };
 const rdC = document.createElement('canvas'), rdG = rdC.getContext('2d'), rdBox = document.createElement('div');
 rdC.id = 'rdC'; rdC.setAttribute('aria-hidden', 'true'); ringEl.before(rdC);
 rdBox.id = 'rd'; rdBox.innerHTML = '<div id="rdBc" aria-hidden="true"></div><div id="rdLabs" aria-hidden="true"></div><div id="rdPath" class="cap"></div><div id="rdChip" hidden></div>'; hero.appendChild(rdBox);
@@ -286,3 +286,4 @@ rdLabs.addEventListener('mouseover', e => { const l = rdLabOf(e.target); if (!l)
 rdLabs.addEventListener('mouseout', e => { if (rdLabOf(e.target) && !rdLabOf(e.relatedTarget) && e.relatedTarget !== rdC) rdHover(null); });
 rdLabs.addEventListener('click', e => { const l = rdLabOf(e.target); if (l) rdPick(l.rdF); });
 new MutationObserver(() => { if (rd.lay && rd.th !== themeI) { rd.th = themeI; rdPaint(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });   // a new theme sets --hot on <html>
+if (window.ResizeObserver) new ResizeObserver(() => { if (rd.lay && rdOn() && !rd.edRaf) rd.edRaf = requestAnimationFrame(() => { rd.edRaf = 0; if (rd.lay && rdOn()) rdPaint(); }); }).observe(document.querySelector('.ed'));   // the code field grows or shrinks (a file opened or closed): the labels it pushed away come back, those it now covers step aside
