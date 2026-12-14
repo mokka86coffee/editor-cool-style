@@ -1,0 +1,22 @@
+/* completion box (js/editor/complete.js): a dark glass shard under the word, lit from the left, no frame */
+#cmp { position: fixed; left: 0; top: 0; z-index: 40; min-width: 16ch; max-width: 52ch; padding: 5px 0 6px; pointer-events: none; opacity: 0; visibility: hidden;
+  background: radial-gradient(120% 90% at 0 0, color-mix(in srgb, var(--teal) 9%, transparent), transparent 60%), linear-gradient(100deg, rgba(8,15,22,.84), rgba(5,9,14,.7) 60%, rgba(5,9,14,.5)); -webkit-backdrop-filter: blur(7px) saturate(1.25); backdrop-filter: blur(7px) saturate(1.25);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); box-shadow: 0 14px 34px -10px rgba(0,0,0,.8);
+  transition: opacity .11s ease-out, visibility 0s .11s; }
+#cmp.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .11s ease-out; }
+#cmp::before { content: ""; position: absolute; left: 0; right: 18%; top: 0; height: 1px; background: linear-gradient(90deg, var(--teal), color-mix(in srgb, var(--teal) 25%, transparent) 45%, transparent); opacity: .7; }
+#cmp.up::before { top: auto; bottom: 0; }
+#cmp::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(180deg, rgba(190,230,235,.025) 0 1px, transparent 1px 3px); }
+.cp-i { position: relative; display: flex; align-items: baseline; gap: 3ch; padding: 0 12px 0 14px; line-height: var(--ch, 18px); white-space: nowrap; color: #7f96a3; cursor: var(--mcp, pointer);
+  text-shadow: 0 1px 0 rgba(0,0,0,.8); transition: color .08s; }
+.cp-i span { overflow: hidden; text-overflow: ellipsis; }
+.cp-i b { font-weight: inherit; color: color-mix(in srgb, var(--teal) 75%, #fff 10%); text-shadow: 0 0 9px color-mix(in srgb, var(--teal) 55%, transparent); }
+.cp-i em { margin-left: auto; font-style: normal; font-size: .74em; letter-spacing: .08em; color: var(--mute, #5d6f7a); opacity: .6; }
+.cp-i:nth-child(n+4) { opacity: .82; } .cp-i:nth-child(n+6) { opacity: .64; } .cp-i:nth-child(n+8) { opacity: .5; }   /* the list dissolves downwards, as the code does */
+.cp-i:hover { color: #b9cad2; opacity: 1; }
+.cp-i.on { opacity: 1; color: #eaf6f8; text-shadow: 0 0 12px color-mix(in srgb, var(--teal) 70%, transparent), 0 1px 0 rgba(0,0,0,.8);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--teal) 24%, transparent), color-mix(in srgb, var(--teal) 6%, transparent) 55%, transparent); }
+.cp-i.on::after { content: ""; position: absolute; left: 0; right: 10%; bottom: 0; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--teal) 80%, transparent), transparent); }
+.cp-i.on::before { content: ""; position: absolute; left: 0; top: 3px; bottom: 3px; width: 2px; background: var(--hot); box-shadow: 0 0 10px 2px var(--hot), 0 0 2px var(--hot); }
+.cp-i.on b { color: var(--hot); text-shadow: 0 0 10px color-mix(in srgb, var(--hot) 70%, transparent); }
+.cp-i.on em { opacity: .85; }

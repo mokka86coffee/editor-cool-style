@@ -60,6 +60,7 @@
 | открытые файлы: `docs`, `cur`, `show`, `openFile`, `save`, `closeDoc` | `js/editor/docs.js` |
 | вкладки слева, подпись у маяка, `flash` | `js/editor/captions.js` |
 | ввод и все горячие клавиши (`insert`, обработчики `keydown`) | `js/editor/typing.js` |
+| автоподстановка (F13): `CMP`, `cmpCandidates` — единственное место, где собираются источники (файл, вкладки; сюда же — имена проекта), `cmpBuild`/`cmpIndex` — набор имён файла (через 350 мс простоя; >20 000 строк — окно ±2000), `cmpKey` — клавиши плашки в фазе захвата до `typing.js`, стили `css/editor/complete.css` | `js/editor/complete.js` |
 | своя отмена (`histRecord`, `histStep`), изменённые строки (`lineMarks`) | `js/editor/history.js` |
 | высота поля кода (`EDH`, `setEdH`; последняя ступень — всё окно: `edFull` (объявлен в `stage.js`, гасит `kick`), класс `html.edfull`, стили в `css/editor/code.css`) | `js/editor/height.js` |
 | палитра файлов и дерево, смена папки | `js/tools/palette.js` |
