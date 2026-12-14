@@ -44,7 +44,7 @@ function cmNone() { const boxes = [...$('cmFiles').querySelectorAll('input')]; r
 async function cmOpen() {
   if (toolStop()) return;
   if (!cmEl.hidden) return cmMsg.focus();
-  if (cm.phase === 'push' || cm.phase === 'pushfail') { cmEl.hidden = false; cmGrow(); return cmMsg.focus(); }   // closed during push: shown as it is; after a failed push the disk pushes again
+  if (cm.phase === 'save' || cm.phase === 'push' || cm.phase === 'pushfail') { cmEl.hidden = false; cmGrow(); return cmMsg.focus(); }   // closed during the commit or push: shown as it is; after a failed push the disk pushes again
   if (cm.opening) return;                                                                   // a second Alt+K while the list is still loading must not start a second git and call the first one busy
   cm.opening = true;
   try {
@@ -122,7 +122,7 @@ function cmDisk() {                                                             
 }
 function cmClose() {
   if (cmEl.hidden) return; lsSet('beacon-commit-msg', cmMsg.value);
-  if (cm.phase === 'push') { cmEl.hidden = true; if (cur) ta.focus({ preventScroll: true }); return; }   // the commit is made: push goes on, its result comes as a flash (cmEnd)
+  if (cm.phase === 'save' || cm.phase === 'push') { cmEl.hidden = true; if (cur) ta.focus({ preventScroll: true }); return; }   // git has the message: the commit and its hooks (post-commit too) go on to the end, as does push; the result comes as a flash (cmEnd)
   if (cmBusy || cm.phase === 'ready') { cm.closing = true; call('commitkill').catch(() => {}); }   // git is still waiting: let it go, nothing is committed
   cmClock(false); cmBusy = false; cm.phase = ''; cmState('', ''); cmEl.hidden = true; if (cur) ta.focus({ preventScroll: true }); readBranch();
 }

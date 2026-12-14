@@ -1,4 +1,5 @@
-# D28 D29 D31 D32 D33: the commit window and the terminal strip.
+# D28 D29 D31 D32 D33 D126: the commit window and the terminal strip.
+#   D126 the post-commit hook (husky: its own "git add" + "git commit -n") runs to its end, also with the window closed by Esc meanwhile
 #   D33  0x1e and other control bytes in a command's output arrive as printed; a fake end mark changes neither code nor folder
 #   D29  commit.verbose=true: no diff in the message
 #   D28  a file named "-x.txt" is unticked, ticked and committed
@@ -82,5 +83,43 @@ with browser() as br:
     open(hook, 'w').write('#!/bin/sh\nexit 0\n'); pg.click('#cmGo')
     ok = waits(pg, "cm.phase === 'done'", 'the second push', 15)
     check('D32e the disk pushes again after the remote is fixed', ok and git(bare, 'rev-parse', 'HEAD') == git(d, 'rev-parse', 'HEAD'), ev(pg, 'cm.phase'))
+    stop(srv)
+# ---- D126: the post-commit hook runs to its end, and may commit again itself (husky: "git add" + "git commit -n")
+d = project({'a.txt': 'one\n', 'version.txt': 'v1\n'}, git=True)
+for c in (['config', 'user.name', 't'], ['config', 'user.email', 't@t']): git(d, *c)
+ph = os.path.join(d, '.git', 'hooks', 'post-commit')
+open(ph, 'w').write('#!/bin/sh\nsleep 2\necho v2 > version.txt\ngit add version.txt && git commit -n -m bump\necho "rc=$?" > hook-rc.txt\necho hook-end\n'); os.chmod(ph, 0o755)
+open(os.path.join(d, 'a.txt'), 'a').write('two\n')
+with browser() as br:
+    srv = start(binary, d, cwd=REPO); pg = page(br, srv.url); ready(pg)
+    ev(pg, "localStorage.setItem('beacon-commit-msg', ''), localStorage.setItem('beacon-commit-push', '0')")
+    key(pg, 'Alt+k'); wait(pg, "!$('cm').hidden && cm.phase === 'ready'", 'git to wait for the message (D126)', 10)
+    pg.focus('#cmMsg'); key(pg, 'Meta+a', .05); pg.keyboard.type('D126 subject'); pg.click('#cmGo')
+    ok = waits(pg, "cm.phase === 'done'", 'the commit with its post-commit hook', 15); time.sleep(1)
+    rc = open(os.path.join(d, 'hook-rc.txt')).read().strip() if os.path.exists(os.path.join(d, 'hook-rc.txt')) else None
+    subj = git(d, 'log', '-2', '--format=%s').split('\n')[:2]
+    st = git(d, 'status', '--porcelain', '--', 'version.txt')
+    check('D126a post-commit with its own "git add" + "git commit -n": rc=0, two commits, version.txt clean, the hook\'s output in the log',
+          ok and rc == 'rc=0' and subj == ['bump', 'D126 subject'] and st == '' and 'hook-end' in ev(pg, LOG), (ok, rc, subj, st, ev(pg, LOG)[-300:]))
+    stop(srv)
+
+# D126b: the window closed (Esc) while the post-commit hook still runs: git and the hook go on to the end, the result comes as a flash
+for f in ('hook-rc.txt',): os.remove(os.path.join(d, f))
+open(ph, 'w').write('#!/bin/sh\nsleep 2\necho v3 > version.txt\ngit add version.txt && git commit -n -m bump2\necho "rc=$?" > hook-rc.txt\n')
+open(os.path.join(d, 'a.txt'), 'a').write('three\n')
+with browser() as br:
+    srv = start(binary, d, cwd=REPO); pg = page(br, srv.url); ready(pg)
+    ev(pg, "localStorage.setItem('beacon-commit-msg', ''), localStorage.setItem('beacon-commit-push', '0')")
+    key(pg, 'Alt+k'); wait(pg, "!$('cm').hidden && cm.phase === 'ready'", 'git to wait (D126b)', 10)
+    pg.focus('#cmMsg'); key(pg, 'Meta+a', .05); pg.keyboard.type('D126 esc'); pg.click('#cmGo')
+    for _ in range(100):
+        if git(d, 'log', '-1', '--format=%s').strip() == 'D126 esc': break
+        time.sleep(.05)
+    pg.focus('#cmMsg'); key(pg, 'Escape', .3); hid = ev(pg, "$('cm').hidden")
+    f = waits(pg, "flashMsg && flashMsg[0] === 'закоммичено'", 'the flash after the hook', 15); time.sleep(.5)
+    rc = open(os.path.join(d, 'hook-rc.txt')).read().strip() if os.path.exists(os.path.join(d, 'hook-rc.txt')) else None
+    subj = git(d, 'log', '-2', '--format=%s').split('\n')[:2]
+    check('D126b Esc while post-commit runs: the window closes, the hook ends (rc=0, its own commit made), a flash says "закоммичено"',
+          hid and f and rc == 'rc=0' and subj == ['bump2', 'D126 esc'] and git(d, 'status', '--porcelain', '--', 'version.txt') == '', (hid, f, rc, subj))
     stop(srv)
 done('commit_term')

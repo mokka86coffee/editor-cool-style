@@ -94,7 +94,7 @@ function haltRuns(why, shut) {
     tmAdd(why + ' · команда остановлена', 'err'); tmPaint(); tmBottom();
   }
   tm.run = 0; tm.early = null;
-  if ((!cmEl.hidden || cm.phase === 'push') && (cmBusy || cm.phase === 'ready')) {   // push goes on with the window closed
+  if ((!cmEl.hidden || cm.phase === 'save' || cm.phase === 'push') && (cmBusy || cm.phase === 'ready')) {   // a commit with its hooks and push go on with the window closed
     if (online) call('commitkill').catch(() => {});
     const was = cm.phase;
     cmClock(false); cmBusy = false; cm.armed = false; cm.restart = false; cmLine = null; cmCarry = '';
