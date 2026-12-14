@@ -8,11 +8,34 @@ ta.addEventListener('input', () => { energy = Math.min(1, energy + .22); if (cur
 ta.addEventListener('keyup', e => { if (/^(Arrow|Page|Home|End)/.test(e.key)) reveal(); });
 document.addEventListener('selectionchange', () => { if (document.activeElement === ta) queueDraw(); });
 edBody.addEventListener('scroll', () => { edBody.style.setProperty('--top', Math.min(48, edBody.scrollTop) + 'px'); queueDraw(); }, { passive: true });
+// A word is letters, digits, _ and $ only: a dot ends it, so in a.b each name is its own word. The browser on a Mac takes a.b for one word
+// (double click, Alt+Backspace, Alt+arrows), so these go through here. Stepping skips what is not a word, then the word; deleting stops at a line break.
+const wordCh = c => c !== undefined && /[\p{L}\p{N}_$]/u.test(c);
+const wordBack = (v, i, nl) => { while (i > 0 && !wordCh(v[i - 1]) && (nl || v[i - 1] !== '\n')) i--; while (i > 0 && wordCh(v[i - 1])) i--; return i; };
+const wordFwd = (v, i, nl) => { while (i < v.length && !wordCh(v[i]) && (nl || v[i] !== '\n')) i++; while (i < v.length && wordCh(v[i])) i++; return i; };
+ta.addEventListener('mousedown', e => {   // a double click selects the word under it, not the whole a.b
+  if (e.detail !== 2 || e.button || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
+  const v = ta.value, i = ta.selectionStart; if (ta.selectionEnd !== i || !(wordCh(v[i]) || (wordCh(v[i - 1]) && v[i] !== undefined && !/\s/.test(v[i])))) return;   // a blank or the line end after a word: the browser's own
+  let a = i, b = i; while (wordCh(v[a - 1])) a--; while (wordCh(v[b])) b++;
+  e.preventDefault(); ta.setSelectionRange(a, b);
+});
 ta.addEventListener('keydown', e => {
-  const altBk = e.altKey && !e.shiftKey && !e.metaKey && !e.ctrlKey && e.key === 'Backspace';   // the one Alt key this handler takes
-  if (!cur || e.metaKey || e.ctrlKey || (e.altKey && !altBk) || e.isComposing) return;
+  const altBk = e.altKey && !e.shiftKey && !e.metaKey && !e.ctrlKey && e.key === 'Backspace';   // the Alt keys this handler takes: Backspace, Delete, Left, Right
+  const altW = e.altKey && !e.metaKey && !e.ctrlKey && ((e.key === 'Delete' && !e.shiftKey) || e.key === 'ArrowLeft' || e.key === 'ArrowRight');
+  if (!cur || e.metaKey || e.ctrlKey || (e.altKey && !altBk && !altW) || e.isComposing) return;
   const v = ta.value, s = ta.selectionStart, en = ta.selectionEnd, unit = cur.unit, k = e.key;
-  if (altBk && !(s === en && (v[s - 1] === ' ' || v[s - 1] === '\t'))) return;                 // no blank left of the caret: the browser deletes the word
+  const cut = (a, b) => {   // one step of undo, apart from the keys before it
+    e.preventDefault(); const was = cur.hist[cur.hist.length - 1]; if (was) was.lock = true;
+    ta.setSelectionRange(a, b); insert(''); ta.setSelectionRange(a, a);                     // at the end of the file the browser leaves the caret before the last line break
+    const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s, s]; h.s1 = [a, a]; h.lock = true; }
+  };
+  if (altW && (k === 'ArrowLeft' || k === 'ArrowRight')) {
+    e.preventDefault(); const back = ta.selectionDirection === 'backward', anc = back ? en : s, f = k === 'ArrowLeft' ? wordBack(v, back ? s : en, true) : wordFwd(v, back ? s : en, true);
+    if (e.shiftKey) ta.setSelectionRange(Math.min(anc, f), Math.max(anc, f), f < anc ? 'backward' : 'forward'); else ta.setSelectionRange(f, f);
+    return;
+  }
+  if (altW && k === 'Delete') { const b = s === en ? wordFwd(v, s, false) : s; if (b > s) cut(s, b); return; }   // a selection or a line break: the browser's own delete
+  if (altBk && !(s === en && (v[s - 1] === ' ' || v[s - 1] === '\t'))) { const a = s === en ? wordBack(v, s, false) : s; if (a < s) cut(a, s); return; }
   if (k === 'Tab') {
     e.preventDefault();
     if (s === en && !e.shiftKey) return insert(unit);
@@ -32,10 +55,7 @@ ta.addEventListener('keydown', e => {
     else if ((v[s] === undefined || /[\s)\]},;]/.test(v[s])) && !single(k, v[s - 1])) { e.preventDefault(); insert(k + CLOSE[k]); ta.setSelectionRange(s + 1, s + 1); }
   } else if ((k === ')' || k === ']' || k === '}') && s === en && v[s] === k) { e.preventDefault(); ta.setSelectionRange(s + 1, s + 1); }
   else if (altBk) {   // Alt+Backspace takes the spaces and tabs left of the caret, up to the code or the start of the line; the line itself stays. One step of undo, apart from the backspaces before it
-    e.preventDefault(); let a = s; while (a > 0 && (v[a - 1] === ' ' || v[a - 1] === '\t')) a--;
-    const was = cur.hist[cur.hist.length - 1]; if (was) was.lock = true;
-    ta.setSelectionRange(a, s); insert(''); ta.setSelectionRange(a, a);                     // at the end of the file the browser leaves the caret before the last line break
-    const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s, s]; h.s1 = [a, a]; h.lock = true; }
+    let a = s; while (a > 0 && (v[a - 1] === ' ' || v[a - 1] === '\t')) a--; cut(a, s);
   }
   else if (k === 'Backspace' && s === en && s > 0 && CLOSE[v[s - 1]] && CLOSE[v[s - 1]] === v[s] && !single(v[s - 1], v[s - 2])) { e.preventDefault(); ta.setSelectionRange(s - 1, s + 1); insert(''); }   // at the end of the file both sides are missing, and undefined === undefined must not count as a pair; two quotes are a pair only where the left one could open ("a"|"b" loses one)
 });
