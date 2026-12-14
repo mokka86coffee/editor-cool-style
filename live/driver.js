@@ -73,8 +73,11 @@ function main({ file, root, timeoutMs }) {
     const found = findTs(file) // needed for plain JS too: files it imports may be TypeScript
     let src = source
     if (found) src = hoistJestMocks(found.ts, src, file) // jest.mock goes above the imports, as in Jest
-    const code = instrument(src, { ts: isTs })
-    if (!isTs) prepared = { code, lineMap: null, tsDir: found && found.dir }
+    // a plain .js goes through the compiler too when there is one, as the files it imports do (runtime.js):
+    // React projects keep JSX in .js, and node alone stops at the first '<' before any line is run
+    const viaTs = isTs || (ext === '.js' && !!found)
+    const code = instrument(src, { ts: viaTs })
+    if (!viaTs) prepared = { code, lineMap: null, tsDir: found && found.dir }
     else {
       if (!found) throw new Error('Не найден компилятор TypeScript: поставьте typescript в проект (npm i -D typescript)')
       prepared = { ...transpile(found.ts, code, file), tsDir: found.dir }

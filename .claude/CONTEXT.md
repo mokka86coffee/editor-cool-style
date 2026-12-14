@@ -169,4 +169,5 @@
 - `terminal.py` — команды, `cd`, остановка, история.
 - `tabs.py`, `pinned_context.py` — вкладки слева и плитки контекста.
 - `live_ts_go.py` — Live на TypeScript, затем Go, затем снова TypeScript.
+- `d116.py` — Live на `.js` с JSX и импортами (как в React-проекте), включение Alt+L и пунктом меню.
 - `git_screen_slow_fetch.py` — экран git при зависшем fetch.
