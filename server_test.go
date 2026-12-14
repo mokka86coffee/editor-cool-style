@@ -704,3 +704,34 @@ func TestNoCookieRefused(t *testing.T) {
 		t.Fatalf("/other: %d", w.Code)
 	}
 }
+
+// The ssh server build takes the working folder only when it is Beacon's own
+// source folder, and only when no source folder was found otherwise.
+func TestBuildDir(t *testing.T) {
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	repo := filepath.Join(root, "repo")
+	fakeTree(t, repo, beaconMarks)
+	if d := buildDir("", repo); d != repo {
+		t.Fatalf("beacon cwd: %q", d)
+	}
+	foreign := filepath.Join(root, "foreign")
+	fakeTree(t, foreign, beaconMarks)
+	fakeTree(t, foreign, map[string]string{"go.mod": "module example.com/proj\n"})
+	if d := buildDir("", foreign); d != "" {
+		t.Fatalf("foreign module accepted: %q", d)
+	}
+	suffix := filepath.Join(root, "suffix")
+	fakeTree(t, suffix, beaconMarks)
+	fakeTree(t, suffix, map[string]string{"go.mod": "module beacon-fork\n"})
+	if d := buildDir("", suffix); d != "" {
+		t.Fatalf("module with suffix accepted: %q", d)
+	}
+	nomod := filepath.Join(root, "nomod")
+	fakeTree(t, nomod, map[string]string{"main.go": "package main\n", "web/index.html": "__BEACON_PAGE__", "web/git.html": "x", "live/driver.js": "//", "live/runtime.js": "//"})
+	if d := buildDir("", nomod); d != "" {
+		t.Fatalf("folder without go.mod accepted: %q", d)
+	}
+	if d := buildDir("/elsewhere/src", repo); d != "/elsewhere/src" {
+		t.Fatalf("src must win over cwd: %q", d)
+	}
+}

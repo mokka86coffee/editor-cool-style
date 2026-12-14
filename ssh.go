@@ -139,9 +139,10 @@ func sshMain(args []string) {
 	if strings.HasPrefix(host, "-") || strings.ContainsAny(host, "\"' ") || strings.ContainsAny(rpath, "\"\n") {
 		die("bad host or folder")
 	}
-	src := srcDir()
+	cwd, _ := os.Getwd()
+	src := buildDir(srcDir(), cwd)
 	if src == "" {
-		die("Beacon's sources were not found: the server for the other machine is built from them. Build beacon inside its source folder (go build -o beacon .) or set BEACON_DEV=<that folder>")
+		die("Beacon's sources were not found: the server for the other machine is built from them. Build beacon inside its source folder (go build -o beacon .), set BEACON_DEV=<that folder> or run it from that folder")
 	}
 	ask := func(command string) (string, error) { // one command on the other machine
 		out, err := exec.Command("ssh", "-o", "ConnectTimeout=12", host, command).Output()
@@ -272,4 +273,19 @@ func sshMain(args []string) {
 		return
 	}
 	die("could not find a free port on %s", host)
+}
+
+// buildDir answers which folder the server for the other machine is built
+// from: src when it is set, else the working folder cwd if it is Beacon's own
+// source folder (isSourceDir: go.mod names exactly the module beacon), else "".
+// Only this build looks at the working folder; the page, the git screen and
+// Live never do.
+func buildDir(src, cwd string) string {
+	if src != "" {
+		return src
+	}
+	if cwd != "" && isSourceDir(cwd) {
+		return cwd
+	}
+	return ""
 }
