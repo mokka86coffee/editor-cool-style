@@ -61,6 +61,23 @@ with browser() as br:
     check('no list on the right, no radar button in the menu', ev(pg, "!document.getElementById('rdList') && !document.getElementById('radarBtn')"))
     end(srv, pg, 'one change')
 
+    # ---- D113: a small live beacon over the light of each modified file (DOM over the canvas), none on a new one; the lights stay put ----
+    srv, pg = fresh(br, repo(10, [2, 5, 7], extra={'src/fresh.ts': 'x\n'}))
+    loaded(pg, 4); before = lights(pg); mod = sorted(p for p, _, _, s in before if s == 'M')
+    BC = """[...document.querySelectorAll('#rdBc .rd-bc')].map(e => { const r = e.getBoundingClientRect(), h = hero.getBoundingClientRect(), a = getComputedStyle(e, '::after');
+      return [e.dataset.p, r.left - h.left, r.top - h.top, a.animationName, a.animationDelay, a.opacity]; })"""
+    bc = ev(pg, BC)
+    at = lambda b: any(p == b[0] and abs(x - b[1]) <= 1 and abs(y - b[2]) <= 1 for p, x, y, _ in before)
+    check('D113: each modified file has an animated beacon on its light, the new file none', len(mod) == 3 and sorted(b[0] for b in bc) == mod
+          and all(b[3] != 'none' and at(b) for b in bc), [bc, before])
+    check('D113: the beacons are out of phase and take no pointer', len({b[4] for b in bc}) == len(bc) and ev(pg, "getComputedStyle($('rdBc')).pointerEvents") == 'none', bc)
+    ev(pg, "document.querySelectorAll('#rdBc .rd-bc').forEach(e => e.d113 = 1); rdHover({ f: rd.lay.files[0] })")
+    check('D113: a repaint (hover) keeps the lights in place and the same beacons (no restart)', lights(pg) == before
+          and ev(pg, "[...document.querySelectorAll('#rdBc .rd-bc')].every(e => e.d113 === 1)") and len(ev(pg, BC)) == 3, lights(pg))
+    pg.emulate_media(reduced_motion='reduce'); time.sleep(.1); bc = ev(pg, BC)
+    check('D113: reduced motion: a still halo, no animation', bc and all(b[3] == 'none' and float(b[5]) > 0 for b in bc), bc)
+    end(srv, pg, 'beacons')
+
     # ---- 15 → tree, 16 → flat ----
     for n, flat in ((15, False), (16, True)):
         srv, pg = fresh(br, repo(70, list(range(0, 4 * n, 4))))

@@ -4,6 +4,16 @@
 #rd { position: absolute; inset: 0; pointer-events: none; }
 #rd[hidden] { display: none; }
 #rdLabs { position: absolute; inset: 0; }
+/* beacons of the modified files (rdBeacons): a bright core that breathes and a ring that spreads and fades, in the radar's «modified» colour (--c);
+   a thin dark edge keeps the ring visible over light threads; only transform and opacity move, each file in its own phase (--ph) */
+#rdBc { position: absolute; inset: 0; z-index: 2; pointer-events: none; --c: #ff9a3c; }
+.rd-bc { position: absolute; width: 0; height: 0; }
+.rd-bc.dm { opacity: .25; }
+.rd-bc::before, .rd-bc::after { content: ''; position: absolute; border-radius: 50%; animation: 3.2s ease-out var(--ph, 0s) infinite both; }
+.rd-bc::before { left: -5px; top: -5px; width: 10px; height: 10px; background: radial-gradient(circle, #fff 0 22%, var(--c) 45%, transparent 72%); animation-name: rdBcCore; }
+.rd-bc::after { left: -7px; top: -7px; width: 14px; height: 14px; box-sizing: border-box; border: 1.6px solid var(--c); box-shadow: 0 0 6px var(--c), 0 0 0 .6px rgba(5,8,13,.55), inset 0 0 0 .6px rgba(5,8,13,.4); animation-name: rdBcRing; }
+@keyframes rdBcCore { 0%, 100% { opacity: .6; transform: scale(.85); } 12% { opacity: 1; transform: scale(1.15); } }
+@keyframes rdBcRing { 0% { opacity: 0; transform: scale(.4); } 10% { opacity: .95; } 72%, 100% { opacity: 0; transform: scale(2.8); } }
 /* a label is a hit target of its file: hover and click as on the light */
 .rd-lab { position: absolute; z-index: 3; white-space: nowrap; pointer-events: auto; cursor: var(--mcp); text-shadow: 0 0 2px #05080d, 0 0 6px #05080d, 0 0 12px rgba(5,8,13,.9); }
 .rd-lab u { display: block; text-decoration: none; font: 7.5px var(--caps); letter-spacing: .26em; text-transform: uppercase; color: var(--teal); }
@@ -20,4 +30,4 @@
 #rdChip.spark { animation: rdSpark .22s ease-out; }
 @keyframes rdSpark { 0% { opacity: 0; transform: scale(.7); filter: brightness(2.6); } 55% { opacity: 1; transform: scale(1.06); } 100% { transform: none; filter: none; } }
 @media (max-width: 860px) { #rd, #rdC { display: none; } }
-@media (prefers-reduced-motion: reduce) { #rdChip.spark { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #rdChip.spark { animation: none; } .rd-bc::before, .rd-bc::after { animation: none; } .rd-bc::after { opacity: .6; transform: scale(1.5); } }

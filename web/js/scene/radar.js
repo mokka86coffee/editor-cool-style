@@ -6,11 +6,11 @@ const RADAR_FLAT = 15;                     // threshold: with more changed files
 const RD_RINGS = 4;                        // at most this many rings; a folder on the last ring carries one light with the count of what is inside
 const RD_OWN = { 'лёд': '#6fd6ff', 'янтарь': '#ffc94a', 'пурпур': '#d58cff' }, RD_DEF = '#ff9a3c', RD_NEW = '#7dffb0', RD_DEL = '#ff6b70';   // radar colour by theme, orange where the theme has none of its own
 const RD_WORD = { M: 'изменён', A: 'новый', D: 'удалён' };
-const rd = { chg: [], msg: '', hov: null, seq: 0, ms: 0, lay: null, th: -1, soon: 0, raf: 0, mx: -1, my: 0, cols: null, pos: new Map(), chip: null, chipT: 0 };
+const rd = { chg: [], msg: '', hov: null, seq: 0, ms: 0, lay: null, th: -1, soon: 0, raf: 0, mx: -1, my: 0, cols: null, pos: new Map(), chip: null, chipT: 0, bc: new Map() };
 const rdC = document.createElement('canvas'), rdG = rdC.getContext('2d'), rdBox = document.createElement('div');
 rdC.id = 'rdC'; rdC.setAttribute('aria-hidden', 'true'); ringEl.before(rdC);
-rdBox.id = 'rd'; rdBox.innerHTML = '<div id="rdLabs" aria-hidden="true"></div><div id="rdPath" class="cap"></div><div id="rdChip" hidden></div>'; hero.appendChild(rdBox);
-const rdLabs = $('rdLabs'), rdPathEl = $('rdPath'), rdChipEl = $('rdChip');
+rdBox.id = 'rd'; rdBox.innerHTML = '<div id="rdBc" aria-hidden="true"></div><div id="rdLabs" aria-hidden="true"></div><div id="rdPath" class="cap"></div><div id="rdChip" hidden></div>'; hero.appendChild(rdBox);
+const rdBcEl = $('rdBc'), rdLabs = $('rdLabs'), rdPathEl = $('rdPath'), rdChipEl = $('rdChip');
 
 // ---- data: gitchanges, kept to the opened folder, paths relative to it ----
 // git's two letters → D, A or M: deleted only when the file is gone from the worktree (worktree D, or a staged removal);
@@ -150,7 +150,22 @@ function rdPaint() {
     }
     g.globalAlpha = 1; g.restore();
   }
+  rdBeacons(L, dim);
   rd.ms = performance.now() - t0;
+}
+// a small live beacon over the light of each modified file: DOM over the canvas, the motion is CSS only (transform/opacity of two pseudo-elements);
+// an element lives while its file stays modified, so a repaint (hover) does not restart it; each file has its own phase; at most RD_BC of them
+const RD_BC = 60;
+function rdBeacons(L, dim) {
+  const keep = new Set(), M = rd.cols ? rdRGB(rd.cols.M) : '';
+  if (L) for (const f of L.files) {
+    if (f.st !== 'M' || keep.size >= RD_BC) continue;
+    let e = rd.bc.get(f.path);
+    if (!e) { e = document.createElement('i'); e.className = 'rd-bc'; e.dataset.p = f.path; e.style.setProperty('--ph', -(rdHash(f.path) % 3200) / 1000 + 's'); rd.bc.set(f.path, e); rdBcEl.appendChild(e); }
+    e.style.left = f.x + 'px'; e.style.top = f.y + 'px'; e.classList.toggle('dm', !!dim(f)); keep.add(f.path);
+  }
+  for (const [p, e] of rd.bc) if (!keep.has(p)) { e.remove(); rd.bc.delete(p); }
+  if (M) rdBcEl.style.setProperty('--c', `rgb(${M})`);
 }
 
 // ---- the three-line labels: the hovered file first, then the files in list order, as long as they fit; one that would touch a caption, a button,
