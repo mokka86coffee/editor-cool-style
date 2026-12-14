@@ -3,8 +3,18 @@
 // other tabs. A keystroke costs the word before the caret, a look at the line up to it (comment or string?) and a binary search in the file's
 // ready index; the index is built once per text, after 350 ms of quiet or at the first look. More sources (names from the project) go into
 // `cmpCandidates`, the one place that gathers them.
-const CMP = { el: null, open: false, items: [], i: 0, a: 0, pre: '', shut: -1, idx: new WeakMap(), t: 0, raf: 0, busy: false, off: false, fkey: '' };
-const CMP_MAX = 8, CMP_BIG = 20000, CMP_WIN = 2000;
+// In .ts/.tsx/.js… files the project's TypeScript service (tsserver.go, started when the project opens) is asked too: also right after `.`
+// and at an empty word after `{`/`,` inside braces (`const {updater, |}`). A keystroke only sets a 60 ms timer; one request is in flight at a
+// time (one more is remembered); an answer counts only for the place it was asked about (file, start of the word, the line before it) and
+// for a word that still starts with what was asked, which is then filtered here as the word grows. Its names come first, the file's after.
+const CMP = { el: null, open: false, items: [], i: 0, a: 0, pre: '', shut: -1, idx: new WeakMap(), t: 0, raf: 0, busy: false, off: false, fkey: '',
+  top: 0, moved: false, want: null, ts: null, qt: 0, fly: false, again: false, none: new Map() };
+const CMP_MAX = 8, CMP_ALL = 30, CMP_BIG = 20000, CMP_WIN = 2000, CMP_TS = /\.([mc]?[jt]s|[jt]sx)$/i;
+// what a name is, in the code's own words (the code font may have no Cyrillic), and the colour of its spark: field, call, type
+const CMP_KIND = { property: 'prop', getter: 'prop', setter: 'prop', 'enum member': 'member', method: 'method', function: 'fn', 'local function': 'fn',
+  var: 'var', let: 'var', 'local var': 'var', parameter: 'var', const: 'const', class: 'class', interface: 'type', type: 'type', 'type parameter': 'type',
+  enum: 'enum', module: 'module', alias: 'module', keyword: 'kw' };
+const CMP_FAM = { prop: 'f', member: 'f', method: 'm', fn: 'm', class: 't', type: 't', enum: 't', module: 't' };
 const cmpW = /[\w$Ѐ-ӿ]/, cmpHead = /[A-Za-z_$Ѐ-ӿ]/, cmpRe = /[A-Za-z_$Ѐ-ӿ][\w$Ѐ-ӿ]*/g;
 const CMP_BLOCK = ['pal', 'peek', 'df', 'rv', 'cm', 'gitView', 'ses', 'wPop'];   // a window over the code: no box
 
@@ -37,13 +47,13 @@ function cmpRange(list, lp, f) {                                                
 }
 function cmpNear(lines, ln) { let lo = 0, hi = lines.length; while (lo < hi) { const m = (lo + hi) >> 1; if (lines[m] < ln) lo = m + 1; else hi = m; }
   return Math.min(lo < lines.length ? lines[lo] - ln : 1e9, lo > 0 ? ln - lines[lo - 1] : 1e9); }
-function cmpCandidates(pre, ln, skip) {                                                   // the sources in order: this file, then the other tabs
-  const lp = pre.toLowerCase(), seen = new Set([pre, skip]), out = [];
-  const take = (arr, src) => { for (const c of arr) { if (out.length >= CMP_MAX) return; if (!seen.has(c.w)) { seen.add(c.w); out.push({ w: c.w, src }); } } };
+function cmpCandidates(pre, ln, skip, max = CMP_MAX, have = []) {                         // the sources in order: this file, then the other tabs
+  const lp = pre.toLowerCase(), seen = new Set([pre, skip, ...have]), out = [];
+  const take = (arr, src) => { for (const c of arr) { if (out.length >= max) return; if (!seen.has(c.w)) { seen.add(c.w); out.push({ w: c.w, src }); } } };
   const mine = []; cmpRange(cmpIndex(cur), lp, e => mine.push({ w: e.w, k: (e.w.startsWith(pre) ? 0 : 1e9) + cmpNear(e.lines, ln) }));
   take(mine.sort((x, y) => x.k - y.k || (x.w < y.w ? -1 : 1)), '');
   for (const d of order) {
-    if (out.length >= CMP_MAX) break; if (d === cur) continue;
+    if (out.length >= max) break; if (d === cur) continue;
     const got = []; cmpRange(cmpIndex(d), lp, e => got.push({ w: e.w, k: e.w.startsWith(pre) ? 0 : 1 })); take(got.sort((x, y) => x.k - y.k), base(d.path));
   }
   return out;
@@ -62,41 +72,100 @@ function cmpInCode(l, col, st, lg) {                                            
   }
   return st === 0;
 }
-function cmpClose() { if (CMP.raf) { cancelAnimationFrame(CMP.raf); CMP.raf = 0; } if (!CMP.open) return; CMP.open = false; CMP.items = []; if (CMP.el) CMP.el.classList.remove('on'); }
+function cmpClose(keep) { if (keep !== true) { CMP.want = null; clearTimeout(CMP.qt); } if (CMP.raf) { cancelAnimationFrame(CMP.raf); CMP.raf = 0; } if (!CMP.open) return; CMP.open = false; CMP.items = []; if (CMP.el) CMP.el.classList.remove('on'); }
 function cmpBlocked() { if (CMP.off || !cur || sess || document.activeElement !== ta) return true; for (const id of CMP_BLOCK) { const e = $(id); if (e && !e.hidden) return true; } return false; }
-function cmpUpdate() {                                                                    // after an input: the word before the caret, and the box for it or none
+function cmpWhy(v, a, s, ln) {                                                            // why the service is asked here: after a dot, in braces, or a word of 2+
+  if (a > 1 && v[a - 1] === '.' && /[\w$)\]Ѐ-ӿ]/.test(v[a - 2])) { let b = a - 1; while (b > 0 && cmpW.test(v[b - 1])) b--; if (!/^\d/.test(v.slice(b, a - 1))) return 'dot'; }
+  let j = a; while (j > starts[ln] && (v[j - 1] === ' ' || v[j - 1] === '\t')) j--;
+  if (j > starts[ln] && (v[j - 1] === '{' || v[j - 1] === ',')) { let n = 0; for (let k = starts[ln]; k < j; k++) { const c = v.charCodeAt(k); if (c === 123) n++; else if (c === 125) n--; } if (n > 0) return 'brace'; }
+  return s - a >= 2 ? 'word' : '';
+}
+function cmpFrom(src) {                                                                    // where an auto-import comes from, short: the module's last part, or the package
+  const s = src.replace(/\\/g, '/').replace(/(\.d)?\.[mc]?[jt]sx?$/, '').replace(/\/index$/, '');
+  return (/^[./]|^[A-Za-z]:/.test(s) ? s.slice(s.lastIndexOf('/') + 1) : s).slice(0, 24);
+}
+function cmpUpdate() {                                                                    // after an input or an answer: the word before the caret, and the box for it or none
   const s = ta.selectionStart; if (ta.selectionEnd !== s || cmpBlocked()) return cmpClose();
   const v = ta.value; let a = s; while (a > 0 && s - a < 64 && cmpW.test(v[a - 1])) a--;
-  if (a === s) { CMP.shut = -1; return cmpClose(); }
-  if (!cmpHead.test(v[a]) || s - a < 2 || CMP.shut === a) return cmpClose();
+  if (a === s) CMP.shut = -1; else if (!cmpHead.test(v[a]) || CMP.shut === a) return cmpClose();
   const ln = lineAt(s), col = s - starts[ln]; if (col > LONG || !cmpInCode(v.slice(starts[ln], s), col, states[ln], lang)) return cmpClose();
+  const ts = !!cur.path && CMP_TS.test(cur.path) && !(Date.now() - (CMP.none.get(cur.path) || 0) < 30000);
+  const why = ts ? cmpWhy(v, a, s, ln) : s - a >= 2 ? 'word' : ''; if (!why) return cmpClose();
   let z = s; while (z < v.length && z - s < 64 && cmpW.test(v[z])) z++;
-  const pre = v.slice(a, s), items = cmpCandidates(pre, ln, v.slice(a, z)); if (!items.length) return cmpClose();
-  const again = CMP.open && CMP.a === a; CMP.items = items; CMP.a = a; CMP.pre = pre; CMP.i = again ? Math.min(CMP.i, items.length - 1) : 0; CMP.open = true; CMP.ln = ln;
+  const pre = v.slice(a, s), lp = pre.toLowerCase(), word = v.slice(a, z), got = [];
+  if (ts) {                                                                               // the service's names for this place, if an answer fits; else a request in 60 ms
+    const key = cur.path + '\n' + a + '\n' + v.slice(starts[ln], a), r = CMP.ts; CMP.want = { d: cur, key, s, pre, ln, col };
+    const fit = r && r.key === key && lp.startsWith(r.lp);
+    if (fit) for (const x of r.items) { if (got.length >= CMP_ALL) break; if (x.name !== word && x.name.toLowerCase().startsWith(lp)) got.push({ w: x.name, k: CMP_KIND[x.kind] || '', from: x.source ? cmpFrom(x.source) : '', ts: x }); }
+    if (!fit || r.state !== 'ready' || (r.items.length >= 50 && lp.length > r.lp.length)) { clearTimeout(CMP.qt); CMP.qt = setTimeout(cmpAsk, 60); }
+  }
+  const items = s - a >= 2 ? got.concat(cmpCandidates(pre, ln, word, (ts ? CMP_ALL : CMP_MAX) - got.length, got.map(x => x.w))) : got;
+  if (!items.length) return cmpClose(true);
+  const again = CMP.open && CMP.a === a, was = again && CMP.moved && CMP.items[CMP.i] ? CMP.items[CMP.i].w : null, k = was == null ? -1 : items.findIndex(x => x.w === was);
+  if (!again) { CMP.moved = false; CMP.top = 0; }
+  CMP.items = items; CMP.a = a; CMP.pre = pre; CMP.i = k >= 0 ? k : again ? Math.min(CMP.i, items.length - 1) : 0; CMP.open = true; CMP.ln = ln;
   if (!CMP.raf) CMP.raf = requestAnimationFrame(cmpPaint);
+}
+function cmpAsk() {                                                                       // 60 ms after the last keystroke: one request for the place, or one more after the one in flight
+  const w = CMP.want; if (!w || w.d !== cur || ta.selectionStart !== w.s) return;
+  if (CMP.fly) { CMP.again = true; return; }
+  CMP.fly = true; CMP.again = false; const q = { d: w.d, key: w.key, lp: w.pre.toLowerCase() };
+  call('complete', { path: w.d.path, text: ta.value, line: w.ln + 1, col: w.col + 1, prefix: w.pre }).then(r => cmpGot(q, r), () => cmpGot(q, null));
+}
+function cmpGot(q, r) {                                                                    // an answer: kept only for the place it was asked about, while the caret is still there
+  CMP.fly = false;
+  if (r && r.ok && r.state === 'none') CMP.none.set(q.d.path, Date.now());
+  const w = CMP.want;
+  if (r && r.ok && w && w.d === q.d && w.d === cur && w.key === q.key && w.pre.toLowerCase().startsWith(q.lp) && ta.selectionStart === w.s) {
+    CMP.ts = { key: q.key, lp: q.lp, state: r.state, items: r.items || [] };
+    if (r.state === 'ready') cmpUpdate(); else if (r.state !== 'none') { clearTimeout(CMP.qt); CMP.qt = setTimeout(cmpAsk, 400); }   // starting or busy: asked again soon, the file's words meanwhile
+  }
+  if (CMP.again) { CMP.again = false; cmpAsk(); }
 }
 function cmpPaint() {                                                                     // in the frame: the rows, and the place under the word (above it at the bottom)
   CMP.raf = 0; if (!CMP.open) return;
   let el = CMP.el; if (!el) { el = CMP.el = document.createElement('div'); el.id = 'cmp'; el.setAttribute('role', 'listbox'); document.body.appendChild(el);
     el.addEventListener('mousedown', e => { e.preventDefault(); const r = e.target.closest('.cp-i'); if (r) { CMP.i = +r.dataset.i; cmpAccept(); } }); }
   const fk = CHW + ':' + LH; if (CMP.fkey !== fk) { CMP.fkey = fk; const cs = getComputedStyle(hl); for (const p of ['fontFamily', 'fontSize', 'fontWeight', 'letterSpacing', 'textTransform']) el.style[p] = cs[p]; el.style.setProperty('--ch', Math.round(LH * .92) + 'px'); }
-  const n = CMP.pre.length;
-  el.innerHTML = CMP.items.map((c, i) => `<div class="cp-i${i === CMP.i ? ' on' : ''}" data-i="${i}"><span><b>${esc(c.w.slice(0, n))}</b>${esc(c.w.slice(n))}</span>${c.src ? `<em>${esc(c.src)}</em>` : ''}</div>`).join('');
+  const n = CMP.pre.length, N = CMP.items.length;                                         // 8 rows at a time: the window follows the picked one
+  CMP.top = Math.max(0, Math.min(CMP.i < CMP.top ? CMP.i : CMP.i >= CMP.top + CMP_MAX ? CMP.i - CMP_MAX + 1 : CMP.top, N - CMP_MAX));
+  el.innerHTML = CMP.items.slice(CMP.top, CMP.top + CMP_MAX).map((c, j) => { const i = CMP.top + j, tag = c.k || c.from ? `<em data-k="${CMP_FAM[c.k] || ''}">${c.from ? `<i>${esc(c.from)}</i>` : ''}${c.k}</em>` : c.src ? `<em>${esc(c.src)}</em>` : '';
+    return `<div class="cp-i${i === CMP.i ? ' on' : ''}" data-i="${i}"><span><b>${esc(c.w.slice(0, n))}</b>${esc(c.w.slice(n))}</span>${tag}</div>`; }).join('');
+  el.classList.toggle('more', CMP.top + CMP_MAX < N); el.classList.toggle('less', CMP.top > 0);
   const v = ta.value, ln = CMP.ln, r = edBody.getBoundingClientRect(), x0 = r.left + 16 + colX(lineText(ln, v), CMP.a - starts[ln]) - edBody.scrollLeft - 14, y0 = r.top + ln * LH - edBody.scrollTop;
   if (y0 + LH < r.top || y0 > r.bottom) return cmpClose();
   const h = el.offsetHeight, w = el.offsetWidth, y = y0 + LH + 4 + h > innerHeight - 6 ? y0 - h - 4 : y0 + LH + 4, x = Math.max(6, Math.min(x0, innerWidth - w - 6));
   el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; el.classList.toggle('up', y < y0); el.classList.add('on');
 }
 function cmpAccept() {                                                                    // the picked name instead of the typed part: one step of undo
-  const c = CMP.items[CMP.i], s = ta.selectionStart, a = CMP.a; cmpClose(); if (!c || !cur) return;
-  const was = cur.hist[cur.hist.length - 1]; if (was) was.lock = true;
+  const c = CMP.items[CMP.i], s = ta.selectionStart, a = CMP.a, d = cur; cmpClose(); if (!c || !d) return;
+  const v0 = ta.value, ln = lineAt(s), col = s - starts[ln];
+  const was = d.hist[d.hist.length - 1]; if (was) was.lock = true;
   CMP.busy = true; ta.setSelectionRange(a, s); insert(c.w); CMP.busy = false;
-  const h = cur.hist[cur.hist.length - 1], at = a + c.w.length; ta.setSelectionRange(at, at); if (h) { h.s0 = [s, s]; h.s1 = [at, at]; h.lock = true; }
+  const h = d.hist[d.hist.length - 1], at = a + c.w.length; ta.setSelectionRange(at, at); if (h) { h.s0 = [s, s]; h.s1 = [at, at]; h.lock = true; }
+  if (c.ts && c.ts.hasAction && h) cmpImport(d, c.ts, v0, a, s, ln, col, h);
+}
+function cmpImport(d, x, v0, a, s, ln, col, h) {                                          // the import line of a name from another module: into the name's step of undo, or left out after 1.5 s
+  const after = ta.value; let late = false; const tm = setTimeout(() => { late = true; }, 1500);
+  call('completeApply', { path: d.path, text: v0, line: ln + 1, col: col + 1, name: x.name, source: x.source || '', data: x.data }).then(r => {
+    clearTimeout(tm); if (late || !r || !r.ok || !r.edits || !r.edits.length || cur !== d || ta.value !== after || d.hist[d.hist.length - 1] !== h) return;
+    const ls = [0]; for (let i = v0.indexOf('\n'); i >= 0; i = v0.indexOf('\n', i + 1)) ls.push(i + 1);
+    const off = (l, c) => Math.min(v0.length, (l - 1 < ls.length ? ls[l - 1] : v0.length) + c - 1), ch = [{ p: a, q: s, t: x.name, me: true }];
+    for (const e of r.edits) { const p = off(e.line, e.col), q = off(e.endLine, e.endCol); if (q < p || (p < s && q > a)) return; ch.push({ p, q, t: e.text }); }
+    ch.sort((u, w) => w.p - u.p || (u.me ? -1 : 1)); let w = v0, at = a + x.name.length;   // the edits are for the text before the name: from the end, the name with them
+    for (const k of ch) { w = w.slice(0, k.p) + k.t + w.slice(k.q); if (!k.me && k.q <= a) at += k.t.length - (k.q - k.p); }
+    CMP.busy = true; swapText(w, () => [at, at], [s, s]); CMP.busy = false;
+    const op = d.hist[d.hist.length - 1]; if (!op || op === h || d.hist[d.hist.length - 2] !== h) return;
+    let p = 0, q = 0; const m = Math.min(v0.length, w.length);                              // the name's step and the import's become one: v0 → w
+    while (p < m && v0.charCodeAt(p) === w.charCodeAt(p)) p++;
+    while (q < m - p && v0.charCodeAt(v0.length - 1 - q) === w.charCodeAt(w.length - 1 - q)) q++;
+    d.hist.splice(-2, 1); op.p = p; op.del = v0.slice(p, v0.length - q); op.ins = w.slice(p, w.length - q); op.s0 = [s, s]; op.s1 = [at, at];
+  }, () => clearTimeout(tm));
 }
 function cmpKey(e) {                                                                      // before every other handler, and only while the box is open
   if (!CMP.open || e.isComposing) return;
   const k = e.key, plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
-  if (plain && (k === 'ArrowDown' || k === 'ArrowUp')) { const n = CMP.items.length; CMP.i = (CMP.i + (k === 'ArrowDown' ? 1 : n - 1)) % n; if (!CMP.raf) CMP.raf = requestAnimationFrame(cmpPaint); }
+  if (plain && (k === 'ArrowDown' || k === 'ArrowUp')) { const n = CMP.items.length; CMP.i = (CMP.i + (k === 'ArrowDown' ? 1 : n - 1)) % n; CMP.moved = true; if (!CMP.raf) CMP.raf = requestAnimationFrame(cmpPaint); }
   else if (plain && (k === 'Tab' || k === 'Enter')) cmpAccept();
   else if (plain && k === 'Escape') { CMP.shut = CMP.a; cmpClose(); }
   else { if (!(k.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) && !/^(Shift|Alt|Meta|Control|CapsLock|Backspace|Process|Dead)$/.test(k)) cmpClose(); return; }   // a character or Backspace: the input that follows decides

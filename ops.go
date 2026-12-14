@@ -75,6 +75,9 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		}
 		in := s.enter(c, r.Sid, r.Take)
 		root := s.rootDir()
+		if in {
+			servicesOpen(root) // the project is open: its services start in the background, at once (services.go)
+		}
 		return map[string]any{"ok": true, "root": filepath.Base(root), "dir": s.display(root), "v": serverVer, "page": stamp, "label": s.label, "busy": !in, "boot": bootStamp}
 	case "tree":
 		files, cut := s.tree(root)
@@ -166,7 +169,7 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		s.root = dir
 		s.roots[dir] = true
 		s.mu.Unlock()
-		tsStopOther(dir) // the TypeScript services of the folder left
+		servicesOpen(dir) // the services of the folder left stop, the ones this one needs start in the background (services.go)
 
 		c.mu.Lock()
 		c.watch = map[string]watched{}

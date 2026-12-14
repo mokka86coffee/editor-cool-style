@@ -24,15 +24,16 @@ import (
 
 // One tsserver per typescript found (the one nearest above the file, up to the
 // project root), all of them for the current root only: a new root stops the
-// others. A service is started by the first request and answers "starting"
-// until the project is loaded; it is stopped after tsIdle without requests,
-// on a change of root, with the server (it is a group of startGroup, so
-// termKillAll gets it), and started again by the next request after a crash,
-// not sooner than tsRestartGap after the last start.
+// others. A service is started when the project is opened (services.go) or by
+// the first request, and answers "starting" until the project is loaded; it
+// lives as long as its root is the project: it is stopped on a change of root
+// and with the server (it is a group of startGroup, so termKillAll gets it),
+// and started again by the next request after a crash, not sooner than
+// tsRestartGap after the last start.
 var (
 	tsMu         sync.Mutex
 	tsAll        = map[string]*tsService{} // by the path of tsserver.js
-	tsIdle       = 10 * time.Minute
+	tsRoot       string                    // the project's root, as tsStopOther last heard it
 	tsRestartGap = 5 * time.Second
 	tsWait       = 1500 * time.Millisecond // a ready service answers in this time, or the page gets "busy"
 )
@@ -50,7 +51,6 @@ type tsService struct {
 	pending   map[int]chan *tsResp
 	files     map[string]tsFile // the text the service has for each file it has open
 	started   time.Time
-	idle      *time.Timer
 	logged    bool
 	launching bool // launch is under way
 	noNode    bool // node was not found: "none" from now on
@@ -198,6 +198,7 @@ func tsStopAll() {
 // tsStopOther stops the services of other roots than root.
 func tsStopOther(root string) {
 	tsMu.Lock()
+	tsRoot = root
 	for k, sv := range tsAll {
 		if sv.root != root {
 			delete(tsAll, k)
@@ -244,9 +245,6 @@ func tsClose(file string) {
 func (sv *tsService) stop() {
 	sv.mu.Lock()
 	cmd, done := sv.cmd, sv.done
-	if sv.idle != nil {
-		sv.idle.Stop()
-	}
 	sv.mu.Unlock()
 	if cmd == nil {
 		return
@@ -396,11 +394,6 @@ func (sv *tsService) sync(file, text string) {
 func (sv *tsService) ask(file, text string, withText bool, command string, args any) (string, int, chan *tsResp) {
 	sv.mu.Lock()
 	defer sv.mu.Unlock()
-	if sv.idle == nil {
-		sv.idle = time.AfterFunc(tsIdle, sv.stop)
-	} else {
-		sv.idle.Reset(tsIdle)
-	}
 	if sv.cmd == nil {
 		if sv.noNode {
 			return "none", 0, nil

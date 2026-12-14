@@ -227,14 +227,63 @@ func TestTsLife(t *testing.T) {
 	if alive(pid2) {
 		t.Errorf("(ж) service %d still there", pid2)
 	}
-	// idle: stopped after the quiet time
-	idle := tsIdle
-	tsIdle = 300 * time.Millisecond
-	defer func() { tsIdle = idle }()
-	tsReady(t, s, root, "view.tsx", view, "")
-	pid3 := tsPid(root)
-	time.Sleep(2 * time.Second)
-	if pid3 == 0 || alive(pid3) || tsPid(root) != 0 {
-		t.Errorf("idle: %d alive %v", pid3, alive(pid3))
+}
+
+func tsIsReady(root string) bool {
+	tsMu.Lock()
+	defer tsMu.Unlock()
+	for _, sv := range tsAll {
+		sv.mu.Lock()
+		ok := sv.root == root && sv.ready && sv.cmd != nil
+		sv.mu.Unlock()
+		if ok {
+			return true
+		}
+	}
+	return false
+}
+
+// TestTsWarm: opening the project starts its service without any request;
+// a project without typescript starts nothing; a change of root stops it.
+func TestTsWarm(t *testing.T) {
+	s, _, root := tsProject(t)
+	servicesOpen(root)
+	end := time.Now().Add(60 * time.Second)
+	for !tsIsReady(root) && time.Now().Before(end) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	pid := tsPid(root)
+	if pid == 0 || !tsIsReady(root) {
+		t.Fatalf("warm: pid %d ready %v", pid, tsIsReady(root))
+	}
+	res := tsAsk(t, s, root, "view.tsx", "import {useForceUpdate} from './hooks'; const {updater, |} = useForceUpdate();\n", "")
+	if res["state"] != "ready" || !has(tsNames(res), "forceUpdate") {
+		t.Fatalf("first complete: %v %v", res["state"], tsNames(res))
+	}
+	servicesOpen(root) // again (a reload of the page): the same process
+	time.Sleep(200 * time.Millisecond)
+	if tsPid(root) != pid {
+		t.Errorf("again: pid %d, was %d", tsPid(root), pid)
+	}
+	goRoot, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(goRoot, "go.mod"), "module x\n")
+	put(t, filepath.Join(goRoot, "main.go"), "package main\n")
+	servicesOpen(goRoot)
+	end = time.Now().Add(5 * time.Second)
+	for alive(pid) && time.Now().Before(end) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if alive(pid) {
+		t.Errorf("change of root: service %d still there", pid)
+	}
+	time.Sleep(300 * time.Millisecond)
+	tsMu.Lock()
+	n := len(tsAll)
+	tsMu.Unlock()
+	if n != 0 || tsPid(goRoot) != 0 {
+		t.Errorf("a Go project: %d services, pid %d", n, tsPid(goRoot))
 	}
 }
