@@ -83,6 +83,7 @@ const wp = $('wPop'); let wMsg = '';
 function wOpen(mode) { if (!mode) return wClose(); wp.dataset.m = mode; wMsg = ''; wp.hidden = false; wPaint(); const i = wp.querySelector('input'); if (i) i.focus(); }
 function wClose() { if (wp.hidden) return; wp.hidden = true; if (cur) ta.focus({ preventScroll: true }); }
 function wPaint(keep) {
+  if (wp.dataset.m === 'task') return tkPaint();   // tasks paint themselves (scene/tasks.js)
   const inp = wp.querySelector('input'), val = keep && inp ? inp.value : '', foc = keep && document.activeElement === inp;
   if (wp.dataset.m === 'wx') {
     const n = wxNow, k = n ? WXT(n.code) : null;

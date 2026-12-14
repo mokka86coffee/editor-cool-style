@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="css/editor/complete.css">
 <link rel="stylesheet" href="css/editor/diag.css">
 <link rel="stylesheet" href="css/scene/strip.css">
+<link rel="stylesheet" href="css/scene/tasks.css">
 <link rel="stylesheet" href="css/scene/ambient.css">
 <link rel="stylesheet" href="css/scene/minimap.css">
 <link rel="stylesheet" href="css/scene/fx.css">
@@ -57,7 +58,7 @@
   <div id="ses" hidden><div class="cm-box ses-box" role="alertdialog" aria-labelledby="sesT" aria-describedby="sesD"><div class="cm-h cap"><span id="sesC"></span></div><p id="sesT"></p><p id="sesD"></p><div class="ses-act"><button type="button" id="sesGo" class="cap"></button><button type="button" id="sesNo" class="cap"></button></div></div></div>
   <div id="term" hidden><div id="tmLog"></div><div id="tmRow"><b id="tmPs"></b><span id="tmA"></span><span id="tmCur"> </span><span id="tmB"></span><input id="tmIn" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="Командная строка"></div></div>
   <div id="wake" aria-hidden="true" hidden></div>
-  <div id="strip"><span id="coins"></span><button id="meetBtn" type="button" title="Встречи на сегодня · Alt+M"></button><button id="wxBtn" type="button"></button></div>
+  <div id="strip"><span id="coins"></span><button id="meetBtn" type="button" title="Встречи на сегодня · Alt+M"></button><button id="tkBtn" type="button" title="Задачи этого проекта" hidden>задачи</button><button id="wxBtn" type="button"></button></div>
   <div id="wPop" hidden></div>
   <div id="peek" hidden>
     <div class="pk-bar"><span class="dots"><button type="button" id="pkX" aria-label="Закрыть поиск" title="Закрыть · Esc"></button><i></i><i></i></span><span id="pkPath"></span><span class="cap" id="pkCount"></span></div>
@@ -88,6 +89,7 @@
 <script src="js/editor/view.js"></script>
 <script src="js/editor/docs.js"></script>
 <script src="js/editor/captions.js"></script>
+<script src="js/scene/tasks.js"></script>
 <script src="js/editor/typing.js"></script>
 <script src="js/editor/complete.js"></script>
 <script src="js/editor/diag.js"></script>

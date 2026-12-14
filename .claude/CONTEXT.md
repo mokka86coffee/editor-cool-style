@@ -74,6 +74,7 @@
 | окно коммита | `js/tools/commit.js` |
 | форматирование на сохранении (`fmtBuf`, выключатель `fmtBtn`; для JS/TS — op `fix`, `FIX_EXT`, старый сервер без `fix` → `fmt`); правка всего текста одним шагом истории — `swapText` в `history.js` | `js/tools/format.js` |
 | шейдер облаков, сцены и таблица тем (`THEMES`), `build`, цифры слева, кадр (`drawFrame`, `kick`) | `js/scene/matter.js`, `scenes.js`, `stage.js` |
+| задачи: кнопка `#tkBtn`, режим `task` окна `#wPop` (список, слайды, карточка), ключ по папке, перехват клавиш в своих полях раньше `typing.js`; `tkRoot()` зовут `net.js` и `palette.js` после смены папки | `js/scene/tasks.js` (грузится перед `typing.js`), `css/scene/tasks.css` |
 | монеты, встречи, окно `#wPop`; погода; фразы (`WAKE`); звуки; `setTheme`; таймер фокуса | `js/scene/strip.js`, `weather.js`, `wake.js`, `sounds.js`, `themes.js`, `pomo.js` |
 | шрифт кода, палитра синтаксиса, размер кода (`setFont`, `setSyn`, `setSize`) | `js/scene/looks.js` |
 | мини-карта «созвездие» справа от кода (`#map`, `mmap`, `mapSync` в `drawAfter` после `draw()`, пункт «карта», `beacon-map`; поле кода уже на 66 px через `.ed.map-on`) | `js/scene/minimap.js`, `css/scene/minimap.css` |
@@ -128,7 +129,7 @@
 
 ## Настройки в браузере
 
-`localStorage`: `beacon-coins`, `beacon-meets`, `beacon-wx`, `beacon-theme`, `beacon-font`, `beacon-snd`, `beacon-map`, `beacon-fx`, `beacon-fx-idle`, `beacon-fmt`, `beacon-pomo`, `beacon-term`, `beacon-term-h`, `beacon-edh`, `beacon-commit-msg`, `beacon-commit-push`. В файлы проекта ничего из этого не попадает.
+`localStorage`: `beacon-coins`, `beacon-meets`, `beacon-tasks:<ssh-метка:>папка` (задачи, свои у каждого проекта), `beacon-wx`, `beacon-theme`, `beacon-font`, `beacon-snd`, `beacon-map`, `beacon-fx`, `beacon-fx-idle`, `beacon-fmt`, `beacon-pomo`, `beacon-term`, `beacon-term-h`, `beacon-edh`, `beacon-commit-msg`, `beacon-commit-push`. В файлы проекта ничего из этого не попадает.
 
 ## Как работать с владельцем
 

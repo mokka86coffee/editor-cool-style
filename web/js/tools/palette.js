@@ -66,7 +66,7 @@ async function chroot(path) {
     if (order.some(d => d.lv && d.lv.on)) call('livestop').catch(() => {});   // the files close with the folder: their Live run stops on the server too
     tm.cwd = ''; tmCwd(); if (tm.busy) tm.recwd = true;                       // the terminal starts in the new folder (termDir in term.go): the prompt names it, after a running command ends
     docs.clear(); order = []; cur = null; show(null); expanded.clear(); expanded.add(''); dirCache.clear();
-    const my = ++treeSeq, t = await call('tree'); if (my === treeSeq) setFiles(t.files); flash('открыта папка ' + r.dir); readBranch(); palette('tree'); pocketLoad();
+    const my = ++treeSeq, t = await call('tree'); if (my === treeSeq) setFiles(t.files); flash('открыта папка ' + r.dir); readBranch(); palette('tree'); pocketLoad(); tkRoot();
   } catch (e) { palError(ERR[e.message] || e.message); pocketLoad(); }   // the folder stays: its cards again
 }
 function palAct(r, how) {                                                                   // how: 'enter' | 'right' | 'left'
