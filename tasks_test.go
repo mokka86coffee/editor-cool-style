@@ -79,7 +79,7 @@ func TestTasks(t *testing.T) {
 		}
 	}
 
-	big := `[{"body":"` + strings.Repeat("x", tasksMax) + `"}]`
+	big := `[{"body":"` + strings.Repeat("x", keptMax) + `"}]`
 	for name, items := range map[string]string{
 		"missing":    ``,
 		"object":     `{"id":"x"}`,

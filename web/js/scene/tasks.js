@@ -2,7 +2,7 @@
 // ---- tasks: the strip's second quiet button, «задачи · N»; numbers and titles only inside the window (#wPop, mode 'task') ----
 // Each project has its own list, kept in ~/.beacon/tasks (tasks.go) on the machine beacon was started on, never in the project's files: the same
 // list on any port. Over SSH (tkFar) the far server keeps none: the page asks the local beacon ssh process at its own address (POST /tasks,
-// tkCall). Read (op tasks) when the tab enters a folder (every connection, net.js enter) and after a change of folder (chroot); until it answers the
+// tkCall, keptCall). Read (op tasks) when the tab enters a folder (every connection, net.js enter) and after a change of folder (chroot); until it answers the
 // button has no number and the window says «загрузка», not «пусто». Every change sends the whole list (taskssave), one save at a time, the
 // newest list wins; a failed save keeps the list on screen as typed, shows a quiet «не сохранено» and is sent again with the next change or
 // connection. localStorage keeps only what the server never had: a list from before (`beacon-tasks:<machine:>folder`) is moved to the server
@@ -19,12 +19,14 @@ const tkBtn = document.getElementById('tkBtn'), tkPop = document.getElementById(
 tkPop.tabIndex = -1;   // the list and the card keep the focus inside the window, so Esc there goes back step by step
 
 let tkFar = false;   // hello's far: this page talks to the far end of beacon ssh (net.js sets it)
-// ops tasks and taskssave: over the socket, or over SSH from the local beacon ssh process (tasks.go tasksHTTP); fails the same way when it is not there
-function tkCall(op, a) {
+// an op on a list the server keeps in ~/.beacon (tasks here, meetings in strip.js): over the socket, or over SSH as POST path to the local
+// beacon ssh process (kept.go keptHTTP), with far's fields added (what the socket's session knows by itself); fails the same way when it is not there
+function keptCall(path, op, a, far) {
   if (!tkFar) return call(op, a);
-  return fetch('/tasks', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ op, root: myDir }, a)) })
+  return fetch(path, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ op }, far, a)) })
     .then(r => r.json()).then(o => { if (!o.ok) throw new Error(o.err || 'error'); return o; });
 }
+function tkCall(op, a) { return keptCall('/tasks', op, a, { root: myDir }); }   // ops tasks and taskssave
 function tkKeyName() { return typeof myDir === 'string' && myDir ? 'beacon-tasks:' + (typeof sshLabel === 'string' && sshLabel ? sshLabel + ':' : '') + myDir : ''; }
 function tkValid(t) { return t && typeof t.id === 'string' && ['num', 'title', 'body', 'want', 'got'].every(k => typeof t[k] === 'string'); }
 // called when the tab enters its folder (net.js enter: each connection) or opens another (palette.js chroot). Another folder: its list is

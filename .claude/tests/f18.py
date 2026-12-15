@@ -3,12 +3,18 @@
 # the button breathes like a beacon. «звук» off: no sound, the blink stays. A page opened inside a threshold plays nothing; a reload
 # does not ring a threshold again (localStorage `beacon-meets-rung`). In the list the next meeting is marked and nothing moves.
 # A removed meeting recomputes the button at once; after the start the button is calm. Editor keys typed in the meetings' field do nothing.
+# D129: the list is kept by the server in HOME/.beacon/meets.json (the test's own HOME; folder 0700, file 0600), one for the machine:
+# a list from before in localStorage `beacon-meets` moves there once (yesterday's one-offs dropped) and is not read again; another server
+# on another port with another project, in a clean browser context, shows the same list; a failed save says «не сохранено» and goes
+# through on the next connection.
 # The clock is moved by an init script (Date with an offset kept in sessionStorage); sounds are counted by a wrapper over snd() and,
 # across a reload, by the oscillators made.
 #   python3 .claude/tests/f18.py        (F18_SHOT=<file.png>: the open list, theme «лёд», Martian Mono)
 from beacon_test import *
+import json, stat
 
-A = project({'app.ts': 'const a = 1;\n', 'b.ts': 'const b = 2;\n'})
+A = project({'app.ts': 'const a = 1;\n', 'b.ts': 'const b = 2;\n'}); B = project({'c.ts': 'const c = 3;\n'})
+MF = os.path.join(TMP, '.beacon', 'meets.json')
 binary = build()
 CLOCK = """(() => { try {
   const R = Date, off = () => +(sessionStorage.getItem('__off') || 0);
@@ -23,7 +29,15 @@ def cls(pg): return pg.evaluate("document.getElementById('meetBtn').className")
 def has(pg, c): return c in cls(pg).split()
 def snds(pg): return pg.evaluate("window.__k")
 def anim(pg): return pg.evaluate("getComputedStyle(document.getElementById('meetBtn')).animationName")
-def setm(pg, ms): pg.evaluate("ms => { meets.length = 0; ms.forEach(([at, title]) => meets.push({ at, title, day: dayKey() })); lsSet('beacon-meets', meets); meetTick(); }", ms)
+def setm(pg, ms): pg.evaluate("ms => { meets.length = 0; ms.forEach(([at, title]) => meets.push({ at, title, day: dayKey() })); meetSave(); meetTick(); }", ms)
+def mfile(want=None, t=5):                                                     # the server's file, waited for until want(list) holds
+    end = time.time() + t
+    while True:
+        try: v = json.load(open(MF, encoding='utf-8'))
+        except (OSError, ValueError): v = None
+        if want is None or (v is not None and want(v)) or time.time() > end: return v
+        time.sleep(.2)
+def titles(v): return sorted(m.get('title') for m in v or [])
 def nopal(pg):                                                                # a reload opens the folder's tree in the palette
     if pg.is_visible('#pal'): pg.focus('#pal input') if pg.is_visible('#pal input') else None; key(pg, 'Escape', .3)
 def reload(pg): pg.reload(); ready(pg); time.sleep(1.2); nopal(pg); pg.evaluate(WRAP)
@@ -32,7 +46,14 @@ def lst(pg): return pg.evaluate("[...document.querySelectorAll('#wPop .row')].ma
 with browser() as br:
     srv = start(binary, A, cwd=REPO, home=TMP)
     pg = page(br, srv.url, CLOCK); ready(pg); open_file(pg, 'app.ts'); pg.evaluate(WRAP)
+    check('no meetings file before the first meeting', mfile() is None and ev(pg, 'mt.loaded'), ev(pg, 'mt'))
+    ev(pg, "localStorage.setItem('beacon-meets', JSON.stringify([{ at: '09:15', title: 'старая', wd: 1 }, { at: '07:00', title: 'вчерашняя', day: '2000-1-1' }]))"); reload(pg)
+    check('a list from before moves to the server once, without yesterday', titles(mfile(lambda v: len(v) > 0)) == ['старая'] and ev(pg, "meets.map(m => m.title).join()") == 'старая', (mfile(), ev(pg, 'meets')))
+    ev(pg, "localStorage.setItem('beacon-meets', JSON.stringify([{ at: '08:00', title: 'лишняя', wd: 1 }]))"); reload(pg)
+    check('with the file there localStorage is not read again', ev(pg, "mt.loaded && meets.map(m => m.title).join()") == 'старая' and titles(mfile()) == ['старая'], ev(pg, 'meets'))
+    check('folder 0700, file 0600', stat.S_IMODE(os.stat(MF).st_mode) == 0o600 and stat.S_IMODE(os.stat(os.path.dirname(MF)).st_mode) == 0o700)
     at(pg, 10, 0, False); setm(pg, [['11:35', 'демо A'], ['14:00', 'демо B']])
+    check('a change is written to the file', titles(mfile(lambda v: 'демо A' in titles(v))) == ['демо A', 'демо B'], mfile())
     check('95 minutes: the button is calm, no sound', not has(pg, 'ping') and not has(pg, 'beacon') and snds(pg) == [] and anim(pg) == 'none', (cls(pg), snds(pg)))
     check('nothing but a count on the button', 'демо' not in pg.inner_text('#strip'), pg.inner_text('#meetBtn'))
     at(pg, 10, 5)
@@ -75,6 +96,25 @@ with browser() as br:
     check('opened at 25 minutes: the beacon at once, no sound', ev(pg, 'window.__osc') == 0 and has(pg, 'beacon'), (ev(pg, 'window.__osc'), cls(pg)))
     at(pg, 14, 0)
     check('the meeting started: no beacon, no blink', not has(pg, 'beacon') and not has(pg, 'ping') and has(pg, 'now'), cls(pg))
+    # another server, port and project, a clean browser context: the same list; a failed save says so and goes through on reconnect
+    srv2 = start(binary, B, cwd=REPO, home=TMP); p2 = page(br, srv2.url); ready(p2); nopal(p2)
+    check('another port and project: the same meetings', waits(p2, "mt.loaded && meets.map(m => m.title).join() === 'демо B'", 'meetings on the second server'), ev(p2, 'meets'))
+    os.chmod(MF, 0o400); os.chmod(os.path.dirname(MF), 0o500)                     # no temporary file and no writing in place
+    try:
+        ev(p2, "(meets.push({ at: '16:00', title: 'демо C', day: dayKey() }), meetSave())"); p2.click('#meetBtn'); time.sleep(.4)
+        check('a failed save: «не сохранено», the meeting stays', waits(p2, "mt.err && document.querySelector('#wPop .msg').textContent === 'не сохранено'", 'unsaved') and 'демо C' in p2.inner_text('#wPop'))
+    finally: os.chmod(os.path.dirname(MF), 0o700); os.chmod(MF, 0o600)
+    ev(p2, 'meetSync()')
+    check('the next connection saves it', titles(mfile(lambda v: 'демо C' in titles(v))) == ['демо B', 'демо C'] and waits(p2, "!mt.err && document.querySelector('#wPop .msg').textContent === ''", 'saved'), mfile())
+    # the list changed elsewhere while the window is open: on focus the window shows the new list, so «×» hits the right meeting
+    ev(p2, "wOpen('meet')"); dk = ev(p2, 'dayKey()')
+    with open(MF, 'w', encoding='utf-8') as f: json.dump([{'at': '17:00', 'title': 'демо D', 'day': dk}, {'at': '18:00', 'title': 'демо E', 'day': dk}], f)
+    ev(p2, "window.dispatchEvent(new Event('focus'))")
+    check('the open window repaints after a list from elsewhere', waits(p2, "[...document.querySelectorAll('#wPop .row .t')].map(e => e.textContent).join() === 'демо D,демо E'", 'repainted'), p2.inner_text('#wPop'))
+    p2.click('#wPop button[data-i="0"]'); time.sleep(.4)
+    check('«×» removes the meeting that is shown', titles(mfile(lambda v: len(v) == 1)) == ['демо E'], mfile())
+    check('the second page: a clean console', not p2.errs, p2.errs)
+    stop(srv2); p2.context.close()
     shot = os.environ.get('F18_SHOT')
     if shot:
         at(pg, 9, 50); setm(pg, [['09:30', 'утренний созвон'], ['10:30', 'разбор задач команды'], ['16:00', 'планирование спринта']])

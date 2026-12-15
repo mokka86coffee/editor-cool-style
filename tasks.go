@@ -6,33 +6,27 @@ package main
 // this machine has one list. Locally the page reads and writes them with ops tasks/taskssave. Under
 // 'beacon ssh <host>' the far server keeps no tasks (it refuses both ops); the local beacon ssh
 // process answers POST /tasks on the page's own address itself (sshFront in ssh.go) under the key
-// ssh-<host>-<folder name>, and passes everything else on to the tunnel. A list from before, kept
-// under a hash of the local path, is moved to the new key on first use. The server checks only
-// that the list is an array of objects and is not too big; each task is kept exactly as the page
-// sent it.
+// ssh-<host>-<folder name> (keptHTTP in kept.go), and passes everything else on to the tunnel. A
+// list from before, kept under a hash of the local path, is moved to the new key on first use.
+// Reading, checking and writing the list go the way of every kept list (kept.go): an array of
+// objects, not too big, each task kept exactly as the page sent it.
 
 import (
-	"bytes"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode"
 )
 
-const tasksMax = 1 << 20 // bytes of the whole list at most
-
 // tasksDir is ~/.beacon/tasks; "" when there is no home folder.
 func tasksDir() string {
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return ""
+	if d := beaconDir(); d != "" {
+		return filepath.Join(d, "tasks")
 	}
-	return filepath.Join(home, ".beacon", "tasks")
+	return ""
 }
 
 // tasksKey names a project's file: the last element of root (a path of this machine or, over ssh,
@@ -90,25 +84,6 @@ func tasksPath(dir, key, abs string) string {
 	return p
 }
 
-// tasksParse takes a JSON array of objects; nil when it is anything else.
-func tasksParse(b []byte) []json.RawMessage {
-	var all []json.RawMessage
-	if len(b) > tasksMax || json.Unmarshal(b, &all) != nil || all == nil {
-		return nil
-	}
-	for i, t := range all {
-		if len(t) == 0 || t[0] != '{' {
-			return nil
-		}
-		var c bytes.Buffer
-		if json.Compact(&c, t) != nil {
-			return nil
-		}
-		all[i] = c.Bytes()
-	}
-	return all
-}
-
 // errTasksFar is the answer of the far server of beacon ssh: the tasks are kept where beacon ssh runs.
 const errTasksFar = "tasks are kept on the machine beacon ssh runs on"
 
@@ -130,67 +105,19 @@ func (s *server) tasksSave(r *request, root string) map[string]any {
 
 // tasksRead is the list kept under key; a missing or broken file is none.
 func tasksRead(key, abs string) map[string]any {
-	items := []json.RawMessage{}
+	p := ""
 	if dir := tasksDir(); dir != "" {
-		if b, err := os.ReadFile(tasksPath(dir, key, abs)); err == nil {
-			if all := tasksParse(b); all != nil {
-				items = all
-			}
-		}
+		p = tasksPath(dir, key, abs)
 	}
+	items, _ := keptRead(p)
 	return map[string]any{"ok": true, "items": items}
 }
 
-// tasksWrite replaces the list kept under key with raw, written whole through a temporary file
-// and a rename; the folder is 0700, the file 0600.
+// tasksWrite replaces the list kept under key with raw (keptWrite).
 func (s *server) tasksWrite(key, abs string, raw json.RawMessage) map[string]any {
-	if len(raw) > tasksMax {
-		return fail("tasks too big")
+	dir, p := tasksDir(), ""
+	if dir != "" {
+		p = tasksPath(dir, key, abs)
 	}
-	all := tasksParse(raw)
-	if all == nil {
-		return fail("bad tasks")
-	}
-	b, _ := json.Marshal(all)
-	if len(b) > tasksMax {
-		return fail("tasks too big")
-	}
-	dir := tasksDir()
-	if dir == "" || os.MkdirAll(dir, 0o700) != nil {
-		return fail("write failed")
-	}
-	if s.writeRenamed(tasksPath(dir, key, abs), string(b), 0o600) != nil {
-		return fail("write failed")
-	}
-	return map[string]any{"ok": true}
-}
-
-// tasksHTTP answers the page's POST /tasks on the local end of beacon ssh: {op, root, items} as
-// the ops would get them, kept under the key of host and root. Only for a request to the page's
-// own address (hosts), from the page itself (Origin), with the cookie jar holding token; anything
-// else, and anything before token is known, is 403.
-func tasksHTTP(w http.ResponseWriter, r *http.Request, hosts map[string]bool, jar, token, host string) {
-	c, err := r.Cookie(jar)
-	if r.Method != http.MethodPost || !hosts[r.Host] || r.Header.Get("Origin") != "http://"+r.Host || token == "" ||
-		err != nil || subtle.ConstantTimeCompare([]byte(c.Value), []byte(token)) != 1 {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	var q struct {
-		Op    string          `json:"op"`
-		Root  string          `json:"root"`
-		Items json.RawMessage `json:"items"`
-	}
-	ans := fail("bad request")
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2*tasksMax)).Decode(&q) == nil && q.Root != "" {
-		switch q.Op {
-		case "tasks":
-			ans = tasksRead(tasksKey(host, q.Root), "")
-		case "taskssave":
-			ans = (&server{}).tasksWrite(tasksKey(host, q.Root), "", q.Items)
-		}
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(ans)
+	return s.keptWrite(dir, p, raw, "tasks")
 }

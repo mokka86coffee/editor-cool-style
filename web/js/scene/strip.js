@@ -58,11 +58,46 @@ async function updateCoins() {
 setInterval(updateCoins, COIN_EVERY);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && coins.some(t => !quotes.get(t) || Date.now() - quotes.get(t).at > COIN_EVERY)) updateCoins(); });
 
-// meetings: weekdays' regulars and one-offs for today; nothing but a time is ever shown outside the list
+// meetings: weekdays' regulars and one-offs for today; nothing but a time is ever shown outside the list. One list for the machine beacon was
+// started on, the same for every project and port, kept in ~/.beacon/meets.json (meets.go), never in the browser; over SSH the far server keeps
+// none and the page asks the local beacon ssh process at its own address (POST /meets, keptCall in tasks.js). Read when the tab enters its
+// folder (net.js enter: every connection, meetSync) and when the window gets the focus back (another project's tab may have changed it); every
+// change sends the whole list (meetssave), one save at a time, the newest list wins; a failed save keeps the list as typed, says «не сохранено»
+// in the window and goes again with the next change or connection. A list from before in localStorage `beacon-meets` is sent once, when the
+// server has no file yet; after the server took it localStorage is not read (the key stays).
 const dayKey = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
-let meets = lsGet('beacon-meets', null), meetOnce = true, meetKey = '';
-if (!Array.isArray(meets)) meets = [];                                                     // nothing built in: the list is the user's own and lives in the browser only
-meets = meets.filter(m => m && /^\d\d:\d\d$/.test(m.at) && typeof m.title === 'string' && (m.wd || m.day === dayKey()));       // yesterday's one-offs are gone
+let meets = [], meetOnce = true, meetKey = '';
+const mt = { loaded: false, seq: 0, dirty: false, saving: false, err: false };
+// loaded: the list came from the server; seq: the last load asked, an older answer is dropped; dirty: a change not yet taken by the server;
+// saving: a save is on its way; err: the last save failed
+const meetOk = m => m && typeof m === 'object' && /^\d\d:\d\d$/.test(m.at) && typeof m.title === 'string';
+const meetFresh = list => list.filter(m => meetOk(m) && (m.wd || m.day === dayKey()));       // yesterday's one-offs are gone
+function meetSync() { if (!mt.loaded) meetLoad(); else meetFlush(); }
+// the list from the server; before the first answer, meetings added here and a list from before (when the server has no file) are added to it
+function meetLoad() {
+  const my = ++mt.seq;
+  keptCall('/meets', 'meets').then(r => {
+    if (my !== mt.seq || mt.loaded && (mt.dirty || mt.saving)) return;                   // a newer load or a change on its way: not this list
+    let list = Array.isArray(r.items) ? r.items.filter(meetOk) : [], more = false;
+    if (!mt.loaded) {
+      const was = r.has ? null : lsGet('beacon-meets', null);
+      if (Array.isArray(was) && was.some(meetOk)) { list = list.concat(was.filter(meetOk)); more = true; }
+      if (meets.length) { list = list.concat(meets); more = true; }
+    }
+    meets = meetFresh(list); mt.loaded = true; meetTick();
+    if (more) meetSave();
+  }).catch(() => {});                                                                          // stays as it is: the next connection asks again
+}
+function meetSave() { mt.dirty = true; meetFlush(); }
+// sends the whole list, one save at a time; nothing before the list is loaded: it would wipe the stored one
+function meetFlush() {
+  if (!mt.loaded || !mt.dirty || mt.saving) return;
+  mt.saving = true; mt.dirty = false; mt.seq++;
+  keptCall('/meets', 'meetssave', { items: meets }).then(() => { mt.err = false; })
+    .catch(() => { mt.dirty = mt.err = true; })
+    .finally(() => { mt.saving = false; if (wp.dataset.m === 'meet' && !wp.hidden) wPaint(true); if (!mt.err) meetFlush(); });
+}
+addEventListener('focus', () => { if (mt.loaded && !mt.dirty && !mt.saving) meetLoad(); });
 function meetToday() {
   const d = new Date(), wd = d.getDay(), now = d.getHours() * 60 + d.getMinutes();
   return meets.map((m, i) => ({ m, i })).filter(o => o.m.wd ? wd >= 1 && wd <= 5 : o.m.day === dayKey()).sort((a, b) => a.m.at < b.m.at ? -1 : a.m.at > b.m.at ? 1 : 0)
@@ -118,7 +153,7 @@ function wPaint(keep) {
     const d = new Date(), list = meetToday();
     wp.innerHTML = `<h3><span>встречи</span><span>${d.toLocaleDateString('ru', { day: 'numeric', month: 'long' })}</span></h3><form><input type="text" maxlength="80" spellcheck="false" autocomplete="off" placeholder="10:30 название" aria-label="Время и название"><button type="button" id="wKind" title="Переключить: только сегодня или каждый будний день">${meetOnce ? 'сегодня' : 'по будням'}</button></form>`
       + (list.length ? list.map(o => `<div class="row ${o.state}${o === list.find(n => n.state === 'next' && n.in > 0) ? ' near' : ''}"><time>${o.m.at}</time><span class="t">${esc(o.m.title)}</span><span class="st">${o.state === 'now' ? 'сейчас' : o.state === 'done' ? '' : o.m.wd ? 'будни' : 'сегодня'}</span><button type="button" data-i="${o.i}" aria-label="Убрать">×</button></div>`).join('') : `<div class="row"><span class="st">${d.getDay() % 6 ? 'на сегодня ничего' : 'выходной, встреч нет'}</span></div>`)
-      + `<div class="msg">${esc(wMsg)}</div>`;
+      + `<div class="msg${!wMsg && mt.err ? ' dim' : ''}">${esc(wMsg || (mt.err ? 'не сохранено' : ''))}</div>`;
   }
   const n = wp.querySelector('input'); if (n && keep) { n.value = val; if (foc) n.focus(); }
 }
@@ -143,7 +178,7 @@ wp.addEventListener('submit', async e => {
     const m = /^(\d{1,2})[:.\s](\d{2})\s+(.+)$/.exec(raw);
     if (!m || +m[1] > 23 || +m[2] > 59) { wMsg = 'формат: 10:30 название'; return wPaint(true); }
     meets.push(meetOnce ? { at: m[1].padStart(2, '0') + ':' + m[2], title: m[3], day: dayKey() } : { at: m[1].padStart(2, '0') + ':' + m[2], title: m[3], wd: 1 });
-    lsSet('beacon-meets', meets); wMsg = ''; wPaint(); wp.querySelector('input').focus(); meetTick();
+    meetSave(); wMsg = ''; wPaint(); wp.querySelector('input').focus(); meetTick();
   }
 });
 wp.addEventListener('click', e => {
@@ -151,7 +186,7 @@ wp.addEventListener('click', e => {
   if (b.id === 'wKind') { meetOnce = !meetOnce; wPaint(true); const i = wp.querySelector('input'); if (i) i.focus(); return; }   // the click moved the focus onto the button; the field keeps it
   if (b.id === 'wxGeo') { wMsg = '· спрашиваю у браузера, где вы…'; wPaint(true); return wxLocate(true); }
   if (b.dataset.x) { coins = coins.filter(t => t !== b.dataset.x); lsSet('beacon-coins', coins); paintCoins(); wPaint(true); }
-  else if (b.dataset.i) { meets.splice(+b.dataset.i, 1); lsSet('beacon-meets', meets); wPaint(true); meetTick(); }
+  else if (b.dataset.i) { meets.splice(+b.dataset.i, 1); meetSave(); wPaint(true); meetTick(); }
 });
 $('coins').addEventListener('click', () => wOpen(wp.dataset.m === 'coin' && !wp.hidden ? '' : 'coin'));
 $('meetBtn').addEventListener('click', () => wOpen(wp.dataset.m === 'meet' && !wp.hidden ? '' : 'meet'));
