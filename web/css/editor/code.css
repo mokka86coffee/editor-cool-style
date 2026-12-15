@@ -7,7 +7,9 @@
 /* the last step of Alt+E: the code area over the whole window, on the opaque ground of the page, above the scene, the menu, the strip and the terminal;
    the open files run in a row along its top, the beacon's caption (saved, errors) sits small in its lower right corner; cards, the palette and the commit window stay above it */
 html.edfull { --edpx: clamp(16px, 2.4vw, 36px); --edpt: 58px; }
-html.edfull .ed { position: fixed; z-index: 6; inset: 0 !important; padding: var(--edpt) var(--edpx) 30px; background: var(--bg); }
+html.edfull .ed { position: fixed; z-index: 6; inset: 0 !important; padding: var(--edpt) var(--edpx) 30px; background: radial-gradient(120% 100% at 50% 50%, rgba(0,0,0,0) 55%, rgba(0,0,0,.55) 100%), radial-gradient(60% 70% at 42% 45%, #0b1420 0%, rgba(11,20,32,0) 70%), radial-gradient(40% 50% at 90% 85%, #0b1f22 0%, rgba(11,31,34,0) 70%), #05080d; }
+html.edfull #stick .sl { background: rgba(6,10,15,.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+html.edfull #stick .sl:hover { background: rgba(14,24,32,.7); }
 html.edfull .ed-body { max-height: none; height: 100%; -webkit-mask-image: none; mask-image: none; }
 html.edfull #stick { top: var(--edpt); left: var(--edpx); right: var(--edpx); } html.edfull .ed.map-on #stick { right: calc(var(--edpx) + 66px); }
 html.edfull #map { top: var(--edpt); right: var(--edpx); } html.edfull #term { display: none; }
