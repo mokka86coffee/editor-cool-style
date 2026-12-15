@@ -97,9 +97,9 @@
   #chT:empty { display: none; }
   #chT i { font: 500 9px/1 var(--caps); font-style: normal; letter-spacing: .26em; color: rgb(214,224,232); padding: 6px 12px 5px 11px; border: 1px solid rgba(200,210,220,.5); border-left: 2px solid var(--hot, rgb(200,210,220));
     clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%); max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ch-h { color: #fff; font: 400 13px/1.5 var(--mono); letter-spacing: .06em; margin: 10px 0 4px; overflow-wrap: anywhere; max-height: 6em; overflow-y: auto; }
-  .ch-s { color: var(--dim); font-size: 8px; margin-bottom: 18px; overflow: hidden; text-overflow: ellipsis; } .ch-s b { color: var(--hot); font-weight: 500; }
-  .ch-b { color: var(--dim); font: 400 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: min(18em, 22vh); overflow-y: auto; margin: -10px 0 18px; }
+  .ch-h { color: #fff; font: 400 13px/1.5 var(--mono); letter-spacing: .06em; margin: 10px 0 0; overflow-wrap: anywhere; max-height: 6em; overflow-y: auto; }
+  .ch-s { color: var(--dim); font-size: 8px; margin: 14px 0 18px; padding-top: 8px; border-top: 1px solid rgba(200,210,220,.18); overflow: hidden; text-overflow: ellipsis; } .ch-s b { color: var(--hot); font-weight: 500; }
+  .ch-b { color: var(--dim); font: 400 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: min(18em, 22vh); overflow-y: auto; margin: 6px 0 0; }
   #files { max-height: 30%; overflow: auto; flex: none; }
   .f { position: relative; display: flex; align-items: baseline; gap: 12px; padding-left: 14px; font: 400 11px/2.1 var(--mono); letter-spacing: .06em; color: #8fa6b3; white-space: nowrap; cursor: var(--mcp); }
   .f::before { content: ""; position: absolute; left: 0; top: 50%; width: 5px; height: 5px; margin-top: -3px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px 1px var(--c); }
@@ -139,8 +139,8 @@
     <div id="chT" aria-label="теги коммита"></div>
     <div class="col-h cap" style="position: static">изменения в коммите</div>
     <div class="ch-h engr" id="chH"></div>
-    <div class="ch-s cap" id="chS"></div>
     <div class="ch-b" id="chB" hidden></div>
+    <div class="ch-s cap" id="chS"></div>
     <div id="files" class="noscroll"></div>
     <div class="rule"></div>
     <div id="diff" class="engr noscroll"></div>

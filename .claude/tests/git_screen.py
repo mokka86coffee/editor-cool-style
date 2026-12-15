@@ -12,7 +12,7 @@ g = lambda *c: subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t
 put = lambda f, t: open(os.path.join(d, f), 'w', encoding='utf-8').write(t)
 g('branch', '-M', 'main'); g('branch', 'del-me'); g('branch', 'ветка'); g('branch', 'fix#1')
 g('checkout', '-qb', 'tmp/x&y'); put('c.txt', 'one\n' + lines50.split('\n', 1)[1]); g('commit', '-qam', 'xy-only'); g('checkout', '-q', 'main')
-put('c.txt', lines50.replace('\n30\n', '\nthirty\n')); put('d.txt', lines50.replace('\n40\n', '\nforty\n')); g('commit', '-qam', 'two files')
+put('c.txt', lines50.replace('\n30\n', '\nthirty\n')); put('d.txt', lines50.replace('\n40\n', '\nforty\n')); g('commit', '-qam', 'two files', '-m', 'Issue: TST-1')
 g('tag', 'build/5.35.200.0'); g('tag', 'build/5.36.0.0'); g('tag', 'build/5.35.200.1'); g('branch', 'rel/two')
 g('mv', 'a.txt', 'b.txt'); put('b.txt', lines50.replace('\n7\n', '\nseven\n')); g('add', '-A'); g('commit', '-qm', 'rename')
 g('tag', 'build/very-long-tag-name-for-the-release-candidate-5.37.0.0')
@@ -102,6 +102,10 @@ with browser() as br:
     a = F("[...document.querySelectorAll('#diff .dl.add')].map(e => e.textContent)")
     check('D24: дифф переименованного — одна добавленная строка «seven», не весь файл', a == ['seven'], a[:4])
 
+    # D132: the message (title, body) runs on; the details line comes after the body
+    sel('two files'); fw("document.querySelectorAll('#files .f').length === 2 && !document.getElementById('chB').hidden", 'body shown')
+    ys = F("['chH', 'chB', 'chS'].map(i => document.getElementById(i).getBoundingClientRect().top)")
+    check('D132: у коммита с телом заголовок выше тела, тело выше строки сведений', ys[0] < ys[1] < ys[2], ys)
     # D43: double click on the second file of a commit (not chosen yet) opens it on its first change
     pg.evaluate("window.__opened = []; addEventListener('message', e => { if (e.data && e.data.t === 'beacon-open-file') __opened.push(e.data); })")
     sel('two files'); fw("document.querySelectorAll('#files .f').length === 2 && document.querySelectorAll('#diff .dl.add').length > 0", 'two files diff')
