@@ -1,7 +1,8 @@
 'use strict';
 // ---- tasks: the strip's second quiet button, «задачи · N»; numbers and titles only inside the window (#wPop, mode 'task') ----
-// Each project has its own list, kept by the server in ~/.beacon/tasks (tasks.go), never in the project's files: the same list on any port and over
-// SSH. Read (op tasks) when the tab enters a folder (every connection, net.js enter) and after a change of folder (chroot); until it answers the
+// Each project has its own list, kept in ~/.beacon/tasks (tasks.go) on the machine beacon was started on, never in the project's files: the same
+// list on any port. Over SSH (tkFar) the far server keeps none: the page asks the local beacon ssh process at its own address (POST /tasks,
+// tkCall). Read (op tasks) when the tab enters a folder (every connection, net.js enter) and after a change of folder (chroot); until it answers the
 // button has no number and the window says «загрузка», not «пусто». Every change sends the whole list (taskssave), one save at a time, the
 // newest list wins; a failed save keeps the list on screen as typed, shows a quiet «не сохранено» and is sent again with the next change or
 // connection. localStorage keeps only what the server never had: a list from before (`beacon-tasks:<machine:>folder`) is moved to the server
@@ -17,6 +18,13 @@ const tk = { key: '', list: [], view: 'list', step: 0, dir: 0, d: null, edit: ''
 const tkBtn = document.getElementById('tkBtn'), tkPop = document.getElementById('wPop');
 tkPop.tabIndex = -1;   // the list and the card keep the focus inside the window, so Esc there goes back step by step
 
+let tkFar = false;   // hello's far: this page talks to the far end of beacon ssh (net.js sets it)
+// ops tasks and taskssave: over the socket, or over SSH from the local beacon ssh process (tasks.go tasksHTTP); fails the same way when it is not there
+function tkCall(op, a) {
+  if (!tkFar) return call(op, a);
+  return fetch('/tasks', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ op, root: myDir }, a)) })
+    .then(r => r.json()).then(o => { if (!o.ok) throw new Error(o.err || 'error'); return o; });
+}
 function tkKeyName() { return typeof myDir === 'string' && myDir ? 'beacon-tasks:' + (typeof sshLabel === 'string' && sshLabel ? sshLabel + ':' : '') + myDir : ''; }
 function tkValid(t) { return t && typeof t.id === 'string' && ['num', 'title', 'body', 'want', 'got'].every(k => typeof t[k] === 'string'); }
 // called when the tab enters its folder (net.js enter: each connection) or opens another (palette.js chroot). Another folder: its list is
@@ -33,7 +41,7 @@ function tkRoot(force) {
 // the list from the server, with anything typed here before it answered and a list from before in localStorage added, ids not repeated
 function tkLoad() {
   const my = ++tk.seq, key = tk.key;
-  call('tasks').then(r => {
+  tkCall('tasks').then(r => {
     if (my !== tk.seq || key !== tk.key) return;                                            // another folder or a newer load: not this list
     const list = (Array.isArray(r.items) ? r.items : []).filter(tkValid), ids = new Set(list.map(t => t.id));
     const add = t => { if (tkValid(t) && !ids.has(t.id)) { ids.add(t.id); list.push(t); return true; } return false; };
@@ -53,7 +61,7 @@ function tkSave() { tk.dirty = true; tkCount(); tkFlush(); }
 function tkFlush() {
   if (!tk.loaded || !tk.dirty || tk.saving || !tk.key) return;
   const key = tk.key; tk.saving = true; tk.dirty = false;
-  call('taskssave', { items: tk.list }).then(() => { if (key === tk.key) { tk.err = false; tkGone(); } })
+  tkCall('taskssave', { items: tk.list }).then(() => { if (key === tk.key) { tk.err = false; tkGone(); } })
     .catch(() => { if (key === tk.key) { tk.dirty = tk.err = true; } })
     .finally(() => { tk.saving = false; tkMark(); if (!tk.err) tkFlush(); });
 }

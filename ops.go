@@ -80,7 +80,7 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 			lintServer.Store(s)
 			servicesOpen(root) // the project is open: its services start in the background, at once (services.go)
 		}
-		return map[string]any{"ok": true, "root": filepath.Base(root), "dir": s.display(root), "v": serverVer, "page": stamp, "label": s.label, "busy": !in, "boot": bootStamp}
+		return map[string]any{"ok": true, "root": filepath.Base(root), "dir": s.display(root), "v": serverVer, "page": stamp, "label": s.label, "far": s.far, "busy": !in, "boot": bootStamp}
 	case "tree":
 		files, cut := s.tree(root)
 		return map[string]any{"ok": true, "files": files, "truncated": cut}

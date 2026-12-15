@@ -9,11 +9,15 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // remoteSetup prepares a server started over ssh on another machine. It must
@@ -24,6 +28,7 @@ import (
 // itself left there. Its live-<stamp> folder stays on the way out: another
 // server of the same build may be using it.
 func remoteSetup(s *server) {
+	s.far = true
 	self, err := os.Executable()
 	own := ""
 	if err == nil {
@@ -229,18 +234,28 @@ func sshMain(args []string) {
 		sep = "\\" // .beacon\name runs from both cmd and PowerShell
 	}
 	for attempt := 0; attempt < 4; attempt++ {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
+		l, err := net.Listen("tcp", "127.0.0.1:0") // the page's address: served by sshFront here for as long as the connection lasts
 		if err != nil {
 			die("%v", err)
 		}
 		port := l.Addr().(*net.TCPAddr).Port
-		l.Close()
+		t, err := net.Listen("tcp", "127.0.0.1:0") // the tunnel's local end, behind sshFront
+		if err != nil {
+			die("%v", err)
+		}
+		tport := t.Addr().(*net.TCPAddr).Port
+		t.Close()
+		var tokMu sync.Mutex
+		token := ""
+		front := &http.Server{Handler: sshFront(port, host, &url.URL{Scheme: "http", Host: fmt.Sprintf("127.0.0.1:%d", tport)},
+			func() string { tokMu.Lock(); defer tokMu.Unlock(); return token })}
+		go func() { _ = front.Serve(l) }()
 		command := fmt.Sprintf(".beacon%s%s -remote -no-open -strict-port -port %d -label \"%s\"", sep, name, port, host)
 		if rpath != "" {
 			command += fmt.Sprintf(" \"%s\"", rpath)
 		}
 		cmd := exec.Command("ssh", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
-			"-L", fmt.Sprintf("127.0.0.1:%d:127.0.0.1:%d", port, port), host, command)
+			"-L", fmt.Sprintf("127.0.0.1:%d:127.0.0.1:%d", tport, port), host, command)
 		stdin, _ := cmd.StdinPipe() // held open: the far end stops when this pipe closes with the connection
 		stdout, _ := cmd.StdoutPipe()
 		cmd.Stderr = os.Stderr
@@ -251,6 +266,12 @@ func sshMain(args []string) {
 		sc := bufio.NewScanner(stdout)
 		for sc.Scan() {
 			line := sc.Text()
+			if v, ok := strings.CutPrefix(line, "token:"); ok { // the far server's cookie value: kept here, never printed
+				tokMu.Lock()
+				token = strings.TrimSpace(v)
+				tokMu.Unlock()
+				continue
+			}
 			if strings.Contains(line, "port busy") {
 				busy = true
 				continue
@@ -263,6 +284,7 @@ func sshMain(args []string) {
 		}
 		_ = cmd.Wait()
 		_ = stdin.Close()
+		_ = front.Close()
 		if busy {
 			continue // that port was taken on the other machine: try another
 		}
@@ -273,6 +295,28 @@ func sshMain(args []string) {
 		return
 	}
 	die("could not find a free port on %s", host)
+}
+
+// sshFront is what the page of 'beacon ssh' talks to on this machine, at 127.0.0.1:port: POST
+// /tasks it answers itself (tasksHTTP), so the tasks stay on this machine under the key of host and
+// the folder's name; everything else, the socket included, goes on unchanged through the tunnel to
+// the far server (far), with the page's own Host, so its checks and cookie stay as they are. token
+// is the far server's cookie value ("" until it has printed it): the page's cookie is checked
+// against it. When the tunnel is not there the page's connection is dropped, as with no server.
+func sshFront(port int, host string, far *url.URL, token func() string) http.Handler {
+	hosts := map[string]bool{fmt.Sprintf("127.0.0.1:%d", port): true, fmt.Sprintf("localhost:%d", port): true}
+	jar := fmt.Sprintf("beacon%d", port)
+	pass := &httputil.ReverseProxy{
+		Rewrite:      func(r *httputil.ProxyRequest) { r.SetURL(far); r.Out.Host = r.In.Host },
+		ErrorHandler: func(http.ResponseWriter, *http.Request, error) { panic(http.ErrAbortHandler) },
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/tasks" {
+			tasksHTTP(w, r, hosts, jar, token(), host)
+			return
+		}
+		pass.ServeHTTP(w, r)
+	})
 }
 
 // buildDir answers which folder the server for the other machine is built

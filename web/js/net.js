@@ -31,7 +31,7 @@ async function onDiskChange(path, mtime, gone) {
   } catch (e) {}
 }
 // the page and the server have to be the same build: an old tab on a new server (or the other way round) is the usual reason for "it stopped working"
-const PAGE = '__BEACON_PAGE__', NEED_SERVER = 35;
+const PAGE = '__BEACON_PAGE__', NEED_SERVER = 36;
 if (PAGE === '__BEACON_PAGE__') $('buildTag').hidden = true;                                 // opened as a file: the stamp was never written, so the placeholder stays hidden
 function stale(h) {
   if ((h.v || 0) < NEED_SERVER) { online = false; flashMsg = ['сервер старой версии · остановите его и запустите заново', true]; clearTimeout(flashT); paintTag(); return true; }
@@ -139,7 +139,7 @@ function goAway() { const was = away; away = true; paintBranch(null); haltRuns(E
 async function enter(take) {
   if (entering) return; entering = true; online = true; let first = false;
   try {
-    const h = await call('hello', take ? { take: true } : null); if (!h.old) sshLabel = h.label || ''; if (stale(h)) return;
+    const h = await call('hello', take ? { take: true } : null); if (!h.old) { sshLabel = h.label || ''; tkFar = !!h.far; } if (stale(h)) return;
     if (!myDir) rootName = h.root;   // a tab without a folder of its own shows the server's
     if (h.busy) { online = false; if (sess) paintTag(); else sessShow('ask'); return; }   // another tab is at work: the server refuses everything but hello until this one takes over
     if (boot && h.boot !== boot) return oldRun();                                            // the server was started again: this tab is from the run before

@@ -2,7 +2,7 @@
 
 Этот файл написан для следующего чата с Claude (или человека), который продолжит проект с нуля. Подробности для пользователя лежат в `README.md` и `HOTKEYS.md`; здесь то, чего там нет: как всё устроено внутри, как принято работать и что осталось открытым.
 
-Состояние на 14 декабря 2026: `serverVer = 34` в `main.go`, `NEED_SERVER = 34` в `web/js/net.js`.
+Состояние на 14 декабря 2026: `serverVer = 36` в `main.go`, `NEED_SERVER = 36` в `web/js/net.js`.
 
 ## Что это
 
@@ -25,9 +25,9 @@
 | `gitlog.go` | экран git: `gitLog`, `gitShow`, `gitDiff`, рабочее дерево |
 | `live.go` | Live: встроенные `live/`, `liveDir`, `live`, `stopLive` |
 | `tsserver.go` | F14: автоподстановка через `node_modules/typescript/lib/tsserver.js` самого проекта (ищется от папки файла вверх до корня). Один процесс на найденный typescript, только для текущего корня; запускается сразу при открытии проекта (`servicesOpen` в `services.go`: из `hello` вошедшей вкладки и из `chroot`; таблица `projectServices` «признак → служба», сейчас одна строка: `node_modules/typescript` в корне или в подпапке первого уровня с `package.json` → служба открывает первый `.ts/.tsx/.js/.jsx` из `src/`, `app/`, корня и грузит проект; Go/Python — ничего) или первым запросом (`launch`, в фоне); живёт, пока открыт проект: гасится при смене корня (`tsStopOther`) и с сервером (группа `startGroup`), остановки по простою нет; после падения поднимается следующим запросом, не чаще раза в 5 с. Текст страницы уходит в службу `updateOpen` (новый файл — `openFiles`, изменённый — `changedFiles` с заменой всего текста; по длине+FNV не шлётся повторно), `close` закрывает файл и в службе. Op `complete` `{path,text,line,col,prefix}` → `{state:"ready"\|"starting"\|"none"\|"busy", items:[{name,kind,sort,source,hasAction,data}]}` (≤50, по началу имени без регистра; при пустом prefix только члены); op `completeApply` `{path,line,col,name,source,data[,text]}` → `{state, edits:[{line,col,endLine,endCol,text}]}` (правки этого файла, строка `import`). Строки и столбцы с 1, столбцы в UTF-16 |
-| `ssh.go` | режим SSH: `sshMain`, `remoteSetup` |
+| `ssh.go` | режим SSH: `sshMain`, `remoteSetup`, `sshFront` — локальный приёмник страницы на её порту: `/tasks` сам, остальное (и сокет) через `httputil.ReverseProxy` в туннель `ssh -L` на другой локальный порт с тем же Host; токен cookie дальний сервер печатает строкой `token:`, `sshMain` её не показывает |
 | `pocket.go` | команды `pocket`, `pocketsave`: карточки кармана в `~/.beacon/pocket/` (`pinned.json` общий, `<sha256 папки>.json` на проект), пределы `pocketMax`/`pocketCode`/`pocketLine`/`pocketTextMax`, запись через `writeRenamed` |
-| `tasks.go` | команды `tasks`, `taskssave`: задачи проекта в `~/.beacon/tasks/<sha256 папки>.json`, список заменяется целиком, до 1 МБ |
+| `tasks.go` | задачи всегда на машине, где запущен `beacon`: `~/.beacon/tasks/<ключ>.json`, ключ `tasksKey` — имя папки проекта (нижний регистр, безопасные символы), по SSH `ssh-<хост>-<имя папки>`; прежний `<sha256 пути>.json` переименовывается в новый ключ при первом чтении (только локально). Локально команды `tasks`, `taskssave`; дальний сервер `beacon ssh` (`s.far`) их отклоняет, а `POST /tasks` отвечает локальный `beacon ssh` (`tasksHTTP`, cookie дальнего сервера, Host и Origin). Список заменяется целиком, до 1 МБ, папка 0700, файл 0600 |
 | `fmt.go` | команда `fmt` (форматирование на сохранении): `prettier` из `node_modules/.bin` проекта (`projectPrettier`) или `gofmt`, срок `fmtWait`, отмена новым `fmt` (`fmtStop`), предел вывода; в режиме SSH отвечает `same` |
 | `fix.go` | команда `fix` (F16, починка на сохранении JS/TS): `fixImports` (служба TS, `organizeImports` с `mode:RemoveUnused`, только TS ≥ 4.9, пропуск при синтаксической ошибке, `fixImportsWait` 2 с; правки — `tsApply`, UTF-16) → `fixLint` (хозяин ESLint, запрос `fix:true` → `output`, `fixLintWait` 4 с) → `fmtText`; ответ `{ok, text\|same, steps:[{step, state}]}`; ошибка форматтера — ошибка всего ответа (страница пишет как набрано) |
 | `def.go` | команда `def`: объявление имени. Разбор импортов TS/JS, `tsconfig` (`paths`, `baseUrl`), реэкспорты, вырезание блока кода (`stmtEnd`, `pyEnd`, `blockAt`) |
@@ -75,7 +75,7 @@
 | окно коммита | `js/tools/commit.js` |
 | форматирование на сохранении (`fmtBuf`, выключатель `fmtBtn`; для JS/TS — op `fix`, `FIX_EXT`, старый сервер без `fix` → `fmt`); правка всего текста одним шагом истории — `swapText` в `history.js` | `js/tools/format.js` |
 | шейдер облаков, сцены и таблица тем (`THEMES`), `build`, цифры слева, кадр (`drawFrame`, `kick`) | `js/scene/matter.js`, `scenes.js`, `stage.js` |
-| задачи: кнопка `#tkBtn`, режим `task` окна `#wPop` (список, слайды, карточка), список с сервера (`tasks`/`taskssave`, по одному сохранению, «не сохранено» и повтор при правке и при `enter`), одноразовый перенос старого ключа `localStorage`, перехват клавиш в своих полях раньше `typing.js`; `tkRoot()` зовут `net.js` (каждое подключение) и `palette.js` после смены папки | `js/scene/tasks.js` (грузится перед `typing.js`), `css/scene/tasks.css` |
+| задачи: кнопка `#tkBtn`, режим `task` окна `#wPop` (список, слайды, карточка), список с сервера (`tasks`/`taskssave` через `tkCall`; по SSH (`tkFar` из `hello.far`) — `POST /tasks` к локальному `beacon ssh`, по одному сохранению, «не сохранено» и повтор при правке и при `enter`), одноразовый перенос старого ключа `localStorage`, перехват клавиш в своих полях раньше `typing.js`; `tkRoot()` зовут `net.js` (каждое подключение) и `palette.js` после смены папки | `js/scene/tasks.js` (грузится перед `typing.js`), `css/scene/tasks.css` |
 | монеты, встречи, окно `#wPop`; погода; фразы (`WAKE`); звуки; `setTheme`; таймер фокуса | `js/scene/strip.js`, `weather.js`, `wake.js`, `sounds.js`, `themes.js`, `pomo.js` |
 | шрифт кода, палитра синтаксиса, размер кода (`setFont`, `setSyn`, `setSize`) | `js/scene/looks.js` |
 | мини-карта «созвездие» справа от кода (`#map`, `mmap`, `mapSync` в `drawAfter` после `draw()`, пункт «карта», `beacon-map`; поле кода уже на 66 px через `.ed.map-on`) | `js/scene/minimap.js`, `css/scene/minimap.css` |
@@ -111,6 +111,7 @@
 
 При несовпадении версий страница показывает «сервер старой версии». Когда меняется протокол, поднимаются оба числа: `serverVer` и `NEED_SERVER`.
 
+- `serverVer 36` (D128): `hello` отвечает `far: true` на дальнем конце `beacon ssh`; тогда страница шлёт задачи не в сокет, а `POST /tasks {op, root, items}` на свой же адрес, где отвечает локальный `beacon ssh`; дальний сервер `tasks`/`taskssave` отклоняет.
 - op `diag {path, text, src:"ts"|"lint"}` → `{state: ready|starting|none|busy, items:[{line, col, endLine, endCol, sev:"error"|"warn", msg, code}]}`, строки/столбцы с 1, UTF-16; ожидание до 4 с; в `slowOps`. С ним `serverVer`/`NEED_SERVER` = 33.
 - op `fix {path, text}` (протокол 34, F16) → `{ok, text?, same?, steps:[{step:"imports"|"eslint"|"format", state:"changed"|"same"|"none"|"starting"|"busy"|"old"|"syntax"|"error"}]}`; ошибка форматтера — `{ok:false, err}` как у `fmt`. Хозяин ESLint: `{id, file, text, fix:true}` → `{id, ok, output?}` (второй экземпляр `ESLint` с `fix:true` на папку, ленивый).
 

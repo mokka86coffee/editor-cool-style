@@ -23,6 +23,7 @@ type server struct {
 	jar   string // the cookie's name, one per port: two servers on one machine must not sign each other out
 	hosts map[string]bool
 	label string // set when this server runs on another machine: the name it was reached by
+	far   bool   // the far end of 'beacon ssh': keeps no tasks, they stay where beacon ssh runs (tasks.go)
 	tmp   string // where a file is written before it replaces the real one; "" = next to that file
 
 	ses      sync.Mutex

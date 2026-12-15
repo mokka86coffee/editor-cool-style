@@ -20,7 +20,7 @@ import (
 )
 
 // serverVer grows when the page needs something new from the server.
-const serverVer = 35
+const serverVer = 36
 
 const (
 	maxFile  = 4 << 20  // largest file the page may open
@@ -101,6 +101,9 @@ func main() {
 	// The browser is never opened from here: the link is only printed, and its
 	// key lets in one browser once (see spendKey).
 	url := fmt.Sprintf("http://127.0.0.1:%d/?t=%s", p, s.key)
+	if *remote { // for the local beacon ssh only, which keeps it to itself: it answers the page's tasks (sshFront)
+		fmt.Printf("token:  %s\n", s.token)
+	}
 	fmt.Printf("beacon: %s\nopen:   %s\n", root, url)
 	if *remote { // the far end of 'beacon ssh': the owner sees this line on their own machine
 		fmt.Println("        the link works once, in one browser; another browser needs 'beacon ssh' run again")
