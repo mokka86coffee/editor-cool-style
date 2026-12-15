@@ -36,6 +36,10 @@ function measure() {
     rs.setProperty('--code-fw', cs.fontWeight); rs.setProperty('--code-ls', cs.letterSpacing); rs.setProperty('--code-tt', cs.textTransform); }
   // a long sample: the piece of a long line is placed tens of thousands of characters in, where the error of a short one adds up to pixels
   const s = document.createElement('span'); s.textContent = '0'.repeat(5000); s.style.visibility = 'hidden'; hl.appendChild(s); CHW = s.getBoundingClientRect().width / 5000 || 6; s.remove();
+  // heavier brackets, dots, commas and called names (code.css, D131) must keep the width of a plain glyph: the difference per glyph of the bold face is taken back with letter-spacing
+  { const cs = getComputedStyle(hl), w = (f) => { const e = document.createElement('span'); e.textContent = '(),.;[]{}ab'.repeat(4); e.style.cssText = 'visibility:hidden;font-weight:' + f; hl.appendChild(e); const r = e.getBoundingClientRect().width / 44; e.remove(); return r; };
+    const fw = +cs.fontWeight || 400, d = w(fw) - w(fw + 100), ls = parseFloat(cs.letterSpacing) || 0;
+    document.documentElement.style.setProperty('--code-bls', (ls + (Math.abs(d) < 0.003 ? 0 : d)).toFixed(3) + 'px'); }
   { const cs = getComputedStyle(hl); TAB = +cs.tabSize || 4; wideW.clear(); lineW = new Map(); plainC.clear(); wideCtx.font = cs.font; wideCtx.letterSpacing = cs.letterSpacing;
     // Latin, Greek and Cyrillic letters are as wide as ASCII in a monospaced font: then only the other characters make a line wider than its length
     const same = ch => Math.abs(wideCtx.measureText(ch).width - CHW) < CHW * .02;
