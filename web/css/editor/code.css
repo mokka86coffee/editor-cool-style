@@ -50,3 +50,7 @@ html.edfull #tag { position: fixed; z-index: 7; left: auto !important; top: auto
 @media (max-width: 860px) { .ed { left: 12px; right: 12px; top: 8vh; } #hl, #ta { font-size: calc(8.5px * var(--cs, 1) * var(--cz, 1)); } }
 /* D131: brackets, dots, commas and called function names one step heavier than the code (the width of a glyph must not change: #ta lies over #hl) */
 .f2, .p, .o.br { font-weight: calc(var(--code-fw, 400) + 100); letter-spacing: var(--code-bls, normal); }
+/* F20: the bracket at the caret and its pair (js/editor/brackets.js): the beacon's amber on a faint backing with a thin ring, one look for both.
+   Only colour and shadows change, never size or weight: the glyph keeps its width under #ta. "Warm" (amber strings, sand brackets) takes mint instead */
+#hl .o.br.bm { color: #ffb84d !important; background: rgba(255,184,77,.14); border-radius: 2px; box-shadow: 0 0 0 1px rgba(255,184,77,.45); text-shadow: 0 0 8px rgba(255,184,77,.6), 0 -1px 0 rgba(0,0,0,.9); }
+[data-syn="2"] #hl .o.br.bm { color: #5effc1 !important; background: rgba(94,255,193,.12); box-shadow: 0 0 0 1px rgba(94,255,193,.42); text-shadow: 0 0 8px rgba(94,255,193,.55), 0 -1px 0 rgba(0,0,0,.9); }
