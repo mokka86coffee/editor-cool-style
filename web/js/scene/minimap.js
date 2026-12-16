@@ -5,7 +5,7 @@
 // next to removed lines red), and neighbours are joined by a thin line; matches of the search window in this file are white. The dots are painted on the canvas only when the text, the marks, the matches, the
 // size, the font or the theme change; scrolling only moves the frame (a DOM element over the canvas). Nothing animates while idle.
 const MAP_W = 58, MAP_GAP = 8, MAP_MIN = 520, MAP_PAD = 6, MAP_PITCH = 4, MAP_BIG = 5000;   // strip width, gap to the code, narrowest code area that keeps it, top/bottom margin, max px per line, lines after which an edit waits for a pause
-const mmap = { on: lsGet('beacon-map', 1) ? 1 : 0, shown: false, redraws: 0, ms: 0, W: MAP_W, H: 0, k: 1, n: 1, pitch: 1,
+const mmap = { on: lsGet('beacon-map', 1) ? 1 : 0, shown: false, redraws: 0, ms: 0, W: MAP_W, H: 0, B: 0, k: 1, n: 1, pitch: 1,
   s: null, d: null, mk: null, hits: null, lh: 0, len: null, ind: null, q: 0, t: 0, drag: null, hot: '', col: null };
 const mapEl = document.createElement('div'), mapCv = document.createElement('canvas'), mapBox = document.createElement('i'), mapCx = mapCv.getContext('2d');
 mapEl.id = 'map'; mapEl.hidden = true; mapEl.setAttribute('aria-hidden', 'true'); mapEl.title = 'Мини-карта: клик или перетаскивание прокручивают код';
@@ -36,10 +36,13 @@ function mapData() {
   }
   mmap.len = len; mmap.ind = ind;
 }
+// the strip is as tall as the code one can read: outside the whole-window size the code area dissolves towards its bottom (the mask of .ed-body,
+// css/editor/code.css), and the strip ends where that fade turns faint (--edfade), not below it over the scene; the whole file always fits in it
 function mapSize() {
-  const k = Math.min(devicePixelRatio || 1, 2), H = edBody.clientHeight;
-  if (H === mmap.H && k === mmap.k && mapCv.width) return false;
-  mmap.H = H; mmap.k = k; mapCv.width = Math.round(MAP_W * k); mapCv.height = Math.round(H * k); mapCv.style.height = H + 'px'; return true;
+  const k = Math.min(devicePixelRatio || 1, 2), B = edBody.clientHeight, f = parseFloat(getComputedStyle(edBody).getPropertyValue('--edfade')) || 100;
+  const H = Math.round(B * Math.min(100, f) / 100);
+  if (H === mmap.H && B === mmap.B && k === mmap.k && mapCv.width) return false;
+  mmap.H = H; mmap.B = B; mmap.k = k; mapCv.width = Math.round(MAP_W * k); mapCv.height = Math.round(H * k); mapCv.style.height = H + 'px'; return true;
 }
 const mapY = i => MAP_PAD + (i + .5) * mmap.pitch;
 const mapX = i => 9 + Math.min(mmap.ind[i], 16) * 2.1 + ((i * 37) % 5 - 2) * .5;
@@ -88,10 +91,11 @@ function mapPaint() {
   mmap.redraws++; mmap.ms = performance.now() - t0;
   mapFrame();
 }
-// the part on screen: moved, never painted. The code area's height is the one `mapSize` keeps from the ResizeObserver: reading clientHeight
-// right after `draw()` rewrote the highlight would force a layout on every keystroke and scroll frame
+// the part on screen: moved, never painted. The code area's height (B) is the one `mapSize` keeps from the ResizeObserver: reading clientHeight
+// right after `draw()` rewrote the highlight would force a layout on every keystroke and scroll frame. Scrolled to the end, the frame's bottom is
+// the last line's dot, so it stays inside the strip, which is shorter than the code area
 function mapFrame() {
-  const p = mmap.pitch, top = MAP_PAD + edBody.scrollTop / LH * p, h = Math.max(4, mmap.H / LH * p);
+  const p = mmap.pitch, top = MAP_PAD + edBody.scrollTop / LH * p, h = Math.max(4, mmap.B / LH * p);
   const a = Math.max(0, Math.min(mmap.H - 4, top)), b = Math.min(mmap.H, Math.max(a + 4, top + h));
   mapBox.style.transform = `translateY(${a}px)`; mapBox.style.height = (b - a) + 'px';
 }
@@ -112,10 +116,10 @@ function mapLayout() {                                                          
   if (show !== mmap.shown) { mmap.shown = show; mapEl.hidden = !show; $('ed').classList.toggle('map-on', show); rescan(); draw(); }
   if (show && mapSize()) mapQueue(false);
 }
-// pointer: a click centres the clicked line, a drag keeps scrolling, also outside the strip; no text selection starts from here
+// pointer: a click puts the clicked line in the middle of the readable part, a drag keeps scrolling, also outside the strip; no text selection starts from here
 function mapGo(e) {
   const r = mapCv.getBoundingClientRect(), i = Math.max(0, Math.min(mmap.n - 1, (e.clientY - r.top - MAP_PAD) / mmap.pitch - .5));
-  edBody.scrollTop = (i + .5) * LH - edBody.clientHeight / 2;
+  edBody.scrollTop = (i + .5) * LH - mmap.H / 2;
 }
 mapEl.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); mmap.drag = e.pointerId; mapEl.setPointerCapture(e.pointerId); mapGo(e); });
 mapEl.addEventListener('mousedown', e => e.preventDefault());                               // the focus stays in the editor's textarea

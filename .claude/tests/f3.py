@@ -9,9 +9,10 @@ LONG = 'const longLine = "' + 'x' * 380 + '"; // ZZEND'
 BIG = ([f'const longName{i:02d} = "{"abcdefghij" * 5}";' for i in range(50)] + [''] * 50
        + [('  ' * (i % 4)) + f'value{i} = compute(value{i - 1}, {i}); // needle' if i == 199 else ('  ' * (i % 4)) + f'value{i} = compute(value{i - 1}, {i});' for i in range(100, 300)])
 BIG[10] = LONG; BIG[120] = 'function target() { return 1; }'; BIG[121] = 'target();'
+LONGF = [('  ' * (i % 4)) + f'const v{i} = compute(v{i - 1}, {i});' for i in range(1500)]
 HUGE = [f'const h{i} = {i}; // line of the huge file' for i in range(50000)]
 J = lambda ls: '\n'.join(ls) + '\n'
-d = project({'big.ts': J(BIG), 'huge.ts': J(HUGE)}, git=True)
+d = project({'big.ts': J(BIG), 'huge.ts': J(HUGE), 'long.ts': J(LONGF), 'short.ts': J([f'let s{i} = {i};' for i in range(20)])}, git=True)
 
 INIT_RAF = """window.__raf = []; (() => { const R = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = f => { __raf.push(String(new Error().stack)); return R(f); }; })()"""
 # pixels of the strip in the rows of lines a..b (from 0): lit (alpha > 20), alpha sum, theme-coloured, white, and near the gutter's mark colours: red (deletion, red-dominant), amb (changed), grn (added)
@@ -104,6 +105,32 @@ with browser() as br:
     pg.mouse.move(m[0] - 500, m[1] + m[3] * .8, steps=3); time.sleep(.05); trail.append(ev(pg, "edBody.scrollTop")); pg.mouse.up()
     sel = ev(pg, "[ta.selectionStart, ta.selectionEnd, starts[5] + 2]")
     check('a drag scrolls step by step, outside the strip too, and selects no text', all(a < b for a, b in zip(trail, trail[1:])) and sel[0] == sel[1] == sel[2], [trail, sel])
+
+    # 7b. D123: the strip is as tall as the part of the code one can read. Outside the whole-window size the code dissolves towards the bottom
+    # of its area (the mask of .ed-body, css/editor/code.css), so the strip ends where that fade turns faint (--edfade), never below it over the
+    # scene; in the whole window (no mask) it ends with the code area. In a 1500-line file scrolled to the end the frame is inside the strip,
+    # in the middle too; a click at the strip's bottom shows the end of the file; a short file keeps 4 px a line.
+    open_file(pg, 'long.ts'); wait(pg, "mmap.d === cur && mmap.n === 1501", 'the long file on the strip'); settle(pg)
+    GEO = """(() => { const m = $('map').getBoundingClientRect(), b = edBody.getBoundingClientRect(), f = $('map').querySelector('i').getBoundingClientRect(),
+      full = document.documentElement.classList.contains('edfull'); return { full, hi: edHi, mt: m.top, mb: m.bottom, bt: b.top, bb: b.bottom, ft: f.top, fb: f.bottom }; })()"""
+    inside = lambda g: g['ft'] >= g['mt'] - .5 and g['fb'] <= g['mb'] + .5
+    low = lambda g: g['mb'] <= (g['bb'] + .5 if g['full'] else g['bt'] + .8 * (g['bb'] - g['bt']))
+    geo = []
+    for step in range(3):
+        ev(pg, "edBody.scrollTop = 1e9"); time.sleep(.3); gb = ev(pg, GEO)
+        ev(pg, "edBody.scrollTop = (edBody.scrollHeight - edBody.clientHeight) / 2"); time.sleep(.3); gm = ev(pg, GEO)
+        geo.append([gb['hi'], gb['full'], round(gb['mb']), round(gb['bt']), round(gb['bb']), round(gb['fb']), inside(gb), inside(gm), low(gb)])
+        pg.focus('#tmIn'); key(pg, 'Alt+KeyE', 1)                   # the height animates: a scrollTop set during it may not hold
+    check('1500 lines, every height step and the whole window: the strip ends with the readable code, the frame is inside it at the end and in the middle',
+          len(geo) == 3 and geo[2][1] and all(g[6] and g[7] and g[8] for g in geo), geo)
+    ev(pg, "edBody.scrollTop = 0"); time.sleep(.2)
+    m2 = ev(pg, "(() => { const r = $('map').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
+    pg.mouse.click(m2[0] + 30, m2[1] + m2[3] - 2); time.sleep(.2)
+    end = ev(pg, "[edBody.scrollTop, edBody.scrollHeight - edBody.clientHeight, (edBody.scrollTop + mmap.H) / LH, nLines]")
+    check('a click at the bottom of the strip in a 1500-line file scrolls to the end, the last line in the readable part', end[0] >= end[1] - 20 and end[2] >= end[3] - 1, end)
+    open_file(pg, 'short.ts'); wait(pg, "mmap.d === cur && mmap.n === 21", 'the short file on the strip'); settle(pg)
+    sh = ev(pg, "[mmap.pitch, $('map').getBoundingClientRect().height, mmap.H]")
+    check('a short file: 4 px a line, the strip as tall as before (its height kept by mapSize)', sh[0] == 4 and abs(sh[1] - sh[2]) <= 1, sh)
 
     # 8. typing in a 50 000-line file with and without the strip: the input handlers' time over 20 keystrokes
     open_file(pg, 'huge.ts'); wait(pg, "mmap.d === cur && mmap.n === 50001", 'the huge file on the strip', 15); settle(pg, .6)

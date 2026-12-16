@@ -10,7 +10,7 @@ html.edfull { --edpx: clamp(16px, 2.4vw, 36px); --edpt: 58px; }
 html.edfull .ed { position: fixed; z-index: 6; inset: 0 !important; padding: var(--edpt) var(--edpx) 30px; background: radial-gradient(120% 100% at 50% 50%, rgba(0,0,0,0) 55%, rgba(0,0,0,.55) 100%), radial-gradient(60% 70% at 42% 45%, #0b1420 0%, rgba(11,20,32,0) 70%), radial-gradient(40% 50% at 90% 85%, #0b1f22 0%, rgba(11,31,34,0) 70%), #05080d; }
 html.edfull #stick .sl { background: rgba(6,10,15,.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 html.edfull #stick .sl:hover { background: rgba(14,24,32,.7); }
-html.edfull .ed-body { max-height: none; height: 100%; -webkit-mask-image: none; mask-image: none; }
+html.edfull .ed-body { max-height: none; height: 100%; -webkit-mask-image: none; mask-image: none; --edfade: 100%; }
 html.edfull #stick { top: var(--edpt); left: var(--edpx); right: var(--edpx); } html.edfull .ed.map-on #stick { right: calc(var(--edpx) + 66px); }
 html.edfull #map { top: var(--edpt); right: var(--edpx); } html.edfull #term { display: none; }
 html.edfull #side { z-index: 7; top: 14px; left: calc(var(--edpx) + 30px); right: var(--edpx); } html.edfull #side > button, html.edfull #side > .srow { display: none; }
@@ -18,7 +18,7 @@ html.edfull #tabs { flex-direction: row; max-height: none; overflow: hidden; mar
 html.edfull #tag { position: fixed; z-index: 7; left: auto !important; top: auto !important; right: var(--edpx); bottom: 7px; transform: none; text-align: right; } html.edfull #tag .m, html.edfull #tag .c { display: none; }
 @media (max-width: 860px) { html.edfull { --edpt: 16px; --edpx: 10px; } }
 .ed-in { position: relative; }   /* room below the last line, so the end of the file can be scrolled up out of the dissolving zone */
-.ed-body { --top: 0px; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--top), #000 52%, rgba(0,0,0,.45) 78%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 var(--top), #000 52%, rgba(0,0,0,.45) 78%, transparent 100%); }   /* the code dissolves towards the bottom of the strip, and at the top once scrolled */
+.ed-body { --top: 0px; --edfade: 78%; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--top), #000 52%, rgba(0,0,0,.45) var(--edfade), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 var(--top), #000 52%, rgba(0,0,0,.45) var(--edfade), transparent 100%); }   /* the code dissolves towards the bottom of the strip, and at the top once scrolled; --edfade, where it turns faint, is also the minimap's height (js/scene/minimap.js) */
 .ed::before { display: none; content: ""; position: absolute; z-index: -1; inset: -30px -40px -40px -40px; opacity: .5; pointer-events: none; background: radial-gradient(closest-side, rgba(5,8,13,.8), rgba(5,8,13,.62) 55%, rgba(5,8,13,0)); }   /* a soft shadow under the code, so it reads over bright matter */
 #hl { overflow: visible !important; }
 #hl, #ta { margin: 0; padding: 0 24px 0 16px; border: 0; font: var(--cw, 400) calc(clamp(8.5px, .6vw, 10px) * var(--cs, 1) * var(--cz, 1))/var(--lh, 1.85) var(--cf, var(--mono)); letter-spacing: calc(var(--cl, .1em) + .4px); text-transform: var(--ct, none); tab-size: 4; white-space: pre; overflow: hidden; }
