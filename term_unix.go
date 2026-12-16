@@ -66,6 +66,12 @@ func termKill(cmd *exec.Cmd, hard bool) {
 // the shell did not answer in time: a hung rc file must not hold up every
 // commit. The wait is hard: the group is killed at the limit, and if something
 // it left behind still holds the output, the answer is not waited for.
+// groupAlive tells whether anything is left of the process group cmd leads,
+// cmd itself or what it started, even after cmd has exited.
+func groupAlive(cmd *exec.Cmd) bool {
+	return cmd.Process != nil && syscall.Kill(-cmd.Process.Pid, 0) == nil
+}
+
 func shellPath() string {
 	shellPathOnce.Do(func() {
 		sh := os.Getenv("BEACON_SHELL")

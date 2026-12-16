@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"log"
@@ -247,10 +248,17 @@ func (s *server) termDir(c *conn, root string) string {
 
 // termStep is one command of a run; echo, if set, is printed before it starts.
 // mark, if set, is the end mark the command prints (termEndMark).
+// hold: after the command has exited, the run waits until nothing is left of
+// its process group, telling the page so with "k": "wait" (git commit: what
+// the post-commit hook left running in the background is part of the commit,
+// and push must not start before it ends). check, if set, is asked after a
+// clean exit; what it returns goes into the "end" message.
 type termStep struct {
-	cmd  *exec.Cmd
-	echo string
-	mark string
+	cmd   *exec.Cmd
+	echo  string
+	mark  string
+	hold  bool
+	check func() map[string]any
 }
 
 func (s *server) term(c *conn, r *request, root string) map[string]any {
@@ -390,6 +398,7 @@ func (s *server) runSteps(c *conn, r *request, steps []termStep, dir string, ev 
 			}
 		}()
 		code := 0
+		var extra map[string]any
 		for _, st := range steps {
 			c.mu.Lock()
 			stop := killed
@@ -416,13 +425,30 @@ func (s *server) runSteps(c *conn, r *request, steps []termStep, dir string, ev 
 				halt(st.cmd)
 			}
 			werr := st.cmd.Wait()
-			endGroup(st.cmd)
-			running = nil
 			var ee *exec.ExitError
 			if errors.As(werr, &ee) {
 				code = ee.ExitCode()
 			} else if werr != nil {
 				code = -1
+			}
+			if st.hold && code == 0 && groupAlive(st.cmd) { // still listed for the guard and for halt, which stops the whole group
+				_ = c.push(map[string]any{"ev": ev, "run": run, "k": "wait"})
+				for groupAlive(st.cmd) {
+					c.mu.Lock()
+					stop := killed
+					c.mu.Unlock()
+					if stop {
+						termKill(st.cmd, true) // what a hook put in the background ignores Ctrl+C
+						code = -1
+						break
+					}
+					time.Sleep(100 * time.Millisecond)
+				}
+			}
+			endGroup(st.cmd)
+			running = nil
+			if code == 0 && st.check != nil {
+				extra = st.check()
 			}
 			if code != 0 {
 				break
@@ -454,7 +480,11 @@ func (s *server) runSteps(c *conn, r *request, steps []termStep, dir string, ev 
 		}
 		wasKilled := killed
 		c.mu.Unlock()
-		_ = c.push(map[string]any{"ev": ev, "run": run, "k": "end", "code": code, "cwd": s.display(cwd), "killed": wasKilled})
+		end := map[string]any{"ev": ev, "run": run, "k": "end", "code": code, "cwd": s.display(cwd), "killed": wasKilled}
+		for k, v := range extra {
+			end[k] = v
+		}
+		_ = c.push(end)
 	}()
 	return map[string]any{"ok": true, "run": run}
 }
@@ -713,7 +743,14 @@ func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
 	if r.Def { // "all"
 		steps = append(steps, termStep{cmd: gitCmd(top, env, "add", "-A"), echo: "$ git add -A"})
 	}
-	steps = append(steps, termStep{cmd: gitCmd(top, env, commitArgs...), echo: "$ git commit"})
+	trace := filepath.Join(dir, "trace2")
+	commitEnv := append(append([]string{}, env...), "GIT_TRACE2_EVENT="+trace) // how each hook ended: git itself ignores a failed post-commit
+	steps = append(steps, termStep{cmd: gitCmd(top, commitEnv, commitArgs...), echo: "$ git commit", hold: true, check: func() map[string]any {
+		if n := postCommitCode(trace); n != 0 {
+			return map[string]any{"hookCode": n}
+		}
+		return nil
+	}})
 	stop := make(chan struct{})
 	res := s.runSteps(c, r, steps, top, "commit", func() {
 		close(stop)
@@ -732,14 +769,30 @@ func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
 	c.mu.Lock()
 	c.commitDir = dir
 	c.mu.Unlock()
-	go func() { // git has called its editor: the hooks are through, the message is wanted
+	go func() { // which step git is at (from its trace2 events), and git has called its editor: the hooks are through, the message is wanted
+		var tr traceSteps
+		ready := false
 		for {
+			gap := 250 * time.Millisecond // trace2 goes to a file read as it grows: git on Windows cannot write it to a pipe (an fd number needs ExtraFiles, af_unix is Unix-only)
+			if !ready {
+				gap = 80 * time.Millisecond
+			}
 			select {
 			case <-stop:
 				return
-			case <-time.After(80 * time.Millisecond):
+			case <-time.After(gap):
 			}
-			if _, err := os.Stat(filepath.Join(dir, "ready")); err == nil {
+			now := false
+			if !ready {
+				_, err := os.Stat(filepath.Join(dir, "ready"))
+				now = err == nil
+			}
+			for _, st := range tr.read(trace) { // before "ready": what git did before calling the editor comes first
+				st["ev"], st["run"], st["k"] = "commit", run, "step"
+				_ = c.push(st)
+			}
+			if now {
+				ready = true
 				pre, _ := os.ReadFile(filepath.Join(dir, "prefill"))
 				var keep []string
 				for _, l := range strings.Split(strings.ReplaceAll(string(pre), "\r\n", "\n"), "\n") {
@@ -748,11 +801,81 @@ func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
 					}
 				}
 				_ = c.push(map[string]any{"ev": "commit", "run": run, "k": "ready", "msg": strings.TrimRight(strings.TrimLeft(strings.ToValidUTF8(strings.Join(keep, "\n"), "?"), "\n"), "\n")})
-				return
 			}
 		}
 	}()
 	return res
+}
+
+// traceSteps reads the trace2 events git appends to its file, from where it
+// stopped the last time, and turns the start and the end of each hook of git
+// itself (not of the git commands a hook runs: their sid has a "/") into
+// {"hook": name, "on": true/false, "code": n}.
+type traceSteps struct {
+	off   int64
+	hooks map[int]string
+}
+
+func (t *traceSteps) read(trace string) []map[string]any {
+	f, err := os.Open(trace)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.NewSectionReader(f, t.off, 1<<40))
+	if err != nil {
+		return nil
+	}
+	n := bytes.LastIndexByte(b, '\n') + 1 // a line git is still writing waits for the next time
+	t.off += int64(n)
+	if t.hooks == nil {
+		t.hooks = map[int]string{}
+	}
+	var out []map[string]any
+	for _, l := range strings.Split(string(b[:n]), "\n") {
+		var e struct {
+			Event, Sid, Child_class, Hook_name string
+			Child_id, Code                     int
+		}
+		if json.Unmarshal([]byte(l), &e) != nil || strings.Contains(e.Sid, "/") {
+			continue
+		}
+		if e.Event == "child_start" && e.Child_class == "hook" {
+			t.hooks[e.Child_id] = e.Hook_name
+			out = append(out, map[string]any{"hook": e.Hook_name, "on": true})
+		} else if name, ok := t.hooks[e.Child_id]; ok && e.Event == "child_exit" {
+			delete(t.hooks, e.Child_id)
+			out = append(out, map[string]any{"hook": name, "on": false, "code": e.Code})
+		}
+	}
+	return out
+}
+
+// postCommitCode reads the trace2 events git wrote during the commit and
+// returns the exit code of its post-commit hook (0 if it did not run). Only
+// the events of git itself count, not those of the git commands the hook ran
+// (their sid has a "/").
+func postCommitCode(trace string) int {
+	b, err := os.ReadFile(trace)
+	if err != nil {
+		return 0
+	}
+	id := -1
+	for _, l := range strings.Split(string(b), "\n") {
+		var e struct {
+			Event, Sid, Hook_name string
+			Child_id, Code        int
+		}
+		if json.Unmarshal([]byte(l), &e) != nil || strings.Contains(e.Sid, "/") {
+			continue
+		}
+		if e.Event == "child_start" && e.Hook_name == "post-commit" {
+			id = e.Child_id
+		} else if e.Event == "child_exit" && e.Child_id == id {
+			return e.Code
+		}
+	}
+	return 0
 }
 
 // gitMsg hands the message to the waiting git.

@@ -34,5 +34,11 @@ func termKill(cmd *exec.Cmd, hard bool) {
 	_ = k.Run()
 }
 
+// groupAlive: Windows has no process group to ask; as before, only cmd itself
+// counts (os.Process.Signal knows no 0 there, so this is false: no late kill).
+func groupAlive(cmd *exec.Cmd) bool {
+	return cmd.Process != nil && cmd.Process.Signal(syscall.Signal(0)) == nil
+}
+
 // shellPath: on Windows the PATH of the server is the PATH of the user.
 func shellPath() string { return "" }

@@ -116,7 +116,7 @@ func groupOutput(cmd *exec.Cmd, combined bool) ([]byte, error) {
 func lateKill(cmd *exec.Cmd) {
 	groupMu.Lock()
 	defer groupMu.Unlock()
-	if _, listed := termLive.Load(cmd); listed && cmd.Process.Signal(syscall.Signal(0)) == nil {
+	if _, listed := termLive.Load(cmd); listed && groupAlive(cmd) {
 		termKill(cmd, true)
 	}
 }
