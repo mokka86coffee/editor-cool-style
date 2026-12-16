@@ -16,7 +16,7 @@
 #tmIn { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; margin: 0; font: inherit; cursor: var(--mct); }
 #tmCur { background: none; outline: 1px solid rgba(125,255,154,.55); outline-offset: -1px; color: inherit; }
 #term.focus #tmCur { outline: 0; background: #7dff9a; color: #05080d; text-shadow: none; box-shadow: 0 0 10px 1px rgba(125,255,154,.6); animation: tmblink 1.06s steps(1) infinite; }
-#term.busy #tmCur { background: #4f9a66; box-shadow: none; }
+#term.busy #tmCur { background: #4f9a66; box-shadow: none; } #term.busy #tmRow { opacity: .5; }   /* typed on while a command runs: waits, dimmed */
 @keyframes tmblink { 50% { background: transparent; color: inherit; box-shadow: none; } }
 #termBtn { background: none; border: 0; padding: 6px 0; color: var(--mute); cursor: var(--mcp); } #termBtn:hover { color: var(--ink); } #termBtn.on { color: #7dff9a; }
 @media (max-width: 860px) { #term, #termBtn { display: none; } .hero.term-on .ed { right: 12px; } }

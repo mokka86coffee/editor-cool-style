@@ -90,7 +90,7 @@ function sessStay() { if (sess !== 'ask') return; sessShow('idle'); try { ws.clo
 function haltRuns(why, shut) {
   if (tm.busy) {
     if (online) call('termkill').catch(() => {});
-    tm.busy = false; tm.line = null; tm.carry = ''; tmIn.readOnly = false;
+    tm.busy = false; tm.line = null; tm.carry = '';
     tmAdd(why + ' · команда остановлена', 'err'); tmPaint(); tmBottom();
   }
   tm.run = 0; tm.early = null;

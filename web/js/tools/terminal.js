@@ -9,7 +9,7 @@ const tmPrompt = () => (tm.cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || tm
 function tmPaint() {
   const v = tmIn.value, p = Math.min(tmIn.selectionStart == null ? v.length : tmIn.selectionStart, v.length);
   const gh = tm.ghost = tm.busy || p < v.length ? '' : tmGhostOf(v);       // the grey rest of a command: it starts under the caret
-  $('tmPs').textContent = tm.busy ? '' : tmPrompt(); $('tmA').textContent = tm.busy ? '' : v.slice(0, p); $('tmCur').textContent = tm.busy ? ' ' : (v[p] || gh[0] || ' '); $('tmB').textContent = tm.busy ? '' : v.slice(p + 1);
+  $('tmPs').textContent = tm.busy ? '' : tmPrompt(); $('tmA').textContent = v.slice(0, p); $('tmCur').textContent = v[p] || gh[0] || ' '; $('tmB').textContent = v.slice(p + 1);   // while a command runs: what is typed on, dimmed, no prompt (terminal.css)
   tmGh.textContent = gh.slice(1); $('tmCur').classList.toggle('gh', !!gh);
   tmEl.classList.toggle('busy', tm.busy); tmEl.classList.toggle('focus', document.activeElement === tmIn);
 }
@@ -48,7 +48,7 @@ function onTerm(o) {
   if (o.run > tm.run) { (tm.early = tm.early || []).push(o); if (tm.early.length > 400) tm.early.shift(); return; }
   if (o.run !== tm.run) return;
   if (o.k === 'out') return tmWrite(o.s);
-  tm.line = null; tm.carry = ''; tm.busy = false; tm.cwd = o.cwd || tm.cwd; tmIn.readOnly = false;
+  tm.line = null; tm.carry = ''; tm.busy = false; tm.cwd = o.cwd || tm.cwd;
   if (tm.recwd) { tm.recwd = false; tmCwd(); }   // the folder changed while the command ran: its end names the old folder
   if (o.killed) tmAdd('^C', 'note'); else if (o.code) tmAdd('✘ ' + o.code, 'err');
   tmPaint(); tmBottom(); readBranch(); headsRefresh(true);
@@ -60,9 +60,10 @@ async function tmRun(cmd) {
   if (tm.hist[tm.hist.length - 1] !== cmd) { tm.hist.push(cmd); tm.hist = tm.hist.slice(-200); try { localStorage.setItem('beacon-term-h', JSON.stringify(tm.hist)); } catch (e) {} }
   if (cmd === 'clear' || cmd === 'cls') { tmLog.textContent = ''; tm.line = null; tmPaint(); return tmBottom(); }
   if (cmd === 'exit') { tmPaint(); return termToggle(false); }
-  tm.busy = true; tmIn.readOnly = true; tm.line = null; tmPaint(); tmBottom();
+  tm.busy = true; tm.line = null;   // the line stays open: typing on waits in it for the end (Enter, → and history wait too)
+  tmPaint(); tmBottom();
   try { const r = await call('term', { text: cmd }); tmAdopt(r.run); }
-  catch (e) { if (!tm.busy) return; tm.busy = false; tmIn.readOnly = false; tmAdd(online ? 'не запустилось: ' + (e && (ERR[e.message] || e.message) || 'ошибка') : offMsg(), 'err'); tmPaint(); tmBottom(); }
+  catch (e) { if (!tm.busy) return; tm.busy = false; tmAdd(online ? 'не запустилось: ' + (e && (ERR[e.message] || e.message) || 'ошибка') : offMsg(), 'err'); tmPaint(); tmBottom(); }
 }
 function tmCwd() { if (online && !tm.busy) call('term', { text: '' }).then(r => { tm.cwd = r.cwd || ''; tmPaint(); return tmAsk('root', ''); }).catch(() => {}); }   // and the opened folder's full path, for cd
 // ---- Tab and the grey rest: the history here, names from the server only on Tab (op tcomplete, termcomplete.go) ----

@@ -54,5 +54,17 @@ with browser() as br:
     key(pg, 'Enter'); wait(pg, "!tm.busy && tm.cwd === myDir", 'back to the root')
     line('cd ')
     check('in the opened folder: not offered, the recent cd is first', ev(pg, "[tm.ghost, tmCdList()]") == ['src', ['src']], ev(pg, "[tm.ghost, tmCdList()]"))
+
+    # D139: typing on while a command runs is kept and seen, and waits in the line for the command's end
+    shown = "tm.busy && ($('tmA').textContent + $('tmCur').textContent + $('tmB').textContent).trimEnd()"
+    line('sleep 2'); key(pg, 'Enter'); wait(pg, "tm.busy", 'sleep runs')
+    pg.keyboard.type('echo hx'); key(pg, 'Backspace'); pg.keyboard.type('i'); time.sleep(.15)
+    check('D139: typed while busy is kept and seen under the output', ev(pg, "[tmIn.value, %s]" % shown) == ['echo hi', 'echo hi'], ev(pg, "[tmIn.value, %s]" % shown))
+    rows = ev(pg, "tmLog.querySelectorAll('.cmd').length"); key(pg, 'Enter')
+    check('D139: Enter while busy runs nothing and keeps the line', ev(pg, "[tm.busy, tmIn.value, tmLog.querySelectorAll('.cmd').length]") == [True, 'echo hi', rows], ev(pg, "[tm.busy, tmIn.value, tmLog.querySelectorAll('.cmd').length]"))
+    wait(pg, "!tm.busy", 'sleep ends', 6)
+    check('D139: after the end the line waits with the prompt, caret at the end', ev(pg, "[tmIn.value, $('tmA').textContent, $('tmPs').textContent !== '', tmIn.selectionStart]") == ['echo hi', 'echo hi', True, 7], ev(pg, "[tmIn.value, $('tmA').textContent, $('tmPs').textContent, tmIn.selectionStart]"))
+    key(pg, 'Enter')
+    check('D139: Enter then runs it', waits(pg, "!tm.busy && tmIn.value === '' && [...tmLog.children].some(e => e.textContent === 'hi')", 'echo hi ran'), ev(pg, "tmLog.textContent.slice(-80)"))
     check('no page errors', not pg.errs, pg.errs)
 stop(srv); done('f21')
