@@ -127,4 +127,30 @@ addEventListener('keydown', e => {
   else if (e.altKey && !mod && (e.code === 'Equal' || e.code === 'NumpadAdd')) { e.preventDefault(); setSize(szI + 1); }
   else if (e.altKey && !mod && (e.code === 'Minus' || e.code === 'NumpadSubtract')) { e.preventDefault(); setSize(szI - 1); }
 }, true);
+// ---- an Alt chord Beacon takes types nothing. On a Mac Option+letter is a character (Option+K ˚, Option+A å), and Option+E is a dead key:
+// Safari begins a composition with ´ even when the keydown above is cancelled, and the relayout of the new size commits it into the text.
+// A chord taken (its keydown cancelled) arms this; the insertion that follows in any text field is cancelled, or undone right after it
+// (a composition cannot be cancelled), and a composition begun is ended at once so the next key types plainly. Option+E then e gives no é
+// while Alt+E is the size key; Option+U, I, N and the rest Beacon does not take keep their accents ----
+const altEat = { on: false, comp: false, snap: null, t: 0 };
+const altField = el => !!el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT');
+function altEatOff() { clearTimeout(altEat.t); altEat.on = altEat.comp = false; altEat.snap = null; }
+addEventListener('keydown', e => {   // after the central handler (both on window, capture): it has cancelled the keys it took
+  if (e.altKey && !e.metaKey && !e.ctrlKey && e.defaultPrevented) { altEatOff(); altEat.on = true; altEat.t = setTimeout(() => { if (!altEat.comp) altEatOff(); }, 1000); }
+  else if (altEat.on && !altEat.comp && !e.isComposing && e.key !== 'Dead' && e.keyCode !== 229 && !/^(Alt|Shift|Meta|Control)/.test(e.key)) altEatOff();   // a plain key after it
+}, true);
+addEventListener('compositionstart', e => {
+  if (!altEat.on || !altField(e.target)) return; const el = e.target; altEat.comp = true;
+  setTimeout(() => { if (altEat.comp && document.activeElement === el) { el.blur(); el.focus({ preventScroll: true }); } });   // leaving the field ends the composition
+}, true);
+addEventListener('compositionend', () => { if (altEat.on) { clearTimeout(altEat.t); altEat.t = setTimeout(altEatOff, 50); } }, true);   // its commit may come right after
+addEventListener('beforeinput', e => {
+  if (!altEat.on || !altField(e.target)) return; e.stopImmediatePropagation();   // nothing of Beacon (undo, marks, the screensaver) sees it
+  if (e.cancelable && !altEat.snap) return e.preventDefault();
+  if (!altEat.snap) altEat.snap = [e.target, e.target.value, e.target.selectionStart, e.target.selectionEnd];
+}, true);
+addEventListener('input', e => {
+  const s = altEat.snap; if (!altEat.on || !s || e.target !== s[0]) return; e.stopImmediatePropagation();
+  if (s[0].value !== s[1]) { s[0].value = s[1]; s[0].setSelectionRange(s[2], s[3]); }
+}, true);
 addEventListener('beforeunload', e => { stash(); if (order.some(d => d.dirty)) { e.preventDefault(); e.returnValue = ''; } });

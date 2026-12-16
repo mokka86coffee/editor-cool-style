@@ -61,6 +61,34 @@ with browser() as br:
     alt_e(pg); alt_e(pg); wait(pg, "edFull", 'size 3 again'); key(pg, 'Alt+KeyT', .4)
     check('Alt+T at size 3 brings the code area back to size 1 and opens the terminal', ev(pg, "!edFull && edHi === 0 && tm.on && !!$('term').offsetParent && document.activeElement === tmIn"))
 
+    # 7. D137: an Alt chord Beacon takes types nothing. On a Mac Option+letter is a character, Option+E a dead key: Safari begins a composition with ´
+    # even when the keydown is cancelled, and the relayout of the new size commits it. Emulated here: the keydown as Safari sends it, then the browser
+    # inserting the character anyway (beforeinput + input); for E the commit after the size changed. Option+U, which Beacon does not take, keeps its accent.
+    ev(pg, """window.__put = (d, type, cancel, comp) => { const b = new InputEvent('beforeinput', { inputType: type, data: d, isComposing: comp, bubbles: true, cancelable: cancel });
+      ta.dispatchEvent(b); if (cancel && b.defaultPrevented) return; ta.setRangeText(d, ta.selectionStart, ta.selectionEnd, 'end');
+      ta.dispatchEvent(new InputEvent('input', { inputType: type, data: d, isComposing: comp, bubbles: true })); }""")
+    MAC = """(([code, key, data, comp, shift]) => { const kd = new KeyboardEvent('keydown', { code, key, altKey: true, shiftKey: !!shift, bubbles: true, cancelable: true });
+      ta.dispatchEvent(kd); if (comp) ta.dispatchEvent(new CompositionEvent('compositionstart', { data: '', bubbles: true }));
+      if (data) window.__put(data, comp ? 'insertCompositionText' : 'insertText', !comp, !!comp); return kd.defaultPrevented; })"""
+    COMMIT = "(d => { ta.dispatchEvent(new CompositionEvent('compositionend', { data: d, bubbles: true })); window.__put(d, 'insertFromComposition', false, false); })"
+    pg.focus('#ta'); ev(pg, "ta.setSelectionRange(0, 0)"); t0 = text(pg); h0 = ev(pg, "edHi")
+    ev(pg, MAC + "(['KeyE', 'Dead', '´', true])"); wait(pg, f"edHi === {(h0 + 1) % 3}", 'the next size by Option+E'); time.sleep(.6)
+    t1 = text(pg); ev(pg, COMMIT + "('´')"); time.sleep(.3); t2 = text(pg)
+    check('Option+E as Safari sends it (dead key ´, composition, commit after the size changed): the size steps, the text stays', t1 == t0 and t2 == t0, [t1[:12], t2[:12]])
+    ev(pg, MAC + "(['KeyE', '´', '´', false, true])"); time.sleep(.4); ev(pg, "setEdH(" + str(h0) + ")")
+    left = []
+    for code, ch in [('KeyA', 'å'), ('KeyG', '©'), ('KeyM', 'µ'), ('KeyO', 'ø'), ('KeyK', '˚'), ('KeyT', '†'), ('Equal', '≠'), ('Minus', '–'), ('Digit1', '¡')]:
+        ev(pg, MAC + f"(['{code}', '{ch}', '{ch}', false])"); time.sleep(.3)
+        if code == 'KeyK': key(pg, 'Escape', .3)
+        elif code in ('KeyG', 'KeyM', 'KeyO', 'KeyT', 'Equal', 'Minus'): ev(pg, MAC + f"(['{'Minus' if code == 'Equal' else 'Equal' if code == 'Minus' else code}', '', '', false])"); time.sleep(.3)
+        pg.focus('#ta'); ev(pg, "ta.setSelectionRange(0, 0)")
+        if text(pg) != t0: left.append(code)
+    check('Option+Shift+E, A, G, M, O, K, T, =, −, 1 as on a Mac: the command runs, its character stays out of the text', not left, left)
+    time.sleep(1.2); pg.keyboard.type('x'); time.sleep(.2)
+    check('a plain key after them types as always', text(pg) == 'x' + t0, text(pg)[:12])
+    ev(pg, MAC + "(['KeyU', 'Dead', '¨', true])"); ev(pg, "ta.dispatchEvent(new CompositionEvent('compositionend', { data: '¨', bubbles: true }))"); time.sleep(.2)
+    check('Option+U, which Beacon does not take, still begins an accent in the text', text(pg) == 'x¨' + t0, text(pg)[:12])
+
     check('console clean', not pg.errs, pg.errs)
     stop(srv)
 done('f6')
