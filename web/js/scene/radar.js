@@ -232,6 +232,15 @@ function rdLabFit(el, hr) {
   if (b.offsetWidth > avail) { b.style.letterSpacing = '.06em'; if (b.offsetWidth > avail) b.style.fontSize = Math.max(6, 10 * avail / b.offsetWidth - .1) + 'px'; }
   if (i.offsetWidth > avail) { const full = i.textContent; let t = full; while (t.length > 1 && i.offsetWidth > avail) { t = t.slice(1); i.textContent = '…' + t; } }
 }
+// a label with no place in full gives way rather than be dropped (D136: long folder paths made every label too wide, none was shown):
+// step 1 cuts its folder line to the name's width, keeping the nearest folders; step 2 leaves the name alone, without the folder line
+function rdLabCut(el, step) {
+  const b = el.children[1], i = el.children[2]; if (!i) return;
+  if (step > 1) { i.remove(); return; }
+  const max = Math.max(b.offsetWidth, 120), full = i.textContent.replace(/^…/, ''); if (i.offsetWidth <= max) return;
+  let n = Math.max(1, Math.floor(full.length * max / i.offsetWidth) - 1); i.textContent = '…' + full.slice(-n);
+  while (n > 1 && i.offsetWidth > max) { n--; i.textContent = '…' + full.slice(-n); }
+}
 // a free place beside the light: the last one first, then outward, then the other side, a few steps up and down on each; the box is set, or null; overLights: it may cover other lights (the hover label)
 function rdPlace(el, f, w, h, busy, placed, hr, last, overLights) {
   const L = rd.lay, right = Math.cos(f.a) >= -.05, tries = [];
@@ -277,7 +286,8 @@ function rdLabels() {
   for (const [n, el] of els.entries()) {
     const f = el.rdF, [w, h] = size[n];
     if (miss >= RD_MISS || shown.size >= RD_LAB) { el.remove(); continue; }
-    const ok = rdPlace(el, f, w, h, busy, placed, hr, rd.pos.get(f.path));
+    let ok = rdPlace(el, f, w, h, busy, placed, hr, rd.pos.get(f.path));
+    for (let s = 1; !ok && s <= 2; s++) { rdLabCut(el, s); ok = rdPlace(el, f, el.offsetWidth, el.offsetHeight, busy, placed, hr, rd.pos.get(f.path)); }
     if (!ok) { el.remove(); miss++; continue; }
     miss = 0; placed.push(ok[0]); rd.pos.set(f.path, [ok[1], ok[2]]); rd.labs.set(f.path, el); shown.add(f);
   }

@@ -323,4 +323,25 @@ with browser() as br:
         stale = ev(pg, "(p => { const d = Math.min(devicePixelRatio || 1, 2); return [rd.hov && (rd.hov.f || rd.hov.fold).path, rdHG.getImageData(Math.round(p[0] * d), Math.round(p[1] * d), 1, 1).data[3], document.querySelectorAll('.rd-lab.on, .rd-lab.tmp').length]; })(%r)" % [gone['x'], gone['y']])
         check(f'D119 {w}: a file that stops being changed under a still pointer leaves no hover of it (a light that moved under the pointer may light up)', h0 == gone['path'] and ok and stale[0] != gone['path'] and (stale[0] or (stale[1] == 0 and stale[2] == 0)), (h0, gone['path'], stale))
         end(srv, pg, f'D119 {w}')
+    # ---- D136: the owner's layout: 12 changed files deep in long folders, one of them open and saved (its long caption in the beacon's middle),
+    # a long code in the editor, 1740x1040; the long folder lines made every label too wide, none was shown: now at least three, shortened if need be ----
+    B = 'app/components/table/tableStyled/newRealization/row/cell/utils/getJsxElementData/helpers/renderers/'
+    P = [B + p for p in ('row/cell/utils/getJsxElementData.tsx', 'row/cell/utils/formatCellValue.ts', 'row/cell/CellContent.tsx', 'row/cell/CellWrapper.tsx',
+         'row/RowWrapper.tsx', 'row/RowActions.tsx', 'header/HeaderCell.tsx', 'header/HeaderRow.tsx', 'body/TableBody.tsx', 'hooks/useColumnWidths.ts',
+         'store/slices/tableSlice.ts', 'api/client/requests.ts')]
+    code = ''.join(f'export const getJsxElementDataPart{i} = (row: RowData, column: ColumnDefinition, index: number) => renderCell(row[column.key], {{ index, column }});\n' for i in range(400))
+    files = {p: (code if not i else f'export const v{i} = {i};\n') for i, p in enumerate(P)}; files.update({f'lib/other/f{i}.ts': 'x\n' for i in range(20)})
+    d = project(files, git=True)
+    for i, p in enumerate(P):
+        fp = os.path.join(d, p); open(fp, 'a').write('// one\n'); t = time.time() - 600 + i * 30; os.utime(fp, (t, t))
+    srv, pg = fresh(br, d, 1740, 1040); loaded(pg, 12)
+    ev(pg, f"openFile({P[0]!r})"); wait(pg, f"cur && cur.path === {P[0]!r}", 'the long file open'); key(pg, 'Meta+KeyS', 1.5)
+    labs, bad = labels_clean(pg)                                                    # no repaint asked for: what the owner sees
+    tag = ev(pg, "(r => [r.left, r.top, r.right, r.bottom])($('tag').getBoundingClientRect())")
+    own = ev(pg, f"rd.labs.has({P[0]!r})")                                          # the freshest: the file just saved
+    print(f'radar: D136 1740x1040, 12 deep files: {len(labs)} labels, the saved file labelled: {own}')
+    check('D136: deep files with long folders, a long caption in the middle: three labels, none over the caption, a button, a light or another label',
+          len(labs) >= 3 and not bad and not any(cross(a, tag) for a in labs), (labs, bad, tag))
+    if os.environ.get('D136_SHOT'): pg.screenshot(path=os.environ['D136_SHOT'])
+    end(srv, pg, 'D136')
 done('radar')
