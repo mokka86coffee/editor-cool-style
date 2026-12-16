@@ -2,11 +2,15 @@
 // ---- terminal: one command at a time through the shell, the output engraved on the right ----
 const tm = { on: false, busy: false, run: 0, cwd: '', line: null, carry: '', hist: [], hi: -1, draft: '', fx: new Map(), fxT: 0 };
 const tmEl = $('term'), tmLog = $('tmLog'), tmIn = $('tmIn');
+const tmGh = document.createElement('span'), tmMenuEl = document.createElement('div');
+tmGh.id = 'tmGh'; $('tmB').after(tmGh); tmMenuEl.id = 'tmMenu'; tmMenuEl.hidden = true; $('tmRow').appendChild(tmMenuEl);
 try { tm.hist = JSON.parse(localStorage.getItem('beacon-term-h') || '[]').filter(x => typeof x === 'string').slice(-200); } catch (e) {}
 const tmPrompt = () => (tm.cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || tm.cwd || '~') + ' ❯ ';
 function tmPaint() {
   const v = tmIn.value, p = Math.min(tmIn.selectionStart == null ? v.length : tmIn.selectionStart, v.length);
-  $('tmPs').textContent = tm.busy ? '' : tmPrompt(); $('tmA').textContent = tm.busy ? '' : v.slice(0, p); $('tmCur').textContent = tm.busy ? ' ' : (v[p] || ' '); $('tmB').textContent = tm.busy ? '' : v.slice(p + 1);
+  const gh = tm.ghost = tm.busy || p < v.length ? '' : tmGhostOf(v);       // the grey rest of a command: it starts under the caret
+  $('tmPs').textContent = tm.busy ? '' : tmPrompt(); $('tmA').textContent = tm.busy ? '' : v.slice(0, p); $('tmCur').textContent = tm.busy ? ' ' : (v[p] || gh[0] || ' '); $('tmB').textContent = tm.busy ? '' : v.slice(p + 1);
+  tmGh.textContent = gh.slice(1); $('tmCur').classList.toggle('gh', !!gh);
   tmEl.classList.toggle('busy', tm.busy); tmEl.classList.toggle('focus', document.activeElement === tmIn);
 }
 function tmBottom() { tmEl.scrollTop = tmEl.scrollHeight; tmEl.style.setProperty('--top', tmEl.scrollTop > 2 ? '34px' : '0px'); }
@@ -60,7 +64,87 @@ async function tmRun(cmd) {
   try { const r = await call('term', { text: cmd }); tmAdopt(r.run); }
   catch (e) { if (!tm.busy) return; tm.busy = false; tmIn.readOnly = false; tmAdd(online ? 'не запустилось: ' + (e && (ERR[e.message] || e.message) || 'ошибка') : offMsg(), 'err'); tmPaint(); tmBottom(); }
 }
-function tmCwd() { if (online && !tm.busy) call('term', { text: '' }).then(r => { tm.cwd = r.cwd || ''; tmPaint(); }).catch(() => {}); }
+function tmCwd() { if (online && !tm.busy) call('term', { text: '' }).then(r => { tm.cwd = r.cwd || ''; tmPaint(); return tmAsk('root', ''); }).catch(() => {}); }   // and the opened folder's full path, for cd
+// ---- Tab and the grey rest: the history here, names from the server only on Tab (op tcomplete, termcomplete.go) ----
+const TM_CMDS = ['git', 'npm', 'npx', 'node', 'go', 'ls', 'cd', 'cat', 'mkdir', 'rm', 'mv', 'cp', 'code', 'pwd', 'echo', 'touch', 'grep', 'find', 'open', 'make', 'python3', 'yarn', 'pnpm', 'curl', 'clear', 'exit'];
+const TM_GIT = ['status', 'add', 'commit', 'push', 'pull', 'fetch', 'checkout', 'switch', 'branch', 'merge', 'rebase', 'stash', 'log', 'diff', 'reset', 'restore', 'tag'], TM_GIT2 = ['cherry-pick'];   // the second only when the first give nothing: git ch → checkout
+const tmWin = () => /^[A-Za-z]:[\\/]/.test(tm.root || '') || !tm.root && /^Win/.test(navigator.platform);
+// the words before the caret: {at, v (unquoted), q (its opening quote)}; cur is the one being typed ('' after a space)
+function tmWords(s) {
+  const out = []; let w = null, q = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (q) { if (ch === q) q = ''; else if (ch === '\\' && q === '"' && /["\\$`]/.test(s[i + 1] || '')) w.v += s[++i]; else w.v += ch; continue; }
+    if (/\s/.test(ch)) { if (w) out.push(w); w = null; continue; }
+    if (!w) w = { at: i, v: '', q: '' };
+    if (ch === '"' || ch === "'") { q = ch; if (i === w.at) w.q = ch; continue; }
+    if (ch === '\\' && !tmWin() && i + 1 < s.length) { w.v += s[++i]; continue; }
+    w.v += ch;
+  }
+  return { prev: out, cur: w || { at: s.length, v: '', q: '' } };
+}
+function tmKind(prev, cur) {
+  const a = prev.map(w => w.v), n = a.length;
+  if (!n) return 'cmd';
+  if (a[0] === 'git' && n === 1) return 'git';
+  if (a[0] === 'git' && !cur.v.startsWith('-')) {
+    if (['checkout', 'switch', 'merge', 'rebase'].includes(a[1]) || a[1] === 'branch' && a.some(x => /^(-[dDm]|--delete)$/.test(x))) return 'branch';
+    if ((a[1] === 'push' || a[1] === 'pull') && n >= 3) return 'rbranch';
+  }
+  if (a[0] === 'npm' && a[1] === 'run' && n === 2) return 'npm';
+  return a[0] === 'cd' && n === 1 ? 'dir' : 'path';
+}
+const tmQuote = (v, q, open) => !q && !/[\s"'`$&|;<>()*?!#]/.test(v) ? v : (q = q || '"') + (q === '"' ? v.replace(/["$`]/g, '\\$&') : v) + (open ? '' : q);
+// cd with nothing typed: the opened folder (when the terminal is elsewhere), then the folders of recent cd commands
+function tmCdList() {
+  if (tm.rootOf !== myDir && tm.rootAsk !== myDir && online) { tm.rootAsk = myDir; tmAsk('root', '').then(tmPaint, () => {}); }   // once per opened folder
+  const out = [], root = tm.root && tm.rootOf === myDir ? tm.root : myDir;
+  if (root && tm.cwd && tm.cwd !== myDir) out.push(root);
+  for (let i = tm.hist.length - 1; i >= 0 && out.length < 12; i--) {
+    const m = tm.hist[i].match(/^cd\s+(\S.*?)\s*$/); if (!m) continue;
+    const d = tmWords(m[1]).cur.v; if (d && d !== '-' && d !== tm.cwd && !(d === root && tm.cwd === myDir) && !out.includes(d)) out.push(d);
+  }
+  return out;
+}
+function tmGhostOf(v) {
+  if (!v) return '';
+  if (/^cd\s+$/.test(v)) { const d = tmCdList()[0]; return d ? tmQuote(d, '', false) : ''; }
+  for (let i = tm.hist.length - 1; i >= 0; i--) { const h = tm.hist[i]; if (h.length > v.length && h.startsWith(v)) return h.slice(v.length); }
+  return '';
+}
+async function tmAsk(kind, word) {
+  const r = await call('tcomplete', { cwd: tm.cwd, word, kind });
+  if (r && r.root) { tm.root = r.root; tm.rootOf = myDir; }
+  return r && Array.isArray(r.items) ? r.items : [];
+}
+function tmMenu(m) {
+  tm.menu = m; tmMenuEl.hidden = !m; if (!m) return;
+  tmMenuEl.textContent = '';
+  m.items.forEach((x, i) => { const e = document.createElement('span'); e.textContent = x.endsWith('/') ? x.replace(/^.*\/(?=[^/]+\/$)/, '') : x.replace(/^.*\//, ''); if (i === m.i) e.className = 'on'; tmMenuEl.appendChild(e); });
+}
+function tmPut(at, end, text) { const v = tmIn.value; tmIn.value = v.slice(0, at) + text + v.slice(end); tmIn.setSelectionRange(at + text.length, at + text.length); tm.hi = -1; tmPaint(); return at + text.length; }
+async function tmTab(back) {
+  const m = tm.menu;
+  if (m) {                                                            // the list is up: Tab walks it
+    m.i = (m.i + (back ? -1 : 1) + m.items.length) % m.items.length; const x = m.items[m.i];
+    m.end = tmPut(m.at, m.end, tmQuote(x, m.q, x.endsWith('/'))); return tmMenu(m);
+  }
+  if (tm.ghost) return tmPut(tmIn.value.length, tmIn.value.length, tm.ghost);
+  const v = tmIn.value, p = tmIn.selectionStart == null ? v.length : tmIn.selectionStart, { prev, cur } = tmWords(v.slice(0, p)), kind = tmKind(prev, cur);
+  let items;
+  if (kind === 'cmd') items = [...new Set([...TM_CMDS, ...tm.hist.map(h => h.split(/\s+/)[0])])].filter(x => x && x.startsWith(cur.v)).sort();
+  else if (kind === 'git') { items = TM_GIT.filter(x => x.startsWith(cur.v)); if (!items.length) items = TM_GIT2.filter(x => x.startsWith(cur.v)); }
+  else {
+    try { items = await tmAsk(kind, cur.v); } catch (e) { items = []; }
+    if (kind === 'dir') items = [...new Set([...tmCdList().filter(d => d.startsWith(cur.v)), ...items])];
+    if (tmIn.value !== v || tm.busy) return;                           // typed on meanwhile: the answer is old
+  }
+  if (items.length === 1) { const x = items[0], dir = x.endsWith('/'); return tmPut(cur.at, p, tmQuote(x, cur.q, dir) + (dir ? '' : ' ')); }
+  if (!items.length) return;
+  let pre = items[0]; for (const x of items) while (!x.startsWith(pre)) pre = pre.slice(0, -1);
+  const end = pre.length > cur.v.length ? tmPut(cur.at, p, tmQuote(pre, cur.q, true)) : p;
+  tmMenu({ items, i: -1, at: cur.at, end, q: cur.q || (pre !== tmQuote(pre, '', true) ? '"' : '') });
+}
 function termToggle(on, quiet) {
   if (on === undefined) on = !(tm.on && document.activeElement === tmIn);      // open → focus → close
   if (on && !quiet && toolStop(false, true)) return;   // quiet: the terminal of the last visit, opened while the page loads, before the socket
@@ -81,11 +165,13 @@ tmIn.addEventListener('input', () => { energy = Math.min(1, energy + .22); kick(
 tmIn.addEventListener('keydown', e => {
   if (e.isComposing) return;
   const ctrl = e.ctrlKey && !e.metaKey && !e.altKey;
+  if (tm.menu && !['Tab', 'Shift', 'Escape'].includes(e.key)) tmMenu(null);   // any other key puts the list away and does its own work
   if (ctrl && e.code === 'KeyC' && (tm.busy || tmIn.selectionStart === tmIn.selectionEnd)) { e.preventDefault(); if (tm.busy) call('termkill').catch(() => {}); else if (tmIn.value) { tmAdd('', 'cmd note').textContent = tmPrompt() + tmIn.value + '^C'; tmIn.value = ''; tm.hi = -1; tmPaint(); tmBottom(); } }
   else if (ctrl && e.code === 'KeyL') { e.preventDefault(); tmLog.textContent = ''; tm.line = null; tmBottom(); }
-  else if (e.key === 'Escape') { e.preventDefault(); if (cur) ta.focus({ preventScroll: true }); else tmIn.blur(); }
-  else if (e.key === 'Tab') e.preventDefault();
+  else if (e.key === 'Escape') { e.preventDefault(); if (tm.menu) tmMenu(null); else if (cur) ta.focus({ preventScroll: true }); else tmIn.blur(); }
+  else if (e.key === 'Tab') { e.preventDefault(); if (!tm.busy) tmTab(e.shiftKey); }
   else if (tm.busy) return;
+  else if (e.key === 'ArrowRight' && tm.ghost && tmIn.selectionStart === tmIn.value.length && tmIn.selectionEnd === tmIn.value.length) { e.preventDefault(); tmPut(tmIn.value.length, tmIn.value.length, tm.ghost); }
   else if (e.key === 'Enter') { e.preventDefault(); tmRun(tmIn.value.trim()); }
   else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     e.preventDefault(); if (!tm.hist.length) return;

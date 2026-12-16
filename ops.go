@@ -25,7 +25,7 @@ var freeOps = map[string]bool{"hello": true, "dirs": true, "chroot": true, "term
 // slowOps may take seconds (the network, a big tree, git on a big repository,
 // the user's shell starting up); each runs beside the others.
 var slowOps = map[string]bool{"gitfetch": true, "gitpushdel": true, "gitbranchdel": true, "search": true, "gitprep": true, "gitpush": true, "gitlog": true, "def": true,
-	"gitchanges": true, "gitshow": true, "gitdiff": true, "branch": true, "tree": true, "fmt": true, "fix": true, "complete": true, "completeApply": true, "diag": true}
+	"gitchanges": true, "gitshow": true, "gitdiff": true, "branch": true, "tree": true, "fmt": true, "fix": true, "complete": true, "completeApply": true, "diag": true, "tcomplete": true}
 
 type request struct {
 	ID     int64           `json:"id"`
@@ -54,6 +54,9 @@ type request struct {
 	Source string          `json:"source"`
 	Data   json.RawMessage `json:"data"`
 	Items  json.RawMessage `json:"items"` // taskssave: the project's whole list of tasks; meetssave: the whole list of meetings
+	Cwd    string          `json:"cwd"`   // tcomplete: the terminal's folder as the page has it
+	Word   string          `json:"word"`  // tcomplete: the word to complete, unquoted
+	Kind   string          `json:"kind"`  // tcomplete: path, dir, branch, rbranch, npm or root
 
 	gen [2]int64 // termGen and commitGen of the socket when the request was read: see runSteps
 }
@@ -131,6 +134,8 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 	case "commitkill":
 		c.commitCancel()
 		return map[string]any{"ok": true}
+	case "tcomplete": // Tab in the terminal (termcomplete.go)
+		return s.tcomplete(c, r, root)
 	case "termkill":
 		c.stopTerm()
 		return map[string]any{"ok": true}
