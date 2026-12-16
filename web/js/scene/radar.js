@@ -2,8 +2,10 @@
 // ---- project radar: the changed files of the opened folder, drawn around the beacon in place of a plain ring ----
 // An arc is a folder, a light is a changed file (modified in the radar colour, new green, deleted red), farther out = deeper.
 // Only changed files and the folders that hold them are drawn. Painted on events only: data, resize, theme; hover only draws its own layer.
-const RADAR_FLAT = 15;                     // threshold: with more changed files the radar shows only its top folders, files spread inside their sectors
-const RD_RINGS = 4;                        // at most this many rings; a folder on the last ring carries one light with the count of what is inside
+const RADAR_FLAT = 15;                     // threshold: up to it every changed file is a light of its own in the folder tree; past it the radar shows
+                                           // only its top folders as groups («folder · N files»), files spread inside their sectors (D135)
+const RD_RINGS = 4;                        // at most this many rings; the files deeper than the last ring are lights of their own on it
+const RD_LAB = 3;                          // this many labels, on the freshest files; the others are named on hover
 const RD_OWN = { 'лёд': '#6fd6ff', 'янтарь': '#ffc94a', 'пурпур': '#d58cff' }, RD_DEF = '#ff9a3c', RD_NEW = '#7dffb0', RD_DEL = '#ff6b70';   // radar colour by theme, orange where the theme has none of its own
 const RD_WORD = { M: 'изменён', A: 'новый', D: 'удалён' };
 const rd = { chg: [], msg: '', hov: null, seq: 0, ms: 0, lay: null, th: -1, soon: 0, edRaf: 0, cols: null, pos: new Map(), chip: null, chipT: 0, bc: new Map(), labs: new Map(), tmp: null, hDrawn: false };
@@ -30,7 +32,7 @@ async function rdLoad() {
     const pre = r.prefix || '';
     for (const f of r.files || []) {
       if (!f.path.startsWith(pre) || f.path.length === pre.length) continue;        // above the opened folder: not on the radar
-      rd.chg.push({ path: f.path.slice(pre.length), st: rdSt(f.x, f.y), add: f.add, del: f.del });
+      rd.chg.push({ path: f.path.slice(pre.length), st: rdSt(f.x, f.y), add: f.add, del: f.del, mt: f.mt || 0 });
     }
     if (!rd.chg.length) rd.msg = 'изменений нет';
   }
@@ -45,6 +47,7 @@ function rdSqueeze(n) {                                                         
     const k2 = Object.assign({}, k, { name }); n.kids.set(key, k2); rdSqueeze(k2);
   }
 }
+function rdAll(k) { const all = []; (function walk(n) { all.push(...n.files); for (const c of n.kids.values()) walk(c); })(k); return all.sort((p, q) => p.path < q.path ? -1 : 1); }
 function rdOn() { return !narrow && W >= 860; }
 function rdLayout() {
   const on = rdOn(); hero.classList.toggle('rd-on', on); rd.hov = null; rd.pos.clear(); rdChipHide();
@@ -61,16 +64,18 @@ function rdLayout() {
     const per = (A1 - A0) / Math.max(1, root.n); let a = A0, i = 0;
     const spread = (list, a0) => list.forEach((f, j) => { files.push(Object.assign(f, { a: a0 + per * (j + .5), d: 0, ray: ((i++ * .618034) % 1) })); });
     spread(root.files, a); a += per * root.files.length;
-    for (const k of root.kids.values()) { const all = []; (function walk(n) { all.push(...n.files); for (const c of n.kids.values()) walk(c); })(k);
-      all.sort((p, q) => p.path < q.path ? -1 : 1); folds.push({ name: k.name, path: k.path, d: 1, a0: a + .014, a1: a + per * k.n - .014, n: k.n, deep: false }); spread(all, a); a += per * k.n; }
+    for (const k of root.kids.values()) {                                         // a group of one file is that file: no arc, no label
+      const all = rdAll(k); if (k.n > 1) folds.push({ name: k.name, path: k.path, d: 1, a0: a + .014, a1: a + per * k.n - .014, n: k.n }); spread(all, a); a += per * k.n; }
   } else {
     rdSqueeze(root);
     (function place(n, a0, a1, d) {
       const per = (a1 - a0) / Math.max(1, n.n); let a = a0;
       for (const f of n.files) { files.push(Object.assign(f, { a: a + per / 2, d, ray: -1 })); rings = Math.max(rings, d); a += per; }
       for (const k of n.kids.values()) {
-        const deep = d >= RD_RINGS; folds.push({ name: k.name, path: k.path, d, a0: a + .014, a1: a + per * k.n - .014, n: k.n, deep }); rings = Math.max(rings, d);
-        if (!deep) place(k, a, a + per * k.n, d + 1); a += per * k.n;
+        folds.push({ name: k.name, path: k.path, d, a0: a + .014, a1: a + per * k.n - .014, n: k.n }); rings = Math.max(rings, d);
+        if (d < RD_RINGS) place(k, a, a + per * k.n, d + 1);
+        else rdAll(k).forEach((f, j) => files.push(Object.assign(f, { a: a + per * (j + .5), d, ray: -1 })));   // past the last ring: its files on it, one light each
+        a += per * k.n;
       }
     })(root, A0, A1, 1);
   }
@@ -87,7 +92,6 @@ function rdGeo() {
     const r = L.flat ? rIn + step * (.3 + .7 * f.ray) : rIn + step * f.d;
     f.x = bx + Math.cos(f.a) * r; f.y = by + Math.sin(f.a) * r;
   }
-  for (const fd of L.folds) if (fd.deep) { const m = (fd.a0 + fd.a1) / 2; fd.x = bx + Math.cos(m) * fd.r; fd.y = by + Math.sin(m) * fd.r; }
 }
 
 // ---- colours: the theme's own, else orange; new and deleted stay green and red ----
@@ -141,12 +145,8 @@ function rdPaint() {
     for (const f of L.files) if (!shown.has(f)) { g.moveTo(bx, by); g.quadraticCurveTo((bx + f.x) / 2 + (f.y - by) * .08, (by + f.y) / 2 - (f.x - bx) * .08, f.x, f.y); }
     g.stroke();
     for (const f of shown) rdThreads(g, f, col(f), 16, .15);
-    // lights at the files; a deleted one is a red dot; a folder on the last ring carries one light with its count
+    // lights at the files, one each; a deleted one is a red dot
     for (const f of L.files) { const R = shown.has(f) ? 18 : 11; g.drawImage(rdSprite(col(f)), f.x - R, f.y - R, R * 2, R * 2); }
-    for (const fd of L.folds) if (fd.deep) {
-      g.drawImage(rdSprite(M), fd.x - 16, fd.y - 16, 32, 32);
-      g.globalCompositeOperation = 'source-over'; g.font = '500 9px ui-monospace, Menlo, monospace'; g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(String(fd.n), fd.x + 8, fd.y - 8); g.globalCompositeOperation = 'lighter';
-    }
     g.restore();
     // the pointer targets: an arc is a wide transparent stroke, a light a circle of 13 px over it (lights first under the pointer)
     const NS = 'http://www.w3.org/2000/svg', frag = document.createDocumentFragment(), mk = (tag, at, k, v) => { const e = document.createElementNS(NS, tag); for (const a in at) e.setAttribute(a, at[a]); e.setAttribute('class', 'rd-hit'); e[k] = v; frag.appendChild(e); };
@@ -177,9 +177,10 @@ function rdHoverPaint() {
   if (hf) {
     let el = rd.labs.get(hf.path) || rd.tmp;
     if (!el) {                                                                      // no label of its own: one for the hover, off the others
-      el = rdLabEl(hf); el.classList.add('tmp'); rdLabs.appendChild(el); rdLabFit(el, hero.getBoundingClientRect());
-      const placed = [...rd.labs.values()].map(e => e.getBoundingClientRect());
-      if (rdPlace(el, hf, el.offsetWidth, el.offsetHeight, rdBusy(), placed, hero.getBoundingClientRect(), null)) rd.tmp = el; else el.remove();
+      el = rdLabEl(hf); el.classList.add('tmp');   // it may lie over other lights: it takes no pointer (radar.css), so they stay reachable
+      rdLabs.appendChild(el); rdLabFit(el, hero.getBoundingClientRect());
+      const placed = [...rd.labs.values(), ...rdLabs.querySelectorAll('.rd-fl')].map(e => e.getBoundingClientRect());
+      if (rdPlace(el, hf, el.offsetWidth, el.offsetHeight, rdBusy(), placed, hero.getBoundingClientRect(), null, true)) rd.tmp = el; else el.remove();
       el = rd.tmp;
     }
     if (el) { el.classList.add('on'); if (hf.st === 'D' && !el.rdU) { el.rdU = el.children[0].textContent; el.children[0].textContent += ' · Alt+G'; } }
@@ -201,7 +202,7 @@ function rdBeacons(L) {
   if (M) rdBcEl.style.setProperty('--c', `rgb(${M})`);
 }
 
-// ---- the three-line labels: the files in list order, as long as they fit; one that would touch a caption, a button,
+// ---- the three-line labels: the RD_LAB freshest files (by their time on disk), as long as they fit; one that would touch a caption, a button,
 // another label or another file's light is dropped (a label over a light would take its hover and click); hover does not move them ----
 // a file keeps the side and the step it had last time while that place is free, so a label does not jump on a repaint.
 // The bottom row is taken by its items: its own box is wide and tall (the coins stand upright) and mostly empty
@@ -231,8 +232,8 @@ function rdLabFit(el, hr) {
   if (b.offsetWidth > avail) { b.style.letterSpacing = '.06em'; if (b.offsetWidth > avail) b.style.fontSize = Math.max(6, 10 * avail / b.offsetWidth - .1) + 'px'; }
   if (i.offsetWidth > avail) { const full = i.textContent; let t = full; while (t.length > 1 && i.offsetWidth > avail) { t = t.slice(1); i.textContent = '…' + t; } }
 }
-// a free place beside the light: the last one first, then outward, then the other side, a few steps up and down on each; the box is set, or null
-function rdPlace(el, f, w, h, busy, placed, hr, last) {
+// a free place beside the light: the last one first, then outward, then the other side, a few steps up and down on each; the box is set, or null; overLights: it may cover other lights (the hover label)
+function rdPlace(el, f, w, h, busy, placed, hr, last, overLights) {
   const L = rd.lay, right = Math.cos(f.a) >= -.05, tries = [];
   if (last) tries.push(last);
   for (const side of [right, !right]) for (const k of [0, -1, 1, -2, 2, -3, 3]) tries.push([side, k]);
@@ -241,21 +242,41 @@ function rdPlace(el, f, w, h, busy, placed, hr, last) {
     const r = { left: hr.left + x0, top: hr.top + top, right: hr.left + x0 + w, bottom: hr.top + top + h };
     if (r.left < hr.left + 4 || r.right > hr.right - 4 || r.top < hr.top + 4 || r.bottom > hr.bottom - 4) continue;
     if (busy.some(q => rdHit2(r, q, 4)) || placed.some(q => rdHit2(r, q, 3))) continue;
-    if (L.files.some(o => o !== f && o.x > x0 - 10 && o.x < x0 + w + 10 && o.y > top - 10 && o.y < top + h + 10)) continue;
+    if (!overLights && L.files.some(o => o !== f && o.x > x0 - 10 && o.x < x0 + w + 10 && o.y > top - 10 && o.y < top + h + 10)) continue;
     el.style.left = x0 + 'px'; el.style.top = top + 'px'; return [r, side, k];
   }
   return null;
 }
+// the label of a group (the flat view, past RADAR_FLAT): the folder name and how many files, outside the outer ring at its sector, off the beacon
+function rdNum(n) { const t = n % 100 > 10 && n % 100 < 20 ? 5 : n % 10; return n + (t === 1 ? ' файл' : t > 1 && t < 5 ? ' файла' : ' файлов'); }
+function rdFoldLabels(busy, placed, hr) {
+  const L = rd.lay, els = [];
+  for (const fd of L.folds) {
+    const el = document.createElement('div'), b = document.createElement('b'), i = document.createElement('i');
+    el.className = 'rd-fl'; el.rdFd = fd; b.textContent = fd.name + '/'; i.textContent = rdNum(fd.n); el.append(b, i); els.push(el);
+  }
+  rdLabs.append(...els); const size = els.map(el => [el.offsetWidth, el.offsetHeight]);
+  for (const [n, el] of els.entries()) {
+    const fd = el.rdFd, [w, h] = size[n]; let ok = null;
+    for (const t of [.5, .3, .7, .15, .85]) for (const k of [10, 24]) {               // along the sector from its middle, just past the outer ring
+      if (ok) break; const m = fd.a0 + (fd.a1 - fd.a0) * t;
+      ok = rdPlace(el, { x: bx + Math.cos(m) * (L.rOut + k), y: by + Math.sin(m) * (L.rOut + k), a: m }, w, h, busy, placed, hr, null);
+    }
+    if (ok) placed.push(ok[0]); else el.remove();
+  }
+}
 function rdLabels() {
   const L = rd.lay, shown = new Set(); if (!L || !L.files.length) return shown;
   const busy = rdBusy(), placed = [], hr = hero.getBoundingClientRect(), frag = document.createDocumentFragment(), els = []; let miss = 0;
-  for (const f of L.list.slice(0, RD_TRY)) { const el = rdLabEl(f); frag.appendChild(el); els.push(el); }   // all the candidates go in at once and are measured in one pass
+  if (L.flat) rdFoldLabels(busy, placed, hr);
+  const fresh = L.list.slice().sort((p, q) => q.mt - p.mt);                        // the freshest first; same time: the list order
+  for (const f of fresh.slice(0, RD_TRY)) { const el = rdLabEl(f); frag.appendChild(el); els.push(el); }   // all the candidates go in at once and are measured in one pass
   rdLabs.appendChild(frag);
   for (const el of els) rdLabFit(el, hr);
   const size = els.map(el => [el.offsetWidth, el.offsetHeight]);
   for (const [n, el] of els.entries()) {
     const f = el.rdF, [w, h] = size[n];
-    if (miss >= RD_MISS) { el.remove(); continue; }
+    if (miss >= RD_MISS || shown.size >= RD_LAB) { el.remove(); continue; }
     const ok = rdPlace(el, f, w, h, busy, placed, hr, rd.pos.get(f.path));
     if (!ok) { el.remove(); miss++; continue; }
     miss = 0; placed.push(ok[0]); rd.pos.set(f.path, [ok[1], ok[2]]); rd.labs.set(f.path, el); shown.add(f);
@@ -310,7 +331,7 @@ function rdFolder(fd) {                                                         
 }
 // a light, an arc (the SVG targets) and a label are hit targets of their file or folder: entering one hovers it, leaving to nothing of the radar ends the hover
 document.addEventListener('mouseover', e => { rd.px = e.clientX; rd.py = e.clientY; }, { capture: true, passive: true });   // boundary crossings only, for rdPaint
-const rdTgt = t => { const e = t && t.closest && t.closest('.rd-lab, .rd-hit'); return !e ? null : e.rdF ? { f: e.rdF } : e.rdFd ? { fold: e.rdFd } : null; };
+const rdTgt = t => { const e = t && t.closest && t.closest('.rd-lab, .rd-fl, .rd-hit'); return !e ? null : e.rdF ? { f: e.rdF } : e.rdFd ? { fold: e.rdFd } : null; };
 for (const box of [rdHit, rdLabs]) {
   box.addEventListener('mouseover', e => { const h = rdTgt(e.target); if (h) rdHover(h); });
   box.addEventListener('mouseout', e => { if (rdTgt(e.target) && !rdTgt(e.relatedTarget)) rdHover(null); });

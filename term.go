@@ -597,6 +597,9 @@ func (s *server) gitChanges(root string) map[string]any {
 	bud := &lineBudget{files: 200, bytes: 8 << 20} // untracked files: the first 200 in git's order, 8 MB in all
 	for _, f := range files {
 		path := f["path"].(string)
+		if st, err := os.Lstat(filepath.Join(top, filepath.FromSlash(path))); err == nil && !badRepoPath(path) {
+			f["mt"] = st.ModTime().UnixMilli() // when it last changed: the radar labels the freshest files
+		}
 		if c, ok := counts[path]; ok {
 			f["add"], f["del"] = c[0], c[1]
 		} else if f["x"] == "?" && !badRepoPath(path) {

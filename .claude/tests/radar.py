@@ -1,6 +1,6 @@
 # The project radar (js/scene/radar.js): the changed files of the opened folder drawn around the beacon, in place of its plain ring.
 # Projects of 20, 500 and 5000 files; no changes; one change; 15 (tree) / 16 and 30 (flat view); 400 changes (hover repaint time);
-# not a git folder; a file 10 levels deep (at most 4 rings, squeezed chains, a light with a count); opening by a real mouse click
+# not a git folder; a file 10 levels deep (at most 4 rings, squeezed chains, no group up to 15 changes); opening by a real mouse click
 # near a light and on a label; no list, no menu button, Alt+R untouched; small tinted labels; no folder names on arcs, the folder
 # chip on hover (stays 5 s, opens the palette); a deleted file does not open; the scene's captions stay where they were;
 # a narrow window; reduced motion; the nine themes.
@@ -82,12 +82,44 @@ with browser() as br:
     # ---- 15 → tree, 16 → flat ----
     for n, flat in ((15, False), (16, True)):
         srv, pg = fresh(br, repo(70, list(range(0, 4 * n, 4))))
-        loaded(pg, n); L = ev(pg, "({flat: rd.lay.flat, rings: [...new Set(rd.lay.folds.map(f => f.d))], folds: rd.lay.folds.length, tops: new Set(rd.chg.map(f => f.path.split('/')[0])).size})")
-        if flat: check('16 changes: the flat view, one ring of arcs, one arc per top folder', L['flat'] and L['rings'] == [1] and L['folds'] == L['tops'], L)
+        loaded(pg, n); L = ev(pg, "({flat: rd.lay.flat, rings: [...new Set(rd.lay.folds.map(f => f.d))], folds: rd.lay.folds.length, tops: Object.values(rd.chg.reduce((o, f) => (o[f.path.split('/')[0]] = (o[f.path.split('/')[0]] || 0) + 1, o), {})).filter(n => n > 1).length})")
+        if flat: check('16 changes: the flat view, one ring of arcs, one arc per top folder of two files or more', L['flat'] and L['rings'] == [1] and L['folds'] == L['tops'], L)
         else: check('15 changes: the folder tree', not L['flat'] and len(L['rings']) > 1, L)
         pts = {(round(x), round(y)) for _, x, y, _ in lights(pg)}
         check(f'{n} changes: no two lights in one place', len(pts) == n, len(pts))
         end(srv, pg, f'{n} changes')
+
+    # ---- D135: up to 15 changes every file is a light of its own (no groups), the 3 freshest labelled, the rest named on hover;
+    #      past 15 the folder groups carry a label «folder · N files», a folder of one file is that file, not a group ----
+    DIRS = ['a/b/c/d/e', 'a/b/c/d/f', 'a/b/x', 'a/y', 'k/l/m/n/o', 'k/p']
+    d = repo(13, list(range(13)), nest=lambda i: DIRS[i % 6]); names = sorted(f'{DIRS[i % 6]}/f{i}.ts' for i in range(13))
+    now = time.time(); newest = names[2], names[7], names[11]
+    for k in range(13): os.utime(os.path.join(d, names[k]), (now - 1000 + k, now - 1000 + k))
+    for i, p in enumerate(newest): os.utime(os.path.join(d, p), (now + 10 + i, now + 10 + i))
+    srv, pg = fresh(br, d); loaded(pg, 13)
+    L = ev(pg, "({files: rd.lay.files.length, deep: rd.lay.folds.filter(f => f.deep).length, hits: document.querySelectorAll('#rdHit circle').length, d: Math.max(...rd.lay.files.map(f => f.d)), labs: [...document.querySelectorAll('.rd-lab')].map(l => l.rdF.path).sort()})")
+    check('D135 13 changes in 6 folders: 13 lights of their own, no group, at most 4 rings', L['files'] == 13 and L['deep'] == 0 and L['hits'] == 13 and L['d'] <= 4, L)
+    check('D135 13 changes: labels on the 3 freshest files only', L['labs'] == sorted(newest), (L['labs'], sorted(newest)))
+    labs, bad = labels_clean(pg); check('D135 13 changes: the labels cross nothing', not bad, bad[:2])
+    if os.environ.get('D135_SHOT'): pg.screenshot(path=os.environ['D135_SHOT'])
+    f = ev(pg, "rd.lay.list.find(f => !rd.labs.has(f.path) && f.path.startsWith('a/b/c/d/e/'))"); pg.mouse.move(f['x'], f['y']); time.sleep(.3)
+    on = ev(pg, "[...document.querySelectorAll('.rd-lab.on')].map(l => [l.children[1].textContent, l.children[2].textContent])")
+    check('D135 hover on an unlabelled light: its name and folder shown', ev(pg, f"!!rd.hov && rd.hov.f && rd.hov.f.path === {f['path']!r}") and len(on) == 1
+          and on[0][0].upper() == f['path'].split('/')[-1].upper() and on[0][1].upper().endswith('D/E'), (f['path'], on))
+    pg.mouse.move(5, 5); time.sleep(.2)
+    check('D135 the pointer leaves: the hover label is gone, the 3 stay', ev(pg, "document.querySelectorAll('.rd-lab.tmp').length === 0 && document.querySelectorAll('.rd-lab').length === 3"))
+    end(srv, pg, 'D135 13 changes')
+    srv, pg = fresh(br, repo(19, list(range(19)), extra={'solo/one.ts': 'x\n'}, nest=lambda i: f'p{i % 5}/q')); loaded(pg, 20)
+    L = ev(pg, """({flat: rd.lay.flat, folds: rd.lay.folds.map(fd => [fd.name, fd.n, (e => e ? e.textContent : '')([...document.querySelectorAll('.rd-fl')].find(e => e.rdFd === fd))]),
+                   solo: rd.lay.files.some(f => f.path === 'solo/one.ts'), hits: document.querySelectorAll('#rdHit circle').length})""")
+    check('D135 20 changes: groups, none of one file; the lone file is a light of its own', L['flat'] and L['folds'] and all(n > 1 for _, n, _ in L['folds'])
+          and 'solo' not in [x[0] for x in L['folds']] and L['solo'] and L['hits'] == 20, L)
+    check('D135 20 changes: every group has a label with its folder name and the number of files', all(t and nm.upper() in t.upper() and str(n) in t for nm, n, t in L['folds']), L['folds'])
+    R = ev(pg, "[...document.querySelectorAll('.rd-lab, .rd-fl')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })"); busy = ev(pg, BUSY)
+    bad = [(a, b) for i, a in enumerate(R) for b in R[i + 1:] if cross(a, b)] + [(a, b) for a in R for b in busy if cross(a, b)]
+    near = ev(pg, "[...document.querySelectorAll('.rd-fl')].filter(e => { const r = e.getBoundingClientRect(), h = hero.getBoundingClientRect(); return Math.hypot(Math.max(r.left - h.left - bx, 0, bx - r.right + h.left), Math.max(r.top - h.top - by, 0, by - r.bottom + h.top)) < rd.lay.rIn; }).length")
+    check('D135 20 changes: the group labels cross no file label, caption or button, and keep off the beacon', not bad and near == 0, (bad[:2], near))
+    end(srv, pg, 'D135 20 changes')
 
     # ---- 30 changes: labels do not overlap each other, the captions or the buttons ----
     srv, pg = fresh(br, repo(90, list(range(0, 90, 3)), deleted=[1]))
@@ -109,15 +141,15 @@ with browser() as br:
     check('400 changes: hover repaints in under 16 ms', times[-1] < 16, times)
     end(srv, pg, '400 changes')
 
-    # ---- a file 10 levels deep: at most 4 rings, squeezed chains, a light with a count ----
+    # ---- a file 10 levels deep: at most 4 rings, squeezed chains, every file a light of its own (D135) ----
     deep = 'd/' + '/'.join(f'l{i}' for i in range(1, 10))
     extra = {f'{deep}/bottom.ts': 'x\n', 'd/l1/one.ts': 'x\n', 'd/l1/l2/two.ts': 'x\n', 'd/l1/l2/l3/three.ts': 'x\n', 'd/l1/l2/l3/l4/four.ts': 'x\n', 'chain/a/b/c/leaf.ts': 'x\n'}
     srv, pg = fresh(br, repo(4, [0], extra=extra))
     loaded(pg, 7); L = ev(pg, "({d: Math.max(...rd.lay.files.map(f => f.d), ...rd.lay.folds.map(f => f.d)), names: rd.lay.folds.map(f => f.name), deep: rd.lay.folds.filter(f => f.deep).map(f => [f.path, f.n])})")
     check('10 levels: at most 4 rings', L['d'] <= 4, L)
     check('10 levels: a chain of single folders is one arc «chain/a/b/c»', 'chain/a/b/c' in L['names'], L['names'])
-    check('10 levels: the folder on the 4th ring carries one light with the count of what is deeper', len(L['deep']) == 1 and L['deep'][0][1] == 2, L['deep'])
-    # no folder names drawn on the arcs: the only text on the canvas is the count of the deep folder
+    check('10 levels (D135): no group light, the files deeper than the 4th ring are lights of their own on it', not L['deep'] and ev(pg, "rd.lay.files.length === 7 && document.querySelectorAll('#rdHit circle').length === 7"), L['deep'])
+    # no folder names drawn on the arcs: no text on the canvas at all
     drawn = ev(pg, "(() => { const t = []; const f = rdG.fillText; rdG.fillText = function (s, ...a) { t.push(String(s)); return f.call(this, s, ...a); }; rdPaint(); rdG.fillText = f; return t; })()")
     check('no folder text on the arcs', all(x.isdigit() for x in drawn) and not any(fd.upper().replace('/', '') in x.replace(' ', '') for fd in L['names'] for x in drawn), drawn)
     # hover on an arc: the folder's path in a chip beside it, with a spark; it stays 5 s after the pointer left, then goes
@@ -278,7 +310,7 @@ with browser() as br:
         pg.mouse.move(5, 5); time.sleep(.2)
         check(f'D119 {w}: after the pointer leaves the light is unlit', ev(pg, "rd.hov") is None and ev(pg, HPIX % hov) == 0 and not ev(pg, "document.querySelectorAll('.rd-lab.on, .rd-lab.tmp').length"))
         n0 = ev(pg, NAME); labs0 = sorted(p0)
-        lb = ev(pg, "(l => { const r = l.querySelector('b').getBoundingClientRect(); return [l.rdF.path, r.left + r.width / 2, r.top + r.height / 2]; })([...rd.labs.values()][3])")
+        lb = ev(pg, "(l => { const r = l.querySelector('b').getBoundingClientRect(); return [l.rdF.path, r.left + r.width / 2, r.top + r.height / 2]; })([...rd.labs.values()].pop())")   # D135: three labels now, the last of them
         pg.mouse.move(lb[1] - 40, lb[2] + 30); pg.mouse.move(lb[1], lb[2], steps=6); pg.mouse.click(lb[1], lb[2])
         check(f'D119 {w}: the first click on a label opens the file', waits(pg, f"cur && cur.path === {lb[0]!r}", 'opened', 3))
         time.sleep(.6); n1 = ev(pg, NAME); key(pg, 'Alt+KeyW', .8); pg.mouse.move(5, 5); time.sleep(.4)
