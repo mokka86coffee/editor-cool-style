@@ -11,9 +11,10 @@ import (
 // fixStates gives the state of each step by its name.
 func fixStates(res map[string]any) map[string]string {
 	m := map[string]string{}
-	steps, _ := res["steps"].([]map[string]string)
+	steps, _ := res["steps"].([]map[string]any)
 	for _, s := range steps {
-		m[s["step"]] = s["state"]
+		name, _ := s["step"].(string)
+		m[name], _ = s["state"].(string)
 	}
 	return m
 }

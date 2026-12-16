@@ -39,12 +39,12 @@ async function save() {
   let text = ta.value; const warn = () => { d.conflict = true; d.force = true; setTimeout(() => { d.force = false; }, 5000); flash('изменён на диске · ещё раз, чтобы перезаписать', true); };
   if (d.conflict && !d.force) return warn();                                              // the first press only warns, the second one overwrites
   if (d.fmting) return;                                                                   // the formatter is still on it: that save is coming
-  let fmtErr = '';
-  if (fmtOn) { d.fmting = true; try { [text, fmtErr] = await fmtBuf(d, text); } finally { d.fmting = false; } }   // format.js; never stands in the way of the save
+  let fmtErr = '', fmtNote = '';
+  if (fmtOn) { d.fmting = true; try { [text, fmtErr, fmtNote] = await fmtBuf(d, text); } finally { d.fmting = false; } }   // format.js; never stands in the way of the save
   try {
     const r = await call('save', { path: d.path, text, mtime: d.mtime, crlf: d.crlf, force: !!d.force });
     d.saved = text; d.mtime = r.mtime; d.crlf = r.crlf; d.conflict = d.force = false; d.dirty = (d === cur ? ta.value : d.text) !== text;
-    ringEl.classList.remove('ping'); void ringEl.offsetWidth; ringEl.classList.add('ping'); clearTimeout(save.t); save.t = setTimeout(() => ringEl.classList.remove('ping'), 760); if (fmtErr) flash('записан без форматирования · ' + fmtErr, true); else { flash('записан на диск'); snd('save'); }
+    ringEl.classList.remove('ping'); void ringEl.offsetWidth; ringEl.classList.add('ping'); clearTimeout(save.t); save.t = setTimeout(() => ringEl.classList.remove('ping'), 760); if (fmtErr) flash('записан без форматирования · ' + fmtErr, true); else { flash(fmtNote ? 'записан · ' + fmtNote : 'записан на диск'); snd('save'); }
     typeof dgSaved === 'function' && dgSaved(d, text);                                     // TypeScript and ESLint look at what was saved (editor/diag.js)
     typeof fxSaved === 'function' && fxSaved();                                           // one wave from the caret (scene/fx.js)
     if (d.lv && d.lv.on && !d.dirty) runLive(d);

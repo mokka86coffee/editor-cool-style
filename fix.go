@@ -27,7 +27,7 @@ var (
 // fixExt: the extensions that get the imports and ESLint steps.
 var fixExt = map[string]bool{".ts": true, ".tsx": true, ".js": true, ".jsx": true, ".mts": true, ".cts": true, ".mjs": true, ".cjs": true}
 
-// fix answers {ok, text} or {ok, same} with steps: [{step, state}], state
+// fix answers {ok, text} or {ok, same} with steps: [{step, state, ms}], state
 // being "changed", "same" or why the step was skipped. When the formatter
 // fails (a syntax error) the answer is its error, as fmt gives it: the page
 // then saves the buffer as typed. A panic gives an error too: the user's
@@ -42,8 +42,12 @@ func (s *server) fix(c *conn, r *request, root string) (res map[string]any) {
 	if err != nil {
 		return fail(err.Error())
 	}
-	steps := []map[string]string{}
-	step := func(name, state string) { steps = append(steps, map[string]string{"step": name, "state": state}) }
+	steps := []map[string]any{}
+	t0 := time.Now()
+	step := func(name, state string) { // ms: how long the step took, so a slow save can tell which one it was (D134)
+		steps = append(steps, map[string]any{"step": name, "state": state, "ms": time.Since(t0).Milliseconds()})
+		t0 = time.Now()
+	}
 	text := r.Text
 	if s.label == "" && len(text) <= maxFile && fixExt[strings.ToLower(filepath.Ext(p))] {
 		t, state := fixImports(root, p, text)
