@@ -1,7 +1,9 @@
-# D28 D29 D31 D32 D33 D126 D133: the commit window and the terminal strip.
+# D28 D29 D31 D32 D33 D126 D133 D138: the commit window and the terminal strip.
 #   D126 the post-commit hook (husky: its own "git add" + "git commit -n") runs to its end
 #   D133 push starts only when the commit is over, post-commit and what it left running included; till then the window says the hook runs;
 #        a failed post-commit stops the push; Esc while git has the message stops git with its hooks
+#   D138 a commit tried again after a failed pre-commit takes the working tree as it is now: what the first try staged, the edits
+#        made since (by hand or by the hook), new files when the first try took everything; unsaved editor buffers are saved first
 #   D33  0x1e and other control bytes in a command's output arrive as printed; a fake end mark changes neither code nor folder
 #   D29  commit.verbose=true: no diff in the message
 #   D28  a file named "-x.txt" is unticked, ticked and committed
@@ -179,5 +181,79 @@ with browser() as br:
           pre and post and push and tr[-1][0] == 'done' and first_done is not None and first_done[3] == ['bump', 'D133 step']
           and git(bare, 'log', '-2', '--format=%s').split('\n')[:2] == ['bump', 'D133 step'] and 'запушено' not in ev(pg, LOG).split('Теги уйдут')[0],
           (tr, git(bare, 'log', '-2', '--format=%s')))
+    stop(srv)
+# ---- D138: the second try after a failed pre-commit takes what changed since the first one
+# pre-commit fails while the marker is missing; mode "hook" also changes a.txt before failing (lint-staged fixing a file)
+d = project({'a.txt': 'one\n', 'k.txt': 'k\n'}, git=True)
+for c in (['config', 'user.name', 't'], ['config', 'user.email', 't@t']): git(d, *c)
+mk = d + '-pass'; hk = os.path.join(d, '.git', 'hooks', 'pre-commit')
+def hook(fix=False): open(hk, 'w').write('#!/bin/sh\n[ -f "%s" ] && exit 0\n%secho "hook: errors"\nexit 1\n' % (mk, 'echo hookfix >> a.txt\n' if fix else '')); os.chmod(hk, 0o755)
+def wr(name, t, mode='a'): open(os.path.join(d, name), mode).write(t)
+def stat(): return sorted(git(d, 'show', '--name-only', '--format=', 'HEAD').split())
+def ticks(): return ev(pg, "cmList.filter((f, i) => $('cmFiles').querySelector('input[data-i=\"' + i + '\"]').checked).map(f => f.path).sort()")
+def attempt(pg, subject):                                                        # the disk once more: the list, then git; the message once git waits
+    pg.click('#cmGo'); ok = waits(pg, "cm.phase === 'ready'", 'git to wait (' + subject + ')', 15); seen = ticks()
+    pg.focus('#cmMsg'); key(pg, 'Meta+a', .05); pg.keyboard.type(subject); pg.click('#cmGo')
+    return ok and waits(pg, "cm.phase === 'done'", 'the commit ' + subject, 15), seen
+def fail_first(pg):
+    if os.path.exists(mk): os.remove(mk)
+    if not ev(pg, "$('cm').hidden"): pg.focus('#cmMsg'); key(pg, 'Escape', .3)
+    key(pg, 'Alt+k'); return waits(pg, "!$('cm').hidden && cm.phase === 'bad' && !cmBusy", 'the first try to fail', 15)
+with browser() as br:
+    srv = start(binary, d, cwd=REPO); pg = page(br, srv.url); ready(pg)
+    ev(pg, "localStorage.setItem('beacon-commit-msg', ''), localStorage.setItem('beacon-commit-push', '0')")
+    # a: everything taken at the first try; then a.txt edited again and a new file made
+    hook(); wr('a.txt', 'two\n'); wr('b.txt', 'b\n', 'w'); f = fail_first(pg)
+    wr('a.txt', 'fix\n'); wr('c.txt', 'c\n', 'w'); open(mk, 'w').write('')
+    ok, seen = attempt(pg, 'D138a'); body = git(d, 'show', 'HEAD:a.txt')
+    check('D138a first try took everything and failed; a.txt edited and c.txt made after it: the second try ticks and commits all of it, nothing left over',
+          f and ok and seen == ['a.txt', 'b.txt', 'c.txt'] and stat() == ['a.txt', 'b.txt', 'c.txt'] and body == 'one\ntwo\nfix\n' and git(d, 'status', '--porcelain') == '', (f, ok, seen, stat(), body, git(d, 'status', '--porcelain')))
+    # b: the hook itself changes a.txt and fails (lint-staged): the second try takes its change
+    hook(fix=True); wr('a.txt', 'three\n'); f = fail_first(pg); open(mk, 'w').write('')
+    ok, seen = attempt(pg, 'D138b'); body = git(d, 'show', 'HEAD:a.txt')
+    check('D138b the hook changed a.txt and failed: the second try commits the change too, nothing left over',
+          f and ok and body.endswith('three\nhookfix\n') and git(d, 'status', '--porcelain') == '', (f, ok, body, git(d, 'status', '--porcelain')))
+    # c: files picked by hand (k.txt staged, e.txt not): the second try takes k.txt as it is now, e.txt stays out
+    hook(); wr('k.txt', 'k2\n'); git(d, 'add', 'k.txt'); wr('e.txt', 'e\n', 'w'); f = fail_first(pg)
+    wr('k.txt', 'k3\n'); wr('g.txt', 'g\n', 'w'); open(mk, 'w').write('')
+    ok, seen = attempt(pg, 'D138c'); body = git(d, 'show', 'HEAD:k.txt')
+    check('D138c files picked by hand: the second try takes the picked k.txt with its later edit; e.txt and the new g.txt stay out',
+          f and ok and seen == ['k.txt'] and stat() == ['k.txt'] and body == 'k\nk2\nk3\n', (f, ok, seen, stat(), body))
+    git(d, 'add', '-A'); git(d, 'commit', '-qm', 'rest', '--no-verify')
+    # d: an edit made in the editor after the failed try and not saved: the disk saves it first, the commit has it
+    hook(); wr('a.txt', 'four\n'); f = fail_first(pg); key(pg, 'Escape')
+    open_file(pg, 'a.txt'); pg.focus('#ta'); key(pg, 'Meta+ArrowDown', .05); pg.keyboard.insert_text('unsaved\n'); time.sleep(.3); open(mk, 'w').write('')
+    dirty = ev(pg, "order.filter(x => x.dirty).length")
+    key(pg, 'Alt+k'); ok = waits(pg, "!$('cm').hidden && cm.phase === 'ready'", 'git to wait (D138d)', 15); seen = ticks()
+    pg.focus('#cmMsg'); key(pg, 'Meta+a', .05); pg.keyboard.type('D138d'); pg.click('#cmGo')
+    ok = ok and waits(pg, "cm.phase === 'done'", 'the commit D138d', 15); body = git(d, 'show', 'HEAD:a.txt')
+    check('D138d a.txt edited in the editor after the failed try, not saved: the commit saves it first and takes it; nothing unsaved is left',
+          f and dirty == 1 and ok and body.endswith('four\nunsaved\n') and ev(pg, "order.filter(x => x.dirty).length") == 0 and git(d, 'status', '--porcelain') == '', (f, dirty, ok, seen, body, git(d, 'status', '--porcelain')))
+    # e: the note under the list says the unsaved files will be saved, not that they will be left out
+    ev(pg, "order[0].dirty = true, cmPaint()"); note = ev(pg, "$('cmNote').textContent"); ev(pg, "order[0].dirty = false, cmPaint()")
+    check('D138e the note under the list: "сохраню 1 файл перед коммитом"', note == 'сохраню 1 файл перед коммитом', note)
+    # f: a buffer left unsaved while git already runs: the disk saves it, starts git over on the saved files, then commits
+    pg.focus('#cmMsg'); key(pg, 'Escape', .3); wr('k.txt', 'k4\n'); key(pg, 'Alt+k'); ok = waits(pg, "!$('cm').hidden && cm.phase === 'ready'", 'git to wait (D138f)', 15)
+    ev(pg, "ta.value = ta.value + 'late\\n', ta.dispatchEvent(new Event('input'))"); dirty = ev(pg, "order.filter(x => x.dirty).length")
+    pg.focus('#cmMsg'); key(pg, 'Meta+a', .05); pg.keyboard.type('D138f'); pg.click('#cmGo')
+    ok = ok and waits(pg, "cm.phase === 'done'", 'the commit D138f', 20); body = git(d, 'show', 'HEAD:a.txt')
+    check('D138f an edit left unsaved while git waits for the message: the disk saves it, git starts over, the commit has it',
+          ok and dirty == 1 and body.endswith('unsaved\nlate\n') and git(d, 'log', '-1', '--format=%s').strip() == 'D138f' and git(d, 'status', '--porcelain') == '', (ok, dirty, body, git(d, 'status', '--porcelain')))
+    # g: the same start over, but Esc while the unsaved file is still being saved: git must not start again behind the closed window
+    pg.focus('#cmMsg'); key(pg, 'Escape', .3); wr('k.txt', 'k5\n'); key(pg, 'Alt+k'); ok = waits(pg, "!$('cm').hidden && cm.phase === 'ready'", 'git to wait (D138g)', 15)
+    ev(pg, "window.__save0 = save, window.__saving = false, save = async function () { if (cm.restart === 'fresh') { window.__saving = [cm.phase, cmBusy, Date.now()]; await new Promise(r => setTimeout(r, 1500)); } return __save0(); }")
+    ev(pg, "ta.value = ta.value + 'esc\\n', ta.dispatchEvent(new Event('input'))")
+    pg.focus('#cmMsg'); key(pg, 'Meta+a', .05); pg.keyboard.type('D138g'); pg.click('#cmGo')
+    sv = waits(pg, "window.__saving", 'the save before the start over (D138g)', 10)
+    busy = ev(pg, "[cm.phase, cmBusy, Date.now() - window.__saving[2]]")         # the gap between the killed git and the new one: still busy, Enter must not go to the dead git
+    pg.focus('#cmMsg'); key(pg, 'Escape', .3); time.sleep(4)
+    st = ev(pg, "[$('cm').hidden, cm.phase, cmBusy, cm.armed]"); ev(pg, "save = __save0")
+    check('D138g Esc while the unsaved file is saved before git starts over: the window stays closed, git does not run, nothing is committed',
+          ok and sv and busy[1] and busy[2] < 1200 and st == [True, '', False, False] and git(d, 'log', '-1', '--format=%s').strip() == 'D138f', (ok, sv, busy, st, git(d, 'log', '-1', '--format=%s')))
+    # h: Alt+K while a file cannot be saved yet (the formatter is still on it): the window does not open silently
+    ev(pg, "cur.dirty = true, cur.fmting = true, flashMsg = null"); key(pg, 'Alt+k'); time.sleep(1.5)
+    st = ev(pg, "[$('cm').hidden, flashMsg && flashMsg[0]]"); ev(pg, "cur.fmting = false")
+    check('D138h a file the formatter still holds: Alt+K says the files are not saved instead of doing nothing',
+          st[0] and 'не все файлы сохранены' in (st[1] or ''), st)
     stop(srv)
 done('commit_term')
