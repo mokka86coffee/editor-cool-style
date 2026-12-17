@@ -35,6 +35,22 @@ with browser() as br:
     line('npm run b'); key(pg, 'Tab')
     check('npm run b + Tab → the script', waits(pg, "tmIn.value === 'npm run build '", 'npm'), val())
 
+    # D141: Tab on a word starting with "-" after a git subcommand offers that subcommand's flags, not the ones already in the line
+    line('git commit --amend --no-ed'); key(pg, 'Tab')
+    check('D141: git commit --amend --no-ed + Tab → --no-edit', val() == 'git commit --amend --no-edit ', val())
+    line('git commit --no'); key(pg, 'Tab')
+    check('D141: several flags: the common part and the list', val() == 'git commit --no-' and menu() == ['--no-edit', '--no-verify'], [val(), menu()])
+    key(pg, 'Escape')
+    line('git commit --amend --am'); key(pg, 'Tab')
+    check('D141: a flag already in the line is not offered again', val() == 'git commit --amend --am' and menu() is None, [val(), menu()])
+    line('git push --force-'); key(pg, 'Tab')
+    check('D141: git push --force- + Tab → --force-with-lease', val() == 'git push --force-with-lease ', val())
+    line('git checkout -'); key(pg, 'Tab')
+    check('D141: git checkout - + Tab → its flags', '-b' in (menu() or []) and '--detach' in (menu() or []), [val(), menu()])
+    key(pg, 'Escape')
+    line('git stash p'); key(pg, 'Tab')
+    check('D141: git stash p + Tab → git stash pop', val() == 'git stash pop ', val())
+
     ev(pg, "tm.hist = ['echo hello-ghost']"); line('echo he')
     check('the grey rest from the history', ev(pg, "[tm.ghost, tmCur.textContent + tmGh.textContent]") == ['llo-ghost', 'llo-ghost'], ev(pg, "[tm.ghost, tmGh.textContent]"))
     key(pg, 'ArrowRight')

@@ -69,6 +69,14 @@ function tmCwd() { if (online && !tm.busy) call('term', { text: '' }).then(r => 
 // ---- Tab and the grey rest: the history here, names from the server only on Tab (op tcomplete, termcomplete.go) ----
 const TM_CMDS = ['git', 'npm', 'npx', 'node', 'go', 'ls', 'cd', 'cat', 'mkdir', 'rm', 'mv', 'cp', 'code', 'pwd', 'echo', 'touch', 'grep', 'find', 'open', 'make', 'python3', 'yarn', 'pnpm', 'curl', 'clear', 'exit'];
 const TM_GIT = ['status', 'add', 'commit', 'push', 'pull', 'fetch', 'checkout', 'switch', 'branch', 'merge', 'rebase', 'stash', 'log', 'diff', 'reset', 'restore', 'tag'], TM_GIT2 = ['cherry-pick'];   // the second only when the first give nothing: git ch → checkout
+// D141: the usual flags of each git subcommand, offered by Tab on a word starting with "-"; stash's own subcommands too
+const TM_GITF = {
+  commit: '--amend --no-edit --no-verify --all --message --fixup --allow-empty', push: '--force-with-lease --force --set-upstream --tags --no-verify --delete',
+  pull: '--rebase --no-rebase --ff-only', fetch: '--all --prune --tags', checkout: '-b --track --detach', switch: '-c --track --detach',
+  branch: '-d -D --all --move', merge: '--no-ff --squash --abort --continue', rebase: '--continue --abort --skip --interactive', reset: '--hard --soft --mixed',
+  restore: '--staged', log: '--oneline --graph --all', diff: '--staged --cached --stat', add: '--all --patch', stash: '--include-untracked', tag: '-a -d',
+  'cherry-pick': '--continue --abort --skip'
+}, TM_STASH = ['pop', 'apply', 'list', 'drop', 'show'];
 const tmWin = () => /^[A-Za-z]:[\\/]/.test(tm.root || '') || !tm.root && /^Win/.test(navigator.platform);
 // the words before the caret: {at, v (unquoted), q (its opening quote)}; cur is the one being typed ('' after a space)
 function tmWords(s) {
@@ -88,6 +96,8 @@ function tmKind(prev, cur) {
   const a = prev.map(w => w.v), n = a.length;
   if (!n) return 'cmd';
   if (a[0] === 'git' && n === 1) return 'git';
+  if (a[0] === 'git' && cur.v.startsWith('-')) return 'gitflag';
+  if (a[0] === 'git' && a[1] === 'stash' && n === 2) return 'stash';
   if (a[0] === 'git' && !cur.v.startsWith('-')) {
     if (['checkout', 'switch', 'merge', 'rebase'].includes(a[1]) || a[1] === 'branch' && a.some(x => /^(-[dDm]|--delete)$/.test(x))) return 'branch';
     if ((a[1] === 'push' || a[1] === 'pull') && n >= 3) return 'rbranch';
@@ -135,6 +145,8 @@ async function tmTab(back) {
   let items;
   if (kind === 'cmd') items = [...new Set([...TM_CMDS, ...tm.hist.map(h => h.split(/\s+/)[0])])].filter(x => x && x.startsWith(cur.v)).sort();
   else if (kind === 'git') { items = TM_GIT.filter(x => x.startsWith(cur.v)); if (!items.length) items = TM_GIT2.filter(x => x.startsWith(cur.v)); }
+  else if (kind === 'gitflag') { const had = prev.map(w => w.v); items = (TM_GITF[had[1]] || '').split(' ').filter(x => x && x.startsWith(cur.v) && !had.includes(x)); }
+  else if (kind === 'stash') items = TM_STASH.filter(x => x.startsWith(cur.v));
   else {
     try { items = await tmAsk(kind, cur.v); } catch (e) { items = []; }
     if (kind === 'dir') items = [...new Set([...tmCdList().filter(d => d.startsWith(cur.v)), ...items])];
