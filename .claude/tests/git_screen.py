@@ -3,7 +3,9 @@
 # D27 a delete armed before the list was redrawn does not go through; D24 a renamed file is diffed against its old name;
 # D43 a double click on a file not chosen yet opens it on its first change;
 # D120 tags sit in a column left of the hash: their count at rest, the names on hovering the hash, all of them above an open commit;
-# D140 the tag names pop up framed the size of a branch label, opaque, with no browser title over them; branch labels stay in the row.
+# D140 the tag names pop up framed the size of a branch label, opaque, with no browser title over them;
+# D142 branches join the tags: the row is hash and message only, one count of all labels left of the hash, the names (as the old .ref) on hovering it;
+# the branch list has no browser title.
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
 
@@ -32,6 +34,7 @@ with browser() as br:
     F("""(() => { window.__sent = []; const s = WebSocket.prototype.send; WebSocket.prototype.send = function (x) { try { __sent.push(JSON.parse(x).op); } catch (e) {} return s.call(this, x); }; })()""")
     # D25: the uncommitted row has 403 new files; 400 are listed and the rest is said
     t = F("document.getElementById('chS').textContent + ' | ' + ((document.getElementById('more') || {}).textContent || '')")
+    check('D142: открытый коммит без меток (незакоммиченное) → блока меток нет', F("document.getElementById('chT').children.length === 0 && getComputedStyle(document.getElementById('chT')).display === 'none'"), F("document.getElementById('chT').innerHTML"))
     check('D25: 403 новых файла → «400 из 403» и «ещё 3»', '400 из 403' in t and 'ещё 3' in t and F("document.querySelectorAll('#files .f').length") == 400, t)
 
     # D48: one gitlog per opening; while closed focus reads nothing (headless Chrome barely runs rAF in a background pane, so drawing is not counted here)
@@ -50,8 +53,8 @@ with browser() as br:
     check('D120: хеши и сообщения на одной вертикали во всех строках', len(g0) >= 4 and len({round(x[0], 1) for x in g0}) == 1 and len({round(x[1], 1) for x in g0}) == 1, g0)
     check('D120: теги не в потоке строки (в .m нет имён тегов)', F("![...document.querySelectorAll('.cm .m')].some(m => /build\\//.test(m.textContent))"), F("document.getElementById('rows').textContent")[:200])
     st = F(f"(() => {{ const r = {R('two files')}, w = r.querySelector('.hw'); return [r.querySelector('.tq').textContent, [...r.querySelectorAll('.tn i')].map(i => i.textContent).join('\\n'), getComputedStyle(r.querySelector('.tn')).opacity, getComputedStyle(r.querySelector('.tn')).visibility, {R('rename')}.querySelector('.tq').textContent, {R('rename')}.querySelector('.tq').getBoundingClientRect().width, r.querySelector('.tq').getBoundingClientRect().width]; }})()")
-    check('D120: в покое «3» и «1», имён не видно, во всплывашке все три', st[0] == '3' and st[4] == '1' and st[1].split('\n') == ['build/5.36.0.0', 'build/5.35.200.1', 'build/5.35.200.0'] and st[2] == '0' and st[3] == 'hidden' and st[5] == st[6], st)
-    mw = F(f"[{R('two files')}.querySelector('.m').getBoundingClientRect().width, {R('two files')}.querySelector('.ref').getBoundingClientRect().width]")
+    check('D142: в покое «4» и «2» (ветки и теги вместе), имён не видно, во всплывашке ветка, потом три тега', st[0] == '4' and st[4] == '2' and st[1].split('\n') == ['rel/two', 'build/5.36.0.0', 'build/5.35.200.1', 'build/5.35.200.0'] and st[2] == '0' and st[3] == 'hidden' and st[5] == st[6], st)
+    mw = F(f"{R('two files')}.querySelector('.m').getBoundingClientRect().width")
     check('D120: сообщению с тегами места не меньше, чем без них', all(abs(x[2] - g0[-1][2]) < 1 for x in g0[1:]), (g0, mw))
     F(f"{R('two files')}.scrollIntoView({{block: 'center'}})"); time.sleep(.2); g1 = geo()
     box = F(f"(() => {{ const b = {R('two files')}.querySelector('.m').getBoundingClientRect(); return [b.left + 20, b.top + b.height / 2]; }})()")
@@ -62,17 +65,21 @@ with browser() as br:
     fw(f"+getComputedStyle({R('two files')}.querySelector('.tn')).opacity > .95", 'tag names shown', 4)   # headless Chrome runs the fade slowly
     hv = F(f"[...{R('two files')}.querySelectorAll('.tn i')].map(i => [i.textContent, getComputedStyle(i.parentNode).opacity, getComputedStyle(i.parentNode).visibility, i.getBoundingClientRect().width > 20])")
     check('D120: наведение на сообщение тегов не показывает', onmsg == '0', onmsg)
-    check('D120: наведение на хеш → видны все три имени', len(hv) == 3 and all(float(x[1]) > .95 and x[2] == 'visible' and x[3] for x in hv), hv)
+    check('D142: наведение на хеш → видны все четыре имени', len(hv) == 4 and all(float(x[1]) > .95 and x[2] == 'visible' and x[3] for x in hv), hv)
     check('D120: геометрия строк при наведении не изменилась', geo() == g1, (g1, geo()))
-    w = F(f"[{R('rename')}.querySelector('.tn i').scrollWidth > {R('rename')}.querySelector('.tn i').clientWidth, {R('rename')}.querySelector('.tq').getBoundingClientRect().width]")
+    w = F(f"[{R('rename')}.querySelector('.tn i:last-child').scrollWidth > {R('rename')}.querySelector('.tn i:last-child').clientWidth, {R('rename')}.querySelector('.tq').getBoundingClientRect().width]")
     check('D120: длинное имя тега обрезается, колонка не раздвигается', w[0] and w[1] == st[6], w)
-    # D140: branch labels stay framed in the row; the tag names pop up framed the same size, opaque, with no title anywhere above them
-    b = F(f"""(() => {{ const r = {R('two files')}, f = r.querySelector('.m .ref'); return [f && f.textContent, f && f.getBoundingClientRect().width > 20,
-      Math.max(...[...document.querySelectorAll('.cm')].map(c => c.querySelector('.m').getBoundingClientRect().left - c.getBoundingClientRect().left))]; }})()""")
-    check('D140: ветка rel/two видна рамкой в строке, сообщение не сдвинуто (98px, как при D120)', b[0] == 'rel/two' and b[1] and b[2] <= 98.5, b)
-    sz = F(f"""(() => {{ const r = {R('two files')}, n = r.querySelector('.tn'), c = getComputedStyle(n), f = r.querySelector('.m .ref'), fb = f.getBoundingClientRect().height;
-      return [c.backgroundColor, c.backgroundImage, getComputedStyle(f).fontSize, fb, ...[...n.querySelectorAll('i')].map(i => [getComputedStyle(i).fontSize, i.getBoundingClientRect().height])]; }})()""")
-    check('D140: имена тегов во всплывашке размером с рамку ветки (шрифт и высота)', len(sz) == 7 and all(x[0] == sz[2] and abs(x[1] - sz[3]) < 1.5 for x in sz[4:]), sz)
+    # D142: the row is [count][hash][message][author · time]; the names pop up as the old .ref (values taken from it before D142), opaque, no title
+    rw = F("""[...document.querySelectorAll('.cm')].map(r => [[...r.children].map(e => e.className).join(' '), r.querySelectorAll('.tq').length, r.querySelector('.m').children.length,
+      r.querySelector('.m').getBoundingClientRect().left - r.getBoundingClientRect().left, r.querySelector('.m').getBoundingClientRect().width, r.querySelector('.m').textContent])""")
+    check('D142: в строке только значок+хеш, сообщение, автор; рамок нет', all(x[0] == 'hw m a' and x[1] == 1 and x[2] == 0 for x in rw) and F("document.querySelectorAll('.cm .m .ref, .cm > .ref, .cm [title]:not(.m), .cm[title]').length") == 0, rw)
+    check('D142: сообщение не сдвинуто дальше, чем при значке тегов (98px)', max(x[3] for x in rw) <= 98.5, [x[3] for x in rw])
+    ini = F(f"(() => {{ const r = [...document.querySelectorAll('.cm')].pop(); return [r.querySelector('.tq').textContent, [...r.querySelectorAll('.tn i')].map(i => i.textContent).sort().join(','), r.querySelector('.m').textContent, r.querySelector('.m').getBoundingClientRect().width, r.querySelector('.m').scrollWidth]; }})()")
+    check('D142: у коммита с тремя ветками значок «3», имена в подсказке, сообщение видно целиком', ini[0] == '3' and ini[1] == 'del-me,fix#1,ветка' and ini[2] and ini[3] > 60 and ini[4] <= ini[3] + 1, ini)
+    sz = F(f"""(() => {{ const r = {R('two files')}, n = r.querySelector('.tn'), c = getComputedStyle(n);
+      return [c.backgroundColor, c.backgroundImage, ...[...n.querySelectorAll('i')].map(i => {{ const s = getComputedStyle(i); return [s.fontSize, s.letterSpacing, s.color, s.borderTopColor, s.borderTopStyle, s.paddingTop, s.paddingLeft, s.paddingBottom, s.fontWeight, s.borderRadius, i.getBoundingClientRect().height]; }})]; }})()""")
+    old = ['8px', '1.76px', 'rgb(79, 209, 197)', 'rgb(79, 209, 197)', 'solid', '4px', '7px', '3px', '500', '2px', 20]
+    check('D142: имена веток и тегов в подсказке как прежняя рамка ветки (бирюза, 8px, .22em, отступы, высота)', len(sz) == 6 and all(x[:10] == old[:10] and abs(x[10] - old[10]) < 1.5 for x in sz[2:]), sz[2:4])
     check('D140: всплывашка тегов непрозрачная', sz[0].startswith('rgb(') and sz[1] == 'none', sz[:2])
     nt = F("[...document.querySelectorAll('.cm .hw')].filter(w => w.closest('[title]') || w.querySelector('[title]')).length + '/' + document.querySelectorAll('.cm .hw').length")
     check('D140: у значка тегов, хеша и строки нет title (нет системной подсказки)', nt.startswith('0/') and nt != '0/0', nt)
@@ -80,24 +87,26 @@ with browser() as br:
     sel = lambda s: F(f"[...document.querySelectorAll('.cm')].find(r => r.querySelector('.m').textContent.endsWith({s!r})).click()")
     sel('two files'); time.sleep(.5)
     t = F("[...document.querySelectorAll('#chT i')].map(i => i.textContent)")
-    check('D120: открытый коммит с тремя тегами → три имени над заголовком', t == ['build/5.36.0.0', 'build/5.35.200.1', 'build/5.35.200.0'] and F("document.getElementById('chT').getBoundingClientRect().bottom <= document.querySelector('#side .col-h').getBoundingClientRect().top"), t)
+    check('D142: открытый коммит → ветка, потом три тега над заголовком', t == ['rel/two', 'build/5.36.0.0', 'build/5.35.200.1', 'build/5.35.200.0'] and F("document.getElementById('chT').getBoundingClientRect().bottom <= document.querySelector('#side .col-h').getBoundingClientRect().top"), t)
 
     # D26: branches named with '&' and in Cyrillic show their own graph
     def pick(name):
         F(f"""(() => {{ const b = document.getElementById('branches'); b.dispatchEvent(new Event('mouseenter'));
-          [...b.querySelectorAll('.br')].find(r => r.title.startsWith({name!r} + ' ·')).click(); }})()""")
+          [...b.querySelectorAll('.br')].find(r => r.querySelector('span').textContent === {name!r}).click(); }})()""")
         time.sleep(1); return F("document.getElementById('h2').textContent + ' | ' + document.getElementById('rows').textContent")
     t = pick('tmp/x&y')
     check('D26: клик по tmp/x&y → граф этой ветки (xy-only)', 'граф · tmp/x&y' in t and 'xy-only' in t and 'rename' not in t, t[:160])
     t = pick('ветка')
     check('D26: клик по «ветка» → граф этой ветки', 'граф · ветка' in t and 'rename' not in t and 'xy-only' not in t, t[:160])
-    check('D120: в истории без тегов колонки нет', F("document.querySelectorAll('.cm .hw, .cm .tq').length") == 0 and F("document.querySelectorAll('.cm').length") > 0, F("document.getElementById('rows').innerHTML")[:200])
-    F("document.querySelector('.cm').click()"); time.sleep(.5)
-    check('D120: открытый коммит без тегов → блока тегов нет', F("document.getElementById('chT').children.length === 0 && getComputedStyle(document.getElementById('chT')).display === 'none'"), F("document.getElementById('chT').innerHTML"))
+    F("[...document.querySelectorAll('.cm')].pop().click()"); time.sleep(.5)
+    t = sorted(F("[...document.querySelectorAll('#chT i')].map(i => i.textContent)"))
+    check('D142: открытый коммит только с ветками → три ветки над заголовком', t == ['del-me', 'fix#1', 'ветка'], t)
+    nt = F("[document.querySelectorAll('#branches .br').length, document.querySelectorAll('#branches .br[title]').length, document.querySelectorAll('#branches .ic[title]').length]")
+    check('D142: у строк списка веток нет title (кнопки удаления — с title)', nt[0] > 3 and nt[1] == 0 and nt[2] > 0, nt)
     pick('main')
 
     # D27: arm the delete, the list is read again, the next click only arms it again; one more deletes
-    row = "[...document.querySelectorAll('#branches .br')].find(r => r.title.startsWith('del-me ·'))"
+    row = "[...document.querySelectorAll('#branches .br')].find(r => /^del-me$|ещё клик/.test(r.querySelector('span').textContent))"
     clk = lambda: F(f"(() => {{ document.getElementById('branches').dispatchEvent(new Event('mouseenter')); {row}.querySelector('.ic[data-act=local]').click(); }})()")
     clk(); armed1 = F(f"{row}.textContent")
     F("dispatchEvent(new Event('focus'))"); fw(f"{row} && {row}.querySelector('span').textContent === 'del-me'", 'list redrawn')

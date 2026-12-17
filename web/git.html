@@ -64,23 +64,23 @@
   .cm .h { color: var(--dim); font-size: 9.5px; width: 58px; flex: none; }
   .cm .m { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
   .cm .a { color: var(--dim); font: 500 8px/1 var(--caps); letter-spacing: .3em; text-transform: uppercase; flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; }
+  /* a label (branch or tag, D142): lives only in the hash's pop-up, framed in the commit's lane colour */
   .cm .ref { font: 500 8px/1 var(--caps); letter-spacing: .22em; text-transform: none; padding: 4px 7px 3px; border: 1px solid currentColor; border-radius: 2px; margin-right: 6px; }
   .cm .ref.rm { opacity: .55; border-style: dashed; }
-  /* tags (D120): out of the row's flow, in a narrow column left of the hash; at rest only their count, the names on hovering the hash */
+  /* labels (D120, D142): out of the row's flow, in a narrow column left of the hash; at rest one count of the commit's branches and tags, the names on hovering the hash */
   .cm .hw { display: flex; align-items: baseline; flex: none; position: relative; }
   .cm .tq { width: 26px; flex: none; box-sizing: border-box; padding-right: 9px; text-align: right; font: 500 8px/1 var(--caps); letter-spacing: .18em; color: rgba(200,210,220,.5); }
   .cm .tq:not(:empty)::after { content: ""; display: inline-block; width: 3px; height: 3px; margin-left: 3px; border: 1px solid currentColor; transform: rotate(45deg); vertical-align: 1px; }
   .cm .tn { position: absolute; z-index: 6; right: 100%; top: 50%; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; padding: 6px 10px 6px 12px; border-right: 1px solid rgba(200,210,220,.45);
     background: rgb(3,8,12); font: 500 8px/1 var(--caps); letter-spacing: .22em; color: rgb(200,210,220); pointer-events: none;
     opacity: 0; visibility: hidden; transform: translate(6px, -50%); transition: opacity .16s ease-out, transform .16s ease-out, visibility 0s .16s; }
-  /* each name framed, the size of a branch label in the row (D140): its line-height is the inline label's box */
-  .cm .tn i { font-style: normal; line-height: normal; box-sizing: border-box; max-width: calc(var(--tx, 120px) - 30px); overflow: hidden; text-overflow: ellipsis; padding: 4px 7px 3px; border: 1px solid rgba(200,210,220,.5); border-radius: 2px; }
-  .cm .tn i::before { content: ""; display: inline-block; width: 3px; height: 3px; margin-right: 7px; border: 1px solid currentColor; transform: rotate(45deg); vertical-align: 1px; opacity: .7; }
+  /* each name is a .ref label (D140, D142); in the column its line-height stays the inline label's box */
+  .cm .tn .ref { line-height: normal; box-sizing: border-box; max-width: calc(var(--tx, 120px) - 30px); overflow: hidden; text-overflow: ellipsis; margin-right: 0; }
   .cm .hw:hover .tn { opacity: 1; visibility: visible; transform: translate(0, -50%); transition: opacity .16s ease-out, transform .16s ease-out; }
   .cm .hw:hover .tq { color: rgb(200,210,220); }
   /* a narrow graph leaves no room on the left: the names drop under the hash instead, over the rows below */
   #rows.tdn .tn { right: auto; left: 0; top: 100%; align-items: flex-start; border-right: 0; border-left: 1px solid rgba(200,210,220,.45); padding: 7px 12px 7px 10px; background: rgb(3,8,12); transform: translate(0, -4px); }
-  #rows.tdn .tn i { max-width: 46ch; }
+  #rows.tdn .tn .ref { max-width: 46ch; }
   #rows.tdn .hw:hover .tn { transform: translate(0, 0); }
   .cm.wt .m { color: var(--hot); } .cm.wt .a { visibility: hidden; }
   .cm:hover { color: #cfdbe4; } .cm.sel { color: #fff; } .cm.sel .h { color: var(--hot); } .cm.mg .m { color: #6f8796; font-style: italic; }
@@ -93,11 +93,12 @@
   @keyframes pulse { from { transform: scale(.1); opacity: .7; } to { transform: scale(1); opacity: 0; } }
 
   #side { position: absolute; z-index: 3; left: 44vw; right: clamp(18px, 3vw, 48px); top: 16vh; bottom: 6vh; display: flex; flex-direction: column; min-width: 0; }
-  /* the open commit's tags (D120), all of them, in the free field above its caption */
+  /* the open commit's labels (D120, D142), branches then tags, all of them, in the free field above its caption */
   #chT { position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 18px; display: flex; flex-wrap: wrap-reverse; gap: 8px 10px; max-height: calc(16vh - 70px); overflow: hidden; }
   #chT:empty { display: none; }
   #chT i { font: 500 9px/1 var(--caps); font-style: normal; letter-spacing: .26em; color: rgb(214,224,232); padding: 6px 12px 5px 11px; border: 1px solid rgba(200,210,220,.5); border-left: 2px solid var(--hot, rgb(200,210,220));
     clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%); max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #chT i.rm { border-style: dashed; border-left-style: solid; }
   .ch-h { color: #fff; font: 400 13px/1.5 var(--mono); letter-spacing: .06em; margin: 10px 0 0; overflow-wrap: anywhere; max-height: 6em; overflow-y: auto; }
   .ch-s { color: var(--dim); font-size: 8px; margin: 14px 0 18px; padding-top: 8px; border-top: 1px solid rgba(200,210,220,.18); overflow: hidden; text-overflow: ellipsis; } .ch-s b { color: var(--hot); font-weight: 500; }
   .ch-b { color: var(--dim); font: 400 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: min(18em, 22vh); overflow-y: auto; margin: 6px 0 0; }
@@ -212,19 +213,22 @@ function lanes() {
   }
   return Math.min(max, 9);
 }
+// a commit's branches, as git lists them (a remote one is not among the local list)
 function refsOf(c) {
-  return (c.d || '').split(', ').filter(Boolean).map(r => r.replace(/^HEAD -> /, '')).filter(r => r !== 'HEAD' && !/\/HEAD$/.test(r) && !r.startsWith('tag: ')).slice(0, 3)
-    .map(name => { const remote = name.includes('/') && !BR.some(b => b.n === name); return `<span class="ref${remote ? ' rm' : ''}" style="color:rgb(${LANE[c.l % LANE.length]})">${esc(name)}</span>`; }).join('');
+  return (c.d || '').split(', ').filter(Boolean).map(r => r.replace(/^HEAD -> /, '')).filter(r => r !== 'HEAD' && !/\/HEAD$/.test(r) && !r.startsWith('tag: '))
+    .map(n => ({ n, rm: n.includes('/') && !BR.some(b => b.n === n) }));
 }
 // a commit's tags, newest version first (natural order: 5.37 before 5.36, 5.35.200.1 before 5.35.200.0)
 function tagsOf(c) {
   return (c.d || '').split(', ').filter(r => r.startsWith('tag: ')).map(r => r.slice(5)).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
 }
-// the hash with the tag column on its left: the count at rest, all the names on hovering it (CSS only, no title: the browser's tip would cover the box)
+// all a commit's labels (D142): its branches, then its tags
+function labelsOf(c) { return refsOf(c).concat(tagsOf(c).map(n => ({ n }))); }
+// the hash with the label column on its left: one count at rest, all the names on hovering it (CSS only, no title: the browser's tip would cover the box)
 function hashOf(c, col) {
   const h = `<span class="h">${c.wt ? 'сейчас' : c.h.slice(0, 7)}</span>`; if (!col) return h;
-  const t = tagsOf(c);
-  return `<span class="hw"><span class="tq">${t.length || ''}</span>${t.length ? `<span class="tn">${t.map(n => `<i>${esc(n)}</i>`).join('')}</span>` : ''}${h}</span>`;
+  const t = labelsOf(c), lane = `color:rgb(${LANE[c.l % LANE.length]})`;
+  return `<span class="hw"><span class="tq">${t.length || ''}</span>${t.length ? `<span class="tn">${t.map(r => `<i class="ref${r.rm ? ' rm' : ''}" style="${lane}">${esc(r.n)}</i>`).join('')}</span>` : ''}${h}</span>`;
 }
 
 let shownDir = null;   // the tab's folder BR and CM were read for
@@ -260,12 +264,12 @@ function render() {
   const acts = b => `<span class="acts">` +
     (b.cur ? '' : `<button type="button" class="ic" data-act="local" title="Удалить ветку локально" aria-label="Удалить ветку ${esc(b.n)} локально"><svg viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M6.8 7v4M9.2 7v4"/></svg></button>`) +
     (b.up ? `<button type="button" class="ic" data-act="remote" ${/\/(main|master)$/.test(b.up) ? 'disabled' : ''} title="${/\/(main|master)$/.test(b.up) ? 'main и master на сервере не удаляются отсюда' : 'Удалить ' + esc(b.up) + ' на сервере'}" aria-label="Удалить ${esc(b.up)} на сервере"><svg viewBox="0 0 16 16"><path d="M4.6 12.5h6.6a2.6 2.6 0 0 0 .4-5.2 3.8 3.8 0 0 0-7.3-.9 3 3 0 0 0 .3 6.1zM6.4 8l3.2 3.2M9.6 8l-3.2 3.2"/></svg></button>` : '') + `</span>`;
-  const row = (b, i) => `<div class="br${b.cur ? ' cur' : ''}${b.n === shown ? ' pick' : idx.has(b.h) ? '' : ' off'}${b.remote ? ' rm' : ''}" data-i="${i}" title="${esc(b.n)} · клик показывает граф этой ветки"><span>${esc(b.n)}</span>${b.ahead ? `<em>${b.ahead}↑</em>` : ''}${b.behind ? `<em>${b.behind}↓</em>` : ''}${b.remote ? '' : acts(b)}<span class="t">${ago(b.tip)}</span></div>`;
+  const row = (b, i) => `<div class="br${b.cur ? ' cur' : ''}${b.n === shown ? ' pick' : idx.has(b.h) ? '' : ' off'}${b.remote ? ' rm' : ''}" data-i="${i}"><span>${esc(b.n)}</span>${b.ahead ? `<em>${b.ahead}↑</em>` : ''}${b.behind ? `<em>${b.behind}↓</em>` : ''}${b.remote ? '' : acts(b)}<span class="t">${ago(b.tip)}</span></div>`;
   $('h2').textContent = shown === '*' ? 'граф · все свежие ветки' : 'граф · ' + shown; $('h2').style.textTransform = shown === '*' ? '' : 'none';
   clearTimeout(armT); armed = null;   // the rows are drawn anew: a delete armed on the old ones is dropped with its label
-  $('branches').innerHTML = `<div class="br all${shown === '*' ? ' pick' : ''}" data-all="1" title="Все ветки с коммитами за последние две недели в одном графе"><span>все свежие вместе</span></div><div class="bh cap">локальные · ${nLocal}</div>` + BR.slice(0, nLocal).map(row).join('') + (BR.length > nLocal ? `<div class="bh cap">удалённые · последние ${Math.min(maxRemotes, BR.length - nLocal)}</div>` + BR.slice(nLocal).map((b, i) => row(b, i + nLocal)).join('') : '');
-  const tcol = CM.some(c => tagsOf(c).length); $('rows').style.setProperty('--tx', tx + 'px'); $('rows').classList.toggle('tdn', tx < 190);   // no tag in the shown history: no tag column at all
-  $('rows').innerHTML = CM.map((c, i) => `<div class="cm engr${c.p.length > 1 ? ' mg' : ''}${c.wt ? ' wt' : ''}" data-i="${i}" style="left:${tx}px;top:${PT + i * rh}px">${hashOf(c, tcol)}<span class="m" title="${esc(c.s)}">${refsOf(c)}${esc(c.s)}</span><span class="a">${esc(c.a)} · ${ago(c.t)}</span></div>`).join('');
+  $('branches').innerHTML = `<div class="br all${shown === '*' ? ' pick' : ''}" data-all="1"><span>все свежие вместе</span></div><div class="bh cap">локальные · ${nLocal}</div>` + BR.slice(0, nLocal).map(row).join('') + (BR.length > nLocal ? `<div class="bh cap">удалённые · последние ${Math.min(maxRemotes, BR.length - nLocal)}</div>` + BR.slice(nLocal).map((b, i) => row(b, i + nLocal)).join('') : '');
+  const tcol = CM.some(c => labelsOf(c).length); $('rows').style.setProperty('--tx', tx + 'px'); $('rows').classList.toggle('tdn', tx < 190);   // no branch or tag in the shown history: no label column at all
+  $('rows').innerHTML = CM.map((c, i) => `<div class="cm engr${c.p.length > 1 ? ' mg' : ''}${c.wt ? ' wt' : ''}" data-i="${i}" style="left:${tx}px;top:${PT + i * rh}px">${hashOf(c, tcol)}<span class="m" title="${esc(c.s)}">${esc(c.s)}</span><span class="a">${esc(c.a)} · ${ago(c.t)}</span></div>`).join('');
   // the graph itself, on its own canvas that scrolls with the rows
   const gh = PT + CM.length * rh + H * .2; $('gin').style.height = gh + 'px'; $('gin').style.width = gw + 'px';
   const ch = Math.min(gh, 16000 / DPR); gC.width = Math.round((tx + 6) * DPR); gC.height = Math.round(ch * DPR); gC.style.width = tx + 6 + 'px'; gC.style.height = ch + 'px';
@@ -323,7 +327,7 @@ async function select(i, quiet) {
   if (!CM[i]) return; sel = i; mark(); const c = CM[i], my = ++selSeq;
   if (!quiet) { const y = GEO.y(i); if (y < graph.scrollTop + GEO.rh || y > graph.scrollTop + graph.clientHeight * .8) graph.scrollTop = Math.max(0, y - graph.clientHeight * .35); }
   const label = c.wt ? 'рабочая папка' : c.h.slice(0, 7), who = c.wt ? (c.p.length ? 'относительно последнего коммита' : 'коммитов ещё нет') : `${esc(c.a)} · ${ago(c.t)} назад`;
-  $('chB').hidden = true; $('chH').textContent = c.s; $('chT').innerHTML = tagsOf(c).map(n => `<i title="${esc(n)}">${esc(n)}</i>`).join(''); $('chS').innerHTML = `<b>${label}</b> · ${who}`;
+  $('chB').hidden = true; $('chH').textContent = c.s; $('chT').innerHTML = labelsOf(c).map(r => `<i${r.rm ? ' class="rm"' : ''} title="${esc(r.n)}">${esc(r.n)}</i>`).join(''); $('chS').innerHTML = `<b>${label}</b> · ${who}`;
   files = []; $('files').innerHTML = ''; $('diff').innerHTML = '<div class="empty">читаю…</div>';   // never the previous commit's files under this one's name
   let r; try { r = await call('gitshow', { hash: c.h }); } catch (e) { if (my === selSeq) { $('files').innerHTML = ''; $('diff').innerHTML = `<div class="empty">не удалось прочитать коммит</div>`; } return; }
   if (my !== selSeq) return;
