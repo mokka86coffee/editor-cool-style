@@ -122,6 +122,9 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 	case "term":
 		return s.term(c, r, root)
 	case "gitchanges":
+		if r.Def { // opening the commit window: everything goes in first (D144)
+			return s.gitChangesAdd(root)
+		}
 		return s.gitChanges(root)
 	case "gitprep":
 		return s.gitPrep(c, r, root)

@@ -9,6 +9,8 @@
 #   D28  a file named "-x.txt" is unticked, ticked and committed
 #   D31  all ticks off: the window says so, the old log is gone, Cmd+Enter neither ticks everything nor runs "git add -A"
 #   D32  the window closed during push: push goes on and ends; Alt+K shows it while it runs
+#   D144 opening the window takes everything ("git add -A"): after a merge with a conflict fixed on disk (the merge commit goes through),
+#        after a page reload with a file staged by hand; a conflict block left in a file stops the commit and the window names the file
 #   python3 .claude/tests/commit_term.py [binary]      (no binary: build this tree)
 import os, sys, subprocess, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
@@ -213,8 +215,10 @@ with browser() as br:
     ok, seen = attempt(pg, 'D138b'); body = git(d, 'show', 'HEAD:a.txt')
     check('D138b the hook changed a.txt and failed: the second try commits the change too, nothing left over',
           f and ok and body.endswith('three\nhookfix\n') and git(d, 'status', '--porcelain') == '', (f, ok, body, git(d, 'status', '--porcelain')))
-    # c: files picked by hand (k.txt staged, e.txt not): the second try takes k.txt as it is now, e.txt stays out
-    hook(); wr('k.txt', 'k2\n'); git(d, 'add', 'k.txt'); wr('e.txt', 'e\n', 'w'); f = fail_first(pg)
+    # c: files picked by hand in the window (opening ticks both k.txt and e.txt, e.txt unticked after the failed try): the second try takes
+    #    k.txt as it is now, e.txt stays out (D144: opening always takes everything, the pick is made in the window)
+    hook(); wr('k.txt', 'k2\n'); wr('e.txt', 'e\n', 'w'); f = fail_first(pg)
+    box('e.txt'); f = f and waits(pg, lambda s: 'e.txt' not in staged() and ev(pg, "cm.phase === 'bad' && !cmBusy"), 'unticked e.txt (D138c)', 15)
     wr('k.txt', 'k3\n'); wr('g.txt', 'g\n', 'w'); open(mk, 'w').write('')
     ok, seen = attempt(pg, 'D138c'); body = git(d, 'show', 'HEAD:k.txt')
     check('D138c files picked by hand: the second try takes the picked k.txt with its later edit; e.txt and the new g.txt stay out',
@@ -255,5 +259,32 @@ with browser() as br:
     st = ev(pg, "[$('cm').hidden, flashMsg && flashMsg[0]]"); ev(pg, "cur.fmting = false")
     check('D138h a file the formatter still holds: Alt+K says the files are not saved instead of doing nothing',
           st[0] and 'не все файлы сохранены' in (st[1] or ''), st)
+    stop(srv)
+# ---- D144: opening the window takes everything
+d = project({'m.txt': 'one\n'}, git=True)
+for c in (['config', 'user.name', 't'], ['config', 'user.email', 't@t']): git(d, *c)
+def wr(name, t, mode='w'): open(os.path.join(d, name), mode).write(t)
+git(d, 'checkout', '-q', '-b', 'side'); wr('m.txt', 'side\n'); git(d, 'commit', '-qam', 'side')
+git(d, 'checkout', '-q', '-'); wr('m.txt', 'main\n'); git(d, 'commit', '-qam', 'main'); git(d, 'merge', 'side')
+with browser() as br:
+    srv = start(binary, d, cwd=REPO); pg = page(br, srv.url); ready(pg)
+    ev(pg, "localStorage.setItem('beacon-commit-msg', ''), localStorage.setItem('beacon-commit-push', '0')")
+    # a: the conflict block is still in m.txt: git does not start, the window names the file
+    key(pg, 'Alt+k'); ok = waits(pg, "!$('cm').hidden && cm.phase === 'bad' && !cmBusy", 'the conflict to stop the commit (D144a)', 15); log = ev(pg, LOG)
+    check('D144a m.txt still holds a conflict block: no commit, the window says "конфликт слияния: m.txt"',
+          ok and 'конфликт слияния: m.txt' in log and 'git commit' not in log and git(d, 'log', '-1', '--format=%s').strip() == 'main', (ok, log[-300:], git(d, 'log', '-1', '--format=%s')))
+    # b: the conflict fixed and saved, a new file made: Alt+K ticks everything and the merge commit goes through
+    pg.focus('#cmMsg'); key(pg, 'Escape', .3); wr('m.txt', 'both\n'); wr('n.txt', 'n\n')
+    key(pg, 'Alt+k'); ok = waits(pg, "!$('cm').hidden && cm.phase === 'ready'", 'git to wait (D144b)', 15); seen = ticks()
+    pg.focus('#cmMsg'); key(pg, 'Meta+a', .05); pg.keyboard.type('D144b merge'); pg.click('#cmGo')
+    ok = ok and waits(pg, "cm.phase === 'done'", 'the merge commit D144b', 15); parents = git(d, 'rev-list', '--parents', '-1', 'HEAD').split()
+    check('D144b after a merge with a conflict fixed on disk: every file ticked, the merge commit (two parents) is made, nothing left over',
+          ok and seen == ['m.txt', 'n.txt'] and len(parents) == 3 and git(d, 'show', 'HEAD:m.txt') == 'both\n' and git(d, 'status', '--porcelain') == '', (ok, seen, parents, git(d, 'status', '--porcelain')))
+    # c: a file staged by hand, a new one not, the page reloaded: Alt+K ticks and stages both
+    wr('p.txt', 'p\n'); git(d, 'add', 'p.txt'); wr('q.txt', 'q\n'); pg.reload(); ready(pg)
+    key(pg, 'Alt+k'); ok = waits(pg, "!$('cm').hidden && cm.phase === 'ready'", 'git to wait (D144c)', 15); seen = ticks()
+    check('D144c after a reload with p.txt staged by hand and q.txt new: both ticked and staged',
+          ok and seen == ['p.txt', 'q.txt'] and sorted(staged()) == ['p.txt', 'q.txt'], (ok, seen, staged()))
+    pg.focus('#cmMsg'); key(pg, 'Escape', .3)
     stop(srv)
 done('commit_term')

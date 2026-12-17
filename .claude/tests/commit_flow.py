@@ -26,7 +26,7 @@ async def main():
         await K.press('Escape')
         print('D. close while git waits → nothing committed, git gone')
         await K.press('Alt+k'); await pg.wait_for_timeout(2400); await K.type('не будет'); await K.press('Escape'); await pg.wait_for_timeout(900); print('  closed:',await ev("cm.hidden"),'| HEAD:',sh("git log --format='%s' -1"),'| git/editor processes left:',sh("pgrep -f 'git-editor|git .*commit' | wc -l"),'| temp dirs left:',sh("ls -d /tmp/beacon-commit-* 2>/dev/null | wc -l"))
-        print('E. only what was staged by hand is ticked')
+        print('E. opening takes everything (D144): b.txt staged by hand, a.txt too, all ticked')
         sh("git reset -q; echo 5 >> b.txt; git add b.txt"); await K.press('Alt+k'); await pg.wait_for_timeout(2400); print('  ',await ev(files),'| message draft kept:',repr(await ev("cmMsg.value"))); await K.press('Escape'); await pg.wait_for_timeout(500)
         print('errors',errs); await b.close()
 asyncio.run(main())

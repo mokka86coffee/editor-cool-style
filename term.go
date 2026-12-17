@@ -619,6 +619,86 @@ func (s *server) gitChanges(root string) map[string]any {
 	return map[string]any{"ok": true, "files": files, "anyStaged": some, "branch": strings.TrimSpace(string(br)), "upstream": upErr == nil, "prefix": prefix}
 }
 
+// gitChangesAdd is gitChanges after "git add -A": opening the commit window
+// takes everything (D144), a file resolved after a merge conflict included,
+// so the ticks show what git really has.
+func (s *server) gitChangesAdd(root string) map[string]any {
+	if top, ok := gitTop(root); ok {
+		if _, err := gitWrite(top, "add", "-A"); err != nil {
+			return fail("git could not change the index")
+		}
+	}
+	return s.gitChanges(root)
+}
+
+// stagedMarkers are the staged files whose added lines hold a conflict block:
+// a line starting with "<<<<<<<" and a later one starting with ">>>>>>>"
+// (seven characters, then a space or the end of the line, a CR dropped; as in
+// conflict.js). A lone "=======" is markdown, not a conflict. A "+++ " line is
+// a file's name only outside a hunk: inside one it is an added "++ " line.
+// An error means git could not tell, and the commit must not start.
+func stagedMarkers(top string) ([]string, error) {
+	out, err := git(top, "diff", "--cached", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--no-prefix")
+	if err != nil {
+		if ee, ok := err.(*exec.ExitError); ok && len(bytes.TrimSpace(ee.Stderr)) > 0 {
+			return nil, errors.New(strings.TrimSpace(string(ee.Stderr)))
+		}
+		return nil, err
+	}
+	mark := func(l, m string) bool { return strings.HasPrefix(l, m) && (len(l) == 7 || l[7] == ' ') }
+	count := func(r string) int { // "a,b" or "a": b lines, 1 when b is left out
+		if _, n, ok := strings.Cut(r, ","); ok {
+			v, _ := strconv.Atoi(n)
+			return v
+		}
+		return 1
+	}
+	var files []string
+	path, open, found := "", false, false
+	oldN, newN := 0, 0 // lines of the hunk still to come
+	for _, l := range strings.Split(string(out), "\n") {
+		l = strings.TrimSuffix(l, "\r")
+		if oldN > 0 || newN > 0 { // inside a hunk
+			switch {
+			case strings.HasPrefix(l, "+"):
+				newN--
+				if path == "" || found {
+					continue
+				}
+				if mark(l[1:], "<<<<<<<") {
+					open = true
+				} else if open && mark(l[1:], ">>>>>>>") {
+					found = true
+					files = append(files, path)
+				}
+			case strings.HasPrefix(l, "-"):
+				oldN--
+			case strings.HasPrefix(l, " "):
+				oldN--
+				newN--
+			}
+			continue
+		}
+		switch {
+		case strings.HasPrefix(l, "diff --git "):
+			path, open, found = "", false, false
+		case strings.HasPrefix(l, "+++ "):
+			path = strings.TrimSuffix(l[4:], "\t") // git ends a name with a space in it with a tab
+			if strings.HasPrefix(path, "\"") {
+				if u, err := strconv.Unquote(path); err == nil {
+					path = u
+				}
+			}
+		case strings.HasPrefix(l, "@@ -"):
+			f := strings.Fields(l)
+			if len(f) >= 3 {
+				oldN, newN = count(f[1]), count(f[2])
+			}
+		}
+	}
+	return files, nil
+}
+
 // numCounts reads `git diff -z --numstat` into added and removed lines by the
 // (new) path; a binary file has -1 in both. With -z a rename is
 // "add\tdel\t", then the old and the new name as fields of their own.
@@ -726,11 +806,23 @@ func gitWrite(dir string, args ...string) ([]byte, error) {
 var commitArgs = []string{"commit", "--cleanup=whitespace", "--no-verbose"}
 
 // gitPrep starts "git commit": the hooks run at once, then git waits for the
-// message in beaconEditor. With all set, everything is staged first.
+// message in beaconEditor. With all set, everything is staged first. A staged
+// file with a conflict block in its new lines stops it before git runs: the
+// answer names the files (markers) and has no run (D144).
 func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
 	top, ok := gitTop(root)
 	if !ok {
 		return fail("not a git repository")
+	}
+	if r.Def { // "all"
+		if _, err := gitWrite(top, "add", "-A"); err != nil {
+			return fail("git could not change the index")
+		}
+	}
+	if m, err := stagedMarkers(top); err != nil {
+		return map[string]any{"ok": true, "markErr": err.Error()}
+	} else if len(m) > 0 {
+		return map[string]any{"ok": true, "markers": m}
 	}
 	self, err := os.Executable()
 	if err != nil {
@@ -743,9 +835,6 @@ func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
 	}
 	env := append(gitEnv(), "BEACON_COMMIT_DIR="+dir, "GIT_EDITOR=\""+filepath.ToSlash(self)+"\" git-editor")
 	var steps []termStep
-	if r.Def { // "all"
-		steps = append(steps, termStep{cmd: gitCmd(top, env, "add", "-A"), echo: "$ git add -A"})
-	}
 	trace := filepath.Join(dir, "trace2")
 	commitEnv := append(append([]string{}, env...), "GIT_TRACE2_EVENT="+trace) // how each hook ended: git itself ignores a failed post-commit
 	steps = append(steps, termStep{cmd: gitCmd(top, commitEnv, commitArgs...), echo: "$ git commit", hold: true, check: func() map[string]any {

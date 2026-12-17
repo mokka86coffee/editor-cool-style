@@ -48,7 +48,7 @@ function onCommit(o) {
   cmEnd(o);
 }
 function cmFail(text) { cmBusy = false; cm.phase = 'bad'; cmClock(false); if (cmOut.querySelector('.idle')) cmOut.textContent = ''; cmAdd('✘ ' + text, 'err'); cmState('bad', 'не запустилось'); cmNote(text); }
-// D138: a new try takes the working tree as it is now. A try that took everything ("git add -A", nothing was staged by hand) and failed
+// D138: a new try takes the working tree as it is now. A try that took everything ("git add -A": every opening of the window, D144) and failed
 // is followed by one that takes everything again: what the hook or the user changed since, new files included; unless the index was
 // changed meanwhile (a file that try took is no longer staged). Files picked by hand: those the try took whole are staged again as they
 // are now; a file staged in part on purpose stays as it is, and new files stay out, as at the first try.
@@ -75,12 +75,12 @@ async function cmOpen() {
   cm.opening = true;
   try {
     if (!await cmSaveDirty()) return flash('не все файлы сохранены: коммит не запускаю', true);   // a save still formatting returns without a word (docs.js)
-    let r, all; try { r = await call('gitchanges'); if (!r.none && r.files.length) { const a = cmAgain(r); all = a.all; await cmRestage(a.again); } } catch (e) { return flash(ERR[e.message] || 'git не ответил', true); }
+    let r; try { r = await call('gitchanges', { def: true }); } catch (e) { return flash(ERR[e.message] || 'git не ответил', true); }   // D144: opening takes everything ("git add -A" on the server, a merge conflict fixed on disk included); a tick taken off lives only while the window is open
     if (r.none) return flash('здесь нет репозитория', true);
     if (!r.files.length) return flash('нечего коммитить: изменений нет');
-    cmFilesPaint(r, all); cmMsg.value = lsGet('beacon-commit-msg', '') || ''; $('cmPush').checked = !!lsGet('beacon-commit-push', 1); cm.closing = false; cmNote('');
+    cmFilesPaint(r, false); cmMsg.value = lsGet('beacon-commit-msg', '') || ''; $('cmPush').checked = !!lsGet('beacon-commit-push', 1); cm.closing = false; cmNote('');
     cmEl.hidden = false; cmGrow(); cmPaint(); cmMsg.focus(); cmMsg.setSelectionRange(cmMsg.value.length, cmMsg.value.length);
-    cmPrep(all);
+    cmPrep(true);
   } finally { cm.opening = false; }
 }
 async function cmPrep(all) {                                                                // start git: the hooks run now, while the message is being written
@@ -91,6 +91,11 @@ async function cmPrep(all) {                                                    
   cm.head = null; const prep = cm.prep = (cm.prep || 0) + 1; call('gitlog').then(r => { if (cm.prep === prep) cm.head = r.head || ''; }).catch(() => {});   // HEAD before this commit: a save cut off half-way is checked against it (cmDisk)
   let r; try { r = await call('gitprep', { def: !!all }); }
   catch (e) { const why = e && e.message || 'ошибка'; if (cm.phase !== 'hook') return; return cmFail(why === 'busy' ? 'прошлый запуск git ещё не закончился: попробуйте через пару секунд' : why === 'offline' ? offMsg() : 'сервер ответил: ' + (ERR[why] || why)); }   // not hook: haltRuns already said why
+  if (r.markers || r.markErr) {                                                             // D144: a staged file still holds a conflict block, or git could not tell: git is not started
+    if (cm.phase !== 'hook') return; const t = r.markers ? 'конфликт слияния: ' + r.markers.join(', ') : 'не удалось проверить маркеры конфликта: ' + r.markErr;
+    cmBusy = false; cm.armed = false; cm.restart = false; cm.phase = 'bad'; cmClock(false); cmOut.textContent = ''; cmLine = null;
+    cmAdd('✘ ' + t + (r.markers ? ' · уберите маркеры, сохраните и нажмите на диск' : ''), 'err'); cmState('bad', r.markers ? 'конфликт слияния' : 'не запустилось'); cmNote(t); return flash(r.markers ? 'конфликт слияния' : 'не удалось проверить маркеры конфликта', true);
+  }
   cmOut.textContent = ''; cmAdopt(r.run);
 }
 function cmReady(o) {                                                                       // the hooks are through and git is waiting for the message
