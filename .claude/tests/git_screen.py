@@ -4,7 +4,8 @@
 # D43 a double click on a file not chosen yet opens it on its first change;
 # D120 tags sit in a column left of the hash: their count at rest, the names on hovering the hash, all of them above an open commit;
 # D140 the tag names pop up framed the size of a branch label, opaque, with no browser title over them;
-# D142 branches join the tags: the row is hash and message only, one count of all labels left of the hash, the names (as the old .ref) on hovering it;
+# D142 branches join the tags: the row is hash and message only, the labels counted left of the hash, the names (as the old .ref) on hovering;
+# D143 two badges of the same size, branches (fork icon) then tags (diamond), each counting and showing on hover only its own names;
 # the branch list has no browser title.
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
@@ -52,35 +53,49 @@ with browser() as br:
     g0 = geo()
     check('D120: хеши и сообщения на одной вертикали во всех строках', len(g0) >= 4 and len({round(x[0], 1) for x in g0}) == 1 and len({round(x[1], 1) for x in g0}) == 1, g0)
     check('D120: теги не в потоке строки (в .m нет имён тегов)', F("![...document.querySelectorAll('.cm .m')].some(m => /build\\//.test(m.textContent))"), F("document.getElementById('rows').textContent")[:200])
-    st = F(f"(() => {{ const r = {R('two files')}, w = r.querySelector('.hw'); return [r.querySelector('.tq').textContent, [...r.querySelectorAll('.tn i')].map(i => i.textContent).join('\\n'), getComputedStyle(r.querySelector('.tn')).opacity, getComputedStyle(r.querySelector('.tn')).visibility, {R('rename')}.querySelector('.tq').textContent, {R('rename')}.querySelector('.tq').getBoundingClientRect().width, r.querySelector('.tq').getBoundingClientRect().width]; }})()")
-    check('D142: в покое «4» и «2» (ветки и теги вместе), имён не видно, во всплывашке ветка, потом три тега', st[0] == '4' and st[4] == '2' and st[1].split('\n') == ['rel/two', 'build/5.36.0.0', 'build/5.35.200.1', 'build/5.35.200.0'] and st[2] == '0' and st[3] == 'hidden' and st[5] == st[6], st)
+    Q = lambda s, k: f"{R(s)}.querySelector('.k{k} .tq')"
+    st = F(f"(() => {{ const r = {R('two files')}; return [{Q('two files', 'b')}.textContent, {Q('two files', 't')}.textContent, [...r.querySelectorAll('.kb .tn i')].map(i => i.textContent).join('\\n'), [...r.querySelectorAll('.kt .tn i')].map(i => i.textContent).join('\\n'), [...r.querySelectorAll('.tn')].map(n => getComputedStyle(n).opacity + getComputedStyle(n).visibility).join(','), {Q('rename', 'b')}.textContent, {Q('rename', 't')}.textContent, {Q('rename', 't')}.getBoundingClientRect().width, {Q('two files', 't')}.getBoundingClientRect().width, {Q('two files', 'b')}.getBoundingClientRect().width]; }})()")
+    check('D143: в покое два значка: веток «1», тегов «3» (у rename «1» и «1»), имён не видно', st[0] == '1' and st[1] == '3' and st[5] == '1' and st[6] == '1' and st[4] == '0hidden,0hidden' and st[7] == st[8] == st[9], st)
+    check('D143: в подсказке веток только ветка, в подсказке тегов только три тега', st[2] == 'rel/two' and st[3].split('\n') == ['build/5.36.0.0', 'build/5.35.200.1', 'build/5.35.200.0'], st[2:4])
+    ic = F(f"""(() => {{ const p = k => {{ const s = getComputedStyle({R('two files')}.querySelector('.k' + k + ' .tq'), '::after'); return [s.content, s.webkitMaskImage || s.maskImage, s.transform]; }}; return [p('b'), p('t')]; }})()""")
+    check('D143: у значков разные иконки (ветка — вилка, тег — ромб)', ic[0][0] != 'none' and ic[1][0] != 'none' and ic[0][1].startswith('url(') and ic[1][1] == 'none' and ic[1][2].startswith('matrix') and ic[0][2] == 'none', ic)
     mw = F(f"{R('two files')}.querySelector('.m').getBoundingClientRect().width")
     check('D120: сообщению с тегами места не меньше, чем без них', all(abs(x[2] - g0[-1][2]) < 1 for x in g0[1:]), (g0, mw))
     F(f"{R('two files')}.scrollIntoView({{block: 'center'}})"); time.sleep(.2); g1 = geo()
     box = F(f"(() => {{ const b = {R('two files')}.querySelector('.m').getBoundingClientRect(); return [b.left + 20, b.top + b.height / 2]; }})()")
     fr().locator('body').hover(position={'x': box[0], 'y': box[1]}, force=True); time.sleep(.4)
-    onmsg = F(f"getComputedStyle({R('two files')}.querySelector('.tn')).opacity")
-    box = F(f"(() => {{ const b = {R('two files')}.querySelector('.h').getBoundingClientRect(); return [b.left + 8, b.top + b.height / 2]; }})()")
-    fr().locator('body').hover(position={'x': box[0], 'y': box[1]}, force=True)
-    fw(f"+getComputedStyle({R('two files')}.querySelector('.tn')).opacity > .95", 'tag names shown', 4)   # headless Chrome runs the fade slowly
-    hv = F(f"[...{R('two files')}.querySelectorAll('.tn i')].map(i => [i.textContent, getComputedStyle(i.parentNode).opacity, getComputedStyle(i.parentNode).visibility, i.getBoundingClientRect().width > 20])")
-    check('D120: наведение на сообщение тегов не показывает', onmsg == '0', onmsg)
-    check('D142: наведение на хеш → видны все четыре имени', len(hv) == 4 and all(float(x[1]) > .95 and x[2] == 'visible' and x[3] for x in hv), hv)
+    onmsg = F(f"[...{R('two files')}.querySelectorAll('.tn')].map(n => getComputedStyle(n).opacity).join(',')")
+    TN = lambda k: f"[...{R('two files')}.querySelectorAll('.k{k} .tn i')].map(i => [i.textContent, getComputedStyle(i.parentNode).opacity, getComputedStyle(i.parentNode).visibility, i.getBoundingClientRect().width > 20])"
+    def over(k):   # hover the centre of one badge, wait for its names
+        box = F(f"(() => {{ const b = {Q('two files', k)}.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }})()")
+        fr().locator('body').hover(position={'x': box[0], 'y': box[1]}, force=True)
+        fw(f"+getComputedStyle({R('two files')}.querySelector('.k{k} .tn')).opacity > .95", f'{k} names shown', 4)   # headless Chrome runs the fade slowly
+        time.sleep(.3); return F(TN('t')), F(TN('b'))
+    ht, hb = over('t')
+    check('D120: наведение на сообщение имён не показывает', onmsg == '0,0', onmsg)
+    check('D143: наведение на значок тегов → видны три тега, ветки скрыты', [x[0] for x in ht] == ['build/5.36.0.0', 'build/5.35.200.1', 'build/5.35.200.0'] and all(float(x[1]) > .95 and x[2] == 'visible' and x[3] for x in ht) and all(x[2] == 'hidden' for x in hb), (ht, hb))
     check('D120: геометрия строк при наведении не изменилась', geo() == g1, (g1, geo()))
-    w = F(f"[{R('rename')}.querySelector('.tn i:last-child').scrollWidth > {R('rename')}.querySelector('.tn i:last-child').clientWidth, {R('rename')}.querySelector('.tq').getBoundingClientRect().width]")
-    check('D120: длинное имя тега обрезается, колонка не раздвигается', w[0] and w[1] == st[6], w)
+    ht, hb = over('b')
+    check('D143: наведение на значок веток → видна только ветка, теги скрыты', [x[0] for x in hb] == ['rel/two'] and all(float(x[1]) > .95 and x[2] == 'visible' and x[3] for x in hb) and all(x[2] == 'hidden' for x in ht), (ht, hb))
+    fr().locator('body').hover(position={'x': 2, 'y': 2}, force=True); fw(f"getComputedStyle({R('two files')}.querySelector('.kb .tn')).visibility == 'hidden'", 'names hidden', 4)
+    box = F(f"(() => {{ const b = {Q('two files', 't')}.getBoundingClientRect(), r = {R('two files')}.getBoundingClientRect(); return [b.left + b.width / 2, r.top + 2, r.height]; }})()")
+    fr().locator('body').hover(position={'x': box[0], 'y': box[1]}, force=True); time.sleep(.5)
+    top = F(f"getComputedStyle({R('two files')}.querySelector('.kt .tn')).visibility")
+    check('D143: наведение у верхнего края строки над значком тегов → подсказка открывается', top == 'visible' and box[2] >= 26, (top, box))
+    w = F(f"[{R('rename')}.querySelector('.kt .tn i:last-child').scrollWidth > {R('rename')}.querySelector('.kt .tn i:last-child').clientWidth, {Q('rename', 't')}.getBoundingClientRect().width]")
+    check('D120: длинное имя тега обрезается, колонка не раздвигается', w[0] and w[1] == st[8], w)
     # D142: the row is [count][hash][message][author · time]; the names pop up as the old .ref (values taken from it before D142), opaque, no title
     rw = F("""[...document.querySelectorAll('.cm')].map(r => [[...r.children].map(e => e.className).join(' '), r.querySelectorAll('.tq').length, r.querySelector('.m').children.length,
       r.querySelector('.m').getBoundingClientRect().left - r.getBoundingClientRect().left, r.querySelector('.m').getBoundingClientRect().width, r.querySelector('.m').textContent])""")
-    check('D142: в строке только значок+хеш, сообщение, автор; рамок нет', all(x[0] == 'hw m a' and x[1] == 1 and x[2] == 0 for x in rw) and F("document.querySelectorAll('.cm .m .ref, .cm > .ref, .cm [title]:not(.m), .cm[title]').length") == 0, rw)
-    check('D142: сообщение не сдвинуто дальше, чем при значке тегов (98px)', max(x[3] for x in rw) <= 98.5, [x[3] for x in rw])
-    ini = F(f"(() => {{ const r = [...document.querySelectorAll('.cm')].pop(); return [r.querySelector('.tq').textContent, [...r.querySelectorAll('.tn i')].map(i => i.textContent).sort().join(','), r.querySelector('.m').textContent, r.querySelector('.m').getBoundingClientRect().width, r.querySelector('.m').scrollWidth]; }})()")
-    check('D142: у коммита с тремя ветками значок «3», имена в подсказке, сообщение видно целиком', ini[0] == '3' and ini[1] == 'del-me,fix#1,ветка' and ini[2] and ini[3] > 60 and ini[4] <= ini[3] + 1, ini)
-    sz = F(f"""(() => {{ const r = {R('two files')}, n = r.querySelector('.tn'), c = getComputedStyle(n);
-      return [c.backgroundColor, c.backgroundImage, ...[...n.querySelectorAll('i')].map(i => {{ const s = getComputedStyle(i); return [s.fontSize, s.letterSpacing, s.color, s.borderTopColor, s.borderTopStyle, s.paddingTop, s.paddingLeft, s.paddingBottom, s.fontWeight, s.borderRadius, i.getBoundingClientRect().height]; }})]; }})()""")
+    check('D143: в строке только два значка+хеш, сообщение, автор; рамок нет', all(x[0] == 'hw m a' and x[1] == 2 and x[2] == 0 for x in rw) and F("document.querySelectorAll('.cm .m .ref, .cm > .ref, .cm [title]:not(.m), .cm[title]').length") == 0, rw)
+    check('D143: сообщение сдвинуто не дальше, чем на два значка по 22px (116px; при одном значке D142 было 98px)', max(x[3] for x in rw) <= 116.5, [x[3] for x in rw])
+    ini = F(f"(() => {{ const r = [...document.querySelectorAll('.cm')].pop(); return [r.querySelector('.kb .tq').textContent, [...r.querySelectorAll('.kb .tn i')].map(i => i.textContent).sort().join(','), r.querySelector('.m').textContent, r.querySelector('.m').getBoundingClientRect().width, r.querySelector('.m').scrollWidth, r.querySelector('.kt .tq').textContent, r.querySelectorAll('.kt .tn').length]; }})()")
+    check('D143: у коммита с тремя ветками значок веток «3», тегов пусто, имена в подсказке веток, сообщение видно целиком', ini[0] == '3' and ini[1] == 'del-me,fix#1,ветка' and ini[2] and ini[3] > 60 and ini[4] <= ini[3] + 1 and ini[5] == '' and ini[6] == 0, ini)
+    sz = F(f"""(() => {{ const r = {R('two files')}, ns = [...r.querySelectorAll('.tn')];
+      return [ns.map(n => getComputedStyle(n).backgroundColor).join(','), ns.map(n => getComputedStyle(n).backgroundImage).join(','), ...[...r.querySelectorAll('.tn i')].map(i => {{ const s = getComputedStyle(i); return [s.fontSize, s.letterSpacing, s.color, s.borderTopColor, s.borderTopStyle, s.paddingTop, s.paddingLeft, s.paddingBottom, s.fontWeight, s.borderRadius, i.getBoundingClientRect().height]; }})]; }})()""")
     old = ['8px', '1.76px', 'rgb(79, 209, 197)', 'rgb(79, 209, 197)', 'solid', '4px', '7px', '3px', '500', '2px', 20]
     check('D142: имена веток и тегов в подсказке как прежняя рамка ветки (бирюза, 8px, .22em, отступы, высота)', len(sz) == 6 and all(x[:10] == old[:10] and abs(x[10] - old[10]) < 1.5 for x in sz[2:]), sz[2:4])
-    check('D140: всплывашка тегов непрозрачная', sz[0].startswith('rgb(') and sz[1] == 'none', sz[:2])
+    check('D140: обе всплывашки непрозрачные', sz[0].count('rgb(') == 2 and 'rgba' not in sz[0] and sz[1] == 'none,none', sz[:2])
     nt = F("[...document.querySelectorAll('.cm .hw')].filter(w => w.closest('[title]') || w.querySelector('[title]')).length + '/' + document.querySelectorAll('.cm .hw').length")
     check('D140: у значка тегов, хеша и строки нет title (нет системной подсказки)', nt.startswith('0/') and nt != '0/0', nt)
     fr().locator('body').hover(position={'x': 2, 'y': 2}, force=True)

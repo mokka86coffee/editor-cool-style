@@ -67,21 +67,28 @@
   /* a label (branch or tag, D142): lives only in the hash's pop-up, framed in the commit's lane colour */
   .cm .ref { font: 500 8px/1 var(--caps); letter-spacing: .22em; text-transform: none; padding: 4px 7px 3px; border: 1px solid currentColor; border-radius: 2px; margin-right: 6px; }
   .cm .ref.rm { opacity: .55; border-style: dashed; }
-  /* labels (D120, D142): out of the row's flow, in a narrow column left of the hash; at rest one count of the commit's branches and tags, the names on hovering the hash */
-  .cm .hw { display: flex; align-items: baseline; flex: none; position: relative; }
-  .cm .tq { width: 26px; flex: none; box-sizing: border-box; padding-right: 9px; text-align: right; font: 500 8px/1 var(--caps); letter-spacing: .18em; color: rgba(200,210,220,.5); }
-  .cm .tq:not(:empty)::after { content: ""; display: inline-block; width: 3px; height: 3px; margin-left: 3px; border: 1px solid currentColor; transform: rotate(45deg); vertical-align: 1px; }
+  /* labels (D120, D142, D143): out of the row's flow, two narrow columns left of the hash, branches (.kb) then tags (.kt);
+     at rest each one counts its own labels, hovering it shows only its own names */
+  .cm .hw { display: flex; align-items: baseline; flex: none; }
+  .cm .tw { flex: none; position: relative; }
+  .cm .tq { display: block; width: 22px; box-sizing: border-box; padding-right: 6px; text-align: right; font: 500 8px/1 var(--caps); letter-spacing: .18em; color: rgba(200,210,220,.5);
+    line-height: var(--rh); }   /* the badge's box is the row's full height: easy to hover, the count stays on the row's baseline */
+  /* tags: a small diamond; branches: a small fork, drawn as a mask so it takes the badge's colour and needs no glyph from the font */
+  .cm .kt .tq:not(:empty)::after { content: ""; display: inline-block; width: 3px; height: 3px; margin-left: 3px; border: 1px solid currentColor; transform: rotate(45deg); vertical-align: 1px; }
+  .cm .kb .tq:not(:empty)::after { content: ""; display: inline-block; width: 5px; height: 7px; margin-left: 3px; vertical-align: -1px; background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 7'%3E%3Cpath d='M1 0v7M1 5.5C1 3.5 4 4 4 0' fill='none' stroke='black' stroke-width='1.1'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 7'%3E%3Cpath d='M1 0v7M1 5.5C1 3.5 4 4 4 0' fill='none' stroke='black' stroke-width='1.1'/%3E%3C/svg%3E") center / contain no-repeat; }
   .cm .tn { position: absolute; z-index: 6; right: 100%; top: 50%; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; padding: 6px 10px 6px 12px; border-right: 1px solid rgba(200,210,220,.45);
     background: rgb(3,8,12); font: 500 8px/1 var(--caps); letter-spacing: .22em; color: rgb(200,210,220); pointer-events: none;
     opacity: 0; visibility: hidden; transform: translate(6px, -50%); transition: opacity .16s ease-out, transform .16s ease-out, visibility 0s .16s; }
   /* each name is a .ref label (D140, D142); in the column its line-height stays the inline label's box */
   .cm .tn .ref { line-height: normal; box-sizing: border-box; max-width: calc(var(--tx, 120px) - 30px); overflow: hidden; text-overflow: ellipsis; margin-right: 0; }
-  .cm .hw:hover .tn { opacity: 1; visibility: visible; transform: translate(0, -50%); transition: opacity .16s ease-out, transform .16s ease-out; }
-  .cm .hw:hover .tq { color: rgb(200,210,220); }
+  .cm .tw:hover .tn { opacity: 1; visibility: visible; transform: translate(0, -50%); transition: opacity .16s ease-out, transform .16s ease-out; }
+  .cm .tw:hover .tq { color: rgb(200,210,220); }
   /* a narrow graph leaves no room on the left: the names drop under the hash instead, over the rows below */
   #rows.tdn .tn { right: auto; left: 0; top: 100%; align-items: flex-start; border-right: 0; border-left: 1px solid rgba(200,210,220,.45); padding: 7px 12px 7px 10px; background: rgb(3,8,12); transform: translate(0, -4px); }
   #rows.tdn .tn .ref { max-width: 46ch; }
-  #rows.tdn .hw:hover .tn { transform: translate(0, 0); }
+  #rows.tdn .tw:hover .tn { transform: translate(0, 0); }
   .cm.wt .m { color: var(--hot); } .cm.wt .a { visibility: hidden; }
   .cm:hover { color: #cfdbe4; } .cm.sel { color: #fff; } .cm.sel .h { color: var(--hot); } .cm.mg .m { color: #6f8796; font-style: italic; }
   #ring { position: absolute; z-index: 2; width: 0; height: 0; pointer-events: none; transition: left .4s cubic-bezier(.2,.8,.2,1), top .4s cubic-bezier(.2,.8,.2,1); }
@@ -224,11 +231,15 @@ function tagsOf(c) {
 }
 // all a commit's labels (D142): its branches, then its tags
 function labelsOf(c) { return refsOf(c).concat(tagsOf(c).map(n => ({ n }))); }
-// the hash with the label column on its left: one count at rest, all the names on hovering it (CSS only, no title: the browser's tip would cover the box)
+// one label badge (D143): the count at rest, these names on hovering it (CSS only, no title: the browser's tip would cover the box)
+function badgeOf(k, t, lane) {
+  return `<span class="tw k${k}"><span class="tq">${t.length || ''}</span>${t.length ? `<span class="tn">${t.map(r => `<i class="ref${r.rm ? ' rm' : ''}" style="${lane}">${esc(r.n)}</i>`).join('')}</span>` : ''}</span>`;
+}
+// the hash with the label columns on its left (col.b branches, col.t tags: only the kinds the shown history has)
 function hashOf(c, col) {
-  const h = `<span class="h">${c.wt ? 'сейчас' : c.h.slice(0, 7)}</span>`; if (!col) return h;
-  const t = labelsOf(c), lane = `color:rgb(${LANE[c.l % LANE.length]})`;
-  return `<span class="hw"><span class="tq">${t.length || ''}</span>${t.length ? `<span class="tn">${t.map(r => `<i class="ref${r.rm ? ' rm' : ''}" style="${lane}">${esc(r.n)}</i>`).join('')}</span>` : ''}${h}</span>`;
+  const h = `<span class="h">${c.wt ? 'сейчас' : c.h.slice(0, 7)}</span>`; if (!col.b && !col.t) return h;
+  const lane = `color:rgb(${LANE[c.l % LANE.length]})`;
+  return `<span class="hw">${col.b ? badgeOf('b', refsOf(c), lane) : ''}${col.t ? badgeOf('t', tagsOf(c).map(n => ({ n })), lane) : ''}${h}</span>`;
 }
 
 let shownDir = null;   // the tab's folder BR and CM were read for
@@ -268,7 +279,7 @@ function render() {
   $('h2').textContent = shown === '*' ? 'граф · все свежие ветки' : 'граф · ' + shown; $('h2').style.textTransform = shown === '*' ? '' : 'none';
   clearTimeout(armT); armed = null;   // the rows are drawn anew: a delete armed on the old ones is dropped with its label
   $('branches').innerHTML = `<div class="br all${shown === '*' ? ' pick' : ''}" data-all="1"><span>все свежие вместе</span></div><div class="bh cap">локальные · ${nLocal}</div>` + BR.slice(0, nLocal).map(row).join('') + (BR.length > nLocal ? `<div class="bh cap">удалённые · последние ${Math.min(maxRemotes, BR.length - nLocal)}</div>` + BR.slice(nLocal).map((b, i) => row(b, i + nLocal)).join('') : '');
-  const tcol = CM.some(c => labelsOf(c).length); $('rows').style.setProperty('--tx', tx + 'px'); $('rows').classList.toggle('tdn', tx < 190);   // no branch or tag in the shown history: no label column at all
+  const tcol = { b: CM.some(c => refsOf(c).length), t: CM.some(c => tagsOf(c).length) }; $('rows').style.setProperty('--tx', tx + 'px'); $('rows').classList.toggle('tdn', tx < 190);   // no branch (tag) in the shown history: no branch (tag) column at all
   $('rows').innerHTML = CM.map((c, i) => `<div class="cm engr${c.p.length > 1 ? ' mg' : ''}${c.wt ? ' wt' : ''}" data-i="${i}" style="left:${tx}px;top:${PT + i * rh}px">${hashOf(c, tcol)}<span class="m" title="${esc(c.s)}">${esc(c.s)}</span><span class="a">${esc(c.a)} · ${ago(c.t)}</span></div>`).join('');
   // the graph itself, on its own canvas that scrolls with the rows
   const gh = PT + CM.length * rh + H * .2; $('gin').style.height = gh + 'px'; $('gin').style.width = gw + 'px';
