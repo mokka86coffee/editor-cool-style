@@ -71,14 +71,15 @@
   .cm .tq { width: 26px; flex: none; box-sizing: border-box; padding-right: 9px; text-align: right; font: 500 8px/1 var(--caps); letter-spacing: .18em; color: rgba(200,210,220,.5); }
   .cm .tq:not(:empty)::after { content: ""; display: inline-block; width: 3px; height: 3px; margin-left: 3px; border: 1px solid currentColor; transform: rotate(45deg); vertical-align: 1px; }
   .cm .tn { position: absolute; z-index: 6; right: 100%; top: 50%; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; padding: 6px 10px 6px 12px; border-right: 1px solid rgba(200,210,220,.45);
-    background: linear-gradient(90deg, rgba(3,8,12,0), rgba(3,8,12,.92) 18px); font: 500 8px/1 var(--caps); letter-spacing: .22em; color: rgb(200,210,220); pointer-events: none;
+    background: rgb(3,8,12); font: 500 8px/1 var(--caps); letter-spacing: .22em; color: rgb(200,210,220); pointer-events: none;
     opacity: 0; visibility: hidden; transform: translate(6px, -50%); transition: opacity .16s ease-out, transform .16s ease-out, visibility 0s .16s; }
-  .cm .tn i { font-style: normal; max-width: calc(var(--tx, 120px) - 30px); overflow: hidden; text-overflow: ellipsis; }
+  /* each name framed, the size of a branch label in the row (D140): its line-height is the inline label's box */
+  .cm .tn i { font-style: normal; line-height: normal; box-sizing: border-box; max-width: calc(var(--tx, 120px) - 30px); overflow: hidden; text-overflow: ellipsis; padding: 4px 7px 3px; border: 1px solid rgba(200,210,220,.5); border-radius: 2px; }
   .cm .tn i::before { content: ""; display: inline-block; width: 3px; height: 3px; margin-right: 7px; border: 1px solid currentColor; transform: rotate(45deg); vertical-align: 1px; opacity: .7; }
   .cm .hw:hover .tn { opacity: 1; visibility: visible; transform: translate(0, -50%); transition: opacity .16s ease-out, transform .16s ease-out; }
   .cm .hw:hover .tq { color: rgb(200,210,220); }
   /* a narrow graph leaves no room on the left: the names drop under the hash instead, over the rows below */
-  #rows.tdn .tn { right: auto; left: 0; top: 100%; align-items: flex-start; border-right: 0; border-left: 1px solid rgba(200,210,220,.45); padding: 7px 12px 7px 10px; background: rgba(3,8,12,.94); transform: translate(0, -4px); }
+  #rows.tdn .tn { right: auto; left: 0; top: 100%; align-items: flex-start; border-right: 0; border-left: 1px solid rgba(200,210,220,.45); padding: 7px 12px 7px 10px; background: rgb(3,8,12); transform: translate(0, -4px); }
   #rows.tdn .tn i { max-width: 46ch; }
   #rows.tdn .hw:hover .tn { transform: translate(0, 0); }
   .cm.wt .m { color: var(--hot); } .cm.wt .a { visibility: hidden; }
@@ -219,11 +220,11 @@ function refsOf(c) {
 function tagsOf(c) {
   return (c.d || '').split(', ').filter(r => r.startsWith('tag: ')).map(r => r.slice(5)).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
 }
-// the hash with the tag column on its left: the count at rest, all the names on hovering it (CSS only)
+// the hash with the tag column on its left: the count at rest, all the names on hovering it (CSS only, no title: the browser's tip would cover the box)
 function hashOf(c, col) {
   const h = `<span class="h">${c.wt ? 'сейчас' : c.h.slice(0, 7)}</span>`; if (!col) return h;
   const t = tagsOf(c);
-  return `<span class="hw"${t.length ? ` title="${esc(t.join('\n'))}"` : ''}><span class="tq">${t.length || ''}</span>${t.length ? `<span class="tn">${t.map(n => `<i>${esc(n)}</i>`).join('')}</span>` : ''}${h}</span>`;
+  return `<span class="hw"><span class="tq">${t.length || ''}</span>${t.length ? `<span class="tn">${t.map(n => `<i>${esc(n)}</i>`).join('')}</span>` : ''}${h}</span>`;
 }
 
 let shownDir = null;   // the tab's folder BR and CM were read for
@@ -264,7 +265,7 @@ function render() {
   clearTimeout(armT); armed = null;   // the rows are drawn anew: a delete armed on the old ones is dropped with its label
   $('branches').innerHTML = `<div class="br all${shown === '*' ? ' pick' : ''}" data-all="1" title="Все ветки с коммитами за последние две недели в одном графе"><span>все свежие вместе</span></div><div class="bh cap">локальные · ${nLocal}</div>` + BR.slice(0, nLocal).map(row).join('') + (BR.length > nLocal ? `<div class="bh cap">удалённые · последние ${Math.min(maxRemotes, BR.length - nLocal)}</div>` + BR.slice(nLocal).map((b, i) => row(b, i + nLocal)).join('') : '');
   const tcol = CM.some(c => tagsOf(c).length); $('rows').style.setProperty('--tx', tx + 'px'); $('rows').classList.toggle('tdn', tx < 190);   // no tag in the shown history: no tag column at all
-  $('rows').innerHTML = CM.map((c, i) => `<div class="cm engr${c.p.length > 1 ? ' mg' : ''}${c.wt ? ' wt' : ''}" data-i="${i}" style="left:${tx}px;top:${PT + i * rh}px" title="${esc(c.s)}">${hashOf(c, tcol)}<span class="m">${refsOf(c)}${esc(c.s)}</span><span class="a">${esc(c.a)} · ${ago(c.t)}</span></div>`).join('');
+  $('rows').innerHTML = CM.map((c, i) => `<div class="cm engr${c.p.length > 1 ? ' mg' : ''}${c.wt ? ' wt' : ''}" data-i="${i}" style="left:${tx}px;top:${PT + i * rh}px">${hashOf(c, tcol)}<span class="m" title="${esc(c.s)}">${refsOf(c)}${esc(c.s)}</span><span class="a">${esc(c.a)} · ${ago(c.t)}</span></div>`).join('');
   // the graph itself, on its own canvas that scrolls with the rows
   const gh = PT + CM.length * rh + H * .2; $('gin').style.height = gh + 'px'; $('gin').style.width = gw + 'px';
   const ch = Math.min(gh, 16000 / DPR); gC.width = Math.round((tx + 6) * DPR); gC.height = Math.round(ch * DPR); gC.style.width = tx + 6 + 'px'; gC.style.height = ch + 'px';

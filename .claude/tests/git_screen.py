@@ -2,7 +2,8 @@
 # D25 a cut file list says so; D48 one gitlog per opening, nothing drawn or read while closed; D26 branch names git allows (Cyrillic, #, &);
 # D27 a delete armed before the list was redrawn does not go through; D24 a renamed file is diffed against its old name;
 # D43 a double click on a file not chosen yet opens it on its first change;
-# D120 tags sit in a column left of the hash: their count at rest, the names on hovering the hash, all of them above an open commit.
+# D120 tags sit in a column left of the hash: their count at rest, the names on hovering the hash, all of them above an open commit;
+# D140 the tag names pop up framed the size of a branch label, opaque, with no browser title over them; branch labels stay in the row.
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
 
@@ -48,8 +49,8 @@ with browser() as br:
     g0 = geo()
     check('D120: хеши и сообщения на одной вертикали во всех строках', len(g0) >= 4 and len({round(x[0], 1) for x in g0}) == 1 and len({round(x[1], 1) for x in g0}) == 1, g0)
     check('D120: теги не в потоке строки (в .m нет имён тегов)', F("![...document.querySelectorAll('.cm .m')].some(m => /build\\//.test(m.textContent))"), F("document.getElementById('rows').textContent")[:200])
-    st = F(f"(() => {{ const r = {R('two files')}, w = r.querySelector('.hw'); return [r.querySelector('.tq').textContent, w.title, getComputedStyle(r.querySelector('.tn')).opacity, getComputedStyle(r.querySelector('.tn')).visibility, {R('rename')}.querySelector('.tq').textContent, {R('rename')}.querySelector('.tq').getBoundingClientRect().width, r.querySelector('.tq').getBoundingClientRect().width]; }})()")
-    check('D120: в покое «3» и «1», имён не видно, title со всеми тремя', st[0] == '3' and st[4] == '1' and st[1].split('\n') == ['build/5.36.0.0', 'build/5.35.200.1', 'build/5.35.200.0'] and st[2] == '0' and st[3] == 'hidden' and st[5] == st[6], st)
+    st = F(f"(() => {{ const r = {R('two files')}, w = r.querySelector('.hw'); return [r.querySelector('.tq').textContent, [...r.querySelectorAll('.tn i')].map(i => i.textContent).join('\\n'), getComputedStyle(r.querySelector('.tn')).opacity, getComputedStyle(r.querySelector('.tn')).visibility, {R('rename')}.querySelector('.tq').textContent, {R('rename')}.querySelector('.tq').getBoundingClientRect().width, r.querySelector('.tq').getBoundingClientRect().width]; }})()")
+    check('D120: в покое «3» и «1», имён не видно, во всплывашке все три', st[0] == '3' and st[4] == '1' and st[1].split('\n') == ['build/5.36.0.0', 'build/5.35.200.1', 'build/5.35.200.0'] and st[2] == '0' and st[3] == 'hidden' and st[5] == st[6], st)
     mw = F(f"[{R('two files')}.querySelector('.m').getBoundingClientRect().width, {R('two files')}.querySelector('.ref').getBoundingClientRect().width]")
     check('D120: сообщению с тегами места не меньше, чем без них', all(abs(x[2] - g0[-1][2]) < 1 for x in g0[1:]), (g0, mw))
     F(f"{R('two files')}.scrollIntoView({{block: 'center'}})"); time.sleep(.2); g1 = geo()
@@ -65,6 +66,16 @@ with browser() as br:
     check('D120: геометрия строк при наведении не изменилась', geo() == g1, (g1, geo()))
     w = F(f"[{R('rename')}.querySelector('.tn i').scrollWidth > {R('rename')}.querySelector('.tn i').clientWidth, {R('rename')}.querySelector('.tq').getBoundingClientRect().width]")
     check('D120: длинное имя тега обрезается, колонка не раздвигается', w[0] and w[1] == st[6], w)
+    # D140: branch labels stay framed in the row; the tag names pop up framed the same size, opaque, with no title anywhere above them
+    b = F(f"""(() => {{ const r = {R('two files')}, f = r.querySelector('.m .ref'); return [f && f.textContent, f && f.getBoundingClientRect().width > 20,
+      Math.max(...[...document.querySelectorAll('.cm')].map(c => c.querySelector('.m').getBoundingClientRect().left - c.getBoundingClientRect().left))]; }})()""")
+    check('D140: ветка rel/two видна рамкой в строке, сообщение не сдвинуто (98px, как при D120)', b[0] == 'rel/two' and b[1] and b[2] <= 98.5, b)
+    sz = F(f"""(() => {{ const r = {R('two files')}, n = r.querySelector('.tn'), c = getComputedStyle(n), f = r.querySelector('.m .ref'), fb = f.getBoundingClientRect().height;
+      return [c.backgroundColor, c.backgroundImage, getComputedStyle(f).fontSize, fb, ...[...n.querySelectorAll('i')].map(i => [getComputedStyle(i).fontSize, i.getBoundingClientRect().height])]; }})()""")
+    check('D140: имена тегов во всплывашке размером с рамку ветки (шрифт и высота)', len(sz) == 7 and all(x[0] == sz[2] and abs(x[1] - sz[3]) < 1.5 for x in sz[4:]), sz)
+    check('D140: всплывашка тегов непрозрачная', sz[0].startswith('rgb(') and sz[1] == 'none', sz[:2])
+    nt = F("[...document.querySelectorAll('.cm .hw')].filter(w => w.closest('[title]') || w.querySelector('[title]')).length + '/' + document.querySelectorAll('.cm .hw').length")
+    check('D140: у значка тегов, хеша и строки нет title (нет системной подсказки)', nt.startswith('0/') and nt != '0/0', nt)
     fr().locator('body').hover(position={'x': 2, 'y': 2}, force=True)
     sel = lambda s: F(f"[...document.querySelectorAll('.cm')].find(r => r.querySelector('.m').textContent.endsWith({s!r})).click()")
     sel('two files'); time.sleep(.5)
