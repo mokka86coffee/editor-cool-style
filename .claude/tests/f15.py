@@ -138,6 +138,28 @@ with browser() as br:
     check('a wide window: no message covers the code; the short lines keep theirs after the code, the long one a dot', clear(g) and wide == ['dot', 'msg', 'msg'], g)
     TIP = "(() => { const t = document.getElementById('dgTip'); return t && !t.hidden ? t.textContent : null; })()"
     FULL = "(L => { const l = cur.dg.by.get(L); return dgText(l[0]) + (l.length > 1 ? '+' + (l.length - 1) : ''); })"
+    # D164 · the tip is a comic speech bubble: wraps in a compact box (about 36–44 characters), stays inside the window, a tail toward the dot,
+    # the border in the colour of its severity; it rises above the line (below only with no room above) and never covers it.
+    BUB = """(dx => { const t = document.getElementById('dgTip'); if (!t || t.hidden) return null; const r = t.getBoundingClientRect(), cs = getComputedStyle(t), tl = getComputedStyle(t, '::before');
+      const s = document.createElement('span'); s.style.cssText = 'position:fixed;white-space:pre;font:' + cs.font + ';letter-spacing:' + cs.letterSpacing; s.textContent = '0'.repeat(44); document.body.append(s);
+      const w44 = s.getBoundingClientRect().width; s.remove(); const lh = parseFloat(cs.lineHeight), tx = r.left + parseFloat(tl.left) + parseFloat(tl.width) / 2;
+      return { sev: t.className.split(' ')[0], len: t.textContent.length, w: r.width, h: r.height, lh, w44, box: [r.left, r.top, r.right, r.bottom], win: [innerWidth, innerHeight],
+        tail: tl.content !== 'none' && tl.content !== '' ? Math.abs(tx - dx) : null, border: cs.borderTopColor }; })"""
+    def bubble(pg, dot, where):
+        pg.mouse.move((dot[0] + dot[1]) / 2, dot[2])
+        waits(pg, "(t => t && !t.hidden && t.getAnimations().every(a => a.playState === 'finished'))(document.getElementById('dgTip'))", 'the bubble to settle')
+        b = ev(pg, f"{BUB}({(dot[0] + dot[1]) / 2})")
+        check(f'{where}: the bubble wraps a long message (more than one line, no wider than ~44 characters)', b and (b['len'] < 50 or b['h'] > b['lh'] * 1.6) and b['w'] <= b['w44'] + 40, b)
+        check(f'{where}: the bubble stays inside the window', b and b['box'][0] >= 0 and b['box'][1] >= 0 and b['box'][2] <= b['win'][0] and b['box'][3] <= b['win'][1], b)
+        check(f'{where}: the bubble has a tail toward the dot', b and b['tail'] is not None and b['tail'] <= 10, b)
+        above = b and b['box'][3] <= dot[2] - b['lh'] * .4; below = b and b['box'][1] >= dot[2] + b['lh'] * .4 and dot[2] - b['h'] - 14 < ev(pg, 'edBody.getBoundingClientRect().top') + 4
+        check(f'{where}: the bubble pops up above the line (below only with no room above), never over it', above or below, [b, dot])
+        col = {'error': 'rgb(255, 110, 92)', 'warn': 'rgb(255, 192, 104)'}
+        check(f'{where}: the border in the colour of the severity', b and b['sev'] in col and b['border'].replace('rgba', 'rgb').startswith(col[b['sev']][:-1]), b)
+        if os.environ.get('BUBBLE_SHOT') and b: pg.screenshot(path=os.path.join(os.environ['BUBBLE_SHOT'], f"bubble-{where.split()[0]}-{b['sev']}.png"))
+        if os.environ.get('BUBBLE_SHOT') and b and b['sev'] == 'warn':                                                                     # the same bubble in the error colour, for the picture only
+            ev(pg, "(t => t.classList.replace('warn', 'error'))(document.getElementById('dgTip'))"); pg.screenshot(path=os.path.join(os.environ['BUBBLE_SHOT'], f"bubble-{where.split()[0]}-error.png"))
+        pg.mouse.move(5, 5); waits(pg, f"{TIP} === null", 'the bubble to go')
     pg.set_viewport_size({'width': 760, 'height': 900}); wait(pg, "innerWidth === 760", 'the window to narrow')
     ev(pg, "(() => { ta.setSelectionRange(0, 0); edBody.scrollLeft = 0; queueDraw(); })()"); g = geo(pg)
     dots = [x for x in g['lines'] if x['dot']]
@@ -148,6 +170,20 @@ with browser() as br:
         x = dots[0]; full = ev(pg, f"{FULL}({x['line']})"); ev(pg, "ta.focus()")
         pg.mouse.move((x['dot'][0] + x['dot'][1]) / 2, x['dot'][2])
         check('hovering the dot shows the whole message', waits(pg, f"{TIP} === {json.dumps(full)}", 'the tip') and ev(pg, TIP) == full, [ev(pg, TIP), full])
+        for y in dots: bubble(pg, y['dot'], '760 px')
+        ev(pg, "(() => { const l = hl.querySelector('.dg-dot').closest('.l'); edBody.scrollTop += l.getBoundingClientRect().top - edBody.getBoundingClientRect().top - 1; })()"); frame(pg)
+        top = [y for y in geo(pg)['lines'] if y['dot']]
+        if top:
+            pg.mouse.move((top[0]['dot'][0] + top[0]['dot'][1]) / 2, top[0]['dot'][2])
+            waits(pg, "(t => t && !t.hidden && t.getAnimations().every(a => a.playState === 'finished'))(document.getElementById('dgTip'))", 'the bubble to settle')
+            d = ev(pg, "(() => { const t = document.getElementById('dgTip'), r = t.getBoundingClientRect(), l = hl.querySelector('.dg-dot').closest('.l').getBoundingClientRect(), b = edBody.getBoundingClientRect(); return { down: t.classList.contains('down'), top: r.top, h: r.height, line: [l.top, l.bottom], body: b.top }; })()")
+        check('760 px: no room above the line inside the field: the bubble opens down, under the line, not over the panels above', top and d['down'] and d['top'] >= d['line'][1] - .5 and d['line'][0] - d['h'] - 10 < d['body'] + 4, [top, d] if top else None)
+        pg.mouse.move(5, 5); ev(pg, "(() => { edBody.scrollTop = 0; queueDraw(); })()"); frame(pg)
+        ev(pg, "(() => { const d = hl.querySelector('.dg-dot'), L = +d.dataset.line, m = new Map(cur.dg.by); m.set(L, [Object.assign({}, cur.dg.by.get(L)[0], { sev: 'error', msg: '<img src=x onerror=window.__dgx=1>' })]); dgTipShow(d, m, true); })()")
+        h = ev(pg, "(t => ({ img: !!t.querySelector('img'), text: t.textContent, x: !!window.__dgx }))(document.getElementById('dgTip'))")
+        check('a message with markup shows as text in the bubble (no img element)', not h['img'] and '<img' in h['text'] and not h['x'], h)
+        ev(pg, "dgTipHide()")
+        pg.mouse.move((x['dot'][0] + x['dot'][1]) / 2, x['dot'][2]); waits(pg, f"{TIP} === {json.dumps(full)}", 'the tip')
         pg.keyboard.press('Shift')
         check('a key pressed with the mouse still: the tip goes', waits(pg, f"{TIP} === null", 'the tip to go'), ev(pg, TIP))
         pg.mouse.move(5, 5)
@@ -162,6 +198,7 @@ with browser() as br:
         check('scrolled right to the room after the code: the messages themselves, clear of the code', len(back) == 3 and clear(g3), g3)
     pg.set_viewport_size({'width': 1440, 'height': 900}); wait(pg, "innerWidth === 1440", 'the window to widen'); ev(pg, "(() => { edBody.scrollLeft = 0; queueDraw(); })()"); g = geo(pg)
     check('wide again: as before', shape(g) == wide and clear(g), g)
+    for x in [y for y in g['lines'] if y['dot']][:1]: ev(pg, "ta.focus()"); bubble(pg, x['dot'], '1440 px')
     if SHOT:
         ev(pg, "setTheme(THEMES.findIndex(t => t[0] === 'лёд')); setFont(FONTS.findIndex(f => f[0] === 'Martian Mono')); setSize(1)"); time.sleep(.3)
         open_file(pg, 'screen.tsx'); time.sleep(.3); to_end_of(pg, 11); pg.keyboard.type(' '); save(pg)

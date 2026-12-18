@@ -84,10 +84,14 @@ function dgTipHide() { if (!dgTip.hidden) dgTip.hidden = true; dgTipAt = null; }
 function dgTipShow(dot, by, mouse) {
   const line = +dot.dataset.line, list = by.get(line); if (!list) return dgTipHide();
   if (dgTipAt && dgTipAt.by === by && dgTipAt.line === line && dgTipAt.mouse === mouse && !dgTip.hidden) return;
-  const top = list[0], r = dot.getBoundingClientRect(), br = dgBr || (dgBr = edBody.getBoundingClientRect());
+  const top = list[0], r = dot.getBoundingClientRect(), lr = (dot.closest('.l') || dot).getBoundingClientRect();
   dgTip.className = top.sev; dgTip.innerHTML = `<b></b>${esc(dgText(top))}${list.length > 1 ? `<em>+${list.length - 1}</em>` : ''}`;
-  dgTip.style.maxWidth = Math.min(560, br.width * .8).toFixed(0) + 'px';
-  dgTip.style.right = (innerWidth - r.right + 2).toFixed(0) + 'px'; dgTip.style.top = (r.bottom + 6).toFixed(0) + 'px'; dgTip.hidden = false;
+  dgTip.style.left = '0px'; dgTip.style.top = '0px'; dgTip.hidden = false;                // a speech bubble above the line, its tail down to the dot;
+  const w = dgTip.offsetWidth, h = dgTip.offsetHeight, cx = (r.left + r.right) / 2;      // below only with no room above in the field
+  const left = Math.max(6, Math.min(innerWidth - w - 6, cx - w + 24)), up = lr.top - h - 10 >= (dgBr || (dgBr = edBody.getBoundingClientRect())).top + 4;
+  dgTip.classList.toggle('down', !up);
+  dgTip.style.left = left.toFixed(0) + 'px'; dgTip.style.top = (up ? lr.top - h - 10 : lr.bottom + 10).toFixed(0) + 'px';
+  dgTip.style.setProperty('--tx', Math.max(12, Math.min(w - 12, cx - left)).toFixed(0) + 'px');
   dgTipAt = { by, line, mouse };
 }
 function dgHover(e) {                                                                      // the mouse over a dot on the right edge: its line's message in a tip
