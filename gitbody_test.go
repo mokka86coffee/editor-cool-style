@@ -31,3 +31,33 @@ func TestGitShowBody(t *testing.T) {
 		t.Fatalf("cap: %d", len(b))
 	}
 }
+
+func TestGitShowDropsCoAuthors(t *testing.T) {
+	dir := t.TempDir()
+	run(t, dir, "git", "init", "-q")
+	run(t, dir, "git", "config", "user.email", "a@b.c")
+	run(t, dir, "git", "config", "user.name", "a")
+	show := func(msg string) map[string]any {
+		run(t, dir, "git", "commit", "-q", "--allow-empty", "--cleanup=verbatim", "-m", msg)
+		out, err := git(dir, "rev-parse", "HEAD")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return gitShow(dir, strings.TrimSpace(string(out)))
+	}
+	r := show("s\n\nCo-Authored-By: X <x@y>\n  co-authored-by: Y <y@z>\n")
+	if b, ok := r["body"]; ok {
+		t.Fatalf("body present: %q", b)
+	}
+	if r["msg"] != "s" {
+		t.Fatalf("msg = %q", r["msg"])
+	}
+	r = show("s\n\ntext Co-Authored-By: kept\n\nCO-AUTHORED-BY: Z <z@z>\nSigned-off-by: A <a@a>\n\nCo-Authored-By: X <x@y>\n")
+	want := "text Co-Authored-By: kept\n\nSigned-off-by: A <a@a>"
+	if r["body"] != want {
+		t.Fatalf("body = %q", r["body"])
+	}
+	if r["msg"] != "s\n\n"+want {
+		t.Fatalf("msg = %q", r["msg"])
+	}
+}

@@ -202,13 +202,40 @@ func gitShow(dir, hash string) map[string]any {
 	res["files"], res["total"] = clipFiles(nameStatus(ns, nu))
 	if len(m) == 3 {
 		t, _ := strconv.ParseInt(m[1], 10, 64)
-		msg := strings.TrimSpace(m[2])
+		msg := dropTrailers(strings.TrimSpace(m[2]))
 		res["a"], res["t"], res["msg"] = m[0], t, msg
 		if b := commitBody(msg); b != "" {
 			res["body"] = b
 		}
 	}
 	return res
+}
+
+// coAuthorRe matches a Co-Authored-By trailer line, in any letter case.
+var coAuthorRe = regexp.MustCompile(`(?i)^\s*co-authored-by:`)
+
+// dropTrailers removes the Co-Authored-By lines from a commit message (the
+// owner does not want them in the git window); a word in the middle of a line
+// and other trailers such as Signed-off-by stay. Blank lines the removal leaves
+// doubled or at the end are dropped.
+func dropTrailers(msg string) string {
+	lines := strings.Split(msg, "\n")
+	out := lines[:0]
+	cut := false
+	for _, l := range lines {
+		if coAuthorRe.MatchString(l) {
+			cut = true
+			continue
+		}
+		if cut && strings.TrimSpace(l) == "" && len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
+			continue
+		}
+		out = append(out, l)
+	}
+	if !cut {
+		return msg
+	}
+	return strings.TrimSpace(strings.Join(out, "\n"))
 }
 
 // maxBody caps the commit message body gitshow returns, in bytes.
