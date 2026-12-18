@@ -28,7 +28,7 @@ check('freeOps (ops.go) == AWAY_OPS (net.js)', fo and fo == ao, (fo, ao))
 binary = build()
 with browser() as br:
     srv = start(binary, A, home=H)
-    pg = page(br, srv.url); ready(pg)
+    pg = page(br, srv.url, init="localStorage.setItem('beacon-gitview','file')"); ready(pg)
     fr = lambda: next((f for f in pg.frames if '/git' in f.url), None)
     body = lambda: fr().evaluate("document.body.textContent")
     # 4: the git screen in one folder: log, a commit, its diff

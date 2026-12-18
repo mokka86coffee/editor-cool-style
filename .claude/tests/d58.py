@@ -9,7 +9,7 @@ g('init', '-q')
 
 binary = build()
 with browser() as br:
-    srv = start(binary, d); pg = page(br, srv.url); ready(pg)
+    srv = start(binary, d); pg = page(br, srv.url, init="localStorage.setItem('beacon-gitview','file')"); ready(pg)
     fr = lambda: next((f for f in pg.frames if '/git' in f.url), None)
     F = lambda js: fr().evaluate(js)
     fw = lambda js, what, t=8: waits(pg, lambda s: fr() and F(js), what, t)

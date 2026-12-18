@@ -8,6 +8,8 @@
 # D143 two badges of the same size, branches (fork icon) then tags (diamond), each counting and showing on hover only its own names;
 # the branch list has no browser title;
 # wrap: a long diff line wraps (no sideways scroll), the number and +/- on its first visual line, the rest under the text, a double click gives its number.
+# All the above in the view «по файлу» (localStorage beacon-gitview=file); sheet: the view «все сразу» (default) — one gitsheet, sticky headers,
+# folding by a click (remembered per commit), what is folded at once, «ещё N строк», binary/rename in one line, double clicks, switching keeps the file.
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
 
@@ -28,7 +30,7 @@ branches = lambda: subprocess.run(['git', 'branch', '--format=%(refname:short)']
 
 binary = build()
 with browser() as br:
-    srv = start(binary, d); pg = page(br, srv.url); ready(pg)
+    srv = start(binary, d); pg = page(br, srv.url, init="localStorage.setItem('beacon-gitview','file')"); ready(pg)
     fr = lambda: next((f for f in pg.frames if '/git' in f.url), None)
     F = lambda js: fr().evaluate(js)
     fw = lambda js, what, t=8: waits(pg, lambda s: fr() and F(js), what, t)
@@ -178,4 +180,86 @@ with browser() as br:
     check('D43: редактор открыл d.txt на строке 40', ok, pg.evaluate("cur && [cur.path, $('ta').value.slice(0, $('ta').selectionStart).split('\\n').length]".replace("$(", G + "(")))
     check('нет ошибок в консоли', not pg.errs, pg.errs[:3])
     stop(srv)
+
+    # sheet: the view «все сразу» (the default: no beacon-gitview kept)
+    big0 = ''.join(f'b{i}\n' for i in range(1, 201))
+    d2 = project({'a.txt': lines50, 'big.txt': big0, 'package-lock.json': '{\n  "v": 1\n}\n', 'gone.txt': 'gone 1\ngone 2\ngone 3\n', 'old.txt': lines50}, git=True)
+    g2 = lambda *c: subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t'] + list(c), cwd=d2, check=True, capture_output=True)
+    put2 = lambda f, t: open(os.path.join(d2, f), 'w', encoding='utf-8').write(t)
+    open(os.path.join(d2, 'img.bin'), 'wb').write(b'\x00\x01bin\x00' * 20); g2('add', '-A'); g2('commit', '-qm', 'bin')
+    put2('a.txt', lines50.replace('\n30\n', '\nthirty\n')); put2('big.txt', ''.join(f'B{i}\n' for i in range(1, 76)) + ''.join(f'b{i}\n' for i in range(76, 201)))
+    put2('package-lock.json', '{\n  "v": 2\n}\n'); os.remove(os.path.join(d2, 'gone.txt')); g2('mv', 'old.txt', 'new.txt')
+    open(os.path.join(d2, 'img.bin'), 'wb').write(b'\x00\x02bin\x00' * 20); g2('add', '-A'); g2('commit', '-qm', 'sheet')
+    put2('a.txt', lines50.replace('\n10\n', '\nten\n')); put2('new.txt', lines50.replace('\n20\n', '\ntwenty\n')); g2('commit', '-qam', 'later two')
+    srv2 = start(binary, d2); p2 = page(br, srv2.url); ready(p2)
+    fr2 = lambda: next((f for f in p2.frames if '/git' in f.url), None)
+    F2 = lambda js: fr2().evaluate(js)
+    fw2 = lambda js, what, t=8: waits(p2, lambda s: fr2() and F2(js), what, t)
+    key(p2, 'Alt+g')
+    fw2("document.querySelectorAll('#diff .fs').length > 0 && !/читаю/.test(document.getElementById('diff').textContent)", 'sheet shown', 12)
+    check('sheet: по умолчанию «все сразу»: список файлов скрыт, лента разделов', F2("document.getElementById('side').classList.contains('sheet') && getComputedStyle(document.getElementById('files')).display === 'none' && document.querySelector('#viewB .on').dataset.v === 'sheet'"), F2("document.getElementById('side').className"))
+    F2("""(() => { window.__sent = []; const s = WebSocket.prototype.send; WebSocket.prototype.send = function (x) { try { __sent.push(JSON.parse(x).op); } catch (e) {} return s.call(this, x); }; })()""")
+    C2 = lambda s: F2(f"[...document.querySelectorAll('.cm')].find(r => r.querySelector('.m').textContent.endsWith({s!r})).click()")
+    SH = "document.querySelectorAll('#diff .fs').length > 0 && !/читаю/.test(document.getElementById('diff').textContent)"
+    C2('sheet'); fw2(SH + " && document.querySelectorAll('#diff .fs').length === 6", 'sheet commit')
+    F2("__sent.length = 0"); C2('later two'); fw2(SH + " && document.querySelectorAll('#diff .fs').length === 2", 'later two'); time.sleep(.3)
+    s = F2("[__sent.filter(o => o === 'gitsheet').length, __sent.filter(o => o === 'gitdiff').length, document.querySelectorAll('#diff .fs').length]")
+    check('sheet: «later two» → два раздела, один gitsheet, ни одного gitdiff', s == [1, 0, 2], (s, F2("__sent")))
+    C2('sheet'); fw2(SH + " && document.querySelectorAll('#diff .fs').length === 6", 'sheet commit')
+    SEC = lambda name: f"[...document.querySelectorAll('#diff .fs')].find(s => s.querySelector('.f').title.split(' ')[0] === {name!r})"
+    shut = lambda name: F2(f"{SEC(name)}.classList.contains('shut')")
+    sh = {n: shut(n) for n in ['a.txt', 'big.txt', 'gone.txt', 'package-lock.json', 'img.bin', 'new.txt']}
+    check('sheet: сразу свёрнуты удалённый, package-lock.json и файл на 150 строк (>100); остальные открыты', sh == {'a.txt': False, 'big.txt': True, 'gone.txt': True, 'package-lock.json': True, 'img.bin': False, 'new.txt': False}, sh)
+    one = lambda name: F2(f"[{SEC(name)}.querySelector('.fb').children.length, {SEC(name)}.querySelector('.fb').textContent]")
+    b1, r1 = one('img.bin'), one('new.txt')
+    check('sheet: двоичный и чистое переименование — одна строка', b1 == [1, 'двоичный файл'] and r1 == [1, 'переименован: old.txt → new.txt'], (b1, r1))
+    HD = lambda name: f"#diff .fs[data-i=\"{F2(SEC(name) + '.dataset.i')}\"] > .f"
+    fr2().click(HD('a.txt'), position={'x': 30, 'y': 8}); fw2(f"{SEC('a.txt')}.classList.contains('shut')", 'a.txt folded', 2); a1 = shut('a.txt')
+    fr2().click(HD('a.txt'), position={'x': 30, 'y': 8}); fw2(f"!{SEC('a.txt')}.classList.contains('shut')", 'a.txt open', 2); a2 = shut('a.txt')
+    check('sheet: щелчок по заголовку сворачивает и разворачивает', a1 and not a2, (a1, a2))
+    F2("__sent.length = 0"); fr2().click(HD('big.txt'), position={'x': 30, 'y': 8}); fw2(f"{SEC('big.txt')}.querySelector('.more')", 'big.txt open', 3)
+    bg_ = F2(f"[{SEC('big.txt')}.querySelectorAll('.dl:not(.hunk)').length, {SEC('big.txt')}.querySelector('.more').textContent]")
+    check('sheet: раскрыт файл на 150 строк → первые 100 строк и «ещё N»', bg_[0] == 100 and 'ещё 53' in bg_[1], bg_)
+    fr2().click(f"{HD('big.txt').replace(' > .f', '')} .more"); fw2(f"!{SEC('big.txt')}.querySelector('.more') && {SEC('big.txt')}.querySelectorAll('.dl:not(.hunk)').length === 153", 'big.txt whole', 3)
+    bg_ = F2(f"[{SEC('big.txt')}.querySelectorAll('.dl:not(.hunk)').length, __sent.filter(o => o === 'gitdiff').length]")
+    check('sheet: щелчок по «ещё N» догружает файл целиком (gitdiff)', bg_ == [153, 1], bg_)
+    st = F2(f"(() => {{ const d = document.getElementById('diff'), h = {SEC('big.txt')}.querySelector('.f'); d.scrollTop = {SEC('big.txt')}.offsetTop + 300; return [getComputedStyle(h).position, getComputedStyle(h).backgroundColor, Math.round(h.getBoundingClientRect().top - d.getBoundingClientRect().top), d.scrollTop]; }})()")
+    check('sheet: заголовок файла прилипает к верху ленты, фон непрозрачный', st[0] == 'sticky' and st[1].startswith('rgb(') and abs(st[2]) <= 1 and st[3] > 0, st)
+    F2("document.getElementById('diff').scrollTop = 0"); time.sleep(.2)
+    p2.evaluate("window.__op = []; window.__pm = postMessage; window.postMessage = function (d) { if (d && d.t === 'beacon-open-file') return __op.push(d); return __pm.apply(this, arguments); }")
+    fr2().dblclick(HD('a.txt'), position={'x': 30, 'y': 8}); waits(p2, "__op.length > 0", 'open a.txt', 3); time.sleep(.4)
+    fr2().dblclick(f"{HD('a.txt').replace(' > .f', '')} .dl[data-n=\"28\"]"); waits(p2, "__op.length > 1", 'open a.txt:28', 3)
+    o = p2.evaluate("__op.map(d => [d.path, d.line])")
+    check('sheet: двойной щелчок по заголовку → первое изменение (a.txt:30), по строке → её номер (28); не свернулось', o == [['a.txt', 30], ['a.txt', 28]] and not shut('a.txt'), (o, shut('a.txt')))
+    # manual folding is remembered when coming back to the commit
+    fr2().click(HD('a.txt'), position={'x': 30, 'y': 8}); fw2(f"{SEC('a.txt')}.classList.contains('shut')", 'a.txt folded', 2)
+    fr2().click(HD('package-lock.json'), position={'x': 30, 'y': 8}); fw2(f"!{SEC('package-lock.json')}.classList.contains('shut')", 'lock open', 2)
+    C2('later two'); fw2(SH + " && document.querySelectorAll('#diff .fs').length === 2", 'later two')
+    C2('sheet'); fw2(SH + " && document.querySelectorAll('#diff .fs').length === 6", 'sheet again')
+    sh = {n: shut(n) for n in ['a.txt', 'package-lock.json', 'big.txt']}
+    check('sheet: ручное сворачивание помнится при возврате к коммиту', sh == {'a.txt': True, 'package-lock.json': False, 'big.txt': False}, sh)
+    # D148 in the sheet: after a click in the side, ↓ goes from header to header; switching the view keeps that file
+    fr2().click(f"{HD('img.bin').replace(' > .f', '')} .fb"); k0 = int(F2(SEC('img.bin') + '.dataset.i'))
+    F2("document.getElementById('diff').scrollTop = 0"); time.sleep(.2)
+    p2.keyboard.press('ArrowDown'); time.sleep(.2); p2.keyboard.press('ArrowDown'); time.sleep(.3)
+    ON = "+(document.querySelector('#diff .fs > .f.on') || {dataset: {i: -1}}).dataset.i"
+    k1 = F2(ON)
+    check('sheet: ↓↓ после щелчка в ленте → второй раздел ниже верхнего', k1 == 2, (k0, k1))
+    fr2().click('#viewB [data-v="file"]'); fw2("document.querySelector('#files .f.on')", 'file view', 3)
+    k2 = F2("[+document.querySelector('#files .f.on').dataset.i, localStorage.getItem('beacon-gitview')]")
+    fr2().click('#viewB [data-v="sheet"]'); fw2(SH, 'sheet back', 3); time.sleep(.3)
+    k3 = F2(f"[{ON}, localStorage.getItem('beacon-gitview')]")
+    check('sheet: переключение вида сохраняет файл (туда и обратно)', k2 == [2, 'file'] and k3 == [2, 'sheet'], (k2, k3))
+    # coming back to the window: the sheet keeps its place
+    REL = f"[document.getElementById('diff').scrollTop, Math.round({SEC('new.txt')}.getBoundingClientRect().top - document.getElementById('diff').getBoundingClientRect().top)]"
+    F2(f"document.getElementById('diff').scrollTop = {SEC('new.txt')}.offsetTop - 60"); time.sleep(.3); y0 = F2(REL)
+    F2("dispatchEvent(new Event('focus'))"); time.sleep(1.5); fw2(SH, 'sheet reread', 3)
+    y1 = F2(REL)
+    check('sheet: после возврата фокуса лента на том же месте (файл на той же высоте)', y0[0] > 0 and y1[0] > 0 and abs(y1[1] - y0[1]) <= 2, (y0, y1))
+    # the view is remembered after a reload
+    fr2().click('#viewB [data-v="file"]'); time.sleep(.3); p2.reload(); ready(p2); key(p2, 'Alt+g')
+    fw2("document.querySelectorAll('#files .f').length > 0", 'file view after reload', 12)
+    check('sheet: выбранный вид помнится после перезагрузки', F2("!document.getElementById('side').classList.contains('sheet') && getComputedStyle(document.getElementById('files')).display !== 'none'"), F2("document.getElementById('side').className"))
+    check('sheet: нет ошибок в консоли', not p2.errs, p2.errs[:3])
+    stop(srv2)
 done('git_screen')

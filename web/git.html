@@ -107,7 +107,10 @@
     clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%); max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #chT i.rm { border-style: dashed; border-left-style: solid; }
   .ch-h { color: #fff; font: 400 13px/1.5 var(--mono); letter-spacing: .06em; margin: 10px 0 0; overflow-wrap: anywhere; max-height: 6em; overflow-y: auto; }
-  .ch-s { color: var(--dim); font-size: 8px; margin: 14px 0 18px; padding-top: 8px; border-top: 1px solid rgba(200,210,220,.18); overflow: hidden; text-overflow: ellipsis; } .ch-s b { color: var(--hot); font-weight: 500; }
+  /* the orange line: the commit's details, and on its right the view switch (both views: all files in one run, or one file at a time) */
+  .chr { display: flex; align-items: baseline; gap: 18px; margin: 14px 0 18px; padding-top: 8px; border-top: 1px solid rgba(200,210,220,.18); flex: none; min-width: 0; }
+  .ch-s { color: var(--dim); font-size: 8px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .ch-s b { color: var(--hot); font-weight: 500; }
+  #viewB { flex: none; display: flex; gap: 14px; font-size: 8px; color: var(--dim); } #viewB i { font-style: normal; cursor: var(--mcp); } #viewB i:hover { color: var(--ink); } #viewB i.on { color: var(--hot); cursor: var(--mcd); }
   .ch-b { color: var(--dim); font: 400 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: min(18em, 22vh); overflow-y: auto; margin: 6px 0 0; }
   #files { max-height: 30%; overflow: auto; flex: none; }
   .f { position: relative; display: flex; align-items: baseline; gap: 12px; padding-left: 14px; font: 400 11px/2.1 var(--mono); letter-spacing: .06em; color: #8fa6b3; white-space: nowrap; cursor: var(--mcp); }
@@ -118,8 +121,15 @@
   .fg { margin: 4px 0 2px; color: var(--red); opacity: .85; } .fg.rest { margin-top: 10px; color: var(--dim); opacity: 1; }
   .dl:not(.hunk):not(.del) { cursor: alias; }
   .f .bar { margin-left: 10px; display: flex; gap: 2px; flex: none; } .f .bar u { width: 5px; height: 5px; background: var(--teal); opacity: .85; } .f .bar u.d { background: var(--red); }
+  /* the sheet («все сразу»): no list on top, each file's row heads its own part of the run and sticks to the top while its changes go by */
+  #side.sheet #files, #side.sheet .rule { display: none; }
+  .fs { margin-bottom: 12px; }
+  .fs > .f { position: sticky; top: 0; z-index: 2; background: #05080d; }
+  .fs.shut > .f::after { content: "свёрнуто"; flex: none; align-self: center; font: 500 8px/1 var(--caps); letter-spacing: .3em; text-transform: uppercase; color: #3d4f5d; }
+  .fb { content-visibility: auto; contain-intrinsic-size: auto 120px; padding: 2px 0 4px; } .fs.shut > .fb { display: none; }
+  .fb .more { cursor: var(--mcp); color: var(--teal); opacity: .8; } .fb .more:hover { opacity: 1; color: #fff; }
   .rule { height: 1px; margin: 16px 0 12px; background: linear-gradient(90deg, rgba(79,209,197,.5), rgba(79,209,197,.08) 60%, rgba(79,209,197,0)); flex: none; }
-  #diff { flex: 1; min-height: 0; overflow: auto; font: 400 10.5px/1.95 var(--mono); letter-spacing: .07em; color: #71889a; padding-bottom: 12vh;
+  #diff { position: relative; flex: 1; min-height: 0; overflow: auto; font: 400 10.5px/1.95 var(--mono); letter-spacing: .07em; color: #71889a; padding-bottom: 12vh;
     -webkit-mask-image: linear-gradient(180deg, #000 78%, transparent 100%); mask-image: linear-gradient(180deg, #000 78%, transparent 100%); }
   .dl { position: relative; display: block; white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 50px; }   /* a long line wraps; the rest hangs under the text, the number stays on the first line */
   .dl::before { content: attr(data-n); position: absolute; left: 0; width: 30px; text-align: right; color: #3d4f5d; font-size: .85em; }
@@ -149,7 +159,7 @@
     <div class="col-h cap" style="position: static">изменения в коммите</div>
     <div class="ch-h engr" id="chH"></div>
     <div class="ch-b" id="chB" hidden></div>
-    <div class="ch-s cap" id="chS"></div>
+    <div class="chr"><div class="ch-s cap" id="chS"></div><span class="cap" id="viewB" title="Как показывать изменения коммита"><i data-v="sheet">все сразу</i><i data-v="file">по файлу</i></span></div>
     <div id="files" class="noscroll"></div>
     <div class="rule"></div>
     <div id="diff" class="engr noscroll"></div>
@@ -335,7 +345,8 @@ setInterval(() => { if (asleep()) return; const b = $('fetchB'); if (fetchedAt &
 
 /* ---------- a commit, its files, a diff ---------- */
 async function select(i, quiet) {
-  if (!CM[i]) return; sel = i; mark(); const c = CM[i], my = ++selSeq;
+  if (!CM[i]) return; const back = view === 'sheet' && shownH === CM[i].h ? spot() : null;   // the same commit read again (the window got the focus back): the sheet keeps its place
+  sel = i; mark(); const c = CM[i], my = ++selSeq; shownH = c.h; S = []; ++sheetN;
   if (!quiet) { const y = GEO.y(i); if (y < graph.scrollTop + GEO.rh || y > graph.scrollTop + graph.clientHeight * .8) graph.scrollTop = Math.max(0, y - graph.clientHeight * .35); }
   const label = c.wt ? 'рабочая папка' : c.h.slice(0, 7), who = c.wt ? (c.p.length ? 'относительно последнего коммита' : 'коммитов ещё нет') : `${esc(c.a)} · ${ago(c.t)} назад`;
   $('chB').hidden = true; $('chH').textContent = c.s; $('chT').innerHTML = labelsOf(c).map(r => `<i${r.rm ? ' class="rm"' : ''} title="${esc(r.n)}">${esc(r.n)}</i>`).join(''); $('chS').innerHTML = `<b>${label}</b> · ${who}`;
@@ -346,17 +357,88 @@ async function select(i, quiet) {
   $('chB').textContent = r.body || ''; $('chB').hidden = !r.body;
   const more = r.total > files.length ? r.total - files.length : 0;   // the server lists the first few hundred and says how many there are
   $('chS').innerHTML = `<b>${label}</b> · ${who} · файлов: ${more ? files.length + ' из ' + r.total : files.length}`;
-  const bars = n => n < 0 ? 0 : n === 0 ? 0 : Math.min(5, 1 + Math.floor(Math.log2(n)));
-  const goBtn = f => { const why = f.k === 'D' ? 'файл удалён, открывать нечего' : !f.path.startsWith(prefix) ? 'файл вне открытой в редакторе папки' : ''; return `<button type="button" class="ic go" ${why ? 'disabled' : ''} title="${why || 'Открыть в редакторе'}" aria-label="Открыть ${esc(f.path)} в редакторе"><svg viewBox="0 0 16 16"><path d="M9 3h4v4M13 3L7.5 8.5M6.5 3.5H3.5v9h9v-3"/></svg></button>`; };
-  // files left in conflict by a merge or a stash pop (`conflict`, put first by the server) stand as their own group above the rest, with a dot in the deletion colour
-  const nc = files.filter(f => f.conflict).length, group = k => !nc ? '' : k === 0 ? `<div class="fg cap">конфликты · ${nc}</div>` : k === nc ? '<div class="fg cap rest">изменения</div>' : '';
-  $('files').innerHTML = files.map((f, k) => { const p = f.path.lastIndexOf('/'); return `${group(k)}<div class="f engr${f.conflict ? ' cf' : ''}" data-i="${k}" title="${esc(f.path)}${f.from ? ' ← ' + esc(f.from) : ''}${f.add >= 0 ? ` · +${f.add} −${f.del}` : ''}" style="--c:${f.conflict ? 'var(--red)' : f.k === 'A' ? 'var(--teal)' : f.k === 'D' ? 'var(--red)' : f.k === 'R' ? 'var(--blue)' : 'var(--hot)'}">${esc(f.path.slice(p + 1))}<span>${esc(p < 0 ? '' : f.path.slice(0, p))}${f.from ? ' ← ' + esc(f.from) : ''}</span>${goBtn(f)}<i class="bar">${'<u></u>'.repeat(bars(f.add))}${'<u class="d"></u>'.repeat(bars(f.del))}</i></div>`; }).join('')
-    + (more ? `<div class="empty" id="more">… и ещё ${more}: здесь показаны первые ${files.length}</div>` : '');
-  if (files.length) showFile(0); else $('diff').innerHTML = `<div class="empty">${c.p.length > 1 ? 'слияние без собственных изменений' : 'в коммите нет изменённых файлов'}</div>`;
+  moreNote = more ? `<div class="empty" id="more">… и ещё ${more}: здесь показаны первые ${files.length}</div>` : '';
+  if (!files.length) { $('files').innerHTML = moreNote; $('diff').innerHTML = `<div class="empty">${c.p.length > 1 ? 'слияние без собственных изменений' : 'в коммите нет изменённых файлов'}</div>`; return; }
+  if (view === 'sheet') return buildSheet(back);
+  $('files').innerHTML = listHTML(); showFile(0);
 }
+const bars = n => n < 0 ? 0 : n === 0 ? 0 : Math.min(5, 1 + Math.floor(Math.log2(n)));
+const goBtn = f => { const why = f.k === 'D' ? 'файл удалён, открывать нечего' : !f.path.startsWith(prefix) ? 'файл вне открытой в редакторе папки' : ''; return `<button type="button" class="ic go" ${why ? 'disabled' : ''} title="${why || 'Открыть в редакторе'}" aria-label="Открыть ${esc(f.path)} в редакторе"><svg viewBox="0 0 16 16"><path d="M9 3h4v4M13 3L7.5 8.5M6.5 3.5H3.5v9h9v-3"/></svg></button>`; };
+// files left in conflict by a merge or a stash pop (`conflict`, put first by the server) stand as their own group above the rest, with a dot in the deletion colour
+function groupOf(k) { const nc = files.filter(f => f.conflict).length; return !nc ? '' : k === 0 ? `<div class="fg cap">конфликты · ${nc}</div>` : k === nc ? '<div class="fg cap rest">изменения</div>' : ''; }
+// a file's row: a line of the list («по файлу») and the head of its part of the sheet («все сразу») are the same
+function fileRow(f, k) {
+  const p = f.path.lastIndexOf('/');
+  return `<div class="f engr${f.conflict ? ' cf' : ''}" data-i="${k}" title="${esc(f.path)}${f.from ? ' ← ' + esc(f.from) : ''}${f.add >= 0 ? ` · +${f.add} −${f.del}` : ''}" style="--c:${f.conflict ? 'var(--red)' : f.k === 'A' ? 'var(--teal)' : f.k === 'D' ? 'var(--red)' : f.k === 'R' ? 'var(--blue)' : 'var(--hot)'}">${esc(f.path.slice(p + 1))}<span>${esc(p < 0 ? '' : f.path.slice(0, p))}${f.from ? ' ← ' + esc(f.from) : ''}</span>${goBtn(f)}<i class="bar">${'<u></u>'.repeat(bars(f.add))}${'<u class="d"></u>'.repeat(bars(f.del))}</i></div>`;
+}
+function listHTML() { return files.map((f, k) => groupOf(k) + fileRow(f, k)).join('') + moreNote; }
+
+/* ---------- the sheet: all the files of the commit one after another, read by one gitsheet ---------- */
+let view = 'sheet', S = [], sheetN = 0, shownH = '', moreNote = '', jumpAt = -1, clickT = 0; const shutMem = new Map();
+try { if (localStorage.getItem('beacon-gitview') === 'file') view = 'file'; } catch (e) {}
+const LIM = 100, GEN = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|go\.sum|Cargo\.lock|composer\.lock)$|\.min\.(js|css)$|\.map$/;
+const secEl = k => $('diff').querySelector(`.fs[data-i="${k}"]`);
+// folded by hand stays so for this commit (this run of the page); else folded at once: deleted, generated, over LIM changed lines, too big to send
+function memOf() { const h = CM[sel] ? CM[sel].h : ''; if (!shutMem.has(h)) shutMem.set(h, new Map()); return shutMem.get(h); }
+function shutOf(f, p) { const m = memOf(); return m.has(f.path) ? m.get(f.path) : f.k === 'D' || GEN.test(f.path) || (f.add >= 0 && f.add + f.del > LIM) || !!(p && p.big); }
+function spot() { const e = secEl(fileSel); return e && files[fileSel] ? { path: files[fileSel].path, off: $('diff').scrollTop - e.offsetTop } : null; }
+function onFile(k) { fileSel = k; document.querySelectorAll('.f[data-i]').forEach(e => e.classList.toggle('on', +e.dataset.i === k)); }
+async function buildSheet(back) {
+  const c = CM[sel], d = $('diff'), my = ++sheetN; ++fileSeq; S = files.map(() => ({}));
+  $('files').innerHTML = '';
+  d.innerHTML = files.map((f, k) => `${groupOf(k)}<section class="fs${shutOf(f) ? ' shut' : ''}" data-i="${k}">${fileRow(f, k)}<div class="fb"><div class="empty">читаю…</div></div></section>`).join('') + moreNote;
+  let r = {}; try { r = await call('gitsheet', { hash: c.h }); } catch (e) {}   // a server without gitsheet: each file is read by gitdiff
+  if (my !== sheetN || CM[sel] !== c) return;
+  const parts = r.parts || {}, later = [];
+  files.forEach((f, k) => { const s = S[k], e = secEl(k); s.part = parts[f.path]; e.classList.toggle('shut', shutOf(f, s.part)); if (e.classList.contains('shut')) return; if (s.part && !s.part.big) fillBody(k); else later.push(k); });
+  const kb = back ? files.findIndex(f => f.path === back.path) : -1;
+  if (kb >= 0) { d.scrollTop = secEl(kb).offsetTop + back.off; onFile(kb); } else { d.scrollTop = 0; onFile(0); }
+  jumpAt = d.scrollTop;
+  for (const k of later) { await fillBody(k); if (my !== sheetN) return; }   // left out of the answer (too many): one by one
+}
+function loadFull(k) {
+  const s = S[k], f = files[k], c = CM[sel];
+  return s.load || (s.load = call('gitdiff', { hash: c.h, path: f.path, from: f.from || '' }).then(r => { s.full = r.patch || ''; s.cut = !!r.cut; }, () => { s.load = null; }));
+}
+const lines = n => n % 10 === 1 && n % 100 !== 11 ? 'строка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'строки' : 'строк';
+// a part's changes: what gitsheet sent (its first lines), or the whole file by gitdiff (the first LIM lines, all of them after «ещё N строк»)
+async function fillBody(k) {
+  const S0 = S, s = S[k], f = files[k]; let e = secEl(k); if (!e || !s) return;
+  const part = !s.all && s.full == null && s.part && !s.part.big;
+  if (!part && s.full == null) {
+    e.lastElementChild.innerHTML = '<div class="empty">читаю…</div>'; await loadFull(k);
+    if (S0 !== S || !(e = secEl(k))) return;
+    if (s.full == null) { e.lastElementChild.innerHTML = '<div class="empty">не удалось прочитать изменения</div>'; return; }
+  }
+  const o = {}, html = part ? patchHTML(s.part.p, f, 0, o) : patchHTML(s.full, f, s.all ? 0 : LIM, o), rest = part ? s.part.more : o.rest, b = e.lastElementChild;
+  b.innerHTML = html + (rest ? `<div class="empty more" data-i="${k}">… ещё ${rest} ${lines(rest)}</div>` : !part && s.cut ? '<div class="empty">… дальше обрезано, файл слишком большой</div>' : '');
+  b.style.containIntrinsicSize = `auto ${Math.round(b.childElementCount * 20.5) + 6}px`;   // off screen it keeps about its own height
+}
+function flip(k) {
+  const e = secEl(k), d = $('diff'); if (!e) return; const on = !e.classList.contains('shut');
+  e.classList.toggle('shut', on); memOf().set(files[k].path, on);
+  if (!on) return fillBody(k);
+  if (e.offsetTop < d.scrollTop) { d.scrollTop = e.offsetTop; jumpAt = d.scrollTop; }   // folding the file stuck on top: its head stays where it was
+}
+function goSection(k) { const e = secEl(k), d = $('diff'); if (!e) return; onFile(k); d.scrollTop = e.offsetTop; jumpAt = d.scrollTop; }
+async function sheetFirst(k) {
+  const s = S[k], f = files[k]; if (!s) return 0;
+  if (!(s.part && !s.part.big)) await loadFull(k);
+  const t = document.createElement('div'); t.innerHTML = patchHTML((s.part && !s.part.big ? s.part.p : s.full) || '', f);
+  const a = t.querySelector('.dl.add') || t.querySelector('.dl:not(.hunk):not(.del)'); return a ? +a.dataset.n || 0 : 0;
+}
+function setView(v) {
+  if (v === view) return; const k = fileSel, path = files[k] ? files[k].path : null;
+  view = v; try { localStorage.setItem('beacon-gitview', v); } catch (e) {}
+  showView(); if (sel < 0 || !files.length) return;   // the commit is still being read: select draws it in this view
+  S = []; ++sheetN;
+  if (v === 'sheet') buildSheet(path ? { path, off: 0 } : null); else { $('files').innerHTML = listHTML(); showFile(Math.max(0, k)); }
+}
+function showView() { $('side').classList.toggle('sheet', view === 'sheet'); document.querySelectorAll('#viewB i').forEach(i => i.classList.toggle('on', i.dataset.v === view)); }
+showView();
 // the diff of the chosen file while it is read: opening that file waits for it, to land on its first change
 let diffP = null;
-function showFile(k) { return diffP = readDiff(k); }
+function showFile(k) { if (view === 'sheet') return goSection(k); return diffP = readDiff(k); }
 async function readDiff(k) {
   fileSel = k; firstLine = 0; document.querySelectorAll('.f').forEach((e, i) => e.classList.toggle('on', i === k));
   const f = files[k], c = CM[sel], my = ++fileSeq; if (!f || !c) return;
@@ -366,22 +448,25 @@ async function readDiff(k) {
   $('diff').innerHTML = patchHTML(r.patch || '', f); { const a = $('diff').querySelector('.dl.add') || $('diff').querySelector('.dl:not(.hunk):not(.del)'); firstLine = a ? +a.dataset.n || 0 : 0; }
   $('diff').insertAdjacentHTML('beforeend', (r.cut ? `<div class="empty">… дальше обрезано, файл слишком большой</div>` : '')); $('diff').scrollTop = 0;
 }
-function patchHTML(patch, f) {
+// lim: at most so many lines (0: all), info.rest gets how many are left; info is given by the sheet only
+function patchHTML(patch, f, lim, info) {
   if (/^Binary files /m.test(patch)) return `<div class="empty">двоичный файл</div>`;
-  const out = [], L = patch.split('\n'); let o = 0, n = 0, on = false;
+  const out = [], L = patch.split('\n'); let o = 0, n = 0, on = false, kept = 0, rest = 0;
+  const put = (...x) => { for (const l of x) if (lim && kept >= lim) rest++; else { out.push(l); kept++; } };
   const pair = (a, b) => { let i = 0; const m = Math.min(a.length, b.length); while (i < m && a[i] === b[i]) i++; let j = 0; while (j < m - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++; const w = s => i + j >= s.length || (i === 0 && j === 0) ? esc(s) : esc(s.slice(0, i)) + '<b>' + esc(s.slice(i, s.length - j)) + '</b>' + esc(s.slice(s.length - j)); return [w(a), w(b)]; };
   for (let i = 0; i < L.length; i++) {
     const l = L[i], m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)/.exec(l);
-    if (m) { o = +m[1]; n = +m[2]; on = true; out.push(`<span class="dl hunk" data-n="">@@ строка ${n}${esc(m[3])}</span>`); continue; }
+    if (m) { o = +m[1]; n = +m[2]; on = true; if (!lim || kept < lim) out.push(`<span class="dl hunk" data-n="">@@ строка ${n}${esc(m[3])}</span>`); continue; }
     if (!on || l[0] === '\\') continue;
     if (l[0] === '-' && L[i + 1] && L[i + 1][0] === '+' && (L[i + 2] || ' ')[0] !== '+' && (L[i - 1] || ' ')[0] !== '-') {      // a lone changed line: light up the part that differs
-      const [a, b] = pair(l.slice(1), L[i + 1].slice(1)); out.push(`<span class="dl del" data-n="${o++}">${a || ' '}</span>`, `<span class="dl add" data-n="${n++}">${b || ' '}</span>`); i++; continue;
+      const [a, b] = pair(l.slice(1), L[i + 1].slice(1)); put(`<span class="dl del" data-n="${o++}">${a || ' '}</span>`, `<span class="dl add" data-n="${n++}">${b || ' '}</span>`); i++; continue;
     }
-    if (l[0] === '+') out.push(`<span class="dl add" data-n="${n++}">${esc(l.slice(1)) || ' '}</span>`);
-    else if (l[0] === '-') out.push(`<span class="dl del" data-n="${o++}">${esc(l.slice(1)) || ' '}</span>`);
-    else if (l[0] === ' ' || l === '') { if (l === '' && i === L.length - 1) break; out.push(`<span class="dl" data-n="${n}">${esc(l.slice(1)) || ' '}</span>`); o++; n++; }
+    if (l[0] === '+') put(`<span class="dl add" data-n="${n++}">${esc(l.slice(1)) || ' '}</span>`);
+    else if (l[0] === '-') put(`<span class="dl del" data-n="${o++}">${esc(l.slice(1)) || ' '}</span>`);
+    else if (l[0] === ' ' || l === '') { if (l === '' && i === L.length - 1) break; put(`<span class="dl" data-n="${n}">${esc(l.slice(1)) || ' '}</span>`); o++; n++; }
   }
-  return out.join('') || `<div class="empty">${f && f.k === 'R' ? 'файл переименован без изменений' : 'текстовых изменений нет'}</div>`;
+  if (info) info.rest = rest;
+  return out.join('') || `<div class="empty">${f && f.k === 'R' ? (info ? `переименован: ${esc(f.from || '')} → ${esc(f.path)}` : 'файл переименован без изменений') : 'текстовых изменений нет'}</div>`;
 }
 
 /* ---------- events ---------- */
@@ -391,12 +476,28 @@ async function openInEditor(k, line) {
   const f = files[k]; if (!f || f.k === 'D') return say('файл удалён в этом коммите, открывать нечего', true);
   if (!f.path.startsWith(prefix)) return say('файл лежит вне папки, открытой в редакторе', true);
   if (parent === window) return say('редактор не открыт: этот экран запущен отдельно', true);
-  if (!line) await (k === fileSel ? diffP : showFile(k));                                // its diff first (a click may have just asked for it), to land on the first changed line
-  parent.postMessage({ t: 'beacon-open-file', path: f.path.slice(prefix.length), line: line || (k === fileSel ? firstLine : 0) }, location.origin === 'null' ? '*' : location.origin);
+  if (!line && view === 'sheet' && secEl(k)) line = await sheetFirst(k);                // the sheet: its first changed line, from what gitsheet sent or by gitdiff
+  else if (!line) { await (k === fileSel ? diffP : showFile(k)); line = k === fileSel ? firstLine : 0; }   // its diff first (a click may have just asked for it), to land on the first changed line
+  parent.postMessage({ t: 'beacon-open-file', path: f.path.slice(prefix.length), line: line || 0 }, location.origin === 'null' ? '*' : location.origin);
 }
 $('files').addEventListener('click', e => { const r = e.target.closest('.f'); if (!r) return; if (e.target.closest('.go')) return openInEditor(+r.dataset.i); showFile(+r.dataset.i); });
 $('files').addEventListener('dblclick', e => { const r = e.target.closest('.f'); if (r) openInEditor(+r.dataset.i); });
-$('diff').addEventListener('dblclick', e => { const l = e.target.closest('.dl'); if (l && !l.classList.contains('hunk') && !l.classList.contains('del') && +l.dataset.n) { getSelection().removeAllRanges(); openInEditor(fileSel, +l.dataset.n); } });
+$('diff').addEventListener('dblclick', e => {
+  const h = e.target.closest('.fs > .f'); if (h) { clearTimeout(clickT); getSelection().removeAllRanges(); if (!e.target.closest('.go')) openInEditor(+h.dataset.i); return; }   // the head: on the file's first change
+  const l = e.target.closest('.dl'), s = l && l.closest('.fs'); if (l && !l.classList.contains('hunk') && !l.classList.contains('del') && +l.dataset.n) { getSelection().removeAllRanges(); openInEditor(s ? +s.dataset.i : fileSel, +l.dataset.n); } });
+// the sheet: a click on a head folds or unfolds the file (a moment later: a double click opens it instead); «ещё N строк» reads the whole file
+$('diff').addEventListener('click', e => {
+  const m = e.target.closest('.more'); if (m) { const s = S[+m.dataset.i]; if (s) { s.all = true; fillBody(+m.dataset.i); } return; }
+  const h = e.target.closest('.fs > .f'); if (!h) return; const k = +h.dataset.i;
+  if (e.target.closest('.go')) return openInEditor(k);
+  onFile(k); clearTimeout(clickT); if (e.detail < 2) clickT = setTimeout(() => flip(k), 250);
+});
+// the file whose head is stuck on top is the chosen one (Enter, ↑/↓, switching the view); a jump made by the page itself keeps its own choice
+let sq2 = 0; $('diff').addEventListener('scroll', () => { if (view !== 'sheet' || sq2) return; sq2 = requestAnimationFrame(() => { sq2 = 0; const d = $('diff'); if (d.scrollTop === jumpAt) return; jumpAt = -1;
+  let k = 0; for (const s of d.querySelectorAll('.fs')) { if (s.offsetTop > d.scrollTop + 1) break; k = +s.dataset.i; }
+  const e = secEl(fileSel); if (fileSel > k && e && d.scrollTop + d.clientHeight >= d.scrollHeight - 2 && e.offsetTop < d.scrollTop + d.clientHeight) return;   // at the end of the run a file chosen below the top one stays chosen while it is in sight
+  if (k !== fileSel && files[k]) onFile(k); }); }, { passive: true });
+$('viewB').addEventListener('click', e => { const i = e.target.closest('i'); if (i) setView(i.dataset.v); });
 // the panel folds down to the chosen branch and opens while the pointer is over it
 const brEl = $('branches'); let foldT = 0, foldTop = 0;
 function fold(on) {

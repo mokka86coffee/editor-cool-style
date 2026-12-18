@@ -40,7 +40,7 @@ def caps(pg): return ev(pg, "[...document.querySelectorAll('#cfLayer .cf-cap .wh
 
 binary = build()
 with browser() as br:
-    srv = start(binary, d, cwd=REPO); pg = page(br, srv.url); ready(pg)
+    srv = start(binary, d, cwd=REPO); pg = page(br, srv.url, init="localStorage.setItem('beacon-gitview','file')"); ready(pg)
     def C(sel, i=0):                                                               # the middle of the i-th element of the layer
         waits(pg, lambda _: ev(pg, f"document.querySelectorAll('#cfLayer {sel}').length > {i}"), sel, 5)
         return ev(pg, f"(r => [r.left + Math.min(r.width / 2, 60), r.top + r.height / 2])(document.querySelectorAll('#cfLayer {sel}')[{i}].getBoundingClientRect())")
