@@ -39,9 +39,10 @@ with browser() as br:
     fw("/rename/.test(document.body.textContent) && document.querySelectorAll('#files .f').length > 0", 'git log', 12)
     F("""(() => { window.__sent = []; const s = WebSocket.prototype.send; WebSocket.prototype.send = function (x) { try { __sent.push(JSON.parse(x).op); } catch (e) {} return s.call(this, x); }; })()""")
     # D25: the uncommitted row has 403 new files; 400 are listed and the rest is said
-    t = F("document.getElementById('chS').textContent + ' | ' + ((document.getElementById('more') || {}).textContent || '')")
+    fw("document.querySelectorAll('#files .f').length === 400", 'the cut list', 5)   # the opening may read the log twice (fetch): wait, then read text and count at once
+    t, nf = F("[document.getElementById('chS').textContent + ' | ' + ((document.getElementById('more') || {}).textContent || ''), document.querySelectorAll('#files .f').length]")
     check('D142: открытый коммит без меток (незакоммиченное) → блока меток нет', F("document.getElementById('chT').children.length === 0 && getComputedStyle(document.getElementById('chT')).display === 'none'"), F("document.getElementById('chT').innerHTML"))
-    check('D25: 403 новых файла → «400 из 403» и «ещё 3»', '400 из 403' in t and 'ещё 3' in t and F("document.querySelectorAll('#files .f').length") == 400, t)
+    check('D25: 403 новых файла → «400 из 403» и «ещё 3»', '400 из 403' in t and 'ещё 3' in t and nf == 400, (t, nf))
 
     # D48: one gitlog per opening; while closed focus reads nothing (headless Chrome barely runs rAF in a background pane, so drawing is not counted here)
     time.sleep(1); pg.evaluate("gitToggle(false)"); time.sleep(.4); F("__sent.length = 0")
@@ -254,9 +255,10 @@ with browser() as br:
     check('sheet: ручное сворачивание помнится при возврате к коммиту', sh == {'a.txt': True, 'package-lock.json': False, 'big.txt': False}, sh)
     # D148 in the sheet: after a click in the side, ↓ goes from header to header; switching the view keeps that file
     fr2().click(f"{HD('img.bin').replace(' > .f', '')} .fb"); k0 = int(F2(SEC('img.bin') + '.dataset.i'))
-    F2("document.getElementById('diff').scrollTop = 0"); time.sleep(.2)
-    p2.keyboard.press('ArrowDown'); time.sleep(.2); p2.keyboard.press('ArrowDown'); time.sleep(.3)
     ON = "+(document.querySelector('#diff .fs > .f.on') || {dataset: {i: -1}}).dataset.i"
+    # the stuck file is taken at the next frame: a key pressed before it (a background headless page may draw none for 200 ms) starts from the old one
+    F2("document.getElementById('diff').scrollTop = 0"); fw2(ON + " === 0", 'the top file chosen', 3)
+    p2.keyboard.press('ArrowDown'); time.sleep(.2); p2.keyboard.press('ArrowDown'); time.sleep(.3)
     k1 = F2(ON)
     check('sheet: ↓↓ после щелчка в ленте → второй раздел ниже верхнего', k1 == 2, (k0, k1))
     fr2().click('#viewB [data-v="file"]'); fw2("document.querySelector('#files .f.on')", 'file view', 3)
