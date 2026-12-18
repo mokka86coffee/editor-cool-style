@@ -1,0 +1,10 @@
+/* the shared waiting dots (js/ui/dots.js, waitDots): three dots in the button's own colour, lit in turn: one, two, three, again.
+   Only opacity moves; hidden → display:none, so nothing runs; paused while the page boots; still under reduced motion. */
+.wdots { display: inline-flex; align-items: center; gap: 3px; height: 1em; margin-left: .45em; vertical-align: middle; pointer-events: none; }
+.wdots[hidden] { display: none; }
+.wdots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; opacity: .3;
+  animation: wdhop 1.05s linear infinite; }
+.wdots i:nth-child(2) { animation-delay: .17s; } .wdots i:nth-child(3) { animation-delay: .34s; }
+@keyframes wdhop { 0%, 60%, 100% { opacity: .3; } 20% { opacity: 1; } }
+html.boot .wdots i { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .wdots i { animation: none; opacity: .85; } }

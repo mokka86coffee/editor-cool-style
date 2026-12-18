@@ -1,0 +1,16 @@
+/* the shared error window (js/ui/alert.js, uiErr): a light dim, a small reddish plate in the middle; above the editor and windows, under #ses (30).
+   No backdrop-filter (dear on weak machines); one appearance — opacity of the dim, transform+opacity of the plate — and nothing runs after. */
+#uiErr { position: fixed; inset: 0; z-index: 28; display: grid; place-items: center; background: rgba(5,8,13,.38); cursor: var(--mcp, pointer);
+  animation: uefade .15s ease-out both; }
+#uiErr[hidden] { display: none; }
+#uiErr .ue-box { --uec: 255, 110, 92; position: relative; max-width: min(460px, 86vw); padding: 12px 18px 14px; border-radius: 10px;
+  background: linear-gradient(180deg, rgba(42,12,14,.95), rgba(14,7,10,.95)); color: rgba(255,214,208,.94);
+  box-shadow: inset 0 0 0 1px rgba(var(--uec), .38), 0 18px 60px rgba(0,0,0,.6), 0 0 38px rgba(var(--uec), .16);
+  animation: uepop .32s cubic-bezier(.2,1.4,.4,1) both; cursor: auto; user-select: text; -webkit-user-select: text; }
+#uiErr .ue-cap { display: flex; align-items: center; gap: .6em; margin-bottom: 6px; font: 600 .64rem/1 var(--caps); letter-spacing: .22em; text-transform: uppercase; color: rgba(var(--uec), .92); }
+#uiErr .ue-cap b { width: .7em; height: .7em; background: rgb(var(--uec)); box-shadow: 0 0 10px rgba(var(--uec), .8);
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); }
+#uiErr .ue-text { margin: 0; font: .82rem/1.5 var(--mono); letter-spacing: .01em; white-space: pre-wrap; overflow-wrap: anywhere; }
+@keyframes uefade { from { opacity: 0; } }
+@keyframes uepop { from { opacity: 0; transform: translateY(6px) scale(.92); } }
+@media (prefers-reduced-motion: reduce) { #uiErr, #uiErr .ue-box { animation: none; } }

@@ -1,0 +1,72 @@
+# Live run (Документация/Live-запуск/Архитектура.md): one scenario that each step of the plan adds to.
+# Ш0: the shared parts exist and work on their own, nobody calls them yet — the error window (uiErr), the three waiting dots (waitDots),
+# the error place (spotPaint); Live itself is told by its state (live_state), not by the button's text.
+#   python3 .claude/tests/live_steps.py [binary]      (no binary: build this tree)
+import os, sys, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from beacon_test import *
+
+binary = sys.argv[1] if len(sys.argv) > 1 else build()
+FILES = {'a.js': 'const a = 1 + 2;\na //?\n',
+         'b.js': 'const b = await new Promise(r => setTimeout(() => r(7), 3000));\nb //?\n',
+         'lib.go': 'package lib\n\nfunc Two() int { return 2 }\n',
+         'main.go': 'package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println(1 + 2)\n}\n'}
+SHOT = os.environ.get('LIVE_SHOT', '')
+# the page's animations: only transform/opacity are animated; an endless one is the dots' alone
+ANIMS = """[...document.styleSheets].flatMap(s => { try { return [...s.cssRules]; } catch (e) { return []; } })
+  .filter(r => r.type === 7 && /^(ue|wd)/.test(r.name)).map(r => ({name: r.name, props: [...r.cssRules].flatMap(k => [...k.style])}))"""
+
+with browser() as br:
+    srv = start(binary, project(FILES, git=True))
+    pg = page(br, srv.url); ready(pg); open_file(pg, 'a.js')
+
+    # 1. the error window
+    ok = ev(pg, "typeof uiErr === 'function' && typeof uiErrClose === 'function'")
+    check('1a uiErr is there and not shown on load', ok and not ev(pg, "!!document.getElementById('uiErr') && !$('uiErr').hidden"))
+    if ok:
+        ev(pg, "uiErr('<b>go</b> не найден: нет компилятора')"); time.sleep(.3)
+        w = ev(pg, "(() => { const e = $('uiErr'), b = e.querySelector('.ue-box').getBoundingClientRect(); return {shown: !e.hidden && getComputedStyle(e).display !== 'none', text: e.querySelector('.ue-text').textContent, tags: e.querySelectorAll('.ue-text b').length, cx: b.left + b.width / 2 - innerWidth / 2, cy: b.top + b.height / 2 - innerHeight / 2, w: b.width, top: !!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('#uiErr'), at: (document.elementFromPoint(innerWidth / 2, innerHeight / 2) || {}).id, z: +getComputedStyle(e).zIndex, bd: getComputedStyle(e).backdropFilter}; })()")
+        check('1b shown, in the middle, small, under #ses; the text goes in as text', w['shown'] and w['text'] == '<b>go</b> не найден: нет компилятора' and w['tags'] == 0
+              and abs(w['cx']) < 4 and abs(w['cy']) < 60 and w['w'] < 600 and 20 < w['z'] < 30 and w['bd'] in ('none', '') and w['top'], w)
+        if SHOT:
+            ev(pg, "waitDots($('liveBtn'), true)"); ev(pg, "$('uiErr').getAnimations({subtree: true}).forEach(a => a.finish())"); time.sleep(.5); pg.screenshot(path=SHOT); ev(pg, "waitDots($('liveBtn'), false)")
+        key(pg, 'Escape'); c1 = ev(pg, "({hidden: $('uiErr').hidden, focus: document.activeElement === ta, file: $('tagM').textContent})")
+        ev(pg, "uiErr('первое')"); ev(pg, "uiErr('второе')"); one = ev(pg, "document.querySelectorAll('#uiErr').length === 1 && $('uiErr').querySelector('.ue-text').textContent === 'второе'")
+        bx = ev(pg, "(r => [r.left + r.width / 2, r.top + r.height / 2])($('uiErr').querySelector('.ue-box').getBoundingClientRect())")
+        pg.mouse.click(bx[0], bx[1]); time.sleep(.2); stay = ev(pg, "!$('uiErr').hidden && getComputedStyle($('uiErr').querySelector('.ue-text')).userSelect === 'text'")
+        pg.mouse.click(200, 200); time.sleep(.2); c2 = ev(pg, "({hidden: $('uiErr').hidden, focus: document.activeElement === ta, stay: %s})" % ('true' if stay else 'false'))
+        check('1c Esc closes it (the file stays open), a second call replaces the text, a click on the plate keeps it (text selectable), a click beside closes it; focus back in the code',
+              c1['hidden'] and c1['focus'] and c1['file'] == 'a.js' and one and c2['stay'] and c2['hidden'] and c2['focus'], (c1, one, c2))
+
+    # 2. the three dots
+    ok = ev(pg, "typeof waitDots === 'function'")
+    if ok:
+        ev(pg, "waitDots($('liveBtn'), true); waitDots($('liveBtn'), true)"); time.sleep(.2)
+        d = ev(pg, "(() => { const w = $('liveBtn').querySelector('.wdots'), i = w ? [...w.querySelectorAll('i')] : []; return {n: $('liveBtn').querySelectorAll('.wdots i').length, shown: !!w && !w.hidden && getComputedStyle(w).display !== 'none', anim: i.map(e => getComputedStyle(e).animationName), delays: i.map(e => getComputedStyle(e).animationDelay)}; })()")
+        ev(pg, "waitDots($('liveBtn'), false)"); off = ev(pg, "(() => { const w = $('liveBtn').querySelector('.wdots'); return !w || w.hidden && getComputedStyle(w).display === 'none'; })()")
+        check('2 dots: three, shown, lit in turn by opacity only (one animation, three delays); a second call adds none; off hides them',
+              d['n'] == 3 and d['shown'] and len(set(d['anim'])) == 1 and d['anim'][0] != 'none' and len(set(d['delays'])) == 3 and off, (d, off))
+    else: check('2 waitDots is there', False)
+
+    # 3. animations: transform/opacity only; endless only the dots; reduced motion stops them
+    a = ev(pg, ANIMS); bad = [x for x in a if any(p not in ('transform', 'opacity') for p in x['props'])] + [x for x in a if x['name'].startswith('wd') and any(p != 'opacity' for p in x['props'])]
+    check('3a the new animations touch only transform and opacity; the dots only opacity', len(a) >= 2 and not bad, a)
+    pg.emulate_media(reduced_motion='reduce'); ev(pg, "waitDots($('liveBtn'), true); uiErr('x')"); time.sleep(.2)
+    rm = ev(pg, "({dots: [...document.querySelectorAll('#liveBtn .wdots i')].map(e => getComputedStyle(e).animationName), box: getComputedStyle($('uiErr').querySelector('.ue-box')).animationName, dim: getComputedStyle($('uiErr')).animationName})")
+    ev(pg, "waitDots($('liveBtn'), false); uiErrClose()"); pg.emulate_media(reduced_motion='no-preference')
+    check('3b prefers-reduced-motion: no animation in the dots or the window', all(x == 'none' for x in rm['dots']) and rm['box'] == 'none' and rm['dim'] == 'none', rm)
+
+    # 4. the error place: no columns → the whole line
+    sp = ev(pg, "typeof spotPaint === 'function' ? (() => { const h = spotPaint('const a = 1;', [{sev: 'error'}]), r = spotPaint('const a = 1;', [{col: 7, endCol: 8, sev: 'warn'}]); return {whole: h.includes('sp-line') && h.includes('error'), range: r.includes('sp-u') && r.includes('warn') && /left:\\d/.test(r), none: spotPaint('x', []) === ''}; })() : null")
+    check('4 spotPaint: without columns the whole line, with columns the range, nothing for none', sp and sp['whole'] and sp['range'] and sp['none'], sp)
+
+    # 5. Live itself, told by its state
+    pg.focus('#ta'); key(pg, 'Alt+l')
+    on = waits(pg, lambda s: live_state(pg)['on'] and not live_state(pg)['busy'] and live_state(pg)['items'] > 0, 'a Live note', 15)
+    type_text(pg, 'const a = 2 + 3;\na //?\n'); save(pg)
+    again = waits(pg, lambda s: live_state(pg)['on'] and not live_state(pg)['busy'] and live_state(pg)['items'] > 0, 'a note after save', 15)
+    check('5 Live: on, saved, a note is there (by live_state)', on and again, live_state(pg))
+    key(pg, 'Alt+l')
+
+    check('6 no page errors', not pg.errs, pg.errs)
+    stop(srv)
+done('live steps')

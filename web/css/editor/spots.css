@@ -1,0 +1,5 @@
+/* the shared error place (js/editor/spots.js, spotPaint): a soft band over the whole line, or a tinted range under the code; no motion */
+#hl .sp-line, #hl .sp-u { position: absolute; top: 1px; bottom: 1px; pointer-events: none; text-decoration: none; border-radius: 3px; --spc: 255, 110, 92; }
+#hl .sp-line.warn, #hl .sp-u.warn { --spc: 255, 192, 104; }
+#hl .sp-line { left: -6px; right: 0; background: linear-gradient(90deg, rgba(var(--spc), .2), rgba(var(--spc), .07) 60%, rgba(var(--spc), 0)); box-shadow: inset 2px 0 0 rgba(var(--spc), .75); }
+#hl .sp-u { background: rgba(var(--spc), .2); box-shadow: inset 0 -1.5px 0 rgba(var(--spc), .85); }
