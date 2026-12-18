@@ -27,7 +27,7 @@
 // (not under reduced motion); then the view scrolls to the next block. The caption by the beacon counts the blocks (`cfNote`); when the last is resolved it says to save and
 // `git add` until the file is saved. `cfCount` (blocks in an open document, cached by its text) marks its tab and its row in the commit window; the minimap shows
 // the lines of the blocks in the deletion colour (`cfLineSet`).
-const cf = { dirty: true, blocks: [], set: null, ver: 0, sig: '', hot: null, flash: null, tabs: false, wired: false };
+const cf = { dirty: true, blocks: [], set: null, ver: 0, sig: '', hot: null, flash: null, tabs: false, wired: false, picked: 0 };
 {
   const p = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
   Object.defineProperty(ta, 'value', { configurable: true, get() { return p.get.call(this); }, set(x) { cf.dirty = true; p.set.call(this, x); } });
@@ -144,7 +144,7 @@ function cfBuild(bl, vis, raw) {                                                
   const box = (cls, top, h, j, k) => { const e = document.createElement('div'); e.className = cls; e.style.top = top * LH + 'px'; e.style.height = h * LH + 'px'; if (k) { e.dataset.j = j; e.dataset.k = k; } f.appendChild(e); return e; };
   const cap = (line, j, k, side, who, name) => {
     if (line === raw) return;
-    const e = box('cf-cap ' + side, line, 1); e.style.left = pad + 'px'; e.style.lineHeight = LH + 'px';
+    const e = box('cf-cap ' + side, line, 1, j, k); e.style.left = pad + 'px'; e.style.lineHeight = LH + 'px';
     const s = document.createElement('span'); s.className = 'who';
     if (k) { s.dataset.j = j; s.dataset.k = k; }
     s.append(who);
@@ -182,12 +182,19 @@ function cfHot(h) {                                                             
 const cfTarget = e => { const t = e.target.closest && e.target.closest('[data-k]'); return t && cfLayer.contains(t) && t.dataset.k ? t : null; };
 cfLayer.addEventListener('pointerover', e => { const t = cfTarget(e); cfHot(t ? { j: +t.dataset.j, k: t.dataset.k } : null); });
 cfLayer.addEventListener('pointerout', e => { if (!e.relatedTarget || !cfLayer.contains(e.relatedTarget) || !cfTarget({ target: e.relatedTarget })) cfHot(null); });
-cfLayer.addEventListener('mousedown', e => { if (cfTarget(e)) e.preventDefault(); });   // the caret and the focus stay in the text box
-cfLayer.addEventListener('click', e => {                                                   // a plain single click on a caption («оставить оба» included)
-  const t = cfTarget(e);
-  if (!t || e.button || e.detail > 1 || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+// a plain press on a caption («оставить оба» included; for «ours»/«theirs» anywhere on its row) chooses, on the release: the side is the one
+// pressed, a small drift before the release does not matter. A quick second press (click count 2) chooses too, unless the press before it
+// already chose (`cf.picked`): the text moved under the pointer and it may now be over the next block
+cfLayer.addEventListener('mousedown', e => {
+  const t = cfTarget(e); if (!t) return;
+  e.preventDefault();                                                                      // the caret and the focus stay in the text box
+  if (e.button || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || (e.detail > 1 && performance.now() - cf.picked < 700)) return;
   if (+cfLayer.dataset.v !== cf.ver || cf.dirty) return;                                   // the text changed under the layer: choose nothing
-  cfAct(t.dataset.k, cfBlocks()[+t.dataset.j]);
+  const d = { j: +t.dataset.j, k: t.dataset.k, x: e.clientX, y: e.clientY, v: cf.ver };
+  window.addEventListener('mouseup', u => {
+    if (u.button || Math.abs(u.clientX - d.x) > 12 || Math.abs(u.clientY - d.y) > 12 || cf.dirty || d.v !== cf.ver) return;
+    cf.picked = performance.now(); cfAct(d.k, cfBlocks()[d.j]);
+  }, { capture: true, once: true });
 });
 // the strips: drawn only, found by the text box under the pointer. The five listeners below (pointer moves and leave and presses on the
 // text box, the selection, the release) exist only while the open file has a block: `cfWire`, called from `cfBlocks` after each scan and

@@ -19,17 +19,18 @@
 #hl .l.cf-b:is(.cfh-u, .cfh-n, .cfh-b) { opacity: .2; }
 /* the kept lines flash once after a choice */
 #hl .l.cf-kept { animation: cf-kept .9s ease-out both; } @keyframes cf-kept { 0% { filter: brightness(2.2); text-shadow: 0 0 14px #fff; } }
-/* the layer over the text box: captions, strips and the middle line; only the captions a click chooses with take the pointer, with the
-   cursor of a button (base.css). The strips are drawn only: the text box under them takes the pointer and shows a button's cursor while a
+/* the layer over the text box: captions, strips and the middle line; the rows of «ours»/«theirs» (the whole marker line, hairline
+   included) and the «оставить оба» caption take the pointer, with the cursor of a button (base.css). The strips are drawn only: the text box under them takes the pointer and shows a button's cursor while a
    side's strip is lit (.cf-pick); the code text and the rest of the middle line keep the text box and its cursor */
 #cfLayer { position: absolute; left: 0; top: 0; right: 0; height: 0; pointer-events: none; z-index: 2; }
 #cfLayer > div { position: absolute; }
 #cfLayer .cf-cap, #cfLayer .cf-mid { right: 24px; display: flex; align-items: center; gap: 1.2em; white-space: nowrap; overflow: hidden;
-  font: 500 calc(clamp(8.5px, .6vw, 10px) * var(--cs, 1) * var(--cz, 1) * .74) var(--caps); letter-spacing: .3em; text-transform: uppercase; color: var(--mute); }
+  font: 500 calc(clamp(8.5px, .6vw, 10px) * var(--cs, 1) * var(--cz, 1) * .9) var(--caps); letter-spacing: .3em; text-transform: uppercase; color: var(--mute); }
 #cfLayer .cf-cap::after, #cfLayer .cf-mid::after { content: ""; flex: 1; min-width: 2em; height: 1px; background: linear-gradient(90deg, rgba(120,160,175,.35), transparent); }
 #cfLayer .cf-cap.u { color: rgba(var(--cfa), .9); } #cfLayer .cf-cap.n { color: rgba(var(--cfb), .9); }
 #cfLayer .cf-cap.u::after { background: linear-gradient(90deg, rgba(var(--cfa), .4), transparent); } #cfLayer .cf-cap.n::after { background: linear-gradient(90deg, rgba(var(--cfb), .4), transparent); }
-#cfLayer .who { flex: none; } #cfLayer .who[data-k] { pointer-events: auto; cursor: var(--mcp); transition: filter .2s; } #cfLayer .who[data-k]:hover { filter: brightness(1.5); }
+#cfLayer .cf-cap[data-k] { pointer-events: auto; cursor: var(--mcp); }
+#cfLayer .who { flex: none; } #cfLayer .who[data-k] { transition: filter .2s; } #cfLayer .cf-cap[data-k]:hover .who { filter: brightness(1.5); }
 #cfLayer em { font-style: normal; text-transform: none; letter-spacing: .12em; margin-left: 1.1em; opacity: .55; }
 #cfLayer .cf-mid .both { flex: none; align-self: stretch; display: flex; align-items: center; padding: 0 1.2em 0 .5em; margin-left: -.5em; pointer-events: auto; cursor: var(--mcp);
   opacity: 0; color: var(--ink, #dfeaea); transition: opacity .2s; } #cfLayer .cf-mid:is(:hover, .on) .both { opacity: 1; }
