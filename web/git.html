@@ -440,12 +440,14 @@ $('branches').addEventListener('click', async e => {                            
 let sq = 0; const onScroll = () => { graph.style.setProperty('--ft', Math.min(40, graph.scrollTop) + 'px'); if (!sq) sq = requestAnimationFrame(() => { sq = 0; backdrop(); }); };
 graph.addEventListener('scroll', onScroll, { passive: true }); $('branches').addEventListener('scroll', onScroll, { passive: true });
 const back = () => { if (parent !== window) parent.postMessage('beacon-close-git', location.origin === 'null' ? '*' : location.origin); };
+let zone = 'cm';   // ↑/↓ go through the part last clicked: the commit history (and branches) or the open commit's files and diff; Shift+↑/↓ is always the files
+addEventListener('pointerdown', e => { const t = e.target.closest && e.target.closest('#side, #graph, #branches'); if (t) zone = t.id === 'side' ? 'files' : 'cm'; }, true);
 addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.code === 'KeyS') { e.preventDefault(); return; }         // the frame has the focus: without this the browser opens its own save dialog
   if (e.key === 'Escape' || (e.altKey && e.code === 'KeyG')) { e.preventDefault(); return back(); }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'Enter') { e.preventDefault(); return openInEditor(fileSel); }
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (e.shiftKey) { const k = fileSel + (e.key === 'ArrowDown' ? 1 : -1); if (files[k]) showFile(k); } else select(Math.max(0, Math.min(CM.length - 1, sel + (e.key === 'ArrowDown' ? 1 : -1)))); }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (e.shiftKey || zone === 'files') { const k = fileSel + (e.key === 'ArrowDown' ? 1 : -1); if (files[k]) showFile(k); } else select(Math.max(0, Math.min(CM.length - 1, sel + (e.key === 'ArrowDown' ? 1 : -1)))); }
 });
 $('back').addEventListener('click', back);
 $('fetchB').addEventListener('click', () => fetchNow(true));

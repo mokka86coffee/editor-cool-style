@@ -157,6 +157,16 @@ with browser() as br:
     sel('two files'); fw("document.querySelectorAll('#files .f').length === 2 && !document.getElementById('chB').hidden", 'body shown')
     ys = F("['chH', 'chB', 'chS'].map(i => document.getElementById(i).getBoundingClientRect().top)")
     check('D132: у коммита с телом заголовок выше тела, тело выше строки сведений', ys[0] < ys[1] < ys[2], ys)
+    SEL, FS = "+document.querySelector('.cm.sel').dataset.i", "+document.querySelector('#files .f.on').dataset.i"
+    # arrows: ↑/↓ move through the list last clicked — the files of the open commit, or the commits
+    fr().click('#files .f[data-i="1"]'); fw("document.querySelector('#files .f.on').dataset.i === '1'", 'second file chosen'); c0 = F(SEL)
+    pg.keyboard.press('ArrowUp'); time.sleep(.3); a1 = [F(FS), F(SEL)]
+    pg.keyboard.press('ArrowDown'); time.sleep(.3); a2 = [F(FS), F(SEL)]
+    check('стрелки: щелчок по файлу, ↑ затем ↓ → листаются файлы (1→0→1), коммит прежний', a1 == [0, c0] and a2 == [1, c0], (c0, a1, a2))
+    F("document.getElementById('branches').dispatchEvent(new Event('mouseleave'))"); fw("document.getElementById('branches').classList.contains('fold')", 'branches folded')   # D27 left the panel open over the rows
+    fr().click(f"#rows .cm[data-i=\"{c0}\"] .m"); time.sleep(.3)
+    pg.keyboard.press('ArrowDown'); time.sleep(.5); a3 = F(SEL)
+    check('стрелки: щелчок по строке истории, ↓ → сменился коммит', a3 == c0 + 1, (c0, a3))
     # D43: double click on the second file of a commit (not chosen yet) opens it on its first change
     pg.evaluate("window.__opened = []; addEventListener('message', e => { if (e.data && e.data.t === 'beacon-open-file') __opened.push(e.data); })")
     sel('two files'); fw("document.querySelectorAll('#files .f').length === 2 && document.querySelectorAll('#diff .dl.add').length > 0", 'two files diff')
