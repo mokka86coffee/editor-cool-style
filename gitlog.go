@@ -722,3 +722,43 @@ func gitSheet(dir, hash string) map[string]any {
 	}
 	return map[string]any{"ok": true, "parts": parts}
 }
+
+// gitFind names the files each of up to 200 commits changed (at most 300 a
+// commit), for the search over the history: one git log for all of them. A
+// merge or an empty commit gets an empty list; a commit that is gone (a rebase,
+// gc) is left out. The keys are the hashes as asked.
+func gitFind(dir string, hashes []string) map[string]any {
+	if len(hashes) == 0 || len(hashes) > 200 {
+		return fail("from 1 to 200 hashes")
+	}
+	args := []string{"log", "--no-walk=unsorted", "--ignore-missing", "--name-only", "-z", "--format=%x01%H"}
+	for _, h := range hashes {
+		if !hashRe.MatchString(h) { // never an option or a name: --output=x would write a file
+			return fail("bad hash")
+		}
+		args = append(args, h+"^{commit}") // a tree or a blob is refused, as in gitShow
+	}
+	out, err := git(dir, args...)
+	if err != nil {
+		return fail("commit not found")
+	}
+	files := map[string][]string{}
+	for _, chunk := range strings.Split(string(out), "\x01")[1:] {
+		parts := strings.Split(chunk, "\x00")
+		full, paths := parts[0], []string{}
+		for i, p := range parts[1:] {
+			if i == 0 {
+				p = strings.TrimPrefix(p, "\n") // the blank line between the hash and the names
+			}
+			if p != "" && len(paths) < 300 {
+				paths = append(paths, p)
+			}
+		}
+		for _, h := range hashes {
+			if strings.HasPrefix(full, h) {
+				files[h] = paths
+			}
+		}
+	}
+	return map[string]any{"ok": true, "files": files}
+}

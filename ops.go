@@ -25,7 +25,7 @@ var freeOps = map[string]bool{"hello": true, "dirs": true, "chroot": true, "term
 // slowOps may take seconds (the network, a big tree, git on a big repository,
 // the user's shell starting up); each runs beside the others.
 var slowOps = map[string]bool{"gitfetch": true, "gitpushdel": true, "gitbranchdel": true, "search": true, "gitprep": true, "gitpush": true, "gitlog": true, "def": true,
-	"gitchanges": true, "gitshow": true, "gitdiff": true, "gitsheet": true, "branch": true, "tree": true, "fmt": true, "fix": true, "complete": true, "completeApply": true, "diag": true, "tcomplete": true}
+	"gitchanges": true, "gitshow": true, "gitdiff": true, "gitsheet": true, "gitfind": true, "branch": true, "tree": true, "fmt": true, "fix": true, "complete": true, "completeApply": true, "diag": true, "tcomplete": true}
 
 type request struct {
 	ID     int64           `json:"id"`
@@ -36,6 +36,7 @@ type request struct {
 	Force  bool            `json:"force"`
 	CRLF   bool            `json:"crlf"`
 	Hash   string          `json:"hash"`
+	Hashes []string        `json:"hashes"` // gitfind: the commits whose files are asked, at most 200
 	Line   int             `json:"line"`
 	Def    bool            `json:"def"`
 	Files  []string        `json:"files"`
@@ -159,6 +160,8 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		return gitShow(root, r.Hash)
 	case "gitdiff":
 		return gitDiff(root, r.Hash, r.Path, r.From)
+	case "gitfind": // the files of many commits at once, for the history search
+		return gitFind(root, r.Hashes)
 	case "gitsheet": // the changes of every file of a commit at once
 		return gitSheet(root, r.Hash)
 	case "dirs": // subfolders of a folder under home, for the folder picker
