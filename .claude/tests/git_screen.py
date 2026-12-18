@@ -6,16 +6,18 @@
 # D140 the tag names pop up framed the size of a branch label, opaque, with no browser title over them;
 # D142 branches join the tags: the row is hash and message only, the labels counted left of the hash, the names (as the old .ref) on hovering;
 # D143 two badges of the same size, branches (fork icon) then tags (diamond), each counting and showing on hover only its own names;
-# the branch list has no browser title.
+# the branch list has no browser title;
+# wrap: a long diff line wraps (no sideways scroll), the number and +/- on its first visual line, the rest under the text, a double click gives its number.
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
 
+LONG = 'one ' + 'word ' * 40 + 'x' * 200   # ~400 chars: words, then one unbroken run
 lines50 = ''.join(f'{i}\n' for i in range(1, 51))
 d = project({'a.txt': lines50, 'c.txt': lines50, 'd.txt': lines50}, git=True)
 g = lambda *c: subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t'] + list(c), cwd=d, check=True, capture_output=True)
 put = lambda f, t: open(os.path.join(d, f), 'w', encoding='utf-8').write(t)
 g('branch', '-M', 'main'); g('branch', 'del-me'); g('branch', 'ветка'); g('branch', 'fix#1')
-g('checkout', '-qb', 'tmp/x&y'); put('c.txt', 'one\n' + lines50.split('\n', 1)[1]); g('commit', '-qam', 'xy-only'); g('checkout', '-q', 'main')
+g('checkout', '-qb', 'tmp/x&y'); put('c.txt', LONG + '\n' + lines50.split('\n', 1)[1]); g('commit', '-qam', 'xy-only'); g('checkout', '-q', 'main')
 put('c.txt', lines50.replace('\n30\n', '\nthirty\n')); put('d.txt', lines50.replace('\n40\n', '\nforty\n')); g('commit', '-qam', 'two files', '-m', 'Issue: TST-1')
 g('tag', 'build/5.35.200.0'); g('tag', 'build/5.36.0.0'); g('tag', 'build/5.35.200.1'); g('branch', 'rel/two')
 g('mv', 'a.txt', 'b.txt'); put('b.txt', lines50.replace('\n7\n', '\nseven\n')); g('add', '-A'); g('commit', '-qm', 'rename')
@@ -111,6 +113,20 @@ with browser() as br:
         time.sleep(1); return F("document.getElementById('h2').textContent + ' | ' + document.getElementById('rows').textContent")
     t = pick('tmp/x&y')
     check('D26: клик по tmp/x&y → граф этой ветки (xy-only)', 'граф · tmp/x&y' in t and 'xy-only' in t and 'rename' not in t, t[:160])
+    # wrap: the long first line of c.txt in xy-only
+    sel('xy-only'); fw("document.querySelectorAll('#diff .dl.add').length > 0 && !/читаю/.test(document.getElementById('diff').textContent)", 'xy-only diff')
+    w = F("""(() => { const d = document.getElementById('diff'), l = d.querySelector('.dl.add'), b = l.getBoundingClientRect(), lh = parseFloat(getComputedStyle(l).lineHeight);
+      const r = document.createRange(); r.selectNodeContents(l); const rs = [...r.getClientRects()].filter(x => x.width > 0);
+      return [d.scrollWidth, d.clientWidth, l.dataset.n, l.textContent.length, Math.round(b.height / lh), [...new Set(rs.map(x => Math.round(x.top)))].length,
+        Math.min(...rs.map(x => x.left)) - b.left, parseFloat(getComputedStyle(l, '::before').top), parseFloat(getComputedStyle(l, '::after').top), lh]; })()""")
+    check('wrap: длинная строка diff → у #diff нет прокрутки вбок', w[0] <= w[1] + 1, w)
+    check('wrap: строка ~400 знаков в нескольких визуальных строках', w[3] > 390 and w[4] >= 2 and w[5] >= 2, w)
+    check('wrap: номер и метка у первой визуальной строки, продолжение под текстом (не под номером)', w[2] == '1' and 0 <= w[7] < w[9] and 0 <= w[8] < w[9] and w[6] >= 45, w)
+    pg.evaluate("window.__wrap = []; window.__pm = postMessage; window.postMessage = function (d) { if (d && d.t === 'beacon-open-file') return __wrap.push(d); return __pm.apply(this, arguments); }")   # caught, the editor is not opened
+    hb = F("document.querySelector('#diff .dl.add').getBoundingClientRect().height")
+    fr().locator('#diff .dl.add').dblclick(position={'x': 120, 'y': hb - 5}); waits(pg, "__wrap.length > 0", 'open-file', 3)
+    o = pg.evaluate("(window.postMessage = __pm), __wrap.map(d => [d.path, d.line])")
+    check('wrap: двойной щелчок по продолжению перенесённой строки → c.txt, её номер 1', o == [['c.txt', 1]], o)
     t = pick('ветка')
     check('D26: клик по «ветка» → граф этой ветки', 'граф · ветка' in t and 'rename' not in t and 'xy-only' not in t, t[:160])
     F("[...document.querySelectorAll('.cm')].pop().click()"); time.sleep(.5)
