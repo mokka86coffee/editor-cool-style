@@ -24,7 +24,7 @@ g('checkout', '-qb', 'tmp/x&y'); put('c.txt', LONG + '\n' + lines50.split('\n', 
 put('c.txt', lines50.replace('\n30\n', '\nthirty\n')); put('d.txt', lines50.replace('\n40\n', '\nforty\n')); g('commit', '-qam', 'two files', '-m', 'Issue: TST-1')
 g('tag', 'build/5.35.200.0'); g('tag', 'build/5.36.0.0'); g('tag', 'build/5.35.200.1'); g('branch', 'rel/two')
 g('mv', 'a.txt', 'b.txt'); put('b.txt', lines50.replace('\n7\n', '\nseven\n')); g('add', '-A'); g('commit', '-qm', 'rename')
-g('tag', 'build/very-long-tag-name-for-the-release-candidate-5.37.0.0')
+g('tag', 'build/very-long-tag-name-for-the-release-candidate-5.37.00.0')
 os.makedirs(os.path.join(d, 'n'))
 for i in range(403): put(f'n/{i}.txt', 'x\n')
 branches = lambda: subprocess.run(['git', 'branch', '--format=%(refname:short)'], cwd=d, capture_output=True, text=True).stdout.split()
@@ -88,8 +88,8 @@ with browser() as br:
     fr().locator('body').hover(position={'x': box[0], 'y': box[1]}, force=True); time.sleep(.5)
     top = F(f"getComputedStyle({R('two files')}.querySelector('.kt .tn')).visibility")
     check('D143: наведение у верхнего края строки над значком тегов → подсказка открывается', top == 'visible' and box[2] >= 26, (top, box))
-    w = F(f"[{R('rename')}.querySelector('.kt .tn i:last-child').scrollWidth > {R('rename')}.querySelector('.kt .tn i:last-child').clientWidth, {Q('rename', 't')}.getBoundingClientRect().width]")
-    check('D120: длинное имя тега обрезается, колонка не раздвигается', w[0] and w[1] == st[8], w)
+    w = F(f"(() => {{ const i = [...{R('rename')}.querySelectorAll('.kt .tn i')].find(i => i.textContent.length === 60); return i && [i.scrollWidth <= i.clientWidth + 1, {Q('rename', 't')}.getBoundingClientRect().width, i.textContent]; }})()")
+    check('G1: имя тега из 60 знаков в подсказке целиком, без обрезки; колонка не раздвигается', w and w[0] and w[1] == st[8] and w[2] == 'build/very-long-tag-name-for-the-release-candidate-5.37.00.0', w)
     # D142: the row is [count][hash][message][author · time]; the names pop up as the old .ref (values taken from it before D142), opaque, no title
     rw = F("""[...document.querySelectorAll('.cm')].map(r => [[...r.children].map(e => e.className).join(' '), r.querySelectorAll('.tq').length, r.querySelector('.m').children.length,
       r.querySelector('.m').getBoundingClientRect().left - r.getBoundingClientRect().left, r.querySelector('.m').getBoundingClientRect().width, r.querySelector('.m').textContent])""")
@@ -109,6 +109,18 @@ with browser() as br:
     sel('two files'); time.sleep(.5)
     t = F("[...document.querySelectorAll('#chT i')].map(i => i.textContent)")
     check('D142: открытый коммит → ветка, потом три тега над заголовком', t == ['rel/two', 'build/5.36.0.0', 'build/5.35.200.1', 'build/5.35.200.0'] and F("document.getElementById('chT').getBoundingClientRect().bottom <= document.querySelector('#side .col-h').getBoundingClientRect().top"), t)
+    # G1: the open commit's labels are the same .ref chips as the hash's pop-up: the lane's colour, a remote branch dashed, the whole name (wrapped), title = the name
+    lane = F(f"getComputedStyle({R('two files')}.querySelector('.kb .tn i')).color")
+    ch = F("""(() => { const c = document.getElementById('chT'); return [...c.querySelectorAll('i')].map(i => { const s = getComputedStyle(i), b = i.getBoundingClientRect(), r = c.getBoundingClientRect();
+      return [i.className, i.title, i.textContent, s.color, s.borderTopColor, s.borderTopStyle, i.scrollWidth <= i.clientWidth + 1 && i.scrollHeight <= i.clientHeight + 1, b.left >= r.left - .5 && b.right <= r.right + .5]; }); })()""")
+    check('G1: метки открытого коммита — чипы .ref цвета своей дорожки (как в подсказке)', len(ch) == 4 and all(x[0] == 'ref' and x[1] == x[2] and x[3] == lane and x[4] == lane and x[5] == 'solid' for x in ch) and lane != 'rgb(214, 224, 232)', (lane, ch))
+    RM = 'origin/' + 'remote-branch-' * 3 + 'x' * 11
+    g('update-ref', 'refs/remotes/' + RM, 'main~1'); F("dispatchEvent(new Event('focus'))")   # a remote branch on the open commit, read again on focus
+    fw(f"[...document.querySelectorAll('#chT i')].some(i => i.textContent === {RM!r})", 'remote chip')
+    ch = [x for x in F("""(() => { const c = document.getElementById('chT'); return [...c.querySelectorAll('i')].map(i => { const s = getComputedStyle(i), b = i.getBoundingClientRect(), r = c.getBoundingClientRect();
+      return [i.className, i.title, i.textContent, s.color, s.borderTopColor, s.borderTopStyle, i.scrollWidth <= i.clientWidth + 1 && i.scrollHeight <= i.clientHeight + 1, b.left >= r.left - .5 && b.right <= r.right + .5]; }); })()""") if x[2] == RM]
+    check('G1: удалённая ветка в карточке — рамка пунктиром, имя из 60 знаков целиком внутри рамки, title — полное имя', len(RM) == 60 and len(ch) == 1 and ch[0][0] == 'ref rm' and ch[0][1] == RM and ch[0][5] == 'dashed' and ch[0][6] and ch[0][7], ch)
+    g('update-ref', '-d', 'refs/remotes/' + RM); F("dispatchEvent(new Event('focus'))"); fw(f"![...document.querySelectorAll('#chT i')].some(i => i.textContent === {RM!r})", 'remote chip gone')
 
     # D26: branches named with '&' and in Cyrillic show their own graph
     def pick(name):
