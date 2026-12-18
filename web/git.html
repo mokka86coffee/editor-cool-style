@@ -119,6 +119,20 @@
   .f .go { margin-left: auto; align-self: center; flex: none; color: #56697b; pointer-events: auto; } .f .go[disabled] { pointer-events: none; } .f:hover .go, .f.on .go { color: var(--teal); }
   .f .go:hover, .f .go:focus-visible { color: #fff !important; background: rgba(79,209,197,.22); }
   .fg { margin: 4px 0 2px; color: var(--red); opacity: .85; } .fg.rest { margin-top: 10px; color: var(--dim); opacity: 1; }
+  /* K1: a file left in conflict shows its blocks instead of a diff, each headed by the choice of side; the colours of the editor's blocks
+     (css/tools/conflict.css): ours a quiet teal, theirs amber, the base part (diff3) pale; pointing at a side strikes through the other */
+  .cfx { --cfa: 79, 209, 197; --cfb: 255, 190, 110; margin: 4px 0 14px; }
+  .cfh { display: flex; align-items: center; gap: 14px; padding-left: 50px; margin: 8px 0 4px; font-size: 8px; color: var(--dim); }
+  .cfh::after { content: ""; flex: 1; min-width: 2em; height: 1px; background: linear-gradient(90deg, rgba(120,160,175,.3), transparent); }
+  .cfk { all: unset; display: inline-block; font: inherit; letter-spacing: inherit; text-transform: inherit; padding: 4px 9px; border-radius: 3px; cursor: var(--mcp);
+    border: 1px solid rgba(var(--c), .3); color: rgba(var(--c), .9); transition: background .2s, color .2s, border-color .2s; }
+  .cfk.u { --c: var(--cfa); } .cfk.n { --c: var(--cfb); } .cfk.b { --c: 190, 206, 216; }
+  .cfk:hover, .cfk:focus-visible { background: rgba(var(--c), .16); border-color: rgba(var(--c), .7); color: #fff; }
+  .cfx[aria-busy="true"] .cfk { opacity: .4; pointer-events: none; }
+  .cfx .dl.cu, .cfx .dl.ct { background: linear-gradient(90deg, rgba(var(--cc), .11), transparent 75%); box-shadow: inset 2px 0 rgba(var(--cc), .7); transition: opacity .2s; }
+  .cfx .dl.cu { --cc: var(--cfa); } .cfx .dl.ct { --cc: var(--cfb); } .cfx .dl.cb { opacity: .38; }
+  .cfx .sep { display: block; height: 1px; margin: 3px 0 3px 50px; background: linear-gradient(90deg, rgba(var(--cfa), .5), rgba(var(--cfb), .45) 40%, transparent); }
+  .cfx:has(.cfk.u:hover) .ct, .cfx:has(.cfk.n:hover) .cu { opacity: .32; text-decoration: line-through; text-decoration-color: rgba(255,107,112,.7); }
   .dl:not(.hunk):not(.del) { cursor: alias; }
   .f .bar { margin-left: 10px; display: flex; gap: 2px; flex: none; } .f .bar u { width: 5px; height: 5px; background: var(--teal); opacity: .85; } .f .bar u.d { background: var(--red); }
   .f .num { flex: none; font-style: normal; font-size: .92em; letter-spacing: .02em; color: #56697b; } .f .num + .bar { margin-left: 0; }
@@ -408,7 +422,7 @@ const LIM = 100, GEN = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|go\
 const secEl = k => $('diff').querySelector(`.fs[data-i="${k}"]`);
 // folded by hand stays so for this commit (this run of the page); else folded at once: deleted, generated, over LIM changed lines, too big to send
 function memOf() { const h = CM[sel] ? CM[sel].h : ''; if (!shutMem.has(h)) shutMem.set(h, new Map()); return shutMem.get(h); }
-function shutOf(f, p) { const m = memOf(); return m.has(f.path) ? m.get(f.path) : f.k === 'D' || GEN.test(f.path) || (f.add >= 0 && f.add + f.del > LIM) || !!(p && p.big); }
+function shutOf(f, p) { const m = memOf(); return m.has(f.path) ? m.get(f.path) : !isCf(f) && (f.k === 'D' || GEN.test(f.path) || (f.add >= 0 && f.add + f.del > LIM) || !!(p && p.big)); }
 function spot() { const e = secEl(fileSel); return e && files[fileSel] ? { path: files[fileSel].path, off: $('diff').scrollTop - e.offsetTop } : null; }
 function onFile(k) { fileSel = k; document.querySelectorAll('.f[data-i]').forEach(e => e.classList.toggle('on', +e.dataset.i === k)); }
 async function buildSheet(back) {
@@ -432,6 +446,11 @@ const lines = n => n % 10 === 1 && n % 100 !== 11 ? 'строка' : n % 10 >= 2
 // a part's changes: what gitsheet sent (its first lines), or the whole file by gitdiff (the first LIM lines, all of them after «ещё N строк»)
 async function fillBody(k) {
   const S0 = S, s = S[k], f = files[k]; let e = secEl(k); if (!e || !s) return;
+  if (cfHere(f)) {                                                                       // a file in conflict: its blocks with the choice of side
+    if (!e.querySelector('.cfx')) e.lastElementChild.innerHTML = '<div class="empty">читаю…</div>';
+    const r = await cfRead(f); if (S0 !== S || !(e = secEl(k))) return;
+    e.lastElementChild.innerHTML = r ? cfHTML(k, r.text) : '<div class="empty">не удалось прочитать файл</div>'; reMark(); return;
+  }
   const part = !s.all && s.full == null && s.part && !s.part.big;
   if (!part && s.full == null) {
     e.lastElementChild.innerHTML = '<div class="empty">читаю…</div>'; await loadFull(k);
@@ -472,11 +491,59 @@ function showFile(k) { if (view === 'sheet') return goSection(k); return diffP =
 async function readDiff(k) {
   fileSel = k; firstLine = 0; document.querySelectorAll('.f').forEach((e, i) => e.classList.toggle('on', i === k));
   const f = files[k], c = CM[sel], my = ++fileSeq; if (!f || !c) return;
+  if (cfHere(f)) {                                                                       // a file in conflict: its blocks with the choice of side
+    if (!$('diff').querySelector(`.cfx[data-i="${k}"]`)) $('diff').innerHTML = '<div class="empty">читаю…</div>';
+    const r = await cfRead(f); if (my !== fileSeq) return;
+    $('diff').innerHTML = r ? cfHTML(k, r.text) : '<div class="empty">не удалось прочитать файл</div>';
+    const a = $('diff').querySelector('.cfx .dl'); firstLine = a ? +a.dataset.n || 0 : 0; reMark(); return;
+  }
   $('diff').innerHTML = '<div class="empty">читаю…</div>';
   let r; try { r = await call('gitdiff', { hash: c.h, path: f.path, from: f.from || '' }); } catch (e) { if (my === fileSeq) $('diff').innerHTML = `<div class="empty">не удалось прочитать изменения</div>`; return; }
   if (my !== fileSeq) return;
   $('diff').innerHTML = patchHTML(r.patch || '', f); { const a = $('diff').querySelector('.dl.add') || $('diff').querySelector('.dl:not(.hunk):not(.del)'); firstLine = a ? +a.dataset.n || 0 : 0; }
   $('diff').insertAdjacentHTML('beforeend', (r.cut ? `<div class="empty">… дальше обрезано, файл слишком большой</div>` : '')); $('diff').scrollTop = 0; reMark();
+}
+/* ---------- conflicts (K1): the blocks of a file left in conflict, with the choice of side, in both views ---------- */
+// Only on the uncommitted row and only for a file inside the folder open in the editor. The blocks are found, named and resolved by the
+// editor's own functions (cfScan, cfWho, cfKeep in js/tools/conflict.js, reached through `parent`: the frame is of the same origin); the file
+// is read and written by open/save as the editor does, with its mtime (a file changed meanwhile is refused, not overwritten). A file open in
+// the editor with unsaved changes is not touched: a window says to save it first. When no block is left the file goes to the index (git add)
+// and the list is read again (it leaves the group «конфликты»); a file with markers left is never added.
+const edWin = () => { try { return parent !== window && typeof parent.cfScan === 'function' && typeof parent.cfKeep === 'function' ? parent : null; } catch (e) { return null; } };
+const isCf = f => !!(f && f.conflict && CM[sel] && CM[sel].wt);
+const cfHere = f => isCf(f) && f.path.startsWith(prefix) && !!edWin();
+const cfRead = f => call('open', { path: f.path.slice(prefix.length) }).catch(() => null);
+// the editor's tabs (`docs` in js/editor/docs.js) are a const of its page, not a property of its window: asked by a function made there
+function edDirty(path) { try { return !!edWin().Function('p', "const d = typeof docs !== 'undefined' && docs.get(p); return !!(d && d.dirty);")(path); } catch (e) { return true; } }   // the editor's state unread: taken as unsaved, never as clean
+function cfHTML(k, v) {
+  const w = edWin(), bl = w ? w.cfScan(v) : []; if (!bl.length) return '<div class="empty">маркеров конфликта в файле нет</div>';
+  const L = v.split('\n'), run = (a, z, cls) => { let o = ''; for (let i = a; i < z; i++) o += `<span class="dl ${cls}" data-n="${i + 1}">${esc((L[i] || '').replace(/\r$/, '')) || ' '}</span>`; return o; };
+  return bl.map((b, j) => {
+    const [top, bot] = w.cfWho(b), ob = b.base >= 0 ? b.base : b.mid;
+    return `<div class="cfx" data-i="${k}" data-j="${j}" data-o="${b.a0}"><div class="cfh cap"><span>строка ${b.a + 1}</span>`
+      + `<button type="button" class="cfk u" data-k="u" title="Оставить нашу сторону">наша · ${esc(top)}</button>`
+      + `<button type="button" class="cfk n" data-k="n" title="Оставить их сторону">их · ${esc(bot)}</button>`
+      + `<button type="button" class="cfk b" data-k="b" title="Оставить обе, сначала нашу">обе</button></div>`
+      + run(b.a + 1, ob, 'cu') + (b.base >= 0 ? run(b.base + 1, b.mid, 'cb') : '') + '<i class="sep"></i>' + run(b.mid + 1, b.z, 'ct') + '</div>';
+  }).join('');
+}
+function cfWarn(text) { try { edWin().uiErr(text, { title: 'конфликты' }); } catch (e) { say(text, true); } }
+let cfBusy = false;
+async function cfChoose(x, side) {
+  const k = +x.dataset.i, j = +x.dataset.j, f = files[k], w = edWin(); if (!cfHere(f) || cfBusy) return;
+  const path = f.path.slice(prefix.length), name = f.path.slice(f.path.lastIndexOf('/') + 1), again = () => view === 'sheet' ? fillBody(k) : (diffP = readDiff(k));
+  if (edDirty(path)) return cfWarn(`${name} открыт в редакторе с несохранёнными правками. Сначала сохраните его, потом выбирайте сторону.`);
+  cfBusy = true; x.setAttribute('aria-busy', 'true');
+  try {
+    const r = await call('open', { path }), v = r.text, b = w.cfScan(v)[j];
+    if (!b || b.a0 !== +x.dataset.o) { say(`${name}: файл изменился на диске · блоки перечитаны`, true); return await again(); }   // not the block that was shown: choose nothing
+    const end = b.z1 < v.length ? b.z1 + 1 : b.z1, t = v.slice(0, b.a0) + w.cfKeep(v, b, side) + v.slice(end);
+    await call('save', { path, text: t, mtime: r.mtime, crlf: r.crlf });
+    if (w.cfScan(t).length) return await again();   // awaited: the buttons stay off until the new blocks are drawn (a second quick click would hit the next block)
+    await call('gitstage', { path: f.path, push: true });
+    say(`${name}: конфликтов не осталось · добавлен в индекс`); await load(true);
+  } catch (e) { say(e.message === 'conflict' ? `${name}: файл изменился на диске · блоки перечитаны` : `${name}: не удалось записать выбор · ${e.message}`, true); await again(); }
+  finally { cfBusy = false; x.removeAttribute('aria-busy'); }
 }
 // lim: at most so many lines (0: all), info.rest gets how many are left; info is given by the sheet only
 function patchHTML(patch, f, lim, info) {
@@ -592,6 +659,7 @@ $('diff').addEventListener('dblclick', e => {
   const n = +(l.classList.contains('del') ? l.dataset.at : l.dataset.n); if (n) { getSelection().removeAllRanges(); openInEditor(s ? +s.dataset.i : fileSel, n); } });
 // the sheet: one click on a head folds or unfolds the file at once; «ещё N строк» reads the whole file
 $('diff').addEventListener('click', e => {
+  const ck = e.target.closest('.cfk'); if (ck) return cfChoose(ck.closest('.cfx'), ck.dataset.k);
   const m = e.target.closest('.more'); if (m) { const s = S[+m.dataset.i]; if (s) { s.all = true; fillBody(+m.dataset.i); } return; }
   const h = e.target.closest('.fs > .f'); if (!h) return; const k = +h.dataset.i;
   if (e.target.closest('.go')) return openInEditor(k);
@@ -651,6 +719,7 @@ addEventListener('pointerdown', e => { const t = e.target.closest && e.target.cl
 addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.code === 'KeyS') { e.preventDefault(); return; }         // the frame has the focus: without this the browser opens its own save dialog
   if ((e.metaKey || e.ctrlKey) && e.code === 'KeyF' && !e.altKey && !e.shiftKey) { e.preventDefault(); return qOpen(); }   // the browser's own find does not see the frame's lines
+  if (e.key === 'Escape') { try { if (parent !== window && parent.uiErrClose && parent.uiErrClose()) { e.preventDefault(); return; } } catch (err) {} }   // the editor's error window (a conflict warning) closes first
   if (e.key === 'Escape' || (e.altKey && e.code === 'KeyG')) { e.preventDefault(); return back(); }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'Enter') { e.preventDefault(); return openInEditor(fileSel); }
