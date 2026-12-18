@@ -141,6 +141,19 @@
   .dl.del b { font-weight: 400; color: #c9797d; }
   .dl.del.gone { color: #c9797d; text-decoration: none; background: rgba(255,107,111,.1); }   /* a file deleted whole: its lines on red, not struck through */
   .empty { color: var(--dim); font: 400 11px/2 var(--mono); letter-spacing: .06em; }
+  /* the search field (G3, Cmd/Ctrl+F), at the foot of its column: under the history it filters the commits, under the open commit it marks the diff */
+  .qb { position: absolute; z-index: 6; left: clamp(18px, 3.5vw, 52px); width: calc(38vw - 48px); bottom: 28px; display: flex; align-items: baseline; gap: 14px;
+    padding: 0 0 5px 14px; border-bottom: 1px solid rgba(200,210,220,.18); }
+  .qb[hidden] { display: none; }
+  .qb::before { content: ""; position: absolute; left: 0; top: 50%; width: 5px; height: 5px; margin-top: -5px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 9px 2px var(--teal); }
+  .qb.d { left: 44vw; width: min(420px, 34vw); }
+  .qb:focus-within { border-bottom-color: rgba(79,209,197,.55); }
+  #q { flex: 1; min-width: 0; background: none; border: 0; outline: 0; padding: 0; color: #fff; caret-color: var(--teal); font: 400 11px/1.9 var(--mono); letter-spacing: .06em; }
+  #q::placeholder { color: #3d4f5d; }
+  #qn { flex: none; color: var(--dim); font-size: 8px; letter-spacing: .3em; }
+  .cm.hid { display: none; }
+  #diff mark { background: rgba(255,154,60,.18); color: inherit; border-radius: 2px; box-shadow: 0 0 0 1px rgba(255,154,60,.35); }
+  #diff mark.on { background: rgba(255,154,60,.42); color: #fff; box-shadow: 0 0 0 1px rgba(255,170,90,.9), 0 0 12px rgba(255,120,30,.55); }
   .note { position: absolute; z-index: 6; left: clamp(18px, 3.5vw, 52px); bottom: 14px; color: #3d4f5d; font-size: 9px; text-transform: none; letter-spacing: .2em; }
   @media (prefers-reduced-motion: reduce) { #ring .r, #ring .p { animation: none; } #ring { transition: none; } }
 </style>
@@ -166,6 +179,7 @@
     <div class="rule"></div>
     <div id="diff" class="engr noscroll"></div>
   </div>
+  <div class="qb" id="qb" hidden><input id="q" type="text" spellcheck="false" autocomplete="off" aria-label="Поиск"><span class="cap" id="qn"></span></div>
   <div class="note cap" id="note"></div>
 </div>
 
@@ -296,17 +310,26 @@ function render() {
   $('branches').innerHTML = `<div class="br all${shown === '*' ? ' pick' : ''}" data-all="1"><span>все свежие вместе</span></div><div class="bh cap">локальные · ${nLocal}</div>` + BR.slice(0, nLocal).map(row).join('') + (BR.length > nLocal ? `<div class="bh cap">удалённые · последние ${Math.min(maxRemotes, BR.length - nLocal)}</div>` + BR.slice(nLocal).map((b, i) => row(b, i + nLocal)).join('') : '');
   const tcol = { b: CM.some(c => refsOf(c).length), t: CM.some(c => tagsOf(c).length) }; $('rows').style.setProperty('--tx', tx + 'px'); $('rows').classList.toggle('tdn', tx < 190);   // no branch (tag) in the shown history: no branch (tag) column at all
   $('rows').innerHTML = CM.map((c, i) => `<div class="cm engr${c.p.length > 1 ? ' mg' : ''}${c.wt ? ' wt' : ''}" data-i="${i}" style="left:${tx}px;top:${PT + i * rh}px">${hashOf(c, tcol)}<span class="m" title="${esc(c.s)}">${esc(c.s)}</span><span class="a">${esc(c.a)} · ${ago(c.t)}</span></div>`).join('');
+  GEO.tx = tx; GEO.x0 = x0; GEO.PT = PT; place();
+}
+// the rows' places and the graph under them; a history search (G3) leaves out the commits it does not find: the rest close up, each on its own lane
+let qHid = null;
+function place() {
+  const { tx, PT, rh } = GEO, gw = graph.clientWidth, t = qText; let n = 0;
+  qHid = t ? CM.map(c => !hitCM(c, t)) : null; if (t) needFiles(); const pos = CM.map((c, i) => qHid && qHid[i] ? -1 : n++);
+  GEO.y = i => PT + (Math.max(0, pos[i]) + .5) * rh;
+  $('rows').querySelectorAll('.cm').forEach((r, i) => { r.classList.toggle('hid', pos[i] < 0); if (pos[i] >= 0) r.style.top = PT + pos[i] * rh + 'px'; });
   // the graph itself, on its own canvas that scrolls with the rows
-  const gh = PT + CM.length * rh + H * .2; $('gin').style.height = gh + 'px'; $('gin').style.width = gw + 'px';
+  const gh = PT + n * rh + H * .2; $('gin').style.height = gh + 'px'; $('gin').style.width = gw + 'px';
   const ch = Math.min(gh, 16000 / DPR); gC.width = Math.round((tx + 6) * DPR); gC.height = Math.round(ch * DPR); gC.style.width = tx + 6 + 'px'; gC.style.height = ch + 'px';
   const g = gx; g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, tx + 6, ch); g.globalCompositeOperation = 'lighter';
   const seg = (xa, ya, xb, yb, col) => { for (const pass of [0, 1]) { g.strokeStyle = `rgba(${col},${pass ? .9 : .15})`; g.lineWidth = pass ? 1.3 : 5; g.beginPath(); g.moveTo(xa, ya); if (xa === xb) g.lineTo(xb, yb); else g.bezierCurveTo(xa, ya + (yb - ya) * .6, xb, ya + (yb - ya) * .4, xb, yb); g.stroke(); } };
-  CM.forEach((c, i) => {
+  CM.forEach((c, i) => { if (pos[i] < 0) return;
     const y = GEO.y(i), xc = GEO.x(c.l), top = y - rh / 2, bot = y + rh / 2, C = k => LANE[k % LANE.length];
     c.before.forEach((h, k) => { if (h == null) return; if (h === c.h) seg(GEO.x(k), top, xc, y, C(k)); else seg(GEO.x(k), top, GEO.x(k), y, C(k)); });
     c.after.forEach((h, k) => { if (h == null) return; const pass = c.before[k] != null && c.before[k] !== c.h && c.before[k] === h; if (pass) seg(GEO.x(k), y, GEO.x(k), bot, C(k)); if (!pass || c.outs.includes(k)) seg(xc, y, GEO.x(k), bot, C(k)); });
   });
-  CM.forEach((c, i) => {
+  CM.forEach((c, i) => { if (pos[i] < 0) return;
     const x = GEO.x(c.l), y = GEO.y(i), col = LANE[c.l % LANE.length], gr = g.createRadialGradient(x, y, 0, x, y, 11);
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.22, `rgba(${col},.9)`); gr.addColorStop(.5, `rgba(${col},.18)`); gr.addColorStop(1, `rgba(${col},0)`);
     g.fillStyle = gr; g.beginPath(); g.arc(x, y, 11, 0, 6.283); g.fill();
@@ -321,8 +344,8 @@ function backdrop() {
   const g = bg; g.clearRect(0, 0, W, H);
   const st = Math.max(14, Math.round(W / 96)); g.fillStyle = 'rgba(120,170,180,.13)';
   for (let y = st / 2; y < H; y += st) for (let x = st / 2; x < W; x += st) g.fillRect(x, y, 1, 1);
-  strands = []; if (!GEO || !brEl.classList.contains('fold')) return;
-  const el = brEl.querySelector('.br.pick[data-i]'), b = el && BR[+el.dataset.i], ti = b ? CM.findIndex(c => c.h === b.h) : -1; if (ti < 0) return;
+  strands = []; bgC.dataset.strands = 0; if (!GEO || !brEl.classList.contains('fold')) return;
+  const el = brEl.querySelector('.br.pick[data-i]'), b = el && BR[+el.dataset.i], ti = b ? CM.findIndex(c => c.h === b.h) : -1; if (ti < 0 || (qHid && qHid[ti])) return;   // the tip hidden by the search: no strand to some other row
   const gt = graph.offsetTop, y1 = gt + GEO.y(ti) - graph.scrollTop; if (y1 < gt + 6 || y1 > gt + graph.clientHeight) return;
   const x0 = brEl.offsetLeft + 2, y0 = brEl.offsetTop + el.offsetTop + el.offsetHeight / 2 + 8, x1 = graph.offsetLeft + GEO.x(CM[ti].l), col = LANE[CM[ti].l % LANE.length];
   g.globalCompositeOperation = 'lighter'; g.lineWidth = .8;
@@ -330,11 +353,11 @@ function backdrop() {
     const j = (k - 2) * 1.5, c = [x0 + j * .4, y0, x0 + j, y0 + (y1 - y0) * .55, x1 + j * 1.4, y1 - (y1 - y0) * .6, x1 + j * .2, y1 - 5];
     g.strokeStyle = `rgba(${col},${.12 + .14 * (k === 2)})`; g.beginPath(); g.moveTo(c[0], c[1]); g.bezierCurveTo(c[2], c[3], c[4], c[5], c[6], c[7]); g.stroke(); strands.push({ c, col });
   }
-  g.globalCompositeOperation = 'source-over';
+  g.globalCompositeOperation = 'source-over'; bgC.dataset.strands = strands.length;
 }
 function mark() {
   document.querySelectorAll('.cm').forEach((e, k) => e.classList.toggle('sel', k === sel));
-  const r = $('ring'); if (sel < 0 || !CM[sel]) { r.style.display = 'none'; return; }
+  const r = $('ring'); if (sel < 0 || !CM[sel] || (qHid && qHid[sel])) { r.style.display = 'none'; return; }
   r.style.display = ''; r.style.left = GEO.x(CM[sel].l) + 'px'; r.style.top = GEO.y(sel) + 'px';
 }
 
@@ -352,14 +375,14 @@ setInterval(() => { if (asleep()) return; const b = $('fetchB'); if (fetchedAt &
 async function select(i, quiet) {
   if (!CM[i]) return; const back = view === 'sheet' && shownH === CM[i].h ? spot() : null;   // the same commit read again (the window got the focus back): the sheet keeps its place
   sel = i; mark(); const c = CM[i], my = ++selSeq; shownH = c.h; S = []; ++sheetN;
-  if (!quiet) { const y = GEO.y(i); if (y < graph.scrollTop + GEO.rh || y > graph.scrollTop + graph.clientHeight * .8) graph.scrollTop = Math.max(0, y - graph.clientHeight * .35); }
+  if (!quiet && !(qHid && qHid[i])) { const y = GEO.y(i); if (y < graph.scrollTop + GEO.rh || y > graph.scrollTop + graph.clientHeight * .8) graph.scrollTop = Math.max(0, y - graph.clientHeight * .35); }
   const label = c.wt ? 'рабочая папка' : c.h.slice(0, 7), who = c.wt ? (c.p.length ? 'относительно последнего коммита' : 'коммитов ещё нет') : `${esc(c.a)} · ${ago(c.t)} назад`;
   $('chB').hidden = true; $('chH').textContent = c.s; $('chT').innerHTML = labelsOf(c).map(r => refChip(r, laneOf(c), true)).join(''); $('chS').innerHTML = `<b${c.wt ? '' : ' class="hc"'}>${label}</b> · ${who}`;
-  files = []; $('files').innerHTML = ''; $('diff').innerHTML = '<div class="empty">читаю…</div>';   // never the previous commit's files under this one's name
+  files = []; $('files').innerHTML = ''; $('diff').innerHTML = '<div class="empty">читаю…</div>'; reMark();   // never the previous commit's files under this one's name
   let r; try { r = await call('gitshow', { hash: c.h }); } catch (e) { if (my === selSeq) { $('files').innerHTML = ''; $('diff').innerHTML = `<div class="empty">не удалось прочитать коммит</div>`; } return; }
   if (my !== selSeq) return;
   files = r.files || []; $('chH').textContent = (r.msg || c.s).split('\n')[0]; $('chH').title = r.msg || '';
-  $('chB').textContent = r.body || ''; $('chB').hidden = !r.body;
+  $('chB').textContent = r.body || ''; $('chB').hidden = !r.body; c.body = r.body || '';   // the body: the history search finds it in commits opened before
   const more = r.total > files.length ? r.total - files.length : 0;   // the server lists the first few hundred and says how many there are
   $('chS').innerHTML = `<b${c.wt ? '' : ' class="hc"'}>${label}</b> · ${who} · файлов: ${more ? files.length + ' из ' + r.total : files.length}`;
   moreNote = more ? `<div class="empty" id="more">… и ещё ${more}: здесь показаны первые ${files.length}</div>` : '';
@@ -418,11 +441,13 @@ async function fillBody(k) {
   const o = {}, html = part ? patchHTML(s.part.p, f, 0, o) : patchHTML(s.full, f, s.all ? 0 : LIM, o), rest = part ? s.part.more : o.rest, b = e.lastElementChild;
   b.innerHTML = html + (rest ? `<div class="empty more" data-i="${k}">… ещё ${rest} ${lines(rest)}</div>` : !part && s.cut ? '<div class="empty">… дальше обрезано, файл слишком большой</div>' : '');
   b.style.containIntrinsicSize = `auto ${Math.round(b.childElementCount * 20.5) + 6}px`;   // off screen it keeps about its own height
+  reMark();
 }
 function flip(k) {
   const e = secEl(k), d = $('diff'); if (!e) return; const on = !e.classList.contains('shut');
   e.classList.toggle('shut', on); memOf().set(files[k].path, on);
   if (!on) return fillBody(k);
+  reMark();
   if (e.offsetTop < d.scrollTop) { d.scrollTop = e.offsetTop; jumpAt = d.scrollTop; }   // folding the file stuck on top: its head stays where it was
 }
 function goSection(k) { const e = secEl(k), d = $('diff'); if (!e) return; onFile(k); d.scrollTop = e.offsetTop; jumpAt = d.scrollTop; }
@@ -451,7 +476,7 @@ async function readDiff(k) {
   let r; try { r = await call('gitdiff', { hash: c.h, path: f.path, from: f.from || '' }); } catch (e) { if (my === fileSeq) $('diff').innerHTML = `<div class="empty">не удалось прочитать изменения</div>`; return; }
   if (my !== fileSeq) return;
   $('diff').innerHTML = patchHTML(r.patch || '', f); { const a = $('diff').querySelector('.dl.add') || $('diff').querySelector('.dl:not(.hunk):not(.del)'); firstLine = a ? +a.dataset.n || 0 : 0; }
-  $('diff').insertAdjacentHTML('beforeend', (r.cut ? `<div class="empty">… дальше обрезано, файл слишком большой</div>` : '')); $('diff').scrollTop = 0;
+  $('diff').insertAdjacentHTML('beforeend', (r.cut ? `<div class="empty">… дальше обрезано, файл слишком большой</div>` : '')); $('diff').scrollTop = 0; reMark();
 }
 // lim: at most so many lines (0: all), info.rest gets how many are left; info is given by the sheet only
 function patchHTML(patch, f, lim, info) {
@@ -473,6 +498,73 @@ function patchHTML(patch, f, lim, info) {
   if (info) info.rest = rest;
   return out.join('') || `<div class="empty">${f && f.k === 'R' ? (info ? `переименован: ${esc(f.from || '')} → ${esc(f.path)}` : 'файл переименован без изменений') : 'текстовых изменений нет'}</div>`;
 }
+
+/* ---------- search (G3): Cmd/Ctrl+F; over the history a filter, over the open commit the diff's matches ---------- */
+let qMode = 'cm', qText = '', qT = 0, qAt = -1, findBusy = false, findOld = false; const FIND = new Map();   // hash → the paths it changed (gitfind), kept: a commit never changes
+function hitCM(c, t) {
+  if (c.s.toLowerCase().includes(t) || (c.body || '').toLowerCase().includes(t)) return true;
+  if (!c.wt && t.length >= 4 && c.h.startsWith(t)) return true;   // a hash from its start, from 4 signs
+  const f = !c.wt && FIND.get(c.h); return !!f && f.some(p => p.toLowerCase().includes(t));
+}
+// the next shown commit up or down from the chosen one (-1: none)
+function stepCM(d) { for (let i = sel + d; i >= 0 && i < CM.length; i += d) if (!qHid || !qHid[i]) return i; return -1; }
+// the changed files of the shown commits, from the server by 200, without holding up the typing; an older server without gitfind: message and hash only
+async function needFiles() {
+  if (findBusy || findOld) return; findBusy = true;
+  try {
+    for (;;) {
+      const hs = CM.filter(c => !c.wt && !FIND.has(c.h)).slice(0, 200).map(c => c.h); if (!hs.length) break;
+      let r; try { r = await call('gitfind', { hashes: hs }); } catch (e) { if (e.message === 'unknown command') findOld = true; break; }
+      for (const h of hs) FIND.set(h, (r.files && r.files[h]) || []);
+      if (qMode === 'cm' && qText) filterCM(qText);
+    }
+  } finally { findBusy = false; }
+}
+function filterCM(t) {
+  qText = t; place();
+  $('qn').textContent = t ? `${qHid.filter(h => !h).length} из ${CM.length}` : '';
+}
+function unmark() { for (const m of $('diff').querySelectorAll('mark')) { const p = m.parentNode; p.replaceChild(document.createTextNode(m.textContent), m); p.normalize(); } qAt = -1; }
+// light up every match in the shown lines of the diff (text nodes only: the file's text never becomes markup); a folded file is not searched
+function markDiff(t, keep) {
+  const was = qAt; unmark(); if (!t) { $('qn').textContent = ''; return; }
+  for (const l of $('diff').querySelectorAll('.dl:not(.hunk)')) {
+    if (!l.textContent.toLowerCase().includes(t) || l.closest('.fs.shut')) continue;
+    const w = document.createTreeWalker(l, NodeFilter.SHOW_TEXT), ns = []; while (w.nextNode()) ns.push(w.currentNode);
+    for (let n of ns) for (let at = n.nodeValue.toLowerCase().indexOf(t); at >= 0; at = n.nodeValue.toLowerCase().indexOf(t)) {
+      const hit = n.splitText(at); n = hit.splitText(t.length); const m = document.createElement('mark'); hit.replaceWith(m); m.appendChild(hit);
+    }
+  }
+  keep ? qGo(Math.max(0, was), true) : qGo(0);
+}
+// the diff was drawn anew (another commit or file, a file unfolded, «ещё N строк»): its matches again, the place kept, nothing scrolled
+function reMark() { const t = $('q').value.trim().toLowerCase(); if (!$('qb').hidden && qMode === 'diff' && t) markDiff(t, true); }
+function qGo(k, still) {
+  const ms = $('diff').querySelectorAll('mark'); if (!ms.length) { qAt = -1; $('qn').textContent = $('q').value.trim() ? 'нет' : ''; return; }
+  qAt = (k + ms.length) % ms.length; ms.forEach((m, i) => m.classList.toggle('on', i === qAt));
+  const d = $('diff'), r = ms[qAt].getBoundingClientRect(), dr = d.getBoundingClientRect();
+  if (!still && (r.top < dr.top + 40 || r.bottom > dr.bottom - 40)) d.scrollTop += r.top - dr.top - d.clientHeight * .35;
+  $('qn').textContent = `${qAt + 1} / ${ms.length}`;
+}
+function qRun() {
+  const t = $('q').value.trim().toLowerCase();
+  if (qMode === 'cm') { unmark(); filterCM(t); } else { if (qText) filterCM(''); markDiff(t); }
+}
+function qOpen() {
+  const b = $('qb'), m = zone === 'files' ? 'diff' : 'cm', q = $('q');
+  if (m !== qMode || b.hidden) { qMode = m; b.classList.toggle('d', m === 'diff'); q.placeholder = m === 'diff' ? 'найти в изменениях' : 'сообщение, хеш или файл'; qRun(); }
+  b.hidden = false; q.focus(); q.select();
+}
+function qClose() { clearTimeout(qT); $('q').value = ''; qRun(); $('qb').hidden = true; $('q').blur(); }
+$('q').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(qRun, 120); });
+$('q').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if ($('q').value) { clearTimeout(qT); $('q').value = ''; qRun(); } else qClose(); return; }   // first clear, then close; never leaves the git screen
+  if (e.key !== 'Enter') return;
+  e.preventDefault(); e.stopPropagation(); const d = e.shiftKey ? -1 : 1;
+  if (qMode === 'cm') { clearTimeout(qT); qRun(); const k = stepCM(d); if (k >= 0) select(k); return; }
+  const t = $('q').value.trim().toLowerCase(); clearTimeout(qT);
+  if (!$('diff').querySelector('mark')) markDiff(t); else qGo(qAt + d);   // the diff was read anew (another commit, a file unfolded): search it again
+});
 
 /* ---------- events ---------- */
 $('rows').addEventListener('click', e => { const r = e.target.closest('.cm'); if (!r) return; const c = CM[+r.dataset.i]; if (c && !c.wt && e.target.closest('.h')) return copyHash(c.h); select(+r.dataset.i, true); });   // the hash copies, the rest of the row opens
@@ -558,10 +650,11 @@ let zone = 'cm';   // ↑/↓ go through the part last clicked: the commit histo
 addEventListener('pointerdown', e => { const t = e.target.closest && e.target.closest('#side, #graph, #branches'); if (t) zone = t.id === 'side' ? 'files' : 'cm'; }, true);
 addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.code === 'KeyS') { e.preventDefault(); return; }         // the frame has the focus: without this the browser opens its own save dialog
+  if ((e.metaKey || e.ctrlKey) && e.code === 'KeyF' && !e.altKey && !e.shiftKey) { e.preventDefault(); return qOpen(); }   // the browser's own find does not see the frame's lines
   if (e.key === 'Escape' || (e.altKey && e.code === 'KeyG')) { e.preventDefault(); return back(); }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'Enter') { e.preventDefault(); return openInEditor(fileSel); }
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (e.shiftKey || zone === 'files') { const k = fileSel + (e.key === 'ArrowDown' ? 1 : -1); if (files[k]) showFile(k); } else select(Math.max(0, Math.min(CM.length - 1, sel + (e.key === 'ArrowDown' ? 1 : -1)))); }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (e.shiftKey || zone === 'files') { const k = fileSel + (e.key === 'ArrowDown' ? 1 : -1); if (files[k]) showFile(k); } else { const k = stepCM(e.key === 'ArrowDown' ? 1 : -1); if (k >= 0) select(k); } }
 });
 $('back').addEventListener('click', back);
 $('fetchB').addEventListener('click', () => fetchNow(true));
