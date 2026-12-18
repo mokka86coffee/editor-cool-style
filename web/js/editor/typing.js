@@ -9,10 +9,20 @@ ta.addEventListener('keyup', e => { if (/^(Arrow|Page|Home|End)/.test(e.key)) re
 document.addEventListener('selectionchange', () => { if (document.activeElement === ta) queueDraw(); });
 edBody.addEventListener('scroll', () => { edBody.style.setProperty('--top', Math.min(48, edBody.scrollTop) + 'px'); queueDraw(); }, { passive: true });
 // A word is letters, digits, _ and $ only: a dot ends it, so in a.b each name is its own word. The browser on a Mac takes a.b for one word
-// (double click, Alt+Backspace, Alt+arrows), so these go through here. Stepping skips what is not a word, then the word; deleting stops at a line break.
+// (double click, Alt+Backspace, Alt+arrows), so these go through here. One step (Alt+arrows; Alt+Backspace and Alt+Delete take the same) skips
+// spaces and tabs, then takes one piece: a word, one bracket, or a run of other marks (=> ++; ,). A line break is a stop of its own: spaces up to
+// the start or the end of a line stop there, and the next step crosses the line break alone, as in VS Code.
 const wordCh = c => c !== undefined && /[\p{L}\p{N}_$]/u.test(c);
-const wordBack = (v, i, nl) => { while (i > 0 && !wordCh(v[i - 1]) && (nl || v[i - 1] !== '\n')) i--; while (i > 0 && wordCh(v[i - 1])) i--; return i; };
-const wordFwd = (v, i, nl) => { while (i < v.length && !wordCh(v[i]) && (nl || v[i] !== '\n')) i++; while (i < v.length && wordCh(v[i])) i++; return i; };
+const blankCh = c => c === ' ' || c === '\t';
+const BRACKET = '()[]{}', markCh = c => c !== undefined && c !== '\n' && !blankCh(c) && !wordCh(c) && !BRACKET.includes(c);
+const piece = (v, i, d) => {   // d = -1 back, 0 forward: the far end of the piece next to i
+  const at = j => v[j + d], go = j => j + (d ? -1 : 1), end = j => d ? j <= 0 : j >= v.length;
+  const from = i; while (!end(i) && blankCh(at(i))) i = go(i);
+  if (end(i) || at(i) === '\n') return i !== from ? i : end(i) ? i : go(i);
+  const c = at(i); if (BRACKET.includes(c)) return go(i);
+  const same = wordCh(c) ? wordCh : markCh; while (!end(i) && same(at(i))) i = go(i); return i;
+};
+const wordBack = (v, i) => piece(v, i, -1), wordFwd = (v, i) => piece(v, i, 0);
 ta.addEventListener('mousedown', e => {   // a double click selects the word under it, not the whole a.b
   if (e.detail !== 2 || e.button || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
   const v = ta.value, i = ta.selectionStart; if (ta.selectionEnd !== i || !(wordCh(v[i]) || (wordCh(v[i - 1]) && v[i] !== undefined && !/\s/.test(v[i])))) return;   // a blank or the line end after a word: the browser's own
@@ -30,12 +40,12 @@ ta.addEventListener('keydown', e => {
     const h = cur.hist[cur.hist.length - 1]; if (h) { h.s0 = [s, s]; h.s1 = [a, a]; h.lock = true; }
   };
   if (altW && (k === 'ArrowLeft' || k === 'ArrowRight')) {
-    e.preventDefault(); const back = ta.selectionDirection === 'backward', anc = back ? en : s, f = k === 'ArrowLeft' ? wordBack(v, back ? s : en, true) : wordFwd(v, back ? s : en, true);
+    e.preventDefault(); const back = ta.selectionDirection === 'backward', anc = back ? en : s, f = k === 'ArrowLeft' ? wordBack(v, back ? s : en) : wordFwd(v, back ? s : en);
     if (e.shiftKey) ta.setSelectionRange(Math.min(anc, f), Math.max(anc, f), f < anc ? 'backward' : 'forward'); else ta.setSelectionRange(f, f);
     return;
   }
-  if (altW && k === 'Delete') { const b = s === en ? wordFwd(v, s, false) : s; if (b > s) cut(s, b); return; }   // a selection or a line break: the browser's own delete
-  if (altBk && !(s === en && (v[s - 1] === ' ' || v[s - 1] === '\t'))) { const a = s === en ? wordBack(v, s, false) : s; if (a < s) cut(a, s); return; }
+  if (altW && k === 'Delete') { const b = s === en ? wordFwd(v, s) : s; if (b > s) cut(s, b); return; }   // a selection: the browser's own delete
+  if (altBk && !(s === en && (v[s - 1] === ' ' || v[s - 1] === '\t'))) { const a = s === en ? wordBack(v, s) : s; if (a < s) cut(a, s); return; }
   if (k === 'Tab') {
     e.preventDefault();
     if (s === en && !e.shiftKey) return insert(unit);
