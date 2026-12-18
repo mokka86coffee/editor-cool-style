@@ -152,7 +152,8 @@ async function enter(take) {
     }
     away = false;
     const my = ++treeSeq, t = await call('tree'); if (my === treeSeq) setFiles(t.files); document.title = rootName + ' · Beacon'; pocketLoad(); tkRoot(); meetSync();
-    if (cur && cur.lv && cur.lv.halted && cur.lv.on && !cur.lv.busy && !cur.dirty) runLive(cur);   // a Live run cut off by haltRuns runs again
+    const lvd = order.find(x => x.lv && x.lv.on && x.lv.halted);   // Live is on in one file only: its run cut off by haltRuns runs again, open in front or not
+    if (lvd && !lvd.lv.busy && !lvd.dirty) runLive(lvd);
     for (const d of order) call('open', { path: d.path }).then(r => { if (r.mtime !== d.mtime) { if (d.dirty) d.conflict = true; else onDiskChange(d.path, r.mtime); } }).catch(() => {});   // after a reconnect: watch the open files again
   } catch (e) {} finally { entering = false; }
   paintTag(); readBranch(); if (first && !order.length) palette('tree');   // the tree offers itself once, on the tab's first connection
