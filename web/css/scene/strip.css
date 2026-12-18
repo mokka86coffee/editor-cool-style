@@ -58,3 +58,10 @@
 #wPop[data-m=meet] h3 { margin-bottom: 14px; font-size: 10px; }
 #wPop[data-m=meet] form { gap: 14px; margin-bottom: 10px; } #wPop[data-m=meet] input { padding: 12px 0; font-size: 14px; } #wPop[data-m=meet] form button { padding: 8px 0; font-size: 10px; }
 #wPop[data-m=meet] .row { gap: 14px; padding-top: 10px; padding-bottom: 10px; } #wPop[data-m=meet] .row button { font-size: 15px; } #wPop[data-m=meet] .msg { font-size: 11px; }
+/* the time by mouse (strip.js meetSlots): half-hour buttons and «+15 мин · +30 · +1 ч», thin frames in the window's font, wrapped in its width */
+#wPop .slots, #wPop .quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+#wPop .quick { padding-bottom: 10px; border-bottom: 1px solid rgba(79,209,197,.12); }
+#wPop .slots button, #wPop .quick button { background: none; border: 1px solid rgba(79,209,197,.28); border-radius: 4px; padding: 5px 8px; color: #8fdcd3; font: inherit; font-size: 11px; letter-spacing: .04em; cursor: var(--mcp); }
+#wPop .slots button:hover:not(:disabled), #wPop .quick button:hover:not(:disabled) { color: #fff; border-color: rgba(79,209,197,.7); background: rgba(79,209,197,.08); }
+#wPop .slots button:disabled, #wPop .quick button:disabled { color: #3c4e5a; border-color: rgba(93,116,130,.18); cursor: default; }
+#wPop .slots .late { color: #5d7482; font-size: 11px; padding: 5px 0; }

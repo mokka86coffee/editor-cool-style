@@ -133,6 +133,19 @@ function meetRemind(list, b) {
   }
 }
 
+// the time by mouse, under the meetings field: half-hour buttons from the next half-hour mark to 20:00 today (the started one dimmed for
+// orientation, earlier ones not drawn, a time some meeting of today already has dimmed; none left from 20:00 → «на сегодня поздно»), and
+// «+15 мин», «+30», «+1 ч» from now rounded up to 5 minutes (dimmed past midnight). Painted again with every wPaint, no timer of its own;
+// a click puts «ЧЧ:ММ » before the typed title (wp click handler), the typed «10:30 название» stays as it was.
+const hhmm = t => String(t / 60 | 0).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+function meetSlots(list) {
+  const d = new Date(), now = d.getHours() * 60 + d.getMinutes(), busy = new Set(list.map(o => o.m.at)), b = (t, txt, off) => `<button type="button" data-at="${hhmm(t)}"${off ? ' disabled' : ''}>${txt}</button>`;
+  let g = '';
+  if (now < 20 * 60) for (let t = Math.floor(now / 30) * 30; t <= 20 * 60; t += 30) g += b(t, hhmm(t), t <= now || busy.has(hhmm(t)));
+  const q = [[15, '+15 мин'], [30, '+30'], [60, '+1 ч']].map(([n, txt]) => { const t = Math.ceil((now + n) / 5) * 5; return b(t % 1440, txt, t >= 1440); }).join('');
+  return `<div class="slots">${g || '<span class="late">на сегодня поздно</span>'}</div><div class="quick">${q}</div>`;
+}
+
 // the small list above the strip: coins or meetings, add and remove
 const wp = $('wPop'); let wMsg = '';
 function wOpen(mode) { if (!mode) return wClose(); wp.dataset.m = mode; wMsg = ''; wp.hidden = false; wPaint(); const i = wp.querySelector('input'); if (i) i.focus(); }
@@ -152,6 +165,7 @@ function wPaint(keep) {
   } else {
     const d = new Date(), list = meetToday();
     wp.innerHTML = `<h3><span>встречи</span><span>${d.toLocaleDateString('ru', { day: 'numeric', month: 'long' })}</span></h3><form><input type="text" maxlength="80" spellcheck="false" autocomplete="off" placeholder="10:30 название" aria-label="Время и название"><button type="button" id="wKind" title="Переключить: только сегодня или каждый будний день">${meetOnce ? 'сегодня' : 'по будням'}</button></form>`
+      + meetSlots(list)
       + (list.length ? list.map(o => `<div class="row ${o.state}${o === list.find(n => n.state === 'next' && n.in > 0) ? ' near' : ''}"><time>${o.m.at}</time><span class="t">${esc(o.m.title)}</span><span class="st">${o.state === 'now' ? 'сейчас' : o.state === 'done' ? '' : o.m.wd ? 'будни' : 'сегодня'}</span><button type="button" data-i="${o.i}" aria-label="Убрать">×</button></div>`).join('') : `<div class="row"><span class="st">${d.getDay() % 6 ? 'на сегодня ничего' : 'выходной, встреч нет'}</span></div>`)
       + `<div class="msg${!wMsg && mt.err ? ' dim' : ''}">${esc(wMsg || (mt.err ? 'не сохранено' : ''))}</div>`;
   }
@@ -184,6 +198,7 @@ wp.addEventListener('submit', async e => {
 wp.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'wKind') { meetOnce = !meetOnce; wPaint(true); const i = wp.querySelector('input'); if (i) i.focus(); return; }   // the click moved the focus onto the button; the field keeps it
+  if (b.dataset.at) { const i = wp.querySelector('input'); i.value = b.dataset.at + ' ' + i.value.replace(/^\s*\d{1,2}[:.\s]\d{2}(\s+|$)/, '').trimStart(); i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
   if (b.id === 'wxGeo') { wMsg = '· спрашиваю у браузера, где вы…'; wPaint(true); return wxLocate(true); }
   if (b.dataset.x) { coins = coins.filter(t => t !== b.dataset.x); lsSet('beacon-coins', coins); paintCoins(); wPaint(true); }
   else if (b.dataset.i) { meets.splice(+b.dataset.i, 1); meetSave(); wPaint(true); meetTick(); }
