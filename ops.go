@@ -58,6 +58,8 @@ type request struct {
 	Word   string          `json:"word"`  // tcomplete: the word to complete, unquoted
 	Kind   string          `json:"kind"`  // tcomplete: path, dir, branch, rbranch, npm or root
 
+	NoHook bool `json:"noHook"` // gitprep: "git commit --no-verify", the pre-commit and commit-msg hooks do not run
+
 	gen [2]int64 // termGen and commitGen of the socket when the request was read: see runSteps
 }
 

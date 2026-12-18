@@ -11,6 +11,8 @@
 #   D32  the window closed during push: push goes on and ends; Alt+K shows it while it runs
 #   D144 opening the window takes everything ("git add -A"): after a merge with a conflict fixed on disk (the merge commit goes through),
 #        after a page reload with a file staged by hand; a conflict block left in a file stops the commit and the window names the file
+#   NV   the tick "без проверок": git commit --no-verify, the pre-commit hook does not run (ticked at once after opening too: the stop
+#        that beats the start of git starts it over); the tick is off at each opening
 #   LNK  a failed commit: file names in the log are links; a click opens the file (at line:col when the output has one), the window closes
 #   python3 .claude/tests/commit_term.py [binary]      (no binary: build this tree)
 import os, sys, subprocess, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -312,5 +314,31 @@ with browser() as br:
     ok = waits(pg, "$('cm').hidden && cur && cur.path === 'src/a.js'", 'src/a.js to open (LNK2b)', 5)
     at = ev(pg, "cur ? caret() : null")
     check('LNK2b a click on "3:7" opens src/a.js with the caret on line 3, column 7, the window closed', ok and at == [2, 6], (ok, at))
+    stop(srv)
+# ---- NV: "без проверок" = git commit --no-verify: a failing pre-commit does not run; the tick is off at each opening
+d = project({'a.txt': 'one\n'}, git=True)
+for c in (['config', 'user.name', 't'], ['config', 'user.email', 't@t']): git(d, *c)
+open(os.path.join(d, 'a.txt'), 'a').write('two\n'); ran = d + '-hook-ran'
+hk = os.path.join(d, '.git', 'hooks', 'pre-commit'); open(hk, 'w').write('#!/bin/sh\nsleep 2\ntouch "%s"\necho "hook: errors"\nexit 1\n' % ran); os.chmod(hk, 0o755)
+with browser() as br:
+    srv = start(binary, d, cwd=REPO); pg = page(br, srv.url); ready(pg)
+    ev(pg, "localStorage.setItem('beacon-commit-msg', ''), localStorage.setItem('beacon-commit-push', '0')")
+    # a: without the tick the hook runs and the commit fails
+    key(pg, 'Alt+k'); ok = waits(pg, "!$('cm').hidden && cm.phase === 'bad' && !cmBusy", 'the hook to fail (NVa)', 15)
+    ok = ok and waits(pg, "cmOut.textContent.includes('hook: errors')", "the hook's output (NVa)", 5)
+    check('NVa no tick: the pre-commit hook runs (its mark is made) and the commit fails', ok and os.path.exists(ran), (ok, ev(pg, LOG)[-200:]))
+    os.remove(ran); pg.focus('#cmMsg'); key(pg, 'Escape', .3)
+    # b: the window opened again: the tick is off; ticked while the hook sleeps, git starts over with --no-verify and the commit goes through
+    key(pg, 'Alt+k'); w1 = waits(pg, "!$('cm').hidden && cm.phase === 'hook' && cmBusy", 'git to start (NVb)', 15); off = ev(pg, "$('cmNoHook').checked")
+    ev(pg, "$('cmNoHook').click()"); w2 = waits(pg, "cm.phase === 'ready' && cm.nohook", 'git to wait without the hooks (NVb)', 15)
+    pg.focus('#cmMsg'); key(pg, 'Meta+a', .05); pg.keyboard.type('NVb subject'); pg.click('#cmGo')
+    w3 = waits(pg, "cm.phase === 'done'", 'the commit NVb', 15); time.sleep(2.5); log = ev(pg, LOG); ok = [w1, w2, w3] == [True] * 3
+    check('NVb the tick off at opening; ticked: "git commit --no-verify", the hook never ran, the log says "проверки пропущены", the commit is made',
+          ok and off is False and not os.path.exists(ran) and 'проверки пропущены' in log and '--no-verify' in log and git(d, 'log', '-1', '--format=%s').strip() == 'NVb subject', ([w1, w2, w3], off, os.path.exists(ran), ev(pg, "[cm.phase, cmBusy, cm.armed, cm.restart, $('cmState').textContent, cmMsg.value]"), log[-300:]))
+    # c: the next opening has the tick off again, and the hook runs
+    open(os.path.join(d, 'a.txt'), 'a').write('three\n'); pg.focus('#cmMsg'); key(pg, 'Escape', .3)
+    key(pg, 'Alt+k'); ok = waits(pg, "!$('cm').hidden && cm.phase === 'bad' && !cmBusy", 'the hook to fail again (NVc)', 15)
+    check('NVc opened again: the tick is off and the hook runs again', ok and ev(pg, "$('cmNoHook').checked") is False and os.path.exists(ran), (ok, ev(pg, "$('cmNoHook').checked")))
+    pg.focus('#cmMsg'); key(pg, 'Escape', .3)
     stop(srv)
 done('commit_term')

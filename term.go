@@ -958,7 +958,8 @@ var commitArgs = []string{"commit", "--cleanup=whitespace", "--no-verbose"}
 // A conflict stops it before git runs: a file git still holds in conflict, a
 // staged one with a conflict block in its new lines, or, with all set, one
 // addAll left out for its block. The answer names the files (markers) and has
-// no run (D144).
+// no run (D144). That check is Beacon's own, not a hook: noHook (the "без
+// проверок" tick) skips the pre-commit and commit-msg hooks, never it.
 func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
 	top, ok := gitTop(root)
 	if !ok {
@@ -989,7 +990,11 @@ func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
 	var steps []termStep
 	trace := filepath.Join(dir, "trace2")
 	commitEnv := append(append([]string{}, env...), "GIT_TRACE2_EVENT="+trace) // how each hook ended: git itself ignores a failed post-commit
-	steps = append(steps, termStep{cmd: gitCmd(top, commitEnv, commitArgs...), echo: "$ git commit", hold: true, check: func() map[string]any {
+	args, echo := commitArgs, "$ git commit"
+	if r.NoHook {
+		args, echo = append(append([]string{}, commitArgs...), "--no-verify"), "$ git commit --no-verify"
+	}
+	steps = append(steps, termStep{cmd: gitCmd(top, commitEnv, args...), echo: echo, hold: true, check: func() map[string]any {
 		if n := postCommitCode(trace); n != 0 {
 			return map[string]any{"hookCode": n}
 		}
