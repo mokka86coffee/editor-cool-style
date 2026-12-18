@@ -122,6 +122,7 @@
   .fg { margin: 4px 0 2px; color: var(--red); opacity: .85; } .fg.rest { margin-top: 10px; color: var(--dim); opacity: 1; }
   .dl:not(.hunk):not(.del) { cursor: alias; }
   .f .bar { margin-left: 10px; display: flex; gap: 2px; flex: none; } .f .bar u { width: 5px; height: 5px; background: var(--teal); opacity: .85; } .f .bar u.d { background: var(--red); }
+  .f .num { flex: none; font-style: normal; font-size: .92em; letter-spacing: .02em; color: #56697b; } .f .num + .bar { margin-left: 0; }
   /* the sheet («все сразу»): no list on top, each file's row heads its own part of the run and sticks to the top while its changes go by */
   #side.sheet #files, #side.sheet .rule { display: none; }
   .fs { margin-bottom: 12px; }
@@ -139,6 +140,7 @@
   .dl.add b { font-weight: 400; color: #fff; text-shadow: 0 0 10px rgba(79,209,197,.9); }
   .dl.del { color: #7a5a5e; text-decoration: line-through; text-decoration-color: rgba(255,107,111,.4); } .dl.del::after { background: var(--red); box-shadow: 0 0 6px 1px var(--red); }
   .dl.del b { font-weight: 400; color: #c9797d; }
+  .dl.del.gone { color: #c9797d; text-decoration: none; background: rgba(255,107,111,.1); }   /* a file deleted whole: its lines on red, not struck through */
   .empty { color: var(--dim); font: 400 11px/2 var(--mono); letter-spacing: .06em; }
   .note { position: absolute; z-index: 6; left: clamp(18px, 3.5vw, 52px); bottom: 14px; color: #3d4f5d; font-size: 9px; text-transform: none; letter-spacing: .2em; }
   @media (prefers-reduced-motion: reduce) { #ring .r, #ring .p { animation: none; } #ring { transition: none; } }
@@ -370,7 +372,7 @@ function groupOf(k) { const nc = files.filter(f => f.conflict).length; return !n
 // a file's row: a line of the list («по файлу») and the head of its part of the sheet («все сразу») are the same
 function fileRow(f, k) {
   const p = f.path.lastIndexOf('/');
-  return `<div class="f engr${f.conflict ? ' cf' : ''}" data-i="${k}" title="${esc(f.path)}${f.from ? ' ← ' + esc(f.from) : ''}${f.add >= 0 ? ` · +${f.add} −${f.del}` : ''}" style="--c:${f.conflict ? 'var(--red)' : f.k === 'A' ? 'var(--teal)' : f.k === 'D' ? 'var(--red)' : f.k === 'R' ? 'var(--blue)' : 'var(--hot)'}">${esc(f.path.slice(p + 1))}<span>${esc(p < 0 ? '' : f.path.slice(0, p))}${f.from ? ' ← ' + esc(f.from) : ''}</span>${goBtn(f)}<i class="bar">${'<u></u>'.repeat(bars(f.add))}${'<u class="d"></u>'.repeat(bars(f.del))}</i></div>`;
+  return `<div class="f engr${f.conflict ? ' cf' : ''}" data-i="${k}" title="${esc(f.path)}${f.from ? ' ← ' + esc(f.from) : ''}${f.add >= 0 ? ` · +${f.add} −${f.del}` : ''}" style="--c:${f.conflict ? 'var(--red)' : f.k === 'A' ? 'var(--teal)' : f.k === 'D' ? 'var(--red)' : f.k === 'R' ? 'var(--blue)' : 'var(--hot)'}">${esc(f.path.slice(p + 1))}<span>${esc(p < 0 ? '' : f.path.slice(0, p))}${f.from ? ' ← ' + esc(f.from) : ''}</span>${goBtn(f)}${f.add >= 0 ? `<i class="num">+${f.add} −${f.del}</i>` : ''}<i class="bar">${'<u></u>'.repeat(bars(f.add))}${'<u class="d"></u>'.repeat(bars(f.del))}</i></div>`;
 }
 function listHTML() { return files.map((f, k) => groupOf(k) + fileRow(f, k)).join('') + moreNote; }
 
@@ -452,7 +454,7 @@ async function readDiff(k) {
 // lim: at most so many lines (0: all), info.rest gets how many are left; info is given by the sheet only
 function patchHTML(patch, f, lim, info) {
   if (/^Binary files /m.test(patch)) return `<div class="empty">двоичный файл</div>`;
-  const out = [], L = patch.split('\n'); let o = 0, n = 0, on = false, kept = 0, rest = 0;
+  const out = [], L = patch.split('\n'), del = f && f.k === 'D' ? 'dl del gone' : 'dl del'; let o = 0, n = 0, on = false, kept = 0, rest = 0;
   const put = (...x) => { for (const l of x) if (lim && kept >= lim) rest++; else { out.push(l); kept++; } };
   const pair = (a, b) => { let i = 0; const m = Math.min(a.length, b.length); while (i < m && a[i] === b[i]) i++; let j = 0; while (j < m - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++; const w = s => i + j >= s.length || (i === 0 && j === 0) ? esc(s) : esc(s.slice(0, i)) + '<b>' + esc(s.slice(i, s.length - j)) + '</b>' + esc(s.slice(s.length - j)); return [w(a), w(b)]; };
   for (let i = 0; i < L.length; i++) {
@@ -463,7 +465,7 @@ function patchHTML(patch, f, lim, info) {
       const [a, b] = pair(l.slice(1), L[i + 1].slice(1)); put(`<span class="dl del" data-n="${o++}">${a || ' '}</span>`, `<span class="dl add" data-n="${n++}">${b || ' '}</span>`); i++; continue;
     }
     if (l[0] === '+') put(`<span class="dl add" data-n="${n++}">${esc(l.slice(1)) || ' '}</span>`);
-    else if (l[0] === '-') put(`<span class="dl del" data-n="${o++}">${esc(l.slice(1)) || ' '}</span>`);
+    else if (l[0] === '-') put(`<span class="${del}" data-n="${o++}">${esc(l.slice(1)) || ' '}</span>`);
     else if (l[0] === ' ' || l === '') { if (l === '' && i === L.length - 1) break; put(`<span class="dl" data-n="${n}">${esc(l.slice(1)) || ' '}</span>`); o++; n++; }
   }
   if (info) info.rest = rest;

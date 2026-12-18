@@ -184,6 +184,8 @@ with browser() as br:
     # D43: double click on the second file of a commit (not chosen yet) opens it on its first change
     pg.evaluate("window.__opened = []; addEventListener('message', e => { if (e.data && e.data.t === 'beacon-open-file') __opened.push(e.data); })")
     sel('two files'); fw("document.querySelectorAll('#files .f').length === 2 && document.querySelectorAll('#diff .dl.add').length > 0", 'two files diff')
+    nm = F("[...document.querySelectorAll('#files .f')].map(f => [f.title.split(' ')[0], (f.querySelector('.num') || {}).textContent, !!f.querySelector('.bar')])")
+    check('NM: «по файлу» — у файлов коммита числа +N −M слева от полосок', nm == [['c.txt', '+1 −1', True], ['d.txt', '+1 −1', True]] and F("[...document.querySelectorAll('#files .f')].every(f => f.querySelector('.num').nextElementSibling === f.querySelector('.bar'))"), nm)
     fr().dblclick('#files .f[data-i="1"]')
     ok = waits(pg, "window.__opened.length > 0", 'open-file')
     o = pg.evaluate("__opened[0] || null")
@@ -268,10 +270,25 @@ with browser() as br:
     F2("dispatchEvent(new Event('focus'))"); time.sleep(1.5); fw2(SH, 'sheet reread', 3)
     y1 = F2(REL)
     check('sheet: после возврата фокуса лента на том же месте (файл на той же высоте)', y0[0] > 0 and y1[0] > 0 and abs(y1[1] - y0[1]) <= 2, (y0, y1))
+    # NM: +N −M in the headers; a file deleted whole: red background, not struck through; a lone deleted line still struck
+    nm = {n: F2(f"({SEC(n)}.querySelector('.f .num') || {{}}).textContent || null") for n in ['a.txt', 'big.txt', 'img.bin', 'gone.txt']}
+    check('NM: «все сразу» — числа +N −M в заголовках, у двоичного нет', nm == {'a.txt': '+1 −1', 'big.txt': '+75 −75', 'img.bin': None, 'gone.txt': '+0 −3'}, nm)
+    DS = lambda name: F2(f"[...{SEC(name)}.querySelectorAll('.dl.del')].map(l => [getComputedStyle(l).textDecorationLine, getComputedStyle(l).backgroundColor])")
+    fr2().click(HD('gone.txt'), position={'x': 30, 'y': 8}); fw2(f"{SEC('gone.txt')}.querySelectorAll('.dl.del').length === 3", 'gone.txt open', 3)
+    if shut('a.txt'): fr2().click(HD('a.txt'), position={'x': 30, 'y': 8}); fw2(f"{SEC('a.txt')}.querySelectorAll('.dl.del').length === 1", 'a.txt open', 3)
+    gs, aS = DS('gone.txt'), DS('a.txt')
+    check('NM: «все сразу» — удалённый целиком файл: красный фон, без зачёркивания', len(gs) == 3 and all(x[0] == 'none' and x[1].startswith('rgba(255, 107, 111') for x in gs), gs)
+    check('NM: «все сразу» — одиночная удалённая строка в изменённом файле зачёркнута', len(aS) == 1 and aS[0][0] == 'line-through' and aS[0][1] == 'rgba(0, 0, 0, 0)', aS)
+    fr2().click(HD('gone.txt'), position={'x': 30, 'y': 8}); fw2(f"{SEC('gone.txt')}.classList.contains('shut')", 'gone.txt folded', 2)
     # the view is remembered after a reload
     fr2().click('#viewB [data-v="file"]'); time.sleep(.3); p2.reload(); ready(p2); key(p2, 'Alt+g')
     fw2("document.querySelectorAll('#files .f').length > 0", 'file view after reload', 12)
     check('sheet: выбранный вид помнится после перезагрузки', F2("!document.getElementById('side').classList.contains('sheet') && getComputedStyle(document.getElementById('files')).display !== 'none'"), F2("document.getElementById('side').className"))
+    FD = "[...document.querySelectorAll('#diff .dl.del')].map(l => [getComputedStyle(l).textDecorationLine, getComputedStyle(l).backgroundColor])"
+    C2('sheet'); fw2("document.querySelectorAll('#files .f').length === 6", 'sheet in file view', 4)
+    fr2().click(f"#files .f[title^='gone.txt']"); fw2("document.querySelectorAll('#diff .dl.del').length === 3", 'gone.txt in file view', 3); gs = F2(FD)
+    fr2().click(f"#files .f[title^='a.txt']"); fw2("document.querySelectorAll('#diff .dl.del').length === 1 && document.querySelector('#diff .dl.del').dataset.n === '30'", 'a.txt in file view', 3); aS = F2(FD)
+    check('NM: «по файлу» — удалённый целиком файл: красный фон, без зачёркивания; одиночная удалённая строка зачёркнута', len(gs) == 3 and all(x[0] == 'none' and x[1].startswith('rgba(255, 107, 111') for x in gs) and aS == [['line-through', 'rgba(0, 0, 0, 0)']], (gs, aS))
     check('sheet: нет ошибок в консоли', not p2.errs, p2.errs[:3])
     stop(srv2)
 done('git_screen')
