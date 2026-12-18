@@ -99,7 +99,7 @@
 
 Страница шлёт `{id, op, ...}`, сервер отвечает `{id, ok, ...}`; события идут без `id` с полем `ev`.
 
-Команды (`op`): `hello tree open fmt fix save close dirs chroot branch search peek def githead gitlog gitshow gitdiff gitfetch gitbranchdel gitpushdel gitchanges gitprep gitmsg gitstage gitpush pocket pocketsave tasks taskssave commitkill term termkill live livestop`.
+Команды (`op`): `hello tree open fmt fix save close dirs chroot branch search peek def githead gitlog gitshow gitdiff gitsheet gitfetch gitbranchdel gitpushdel gitchanges gitprep gitmsg gitstage gitpush pocket pocketsave tasks taskssave commitkill term termkill live livestop`.
 
 События (`ev`): изменения файлов на диске, `live`, `term`, `commit`, `session`.
 
