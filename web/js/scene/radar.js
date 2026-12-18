@@ -30,9 +30,16 @@ async function rdLoad() {
   rd.chg = []; rd.msg = r.none ? 'папка не под git' : r.err || !r.ok ? 'изменения не получены' : '';
   if (r.ok && !r.none) {
     const pre = r.prefix || '';
+    const seen = new Set((r.files || []).map(f => f.path));
     for (const f of r.files || []) {
       if (!f.path.startsWith(pre) || f.path.length === pre.length) continue;        // above the opened folder: not on the radar
       rd.chg.push({ path: f.path.slice(pre.length), st: rdSt(f.x, f.y), add: f.add, del: f.del, mt: f.mt || 0 });
+    }
+    // a staged rename (R, after "git add -A" of the commit window) is one entry for two files: the place it left is still a deleted file
+    for (const f of r.files || []) {
+      const o = f.x === 'R' && f.from;
+      if (!o || seen.has(o) || !o.startsWith(pre) || o.length === pre.length) continue;
+      seen.add(o); rd.chg.push({ path: o.slice(pre.length), st: 'D', add: -1, del: -1, mt: 0 });
     }
     if (!rd.chg.length) rd.msg = 'изменений нет';
   }

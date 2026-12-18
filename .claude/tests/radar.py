@@ -344,4 +344,21 @@ with browser() as br:
           len(labs) >= 3 and not bad and not any(cross(a, tag) for a in labs), (labs, bad, tag))
     if os.environ.get('D136_SHOT'): pg.screenshot(path=os.environ['D136_SHOT'])
     end(srv, pg, 'D136')
+    # ---- D154: opening the commit window ("git add -A", D144) keeps every changed file on the radar: a moved file becomes one staged
+    # rename R in git status, and its old place (deleted) used to vanish once the radar asked git again; ten openings, a reload at each ----
+    d = repo(12, [0, 4, 7], [2, 9], {'src/newdir/n1.ts': 'export const n = 1;\n', 'top.ts': 'x\n'})
+    for c in (['user.name', 't'], ['user.email', 't@t']): subprocess.run(['git', '-C', d, 'config'] + c, check=True)
+    names = sorted(f for f in subprocess.run(['git', '-C', d, 'ls-files'], capture_output=True, text=True).stdout.split())
+    os.makedirs(os.path.join(d, 'moved'), exist_ok=True); os.rename(os.path.join(d, names[5]), os.path.join(d, 'moved', 'f2.ts'))
+    srv, pg = fresh(br, d); loaded(pg, 9)
+    CHG = "rd.chg.map(f => f.path).sort()"; base = ev(pg, CHG); lost = []
+    for run in range(10):
+        key(pg, 'Alt+k'); ev(pg, "rdLoad()")                                       # a reload while the window stages everything
+        wait(pg, "!$('cm').hidden && (cm.phase === 'ready' || cm.phase === 'bad')", 'the commit window', 15)
+        ev(pg, "rdLoad()"); time.sleep(.3); a = ev(pg, CHG); key(pg, 'Escape', .3); ev(pg, "rdLoad()"); time.sleep(.3); b = ev(pg, CHG)
+        if a != base or b != base: lost.append((run, sorted(set(base) - set(a)), sorted(set(base) - set(b))))
+    st = subprocess.run(['git', '-C', d, 'status', '--porcelain'], capture_output=True, text=True).stdout
+    check('D154: after the commit window staged a move (R in git status) the radar still has all 9 changed files, the old place deleted, ten openings',
+          len(base) == 9 and not lost and 'R  ' in st and ev(pg, f"(rd.chg.find(f => f.path === {names[5]!r}) || {{}}).st") == 'D', (lost, st))
+    end(srv, pg, 'D154')
 done('radar')
