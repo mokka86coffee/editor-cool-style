@@ -3,7 +3,7 @@
 # nothing; a Live value and a message share a line; typing 30 keys in 5000 lines with 50 messages within +25 % of typing without them.
 # ESLint here is a stub module in node_modules/eslint (the real one is not on this machine).
 #   python3 .claude/tests/f15.py        (F15_SHOT=<dir>: f15-a.png «лёд» + Martian Mono + one size up, f15-b.png the lines ×2, f15-c.png default theme)
-import shutil, subprocess
+import json, shutil, subprocess
 from beacon_test import *
 
 TS = os.environ.get('BEACON_TEST_TS') or '/Users/evgenijminko/sandbox/saga-playground/node_modules/typescript'
@@ -122,6 +122,46 @@ with browser() as br:
     check('5000 lines: messages in view while typing', all(x > 5 for x in seen), seen)
     check('5000 lines: typing with 50 messages within +25 % (or +2 ms) of typing without', tb <= max(ta_ * 1.25, ta_ + 2), [off, on])
 
+    # D158 · a narrow window: a message never covers the code; when it has no room after the code, a dot stands on the right edge of the
+    # field (it stays there while scrolling sideways), hovering it shows the text; scrolled right far enough, the message itself comes back.
+    GEO = """(() => { const br = edBody.getBoundingClientRect(), out = [];
+      for (const l of hl.querySelectorAll('.l')) { const u = l.querySelector('.dg-u'); if (!u) continue;
+        const r = document.createRange(); r.setStart(l, 0); r.setEndBefore(u); const c = r.getBoundingClientRect(), m = l.querySelector('.dg'), d = l.querySelector('.dg-dot');
+        out.push({ line: +(d && d.dataset.line || 0), code: [c.left, c.right], msg: m ? [m.getBoundingClientRect().left, m.getBoundingClientRect().right, m.textContent.length] : null,
+          dot: d ? [d.getBoundingClientRect().left, d.getBoundingClientRect().right, d.getBoundingClientRect().top + d.getBoundingClientRect().height / 2] : null }); }
+      return { body: [br.left, br.right], lines: out }; })()"""
+    def geo(pg): frame(pg); return ev(pg, GEO)
+    clear = lambda g: all(not x['msg'] or x['msg'][0] >= x['code'][1] - .5 or x['msg'][1] <= x['code'][0] for x in g['lines'])
+    open_file(pg, 'screen.tsx'); to_end_of(pg, 11); pg.keyboard.type(' '); save(pg); lines_with(pg, lambda n: len(n) == 3)
+    ev(pg, "(() => { ta.setSelectionRange(0, 0); edBody.scrollLeft = 0; queueDraw(); })()"); g = geo(pg)
+    shape = lambda g: sorted(('msg' if x['msg'] else '') + ('dot' if x['dot'] else '') for x in g['lines']); wide = shape(g)
+    check('a wide window: no message covers the code; the short lines keep theirs after the code, the long one a dot', clear(g) and wide == ['dot', 'msg', 'msg'], g)
+    TIP = "(() => { const t = document.getElementById('dgTip'); return t && !t.hidden ? t.textContent : null; })()"
+    FULL = "(L => { const l = cur.dg.by.get(L); return dgText(l[0]) + (l.length > 1 ? '+' + (l.length - 1) : ''); })"
+    pg.set_viewport_size({'width': 760, 'height': 900}); wait(pg, "innerWidth === 760", 'the window to narrow')
+    ev(pg, "(() => { ta.setSelectionRange(0, 0); edBody.scrollLeft = 0; queueDraw(); })()"); g = geo(pg)
+    dots = [x for x in g['lines'] if x['dot']]
+    check('760 px: no message covers the code of its line', clear(g), g)
+    check('760 px: a dot on the right edge of the field for a message with no room', dots and all(g['body'][1] - 24 <= x['dot'][1] <= g['body'][1] for x in dots), g)
+    if dots:
+        pg.screenshot(path='/private/tmp/claude-501/s/908123214627/scratchpad/lint-narrow.png') if os.path.isdir('/private/tmp/claude-501/s/908123214627/scratchpad') else None
+        x = dots[0]; full = ev(pg, f"{FULL}({x['line']})"); ev(pg, "ta.focus()")
+        pg.mouse.move((x['dot'][0] + x['dot'][1]) / 2, x['dot'][2])
+        check('hovering the dot shows the whole message', waits(pg, f"{TIP} === {json.dumps(full)}", 'the tip') and ev(pg, TIP) == full, [ev(pg, TIP), full])
+        pg.keyboard.press('Shift')
+        check('a key pressed with the mouse still: the tip goes', waits(pg, f"{TIP} === null", 'the tip to go'), ev(pg, TIP))
+        pg.mouse.move(5, 5)
+        check('the mouse gone: no tip', waits(pg, f"{TIP} === null", 'no tip'), ev(pg, TIP))
+        ev(pg, f"(() => {{ ta.focus(); ta.setSelectionRange(starts[{x['line'] - 1}] + 2, starts[{x['line'] - 1}] + 2); queueDraw(); }})()")
+        check('the caret on the dot\'s line: the whole message by the dot, from the keyboard', waits(pg, f"{TIP} === {json.dumps(full)}", 'the caret tip') and ev(pg, TIP) == full, [ev(pg, TIP), full])
+        ev(pg, "(() => { ta.setSelectionRange(0, 0); queueDraw(); })()")
+        check('the caret off that line: the tip goes', waits(pg, f"{TIP} === null", 'the caret tip to go'), ev(pg, TIP))
+        ev(pg, "edBody.scrollLeft = 40"); g2 = geo(pg); d2 = [y for y in g2['lines'] if y['dot']]
+        check('scrolled sideways a little: the dot stays on the edge', d2 and abs(d2[0]['dot'][1] - x['dot'][1]) < 1.5 and clear(g2), [x, g2])
+        ev(pg, "edBody.scrollLeft = edBody.scrollWidth"); g3 = geo(pg); back = [y for y in g3['lines'] if y['msg'] and y['msg'][2] > 10]
+        check('scrolled right to the room after the code: the messages themselves, clear of the code', len(back) == 3 and clear(g3), g3)
+    pg.set_viewport_size({'width': 1440, 'height': 900}); wait(pg, "innerWidth === 1440", 'the window to widen'); ev(pg, "(() => { edBody.scrollLeft = 0; queueDraw(); })()"); g = geo(pg)
+    check('wide again: as before', shape(g) == wide and clear(g), g)
     if SHOT:
         ev(pg, "setTheme(THEMES.findIndex(t => t[0] === 'лёд')); setFont(FONTS.findIndex(f => f[0] === 'Martian Mono')); setSize(1)"); time.sleep(.3)
         open_file(pg, 'screen.tsx'); time.sleep(.3); to_end_of(pg, 11); pg.keyboard.type(' '); save(pg)

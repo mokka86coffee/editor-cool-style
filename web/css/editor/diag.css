@@ -1,5 +1,6 @@
 /* F15 · TypeScript and ESLint messages after a save (js/editor/diag.js): a thin glowing stroke under the range, a spark and a quiet italic
-   line after the code; the caret resting on the line rolls a cut message to its end. No fills, no waves, no dots. */
+   line after the code; the caret resting on the line rolls a cut message to its end. No fills, no waves; a dot only on the
+   edge of the field when the message has no room after the code (D158). */
 #hl { --dge: 255, 110, 92; --dgw: 255, 192, 104; }
 #hl .dg-u { position: absolute; bottom: 1px; height: 1.5px; border-radius: 2px; pointer-events: none; text-decoration: none;
   background: linear-gradient(90deg, rgba(var(--dgc), 0), rgba(var(--dgc), .95) 18%, rgba(var(--dgc), .95) 82%, rgba(var(--dgc), 0));
@@ -13,8 +14,15 @@
 #hl .dg b { display: inline-block; width: .62em; height: .62em; margin: 0 .55em .05em 0; background: rgb(var(--dgc));   /* the spark */
   clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); }
 #hl .dg em { font-style: normal; margin-left: .8ch; padding: 0 .5ch; border-radius: 6px; color: rgba(var(--dgc), .9); box-shadow: inset 0 0 0 1px rgba(var(--dgc), .28); }
-#hl .dg.pin { position: absolute; top: 0; margin: 0; padding-left: 3ch;   /* the line runs past the edge: the note rests on it */
-  background: linear-gradient(90deg, rgba(5,8,13,0), rgba(5,8,13,.94) 3ch); }
+#hl .dg-dot { position: absolute; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; pointer-events: none;   /* D158: no room after the code */
+  background: rgb(var(--dgc)); box-shadow: 0 0 0 2px rgba(5,8,13,.85), 0 0 8px rgba(var(--dgc), .8); animation: dgIn .2s ease-out both; }
+#hl .dg-dot.warn { opacity: .85; }
+#dgTip { --dge: 255, 110, 92; --dgw: 255, 192, 104; position: fixed; z-index: 60; padding: 6px 10px; border-radius: 8px; pointer-events: none;   /* the dot's message under the mouse */
+  font: italic .78rem/1.45 var(--mono); letter-spacing: .02em; color: rgba(var(--dgc), .9); background: rgba(5,8,13,.94); box-shadow: inset 0 0 0 1px rgba(var(--dgc), .28), 0 6px 20px rgba(0,0,0,.5); }
+#dgTip.error { --dgc: var(--dge); } #dgTip.warn { --dgc: var(--dgw); }
+#dgTip[hidden] { display: none; }
+#dgTip b { display: inline-block; width: .62em; height: .62em; margin: 0 .55em .05em 0; background: rgb(var(--dgc)); clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); }
+#dgTip em { font-style: normal; margin-left: .8ch; padding: 0 .5ch; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(var(--dgc), .28); }
 #hl .old { opacity: .5; }
 #hl .dg-roll { display: inline-block; animation: dgRoll 11s ease-in-out infinite alternate both; }
 @keyframes dgIn { from { opacity: 0; transform: translateX(-4px); } }
