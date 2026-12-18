@@ -18,7 +18,7 @@ function cmPaint() {
 }
 function cmNote(text) { const n = $('cmNote'); n.textContent = text; if (text) n.dataset.keep = '1'; else delete n.dataset.keep; }
 function cmFilesPaint(r, all) {                                                             // a tick = the file is staged, so the commit takes it
-  cmList = r.files || []; $('cmBranch').textContent = (r.branch || 'HEAD не на ветке') + (r.upstream ? '' : ' · ещё не на сервере');
+  cmList = r.files || []; cm.prefix = r.prefix || ''; $('cmBranch').textContent = (r.branch || 'HEAD не на ветке') + (r.upstream ? '' : ' · ещё не на сервере');
   $('cmFiles').innerHTML = cmList.map((f, i) => { const st = f.x === '?' ? 'N' : f.x !== ' ' ? f.x : f.y; return `<label title="${esc((f.from ? f.from + ' → ' + f.path : f.path) + (f.partly ? ' · в коммит пойдёт только подготовленная часть' : ''))}"><input type="checkbox"${all || f.staged ? ' checked' : ''} data-i="${i}"><b class="${st}">${st}</b>${docs.has(f.path) && cfCount(docs.get(f.path)) ? '<i class="cf" title="в файле конфликты слияния"></i>' : ''}<span>${esc(f.path)}${f.partly && !all ? ' *' : ''}</span></label>`; }).join('');
 }
 function cmAdd(text, cls) { const d = document.createElement('div'); d.className = 'tl new' + (cls ? ' ' + cls : ''); d.textContent = text; cmOut.appendChild(d); while (cmOut.childElementCount > 1500) cmOut.firstChild.remove(); cmOut.scrollTop = cmOut.scrollHeight; return d; }
@@ -36,6 +36,45 @@ function cmWrite(text) {                                                        
   }
   cmOut.scrollTop = cmOut.scrollHeight;
 }
+// a failed commit: the files named in the log become links (path, path:line[:col], path(line,col), or ESLint's path with "line:col" rows
+// under it); a click opens the file there and closes the window. Paths come from the repo root, the hook's own folder or the disk;
+// one that is not a file of the project stays text.
+const CM_PATH = /((?:[A-Za-z]:)?[^\s'"`()\[\]{}<>,;:|*?]+)(?::(\d+)(?::(\d+))?|\((\d+),(\d+)\))?/g;
+function cmResolve(t, set, byName) {
+  t = t.replace(/\\/g, '/').replace(/^\.\//, '').replace(/[.]+$/, ''); if (!/[./]/.test(t) || /^\.*$/.test(t)) return '';
+  if (/^(\/|[A-Za-z]:\/)/.test(t)) { const ps = t.split('/'); for (let i = 1; i < ps.length; i++) { const p = ps.slice(i).join('/'); if (ps[i - 1] === rootName && set.has(p)) return p; } return ''; }   // absolute: under the project's own folder
+  if (set.has(t)) return t;
+  const pre = cm.prefix || ''; if (pre && t.startsWith(pre) && set.has(t.slice(pre.length))) return t.slice(pre.length);   // from the repo root, the project being a folder in it
+  const end = '/' + t, hits = (byName.get(t.slice(t.lastIndexOf('/') + 1)) || []).filter(p => p.endsWith(end)); return hits.length === 1 ? hits[0] : '';   // from the folder the hook ran in: only if one file fits
+}
+function cmLinkEl(text, path, line, col) { const a = document.createElement('span'); a.className = 'cmLink'; a.textContent = text; a.dataset.path = path; if (line) a.dataset.line = line; if (col) a.dataset.col = col; a.title = path + (line ? ':' + line + (col ? ':' + col : '') : ''); return a; }
+async function cmLinks() {
+  const prep = cm.prep; let list = fileList;
+  try { const t = await call('tree'); if (t && t.files) list = t.files; } catch (e) {}       // files the hook names may be newer than the list the page has
+  if (cm.prep !== prep || cm.phase !== 'bad' || cmEl.hidden) return;
+  const set = new Set(list), byName = new Map(); let head = '';                             // head: the file of an ESLint block ("path", then "  3:5  error …")
+  for (const p of list) { const b = p.slice(p.lastIndexOf('/') + 1), l = byName.get(b); if (l) l.push(p); else byName.set(b, [p]); }
+  for (const el of cmOut.children) {
+    if (el.dataset.linked) { continue; } el.dataset.linked = '1';
+    const text = el._t !== undefined ? el._t : el.textContent, rc = head && /^(\s+)(\d+):(\d+)(?=\s)/.exec(text);
+    if (rc) { tm.fx.delete(el); el.textContent = rc[1]; el.append(cmLinkEl(rc[2] + ':' + rc[3], head, rc[2], rc[3]), text.slice(rc[0].length)); continue; }
+    head = ''; const out = []; let at = 0, m; CM_PATH.lastIndex = 0;
+    while ((m = CM_PATH.exec(text))) {
+      const path = cmResolve(m[1], set, byName); if (!path) continue;
+      const tok = m[1].replace(/[.]+$/, ''), line = m[2] || m[4], col = m[3] || m[5], whole = tok.length < m[1].length ? tok : m[0];
+      out.push(text.slice(at, m.index), cmLinkEl(whole, path, tok.length < m[1].length ? '' : line, tok.length < m[1].length ? '' : col)); at = m.index + whole.length;
+      if (text.trim() === m[0]) head = path;
+    }
+    if (out.length) { tm.fx.delete(el); el.textContent = ''; el.append(...out, text.slice(at)); }
+  }
+}
+cmOut.addEventListener('click', async e => {
+  const a = e.target.closest && e.target.closest('.cmLink'); if (!a) return;
+  const { path } = a.dataset, line = +a.dataset.line || 0, col = +a.dataset.col || 0;
+  cmClose(); if (!await openFile(path) || !cur || cur.path !== path || !line) return;
+  gotoLine(line); const ln = Math.max(0, Math.min(nLines - 1, line - 1)), b = starts[ln], e2 = ln + 1 < nLines ? starts[ln + 1] - 1 : ta.value.length;
+  if (col) { const c = Math.min(b + col - 1, e2); ta.setSelectionRange(c, c); draw(); }
+});
 function cmClock(on) { clearInterval(cmTick); if (on) { cmT0 = performance.now(); cmTick = setInterval(() => { $('cmRun').textContent = ((performance.now() - cmT0) / 1000).toFixed(1).replace('.', ',') + ' с'; }, 100); } }
 function cmAdopt(run) { cm.run = run; const early = cm.early; cm.early = []; for (const o of early) if (o.run === run) onCommit(o); }
 function onCommit(o) {
@@ -94,7 +133,7 @@ async function cmPrep(all) {                                                    
   if (r.markers || r.markErr) {                                                             // D144: a file is still in conflict (unresolved, or a conflict block in it), or git could not tell: git is not started
     if (cm.phase !== 'hook') return; const t = r.markers ? 'нельзя закоммитить: есть конфликты — ' + r.markers.join(', ') : 'не удалось проверить маркеры конфликта: ' + r.markErr;
     cmBusy = false; cm.armed = false; cm.restart = false; cm.phase = 'bad'; cmClock(false); cmOut.textContent = ''; cmLine = null;
-    cmAdd('✘ ' + t + (r.markers ? ' · исправьте конфликт, сохраните и нажмите на диск' : ''), 'err'); cmState('bad', r.markers ? 'есть конфликты' : 'не запустилось'); cmNote(t); return flash(r.markers ? 'нельзя закоммитить: есть конфликты' : 'не удалось проверить маркеры конфликта', true);
+    cmAdd('✘ ' + t + (r.markers ? ' · исправьте конфликт, сохраните и нажмите на диск' : ''), 'err'); cmState('bad', r.markers ? 'есть конфликты' : 'не запустилось'); cmNote(t); if (r.markers) cmLinks(); return flash(r.markers ? 'нельзя закоммитить: есть конфликты' : 'не удалось проверить маркеры конфликта', true);
   }
   cmOut.textContent = ''; cmAdopt(r.run);
 }
@@ -134,6 +173,7 @@ async function cmEnd(o) {
     else if (was === 'save') { cmAdd('✘ коммит не прошёл, код ' + o.code, 'err'); cmState('bad', 'не прошёл'); flash('коммит не прошёл', true); }
     else if (cmNone()) { cmAdd('✘ не выбрано ни одного файла', 'err'); cmState('bad', 'не выбрано'); cmNote('не выбрано ни одного файла'); }
     else { cmAdd('✘ проверки не прошли, код ' + o.code + ' · поправьте и нажмите на диск', 'err'); cmState('bad', 'повторить'); flash('проверки не прошли', true); }   // the message stays
+    if (!o.killed) cmLinks();
   }
   readBranch(); headsRefresh(true);
   const my = ++cmChgSeq; call('gitchanges').then(r2 => { if (my === cmChgSeq && !r2.none) { cmFilesPaint(r2, cm.phase === 'bad' && cm.all && cmAgain(r2).all); cmPaint(); } }).catch(() => {});   // failed: ticks show what the next try takes

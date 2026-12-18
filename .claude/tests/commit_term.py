@@ -11,6 +11,7 @@
 #   D32  the window closed during push: push goes on and ends; Alt+K shows it while it runs
 #   D144 opening the window takes everything ("git add -A"): after a merge with a conflict fixed on disk (the merge commit goes through),
 #        after a page reload with a file staged by hand; a conflict block left in a file stops the commit and the window names the file
+#   LNK  a failed commit: file names in the log are links; a click opens the file (at line:col when the output has one), the window closes
 #   python3 .claude/tests/commit_term.py [binary]      (no binary: build this tree)
 import os, sys, subprocess, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
@@ -273,8 +274,14 @@ with browser() as br:
     key(pg, 'Alt+k'); ok = waits(pg, "!$('cm').hidden && cm.phase === 'bad' && !cmBusy", 'the conflict to stop the commit (D144a)', 15); log = ev(pg, LOG)
     check('D144a m.txt still holds a conflict block: no commit, the window says "нельзя закоммитить: есть конфликты — m.txt", m.txt stays unresolved (UU)',
           ok and 'нельзя закоммитить: есть конфликты — m.txt' in log and 'git commit' not in log and git(d, 'status', '--porcelain').startswith('UU m.txt') and git(d, 'log', '-1', '--format=%s').strip() == 'main', (ok, log[-300:], git(d, 'log', '-1', '--format=%s'), git(d, 'status', '--porcelain')))
+    # LNK1: "m.txt" in that line is a link: a click opens it and closes the window
+    links = ev(pg, "[...cmOut.querySelectorAll('.cmLink')].map(a => a.textContent)")
+    if links: pg.click('#cmOut .cmLink'); time.sleep(.3)
+    ok = waits(pg, "$('cm').hidden && cur && cur.path === 'm.txt'", 'm.txt to open from the conflict line (LNK1)', 5)
+    check('LNK1 "есть конфликты — m.txt": m.txt is a link, a click opens it and closes the window', ok and links == ['m.txt'], (links, ev(pg, "[$('cm').hidden, cur && cur.path]")))
+    if not ev(pg, "$('cm').hidden"): pg.focus('#cmMsg'); key(pg, 'Escape', .3)
     # b: the conflict fixed and saved, a new file made: Alt+K ticks everything and the merge commit goes through
-    pg.focus('#cmMsg'); key(pg, 'Escape', .3); wr('m.txt', 'both\n'); wr('n.txt', 'n\n')
+    wr('m.txt', 'both\n'); wr('n.txt', 'n\n')
     key(pg, 'Alt+k'); ok = waits(pg, "!$('cm').hidden && cm.phase === 'ready'", 'git to wait (D144b)', 15); seen = ticks()
     pg.focus('#cmMsg'); key(pg, 'Meta+a', .05); pg.keyboard.type('D144b merge'); pg.click('#cmGo')
     ok = ok and waits(pg, "cm.phase === 'done'", 'the merge commit D144b', 15); parents = git(d, 'rev-list', '--parents', '-1', 'HEAD').split()
@@ -286,5 +293,24 @@ with browser() as br:
     check('D144c after a reload with p.txt staged by hand and q.txt new: both ticked and staged',
           ok and seen == ['p.txt', 'q.txt'] and sorted(staged()) == ['p.txt', 'q.txt'], (ok, seen, staged()))
     pg.focus('#cmMsg'); key(pg, 'Escape', .3)
+    stop(srv)
+# ---- LNK2: a pre-commit hook fails with ESLint-style output: the paths are links, line:col opens the file there
+d = project({'src/a.js': 'one\ntwo\nthree x\nfour\n', 'pkg/lib/b.js': 'b\n'}, git=True)
+for c in (['config', 'user.name', 't'], ['config', 'user.email', 't@t']): git(d, *c)
+open(os.path.join(d, 'src/a.js'), 'a').write('five\n')
+hk = os.path.join(d, '.git', 'hooks', 'pre-commit')
+open(hk, 'w').write('#!/bin/sh\necho\necho "$PWD/src/a.js"\necho "  3:7  error  \'x\' is not defined  no-undef"\necho\necho "lib/b.js:1:1: warning"\necho "src/nope.js:1:1: error"\necho "1 problem"\nexit 1\n'); os.chmod(hk, 0o755)
+with browser() as br:
+    srv = start(binary, d, cwd=REPO); pg = page(br, srv.url); ready(pg)
+    ev(pg, "localStorage.setItem('beacon-commit-msg', ''), localStorage.setItem('beacon-commit-push', '0')")
+    key(pg, 'Alt+k'); ok = waits(pg, "!$('cm').hidden && cm.phase === 'bad' && !cmBusy", 'the hook to fail (LNK2)', 15)
+    ok = ok and waits(pg, "cmOut.querySelectorAll('.cmLink').length >= 3", 'links in the log (LNK2)', 5)
+    links = ev(pg, "[...cmOut.querySelectorAll('.cmLink')].map(a => [a.textContent, a.dataset.path, a.dataset.line || ''])")
+    check('LNK2a the absolute path, "3:7" under it and lib/b.js (from a subfolder) are links; src/nope.js (not on disk) is not',
+          ok and [l[1] for l in links] == ['src/a.js', 'src/a.js', 'pkg/lib/b.js'] and links[1][2] == '3' and 'src/nope.js' not in str(links), (ok, links, ev(pg, LOG)[-300:]))
+    if ok: ev(pg, "[...cmOut.querySelectorAll('.cmLink')].find(a => a.textContent === '3:7').scrollIntoView()"); pg.click('#cmOut .cmLink >> text="3:7"'); time.sleep(.3)
+    ok = waits(pg, "$('cm').hidden && cur && cur.path === 'src/a.js'", 'src/a.js to open (LNK2b)', 5)
+    at = ev(pg, "cur ? caret() : null")
+    check('LNK2b a click on "3:7" opens src/a.js with the caret on line 3, column 7, the window closed', ok and at == [2, 6], (ok, at))
     stop(srv)
 done('commit_term')
