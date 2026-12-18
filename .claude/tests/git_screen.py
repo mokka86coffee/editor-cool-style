@@ -7,6 +7,7 @@
 # D142 branches join the tags: the row is hash and message only, the labels counted left of the hash, the names (as the old .ref) on hovering;
 # D143 two badges of the same size, branches (fork icon) then tags (diamond), each counting and showing on hover only its own names;
 # the branch list has no browser title;
+# D151 a click on a hash (history row, the open commit's line) copies the full hash and does not open the commit; the message opens it;
 # wrap: a long diff line wraps (no sideways scroll), the number and +/- on its first visual line, the rest under the text, a double click gives its number.
 # All the above in the view «по файлу» (localStorage beacon-gitview=file); sheet: the view «все сразу» (default) — one gitsheet, sticky headers,
 # folding by a click (remembered per commit), what is folded at once, «ещё N строк», binary/rename in one line, double clicks, switching keeps the file.
@@ -169,6 +170,17 @@ with browser() as br:
     fr().click(f"#rows .cm[data-i=\"{c0}\"] .m"); time.sleep(.3)
     pg.keyboard.press('ArrowDown'); time.sleep(.5); a3 = F(SEL)
     check('стрелки: щелчок по строке истории, ↓ → сменился коммит', a3 == c0 + 1, (c0, a3))
+    # D151: a click on the hash copies the FULL hash and leaves the commit; the message opens it; the card's hash copies too
+    F("window.__cp = []; navigator.clipboard.writeText = t => { __cp.push(t); return Promise.resolve(); }; 0")   # ends in 0: a string that evaluates to a function is called by Playwright
+    s0 = F(SEL); j = F(f"+[...document.querySelectorAll('#rows .cm:not(.wt)')].find(r => +r.dataset.i !== {s0}).dataset.i")
+    fh = g('rev-parse', F(f"document.querySelector('#rows .cm[data-i=\"{j}\"] .h').textContent")).stdout.decode().strip()
+    fr().click(f"#rows .cm[data-i=\"{j}\"] .h"); time.sleep(.3)
+    h1 = [F(SEL), F("__cp.slice()"), F("document.getElementById('note').textContent"), F(f"getComputedStyle(document.querySelector('#rows .cm[data-i=\"{j}\"] .h')).cursor")]
+    check('D151: щелчок по хешу → скопирован полный хеш, коммит прежний, подпись «скопировано», курсор copy', len(fh) == 40 and h1[0] == s0 and h1[1] == [fh] and 'скопировано' in h1[2] and h1[3] == 'copy', (s0, j, fh, h1))
+    fr().click(f"#rows .cm[data-i=\"{j}\"] .m"); fw(f"{SEL} === {j} && /{fh[:7]}/.test(document.querySelector('#chS b').textContent)", 'commit opened by message', 4)
+    fr().click('#chS b'); time.sleep(.3)
+    h2 = [F(SEL), F("__cp.slice()"), F("getComputedStyle(document.querySelector('#chS b')).cursor")]
+    check('D151: щелчок по сообщению открывает коммит; по хешу в карточке → скопирован полный хеш', h2[0] == j and h2[1] == [fh, fh] and h2[2] == 'copy', (j, h2))
     # D43: double click on the second file of a commit (not chosen yet) opens it on its first change
     pg.evaluate("window.__opened = []; addEventListener('message', e => { if (e.data && e.data.t === 'beacon-open-file') __opened.push(e.data); })")
     sel('two files'); fw("document.querySelectorAll('#files .f').length === 2 && document.querySelectorAll('#diff .dl.add').length > 0", 'two files diff')

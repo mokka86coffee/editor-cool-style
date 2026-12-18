@@ -110,6 +110,7 @@
   /* the orange line: the commit's details, and on its right the view switch (both views: all files in one run, or one file at a time) */
   .chr { display: flex; align-items: baseline; gap: 18px; margin: 14px 0 18px; padding-top: 8px; border-top: 1px solid rgba(200,210,220,.18); flex: none; min-width: 0; }
   .ch-s { color: var(--dim); font-size: 8px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .ch-s b { color: var(--hot); font-weight: 500; }
+  .cm:not(.wt) .h, .ch-s b.hc { cursor: copy; }   /* a click on a hash copies the full hash */
   #viewB { flex: none; display: flex; gap: 14px; font-size: 8px; color: var(--dim); } #viewB i { font-style: normal; cursor: var(--mcp); } #viewB i:hover { color: var(--ink); } #viewB i.on { color: var(--hot); cursor: var(--mcd); }
   .ch-b { color: var(--dim); font: 400 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: min(18em, 22vh); overflow-y: auto; margin: 6px 0 0; }
   #files { max-height: 30%; overflow: auto; flex: none; }
@@ -349,14 +350,14 @@ async function select(i, quiet) {
   sel = i; mark(); const c = CM[i], my = ++selSeq; shownH = c.h; S = []; ++sheetN;
   if (!quiet) { const y = GEO.y(i); if (y < graph.scrollTop + GEO.rh || y > graph.scrollTop + graph.clientHeight * .8) graph.scrollTop = Math.max(0, y - graph.clientHeight * .35); }
   const label = c.wt ? 'рабочая папка' : c.h.slice(0, 7), who = c.wt ? (c.p.length ? 'относительно последнего коммита' : 'коммитов ещё нет') : `${esc(c.a)} · ${ago(c.t)} назад`;
-  $('chB').hidden = true; $('chH').textContent = c.s; $('chT').innerHTML = labelsOf(c).map(r => `<i${r.rm ? ' class="rm"' : ''} title="${esc(r.n)}">${esc(r.n)}</i>`).join(''); $('chS').innerHTML = `<b>${label}</b> · ${who}`;
+  $('chB').hidden = true; $('chH').textContent = c.s; $('chT').innerHTML = labelsOf(c).map(r => `<i${r.rm ? ' class="rm"' : ''} title="${esc(r.n)}">${esc(r.n)}</i>`).join(''); $('chS').innerHTML = `<b${c.wt ? '' : ' class="hc"'}>${label}</b> · ${who}`;
   files = []; $('files').innerHTML = ''; $('diff').innerHTML = '<div class="empty">читаю…</div>';   // never the previous commit's files under this one's name
   let r; try { r = await call('gitshow', { hash: c.h }); } catch (e) { if (my === selSeq) { $('files').innerHTML = ''; $('diff').innerHTML = `<div class="empty">не удалось прочитать коммит</div>`; } return; }
   if (my !== selSeq) return;
   files = r.files || []; $('chH').textContent = (r.msg || c.s).split('\n')[0]; $('chH').title = r.msg || '';
   $('chB').textContent = r.body || ''; $('chB').hidden = !r.body;
   const more = r.total > files.length ? r.total - files.length : 0;   // the server lists the first few hundred and says how many there are
-  $('chS').innerHTML = `<b>${label}</b> · ${who} · файлов: ${more ? files.length + ' из ' + r.total : files.length}`;
+  $('chS').innerHTML = `<b${c.wt ? '' : ' class="hc"'}>${label}</b> · ${who} · файлов: ${more ? files.length + ' из ' + r.total : files.length}`;
   moreNote = more ? `<div class="empty" id="more">… и ещё ${more}: здесь показаны первые ${files.length}</div>` : '';
   if (!files.length) { $('files').innerHTML = moreNote; $('diff').innerHTML = `<div class="empty">${c.p.length > 1 ? 'слияние без собственных изменений' : 'в коммите нет изменённых файлов'}</div>`; return; }
   if (view === 'sheet') return buildSheet(back);
@@ -470,7 +471,13 @@ function patchHTML(patch, f, lim, info) {
 }
 
 /* ---------- events ---------- */
-$('rows').addEventListener('click', e => { const r = e.target.closest('.cm'); if (r) select(+r.dataset.i, true); });
+$('rows').addEventListener('click', e => { const r = e.target.closest('.cm'); if (!r) return; const c = CM[+r.dataset.i]; if (c && !c.wt && e.target.closest('.h')) return copyHash(c.h); select(+r.dataset.i, true); });   // the hash copies, the rest of the row opens
+$('chS').addEventListener('click', e => { if (e.target.closest('b.hc') && CM[sel]) copyHash(CM[sel].h); });
+// the full hash to the clipboard; a page without navigator.clipboard (plain http, an old browser) copies through a hidden field
+function copyHash(h) {
+  const done = () => say('скопировано: ' + h.slice(0, 7)), old = () => { const t = document.createElement('textarea'); t.value = h; t.style.cssText = 'position:fixed;left:-99px;opacity:0'; document.body.appendChild(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} t.remove(); ok ? done() : say('не удалось скопировать', true); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(h).then(done, old); else old();
+}
 // the main thing: from a change straight into the editor, on the changed line when it is known
 async function openInEditor(k, line) {
   const f = files[k]; if (!f || f.k === 'D') return say('файл удалён в этом коммите, открывать нечего', true);
