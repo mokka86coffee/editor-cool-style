@@ -56,6 +56,7 @@
 
 | Что | Где |
 |---|---|
+| общие части Live-запуска (Ш0, пока никем не вызываются): окно ошибки `uiErr(text, {title})`/`uiErrClose()` (`#uiErr`, z 28 под `#ses`, Esc и щелчок закрывают, фокус в `#ta`); три точки ожидания `waitDots(el, on)` (`.wdots`, только CSS transform/opacity); место ошибки `spotPaint(l, list)`, реестр `SPOT_SRC`, `spotsFor(n, l)`; проверка — `.claude/tests/live_steps.py`, состояние Live в тестах — `live_state(pg)` из `cur.lv` | `js/ui/alert.js`, `js/ui/dots.js` (сразу после `core.js`), `js/editor/spots.js` (перед `diag.js`); `css/ui/alert.css`, `css/ui/dots.css`, `css/editor/spots.css` |
 | `$`, `esc`, `span`, ссылки на поле кода (`ta`, `hl`, `edBody`) | `js/core.js` |
 | `lsGet`, `lsSet` (настройки в браузере) | `js/store.js` |
 | сокет, `call`, сессия, `enter`, `connect`, `NEED_SERVER` | `js/net.js` |

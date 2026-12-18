@@ -63,13 +63,13 @@ with browser() as br:
     pg.focus('#cmMsg'); key(pg, 'Escape'); pg.focus('#ta')
 
     # 3. Live on a long-running file
-    pg.focus('#ta'); key(pg, 'Alt+l'); wait(pg, "$('liveBtn').textContent === 'live…'", 'live to run', 10); time.sleep(.5)
-    cut_socket(pg); lb = ev(pg, "({b: $('liveBtn').textContent, on: cur.lv.on, busy: cur.lv.busy})")
-    check('3a live: no «live…» left after the socket drops, Live stays on', lb['b'] == 'live' and lb['on'] and not lb['busy'], lb)
+    pg.focus('#ta'); key(pg, 'Alt+l'); wait(pg, lambda s: live_state(pg)['busy'], 'live to run', 10); time.sleep(.5)
+    cut_socket(pg); lb = live_state(pg)
+    check('3a live: not left running after the socket drops, Live stays on', lb['on'] and not lb['busy'] and not lb['jestBusy'], lb)
     restore_socket(pg); again = waits(pg, "cur.lv.on && cur.lv.busy", 'live to run again by itself', 6)
     type_text(pg, 'const a = 1 + 2;\nconsole.log(a * 2)\n'); save(pg)
     res = waits(pg, "cur.lv.on && !cur.lv.busy && cur.lv.items.size > 0", 'a live result', 10)
-    check('3b live: after restore Live runs again by itself and gives a result', again and res, ev(pg, "$('liveBtn').textContent"))
+    check('3b live: after restore Live runs again by itself and gives a result', again and res, live_state(pg))
 
     # 4. the session taken by a raw socket while a command runs
     key(pg, 'Alt+t'); wait(pg, "!$('term').hidden", 'terminal'); term_run(pg, 'sleep 37')

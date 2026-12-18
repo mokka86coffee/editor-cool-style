@@ -137,5 +137,9 @@ def line_classes(pg, n):
                        " const first = top ? Math.round((top.offsetTop || 0) / (lh || 1)) : 0; const l = all[n - 1 - first]; return l ? [l.className, [...l.querySelectorAll('span')].map(s => s.className)] : null; }", n)
 def cut_socket(pg):
     pg.evaluate("__block = true; __ws[__ws.length - 1].close()"); wait(pg, lambda s: s['tag'] == 'нет связи', 'no connection')
+LIVE = "(l => l ? {on: !!l.on, busy: !!l.busy, jestBusy: !!l.jestBusy, halted: !!l.halted, items: l.items ? l.items.size : 0} : {on: false, busy: false, jestBusy: false, halted: false, items: 0})(cur && cur.lv)"
+def live_state(pg):
+    """Live of the open file from cur.lv, not from the button's text: {on, busy, jestBusy, halted, items (lines with notes)}."""
+    return pg.evaluate(LIVE)
 def restore_socket(pg):
     pg.evaluate("__block = false"); wait(pg, lambda s: s['ws'] == 1 and s['tag'] != 'нет связи', 'the connection back', 12)   # the page retries by itself every 1.5 s

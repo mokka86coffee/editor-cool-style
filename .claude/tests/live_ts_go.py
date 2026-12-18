@@ -6,12 +6,12 @@ async def main():
         b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
         ctx=await b.new_context(viewport={'width':1440,'height':810}); await ctx.route(re.compile(r'binance|bybit|open-meteo|bigdatacloud'),lambda r:r.fulfill(status=400,body='{}'))
         pg=await ctx.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e))); await pg.goto(url); await pg.wait_for_timeout(1500); ev=pg.evaluate; K=pg.keyboard
-        st="({btn:liveBtn.textContent, notes:[...hl.querySelectorAll('.lv')].map(n=>n.textContent.trim().slice(0,50))})"
+        st="({lv: cur && cur.lv ? {on: !!cur.lv.on, busy: !!cur.lv.busy, jestBusy: !!cur.lv.jestBusy} : null, notes:[...hl.querySelectorAll('.lv')].map(n=>n.textContent.trim().slice(0,50))})"
         async def wait(label,limit=25):
             t=time.time()
             while time.time()-t<limit:
                 s=await ev(st)
-                if not s['btn'].endswith('…') and s['btn']!='': break
+                if s['lv'] and s['lv']['on'] and not s['lv']['busy'] and not s['lv']['jestBusy']: break   # by Live's state, not the button's text
                 await pg.wait_for_timeout(300)
             print(label,'%.1fs'%(time.time()-t),s)
         await K.type('useEventHandlers'); await pg.wait_for_timeout(400); await K.press('Enter'); await pg.wait_for_timeout(700); await K.press('Meta+l'); await wait('1. ts first:')
