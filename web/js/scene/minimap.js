@@ -3,13 +3,14 @@
 // A dot is a line (or a group of lines when the file is taller than the strip): the longer the line, the larger and brighter the dot, the deeper
 // its indentation, the further right. Changed lines (the change marks, `cur.marks`) glow in the gutter's colours (added green, changed amber,
 // next to removed lines red), and neighbours are joined by a thin line; matches of the search window in this file are white. The dots are painted on the canvas only when the text, the marks, the matches, the
-// size, the font or the theme change; scrolling only moves the frame (a DOM element over the canvas). Nothing animates while idle.
+// size, the font or the theme change; scrolling only moves the frame (a DOM element over the canvas). Nothing animates while idle, except the beacons
+// of TypeScript and ESLint messages (`mapBeacons`), which blink by one CSS animation and cost the page no frames.
 const MAP_W = 58, MAP_GAP = 8, MAP_MIN = 520, MAP_PAD = 6, MAP_PITCH = 4, MAP_BIG = 5000;   // strip width, gap to the code, narrowest code area that keeps it, top/bottom margin, max px per line, lines after which an edit waits for a pause
 const mmap = { on: lsGet('beacon-map', 1) ? 1 : 0, shown: false, redraws: 0, ms: 0, W: MAP_W, H: 0, B: 0, k: 1, n: 1, pitch: 1,
-  s: null, d: null, mk: null, hits: null, lh: 0, len: null, ind: null, q: 0, t: 0, drag: null, hot: '', col: null };
-const mapEl = document.createElement('div'), mapCv = document.createElement('canvas'), mapBox = document.createElement('i'), mapCx = mapCv.getContext('2d');
-mapEl.id = 'map'; mapEl.hidden = true; mapEl.setAttribute('aria-hidden', 'true'); mapEl.title = 'Мини-карта: клик или перетаскивание прокручивают код';
-mapEl.append(mapCv, mapBox); $('ed').appendChild(mapEl);
+  s: null, d: null, mk: null, hits: null, dgBy: undefined, dgEdit: -1, dgP: 0, lh: 0, len: null, ind: null, q: 0, t: 0, drag: null, hot: '', col: null };
+const mapEl = document.createElement('div'), mapCv = document.createElement('canvas'), mapBox = document.createElement('i'), mapDg = document.createElement('div'), mapCx = mapCv.getContext('2d');
+mapEl.id = 'map'; mapEl.hidden = true; mapEl.setAttribute('aria-hidden', 'true'); mapEl.title = 'Мини-карта: клик или перетаскивание прокручивают код; маячок ошибки — к её строке';
+mapDg.className = 'mdgs'; mapEl.append(mapCv, mapBox, mapDg); $('ed').appendChild(mapEl);
 
 function mapColours() {                                                                    // read once per theme: canvas needs plain values
   const cs = getComputedStyle(document.documentElement), g = n => cs.getPropertyValue(n).trim();
@@ -89,7 +90,34 @@ function mapPaint() {
     cx.shadowBlur = 0; cx.globalAlpha = 1;
   }
   mmap.redraws++; mmap.ms = performance.now() - t0;
+  if (mapDgOld()) mapBeacons();                                                          // typing repaints the dots, the beacons only when the scale moved
   mapFrame();
+}
+// TypeScript and ESLint messages (`d.dg`, js/editor/diag.js) are beacons in a lane at the strip's right edge: an error blinks red, a warning
+// yellow (a still red dot is a deletion); the blinking is one CSS animation (css/scene/minimap.css). The rule of the notes in the code: after an
+// edit, the edited line and the lines below lose theirs until the next save. Rebuilt only when the messages, the first edited line or the scale
+// change, never with the dots. Beacons closer than 3 px are one, the heavier message wins; hovering shows its text, a click goes to it (`mapDgGo`)
+function mapDgOld() { const dg = cur && cur.dg; return mmap.dgBy !== (dg && dg.by || null) || mmap.dgEdit !== (dg ? dg.edit : -1) || mmap.dgP !== mmap.pitch; }
+function mapBeacons() {
+  const dg = cur && cur.dg, by = dg && dg.by || null, edit = dg ? dg.edit : -1, put = [];
+  mmap.dgBy = by; mmap.dgEdit = edit; mmap.dgP = mmap.pitch;
+  if (by) for (const line of [...by.keys()].sort((a, b) => a - b)) {
+    if (line < 1 || line > mmap.n || edit >= 0 && line - 1 >= edit) continue;
+    const m = by.get(line)[0], y = mapY(line - 1), o = put[put.length - 1];
+    if (o && y - o.y < 3) { if (DG_RANK[m.sev] > DG_RANK[o.m.sev]) o.m = m; continue; }
+    put.push({ m, y });
+  }
+  const f = document.createDocumentFragment();
+  for (const { m, y } of put) {
+    const b = document.createElement('b'); b.className = 'mdg ' + (m.sev === 'error' ? 'error' : 'warn'); b.dataset.line = m.line; b.dataset.col = m.col;
+    b.style.top = (y - 5.5).toFixed(1) + 'px'; b.title = `${m.line}: ${m.msg || ''}`; f.append(b);
+  }
+  mapDg.replaceChildren(f);
+}
+function mapDgGo(line, col) {                                                              // the caret on the message's line, at its column
+  gotoLine(line);
+  const ln = Math.max(0, Math.min(nLines - 1, line - 1)), end = ln + 1 < nLines ? starts[ln + 1] - 1 : ta.value.length, p = Math.min(end, starts[ln] + Math.max(0, (col || 1) - 1));
+  if (p !== ta.selectionStart) { ta.setSelectionRange(p, p); draw(); }
 }
 // the part on screen: moved, never painted. The code area's height (B) is the one `mapSize` keeps from the ResizeObserver: reading clientHeight
 // right after `draw()` rewrote the highlight would force a layout on every keystroke and scroll frame. Scrolled to the end, the frame's bottom is
@@ -109,6 +137,7 @@ function mapSync() {
   if (!mmap.shown) return;
   if (mmap.s !== starts || mmap.d !== cur) mapQueue(mmap.d === cur && nLines > MAP_BIG);        // typing in a big file: painted in the first pause
   else if (mmap.mk !== (cur && cur.marks) || mmap.hits !== mapHits() || mmap.lh !== LH) mapQueue(false);   // a new height comes through the ResizeObserver
+  if (mmap.s === starts && mmap.d === cur && mapDgOld()) mapBeacons();                     // otherwise the coming repaint places them
   mapFrame();
 }
 function mapLayout() {                                                                     // shown when switched on and the code area is wide enough
@@ -121,7 +150,9 @@ function mapGo(e) {
   const r = mapCv.getBoundingClientRect(), i = Math.max(0, Math.min(mmap.n - 1, (e.clientY - r.top - MAP_PAD) / mmap.pitch - .5));
   edBody.scrollTop = (i + .5) * LH - mmap.H / 2;
 }
-mapEl.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); mmap.drag = e.pointerId; mapEl.setPointerCapture(e.pointerId); mapGo(e); });
+mapEl.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault();
+  const bk = e.target.closest && e.target.closest('.mdg'); if (bk) { mapDgGo(+bk.dataset.line, +bk.dataset.col); return; }   // a beacon: to its line, no scroll drag
+  mmap.drag = e.pointerId; mapEl.setPointerCapture(e.pointerId); mapGo(e); });
 mapEl.addEventListener('mousedown', e => e.preventDefault());                               // the focus stays in the editor's textarea
 mapEl.addEventListener('pointermove', e => { if (mmap.drag === e.pointerId) mapGo(e); });
 for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) mapEl.addEventListener(t, e => { if (mmap.drag === e.pointerId) mmap.drag = null; });

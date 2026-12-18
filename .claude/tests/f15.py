@@ -59,6 +59,7 @@ def lines_with(pg, want, t=20):
         if want(n): return n
         time.sleep(.15)
     return notes(pg)
+def beacons(pg): frame(pg); return ev(pg, "mmap.shown ? [...document.querySelectorAll('#map .mdg')].map(b => [+b.dataset.line, b.classList.contains('error') ? 'error' : 'warn']) : null")   # the minimap's beacons
 def to_end_of(pg, line):
     ev(pg, f"(() => {{ ta.focus(); const i = {line} < nLines ? starts[{line}] - 1 : ta.value.length; ta.setSelectionRange(i, i); }})()")
 
@@ -79,6 +80,7 @@ with browser() as br:
     check('after the save: ESLint on line 3, TypeScript on line 4', [x[0] for x in n] == [3, 4] and 'warn' in n[0][1] and 'Unexpected console' in n[0][2]
           and 'error' in n[1][1] and "not assignable" in n[1][2], n)
     check('two requests, one per source', ops(pg, 'diag') == 2, ops(pg, 'diag'))
+    b = beacons(pg); check('the minimap: a yellow beacon on line 3, a red one on line 4', b == [[3, 'warn'], [4, 'error']], b)
     check('a stroke under each range', ev(pg, "document.querySelectorAll('#hl .dg-u').length") == 2)
 
     sent = ops(pg, 'diag'); to_end_of(pg, 5); pg.keyboard.type('// more words'); time.sleep(.4)
@@ -88,9 +90,11 @@ with browser() as br:
     check('undone back to the saved text: full strength again', len(n) == 2 and not any(' old' in x[1] for x in n), [n, text(pg)[-30:]])
     to_end_of(pg, 4); pg.keyboard.type(' '); n = notes(pg)
     check('an edit of the TypeScript line: its message goes, the line above dims', [x[0] for x in n] == [3] and ' old' in n[0][1], n)
+    b = beacons(pg); check('the minimap: the beacon of the edited line goes, the one above stays', b == [[3, 'warn']], b)
     ev(pg, "(() => { ta.focus(); ta.select(); })()"); pg.keyboard.insert_text(APP + "const n: number = 1;\n"); save(pg)
     n = lines_with(pg, lambda n: n == [])
     check('fixed and saved: gone', n == [] and ops(pg, 'diag') == sent + 2, [n, ops(pg, 'diag')])
+    b = beacons(pg); check('the minimap: no beacons left', b == [], b)
 
     open_file(pg, 'app.go'); sent = ops(pg, 'diag'); to_end_of(pg, 3); pg.keyboard.type('\n\tprintln(1)'); save(pg); time.sleep(.5)
     check('a .go file: no `diag`', ops(pg, 'diag') == sent, ops(pg, 'diag') - sent)

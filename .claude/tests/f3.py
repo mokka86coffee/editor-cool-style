@@ -26,6 +26,15 @@ def pix(pg, a, b): return pg.evaluate(PIX, [a, b])
 def redraws(pg): return ev(pg, "mmap.redraws")
 def settle(pg, t=.35): time.sleep(t)
 def caret_to(pg, line, col=0): pg.evaluate("([l, c]) => { ta.focus(); const i = starts[l] + c; ta.setSelectionRange(i, i); reveal(); draw(); }", [line, col])
+# the messages as the server's answers set them (diag.js: dgAsk → dgIndex → queueDraw); e, w: the line of an error and of a warning, 0 for none
+def dg_set(pg, e, w):
+    pg.evaluate("""([e, w]) => { cur.dg = { text: ta.value, edit: -1, at: 0, by: null,
+      ts: e ? [{ line: e, col: 3, endLine: e, endCol: 9, sev: 'error', msg: 'Type error.', code: '2322' }] : [],
+      lint: w ? [{ line: w, col: 1, endLine: w, endCol: 6, sev: 'warn', msg: 'Unused.', code: 'no-unused-vars' }] : [] }; dgIndex(cur.dg); queueDraw(); }""", [e, w]); waits(pg, "!mapDgOld()", 'the beacons follow', 5)   # the next frame, late on a busy machine
+# the beacons on the strip: line, kind, the core's animation, its colour [r, g, b], the centre x, y, the core's fill alpha (0: a ring)
+def beacons(pg): return ev(pg, """[...document.querySelectorAll('#map .mdg')].map(b => { const s = getComputedStyle(b, '::before'), r = b.getBoundingClientRect(),
+  c = (s.borderTopColor || '').match(/[\\d.]+/g).map(Number), f = (s.backgroundColor.match(/[\\d.]+/g) || [0, 0, 0, 0]).map(Number);
+  return [+b.dataset.line, b.classList.contains('error') ? 'error' : 'warn', s.animationName, c, r.left + r.width / 2, r.top + r.height / 2, f.length > 3 ? f[3] : 1]; })""")
 SHOTS = os.environ.get('F3_SHOTS')
 
 BIN = build()
@@ -153,11 +162,34 @@ with browser() as br:
     check('switched off: the strip goes, the code area grows by 66 px, the state survives a reload', hid and w_off - w_on == 66 and kept, [w_on, w_off, hid, kept])
     ev(pg, "$('mapBtn').click()"); time.sleep(.3)
 
+    # 9b. TypeScript and ESLint messages (js/editor/diag.js, `cur.dg`, set here as the server's answer would set it) are beacons on the strip: an
+    # error blinks red, a warning yellow (a still red dot is a deletion); only the beacons change, the dots are not repainted; a click on a beacon
+    # puts the caret on its line; a message gone (fixed and saved, or its line edited) takes its beacon with it
+    open_file(pg, 'big.ts'); caret_to(pg, 0); r0 = -1
+    while redraws(pg) != r0: r0 = redraws(pg); settle(pg, .5)                          # the marks come from git a moment later
+    dg_set(pg, 60, 120); bs = beacons(pg)
+    check('an error and a warning: two beacons, on their lines, red and yellow, both blinking', [b[:2] for b in bs] == [[60, 'error'], [120, 'warn']]
+          and all(b[2] != 'none' for b in bs) and bs[0][3][0] > 200 and bs[0][3][1] < 150 and bs[1][3][0] > 200 and bs[1][3][1] > 170, bs)
+    check('the beacons come without repainting the dots', redraws(pg) == r0, [r0, redraws(pg)])
+    for b in reversed(bs):
+        out = ev(pg, "(() => { ta.blur(); return document.activeElement !== ta; })()")   # the focus out of the code (from the terminal too: checked by hand)
+        pg.mouse.click(b[4], b[5]); settle(pg, .2)
+        check(f'the focus out of the code, a click on the beacon of line {b[0]}: the caret on that line, the focus in the code', out and ev(pg, "[lineAt(ta.selectionStart) + 1, document.activeElement === ta]") == [b[0], True],
+              ev(pg, "[lineAt(ta.selectionStart) + 1, document.activeElement === ta]"))
+    dg_set(pg, 0, 120); bs = beacons(pg)
+    check('the error fixed and saved: its beacon goes, the warning stays', [b[:2] for b in bs] == [[120, 'warn']], bs)
+    caret_to(pg, 30); pg.keyboard.type('x'); waits(pg, "!mapDgOld()", 'the beacons follow', 5); bs = beacons(pg)
+    check('an edit above the warning: its message goes, so does its beacon', bs == [], bs)
+    key(pg, 'Meta+z', .2); ev(pg, "cur.dg = null; queueDraw()"); settle(pg, .2)
+
     # 10. reduced motion: no animation frames requested while idle
     errs = pg.errs[:]; pg.close(); pg = page(br, srv.url, INIT_RAF); pg.set_viewport_size({'width': 1280, 'height': 800}); pg.emulate_media(reduced_motion='reduce'); pg.reload(); ready(pg)
     open_file(pg, 'big.ts'); wait(pg, "mmap.shown && mmap.redraws > 0", 'the strip'); time.sleep(1); ev(pg, "__raf.length = 0"); time.sleep(1)
     raf = ev(pg, "[__raf.length, __raf.filter(s => /minimap/.test(s)).length]")
     check('prefers-reduced-motion: idle for 1 s — no animation frames from the strip (nor the page)', raf[1] == 0 and raf[0] == 0, raf)
+    dg_set(pg, 60, 0); bs = beacons(pg)
+    check('prefers-reduced-motion: the beacon stays, still, as a ring (not a solid dot, which is a deletion)', len(bs) == 1 and bs[0][2] == 'none' and bs[0][6] == 0, bs)
+    ev(pg, "cur.dg = null; queueDraw()")
 
     # 11. the definition card and the revert window open above the strip
     caret_to(pg, 121, 2); key(pg, 'F12', .3); df = waits(pg, "!$('df').hidden", 'def card', 4)
