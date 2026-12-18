@@ -20,6 +20,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime/debug"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -619,17 +621,144 @@ func (s *server) gitChanges(root string) map[string]any {
 	return map[string]any{"ok": true, "files": files, "anyStaged": some, "branch": strings.TrimSpace(string(br)), "upstream": upErr == nil, "prefix": prefix}
 }
 
-// gitChangesAdd is gitChanges after "git add -A": opening the commit window
-// takes everything (D144), a file resolved after a merge conflict included,
-// so the ticks show what git really has.
+// gitChangesAdd is gitChanges after addAll: opening the commit window takes
+// everything (D144), a file resolved after a merge conflict included, so the
+// ticks show what git really has. A file that still holds a conflict block is
+// left out: a merge conflict stays unresolved until it is fixed on disk.
 func (s *server) gitChangesAdd(root string) map[string]any {
 	if top, ok := gitTop(root); ok {
-		if _, err := gitWrite(top, "add", "-A"); err != nil {
+		if _, err := addAll(top); err != nil {
 			return fail("git could not change the index")
 		}
 	}
 	return s.gitChanges(root)
 }
+
+// addAll is "git add -A" without the files that still hold a conflict block
+// (markerFiles); it names those it left out. Taken into the index, a file in
+// conflict would count as resolved, and "git reset" cannot bring the conflict
+// back. Git takes a file in conflict even when an exclude pathspec names it,
+// so with a file to leave out the others are named one by one, through stdin
+// (no limit on the command line). When git cannot tell which files hold a
+// block, nothing is added.
+func addAll(top string) ([]string, error) {
+	left, rest, err := markerFiles(top)
+	if err != nil {
+		return nil, err
+	}
+	if len(left) == 0 {
+		_, err = gitWrite(top, "add", "-A")
+		return nil, err
+	}
+	if len(rest) == 0 {
+		return left, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "-C", top, "-c", "core.quotepath=false", "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul")
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	var in strings.Builder
+	for _, p := range rest {
+		in.WriteString(":(top,literal)" + p + "\x00")
+	}
+	cmd.Stdin = strings.NewReader(in.String())
+	if _, err := cmd.CombinedOutput(); err != nil {
+		return nil, err
+	}
+	return left, nil
+}
+
+// markerFiles are the files "git add -A" would take with a conflict block in
+// their new lines (left): a tracked one in the lines it adds to the index, a
+// file in conflict or a new one in all its lines. rest are the other files
+// "git add -A" would take.
+func markerFiles(top string) (left, rest []string, err error) {
+	out, err := git(top, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--no-prefix", "--diff-filter=u")
+	if err != nil {
+		return nil, nil, err
+	}
+	in := map[string]bool{}
+	for _, p := range diffMarkers(out) {
+		in[p] = true
+	}
+	set, err := unmergedSet(top)
+	if err != nil {
+		return nil, nil, err
+	}
+	news, err := git(top, "ls-files", "-o", "--exclude-standard", "-z")
+	if err != nil {
+		return nil, nil, err
+	}
+	changed, err := git(top, "diff", "--name-only", "--no-renames", "-z")
+	if err != nil {
+		return nil, nil, err
+	}
+	isNew := map[string]bool{}
+	for _, p := range strings.Split(string(news), "\x00") {
+		isNew[p] = true
+	}
+	for _, p := range strings.Split(string(changed)+string(news), "\x00") {
+		if p == "" {
+			continue
+		}
+		if (set[p] || isNew[p]) && !badRepoPath(p) && fileMarkers(filepath.Join(top, filepath.FromSlash(p))) {
+			in[p] = true
+		}
+		if in[p] {
+			left = append(left, p)
+		} else {
+			rest = append(rest, p)
+		}
+	}
+	sort.Strings(left)
+	return slices.Compact(left), rest, nil
+}
+
+// fileMarkers tells whether a file on disk holds a conflict block, by the
+// rule of diffMarkers. A file over 8 MB is not read: no editor merges it.
+func fileMarkers(path string) bool {
+	if st, err := os.Stat(path); err != nil || !st.Mode().IsRegular() || st.Size() > 8<<20 {
+		return false
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	open := false
+	for _, l := range strings.Split(string(b), "\n") {
+		l = strings.TrimSuffix(l, "\r")
+		if conflictMark(l, "<<<<<<<") {
+			open = true
+		} else if open && conflictMark(l, ">>>>>>>") {
+			return true
+		}
+	}
+	return false
+}
+
+// commitConflicts are the files that stop a commit: those git still holds in
+// conflict and the staged ones whose new lines hold a conflict block.
+func commitConflicts(top string) ([]string, error) {
+	files, err := stagedMarkers(top)
+	if err != nil {
+		return nil, err
+	}
+	set, err := unmergedSet(top)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range files {
+		delete(set, p)
+	}
+	for p := range set {
+		files = append(files, p)
+	}
+	sort.Strings(files)
+	return files, nil
+}
+
+// conflictMark: a line starting with seven of m, then a space or the end.
+func conflictMark(l, m string) bool { return strings.HasPrefix(l, m) && (len(l) == 7 || l[7] == ' ') }
 
 // stagedMarkers are the staged files whose added lines hold a conflict block:
 // a line starting with "<<<<<<<" and a later one starting with ">>>>>>>"
@@ -645,7 +774,13 @@ func stagedMarkers(top string) ([]string, error) {
 		}
 		return nil, err
 	}
-	mark := func(l, m string) bool { return strings.HasPrefix(l, m) && (len(l) == 7 || l[7] == ' ') }
+	return diffMarkers(out), nil
+}
+
+// diffMarkers are the files of a "git diff -U0 --no-prefix" whose added lines
+// hold a conflict block, by the rule of stagedMarkers.
+func diffMarkers(out []byte) []string {
+	mark := conflictMark
 	count := func(r string) int { // "a,b" or "a": b lines, 1 when b is left out
 		if _, n, ok := strings.Cut(r, ","); ok {
 			v, _ := strconv.Atoi(n)
@@ -696,7 +831,7 @@ func stagedMarkers(top string) ([]string, error) {
 			}
 		}
 	}
-	return files, nil
+	return files
 }
 
 // numCounts reads `git diff -z --numstat` into added and removed lines by the
@@ -769,6 +904,19 @@ func fileLines(path string, bud *lineBudget) int {
 	return n
 }
 
+// mergeSorted is a and b sorted, each path once.
+func mergeSorted(a, b []string) []string {
+	seen, out := map[string]bool{}, []string{}
+	for _, p := range append(append([]string{}, a...), b...) {
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // gitStage puts one file into the index or takes it out (the checkbox).
 func (s *server) gitStage(r *request, root string) map[string]any {
 	top, ok := gitTop(root)
@@ -806,22 +954,26 @@ func gitWrite(dir string, args ...string) ([]byte, error) {
 var commitArgs = []string{"commit", "--cleanup=whitespace", "--no-verbose"}
 
 // gitPrep starts "git commit": the hooks run at once, then git waits for the
-// message in beaconEditor. With all set, everything is staged first. A staged
-// file with a conflict block in its new lines stops it before git runs: the
-// answer names the files (markers) and has no run (D144).
+// message in beaconEditor. With all set, everything is staged first (addAll).
+// A conflict stops it before git runs: a file git still holds in conflict, a
+// staged one with a conflict block in its new lines, or, with all set, one
+// addAll left out for its block. The answer names the files (markers) and has
+// no run (D144).
 func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
 	top, ok := gitTop(root)
 	if !ok {
 		return fail("not a git repository")
 	}
+	var left []string
 	if r.Def { // "all"
-		if _, err := gitWrite(top, "add", "-A"); err != nil {
+		var err error
+		if left, err = addAll(top); err != nil {
 			return fail("git could not change the index")
 		}
 	}
-	if m, err := stagedMarkers(top); err != nil {
+	if m, err := commitConflicts(top); err != nil {
 		return map[string]any{"ok": true, "markErr": err.Error()}
-	} else if len(m) > 0 {
+	} else if m = mergeSorted(m, left); len(m) > 0 {
 		return map[string]any{"ok": true, "markers": m}
 	}
 	self, err := os.Executable()

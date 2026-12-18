@@ -333,17 +333,23 @@ func gitShowWorkTree(dir string) map[string]any {
 // only and prints one line per stage ("<mode> <object> <stage>\t<path>"), up
 // to three for one path, so the paths are taken after the tab once each.
 func unmerged(dir string) map[string]bool {
+	set, _ := unmergedSet(dir)
+	return set
+}
+
+// unmergedSet is unmerged with git's error: an empty set when git fails.
+func unmergedSet(dir string) (map[string]bool, error) {
 	set := map[string]bool{}
 	out, err := git(dir, "ls-files", "-u", "-z")
 	if err != nil {
-		return set
+		return set, err
 	}
 	for _, l := range strings.Split(string(out), "\x00") {
 		if i := strings.IndexByte(l, '\t'); i >= 0 && i+1 < len(l) {
 			set[l[i+1:]] = true
 		}
 	}
-	return set
+	return set, nil
 }
 
 // markConflicts sets "conflict": true on the entries of the files in conflict

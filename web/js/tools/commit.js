@@ -91,10 +91,10 @@ async function cmPrep(all) {                                                    
   cm.head = null; const prep = cm.prep = (cm.prep || 0) + 1; call('gitlog').then(r => { if (cm.prep === prep) cm.head = r.head || ''; }).catch(() => {});   // HEAD before this commit: a save cut off half-way is checked against it (cmDisk)
   let r; try { r = await call('gitprep', { def: !!all }); }
   catch (e) { const why = e && e.message || 'ошибка'; if (cm.phase !== 'hook') return; return cmFail(why === 'busy' ? 'прошлый запуск git ещё не закончился: попробуйте через пару секунд' : why === 'offline' ? offMsg() : 'сервер ответил: ' + (ERR[why] || why)); }   // not hook: haltRuns already said why
-  if (r.markers || r.markErr) {                                                             // D144: a staged file still holds a conflict block, or git could not tell: git is not started
-    if (cm.phase !== 'hook') return; const t = r.markers ? 'конфликт слияния: ' + r.markers.join(', ') : 'не удалось проверить маркеры конфликта: ' + r.markErr;
+  if (r.markers || r.markErr) {                                                             // D144: a file is still in conflict (unresolved, or a conflict block in it), or git could not tell: git is not started
+    if (cm.phase !== 'hook') return; const t = r.markers ? 'нельзя закоммитить: есть конфликты — ' + r.markers.join(', ') : 'не удалось проверить маркеры конфликта: ' + r.markErr;
     cmBusy = false; cm.armed = false; cm.restart = false; cm.phase = 'bad'; cmClock(false); cmOut.textContent = ''; cmLine = null;
-    cmAdd('✘ ' + t + (r.markers ? ' · уберите маркеры, сохраните и нажмите на диск' : ''), 'err'); cmState('bad', r.markers ? 'конфликт слияния' : 'не запустилось'); cmNote(t); return flash(r.markers ? 'конфликт слияния' : 'не удалось проверить маркеры конфликта', true);
+    cmAdd('✘ ' + t + (r.markers ? ' · исправьте конфликт, сохраните и нажмите на диск' : ''), 'err'); cmState('bad', r.markers ? 'есть конфликты' : 'не запустилось'); cmNote(t); return flash(r.markers ? 'нельзя закоммитить: есть конфликты' : 'не удалось проверить маркеры конфликта', true);
   }
   cmOut.textContent = ''; cmAdopt(r.run);
 }

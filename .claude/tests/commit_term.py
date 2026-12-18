@@ -271,8 +271,8 @@ with browser() as br:
     ev(pg, "localStorage.setItem('beacon-commit-msg', ''), localStorage.setItem('beacon-commit-push', '0')")
     # a: the conflict block is still in m.txt: git does not start, the window names the file
     key(pg, 'Alt+k'); ok = waits(pg, "!$('cm').hidden && cm.phase === 'bad' && !cmBusy", 'the conflict to stop the commit (D144a)', 15); log = ev(pg, LOG)
-    check('D144a m.txt still holds a conflict block: no commit, the window says "конфликт слияния: m.txt"',
-          ok and 'конфликт слияния: m.txt' in log and 'git commit' not in log and git(d, 'log', '-1', '--format=%s').strip() == 'main', (ok, log[-300:], git(d, 'log', '-1', '--format=%s')))
+    check('D144a m.txt still holds a conflict block: no commit, the window says "нельзя закоммитить: есть конфликты — m.txt", m.txt stays unresolved (UU)',
+          ok and 'нельзя закоммитить: есть конфликты — m.txt' in log and 'git commit' not in log and git(d, 'status', '--porcelain').startswith('UU m.txt') and git(d, 'log', '-1', '--format=%s').strip() == 'main', (ok, log[-300:], git(d, 'log', '-1', '--format=%s'), git(d, 'status', '--porcelain')))
     # b: the conflict fixed and saved, a new file made: Alt+K ticks everything and the merge commit goes through
     pg.focus('#cmMsg'); key(pg, 'Escape', .3); wr('m.txt', 'both\n'); wr('n.txt', 'n\n')
     key(pg, 'Alt+k'); ok = waits(pg, "!$('cm').hidden && cm.phase === 'ready'", 'git to wait (D144b)', 15); seen = ticks()

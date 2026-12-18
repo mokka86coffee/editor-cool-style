@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -100,5 +101,75 @@ func TestD144MarkersPlusLine(t *testing.T) {
 func TestD144MarkersError(t *testing.T) {
 	if m, err := stagedMarkers(t.TempDir()); err == nil {
 		t.Fatalf("no error outside a repository, markers %v", m)
+	}
+}
+
+// d144Merge stops a merge with a conflict in base.txt, the markers left in.
+func d144Merge(t *testing.T) string {
+	dir := d144Repo(t)
+	run(t, dir, "git", "checkout", "-q", "-b", "side")
+	d144Write(t, dir, "base.txt", "side\n")
+	run(t, dir, "git", "commit", "-qam", "side")
+	run(t, dir, "git", "checkout", "-q", "main")
+	d144Write(t, dir, "base.txt", "main\n")
+	run(t, dir, "git", "commit", "-qam", "main")
+	_, _ = git(dir, "merge", "side")
+	return dir
+}
+
+// d144Unmerged are the paths git still holds in conflict.
+func d144Unmerged(t *testing.T, dir string) []string {
+	out, err := git(dir, "diff", "--name-only", "--diff-filter=U")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Fields(string(out))
+}
+
+// D144: opening the commit window leaves a file that still holds a conflict
+// block out of the index: a merge conflict stays unresolved (UU), a new or
+// changed file with a block stays unstaged; the rest is taken. Fixed on disk,
+// the next opening takes it.
+func TestD144OpenKeepsMarkedFilesOut(t *testing.T) {
+	dir := d144Merge(t)
+	d144Write(t, dir, "new.txt", "new\n")
+	d144Write(t, dir, "мой файл.txt", "x\n<<<<<<< HEAD\na\n=======\nb\n>>>>>>> side\n")
+	d144Write(t, dir, "doc.md", "Title\n=======\ntext\n")
+	r := (&server{}).gitChangesAdd(dir)
+	if r["ok"] != true {
+		t.Fatalf("refused: %v", r)
+	}
+	if u := d144Unmerged(t, dir); !reflect.DeepEqual(u, []string{"base.txt"}) {
+		t.Fatalf("unmerged after opening: %v", u)
+	}
+	got := map[string]string{}
+	for _, f := range r["files"].([]map[string]any) {
+		got[f["path"].(string)] = f["x"].(string) + f["y"].(string)
+	}
+	if got["new.txt"] != "A " || got["doc.md"] != "A " || got["мой файл.txt"] != "??" || got["base.txt"] != "UU" {
+		t.Fatalf("files after opening: %v", got)
+	}
+	d144Write(t, dir, "base.txt", "both\n")
+	d144Write(t, dir, "мой файл.txt", "x\n")
+	(&server{}).gitChangesAdd(dir)
+	if u := d144Unmerged(t, dir); len(u) != 0 {
+		t.Fatalf("still unmerged after the fix: %v", u)
+	}
+	if out, err := git(dir, "status", "--porcelain"); err != nil || strings.Contains(string(out), "?") || strings.Contains(string(out), " M") {
+		t.Fatalf("not all taken after the fix: %q", out)
+	}
+}
+
+// D144: a conflict still open stops the commit with the file named, even
+// when the files are ticked by hand and the block is not staged.
+func TestD144ConflictsStopCommit(t *testing.T) {
+	dir := d144Merge(t)
+	if c, err := commitConflicts(dir); err != nil || !reflect.DeepEqual(c, []string{"base.txt"}) {
+		t.Fatalf("conflicts %v %v, want [base.txt]", c, err)
+	}
+	d144Write(t, dir, "base.txt", "both\n")
+	run(t, dir, "git", "add", "base.txt")
+	if c, err := commitConflicts(dir); err != nil || len(c) != 0 {
+		t.Fatalf("conflicts after the fix %v %v", c, err)
 	}
 }
