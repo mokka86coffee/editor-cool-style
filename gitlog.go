@@ -2,9 +2,12 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -402,43 +405,53 @@ func gitDiffWorkTree(dir, path, from string) map[string]any {
 		if nu, err := git(dir, "ls-files", "--others", "--exclude-standard", "--", ":(top,literal)"+path); err != nil || len(bytes.TrimSpace(nu)) == 0 {
 			return map[string]any{"ok": true, "patch": ""}
 		}
-		full := filepath.Join(strings.TrimSpace(string(top)), filepath.FromSlash(path))
-		st, err := os.Lstat(full)
-		if err == nil && st.Mode()&os.ModeSymlink != 0 {
-			// a link is shown the way git stores it, as the path it points
-			// at: what is behind it is never read. A path may hold a line
-			// break; each of its lines is an added line of the patch
-			to, err := os.Readlink(full)
-			if err != nil {
-				return map[string]any{"ok": true, "patch": ""}
-			}
-			lines := strings.Split(to, "\n")
-			p := fmt.Sprintf("@@ -0,0 +1,%d @@\n+%s\n", len(lines), strings.Join(lines, "\n+"))
-			return map[string]any{"ok": true, "patch": strings.ToValidUTF8(p, "?"), "cut": false}
-		}
-		if err != nil || !st.Mode().IsRegular() || st.Size() == 0 { // an empty file has no lines to show
+		p := untrackedPatch(strings.TrimSpace(string(top)), path)
+		if p == "" {
 			return map[string]any{"ok": true, "patch": ""}
 		}
-		if st.Size() > maxFile {
-			return map[string]any{"ok": true, "patch": "Binary files differ"}
-		}
-		b, err := os.ReadFile(full)
-		if err != nil || bytes.IndexByte(b, 0) >= 0 {
-			return map[string]any{"ok": true, "patch": "Binary files differ"}
-		}
-		lines := strings.Split(strings.TrimSuffix(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n"), "\n")
-		var sb strings.Builder
-		fmt.Fprintf(&sb, "@@ -0,0 +1,%d @@\n", len(lines))
-		for _, l := range lines {
-			sb.WriteString("+" + l + "\n")
-		}
-		out = []byte(sb.String())
+		out = []byte(p)
 	}
 	cut := false
 	if len(out) > 300<<10 {
 		out, cut = out[:300<<10], true
 	}
 	return map[string]any{"ok": true, "patch": strings.ToValidUTF8(string(out), "?"), "cut": cut}
+}
+
+// untrackedPatch is the patch of a file git does not track yet, shown whole
+// as added; top is the top of the repository and path is relative to it. The
+// caller makes sure git lists the file as new. Empty when there is nothing to show.
+func untrackedPatch(top, path string) string {
+	full := filepath.Join(top, filepath.FromSlash(path))
+	st, err := os.Lstat(full)
+	if err == nil && st.Mode()&os.ModeSymlink != 0 {
+		// a link is shown the way git stores it, as the path it points
+		// at: what is behind it is never read. A path may hold a line
+		// break; each of its lines is an added line of the patch
+		to, err := os.Readlink(full)
+		if err != nil {
+			return ""
+		}
+		lines := strings.Split(to, "\n")
+		return strings.ToValidUTF8(fmt.Sprintf("@@ -0,0 +1,%d @@\n+%s\n", len(lines), strings.Join(lines, "\n+")), "?")
+	}
+	if err != nil || !st.Mode().IsRegular() || st.Size() == 0 { // an empty file has no lines to show
+		return ""
+	}
+	if st.Size() > maxFile {
+		return "Binary files differ"
+	}
+	b, err := os.ReadFile(full)
+	if err != nil || bytes.IndexByte(b, 0) >= 0 {
+		return "Binary files differ"
+	}
+	lines := strings.Split(strings.TrimSuffix(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n"), "\n")
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "@@ -0,0 +1,%d @@\n", len(lines))
+	for _, l := range lines {
+		sb.WriteString("+" + l + "\n")
+	}
+	return sb.String()
 }
 
 // gitDiff returns the patch of one file in one commit; from is its old name when it was renamed.
@@ -471,4 +484,208 @@ func gitDiff(dir, hash, path, from string) map[string]any {
 		out = []byte(strings.ToValidUTF8(string(out), "?"))
 	}
 	return map[string]any{"ok": true, "patch": string(out), "cut": cut}
+}
+
+// What gitsheet gives of each file, and of the whole answer.
+const (
+	sheetLines  = 100       // changed lines of a file, @@ lines not counted; the rest is counted in "more"
+	sheetFile   = 32 << 10  // bytes of a file's lines at most
+	sheetBig    = 300 << 10 // a file whose patch is longer is only marked "big"
+	sheetBudget = 1536 << 10
+	sheetWait   = 15 * time.Second
+)
+
+// sheetPart gathers what gitsheet gives of one file: its lines from the first
+// @@ (or the "Binary files" line) on, the first sheetLines of them, and how
+// many lines are left.
+type sheetPart struct {
+	path       string
+	p          strings.Builder
+	kept, more int
+	size       int
+	started    bool // the header (index, mode, rename lines) is behind
+	full       bool // nothing more goes into p: the rest is counted only
+}
+
+// add takes one line of the patch (with its line break); n is its length in
+// the patch, which is more than len(line) when a very long line was cut.
+func (f *sheetPart) add(line []byte, n int) {
+	f.size += n
+	if !f.started {
+		switch {
+		case bytes.HasPrefix(line, []byte("rename to ")):
+			f.path = unquotePath(strings.TrimRight(string(line[len("rename to "):]), "\r\n"))
+			return
+		case bytes.HasPrefix(line, []byte("@@")), bytes.HasPrefix(line, []byte("Binary files ")):
+			f.started = true
+		default:
+			return
+		}
+	}
+	hunk := bytes.HasPrefix(line, []byte("@@"))
+	if !f.full && (hunk || f.kept < sheetLines) && n == len(line) && f.p.Len()+n <= sheetFile {
+		f.p.Write(line)
+		if !hunk {
+			f.kept++
+		}
+		return
+	}
+	f.full = true
+	if !hunk {
+		f.more++
+	}
+}
+
+func (f *sheetPart) result() map[string]any {
+	if f.size > sheetBig {
+		return map[string]any{"p": "", "more": 0, "big": true}
+	}
+	return map[string]any{"p": strings.ToValidUTF8(f.p.String(), "?"), "more": f.more, "big": false}
+}
+
+// unquotePath reads a path the way git prints it: as is, or in double quotes
+// with C escapes when it holds a quote, a backslash or a control character.
+func unquotePath(s string) string {
+	if len(s) > 1 && s[0] == '"' {
+		if u, err := strconv.Unquote(s); err == nil {
+			return u
+		}
+	}
+	return s
+}
+
+// headerPath is the path a "diff --git a/P b/P" line names (rest is what
+// follows "diff --git "): the new one. A renamed file names two paths; its
+// "rename to" line, read later, says which is the new one.
+func headerPath(rest string) string {
+	if strings.HasPrefix(rest, `"`) { // a quoted old name, then the new one
+		for i := 1; i < len(rest); i++ {
+			if rest[i] == '\\' {
+				i++
+			} else if rest[i] == '"' {
+				return strings.TrimPrefix(unquotePath(strings.TrimPrefix(rest[i+1:], " ")), "b/")
+			}
+		}
+		return ""
+	}
+	if n := len(rest); n%2 == 1 && rest[n/2] == ' ' && rest[2:n/2] == rest[n/2+3:] { // the same path twice: spaces in it do not matter
+		return rest[n/2+3:]
+	}
+	if i := strings.Index(rest, " b/"); i >= 0 {
+		return strings.TrimPrefix(unquotePath(rest[i+1:]), "b/")
+	}
+	if i := strings.Index(rest, ` "b/`); i >= 0 {
+		return strings.TrimPrefix(unquotePath(rest[i+1:]), "b/")
+	}
+	return ""
+}
+
+// gitSheet gives the changes of all the files of a commit in one answer, for
+// the view that shows them one after another: {path: {p, more, big}}. One git
+// diff is read as it comes and cut at each "diff --git"; each file keeps its
+// first sheetLines changed lines (sheetFile bytes at most) and counts the rest
+// in "more"; a file with a patch over sheetBig is only marked "big". Past
+// sheetBudget in all, or past maxFiles files, the files are left out and the
+// page asks gitdiff for them one by one. WORKTREE is what is not committed:
+// the changes against the last commit and the new files, as gitshow lists them.
+func gitSheet(dir, hash string) map[string]any {
+	var args []string
+	var want map[string]bool // the working tree: only the files gitshow lists
+	var news []string        // ... of them, the ones git does not track yet
+	if hash == workTree {
+		files, _ := gitShowWorkTree(dir)["files"].([]map[string]any)
+		want = map[string]bool{}
+		for _, f := range files {
+			p := f["path"].(string)
+			if want[p] = true; f["new"] == true {
+				news = append(news, p)
+			}
+		}
+		args = []string{"diff", workBase(dir)}
+	} else {
+		if !hashRe.MatchString(hash) {
+			return fail("bad hash")
+		}
+		hash += "^{commit}" // only a commit, as in gitShow
+		if base := diffBase(dir, hash); base != "" {
+			args = []string{"diff", base, hash}
+		} else {
+			args = []string{"show", "--format=", hash}
+		}
+	}
+	// the prefixes are named, so a diff.noprefix or diff.mnemonicPrefix in the
+	// user's settings does not change the header lines that are parsed here
+	args = append(args, "-M", "--unified=3", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/")
+	ctx, cancel := context.WithTimeout(context.Background(), sheetWait)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "--no-optional-locks", "-c", "core.quotepath=false"}, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C")
+	out, err := cmd.StdoutPipe()
+	if err != nil || cmd.Start() != nil {
+		return fail("cannot read the diff")
+	}
+	parts, budget, files := map[string]map[string]any{}, sheetBudget, 0
+	// keep says whether there is room for the next file
+	keep := func(f *sheetPart) bool {
+		if f == nil || f.path == "" || (want != nil && !want[f.path]) {
+			return true
+		}
+		r := f.result()
+		if budget -= len(r["p"].(string)); budget < 0 || (want == nil && files >= maxFiles) {
+			return false
+		}
+		files++
+		parts[f.path] = r
+		return true
+	}
+	br := bufio.NewReaderSize(out, 64<<10)
+	var cur *sheetPart
+	var line []byte
+	n, room := 0, true
+	for room {
+		chunk, err := br.ReadSlice('\n')
+		if len(line) < sheetFile+1 {
+			line = append(line, chunk[:min(len(chunk), sheetFile+1-len(line))]...)
+		}
+		n += len(chunk)
+		if err == bufio.ErrBufferFull {
+			continue
+		}
+		if n > 0 {
+			if bytes.HasPrefix(line, []byte("diff --git ")) {
+				room = keep(cur)
+				cur = &sheetPart{path: headerPath(strings.TrimRight(string(line[len("diff --git "):]), "\r\n"))}
+			} else if cur != nil {
+				cur.add(line, n)
+			}
+		}
+		line, n = line[:0], 0
+		if err != nil {
+			room = room && keep(cur)
+			break
+		}
+	}
+	if !room {
+		cancel() // what is left unread is not needed
+	}
+	werr := cmd.Wait()
+	if werr != nil && room && len(parts) == 0 {
+		return fail("cannot read the diff")
+	}
+	if len(news) > 0 && room {
+		top, err := git(dir, "rev-parse", "--show-toplevel")
+		for _, p := range news {
+			if err != nil || !room {
+				break
+			}
+			f := &sheetPart{path: p}
+			for _, l := range strings.SplitAfter(untrackedPatch(strings.TrimSpace(string(top)), p), "\n") {
+				if l != "" {
+					f.add([]byte(l), len(l))
+				}
+			}
+			room = keep(f)
+		}
+	}
+	return map[string]any{"ok": true, "parts": parts}
 }
