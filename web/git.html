@@ -377,7 +377,7 @@ function fileRow(f, k) {
 function listHTML() { return files.map((f, k) => groupOf(k) + fileRow(f, k)).join('') + moreNote; }
 
 /* ---------- the sheet: all the files of the commit one after another, read by one gitsheet ---------- */
-let view = 'sheet', S = [], sheetN = 0, shownH = '', moreNote = '', jumpAt = -1, clickT = 0; const shutMem = new Map();
+let view = 'sheet', S = [], sheetN = 0, shownH = '', moreNote = '', jumpAt = -1; const shutMem = new Map();
 try { if (localStorage.getItem('beacon-gitview') === 'file') view = 'file'; } catch (e) {}
 const LIM = 100, GEN = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|go\.sum|Cargo\.lock|composer\.lock)$|\.min\.(js|css)$|\.map$/;
 const secEl = k => $('diff').querySelector(`.fs[data-i="${k}"]`);
@@ -458,14 +458,14 @@ function patchHTML(patch, f, lim, info) {
   const put = (...x) => { for (const l of x) if (lim && kept >= lim) rest++; else { out.push(l); kept++; } };
   const pair = (a, b) => { let i = 0; const m = Math.min(a.length, b.length); while (i < m && a[i] === b[i]) i++; let j = 0; while (j < m - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++; const w = s => i + j >= s.length || (i === 0 && j === 0) ? esc(s) : esc(s.slice(0, i)) + '<b>' + esc(s.slice(i, s.length - j)) + '</b>' + esc(s.slice(s.length - j)); return [w(a), w(b)]; };
   for (let i = 0; i < L.length; i++) {
-    const l = L[i], m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)/.exec(l);
-    if (m) { o = +m[1]; n = +m[2]; on = true; if (!lim || kept < lim) out.push(`<span class="dl hunk" data-n="">@@ строка ${n}${esc(m[3])}</span>`); continue; }
+    const l = L[i], m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,(\d+))? @@(.*)/.exec(l);
+    if (m) { o = +m[1]; n = +m[2]; on = true; if (!lim || kept < lim) out.push(`<span class="dl hunk" data-n="">@@ строка ${n}${esc(m[4])}</span>`); if (m[3] === '0') n++; continue; }   // «+N,0»: nothing left here, the next line of the new version is N+1
     if (!on || l[0] === '\\') continue;
     if (l[0] === '-' && L[i + 1] && L[i + 1][0] === '+' && (L[i + 2] || ' ')[0] !== '+' && (L[i - 1] || ' ')[0] !== '-') {      // a lone changed line: light up the part that differs
-      const [a, b] = pair(l.slice(1), L[i + 1].slice(1)); put(`<span class="dl del" data-n="${o++}">${a || ' '}</span>`, `<span class="dl add" data-n="${n++}">${b || ' '}</span>`); i++; continue;
+      const [a, b] = pair(l.slice(1), L[i + 1].slice(1)); put(`<span class="dl del" data-n="${o++}" data-at="${n}">${a || ' '}</span>`, `<span class="dl add" data-n="${n++}">${b || ' '}</span>`); i++; continue;
     }
     if (l[0] === '+') put(`<span class="dl add" data-n="${n++}">${esc(l.slice(1)) || ' '}</span>`);
-    else if (l[0] === '-') put(`<span class="${del}" data-n="${o++}">${esc(l.slice(1)) || ' '}</span>`);
+    else if (l[0] === '-') put(`<span class="${del}" data-n="${o++}" data-at="${n}">${esc(l.slice(1)) || ' '}</span>`);
     else if (l[0] === ' ' || l === '') { if (l === '' && i === L.length - 1) break; put(`<span class="dl" data-n="${n}">${esc(l.slice(1)) || ' '}</span>`); o++; n++; }
   }
   if (info) info.rest = rest;
@@ -491,15 +491,17 @@ async function openInEditor(k, line) {
 }
 $('files').addEventListener('click', e => { const r = e.target.closest('.f'); if (!r) return; if (e.target.closest('.go')) return openInEditor(+r.dataset.i); showFile(+r.dataset.i); });
 $('files').addEventListener('dblclick', e => { const r = e.target.closest('.f'); if (r) openInEditor(+r.dataset.i); });
+// a double click on a diff line (both views) opens the file on that line of its new version; a deleted line (data-at): on the next line that is still there
 $('diff').addEventListener('dblclick', e => {
-  const h = e.target.closest('.fs > .f'); if (h) { clearTimeout(clickT); getSelection().removeAllRanges(); if (!e.target.closest('.go')) openInEditor(+h.dataset.i); return; }   // the head: on the file's first change
-  const l = e.target.closest('.dl'), s = l && l.closest('.fs'); if (l && !l.classList.contains('hunk') && !l.classList.contains('del') && +l.dataset.n) { getSelection().removeAllRanges(); openInEditor(s ? +s.dataset.i : fileSel, +l.dataset.n); } });
-// the sheet: a click on a head folds or unfolds the file (a moment later: a double click opens it instead); «ещё N строк» reads the whole file
+  if (e.target.closest('.fs > .f')) return getSelection().removeAllRanges();   // the head: two clicks only fold and unfold it (its «открыть» icon opens it); no word left selected
+  const l = e.target.closest('.dl'), s = l && l.closest('.fs'); if (!l || l.classList.contains('hunk') || l.classList.contains('gone')) return;
+  const n = +(l.classList.contains('del') ? l.dataset.at : l.dataset.n); if (n) { getSelection().removeAllRanges(); openInEditor(s ? +s.dataset.i : fileSel, n); } });
+// the sheet: one click on a head folds or unfolds the file at once; «ещё N строк» reads the whole file
 $('diff').addEventListener('click', e => {
   const m = e.target.closest('.more'); if (m) { const s = S[+m.dataset.i]; if (s) { s.all = true; fillBody(+m.dataset.i); } return; }
   const h = e.target.closest('.fs > .f'); if (!h) return; const k = +h.dataset.i;
   if (e.target.closest('.go')) return openInEditor(k);
-  onFile(k); clearTimeout(clickT); if (e.detail < 2) clickT = setTimeout(() => flip(k), 250);
+  onFile(k); flip(k);
 });
 // the file whose head is stuck on top is the chosen one (Enter, ↑/↓, switching the view); a jump made by the page itself keeps its own choice
 let sq2 = 0; $('diff').addEventListener('scroll', () => { if (view !== 'sheet' || sq2) return; sq2 = requestAnimationFrame(() => { sq2 = 0; const d = $('diff'); if (d.scrollTop === jumpAt) return; jumpAt = -1;

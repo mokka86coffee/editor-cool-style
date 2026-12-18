@@ -229,9 +229,12 @@ with browser() as br:
     b1, r1 = one('img.bin'), one('new.txt')
     check('sheet: двоичный и чистое переименование — одна строка', b1 == [1, 'двоичный файл'] and r1 == [1, 'переименован: old.txt → new.txt'], (b1, r1))
     HD = lambda name: f"#diff .fs[data-i=\"{F2(SEC(name) + '.dataset.i')}\"] > .f"
-    fr2().click(HD('a.txt'), position={'x': 30, 'y': 8}); fw2(f"{SEC('a.txt')}.classList.contains('shut')", 'a.txt folded', 2); a1 = shut('a.txt')
-    fr2().click(HD('a.txt'), position={'x': 30, 'y': 8}); fw2(f"!{SEC('a.txt')}.classList.contains('shut')", 'a.txt open', 2); a2 = shut('a.txt')
-    check('sheet: щелчок по заголовку сворачивает и разворачивает', a1 and not a2, (a1, a2))
+    # one click folds at once (no wait for a double click): the time from the click to the fold, in the page
+    T1 = lambda want: F2(f"""new Promise(r => {{ const s = {SEC('a.txt')}, h = s.querySelector('.f'), t0 = performance.now();
+      h.dispatchEvent(new MouseEvent('click', {{bubbles: true, detail: 1, clientX: h.getBoundingClientRect().left + 30, clientY: h.getBoundingClientRect().top + 8}}));
+      (function w() {{ if (s.classList.contains('shut') === {str(want).lower()}) return r(Math.round(performance.now() - t0)); if (performance.now() - t0 > 600) return r(-1); setTimeout(w, 5); }})(); }})""")
+    t1 = T1(True); a1 = shut('a.txt'); time.sleep(.3); t2 = T1(False); a2 = shut('a.txt')
+    check('sheet: один щелчок по заголовку сворачивает сразу (<150 мс), второй разворачивает', a1 and not a2 and 0 <= t1 < 150 and 0 <= t2 < 150, (a1, a2, t1, t2))
     F2("__sent.length = 0"); fr2().click(HD('big.txt'), position={'x': 30, 'y': 8}); fw2(f"{SEC('big.txt')}.querySelector('.more')", 'big.txt open', 3)
     bg_ = F2(f"[{SEC('big.txt')}.querySelectorAll('.dl:not(.hunk)').length, {SEC('big.txt')}.querySelector('.more').textContent]")
     check('sheet: раскрыт файл на 150 строк → первые 100 строк и «ещё N»', bg_[0] == 100 and 'ещё 53' in bg_[1], bg_)
@@ -242,10 +245,13 @@ with browser() as br:
     check('sheet: заголовок файла прилипает к верху ленты, фон непрозрачный', st[0] == 'sticky' and st[1].startswith('rgb(') and abs(st[2]) <= 1 and st[3] > 0, st)
     F2("document.getElementById('diff').scrollTop = 0"); time.sleep(.2)
     p2.evaluate("window.__op = []; window.__pm = postMessage; window.postMessage = function (d) { if (d && d.t === 'beacon-open-file') return __op.push(d); return __pm.apply(this, arguments); }")
-    fr2().dblclick(HD('a.txt'), position={'x': 30, 'y': 8}); waits(p2, "__op.length > 0", 'open a.txt', 3); time.sleep(.4)
-    fr2().dblclick(f"{HD('a.txt').replace(' > .f', '')} .dl[data-n=\"28\"]"); waits(p2, "__op.length > 1", 'open a.txt:28', 3)
+    fr2().dblclick(HD('a.txt'), position={'x': 30, 'y': 8}); time.sleep(.5); o0 = p2.evaluate("__op.length"); s0 = shut('a.txt')
+    check('sheet: двойной щелчок по заголовку не открывает редактор (два щелчка: свернул и развернул)', o0 == 0 and not s0, (o0, s0))
+    A = HD('a.txt').replace(' > .f', '')
+    fr2().dblclick(f"{A} .dl[data-n=\"28\"]"); waits(p2, "__op.length > 0", 'open a.txt:28', 3)
+    fr2().dblclick(f"{A} .dl.del"); waits(p2, "__op.length > 1", 'open a.txt at a deleted line', 3)
     o = p2.evaluate("__op.map(d => [d.path, d.line])")
-    check('sheet: двойной щелчок по заголовку → первое изменение (a.txt:30), по строке → её номер (28); не свернулось', o == [['a.txt', 30], ['a.txt', 28]] and not shut('a.txt'), (o, shut('a.txt')))
+    check('sheet: двойной щелчок по строке → её номер (28), по удалённой → следующая строка новой версии (30); не свернулось', o == [['a.txt', 28], ['a.txt', 30]] and not shut('a.txt'), (o, shut('a.txt')))
     # manual folding is remembered when coming back to the commit
     fr2().click(HD('a.txt'), position={'x': 30, 'y': 8}); fw2(f"{SEC('a.txt')}.classList.contains('shut')", 'a.txt folded', 2)
     fr2().click(HD('package-lock.json'), position={'x': 30, 'y': 8}); fw2(f"!{SEC('package-lock.json')}.classList.contains('shut')", 'lock open', 2)
@@ -291,6 +297,12 @@ with browser() as br:
     fr2().click(f"#files .f[title^='gone.txt']"); fw2("document.querySelectorAll('#diff .dl.del').length === 3", 'gone.txt in file view', 3); gs = F2(FD)
     fr2().click(f"#files .f[title^='a.txt']"); fw2("document.querySelectorAll('#diff .dl.del').length === 1 && document.querySelector('#diff .dl.del').dataset.n === '30'", 'a.txt in file view', 3); aS = F2(FD)
     check('NM: «по файлу» — удалённый целиком файл: красный фон, без зачёркивания; одиночная удалённая строка зачёркнута', len(gs) == 3 and all(x[0] == 'none' and x[1].startswith('rgba(255, 107, 111') for x in gs) and aS == [['line-through', 'rgba(0, 0, 0, 0)']], (gs, aS))
+    # the view «по файлу»: a double click on a diff line opens the file on that line; a deleted line → the next line of the new version
+    p2.evaluate("window.__op = []; window.__pm = postMessage; window.postMessage = function (d) { if (d && d.t === 'beacon-open-file') return __op.push(d); return __pm.apply(this, arguments); }")
+    fr2().dblclick('#diff .dl[data-n="28"]:not(.del)'); waits(p2, "__op.length > 0", 'file view: open a.txt:28', 3)
+    fr2().dblclick('#diff .dl.del'); waits(p2, "__op.length > 1", 'file view: open a.txt at a deleted line', 3)
+    o = p2.evaluate("(window.postMessage = __pm), __op.map(d => [d.path, d.line])")
+    check('«по файлу»: двойной щелчок по строке diff → её номер (28), по удалённой → следующая (30)', o == [['a.txt', 28], ['a.txt', 30]], o)
     check('sheet: нет ошибок в консоли', not p2.errs, p2.errs[:3])
     stop(srv2)
 done('git_screen')
