@@ -120,7 +120,7 @@ with browser() as br:
         ev(pg, "edBody.scrollTop = 1e9"); time.sleep(.3); gb = ev(pg, GEO)
         ev(pg, "edBody.scrollTop = (edBody.scrollHeight - edBody.clientHeight) / 2"); time.sleep(.3); gm = ev(pg, GEO)
         geo.append([gb['hi'], gb['full'], round(gb['mb']), round(gb['bt']), round(gb['bb']), round(gb['fb']), inside(gb), inside(gm), low(gb)])
-        pg.focus('#tmIn'); key(pg, 'Alt+KeyE', 1)                   # the height animates: a scrollTop set during it may not hold
+        pg.focus('#tmIn'); key(pg, 'Meta+KeyE', 1)                   # the height animates: a scrollTop set during it may not hold
     check('1500 lines, every height step and the whole window: the strip ends with the readable code, the frame is inside it at the end and in the middle',
           len(geo) == 3 and geo[2][1] and all(g[6] and g[7] and g[8] for g in geo), geo)
     ev(pg, "edBody.scrollTop = 0"); time.sleep(.2)

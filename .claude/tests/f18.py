@@ -74,7 +74,7 @@ with browser() as br:
     pg.click('#meetBtn'); time.sleep(.3); L = lst(pg)
     check('the list: the next meeting marked, the other not, nothing moves', [r[0] for r in L] == [True, False] and L[0][1] == 'демо A' and all(r[2] for r in L), L)
     pg.focus('#wPop input'); tabs0, cur0 = ev(pg, 'document.querySelectorAll(".tab").length'), ev(pg, 'cur && cur.path')
-    key(pg, 'Alt+w', .3); key(pg, 'Alt+e', .2)
+    key(pg, 'Alt+w', .3); key(pg, 'Meta+e', .2)
     check('Alt+W in the meetings field closes no file', ev(pg, 'cur && cur.path') == cur0 and ev(pg, 'document.querySelectorAll(".tab").length') == tabs0 and pg.is_visible('#wPop'), (cur0, ev(pg, 'cur && cur.path')))
     key(pg, 'Escape', .3)
     check('Esc still closes the list', not pg.is_visible('#wPop'))

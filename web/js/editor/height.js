@@ -1,5 +1,5 @@
 'use strict';
-// ---- how tall the code area is: Alt+E steps through, Alt+Shift+E steps back ----
+// ---- how tall the code area is: Cmd+E (Ctrl+E on Windows) steps round the sizes, typing.js ----
 // EDH: percent of the screen height; the step after them is the whole window (`html.edfull`: the code area lies over
 // everything else on an opaque background, the scene stops drawing, an open terminal hides and comes back with the next step
 // or with its own key, which also returns the first height — terminal.js; the beacon's caption moves into a corner — code.css)

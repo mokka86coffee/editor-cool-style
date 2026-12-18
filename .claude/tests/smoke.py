@@ -47,7 +47,7 @@ def served(br, mode, cwd):
     c('Alt+K opens the commit window, Esc closes it', opened and waits(pg, "$('cm').hidden", 'commit closed'))
     before = ev(pg, "[$('themeBtn').textContent, $('synBtn').textContent]"); pg.focus('#ta')
     for b in ('themeBtn', 'themeBtn', 'synBtn', 'fontBtn'): pg.click('#' + b)
-    key(pg, 'Alt+e'); pg.click('#sndBtn'); pg.click('#sndBtn'); pg.focus('#ta')
+    key(pg, 'Meta+e'); pg.click('#sndBtn'); pg.click('#sndBtn'); pg.focus('#ta')
     after = ev(pg, "[$('themeBtn').textContent, $('synBtn').textContent]")
     c('theme, syntax palette, font, height and sound switch', before[0] != after[0] and before[1] != after[1] and not pg.errs, pg.errs)
     cut_socket(pg); restore_socket(pg); c('the page comes back after the socket is cut', state(pg)['ses'] == '')

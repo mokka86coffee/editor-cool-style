@@ -45,7 +45,7 @@ with browser() as br:
     check('Enter in the number goes to the title', focused(pg) == 'title' and step(pg) == '1 · 4')
     typ(pg, 'Сетка — контекстное меню')
     cards0, cur0 = ev(pg, 'pocket.cards.length'), ev(pg, 'cur && cur.path')
-    for k in ('Alt+w', 'Alt+a', 'Alt+e', 'Meta+s', 'Backspace'): key(pg, k)
+    for k in ('Alt+w', 'Alt+a', 'Meta+e', 'Meta+s', 'Backspace'): key(pg, k)
     check('editor keys in a task field do nothing to the editor', ev(pg, 'pocket.cards.length') == cards0 and ev(pg, 'cur && cur.path') == cur0 and view(pg) == 'task:slides')
     pg.fill('#wPop [data-f=title]', 'Сетка — контекстное меню'); pg.focus('#wPop [data-f=title]'); key(pg, 'Enter')
     check('Enter in the title: slide 2, the body', focused(pg) == 'body' and step(pg) == '2 · 4', (focused(pg), step(pg)))

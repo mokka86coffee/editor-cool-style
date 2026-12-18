@@ -59,6 +59,7 @@ ta.addEventListener('keydown', e => {
   }
   else if (k === 'Backspace' && s === en && s > 0 && CLOSE[v[s - 1]] && CLOSE[v[s - 1]] === v[s] && !single(v[s - 1], v[s - 2])) { e.preventDefault(); ta.setSelectionRange(s - 1, s + 1); insert(''); }   // at the end of the file both sides are missing, and undefined === undefined must not count as a pair; two quotes are a pair only where the left one could open ("a"|"b" loses one)
 });
+const ED_MAC = /Mac|iP/.test(navigator.platform);   // the code-area size key: Cmd+E on a Mac, Ctrl+E elsewhere (Option+E is the dead key of ´)
 addEventListener('keydown', e => {
   if (typeof fxKey === 'function' && fxKey(e)) return;   // the key that wakes the screensaver goes nowhere (scene/fx.js)
   if (sess) return sessKey(e);   // the session card is on screen: only its own keys and the browser's plain ones (net.js)
@@ -107,7 +108,7 @@ addEventListener('keydown', e => {
   }
   else if (e.key === 'Escape' && !$('wPop').hidden) { e.preventDefault(); wClose(); }
   else if (e.key === 'F12' && cur) { e.preventDefault(); if (online) defOpen(); }   // a draft has no server: the search window would open and do nothing
-  else if (e.altKey && !mod && e.code === 'KeyE') { e.preventDefault(); setEdH(edHi + (e.shiftKey ? -1 : 1)); }
+  else if (e.code === 'KeyE' && !e.altKey && !e.shiftKey && (ED_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey && document.activeElement !== $('tmIn'))) { e.preventDefault(); setEdH(edHi + 1); }   // the size key, round the three; cancelled: Cmd+E is the browser's find-the-selection, Ctrl+E its search bar. Ctrl+E on a Mac, and in the terminal on Windows, stays end of line
   else if (e.altKey && !mod && e.code === 'KeyK') { e.preventDefault(); cmOpen(); }
   else if (e.key === 'Escape' && !$('cm').hidden) { e.preventDefault(); cmClose(); }
   else if (e.altKey && !mod && e.code === 'KeyM') { e.preventDefault(); wOpen($('wPop').dataset.m === 'meet' && !$('wPop').hidden ? '' : 'meet'); }
@@ -127,11 +128,11 @@ addEventListener('keydown', e => {
   else if (e.altKey && !mod && (e.code === 'Equal' || e.code === 'NumpadAdd')) { e.preventDefault(); setSize(szI + 1); }
   else if (e.altKey && !mod && (e.code === 'Minus' || e.code === 'NumpadSubtract')) { e.preventDefault(); setSize(szI - 1); }
 }, true);
-// ---- an Alt chord Beacon takes types nothing. On a Mac Option+letter is a character (Option+K ˚, Option+A å), and Option+E is a dead key:
-// Safari begins a composition with ´ even when the keydown above is cancelled, and the relayout of the new size commits it into the text.
+// ---- an Alt chord Beacon takes types nothing. On a Mac Option+letter is a character (Option+K ˚, Option+A å), and some are dead keys:
+// Safari begins a composition with the accent even when the keydown above is cancelled, and a relayout the command makes commits it into the text.
 // A chord taken (its keydown cancelled) arms this; the insertion that follows in any text field is cancelled, or undone right after it
-// (a composition cannot be cancelled), and a composition begun is ended at once so the next key types plainly. Option+E then e gives no é
-// while Alt+E is the size key; Option+U, I, N and the rest Beacon does not take keep their accents ----
+// (a composition cannot be cancelled), and a composition begun is ended at once so the next key types plainly. Option+E, U, I, N and the
+// rest Beacon does not take keep their accents (the size key is Cmd+E, height.js) ----
 const altEat = { on: false, comp: false, snap: null, t: 0 };
 const altField = el => !!el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT');
 function altEatOff() { clearTimeout(altEat.t); altEat.on = altEat.comp = false; altEat.snap = null; }

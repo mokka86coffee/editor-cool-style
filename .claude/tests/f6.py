@@ -1,4 +1,4 @@
-# F6: the last step of Alt+E is the whole window (html.edfull, js/editor/height.js, css/editor/code.css): the code area covers the viewport above
+# F6: the last step of Cmd+E (Ctrl+E on Windows) is the whole window (html.edfull, js/editor/height.js, css/editor/code.css): the code area covers the viewport above
 # the scene, the menu, the beacon and the terminal; typing, more rows, the palette and the search window above it, the strip at its right edge,
 # the scene loop asleep, the terminal stepping it back; the next press restores every rect; a reload keeps the size; a clean console.
 #   python3 .claude/tests/f6.py        (F6_SHOT=<file.png>: also a 1440×900 screenshot of the whole-window size)
@@ -9,7 +9,7 @@ d = project({'big.ts': BIG}, git=True)
 RECTS = "['ed', 'side', 'ring', 'termBtn'].map(id => { const r = $(id).getBoundingClientRect(); return [id, Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; })"
 IN_ED = "(([x, y]) => { const e = document.elementFromPoint(x, y); return !!e && !!e.closest('#ed'); })"
 ROWS = "Math.floor(edBody.clientHeight / LH)"
-def alt_e(pg): pg.focus('#ta'); key(pg, 'Alt+KeyE', .3)
+def ed_key(pg): pg.focus('#ta'); key(pg, 'Meta+KeyE', .3)
 
 BIN = build()
 with browser() as br:
@@ -21,15 +21,15 @@ with browser() as br:
     # 1. the terminal open and focused, then sizes 2 and 3: the terminal hides, the code area covers the window
     if not ev(pg, "tm.on"): key(pg, 'Alt+KeyT', .3)
     wait(pg, "tm.on && !$('term').hidden", 'the terminal'); pg.focus('#tmIn')
-    alt_e(pg); wait(pg, "edHi === 1 && !edFull", 'size 2'); rows2 = ev(pg, ROWS)
-    pg.focus('#tmIn'); key(pg, 'Alt+KeyE', .3); wait(pg, "edFull && document.documentElement.classList.contains('edfull')", 'size 3'); time.sleep(.3)
+    ed_key(pg); wait(pg, "edHi === 1 && !edFull", 'size 2'); rows2 = ev(pg, ROWS)
+    pg.focus('#tmIn'); key(pg, 'Meta+KeyE', .3); wait(pg, "edFull && document.documentElement.classList.contains('edfull')", 'size 3'); time.sleep(.3)
     g = ev(pg, "(() => { const r = $('ed').getBoundingClientRect(); return [r.width * r.height / (innerWidth * innerHeight), getComputedStyle($('ed')).backgroundColor]; })()")
     pts = ev(pg, "[[30, 30], [innerWidth - 30, 30], [30, innerHeight - 30], [innerWidth - 30, innerHeight - 30], [innerWidth / 2, innerHeight / 2]]")
     inside = [ev(pg, IN_ED + f"({p})") for p in pts]
     check('size 3: the code area covers ≥ 96 % of the window on an opaque ground; the four corners (30 px in) and the centre hit it', g[0] >= .96 and inside == [True] * 5 and g[1].startswith('rgb(') , [g, inside])
     under = [ev(pg, IN_ED + f"({p})") for p in hit0 + [ring0]]
     check('the menu button, the git mark and the beacon ring are under it, the open terminal hidden, the focus in the code', under == [True] * 3 and ev(pg, "tm.on && !$('term').offsetParent && document.activeElement === ta"), under)
-    time.sleep(.3); check('the scene loop sleeps while the code covers the window', ev(pg, "!running"))
+    check('the scene loop sleeps while the code covers the window', waits(pg, "!running", 'the loop asleep', 3))   # waits for it: under load the last frame lands late
 
     # 2. more rows than size 2; typing at line 380 works and the caret line is in view
     rows3 = ev(pg, ROWS)
@@ -54,28 +54,23 @@ with browser() as br:
     # 5. a reload keeps size 3; the next press restores every rect of size 1
     pg.reload(); ready(pg); open_file(pg, 'big.ts'); time.sleep(.3)
     check('a reload keeps the whole-window size', ev(pg, "edFull && edHi === 2 && document.documentElement.classList.contains('edfull')"))
-    alt_e(pg); wait(pg, "edHi === 0 && !edFull", 'size 1'); time.sleep(.3); r1 = ev(pg, RECTS)
+    ed_key(pg); wait(pg, "edHi === 0 && !edFull", 'size 1'); end = time.time() + 3; r1 = ev(pg, RECTS)
+    while r1 != r0 and time.time() < end: time.sleep(.1); r1 = ev(pg, RECTS)   # after the reload the menu is fitted late under load: wait for it, not a pause
     check('the next press: size 1, the code area, menu, ring and terminal button where they were', r1 == r0 and ev(pg, "!document.documentElement.classList.contains('edfull')"), [r0, r1])
 
     # 6. the terminal key while the code covers the window: back to size 1, the terminal open
-    alt_e(pg); alt_e(pg); wait(pg, "edFull", 'size 3 again'); key(pg, 'Alt+KeyT', .4)
+    ed_key(pg); ed_key(pg); wait(pg, "edFull", 'size 3 again'); key(pg, 'Alt+KeyT', .4)
     check('Alt+T at size 3 brings the code area back to size 1 and opens the terminal', ev(pg, "!edFull && edHi === 0 && tm.on && !!$('term').offsetParent && document.activeElement === tmIn"))
 
-    # 7. D137: an Alt chord Beacon takes types nothing. On a Mac Option+letter is a character, Option+E a dead key: Safari begins a composition with ´
-    # even when the keydown is cancelled, and the relayout of the new size commits it. Emulated here: the keydown as Safari sends it, then the browser
-    # inserting the character anyway (beforeinput + input); for E the commit after the size changed. Option+U, which Beacon does not take, keeps its accent.
+    # 7. D137: an Alt chord Beacon takes types nothing. On a Mac Option+letter is a character. Emulated here: the keydown as Safari sends it, then
+    # the browser inserting the character anyway (beforeinput + input). Option+U and Option+E, which Beacon does not take, keep their accents.
     ev(pg, """window.__put = (d, type, cancel, comp) => { const b = new InputEvent('beforeinput', { inputType: type, data: d, isComposing: comp, bubbles: true, cancelable: cancel });
       ta.dispatchEvent(b); if (cancel && b.defaultPrevented) return; ta.setRangeText(d, ta.selectionStart, ta.selectionEnd, 'end');
       ta.dispatchEvent(new InputEvent('input', { inputType: type, data: d, isComposing: comp, bubbles: true })); }""")
     MAC = """(([code, key, data, comp, shift]) => { const kd = new KeyboardEvent('keydown', { code, key, altKey: true, shiftKey: !!shift, bubbles: true, cancelable: true });
       ta.dispatchEvent(kd); if (comp) ta.dispatchEvent(new CompositionEvent('compositionstart', { data: '', bubbles: true }));
       if (data) window.__put(data, comp ? 'insertCompositionText' : 'insertText', !comp, !!comp); return kd.defaultPrevented; })"""
-    COMMIT = "(d => { ta.dispatchEvent(new CompositionEvent('compositionend', { data: d, bubbles: true })); window.__put(d, 'insertFromComposition', false, false); })"
-    pg.focus('#ta'); ev(pg, "ta.setSelectionRange(0, 0)"); t0 = text(pg); h0 = ev(pg, "edHi")
-    ev(pg, MAC + "(['KeyE', 'Dead', '´', true])"); wait(pg, f"edHi === {(h0 + 1) % 3}", 'the next size by Option+E'); time.sleep(.6)
-    t1 = text(pg); ev(pg, COMMIT + "('´')"); time.sleep(.3); t2 = text(pg)
-    check('Option+E as Safari sends it (dead key ´, composition, commit after the size changed): the size steps, the text stays', t1 == t0 and t2 == t0, [t1[:12], t2[:12]])
-    ev(pg, MAC + "(['KeyE', '´', '´', false, true])"); time.sleep(.4); ev(pg, "setEdH(" + str(h0) + ")")
+    pg.focus('#ta'); ev(pg, "ta.setSelectionRange(0, 0)"); t0 = text(pg)
     left = []
     for code, ch in [('KeyA', 'å'), ('KeyG', '©'), ('KeyM', 'µ'), ('KeyO', 'ø'), ('KeyK', '˚'), ('KeyT', '†'), ('Equal', '≠'), ('Minus', '–'), ('Digit1', '¡')]:
         ev(pg, MAC + f"(['{code}', '{ch}', '{ch}', false])"); time.sleep(.3)
@@ -83,12 +78,35 @@ with browser() as br:
         elif code in ('KeyG', 'KeyM', 'KeyO', 'KeyT', 'Equal', 'Minus'): ev(pg, MAC + f"(['{'Minus' if code == 'Equal' else 'Equal' if code == 'Minus' else code}', '', '', false])"); time.sleep(.3)
         pg.focus('#ta'); ev(pg, "ta.setSelectionRange(0, 0)")
         if text(pg) != t0: left.append(code)
-    check('Option+Shift+E, A, G, M, O, K, T, =, −, 1 as on a Mac: the command runs, its character stays out of the text', not left, left)
+    check('Option+A, G, M, O, K, T, =, −, 1 as on a Mac: the command runs, its character stays out of the text', not left, left)
     time.sleep(1.2); pg.keyboard.type('x'); time.sleep(.2)
     check('a plain key after them types as always', text(pg) == 'x' + t0, text(pg)[:12])
     ev(pg, MAC + "(['KeyU', 'Dead', '¨', true])"); ev(pg, "ta.dispatchEvent(new CompositionEvent('compositionend', { data: '¨', bubbles: true }))"); time.sleep(.2)
     check('Option+U, which Beacon does not take, still begins an accent in the text', text(pg) == 'x¨' + t0, text(pg)[:12])
+    h0 = ev(pg, 'edHi'); e_taken = ev(pg, MAC + "(['KeyE', 'Dead', '´', true])"); ev(pg, "ta.dispatchEvent(new CompositionEvent('compositionend', { data: '´', bubbles: true }))"); time.sleep(.4)
+    check('D154: Option+E is no longer a Beacon key: not cancelled, the size stays, its accent goes into the text as on any Mac', not e_taken and ev(pg, 'edHi') == h0 and text(pg) == 'x¨´' + t0, [e_taken, h0, ev(pg, 'edHi'), text(pg)[:12]])
 
+    # 8. D154: the size key is Cmd+E on a Mac, Ctrl+E elsewhere: one key round the three sizes, in the code and outside it, its browser action
+    # (find the selection; the search bar) cancelled. Option+E, a dead key, is no longer taken: Alt+E, Alt+Shift+E, Cmd+Shift+E, Ctrl+E on a Mac do nothing.
+    DISP = "(o => { const k = new KeyboardEvent('keydown', Object.assign({ code: 'KeyE', key: 'e', bubbles: true, cancelable: true }, o)); ta.dispatchEvent(k); return [k.defaultPrevented, edHi]; })"
+    ev(pg, "setEdH(0)"); time.sleep(.3); seq = []
+    for where in ('#ta', None, '#ta'):
+        if where: pg.focus(where)
+        else: ev(pg, "document.activeElement.blur()")
+        key(pg, 'Meta+KeyE', .35); seq.append(ev(pg, 'edHi'))
+    check('Cmd+E steps round the three sizes, 52 → 70 → the whole window → 52, in the code and outside it', seq == [1, 2, 0], seq)
+    pg.focus('#ta'); t0 = text(pg); a = ev(pg, DISP + "({ metaKey: true })"); time.sleep(.3)
+    b = [ev(pg, DISP + f"({o})") for o in ("{ altKey: true }", "{ altKey: true, shiftKey: true }", "{ metaKey: true, shiftKey: true }", "{ ctrlKey: true }")]; time.sleep(.3)
+    check('Mac: Cmd+E is cancelled and steps; Alt+E, Alt+Shift+E, Cmd+Shift+E, Ctrl+E (end of line) take nothing', a == [True, 1] and all(x == [False, 1] for x in b) and text(pg) == t0, [a, b])
+    ev(pg, "setEdH(0)"); time.sleep(.3)
     check('console clean', not pg.errs, pg.errs)
+    pg.close()
+    pw = page(br, srv.url, "Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'Win32' })"); ready(pw); time.sleep(.3)
+    w = [ev(pw, DISP + f"({o})") for o in ("{ ctrlKey: true }", "{ metaKey: true }", "{ altKey: true }", "{ ctrlKey: true, shiftKey: true }")]
+    check('Windows: Ctrl+E is cancelled and steps; Win+E, Alt+E, Ctrl+Shift+E take nothing', w[0] == [True, 1] and all(x == [False, 1] for x in w[1:]), w)
+    ev(pw, "tm.on || termToggle(true, true)"); time.sleep(.4)
+    t = ev(pw, "(() => { tmIn.focus(); const h = edHi, k = new KeyboardEvent('keydown', { code: 'KeyE', key: 'e', ctrlKey: true, bubbles: true, cancelable: true }); tmIn.dispatchEvent(k); return [document.activeElement === tmIn, k.defaultPrevented, edHi === h]; })()")
+    check('Windows: Ctrl+E in the terminal stays the shell\'s end of line: not cancelled, the size stays', t == [True, False, True], t)
+    check('console clean (Windows)', not pw.errs, pw.errs)
     stop(srv)
 done('f6')
