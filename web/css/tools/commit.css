@@ -19,7 +19,7 @@
 #cmNote { min-height: 14px; margin-top: 10px; font: 400 9.5px/1.3 var(--mono); letter-spacing: .04em; color: #ff8a5c; }
 /* the console of the hooks: engraved green, like the terminal */
 #cmOut { flex: 1; min-height: 150px; max-height: 58vh; overflow: auto; scrollbar-width: none; font: 400 10.5px/1.75 var(--cf, var(--mono)); letter-spacing: .04em; color: #6f9272; white-space: pre-wrap; overflow-wrap: anywhere; text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(170,255,190,.13); } #cmOut::-webkit-scrollbar { display: none; }
-#cmOut .tl { min-height: 1.75em; } #cmOut .cmLink { text-decoration: underline; text-underline-offset: 2px; cursor: pointer; } #cmOut .cmLink:hover { color: #fff; } #cmOut .tl.new { animation: tmnew 1.5s ease-out; } #cmOut .tl.cmd { color: #b4e8b4; } #cmOut .tl.err { color: #ff8a5c; } #cmOut .tl.ok { color: #9dffb4; } #cmOut .tl.step { color: var(--hot); letter-spacing: .08em; } #cmOut .idle { color: #3d5547; }
+#cmOut .tl { min-height: 1.75em; } #cmOut .cmLink, #cmNote .cmLink { text-decoration: underline; text-underline-offset: 2px; cursor: pointer; } #cmOut .cmLink:hover, #cmNote .cmLink:hover { color: #fff; } #cmOut .tl.new { animation: tmnew 1.5s ease-out; } #cmOut .tl.cmd { color: #b4e8b4; } #cmOut .tl.err { color: #ff8a5c; } #cmOut .tl.ok { color: #9dffb4; } #cmOut .tl.step { color: var(--hot); letter-spacing: .08em; } #cmOut .idle { color: #3d5547; }
 /* the disk in the middle and its two lines */
 .cm-hub { display: flex; align-items: center; margin-top: 78px; color: #4b6272; } .cm-hub .col { flex: none; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 /* the two lines: a faint beam, and comets that run along it while something is going on */

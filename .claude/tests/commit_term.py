@@ -13,7 +13,7 @@
 #        after a page reload with a file staged by hand; a conflict block left in a file stops the commit and the window names the file
 #   NV   the tick "без проверок": git commit --no-verify, the pre-commit hook does not run (ticked at once after opening too: the stop
 #        that beats the start of git starts it over); the tick is off at each opening
-#   LNK  a failed commit: file names in the log are links; a click opens the file (at line:col when the output has one), the window closes
+#   LNK  a failed commit: file names in the log, and in the note under the list (LNK3), are links; a click opens the file (at line:col when the output has one), the window closes
 #   python3 .claude/tests/commit_term.py [binary]      (no binary: build this tree)
 import os, sys, subprocess, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
@@ -281,6 +281,15 @@ with browser() as br:
     if links: pg.click('#cmOut .cmLink'); time.sleep(.3)
     ok = waits(pg, "$('cm').hidden && cur && cur.path === 'm.txt'", 'm.txt to open from the conflict line (LNK1)', 5)
     check('LNK1 "есть конфликты — m.txt": m.txt is a link, a click opens it and closes the window', ok and links == ['m.txt'], (links, ev(pg, "[$('cm').hidden, cur && cur.path]")))
+    if not ev(pg, "$('cm').hidden"): pg.focus('#cmMsg'); key(pg, 'Escape', .3)
+    # LNK3: the note under the list ("нельзя закоммитить: есть конфликты — m.txt") has m.txt as a link too: a click opens it and closes the window
+    key(pg, 'Alt+k'); ok = waits(pg, "!$('cm').hidden && cm.phase === 'bad' && !cmBusy", 'the conflict again (LNK3)', 15)
+    ok = ok and waits(pg, "$('cmNote').querySelectorAll('.cmLink').length > 0", 'a link in the note (LNK3)', 5)
+    note = ev(pg, "[$('cmNote').textContent, [...$('cmNote').querySelectorAll('.cmLink')].map(a => a.textContent)]")
+    if ok: pg.click('#cmNote .cmLink'); time.sleep(.3)
+    ok = ok and waits(pg, "$('cm').hidden && cur && cur.path === 'm.txt'", 'm.txt to open from the note (LNK3)', 5)
+    check('LNK3 the note "есть конфликты — m.txt": m.txt is a link, a click opens it and closes the window',
+          ok and note[1] == ['m.txt'] and note[0] == 'нельзя закоммитить: есть конфликты — m.txt', (ok, note, ev(pg, "[$('cm').hidden, cur && cur.path]")))
     if not ev(pg, "$('cm').hidden"): pg.focus('#cmMsg'); key(pg, 'Escape', .3)
     # b: the conflict fixed and saved, a new file made: Alt+K ticks everything and the merge commit goes through
     wr('m.txt', 'both\n'); wr('n.txt', 'n\n')

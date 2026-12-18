@@ -37,7 +37,7 @@ function cmWrite(text) {                                                        
   }
   cmOut.scrollTop = cmOut.scrollHeight;
 }
-// a failed commit: the files named in the log become links (path, path:line[:col], path(line,col), or ESLint's path with "line:col" rows
+// a failed commit: the files named in the log, and in the note under the list ("есть конфликты — a.ts, b.ts"), become links (path, path:line[:col], path(line,col), or ESLint's path with "line:col" rows
 // under it); a click opens the file there and closes the window. Paths come from the repo root, the hook's own folder or the disk;
 // one that is not a file of the project stays text.
 const CM_PATH = /((?:[A-Za-z]:)?[^\s'"`()\[\]{}<>,;:|*?]+)(?::(\d+)(?::(\d+))?|\((\d+),(\d+)\))?/g;
@@ -49,6 +49,17 @@ function cmResolve(t, set, byName) {
   const end = '/' + t, hits = (byName.get(t.slice(t.lastIndexOf('/') + 1)) || []).filter(p => p.endsWith(end)); return hits.length === 1 ? hits[0] : '';   // from the folder the hook ran in: only if one file fits
 }
 function cmLinkEl(text, path, line, col) { const a = document.createElement('span'); a.className = 'cmLink'; a.textContent = text; a.dataset.path = path; if (line) a.dataset.line = line; if (col) a.dataset.col = col; a.title = path + (line ? ':' + line + (col ? ':' + col : '') : ''); return a; }
+function cmLinkText(text, set, byName) {                                                    // text → [text, link, text, …] (empty: no file in it); head: the line is one path alone
+  const out = []; let at = 0, m, head = ''; CM_PATH.lastIndex = 0;
+  while ((m = CM_PATH.exec(text))) {
+    const path = cmResolve(m[1], set, byName); if (!path) continue;
+    const tok = m[1].replace(/[.]+$/, ''), line = m[2] || m[4], col = m[3] || m[5], whole = tok.length < m[1].length ? tok : m[0];
+    out.push(text.slice(at, m.index), cmLinkEl(whole, path, tok.length < m[1].length ? '' : line, tok.length < m[1].length ? '' : col)); at = m.index + whole.length;
+    if (text.trim() === m[0]) head = path;
+  }
+  if (out.length) out.push(text.slice(at));
+  return { out, head };
+}
 async function cmLinks() {
   const prep = cm.prep; let list = fileList;
   try { const t = await call('tree'); if (t && t.files) list = t.files; } catch (e) {}       // files the hook names may be newer than the list the page has
@@ -59,23 +70,20 @@ async function cmLinks() {
     if (el.dataset.linked) { continue; } el.dataset.linked = '1';
     const text = el._t !== undefined ? el._t : el.textContent, rc = head && /^(\s+)(\d+):(\d+)(?=\s)/.exec(text);
     if (rc) { tm.fx.delete(el); el.textContent = rc[1]; el.append(cmLinkEl(rc[2] + ':' + rc[3], head, rc[2], rc[3]), text.slice(rc[0].length)); continue; }
-    head = ''; const out = []; let at = 0, m; CM_PATH.lastIndex = 0;
-    while ((m = CM_PATH.exec(text))) {
-      const path = cmResolve(m[1], set, byName); if (!path) continue;
-      const tok = m[1].replace(/[.]+$/, ''), line = m[2] || m[4], col = m[3] || m[5], whole = tok.length < m[1].length ? tok : m[0];
-      out.push(text.slice(at, m.index), cmLinkEl(whole, path, tok.length < m[1].length ? '' : line, tok.length < m[1].length ? '' : col)); at = m.index + whole.length;
-      if (text.trim() === m[0]) head = path;
-    }
-    if (out.length) { tm.fx.delete(el); el.textContent = ''; el.append(...out, text.slice(at)); }
+    const l = cmLinkText(text, set, byName); head = l.head;
+    if (l.out.length) { tm.fx.delete(el); el.textContent = ''; el.append(...l.out); }
   }
+  const note = $('cmNote');                                                                 // the note under the list: kept (cmNote) and not linked yet
+  if (note.dataset.keep && !note.querySelector('.cmLink')) { const l = cmLinkText(note.textContent, set, byName); if (l.out.length) { note.textContent = ''; note.append(...l.out); } }
 }
-cmOut.addEventListener('click', async e => {
+async function cmLinkClick(e) {
   const a = e.target.closest && e.target.closest('.cmLink'); if (!a) return;
   const { path } = a.dataset, line = +a.dataset.line || 0, col = +a.dataset.col || 0;
   cmClose(); if (!await openFile(path) || !cur || cur.path !== path || !line) return;
   gotoLine(line); const ln = Math.max(0, Math.min(nLines - 1, line - 1)), b = starts[ln], e2 = ln + 1 < nLines ? starts[ln + 1] - 1 : ta.value.length;
   if (col) { const c = Math.min(b + col - 1, e2); ta.setSelectionRange(c, c); draw(); }
-});
+}
+cmOut.addEventListener('click', cmLinkClick); $('cmNote').addEventListener('click', cmLinkClick);
 function cmClock(on) { clearInterval(cmTick); if (on) { cmT0 = performance.now(); cmTick = setInterval(() => { $('cmRun').textContent = ((performance.now() - cmT0) / 1000).toFixed(1).replace('.', ',') + ' с'; }, 100); } }
 function cmAdopt(run) { cm.run = run; const early = cm.early; cm.early = []; for (const o of early) if (o.run === run) onCommit(o); }
 function onCommit(o) {
