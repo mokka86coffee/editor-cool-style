@@ -59,6 +59,17 @@ with browser() as br:
     sp = ev(pg, "typeof spotPaint === 'function' ? (() => { const h = spotPaint('const a = 1;', [{sev: 'error'}]), r = spotPaint('const a = 1;', [{col: 7, endCol: 8, sev: 'warn'}]); return {whole: h.includes('sp-line') && h.includes('error'), range: r.includes('sp-u') && r.includes('warn') && /left:\\d/.test(r), none: spotPaint('x', []) === ''}; })() : null")
     check('4 spotPaint: without columns the whole line, with columns the range, nothing for none', sp and sp['whole'] and sp['range'] and sp['none'], sp)
 
+    # 4c. the shared bubble (spotTip, Ш3) for any source: over the line, the text as text, it hides; spotsFor joins a source's list
+    tip = ev(pg, """typeof spotTip === 'object' ? (() => { const le = hl.children[Math.min(3, hl.children.length - 1)], lr = le.getBoundingClientRect(), t = spotTip.el;
+      const b = edBody.getBoundingClientRect(); edBody.scrollTop = 0;
+      spotTip.show({ x: lr.left + 40, top: Math.max(lr.top, b.top + 120), bottom: Math.max(lr.bottom, b.top + 120 + LH) }, 'warn', esc('<img src=x onerror=window.__spx=1> any source'), 'above');
+      const r = t.getBoundingClientRect(), shown = !t.hidden, above = r.bottom <= Math.max(lr.top, b.top + 120) && !t.classList.contains('down');
+      const out = { shown, above, img: !!t.querySelector('img'), text: t.textContent, sev: t.className.split(' ')[0], id: t.id };
+      spotTip.hide(); out.hidden = t.hidden;
+      SPOT_SRC.__t = { list: n => n === 1 ? [{ sev: 'error' }] : [] }; out.joined = spotsFor(1, 'x', 0, '').includes('sp-line') && spotsFor(2, 'x', 0, '') === ''; delete SPOT_SRC.__t;
+      return out; })() : null""")
+    check('4c spotTip: any source shows the bubble above the line, the text as text, and it hides; spotsFor joins a source', tip and tip['shown'] and tip['above'] and not tip['img'] and '<img' in tip['text'] and tip['sev'] == 'warn' and tip['hidden'] and tip['joined'] and not ev(pg, '!!window.__spx'), tip)
+
     # 5. Live itself, told by its state
     pg.focus('#ta'); key(pg, 'Alt+l')
     on = waits(pg, lambda s: live_state(pg)['on'] and not live_state(pg)['busy'] and live_state(pg)['items'] > 0, 'a Live note', 15)

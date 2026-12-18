@@ -1,7 +1,7 @@
 // F15 · what TypeScript and ESLint say about the file, asked only after a save (op `diag`, diag.go; ESLint through live/eslint-host.js).
 // Each document keeps its own set (d.dg): {text: the saved text asked about, ts, lint: the answers, by: line → items, edit: the first line
 // changed since, -1 when none, at: when the answers came (the fade in goes on across repaints)}. The page draws a message at the end of its
-// line, after a Live value, and a thin glowing stroke under the range; only lines in view, from `draw()` (view.js calls `dgNote`). The layer
+// line, after a Live value, and a thin glowing stroke under the range; only lines in view, from `draw()` (view.js asks `spotsFor`, spots.js, which calls `dgNote` through `SPOT_SRC.dg`). The layer
 // lies under the textarea, so no hover: a cut message rolls to its end while the caret rests on its line.
 // D158: a message never covers the code. With less than 14 columns of room after the code in view (a narrow window, a long line) the line
 // gets a dot on the right edge of the field instead (it stands on the edge while scrolling sideways); the mouse over the dot shows the
@@ -40,16 +40,16 @@ ta.addEventListener('beforeinput', e => {                                       
   if (dg.edit < 0 || ln < dg.edit) dg.edit = ln;
 });
 
-let dgCur = { line: -1, at: 0 }, dgCurLn = -1;                                                           // the caret's line and since when: a cut message starts rolling after a short rest
+let dgCur = { line: -1, at: 0 }, dgCurLn = -1, dgDraw = null;   // dgDraw: what this draw() paints                                                           // the caret's line and since when: a cut message starts rolling after a short rest
 function dgFor(d, ln) {                                                                    // from draw(): the lines with messages, or null; ln: the caret's line
-  dgCurLn = ln; const dg = d && d.dg; if (!dg || !dg.by) return null;
+  dgCurLn = ln; dgDraw = null; const dg = d && d.dg; if (!dg || !dg.by) return null;
   if (!dg.by.has(ln + 1)) dgCur.line = -1;
   if (dg.edit >= 0 && !d.dirty && d.saved === dg.text) dg.edit = -1;                       // undone back to the text asked about
   else if (dg.edit < 0 && d.dirty && ta.value !== dg.text) {                               // changed without typing (undo, a reload): once
     const v = ta.value, t = dg.text; let k = 0; const n = Math.min(v.length, t.length); while (k < n && v.charCodeAt(k) === t.charCodeAt(k)) k++;
     dg.edit = lineAt(Math.max(0, k - 1));
   }
-  return dg;
+  return (dgDraw = dg);
 }
 const dgText = m => m.msg.replace(/\s*\n\s*/g, ' ');
 function dgNote(dg, line, l, liveHtml, isCur) {                                            // the html of one line's strokes and message
@@ -75,31 +75,27 @@ function dgNote(dg, line, l, liveHtml, isCur) {                                 
   else html += `<span class="dg-dot ${top.sev}${old}" data-line="${line}" style="left:${(left + edBody.clientWidth - 14).toFixed(0)}px;${fade}"></span>`;   // D158: no room after the code: a dot on the field's edge, never text over the code
   return html;
 }
+SPOT_SRC.dg = { note: (n, l, ln, nt) => dgDraw && dgDraw.by.has(n) ? dgNote(dgDraw, n, l, nt, n - 1 === ln) : '' };   // the place itself moves to spotPaint later (Ш4)
 
 // The tip of a dot: the mouse over it (`dgHover`, only near the right edge) or the caret on its line (`dgTipSync`, after each draw). It goes
 // with a key, a blur, the mouse leaving, a scroll, a resize, another file or new answers: never stale text over the code.
-const dgTip = document.createElement('div'); dgTip.id = 'dgTip'; dgTip.hidden = true; document.body.appendChild(dgTip);
-let dgTipAt = null, dgBr = null;                                                           // dgTipAt: {by, line, mouse}; dgBr: the field's box, kept until a scroll or resize
-function dgTipHide() { if (!dgTip.hidden) dgTip.hidden = true; dgTipAt = null; }
+// The bubble itself is the shared one (spotTip, spots.js); the mouse comes from the shared spotHover, once per frame.
+let dgTipAt = null;                                                                        // dgTipAt: {by, line, mouse}
+function dgTipHide() { spotTip.hide(); dgTipAt = null; }
 function dgTipShow(dot, by, mouse) {
   const line = +dot.dataset.line, list = by.get(line); if (!list) return dgTipHide();
-  if (dgTipAt && dgTipAt.by === by && dgTipAt.line === line && dgTipAt.mouse === mouse && !dgTip.hidden) return;
+  if (dgTipAt && dgTipAt.by === by && dgTipAt.line === line && dgTipAt.mouse === mouse && spotTip.shown()) return;
   const top = list[0], r = dot.getBoundingClientRect(), lr = (dot.closest('.l') || dot).getBoundingClientRect();
-  dgTip.className = top.sev; dgTip.innerHTML = `<b></b>${esc(dgText(top))}${list.length > 1 ? `<em>+${list.length - 1}</em>` : ''}`;
-  dgTip.style.left = '0px'; dgTip.style.top = '0px'; dgTip.hidden = false;                // a speech bubble above the line, its tail down to the dot;
-  const w = dgTip.offsetWidth, h = dgTip.offsetHeight, cx = (r.left + r.right) / 2;      // below only with no room above in the field
-  const left = Math.max(6, Math.min(innerWidth - w - 6, cx - w + 24)), up = lr.top - h - 10 >= (dgBr || (dgBr = edBody.getBoundingClientRect())).top + 4;
-  dgTip.classList.toggle('down', !up);
-  dgTip.style.left = left.toFixed(0) + 'px'; dgTip.style.top = (up ? lr.top - h - 10 : lr.bottom + 10).toFixed(0) + 'px';
-  dgTip.style.setProperty('--tx', Math.max(12, Math.min(w - 12, cx - left)).toFixed(0) + 'px');
+  spotTip.show({ x: (r.left + r.right) / 2, top: lr.top, bottom: lr.bottom }, top.sev, `<b></b>${esc(dgText(top))}${list.length > 1 ? `<em>+${list.length - 1}</em>` : ''}`, 'above');
   dgTipAt = { by, line, mouse };
 }
-function dgHover(e) {                                                                      // the mouse over a dot on the right edge: its line's message in a tip
+function dgHover(at) {                                                                     // the mouse over a dot on the right edge: its line's message in a tip
+  if (!at) { if (dgTipAt && dgTipAt.mouse) { dgTipHide(); dgTipSync(); } return; }
   const dg = cur && cur.dg; if (!dg || !dg.by) { if (dgTipAt && dgTipAt.mouse) dgTipHide(); return; }
-  const br = dgBr || (dgBr = edBody.getBoundingClientRect());
   let hit = null;
-  if (e.clientX > br.right - 28) for (const d of hl.querySelectorAll('.dg-dot')) {
-    const r = d.getBoundingClientRect(); if (Math.abs(e.clientX - (r.left + r.right) / 2) < 12 && Math.abs(e.clientY - (r.top + r.bottom) / 2) < LH * .6) { hit = d; break; }
+  if (at.x > spotTip.box().right - 28) for (let i = at.line - 1; i <= at.line + 1 && !hit; i++) {   // the line under the mouse and its neighbours, no search over the field
+    const le = i >= hlTop ? hl.children[i - hlTop] : null, d = le && le.querySelector('.dg-dot'); if (!d) continue;
+    const r = d.getBoundingClientRect(); if (Math.abs(at.x - (r.left + r.right) / 2) < 12 && Math.abs(at.y - (r.top + r.bottom) / 2) < LH * .6) hit = d;
   }
   if (hit) dgTipShow(hit, dg.by, true); else if (dgTipAt && dgTipAt.mouse) { dgTipHide(); dgTipSync(); }
 }
@@ -111,9 +107,8 @@ function dgTipSync() {                                                          
   if (dot) dgTipShow(dot, by, false); else dgTipHide();
 }
 drawAfter.push(dgTipSync);
-ta.addEventListener('mousemove', dgHover, { passive: true });
-ta.addEventListener('mouseleave', () => { if (dgTipAt && dgTipAt.mouse) { dgTipHide(); dgTipSync(); } });
+spotHover.push(dgHover);
 ta.addEventListener('keydown', () => { if (dgTipAt && dgTipAt.mouse) dgTipHide(); });   // the caret's tip comes back with the next draw if still on a dot's line
 ta.addEventListener('blur', dgTipHide);
-edBody.addEventListener('scroll', () => { dgBr = null; dgTipHide(); }, { passive: true });
-addEventListener('resize', () => { dgBr = null; dgTipHide(); if (cur && cur.dg && cur.dg.by) queueDraw(); });   // the room after the code changes with the width
+edBody.addEventListener('scroll', dgTipHide, { passive: true });
+addEventListener('resize', () => { dgTipHide(); if (cur && cur.dg && cur.dg.by) queueDraw(); });   // the room after the code changes with the width

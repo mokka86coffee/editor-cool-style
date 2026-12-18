@@ -56,7 +56,7 @@
 
 | Что | Где |
 |---|---|
-| общие части Live-запуска (Ш0, пока никем не вызываются): окно ошибки `uiErr(text, {title})`/`uiErrClose()` (`#uiErr`, z 28 под `#ses`, Esc и щелчок закрывают, фокус в `#ta`); три точки ожидания `waitDots(el, on)` (`.wdots`, только CSS transform/opacity); место ошибки `spotPaint(l, list)`, реестр `SPOT_SRC`, `spotsFor(n, l)`; проверка — `.claude/tests/live_steps.py`, состояние Live в тестах — `live_state(pg)` из `cur.lv` | `js/ui/alert.js`, `js/ui/dots.js` (сразу после `core.js`), `js/editor/spots.js` (перед `diag.js`); `css/ui/alert.css`, `css/ui/dots.css`, `css/editor/spots.css` |
+| общие части Live-запуска (Ш0; место ошибки и пузырёк с Ш3 зовут view.js и diag.js): окно ошибки `uiErr(text, {title})`/`uiErrClose()` (`#uiErr`, z 28 под `#ses`, Esc и щелчок закрывают, фокус в `#ta`); три точки ожидания `waitDots(el, on)` (`.wdots`, только CSS transform/opacity); общий слой места ошибки (Ш3): `spotPaint(l, list)`, реестр источников `SPOT_SRC` (`dg` есть; у источника `{list?, note?}`), `spotsFor(n, l, ln, nt)` — его зовёт `draw()` (view.js) для каждой строки, пузырёк `spotTip.show(at, sev, html, place)`/`hide()` (элемент `#dgTip`, вид в `spots.css`), одно наведение мыши `spotHover` (раз в кадр, строка и колонка под мышью); проверка — `.claude/tests/live_steps.py`, состояние Live в тестах — `live_state(pg)` из `cur.lv` | `js/ui/alert.js`, `js/ui/dots.js` (сразу после `core.js`), `js/editor/spots.js` (перед `diag.js`); `css/ui/alert.css`, `css/ui/dots.css`, `css/editor/spots.css` |
 | `$`, `esc`, `span`, ссылки на поле кода (`ta`, `hl`, `edBody`) | `js/core.js` |
 | `lsGet`, `lsSet` (настройки в браузере) | `js/store.js` |
 | сокет, `call`, сессия, `enter`, `connect`, `NEED_SERVER` | `js/net.js` |
@@ -94,7 +94,7 @@
 
 Правка поведения редактора не требует открывать `scene/`: остальным файлам оттуда нужны лишь отдельные имена (`kick()`, `energy`, `snd()`, `hero` и немногие другие), они ищутся через `grep -rn`.
 
-- F15, ошибки после сохранения: `web/js/editor/diag.js` (+ `web/css/editor/diag.css`): `dgSaved` из `save()` (docs.js), `dgNote` из `draw()` (view.js), метка правки в `beforeinput`; сервер — `diag.go` (op `diag`, TS через `tsserver.go`, хозяин ESLint `lintHost`), `live/eslint-host.js` (собственный файл Beacon, вшивается как `driver.js`), строка `{lintSign, lintWarm}` в `services.go`.
+- F15, ошибки после сохранения: `web/js/editor/diag.js` (+ `web/css/editor/diag.css`): `dgSaved` из `save()` (docs.js), `dgNote` из `draw()` через `spotsFor` → `SPOT_SRC.dg`, пузырёк точки — общий `spotTip` (spots.js), наведение — `spotHover`, метка правки в `beforeinput`; сервер — `diag.go` (op `diag`, TS через `tsserver.go`, хозяин ESLint `lintHost`), `live/eslint-host.js` (собственный файл Beacon, вшивается как `driver.js`), строка `{lintSign, lintWarm}` в `services.go`.
 
 ## Протокол
 
