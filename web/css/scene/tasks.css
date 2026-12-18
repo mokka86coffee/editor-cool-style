@@ -4,7 +4,9 @@
 #tkBtn[hidden] { display: none; } #tkBtn:hover { color: #fff; }
 #tkBtn::before { content: ""; width: 4px; height: 4px; border: 1px solid currentColor; opacity: .55; transform: rotate(45deg); }
 
-#wPop[data-m=task]:not([hidden]) { width: min(600px, 90vw); max-height: calc(100vh - 210px); box-sizing: border-box; display: flex; flex-direction: column; border-radius: 10px 0 10px 10px;
+/* tasks and meetings: bigger, in the middle of the screen (centred on both axes), never past its edges (see strip.css for the meetings) */
+#wPop[data-m=task]:not([hidden]) { --ww: min(860px, calc(100vw - 24px)); width: var(--ww); left: calc(50% - var(--ww) / 2); top: 50%; bottom: auto; transform: translateY(-50%);
+  padding: 20px 24px 18px; max-height: calc(100vh - 140px); box-sizing: border-box; display: flex; flex-direction: column; border-radius: 10px 0 10px 10px;
   clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); outline: 0;
   background: linear-gradient(160deg, rgba(14,20,27,.95), rgba(6,9,13,.95) 60%), rgba(7,11,16,.94); }
 #wPop[data-m=task]::after { content: ""; position: absolute; top: 0; right: 0; width: 16px; height: 16px; pointer-events: none;
@@ -18,13 +20,14 @@
 #wPop .tk-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(157,177,193,.25) transparent; }
 
 /* the list */
-#wPop .tk-row { cursor: var(--mcp); padding: 9px 4px; border-bottom: 1px solid rgba(157,177,193,.07); outline: 0; transition: background .15s; }
+#wPop[data-m=task] h3 { margin-bottom: 14px; font-size: 10px; }
+#wPop .tk-row { cursor: var(--mcp); padding: 12px 8px; border-bottom: 1px solid rgba(157,177,193,.07); outline: 0; transition: background .15s; }
 #wPop .tk-row:hover, #wPop .tk-row:focus-visible { background: linear-gradient(90deg, color-mix(in srgb, var(--hot) 9%, transparent), transparent 70%); }
-#wPop .tk-row .k { color: var(--hot); min-width: 7.5em; letter-spacing: .1em; font-size: 10px; }
-#wPop .tk-row .t { color: #dbe6ee; font-size: 11.5px; letter-spacing: .03em; }
+#wPop .tk-row .k { color: var(--hot); min-width: 7.5em; letter-spacing: .1em; font-size: 12px; }
+#wPop .tk-row .t { color: #dbe6ee; font-size: 13.5px; letter-spacing: .03em; }
 #wPop .tk-row button { opacity: .35; transition: opacity .15s, color .15s; } #wPop .tk-row:hover button, #wPop .tk-row:focus-within button, #wPop .tk-row button:focus-visible { opacity: 1; }
-#wPop .tk-empty .st, #wPop .tk-wait .st { padding: 6px 0; letter-spacing: .14em; }
-#wPop .tk-add { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 6px 0; background: none; border: 0; color: var(--hot); font: inherit; font-size: 8.5px; letter-spacing: .28em; text-transform: uppercase; cursor: var(--mcp); align-self: flex-start; }
+#wPop .tk-empty .st, #wPop .tk-wait .st { padding: 8px 0; font-size: 12px; letter-spacing: .14em; }
+#wPop .tk-add { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 8px 0; background: none; border: 0; color: var(--hot); font: inherit; font-size: 10px; letter-spacing: .28em; text-transform: uppercase; cursor: var(--mcp); align-self: flex-start; }
 #wPop .tk-add i { position: relative; width: 13px; height: 13px; border: 1px solid color-mix(in srgb, var(--hot) 60%, transparent); clip-path: polygon(0 0, calc(100% - 4px) 0, 100% 4px, 100% 100%, 0 100%); }
 #wPop .tk-add i::before, #wPop .tk-add i::after { content: ""; position: absolute; left: 3px; right: 3px; top: 6px; height: 1px; background: currentColor; } #wPop .tk-add i::after { transform: rotate(90deg); }
 #wPop .tk-add:hover { color: #fff; }
@@ -33,36 +36,36 @@
 #wPop .tk-steps { display: flex; align-items: center; gap: 4px; margin: -2px 0 14px; }
 #wPop .tk-steps i { flex: 1; height: 1px; background: rgba(157,177,193,.16); } #wPop .tk-steps i.done { background: color-mix(in srgb, var(--hot) 40%, transparent); }
 #wPop .tk-steps i.on { background: var(--hot); box-shadow: 0 0 6px var(--hot); }
-#wPop .tk-steps b { font-weight: 400; margin-left: 12px; color: var(--hot); font-size: 9px; letter-spacing: .24em; white-space: nowrap; }
+#wPop .tk-steps b { font-weight: 400; margin-left: 12px; color: var(--hot); font-size: 10.5px; letter-spacing: .24em; white-space: nowrap; }
 #wPop .tk-slide { position: relative; padding: 4px 0 2px; }
 #wPop .tk-go-f { animation: tkF .18s cubic-bezier(.2,.8,.2,1); } #wPop .tk-go-b { animation: tkB .18s cubic-bezier(.2,.8,.2,1); }
 @keyframes tkF { from { opacity: 0; transform: translateX(18px); } } @keyframes tkB { from { opacity: 0; transform: translateX(-18px); } }
 #wPop .tk-ghost { position: absolute; right: 2px; top: -10px; font: 600 64px/1 'Oswald', 'Arial Narrow', sans-serif; font-style: normal; letter-spacing: -.02em; color: transparent;
   -webkit-text-stroke: 1px rgba(157,177,193,.13); pointer-events: none; user-select: none; }
-#wPop .tk-pair { display: grid; grid-template-columns: minmax(8em, 30%) 1fr; gap: 20px; }
+#wPop .tk-pair { display: grid; grid-template-columns: minmax(8em, 30%) 1fr; gap: 24px; }
 #wPop .tk-f { position: relative; display: block; }
-#wPop .tk-f > span { display: block; margin-bottom: 5px; font: 500 8px/1 var(--caps); letter-spacing: .38em; text-transform: uppercase; color: #6d8593; }
-#wPop .tk-f input, #wPop .tk-f textarea { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 9px 0; background: linear-gradient(180deg, transparent 40%, rgba(255,255,255,.025));
-  border: 0; border-bottom: 1px solid rgba(157,177,193,.22); border-radius: 0; outline: 0; color: #fff; caret-color: var(--hot); font: inherit; font-size: 12px; letter-spacing: .04em; cursor: var(--mct, text);
+#wPop .tk-f > span { display: block; margin-bottom: 7px; font: 500 9.5px/1 var(--caps); letter-spacing: .38em; text-transform: uppercase; color: #6d8593; }
+#wPop .tk-f input, #wPop .tk-f textarea { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 12px 0; background: linear-gradient(180deg, transparent 40%, rgba(255,255,255,.025));
+  border: 0; border-bottom: 1px solid rgba(157,177,193,.22); border-radius: 0; outline: 0; color: #fff; caret-color: var(--hot); font: inherit; font-size: 14px; letter-spacing: .04em; cursor: var(--mct, text);
   transition: border-color .15s; }
 #wPop .tk-f input[data-f=num] { color: var(--hot); letter-spacing: .1em; }
 #wPop .tk-f input:focus, #wPop .tk-f textarea:focus { border-bottom-color: var(--hot); }
-#wPop .tk-f textarea { resize: none; line-height: 1.6; min-height: 5.6em; max-height: min(40vh, 300px); overflow: auto; padding: 8px 10px 8px 12px; border-left: 1px solid rgba(157,177,193,.12);
+#wPop .tk-f textarea { resize: none; line-height: 1.6; min-height: 5.6em; max-height: min(40vh, 300px); overflow: auto; padding: 10px 12px 10px 14px; border-left: 1px solid rgba(157,177,193,.12);
   scrollbar-width: thin; scrollbar-color: rgba(157,177,193,.25) transparent; }
 #wPop .tk-f ::placeholder { color: #3f5361; }
 #wPop .tk-nav { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
 #wPop .tk-nav button { background: none; border: 0; padding: 5px 4px; color: #7f96a3; font: inherit; font-size: 14px; cursor: var(--mcp); } #wPop .tk-nav button:hover { color: #fff; }
-#wPop .tk-hint { flex: 1; color: #4b5f6c; font-size: 8.5px; letter-spacing: .2em; }
-#wPop .tk-nav .tk-go { padding: 7px 14px 7px 12px; font-size: 8.5px; letter-spacing: .26em; text-transform: uppercase; color: var(--hot); background: color-mix(in srgb, var(--hot) 12%, transparent);
+#wPop .tk-hint { flex: 1; color: #4b5f6c; font-size: 10px; letter-spacing: .2em; }
+#wPop .tk-nav .tk-go { padding: 9px 16px 9px 14px; font-size: 10px; letter-spacing: .26em; text-transform: uppercase; color: var(--hot); background: color-mix(in srgb, var(--hot) 12%, transparent);
   clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%); }
 #wPop .tk-nav .tk-go:hover { color: #fff; background: color-mix(in srgb, var(--hot) 24%, transparent); }
 
 /* the card */
 #wPop .tk-card, #wPop .tk-card * { user-select: text; -webkit-user-select: text; cursor: var(--mct, text); }
-#wPop .tk-num { font-size: 10.5px; color: var(--hot); letter-spacing: .16em; }
-#wPop .tk-title { margin: 8px 0 16px; font: 400 21px/1.2 'Oswald', 'Arial Narrow', sans-serif; letter-spacing: .03em; color: #f1f2f5; text-shadow: 2px 4px 8px rgba(0,0,0,.6); overflow-wrap: anywhere; }
-#wPop .tk-cap { display: block; margin: 0 0 7px; font: 500 8px/1 var(--caps); letter-spacing: .38em; text-transform: uppercase; color: #5d7482; }
-#wPop .tk-body, #wPop .tk-txt { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; letter-spacing: .02em; font-size: 11px; color: #e6eef4; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(157,177,193,.25) transparent; }
+#wPop .tk-num { font-size: 12px; color: var(--hot); letter-spacing: .16em; }
+#wPop .tk-title { margin: 8px 0 16px; font: 400 24px/1.2 'Oswald', 'Arial Narrow', sans-serif; letter-spacing: .03em; color: #f1f2f5; text-shadow: 2px 4px 8px rgba(0,0,0,.6); overflow-wrap: anywhere; }
+#wPop .tk-cap { display: block; margin: 0 0 8px; font: 500 9.5px/1 var(--caps); letter-spacing: .38em; text-transform: uppercase; color: #5d7482; }
+#wPop .tk-body, #wPop .tk-txt { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; letter-spacing: .02em; font-size: 13px; color: #e6eef4; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(157,177,193,.25) transparent; }
 #wPop .tk-body { max-height: 32vh; padding-left: 12px; border-left: 1px solid rgba(157,177,193,.18); }
 #wPop .tk-res { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 18px; }
 #wPop .tk-res section { position: relative; padding: 10px 12px 11px; background: rgba(255,255,255,.025); border-top: 1px solid rgba(79,209,197,.55);
@@ -71,7 +74,7 @@
 #wPop .tk-res .tk-want .tk-cap { color: #4fa9a0; }
 #wPop .tk-txt { max-height: 22vh; }
 #wPop .tk-act { display: flex; gap: 22px; margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(157,177,193,.08); }
-#wPop .tk-act button { background: none; border: 0; padding: 4px 0; color: #7f96a3; font: inherit; font-size: 8.5px; letter-spacing: .24em; text-transform: uppercase; cursor: var(--mcp); }
+#wPop .tk-act button { background: none; border: 0; padding: 5px 0; color: #7f96a3; font: inherit; font-size: 10px; letter-spacing: .24em; text-transform: uppercase; cursor: var(--mcp); }
 #wPop .tk-act button:first-child { margin-right: auto; } #wPop .tk-act button:hover { color: #fff; } #wPop .tk-act .del:hover { color: var(--red); }
 @media (prefers-reduced-motion: reduce) { #wPop .tk-go-f, #wPop .tk-go-b { animation: none; } }
 /* D124: dark system scrollbar everywhere; where ::-webkit-scrollbar exists (Chrome/Safari) the styled 6px bar above is used, Firefox keeps thin + scrollbar-color */

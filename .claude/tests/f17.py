@@ -6,6 +6,7 @@
 # the list outlives a restart of the server on another port in a clean browser context; a list from before in localStorage moves to the
 # server once (added without repeating ids, the key removed); a failed save shows «не сохранено», keeps the list and goes through on reconnect;
 # meetings as before; editor keys typed in a task field do nothing; a clean console.
+# D158: the tasks and meetings windows sit near the centre of the screen, inside it at 1440×900 and 760×600, with bigger row fonts.
 #   python3 .claude/tests/f17.py        (F17_SHOTS=<folder>: f17-a..d.png)
 from beacon_test import *
 
@@ -27,6 +28,16 @@ def close(pg):                                                                # 
         if view(pg) == 'closed': return
         if not pg.evaluate("document.getElementById('wPop').contains(document.activeElement)"): pg.focus('#wPop')
         key(pg, 'Escape', .25)
+def placed(pg, row):                                                          # D158: the window inside the screen at 1440×900 and 760×600, its centre near the screen's, the row font bigger than before
+    out = []
+    for w, h in ((1440, 900), (760, 600)):
+        pg.set_viewport_size({'width': w, 'height': h}); time.sleep(.3)
+        r = pg.evaluate("(() => { const r = $('wPop').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()")
+        out.append(r[0] >= 0 and r[1] >= 0 and r[2] <= w and r[3] <= h and abs((r[0] + r[2]) / 2 - w / 2) <= w * .25 and abs((r[1] + r[3]) / 2 - h / 2) <= h * .25)
+    pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.2)
+    fs = pg.evaluate(f"parseFloat(getComputedStyle(document.querySelector('#wPop ' + {row!r})).fontSize)")
+    return all(out) and fs >= row_min(row), (out, fs)
+def row_min(row): return 13 if 'tk-row' in row else 12
 def open_list(pg):
     if view(pg) != 'task:list': close(pg); pg.click('#tkBtn'); time.sleep(.3)
 
@@ -61,6 +72,7 @@ with browser() as br:
     check('slide 4, actual', step(pg) == '4 · 4' and focused(pg) == 'got')
     typ(pg, 'ничего не происходит'); key(pg, 'Meta+Enter', .4)
     check('the last «next» saves: the list, one row with number and title', view(pg) == 'task:list' and rows(pg) == [['DEMO-101', 'Сетка — контекстное меню']], rows(pg))
+    ok, why = placed(pg, '.tk-row .t'); check('tasks: bigger, near the centre, inside the screen at 1440×900 and 760×600, row font ≥ 13px', ok, why)
     check('the count on the button', btn(pg).endswith('· 1'), btn(pg))
     click(pg, '[data-tk=new]'); typ(pg, 'DEMO-102'); key(pg, 'Enter'); key(pg, 'Enter')
     for _ in range(3): key(pg, 'Meta+Enter', .35)
@@ -119,6 +131,9 @@ with browser() as br:
     # meetings as before
     pg.click('#meetBtn'); time.sleep(.3)
     check('meetings open as before', view(pg).startswith('meet') and pg.is_visible('#wPop input'))
+    pg.fill('#wPop input', '23:58 демо встреча'); key(pg, 'Enter', .3)
+    ok, why = placed(pg, '.row .t'); check('meetings: bigger, near the centre, inside the screen at 1440×900 and 760×600, row font ≥ 12px', ok, why)
+    pg.click('#wPop .row button[data-i]'); time.sleep(.3)
     pg.fill('#wPop input', '23:58 демо встреча'); key(pg, 'Enter', .3)
     check('a meeting is added and removed', 'демо встреча' in pg.inner_text('#wPop') and (pg.click('#wPop .row button[data-i]') or True) and (time.sleep(.3) or 'демо встреча' not in pg.inner_text('#wPop')))
     close(pg)

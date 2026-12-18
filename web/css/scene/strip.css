@@ -52,3 +52,9 @@
 #wPop .row button { background: none; border: 0; padding: 0 2px; color: #5d7482; font: inherit; font-size: 13px; cursor: var(--mcp); flex: none; } #wPop .row button:hover { color: var(--red); }
 #wPop .msg { min-height: 14px; padding-top: 6px; color: #ff8a5c; font-size: 9.5px; } #wPop .msg.dim { color: #5d7482; }
 @media (max-width: 860px) { #strip { left: 12px; gap: 14px; } #wPop { left: 12px; } }
+/* meetings: bigger, in the middle of the screen, never past its edges (the tasks window does the same in tasks.css) */
+#wPop[data-m=meet]:not([hidden]) { --ww: min(480px, calc(100vw - 24px)); width: var(--ww); left: calc(50% - var(--ww) / 2); top: 50%; bottom: auto; transform: translateY(-50%);
+  box-sizing: border-box; max-height: calc(100vh - 140px); overflow: auto; padding: 20px 24px 16px; font-size: 12.5px; }
+#wPop[data-m=meet] h3 { margin-bottom: 14px; font-size: 10px; }
+#wPop[data-m=meet] form { gap: 14px; margin-bottom: 10px; } #wPop[data-m=meet] input { padding: 12px 0; font-size: 14px; } #wPop[data-m=meet] form button { padding: 8px 0; font-size: 10px; }
+#wPop[data-m=meet] .row { gap: 14px; padding-top: 10px; padding-bottom: 10px; } #wPop[data-m=meet] .row button { font-size: 15px; } #wPop[data-m=meet] .msg { font-size: 11px; }
