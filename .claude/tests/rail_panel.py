@@ -96,6 +96,17 @@ with browser() as br:
     wait(pg, f"RAIL.parses > {p1}", 'parse after Enter'); ev(pg, "draw()")
     check('Enter in a body: not built again, the numbers below moved', ev(pg, "RP.builds") == b0 and ev(pg, "+document.querySelectorAll('#railRows .rp-it')[5].querySelector('.ln').textContent") == ln20 + 1
           and ev(pg, f"JSON.stringify({ROWS}) === JSON.stringify({LIST})"), [ev(pg, "RP.builds"), b0, ln20])
+    # the names alternate in colour: neighbours differ, a few hues, steady after typing; the dots half the size, the names 0.85 of the old size
+    NMC = "Array.from(document.querySelectorAll('#railRows .rp-it .nm')).map(e => getComputedStyle(e).color)"
+    nc0 = ev(pg, NMC)
+    check('names: every neighbour a different colour', len(nc0) >= 6 and all(nc0[i] != nc0[i + 1] for i in range(len(nc0) - 1)), nc0[:4])
+    check('names: at least 3 different colours in the tree', len(set(nc0)) >= 3, len(set(nc0)))
+    DOT = "(() => { const c = getComputedStyle(document.querySelector('#railRows .rp-it:not(.cur)'), '::before'); return [parseFloat(c.width), parseFloat(getComputedStyle(document.querySelector('#railRows .rp-it[data-d=\"1\"] .nm')).fontSize)]; })()"
+    dw, fz = ev(pg, DOT)
+    check('the dots half the size (was 8px), the names 0.85 of the old size (was 11.5 - 0.5 per level)', abs(dw - 4) < .6 and abs(fz - 0.85 * 11) < .3, [dw, fz])
+    p2 = ev(pg, "RAIL.parses"); at(pg, 12, 8); ev(pg, "document.execCommand('insertText', false, 'q')"); ev(pg, "draw()")
+    wait(pg, f"RAIL.parses > {p2}", 'parse after q'); ev(pg, "draw()")
+    check('after typing a letter the colours of the same names are the same', ev(pg, NMC) == nc0)
     check('no browser tooltips on the rows; the buttons keep theirs', ev(pg, "!document.querySelector('#railRows [title]') && !!$('rpBtn').title && !!$('railX').title && !!$('hlBtn').title"))
     # a click on a row: the caret at the function, the focus in the code
     ev(pg, "document.querySelector('#railRows .rp-it .nm').closest('.rp-it').parentElement.scrollTop = 0; $('railList').scrollTop = 0")
