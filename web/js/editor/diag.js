@@ -11,7 +11,7 @@ const DG_EXT = /\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/i, DG_SRC = ['ts', 'lint'], D
 function dgSaved(d, text) {                                                               // save() (docs.js), when the server has the text
   if (!DG_EXT.test(d.path)) return;
   const o = d.dg, keep = src => (o && o[src] || []).filter(m => o.edit < 0 || m.line - 1 < o.edit);   // what was in view stays until its answer comes
-  d.dg = { text, ts: keep('ts'), lint: keep('lint'), edit: -1, at: o ? o.at : 0, by: null, pins: true };   // pins: a bubble at every place till a key
+  d.dg = { text, ts: keep('ts'), lint: keep('lint'), edit: -1, at: o ? o.at : 0, by: null, pins: d === cur };   // pins: a bubble at every place till a key; not for a file in the background
   dgIndex(d.dg); if (d === cur) queueDraw();
   for (const src of DG_SRC) dgAsk(d, d.dg, src, 0);
 }
@@ -105,11 +105,12 @@ function dgTipSync() {                                                          
 // wherever the caret is, until a key (not a lone modifier, not the save itself), a click in the field, another save; a scroll or a resize hides
 // them at once and they come back 150 ms after it stops; a blur keeps them (a commit saves with the focus away). Laid out again only when the
 // answers, the edit line, the painted lines or the font change: on a plain draw (the caret blinking) one comparison.
-let dgPinWas = null, dgPinLines = null, dgPinHold = 0;                                    // dgPinWas: what they were laid out for; dgPinLines: lines with a bubble
+let dgPinWas = null, dgPinLines = null, dgPinHold = 0, dgPinDoc = null;                  // dgPinWas: what they were laid out for; dgPinLines: lines with a bubble; dgPinDoc: the file of the last draw
 const DG_MOD = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
 function dgPinsDrop() { if (dgPinLines || spotPins.shown()) spotPins.hide(); dgPinLines = null; dgPinWas = null; }
 function dgPinsOff() { if (cur && cur.dg && cur.dg.pins) { cur.dg.pins = false; dgPinsDrop(); queueDraw(); } }
-function dgPinsSync() {
+function dgPinsSync() {                                                                   // another tab: the bubbles of the one left are gone for good (the git screen: gitToggle)
+  if (dgPinDoc !== cur) { if (dgPinDoc && dgPinDoc.dg) dgPinDoc.dg.pins = false; dgPinDoc = cur; }
   const dg = cur && cur.dg; if (!dg || !dg.pins || !dg.by || dgPinHold) return dgPinsDrop();
   const w = dgPinWas, k = hl.children.length;
   if (w && w.dg === dg && w.by === dg.by && w.edit === dg.edit && w.top === hlTop && w.k === k && w.lh === LH && w.chw === CHW) return;
@@ -140,3 +141,4 @@ ta.addEventListener('mousedown', dgPinsOff);
 ta.addEventListener('blur', dgTipHide);
 edBody.addEventListener('scroll', dgPinsPause, { passive: true });
 addEventListener('resize', dgPinsPause);
+new ResizeObserver(() => { spotTip.reset(); dgPinsPause(); }).observe(edBody);           // the field's height, the whole-window code: as a resize, without the window's event

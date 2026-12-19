@@ -41,15 +41,21 @@ const spotTip = (() => {
   const box = () => br || (br = edBody.getBoundingClientRect());
   edBody.addEventListener('scroll', () => { br = null; }, { passive: true });
   addEventListener('resize', () => { br = null; });
+  const field = () => {                                                                    // the field's box, the minimap's strip taken off its right
+    const b = box(), m = document.getElementById('map'); let right = b.right;
+    if (m && !m.hidden) { const r = m.getBoundingClientRect(); if (r.width && r.left < right && r.right > b.left) right = r.left; }
+    return { left: b.left, top: b.top, right, bottom: b.bottom };
+  };
   return {
-    el, box,
+    el, box, field, reset: () => { br = null; },                                          // reset: the field moved or changed size (diag.js, a ResizeObserver)
     shown: () => !el.hidden,
     hide() { if (!el.hidden) el.hidden = true; },
     show(at, sev, html, place) {                                                           // a speech bubble above the line, its tail down to at.x
-      el.className = sev; el.innerHTML = html;
+      const f = field(); el.className = sev; el.innerHTML = html;                           // шаг 3: kept inside the field, as wide as it allows
+      el.style.setProperty('--tipw', Math.max(120, f.right - f.left - 12).toFixed(0) + 'px');
       el.style.left = '0px'; el.style.top = '0px'; el.hidden = false;
       const w = el.offsetWidth, h = el.offsetHeight;
-      const left = Math.max(6, Math.min(innerWidth - w - 6, at.x - w + 24)), up = place !== 'below' && at.top - h - 10 >= box().top + 4;
+      const left = Math.max(f.left + 6, Math.min(f.right - w - 6, at.x - w + 24)), up = place !== 'below' && at.top - h - 10 >= box().top + 4;
       el.classList.toggle('down', !up);
       el.style.left = left.toFixed(0) + 'px'; el.style.top = (up ? at.top - h - 10 : at.bottom + 10).toFixed(0) + 'px';
       el.style.setProperty('--tx', Math.max(12, Math.min(w - 12, at.x - left)).toFixed(0) + 'px');
@@ -60,7 +66,9 @@ const spotTip = (() => {
 const PIN_GAP = 8;                                                                         // between the bubbles of a column, and the room kept around one
 const pinCut = (a, b) => a.l < b.r + PIN_GAP && b.l < a.r + PIN_GAP && a.t < b.b + PIN_GAP && b.t < a.b + PIN_GAP;
 function pinOne(p, f) {                                                                    // where a bubble alone goes: over its line, the tail at the place
-  const l = Math.max(f.left + 6, Math.min(f.right - p.w - 6, p.at.x - p.w + 24)), up = p.at.top - p.h - 10 >= f.top + 4, t = up ? p.at.top - p.h - 10 : p.at.bottom + 10;
+  const l = Math.max(f.left + 6, Math.min(f.right - p.w - 6, p.at.x - p.w + 24)), ru = p.at.top - 10 - (f.top + 4), rd = f.bottom - 4 - (p.at.bottom + 10);
+  const up = p.h <= ru || (p.h > rd && ru >= rd);                                          // no room on either side: the roomier one, pressed to the field's edge
+  const t = Math.max(f.top + 4, Math.min(f.bottom - 4 - p.h, up ? p.at.top - p.h - 10 : p.at.bottom + 10));
   return { l, t, r: l + p.w, b: t + p.h, down: !up };
 }
 function pinLay(g, f) {                                                                    // a group (line order) → each p.l, p.t, p.down, p.stk, p.lx, p.off; its box
@@ -89,20 +97,15 @@ const spotPins = (() => {
   const wrap = document.createElement('div'); wrap.id = 'dgPins'; document.body.appendChild(wrap);
   const moreEl = wrap.appendChild(document.createElement('div')); moreEl.className = 'dg-more'; moreEl.hidden = true;
   let by = new Map(), on = -1; const free = [];                                            // by: line → its bubble now; free: hidden ones to reuse
-  const field = () => {                                                                    // the field's box, the minimap's strip taken off its right
-    const b = spotTip.box(), m = document.getElementById('map'); let right = b.right;
-    if (m && !m.hidden) { const r = m.getBoundingClientRect(); if (r.width && r.left < right && r.right > b.left) right = r.left; }
-    return { left: b.left, top: b.top, right, bottom: b.bottom };
-  };
   const hide = el => { el.hidden = true; el.classList.remove('on'); free.push(el); };
   return {
-    field,
+    field: spotTip.field,
     shown: () => by.size > 0,
     hide() { for (const el of by.values()) hide(el); by = new Map(); moreEl.hidden = true; },   // `on` stays: the mouse is still where it was
     mark(line) { if (line === on) return; on = line; for (const [n, el] of by) el.classList.toggle('on', n === line); },
     show(items) {
-      const f = field(), next = new Map(), els = [];
-      wrap.style.setProperty('--pinw', Math.max(120, f.right - f.left - 12).toFixed(0) + 'px');
+      const f = spotTip.field(), next = new Map(), els = [];
+      wrap.style.setProperty('--tipw', Math.max(120, f.right - f.left - 12).toFixed(0) + 'px');
       for (const it of items) {                                                            // 1. write: the text and colour of all, at once
         let el = by.get(it.line);
         if (el) by.delete(it.line); else { el = free.pop() || wrap.appendChild(document.createElement('div')); el.hidden = false; }
@@ -116,11 +119,11 @@ const spotPins = (() => {
       const ps = items.map((it, i) => ({ line: it.line, at: it.at, el: els[i], w: sz[i][0], h: sz[i][1] }));
       const groups = [];                                                                   // 3. the bubbles that would overlap, top down, make a group
       for (const p of ps) { const g = groups[groups.length - 1], d = pinOne(p, f); if (g && g.some(q => pinCut(pinOne(q, f), d))) g.push(p); else groups.push([p]); }
-      for (let pass = 0; ; pass++) {                                                       // 4. a column that runs into another group: one group (twice at most)
+      for (;;) {                                                                           // 4. a column that runs into another group: one group, till none does (each merge one group less)
         const rs = groups.map(g => pinLay(g, f)); let m = false;
         for (let i = 1; i < groups.length && !m; i++) for (let j = 0; j < i && !m; j++)
           if (pinCut(rs[i], rs[j])) { groups[j] = groups[j].concat(groups[i]).sort((x, y) => x.line - y.line); groups.splice(i, 1); m = true; }
-        if (!m || pass >= 2) { if (m) groups.forEach(g => pinLay(g, f)); break; }
+        if (!m) break;
       }
       let more = null, shown = [];                                                         // 5. write the places
       for (const g of groups) for (const p of g) {

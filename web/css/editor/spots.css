@@ -4,7 +4,8 @@
 #hl .sp-line { left: -6px; right: 0; background: linear-gradient(90deg, rgba(var(--spc), .2), rgba(var(--spc), .07) 60%, rgba(var(--spc), 0)); box-shadow: inset 2px 0 0 rgba(var(--spc), .75); }
 #hl .sp-u { background: rgba(var(--spc), .2); box-shadow: inset 0 -1.5px 0 rgba(var(--spc), .85); }
 /* the bubble over a line (spots.js, spotTip): a comic speech bubble, its tail toward the place; moved here from diag.css (Ш3); diag.css itself is gone (Р2) */
-:is(#dgTip, .dg-pin) { --dge: 255, 110, 92; --dgw: 255, 214, 74; --tx: 50%; position: fixed; z-index: 60; box-sizing: border-box; width: max-content; max-width: min(42ch, calc(100vw - 12px));
+:is(#dgTip, .dg-pin) { --dge: 255, 110, 92; --dgw: 255, 214, 74; --tx: 50%; position: fixed; z-index: 60; box-sizing: border-box; width: max-content; --tip-k: 2;   /* шаг 3 (owner, 19.12): «раза в два сделай шире» — the widest = 42ch × --tip-k, one place to change */
+  max-width: min(calc(42ch * var(--tip-k)), var(--tipw, calc(100vw - 12px)));   /* --tipw: the field's width less its margins (spots.js) */
   padding: 7px 11px 8px; border-radius: 10px; pointer-events: none; overflow-wrap: anywhere; text-wrap: pretty;   /* the dot's message: a comic speech bubble over the line */
   font: italic .78rem/1.45 var(--mono); letter-spacing: .02em; color: rgba(var(--dgc), .92); background: rgb(6,9,14); border: 1px solid rgba(var(--dgc), .5);
   box-shadow: 0 6px 20px rgba(0,0,0,.5); transform-origin: var(--tx) calc(100% + 8px); animation: dgPop .24s cubic-bezier(.2,1.4,.4,1) both; }
@@ -19,7 +20,8 @@
 :is(#dgTip, .dg-pin) b { display: inline-block; width: .62em; height: .62em; margin: 0 .55em .05em 0; background: rgb(var(--dgc)); clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); }
 :is(#dgTip, .dg-pin) em { font-style: normal; margin-left: .8ch; padding: 0 .5ch; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(var(--dgc), .28); }
 /* the bubbles left after a save (spotPins, diag.js dgPinsSync): the same bubble, one per marked line, under #dgTip; bounded by the field (--pinw) */
-#dgPins .dg-pin { z-index: 59; max-width: min(42ch, var(--pinw, calc(100vw - 12px))); }
+#dgPins { position: fixed; left: 0; top: 0; z-index: 6; }   /* the bubbles' layer: over the code (.ed 4, 6 in the whole window), under every window over it (peek 7, #pal/#oc 8, git 20…) */
+#dgPins .dg-pin { z-index: 59; }
 #dgPins .dg-pin.on { z-index: 61; border-color: rgba(var(--dgc), .95); }
 #dgPins .dg-pin.on::before { border-color: rgba(var(--dgc), .95); }
 /* правка 2: bubbles that would overlap stand in a column (spots.js pinLay); the one next to the group keeps the tail, the rest show their line

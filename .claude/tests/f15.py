@@ -180,7 +180,7 @@ with browser() as br:
     def bubble(pg, p, where):
         pg.mouse.move(p['x'], p['y']); waits(pg, SETTLED, 'the bubble to settle')
         b = ev(pg, f"{BUB}({p['cx'] or p['x']})")
-        check(f'{where}: the bubble wraps a long message (more than one line, no wider than ~44 characters)', b and (b['len'] < 50 or b['h'] > b['lh'] * 1.6) and b['w'] <= b['w44'] + 40, b)
+        check(f'{where}: the bubble wraps a long message (more than one line, no wider than ~88 characters: шаг 3, ×2)', b and (b['len'] < 90 or b['h'] > b['lh'] * 1.6) and b['w'] <= b['w44'] * 2 + 40, b)
         check(f'{where}: the bubble stays inside the window', b and b['box'][0] >= 0 and b['box'][1] >= 0 and b['box'][2] <= b['win'][0] and b['box'][3] <= b['win'][1], b)
         check(f'{where}: the bubble has a tail toward the place', b and b['tail'] is not None and b['tail'] <= (10 if p['cx'] else 60), b)
         above = b and b['box'][3] <= p['top'] + .5; below = b and b['box'][1] >= p['bottom'] - .5 and p['top'] - b['h'] - 14 < ev(pg, 'edBody.getBoundingClientRect().top') + 4
@@ -273,6 +273,66 @@ with browser() as br:
     key(pg, 'Escape'); save_at(pg, 'top.ts'); ps = pins_n(pg, 2); stack('у верхнего края (строки 1, 2)', ps, [1, 2])
     check('... столбик под группой', all(p['box'][1] >= (places(pg) or [{'bottom': 0}])[-1]['bottom'] - .5 for p in ps), ps)
     key(pg, 'Escape'); ev(pg, "(() => { ta.setSelectionRange(0, 0); queueDraw(); })()")
+    # Подсказки, шаг 3 (owner: «раза в два сделай шире подсказки»): the bubble's widest is twice the old 42ch, never past the field; a short one keeps its text's width
+    LONG = ("Argument of type '{ id: string; title: string; items: Signal[]; onSelect: (value: string) => void; }' is not assignable to parameter of type 'Props'. "
+            "Object literal may only specify known properties, and 'onSelect' does not exist in type 'Props'. Did you mean to write 'onSelectItem'? The expected type comes from property 'props' declared here.")
+    W42 = "(t => { const s = document.createElement('span'), cs = getComputedStyle(t); s.style.cssText = 'position:fixed;white-space:pre;font:' + cs.font + ';letter-spacing:' + cs.letterSpacing; s.textContent = '0'.repeat(42); document.body.append(s); const w = s.getBoundingClientRect().width; s.remove(); return w; })"
+    def wide(where, sel, k):
+        b = ev(pg, f"(t => {{ const r = t.getBoundingClientRect(), f = spotPins.field(); return {{ w: r.width, h: r.height, l: r.left, r: r.right, lh: parseFloat(getComputedStyle(t).lineHeight), w42: {W42}(t), f: [f.left, f.right] }}; }})(document.querySelector('{sel}'))")
+        check(f'{where}: a long message: wider than 1.6 × the old 42ch, at most twice it', b['w'] > b['w42'] * 1.6 and b['w'] <= b['w42'] * 2 + 30, b)
+        check(f'{where}: ... about half the lines (≤ {k})', b['h'] <= b['lh'] * k + 20, b)
+        check(f'{where}: ... inside the field, left and right', b['l'] >= b['f'][0] - .5 and b['r'] <= b['f'][1] + .5, b)
+    ev(pg, f"(() => {{ const dg = cur.dg; edBody.scrollTop = 0; window.__ts = dg.ts; dg.lint = []; dg.ts = [{{ line: 12, col: 0, sev: 'error', msg: {json.dumps(LONG)} }}, {{ line: 20, col: 0, sev: 'warn', msg: 'short one, 20 chars' }}]; dgIndex(dg); queueDraw(); }})()")
+    q = [x for x in places(pg) if x['line'] == 12]; q and place_tip(pg, q[0]); wide('#dgTip', '#dgTip', 6)
+    pg.mouse.move(5, 5); waits(pg, f"{TIP} === null", 'the tip to go')
+    ev(pg, "(() => { cur.dg.pins = true; queueDraw(); })()"); ps = pins(pg)
+    check('после сохранения: the long message has its bubble', [p['line'] for p in ps] == [12, 20], ps)
+    if [p for p in ps if p['line'] == 12]: wide('после сохранения', '#dgPins .dg-pin[data-line="12"]', 6)
+    sh = [p for p in ps if p['line'] == 20]
+    check('a short message (20 chars): as narrow as its text', sh and sh[0]['box'][2] - sh[0]['box'][0] < ev(pg, f"{W42}(document.querySelector('#dgPins .dg-pin'))"), sh)
+    if TSHOT: time.sleep(.3); pg.screenshot(path=os.path.join(TSHOT, 'wide.png'))
+    key(pg, 'Escape'); ev(pg, "(() => { const dg = cur.dg; dg.ts = window.__ts; dgIndex(dg); ta.setSelectionRange(0, 0); queueDraw(); })()")
+    # Доработка по ревью 19.12: А — не поверх git-экрана и окон над редактором; Б — не возвращаются с вкладкой, не взводятся у фонового файла;
+    # В — идут за полем при смене его высоты и «коде на весь экран»; Г — три группы цепочкой: ни одного пересечения, всё в поле
+    CUT = lambda a, b: a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+    def fake(rows):                                                                          # the answers of the current file replaced, the bubbles on
+        ev(pg, f"(() => {{ const dg = cur.dg; edBody.scrollTop = 0; edBody.scrollLeft = 0; dg.__ts = dg.__ts || dg.ts; dg.lint = []; dg.ts = {json.dumps([dict(line=l, col=0, sev=s, msg=m) for l, s, m in rows])}; dgIndex(dg); dg.pins = true; queueDraw(); }})()")
+    def unfake(): key(pg, 'Escape'); ev(pg, "(() => { const dg = cur.dg; if (dg.__ts) { dg.ts = dg.__ts; delete dg.__ts; dgIndex(dg); } ta.setSelectionRange(0, 0); queueDraw(); })()")
+    def in_field(where, ps):
+        f = ev(pg, "spotPins.field()")
+        check(f'{where}: ни одного пересечения', ps and not any(CUT(a['box'], b['box']) for i, a in enumerate(ps) for b in ps[i + 1:]), [[p['line'], [round(x) for x in p['box']]] for p in ps])
+        check(f'{where}: все в пределах поля', ps and all(p['box'][0] >= f['left'] - .5 and p['box'][2] <= f['right'] + .5 and p['box'][1] >= f['top'] - .5 and p['box'][3] <= f['bottom'] + .5 for p in ps), [f, [p['box'] for p in ps]])
+    open_file(pg, 'pins.ts'); time.sleep(.3); M = LONG[:170]
+    for w in (1440, 760):
+        pg.set_viewport_size({'width': w, 'height': 900}); wait(pg, f"innerWidth === {w}", 'the width'); time.sleep(.4)
+        fake([(10, 'error', M), (11, 'error', M + ' 11'), (13, 'warn', M + ' 13'), (15, 'error', M + ' 15'), (16, 'error', M + ' 16')]); time.sleep(.3)
+        in_field(f'Г, {w} px: три группы цепочкой (10,11 / 13 / 15,16)', pins(pg))
+        fake([(L, 'error', M + f' {L}') for L in (6, 7, 9, 11, 12, 14, 16, 17, 19, 21, 22)]); time.sleep(.3)
+        in_field(f'Г, {w} px: семь групп цепочкой (6,7 / 9 / 11,12 / 14 / 16,17 / 19 / 21,22)', pins(pg))
+    pg.set_viewport_size({'width': 760, 'height': 420}); wait(pg, "innerHeight === 420", 'the height'); time.sleep(.4)
+    fake([(5, 'error', LONG + ' ' + LONG)]); time.sleep(.3); in_field('Г: одному пузырьку нет места ни сверху, ни снизу', pins(pg))
+    pg.set_viewport_size({'width': 1440, 'height': 900}); wait(pg, "innerWidth === 1440 && innerHeight === 900", 'the window back'); time.sleep(.4)
+    h0 = ev(pg, "edHi"); unfake()
+    for i in (1, 2, 0):
+        save_at(pg, 'pins.ts'); waits(pg, f"{NPINS} > 0", 'the bubbles', 15); pins(pg)
+        ev(pg, f"setEdH({i})"); time.sleep(.8); ps = pins(pg); pl = {q['line']: q for q in places(pg)}
+        check(f'В: высота поля {i}: пузырьки у своих мест', ps and all(p['line'] in pl and p['tx'] is not None and abs(p['tx'] - (pl[p['line']]['cx'] or pl[p['line']]['x'])) <= 10
+              and (p['box'][3] <= pl[p['line']]['top'] + .5 or p['down'] and p['box'][1] >= pl[p['line']]['bottom'] - .5) for p in ps), [ps, pl])
+    ev(pg, f"setEdH({h0})"); time.sleep(.5); key(pg, 'Escape')
+    save_at(pg, 'pins.ts'); pins_n(pg, 3); open_file(pg, 'two.ts'); time.sleep(.3); frame(pg)
+    PD = "(n => [...docs.values()].find(d => d.path.endsWith(n)))"
+    check('Б: другая вкладка: у ушедшего файла пузырьки сброшены', ev(pg, f"!{PD}('pins.ts').dg.pins") and ev(pg, NPINS) == 0, ev(pg, f"{PD}('pins.ts').dg.pins"))
+    open_file(pg, 'pins.ts'); time.sleep(.3); frame(pg); check('Б: ... назад на вкладку: пузырьки не возвращаются', ev(pg, NPINS) == 0, pins(pg))
+    check('Б: сохранение не текущего файла не взводит его пузырьки', ev(pg, f"(d => {{ dgSaved(d, d.text); return d.dg.pins; }})({PD}('two.ts'))") is False)
+    TOPN = "(() => { const s = document.head.appendChild(document.createElement('style')); s.textContent = '#dgPins .dg-pin { pointer-events: auto !important; }'; const n = [...document.querySelectorAll('#dgPins .dg-pin:not([hidden])')].filter(e => { const r = e.getBoundingClientRect(), t = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return t && t.closest('#dgPins'); }).length; s.remove(); return n; })()"
+    save_at(pg, 'pins.ts'); pins_n(pg, 3); check('А: проверка видит пузырьки сверху, когда окон нет', ev(pg, TOPN) == 3, ev(pg, TOPN))
+    save_at(pg, 'pins.ts'); pins_n(pg, 3); ev(pg, "palette('tree')"); time.sleep(.4)
+    check('А: окно дерева (палитра) над редактором: пузырьки не поверх него', ev(pg, "!$('pal').hidden") and ev(pg, TOPN) == 0, [ev(pg, "!$('pal').hidden"), ev(pg, TOPN)])
+    ev(pg, "palette(false)"); time.sleep(.3)
+    save_at(pg, 'pins.ts'); pins_n(pg, 3); ev(pg, "gitToggle(true)"); time.sleep(.5)
+    check('А: открыт git-экран: пузырьков поверх него нет', ev(pg, TOPN) == 0, ev(pg, TOPN))
+    ev(pg, "gitToggle(false)"); time.sleep(.4); frame(pg); check('А: ... git закрыт: пузырьки погашены', ev(pg, NPINS) == 0, pins(pg))
+    ev(pg, "(() => { ta.setSelectionRange(0, 0); queueDraw(); })()")
     if os.environ.get('R2_SHOT'):                                                                       # Р2 picture: a red and a yellow mark, the bubble open over the error
         p = [x for x in places(pg) if 'error' in x['cls']]; p and place_tip(pg, p[0]); time.sleep(.3); pg.screenshot(path=os.environ['R2_SHOT']); pg.mouse.move(5, 5)
     if SHOT:
