@@ -102,6 +102,9 @@ func lookPathIn(name, path string) string {
 	return ""
 }
 
+// liveLimit is the server's own limit on one run; past it the run ends with end why:"timeout" (a variable for the tests)
+var liveLimit = 150 * time.Second
+
 func (c *conn) stopLive() {
 	c.mu.Lock()
 	stop := c.liveStop
@@ -141,7 +144,7 @@ func (s *server) live(c *conn, r *request, root string) map[string]any {
 		return fail("cannot prepare the live runner: " + err.Error())
 	}
 	c.stopLive()
-	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), liveLimit)
 	cmd := exec.CommandContext(ctx, node, filepath.Join(dir, "driver.js"))
 	cmd.Dir = filepath.Dir(p)
 	cmd.Env = env
@@ -190,7 +193,11 @@ func (s *server) live(c *conn, r *request, root string) map[string]any {
 		}
 		_ = cmd.Wait()
 		endGroup(cmd)
-		_ = c.push(map[string]any{"ev": "live", "path": r.Path, "run": run, "type": "end"})
+		end := map[string]any{"ev": "live", "path": r.Path, "run": run, "type": "end"}
+		if ctx.Err() == context.DeadlineExceeded { // the limit, not a stop (a new run, livestop, the page gone): the page says so
+			end["why"] = "timeout"
+		}
+		_ = c.push(end)
 	}()
 	return map[string]any{"ok": true, "run": run}
 }

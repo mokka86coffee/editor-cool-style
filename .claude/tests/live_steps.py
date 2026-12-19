@@ -9,6 +9,8 @@ binary = sys.argv[1] if len(sys.argv) > 1 else build()
 FILES = {'a.js': 'const a = 1 + 2;\na //?\n',
          'b.js': 'const b = await new Promise(r => setTimeout(() => r(7), 3000));\nb //?\n',
          'lib.go': 'package lib\n\nfunc Two() int { return 2 }\n',
+         'loop.js': 'while (true) {}\n',
+         'err.js': "const x = 1;\nthrow new Error('boom');\n",
          'main.go': 'package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println(1 + 2)\n}\n'}
 SHOT = os.environ.get('LIVE_SHOT', '')
 # the page's animations: only transform/opacity are animated; an endless one is the dots' alone
@@ -86,8 +88,8 @@ with browser() as br:
     UE = "(e => ({shown: !!e && !e.hidden, text: e ? e.querySelector('.ue-text').textContent : ''}))(document.getElementById('uiErr'))"
     fake('node not found'); pg.focus('#ta'); key(pg, 'Alt+l')
     shown = waits(pg, "(e => !!e && !e.hidden)(document.getElementById('uiErr'))", 'the error window', 5)
-    w, s = ev(pg, UE), live_state(pg)
-    check('7a refused start: the window with the reason, Live off, nothing in the lines', shown and 'node' in w['text'] and 'прерван' not in w['text'] and not s['on'] and not ev(pg, "document.querySelectorAll('#hl .lv').length"), [w, s])
+    clean = waits(pg, "!document.querySelectorAll('#hl .lv').length", 'no Live notes in the lines', 3); w, s = ev(pg, UE), live_state(pg)   # the lines are redrawn in the next frame
+    check('7a refused start: the window with the reason, Live off, nothing in the lines', shown and 'node' in w['text'] and 'прерван' not in w['text'] and not s['on'] and clean, [w, s])
     key(pg, 'Escape')
     fake('node not found', 600); pg.focus('#ta'); key(pg, 'Alt+l', .05); key(pg, 'Alt+l')
     waits(pg, "window.__thrown > 0", 'the late failure', 5); waits(pg, "false", 'a window that should not come', .4)
@@ -113,6 +115,29 @@ with browser() as br:
     save(pg); ok = waits(pg, lambda s: not live_state(pg)['busy'] and live_state(pg)['items'] > 0, 'the run after save', 15); d4 = dots()
     check('8d on with unsaved edits: dots until saved, none after the run', d3['on'] and ok and not d4['on'], [d3, d4])
     key(pg, 'Alt+l'); open_file(pg, 'a.js')
+
+    # 9. (Ш6) errors of the start itself come as their own event: the window in the middle, nothing in the lines; Live stays on, the run over.
+    #    An ordinary error in the code is still shown at its line, with no window.
+    open_file(pg, 'lib.go'); pg.focus('#ta'); key(pg, 'Alt+l')
+    shown = waits(pg, "(e => !!e && !e.hidden)(document.getElementById('uiErr'))", 'the window for lib.go', 10)
+    clean = waits(pg, "!document.querySelectorAll('#hl .lv').length", 'no Live notes in the lines', 3); w, s = ev(pg, UE), live_state(pg)
+    check('9a Go without package main: the window, nothing in the lines, the run over', shown and 'package main' in w['text'] and not s['busy'] and s['items'] == 0 and clean, [w, s])
+    key(pg, 'Escape'); key(pg, 'Alt+l')
+    open_file(pg, 'loop.js'); pg.focus('#ta'); key(pg, 'Alt+l')
+    shown = waits(pg, "(e => !!e && !e.hidden)(document.getElementById('uiErr'))", 'the window for the endless loop', 30)
+    w, s = ev(pg, UE), live_state(pg)
+    check('9b endless loop: «запуск Live занял больше 15 с», no «прервано», nothing in the lines, run over', shown and w['text'] == 'запуск Live занял больше 15 с' and not s['busy'] and s['items'] == 0, [w, s])
+    key(pg, 'Escape'); key(pg, 'Alt+l')
+    open_file(pg, 'err.js'); pg.focus('#ta'); key(pg, 'Alt+l')
+    ok = waits(pg, lambda s: not live_state(pg)['busy'] and live_state(pg)['items'] > 0, 'the error at its line', 15)
+    check('9c an error in the code: at its line, no window', ok and not ev(pg, UE)['shown'] and ev(pg, "document.querySelectorAll('#hl .lv.error').length") > 0, [ev(pg, UE), live_state(pg)])
+    key(pg, 'Alt+l'); open_file(pg, 'a.js')
+    # 9d. a fault of file A that came while A was in the background is dropped when Live goes to B: back on A, no window
+    ev(pg, "(d => { d.lv = d.lv || {}; Object.assign(d.lv, { on: true, busy: false, items: new Map(), run: -1, fault: 'запуск Live занял больше 15 с' }); })(docs.get('lib.go')); 0")
+    pg.focus('#ta'); key(pg, 'Alt+l'); waits(pg, lambda s: not live_state(pg)['busy'], 'a.js run', 15); key(pg, 'Alt+l')
+    open_file(pg, 'lib.go'); waits(pg, "false", 'a window that should not come', .4)
+    check('9d fault of a file Live left: no window on return', not ev(pg, UE)['shown'], ev(pg, UE))
+    key(pg, 'Escape'); open_file(pg, 'a.js')
 
     check('6 no page errors', not pg.errs, pg.errs)
     stop(srv)

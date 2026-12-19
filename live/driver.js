@@ -2,6 +2,8 @@
 // It reads one JSON request on standard input ({ file, root, timeoutMs }) and writes one JSON
 // object per line: { type: 'value', line, text, kind, full } for everything shown next to a line,
 // { type: 'tests', pass, fail }, { type: 'jest-start' }, { type: 'jest', items, summary }, { type: 'done' }.
+// What stopped the start itself is not a line's value but one { type: 'fault', code, sec?, text }: code nomain / nofunc (Go
+// without package main / func main), nogo (go would not start), notsc (no TypeScript compiler), timeout (sec: the limit hit).
 // The modules next to this file are the extension's own, unchanged.
 const cp = require('child_process')
 const fs = require('fs')
@@ -46,11 +48,26 @@ function main({ file, root, timeoutMs }) {
   const isGo = ext === '.go'
   const isTs = ['.ts', '.tsx', '.jsx', '.mts', '.cts'].includes(ext)
   const emit = (line, item) => out({ type: 'value', line: Math.min(Math.max(line || 1, 1), lastLine), text: String(item.text), kind: item.kind, full: item.full })
+  // one fault per run; after it nothing more of the start is shown (a cut run's leftovers would only repeat it)
+  let faulted = false
+  const fault = (code, text, sec) => { if (faulted) return; faulted = true; out({ type: 'fault', code, ...(sec ? { sec } : {}), text: String(text) }) }
+  // the Go runner (the extension's, unchanged) says its start errors as values: only those exact messages, with their own line and kind,
+  // are taken for a fault — the program's output (kind value/log, or its stderr joined with other lines) never is
+  const GO_MS = 30000
+  const goEmit = (line, item) => {
+    const t = String(item.text)
+    if (faulted && line == null) return                                       // what a cut run left in stderr (signal: killed)
+    if (line === 1 && item.kind === 'error' && t === 'Live Compile для Go: нужен package main') return fault('nomain', t)
+    if (line === 1 && item.kind === 'error' && t === 'Live Compile для Go: нужна func main()') return fault('nofunc', t)
+    if (line == null && item.kind === 'warn' && t === `Live Compile: остановлено через ${GO_MS} мс (liveCompile.goTimeoutMs)`) return fault('timeout', t, GO_MS / 1000)
+    if (line == null && item.kind === 'error' && /^Не удалось запустить [^\n]*\. Укажи путь в настройке liveCompile\.goPath$/.test(t)) return fault('nogo', t)
+    emit(line, item)
+  }
   let open = 1
   const finish = () => { if (--open === 0) { out({ type: 'done' }); process.exit(0) } }
 
   if (isGo) {
-    const h = runGo({ source, sourcePath: file, isUntitled: false, goBinary: findGo(process.env.BEACON_GO || ''), timeoutMs: 30000 }, emit, finish)
+    const h = runGo({ source, sourcePath: file, isUntitled: false, goBinary: findGo(process.env.BEACON_GO || ''), timeoutMs: GO_MS }, goEmit, finish)
     kills.push(() => h.kill())
     return
   }
@@ -79,11 +96,11 @@ function main({ file, root, timeoutMs }) {
     const code = instrument(src, { ts: viaTs })
     if (!viaTs) prepared = { code, lineMap: null, tsDir: found && found.dir }
     else {
-      if (!found) throw new Error('Не найден компилятор TypeScript: поставьте typescript в проект (npm i -D typescript)')
+      if (!found) { const e = new Error('Не найден компилятор TypeScript: поставьте typescript в проект (npm i -D typescript)'); e.code = 'notsc'; throw e }
       prepared = { ...transpile(found.ts, code, file), tsDir: found.dir }
     }
   } catch (e) {
-    emit(1, { text: e.message, kind: 'error' })
+    if (e.code === 'notsc') fault('notsc', e.message); else emit(1, { text: e.message, kind: 'error' })
     return finish()
   }
   const { code, lineMap, tsDir } = prepared
@@ -94,7 +111,7 @@ function main({ file, root, timeoutMs }) {
   let finished = false, synced = false, idle = null
   const stop = () => { try { child.kill() } catch {} }
   const killTimer = setTimeout(() => {
-    if (!synced) emit(1, { text: `остановлено через ${Math.round(limit / 1000)} с: файл не успел выполниться (очень тяжёлые импорты или бесконечный цикл)`, kind: 'warn' })
+    if (!synced) fault('timeout', `остановлено через ${Math.round(limit / 1000)} с: файл не успел выполниться (очень тяжёлые импорты или бесконечный цикл)`, Math.round(limit / 1000))
     stop()
   }, limit)
   kills.push(stop)

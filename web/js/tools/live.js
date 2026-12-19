@@ -48,7 +48,7 @@ async function runLive(d) {
   for (const m of early) onLive(m);
 }
 // Live is on in one file only: switching it on in a file switches it off in the former one, as its button would.
-function liveOff(d) { d.lv.on = false; d.lv.busy = false; d.lv.early = null; d.lv.items = new Map(); d.lv.tests = null; }
+function liveOff(d) { d.lv.on = false; d.lv.busy = false; d.lv.early = null; d.lv.fault = null; d.lv.items = new Map(); d.lv.tests = null; }
 function liveToggle() {
   const d = cur;
   if (d && d.lv && d.lv.on) {   // switching off always works: away, offline or without the session (livestop is one of AWAY_OPS)
@@ -61,6 +61,15 @@ function liveToggle() {
   d.lv = d.lv || { on: false, items: new Map(), run: 0 };
   d.lv.on = true; paintLive();
   if (d.dirty) flash('live включён · запустится при сохранении'); else runLive(d);
+}
+// Errors of the start itself (driver.js fault, the server's limit as end why:"timeout") in the owner's words; the run is over, Live stays on,
+// the next save runs again. Switched off meanwhile — onLive drops the event, nothing is shown.
+function liveFault(m) {
+  if (m.code === 'timeout') return `запуск Live занял больше ${m.sec || 15} с`;
+  if (m.code === 'nomain' || m.code === 'nofunc') return 'Live для Go: только package main с func main()';
+  if (m.code === 'nogo') return 'для Live в Go нужен go, а его не удалось запустить';
+  if (m.code === 'notsc') return 'для Live в TypeScript нужен typescript: npm i -D typescript';
+  return m.text || 'запуск Live не удался';
 }
 function onLive(m) {
   const d = docs.get(m.path), lv = d && d.lv; if (!lv || !lv.on) return;
@@ -75,7 +84,8 @@ function onLive(m) {
     for (const it of m.items || []) add(it.line, { text: it.text, kind: it.kind });
     if (m.summary) lv.tests = m.summary; lv.jestBusy = false;
   }
-  else if (m.type === 'done' || m.type === 'end') { lv.busy = false; lv.jestBusy = false; }
+  else if (m.type === 'fault') lv.fault = liveFault(m);                                  // the start itself failed: the window, not a line (paintLive shows it)
+  else if (m.type === 'done' || m.type === 'end') { lv.busy = false; lv.jestBusy = false; if (m.why === 'timeout') lv.fault = liveFault({ code: 'timeout', sec: 150 }); }
   if (d === cur) { queueDraw(); paintLive(); }
 }
 $('liveBtn').addEventListener('click', liveToggle);
