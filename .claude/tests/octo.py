@@ -88,7 +88,7 @@ with browser() as br:
     c = ev(pg, "(() => { const r = $('oc').getBoundingClientRect(); return [r.left + oc.cx, r.top + oc.cy]; })()")
     shot(pg, 'cmp-ours.png', {'x': c[0] - 322.5, 'y': c[1] - 295, 'width': 643, 'height': 566})
     s0 = ev(pg, 'oc.sel'); key(pg, 'ArrowRight'); s1 = ev(pg, 'oc.sel'); key(pg, 'ArrowLeft'); key(pg, 'ArrowLeft'); s2 = ev(pg, 'oc.sel'); n = len(names(pg))
-    check('arrows go round', s1 == (s0 + 1) % n and s2 == (s0 - 1) % n, [s0, s1, s2, n])
+    check('arrows go round (the index runs counter-clockwise, right = clockwise on screen)', s1 == (s0 - 1) % n and s2 == (s0 + 1) % n, [s0, s1, s2, n])
     go(pg, 'app'); check('Enter on a folder goes into it', ev(pg, "oc.dir === 'src/app'"), ev(pg, 'oc.dir'))
     go(pg, 'components'); go(pg, 'ui'); check('4th level', ev(pg, "oc.dir === 'src/app/components/ui'"), ev(pg, 'oc.dir'))
     check('a changed file glows: Card.tsx is M', ev(pg, "oc.items.some(it => it.name === 'Card.tsx' && it.st === 'M')"))
@@ -194,4 +194,42 @@ with browser() as br:
     go(pg, 'src'); check('not git: Enter works', ev(pg, "oc.dir === 'src'"))
     check('not git: no page errors', not pg.errs, pg.errs); pg.context.close(); stop(srv)
     compare(br)
+    # ---- 19.12: clean tentacles (no suckers), folder labels a light tint of the folder colour, the alphabet counter-clockwise ----
+    srv = start(BIN, project(tree_files()), home=tempfile.mkdtemp(prefix='home-', dir=TMP)); pg = page(br, srv.url); ready(pg)
+    if not ev(pg, "$('pal').hidden"): key(pg, 'Escape')
+    time.sleep(.8); key(pg, 'Meta+b', .4); go(pg, 'src'); time.sleep(.8)
+    arcs = ev(pg, """(() => { const n = {ctx: 0, path: 0}, A = CanvasRenderingContext2D.prototype.arc, P = Path2D.prototype.arc;
+      CanvasRenderingContext2D.prototype.arc = function (...a) { n.ctx++; return A.apply(this, a); };
+      Path2D.prototype.arc = function (...a) { n.path++; return P.apply(this, a); };
+      try { ocDraw(); } finally { CanvasRenderingContext2D.prototype.arc = A; Path2D.prototype.arc = P; }
+      return [n.ctx, n.path, oc.items.filter(it => it.t === 'dir').length]; })()""")
+    check('clean tentacles: no sucker rings on folders, only the body ring arcs', arcs[2] >= 3 and arcs[1] == 0 and arcs[0] <= 4, arcs)
+    lc = ev(pg, """(() => { const L = [...document.querySelectorAll('#ocLabs .oc-lab')].filter(e => !e.classList.contains('sel') && !e.classList.contains('now'));
+      const d = L.find(e => e.classList.contains('dir')), f = L.find(e => !e.classList.contains('dir') && !e.classList.contains('up') && !e.classList.contains('M') && !e.classList.contains('A'));
+      return [d && getComputedStyle(d).color, f && getComputedStyle(f).color, oc.cols.dir]; })()""")
+    def nums(v): return [round(float(x)) for x in re.findall(r'[\d.]+', v or '')][:3]
+    dc, fc, base = nums(lc[0]), nums(lc[1]), [int(x) for x in lc[2].split(',')]
+    want = [round(255 * .7 + b * .3) for b in base]
+    check('folder labels: not white, not the file colour, ≈ 70 % white + 30 % folder colour', len(dc) == 3 and dc != [255, 255, 255] and dc != fc and all(abs(a - b) <= 3 for a, b in zip(dc, want)), [lc, want])
+    LB = "(i => { const r = document.querySelector(`.oc-lab[data-i='${i}']`).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })"
+    cx = ev(pg, CENTRE); a0, a1 = ev(pg, LB + '(0)'), ev(pg, LB + '(1)')
+    check('alphabet counter-clockwise: the 1st label left of the centre, the 2nd under it', ev(pg, "oc.items[0].name") == 'app' and a0[0] < cx[0] and a1[1] > a0[1], [ev(pg, "oc.items[0].name"), a0, a1, cx])
+    check('«..» still in the upper left', ev(pg, "(() => { const u = oc.items.find(it => it.t === 'up'); return Math.cos(u.a) < 0 && Math.sin(u.a) < 0; })()"))
+    def turn(k):   # the on-screen turn of the selection after a key: > 0 clockwise
+        ev(pg, "oc.sel = 0; ocMark()"); a = ev(pg, "oc.items[oc.sel].a"); key(pg, k); b = ev(pg, "oc.items[oc.sel].a")
+        return ev(pg, f"Math.atan2(Math.sin({b} - {a}), Math.cos({b} - {a}))")
+    tr, tl = turn('ArrowRight'), turn('ArrowLeft')
+    check('arrows on screen as before: right/down clockwise, left/up counter-clockwise', tr > 0 and tl < 0, [tr, tl])
+    ln = ev(pg, """(() => { const L = Math.min(oc.R, OC_BODY * 3.3), d = oc.items.find(it => it.t === 'dir');
+      return [oc.mode, Math.hypot(d.tip[0], d.tip[1]), OC_BODY + (L * .92 - OC_BODY) * 1.2, OC_BODY + (L * .92 - OC_BODY)]; })()""")
+    check('tentacles 20 % longer from the body edge', ln[0] == 'plain0' and abs(ln[1] - ln[2]) < 5 and ln[1] > ln[3] + 10, ln)
+    INWIN = "[...document.querySelectorAll('#ocLabs .oc-lab')].map(e => e.getBoundingClientRect()).filter(r => r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight).length"
+    for vw, vh in [(1280, 800), (1440, 900)]:
+        pg.set_viewport_size({'width': vw, 'height': vh}); time.sleep(.3)
+        for d in ['src', '']:
+            ev(pg, f"ocGo({d!r})"); time.sleep(.7)
+            check(f'{vw}×{vh} {d or "root"}: every label inside the window, none cross', ev(pg, INWIN) == 0 and not crossing(pg)[0], [ev(pg, INWIN), ev(pg, 'oc.mode')])
+    ev(pg, "ocGo('src')"); time.sleep(.7)
+    if os.environ.get('OCTO_CLEAN'): ev(pg, "oc.sel = -1; ocMark(); ocDraw()"); time.sleep(.3); pg.screenshot(path=os.environ['OCTO_CLEAN'])
+    check('19.12: no page errors', not pg.errs, pg.errs); pg.context.close(); stop(srv)
 done('octo')

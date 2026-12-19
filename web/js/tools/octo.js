@@ -1,7 +1,7 @@
 'use strict';
 // ---- the octopus: Cmd/Ctrl+O shows one folder in the centre and its contents as tentacles round it; Cmd/Ctrl+P (palette.js) stays as it is ----
 // Data: `tree`/`fileList` of palette.js (asked again on every opening, by treeSeq), statuses from the radar's rd.chg (scene/radar.js).
-// Folders are thick with suckers, files thin, «..» short and white in the upper left; a changed or new file glows at its tip.
+// Folders are thick, files thin (clean tentacles, no rings on them), «..» short and white in the upper left; a changed or new file glows at its tip.
 // The picture is one canvas the size of the octopus, the labels are DOM placed once per level. Closed = no work: #oc hidden,
 // the canvas 0×0, ocTick returns at once, no listener on window, no timer.
 // Motion: ocTick from the scene's frame (stage.js) sways the tentacles (bending, root and tip still) at 15 Hz and grows them for 0.5 s on
@@ -34,6 +34,7 @@ function ocStatus() {
   }
   const cs = getComputedStyle($('oc')), C = rdColors(), rgb = (v, def) => { v = (v || '').trim() || def; if (/^#[0-9a-f]{6}$/i.test(v)) return rdRGB(v); const m = v.match(/[\d.]+/g); return m && m.length >= 3 ? m.slice(0, 3).join(',') : rdRGB(def); };
   oc.cols = { dir: rgb(cs.getPropertyValue('--lv1'), '#4fd1c5'), chg: rgb(cs.getPropertyValue('--lv2'), '#6aa8ff'), file: '159,179,196', M: rdRGB(C.M), A: rdRGB(C.A), up: '255,255,255' };
+  $('oc').style.setProperty('--ocD', `rgb(${oc.cols.dir.split(',').map(v => Math.round(255 * .7 + v * .3)).join(',')})`);   // folder labels: 70 % white + 30 % the folder colour (19.12)
   $('oc').style.setProperty('--ocM', C.M); $('oc').style.setProperty('--ocA', C.A);
 }
 function ocFresh() { if (oc.on && (rd.chg !== oc.chgRef || themeI !== oc.th)) { ocStatus(); ocLevel(true); } }
@@ -73,14 +74,16 @@ function ocGeom(it, i, t, gr) {
   for (let k = 0; k <= N; k++) { const s = k / N, u = 1 - s; pts.push([u*u*u*p0[0] + 3*u*u*s*p1[0] + 3*u*s*s*p2[0] + s*s*s*p3[0], u*u*u*p0[1] + 3*u*u*s*p1[1] + 3*u*s*s*p2[1] + s*s*s*p3[1]]); }
   return { pts, tip: p3 };
 }
-// angles: from the top, clockwise; «..» takes the last slot (upper left) with half a step more room.
+// angles: from the top, counter-clockwise (the alphabet goes down the left side, 19.12); «..» keeps its slot just left of the top, with half a step more room.
+// tentacles are 20 % longer than the ring's radius gives, counted from the body's edge (19.12); the window limit (oc.R) is applied first.
 // mode 0: one ring of short tentacles (as in the owner's picture), 1: one ring as long as the window allows, 2: two rings (1.0 and 0.62)
 function ocPlace(its, mode) {
   const up = its[its.length - 1] && its[its.length - 1].t === 'up', n = its.length - (up ? 1 : 0), step = Math.PI * 2 / Math.max(1, n + (up ? 1.5 : 0));
   const L = mode ? oc.R : Math.min(oc.R, OC_BODY * 3.3); oc.Rx = 0;
   its.forEach((it, i) => {
-    it.a = it.t === 'up' ? -Math.PI / 2 + step * (n + .75) : -Math.PI / 2 + step * (i + .5);
+    it.a = it.t === 'up' ? -Math.PI / 2 - step * .75 : -Math.PI / 2 - step * (i + .5 + (up ? 1.5 : 0));
     it.len = L * (mode === 2 && it.t !== 'up' && i % 2 ? .62 : 1) * (it.t === 'up' ? .62 : it.t === 'dir' ? .92 : .8);
+    it.len = OC_BODY + Math.max(0, it.len - OC_BODY) * 1.2;
     it.tip = ocGeom(it, i, 0, 1).tip; oc.Rx = Math.max(oc.Rx, it.len);
   });
   // the label beyond the tip on the outer side; if it would cross one placed before (or the centre's text), under or over the tip
@@ -155,7 +158,7 @@ function ocMark() {
   $('ocQ').innerHTML = oc.q ? esc(oc.q) + (oc.best ? `<small>Enter → ${esc(oc.best)}</small>` : oc.items.some(ocHit) ? '' : '<small>ничего не найдено</small>') : '';
 }
 
-// ---- the picture: the body, tentacles in batches (one fill per colour), suckers in one stroke per colour, glows as sprites ----
+// ---- the picture: the body, tentacles in batches (one fill per colour), glows as sprites ----
 const ocBuf = new Float64Array(64);
 const ocEase = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
 function ocDraw() {
@@ -171,7 +174,7 @@ function ocDraw() {
   const C = oc.cols, B = C.dir;
   g.globalAlpha = .75; g.drawImage(rdSprite(B), -OC_BODY * 2.4, -OC_BODY * 2.4, OC_BODY * 4.8, OC_BODY * 4.8); g.globalAlpha = 1;   // the body: a soft light and a ring
   for (const [w, a] of [[7, .06], [3.5, .14], [1.2, .55]]) { g.strokeStyle = `rgba(${B},${a})`; g.lineWidth = w; g.beginPath(); g.arc(0, 0, OC_BODY, 0, Math.PI * 2); g.stroke(); }
-  const fills = new Map(), sucks = new Map(), glows = [], add = (m, k) => { let p = m.get(k); if (!p) m.set(k, p = new Path2D()); return p; };
+  const fills = new Map(), glows = [], add = (m, k) => { let p = m.get(k); if (!p) m.set(k, p = new Path2D()); return p; };
   oc.items.forEach((it, i) => {
     const { pts, tip } = ocGeom(it, i, t, gr), c = ocCol(it), on = i === oc.sel, dim = ocDim(it) ? .2 : 1;
     const w0 = it.t === 'dir' ? 17 : it.t === 'grp' ? 12 : it.t === 'up' ? 6 : 8;
@@ -188,12 +191,10 @@ function ocDraw() {
     };
     limb(add(fills, `rgba(${c},${((on ? .58 : .34) * dim).toFixed(3)})`), w0, 1.2);
     if (on) limb(add(fills, `rgba(${c},${(.1 * dim).toFixed(3)})`), w0 * 2.2, 6);          // the chosen one: a soft halo, not a solid fill
-    if (it.t === 'dir') { const s = add(sucks, `rgba(${c},${(.8 * dim).toFixed(3)})`); for (let k = 2; k < pts.length - 2; k += 2) { const r = 2.2 * (1 - k / pts.length) + .8; s.moveTo(pts[k][0] + r, pts[k][1]); s.arc(pts[k][0], pts[k][1], r, 0, Math.PI * 2); } }
     if (it.st || on) glows.push([tip, c, on, !!it.st, dim]);
     if (cur && it.t === 'file' && it.path === cur.path) glows.push([tip, '255,255,255', false, false, dim, true]);
   });
   for (const [k, p] of fills) { g.fillStyle = k; g.fill(p); }
-  g.lineWidth = 1; for (const [k, p] of sucks) { g.strokeStyle = k; g.stroke(p); }
   for (const [[x, y], c, on, st, dim, ring] of glows) {
     g.globalAlpha = dim;
     if (ring) { g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, 7, 0, Math.PI * 2); g.stroke(); continue; }   // the file open now
@@ -249,7 +250,7 @@ function ocEnter() {
 }
 function ocStep(d) {
   const n = oc.items.length; if (!n) return;
-  let i = oc.sel < 0 ? (d > 0 ? -1 : 0) : oc.sel;
+  let i = oc.sel < 0 ? (d < 0 ? 1 : n - 2) : oc.sel;   // nothing chosen: right/down takes the first item, left/up the last, as before the turn
   for (let k = 0; k < n; k++) { i = (i + d + n) % n; if (!oc.q || ocHit(oc.items[i])) { oc.sel = i; break; } }
   ocMark(); ocDraw();
 }
@@ -280,8 +281,8 @@ $('ocIn').addEventListener('keydown', e => {
   if (e.isComposing || e.keyCode === 229) return;
   ocFresh();
   if (e.metaKey || e.ctrlKey || e.altKey) return;                                          // the editor's chords (typing.js) close or keep it
-  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') ocStep(1);
-  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') ocStep(-1);
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') ocStep(-1);   // the index runs counter-clockwise: right/down still go clockwise on screen
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') ocStep(1);
   else if (e.key === 'Enter') ocEnter();
   else if (e.key === 'Backspace') { if (oc.q) { oc.q = oc.q.slice(0, -1); ocMark(); ocDraw(); } else ocUp(); }
   else if (e.key === 'Escape') ocEsc();

@@ -5,7 +5,7 @@
 #ocLabs { position: absolute; inset: 0; pointer-events: none; }   /* opacity: set by ocDraw while the limbs grow */
 /* letter spacing and sizes are measured in octo.js (OC_FONT, OC_LS): change them together */
 .oc-lab { position: absolute; white-space: nowrap; line-height: 16px; height: 16px; pointer-events: auto; cursor: var(--mcp); font: 13px/16px var(--mono); letter-spacing: .04em; color: #bccbd4; text-shadow: 0 0 3px #04070c, 0 0 6px #04070c, 0 0 2px #04070c; transition: color .2s, opacity .2s; }
-.oc-lab.dir { font: 500 13px/16px var(--caps); letter-spacing: .24em; text-transform: uppercase; color: #f2f8f8; }
+.oc-lab.dir { font: 500 13px/16px var(--caps); letter-spacing: .24em; text-transform: uppercase; color: var(--ocD, #f2f8f8); }   /* a light tint of the folder colour, set by ocStatus */
 .oc-lab.up { font: 600 18px/16px var(--mono); letter-spacing: .2em; color: #fff; }
 .oc-lab.M { color: var(--ocM); } .oc-lab.A { color: var(--ocA); }
 .oc-lab.sel, .oc-lab:hover { color: #fff; }
