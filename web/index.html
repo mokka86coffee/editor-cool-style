@@ -27,6 +27,7 @@
 <link rel="stylesheet" href="css/tools/peek.css">
 <link rel="stylesheet" href="css/tools/revert.css">
 <link rel="stylesheet" href="css/tools/pocket.css">
+<link rel="stylesheet" href="css/tools/octo.css">
 <link rel="stylesheet" href="css/tools/conflict.css">
 <link rel="stylesheet" href="css/ui/alert.css">
 <link rel="stylesheet" href="css/ui/dots.css">
@@ -40,7 +41,7 @@
   <canvas id="hud" aria-hidden="true"></canvas>
   <canvas id="fl" aria-hidden="true"></canvas>
   <div id="ring" aria-hidden="true"><canvas></canvas><canvas></canvas><div class="pulse"></div><div class="glow"></div><svg id="pomo" aria-hidden="true"><circle class="tr"/><circle class="ar"/></svg></div>
-  <div class="nav cap"><b><i></i>Beacon</b><button class="cap" id="rootBtn" type="button" title="Выбрать папку · Ctrl+O или Alt+O"></button><span class="sp"></span></div>
+  <div class="nav cap"><b><i></i>Beacon</b><button class="cap" id="rootBtn" type="button" title="Выбрать папку · Alt+O"></button><span class="sp"></span></div>
   <span id="pos" class="cap"></span>
   <div id="side"><div id="tabs"></div><button data-n="%>x$" id="termBtn" type="button" title="Терминал · Alt+T">term</button><button data-n=":}f>" id="liveBtn" type="button" title="Live: при сохранении выполнять файл и показывать значения, console.log, ошибки и тесты в строках · Alt+L"></button><button data-n="[b=#" id="pomoBtn" type="button" title="Фокус 25 минут, потом перерыв 5 · ещё раз — остановить"></button><button data-n="/>( " id="sndBtn" type="button" title="Звуки: сохранение, встреча, конец фокуса"></button><button data-n="~#;=" id="fmtBtn" type="button" title="Форматировать при сохранении: prettier из node_modules проекта, gofmt для Go"></button><button data-n=".$ [" id="themeBtn" type="button" title="Тема сцены"></button><button data-n="z=]x" id="fontBtn" type="button" title="Сменить шрифт кода"></button><div class="srow"><button data-n="}0&:" id="synBtn" type="button" title="Подсветка синтаксиса"></button><button id="szDn" type="button" title="Шрифт кода мельче · Alt+−" aria-label="Шрифт кода мельче">−</button><button id="szUp" type="button" title="Шрифт кода крупнее · Alt++" aria-label="Шрифт кода крупнее">+</button></div></div>
   <div class="ghost cap" id="buildTag" style="left:clamp(18px, 3.5vw, 52px);bottom:14px;font-size:8px;opacity:.7">сборка __BEACON_PAGE__</div>
@@ -83,6 +84,7 @@
   <div id="pal" hidden>
     <div class="pal-in"><input id="palIn" type="text" spellcheck="false" autocomplete="off" placeholder="имя файла…" aria-label="Открыть файл"><div id="palList"></div></div>
   </div>
+  <div id="oc" hidden><canvas id="ocC" aria-hidden="true"></canvas><div id="ocLabs"></div><div id="ocMid"></div><div id="ocQ"></div><input id="ocIn" type="text" spellcheck="false" autocomplete="off" aria-label="Дерево файлов"></div>
 </header>
 
 <script src="js/scene/matter.js"></script>
@@ -111,6 +113,7 @@
 <script src="js/tools/terminal.js"></script>
 <script src="js/scene/radar.js"></script>
 <script src="js/scene/ringname.js"></script>
+<script src="js/tools/octo.js"></script>
 <script src="js/editor/history.js"></script>
 <script src="js/store.js"></script>
 <script src="js/scene/strip.js"></script>

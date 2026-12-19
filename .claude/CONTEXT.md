@@ -70,6 +70,7 @@
 | своя отмена (`histRecord`, `histStep`), изменённые строки (`lineMarks`) | `js/editor/history.js` |
 | высота поля кода (`EDH`, `setEdH`; последняя ступень — всё окно: `edFull` (объявлен в `stage.js`, гасит `kick`), класс `html.edfull`, стили в `css/editor/code.css`) | `js/editor/height.js` |
 | палитра файлов и дерево, смена папки | `js/tools/palette.js` |
+| дерево-осьминог Cmd/Ctrl+O (`oc`, `ocOpen`/`ocClose`, `ocLevel` — раскладка уровня, `ocDraw` — canvas, `ocTick` из `drawFrame`; данные `tree` палитры и `rd.chg` радара) | `js/tools/octo.js`, `css/tools/octo.css` |
 | Live | `js/tools/live.js` |
 | окно поиска (в файле, по проекту) | `js/tools/peek.js` |
 | Cmd/Ctrl+клик, F12 (`defOpen`) | `js/tools/def.js` |
