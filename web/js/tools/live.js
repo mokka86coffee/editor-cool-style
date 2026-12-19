@@ -8,6 +8,7 @@ function liveNote(lv, line) {
   if (text.length > 240) text = text.slice(0, 240) + '…';
   return `<span class="lv ${group}${lv.stale ? ' stale' : ''}">${esc(text.replace(/\s*\n\s*/g, ' ⏎ '))}</span>`;
 }
+let liveBlocked = false;                                                                   // «подсветка» is on (editor/rail.js): no Live in that mode
 function paintLive() {
   const b = $('liveBtn'), d = cur, lv = d && d.lv;
   if (!d || !LIVE_EXT.test(d.path) || demo) { b.textContent = ''; return; }
@@ -20,7 +21,7 @@ function paintLive() {
   if (!b.firstChild || b.firstChild.nodeType !== 3) { b.textContent = ''; b.appendChild(document.createTextNode('')); }
   if (b.firstChild.data !== label) b.firstChild.data = label;
   waitDots(b, wait);
-  b.className = 'cap' + (lv && lv.on ? ' on' : '') + (lv && lv.busy ? ' run' : '') + (lv && lv.on && !lv.busy && t && t.fail ? ' bad' : '');
+  b.className = 'cap' + (lv && lv.on ? ' on' : '') + (lv && lv.busy ? ' run' : '') + (lv && lv.on && !lv.busy && t && t.fail ? ' bad' : '') + (liveBlocked ? ' dis' : '');
 }
 // Until the server answers with the new run's number, lv.run is 0 (the server counts from 1) and every Live event is kept in
 // lv.early: the runner starts before the answer is written, so the new run's first values, even its end, may come first. The
@@ -51,6 +52,7 @@ async function runLive(d) {
 function liveOff(d) { d.lv.on = false; d.lv.busy = false; d.lv.early = null; d.lv.fault = null; d.lv.items = new Map(); d.lv.tests = null; }
 function liveToggle() {
   const d = cur;
+  if (liveBlocked && !(d && d.lv && d.lv.on)) return;
   if (d && d.lv && d.lv.on) {   // switching off always works: away, offline or without the session (livestop is one of AWAY_OPS)
     liveOff(d); call('livestop').catch(() => {}); queueDraw(); paintLive(); return flash('live выключен'); }
   if (!d || !LIVE_EXT.test(d.path)) return flash('live работает с JS, TS и Go', true);

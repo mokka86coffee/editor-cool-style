@@ -92,9 +92,13 @@ def browser():
         except Exception: br = pw.chromium.launch(executable_path=_chrome(), args=ARGS)
         try: yield br
         finally: br.close()
+# «подсветка» turns Live off and its button away (web/js/editor/rail.js): pages of the tests start with it off, unless a test sets HL_OFF = False
+# (import beacon_test; beacon_test.HL_OFF = False). Only the first load of a context: a switch made in the test is kept over a reload.
+HL_OFF = True
 def page(br, url, init=''):
     """A fresh context: nothing kept from other pages, the outside network closed. pg.errs collects console errors and exceptions."""
-    ctx = br.new_context(viewport={'width': 1440, 'height': 900}); ctx.add_init_script(INIT + ';' + init)
+    hl = ";try { if (localStorage.getItem('beacon-hlfn') === null) localStorage.setItem('beacon-hlfn', '0'); } catch (e) {}" if HL_OFF else ''
+    ctx = br.new_context(viewport={'width': 1440, 'height': 900}); ctx.add_init_script(INIT + hl + ';' + init)
     ctx.route(lambda u: not u.startswith(('http://127.0.0.1', 'file:')), lambda r: r.abort())   # weather, rates and fonts stay unasked
     pg = ctx.new_page(); pg.errs = []
     pg.on('pageerror', lambda e: pg.errs.append('exception: ' + str(e)))

@@ -1,0 +1,107 @@
+# «подсветка», step 1 on the page: the block of the caret is not dimmed, the rest is; the backing stands on its lines; caret outside blocks or
+# another language — nothing dimmed; an edit that adds a function updates the list; the line numbers shift before the parse; a tab switch does not
+# parse again; errors stay bright; the menu item switches it off and is kept after a reload; the theme sets the level colours.
+#   python3 .claude/tests/rail_block.py [shots-folder]
+from beacon_test import *
+import beacon_test; beacon_test.HL_OFF = False                               # this test is about «подсветка»: the page's own default (on)
+
+SHOTS = sys.argv[1] if len(sys.argv) > 1 else ''
+ORDERS = '''import { Api } from "./api";
+
+export class OrderStore {
+  private items = new Map<string, Order>();
+
+  constructor(private api: Api) {}
+
+  async load(userId: string) {
+    const rows = await this.api.get('/orders?user=' + userId);
+    const normalize = (row: RawOrder) => {
+      const parseDate = (s: string) => {
+        const t = Date.parse(s);
+        return Number.isNaN(t) ? 0 : t;
+      };
+      return { ...row, at: parseDate(row.at), sum: Number(row.sum) };
+    };
+    rows.map(normalize).forEach((o) => this.items.set(o.id, o));
+  }
+
+  get(id: string) {
+    return this.items.get(id) ?? null;
+  }
+
+  remove(id: string) {
+    this.items.delete(id);
+  }
+}
+
+export function createApi(base: string) {
+  function request(path: string, init?: RequestInit) {
+    const withAuth = (headers: Headers) => {
+      headers.set('Authorization', 'Bearer ' + token());
+      return headers;
+    };
+    return http(base + path, { ...init, headers: withAuth(new Headers()) });
+  }
+  return { get: (p: string) => request(p), post: (p: string) => request(p, { method: 'POST' }) };
+}
+'''
+FILES = {'orders.ts': ORDERS, 'notes.md': '# notes\nfunction a() {\n  x\n}\n', 'store.go': 'package main\n\nfunc (r *Store) Get(id string) int {\n\treturn 1\n}\n\nvar x = 1\n'}
+DM = "Array.from({length: nLines}, (_, i) => hl.children[i - hlTop]).map(e => e ? (e.classList.contains('dm') ? '1' : '0') : '.').join('')"   # . : not painted
+def at(pg, line, col=6):
+    ev(pg, f"ta.focus(); ta.setSelectionRange(starts[{line}] + {col}, starts[{line}] + {col}); draw()")
+def dims(pg): return ev(pg, DM)
+
+BIN = build()
+with browser() as br:
+    srv = start(BIN, project(FILES), cwd=REPO, home=tempfile.mkdtemp(prefix='home-', dir=TMP))
+    pg = page(br, srv.url); ready(pg); open_file(pg, 'orders.ts')
+    check('the menu item «подсветка» is there and on', ev(pg, "$('hlBtn').textContent === 'подсветка' && !$('hlBtn').classList.contains('off') && $('hlBtn').parentElement.id === 'side'"))
+    at(pg, 11)                                                                 # inside parseDate: lines 10..13
+    d = dims(pg); want = ''.join('.' if c == '.' else '0' if 10 <= i <= 13 else '1' for i, c in enumerate(d))
+    check('caret in parseDate: its lines bright, the rest dimmed', d == want, d)
+    check('the backing stands on its lines, edge in the colour of level 4', ev(pg, "!rlBox.hidden && rlBox.style.top === 10 * LH + 'px' && rlBox.style.height === 4 * LH + 'px' && rlBox.style.getPropertyValue('--c') === 'var(--lv4)'"))
+    check('three brackets for the blocks around it, drawn by the stylesheet', ev(pg, "document.querySelectorAll('.rl-par:not([hidden])').length === 3 && getComputedStyle(document.querySelector('.rl-par')).opacity === '0.55'"))
+    # the visible opacity of an error mark (and of code) on a dimmed line against one in the block: the product of the opacities up to #hl
+    VIS = ("(() => { const vis = e => { let o = 1; for (; e && e !== hl; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; };"
+           " const dl = hl.querySelector('.l.dm'), bl = hl.querySelector('.l.cur'), a = document.createElement('s'), b = document.createElement('s'); a.className = b.className = 'sp-u';"
+           " dl.appendChild(a); bl.appendChild(b); const r = [vis(a), vis(b), vis(dl.querySelector('span')), vis(bl.querySelector('span'))]; a.remove(); b.remove(); return r; })()")
+    r = ev(pg, VIS); check('a dimmed line keeps errors as bright as in the block, its code dimmer', r[0] == r[1] == 1 and abs(r[2] - .65) < .01 and r[3] == 1, r)
+    top = ev(pg, "rlBox.style.top"); ev(pg, "window.__box = rlBox; edBody.scrollTop = 200; draw()")
+    check('scrolling moves nothing: the same element, the same top', ev(pg, "__box === document.getElementById('rlBox') && rlBox.style.top") == top)
+    ev(pg, "edBody.scrollTop = 0; draw()")
+    at(pg, 0); check('caret outside any block: nothing dimmed, no backing', '1' not in dims(pg) and ev(pg, "rlBox.hidden"))
+    if SHOTS: at(pg, 11); time.sleep(.3); pg.screenshot(path=SHOTS + '/hl-1.png')
+    # Enter above a function: the numbers shift at once, before the parse
+    p0 = ev(pg, "RAIL.parses")
+    r = ev(pg, "(() => { ta.setSelectionRange(starts[19], starts[19]); document.execCommand('insertText', false, '\\n'); draw(); return RAIL.list.find(o => o.name === 'get'); })()")
+    check('Enter above get: get moves down a line before any parse', r and r['a'] == 20 and r['b'] == 22 and ev(pg, "RAIL.parses") == p0, r)
+    check('the parse comes after the pause and agrees', waits(pg, f"RAIL.parses > {p0} && RAIL.list.find(o => o.name === 'get').a === 20", 'parse'))
+    ev(pg, "ta.setSelectionRange(ta.value.length, ta.value.length); document.execCommand('insertText', false, 'function added() {\\n  return 1;\\n}\\n')")
+    check('a function typed in appears in the list', waits(pg, "RAIL.list.some(o => o.name === 'added')", 'added'))
+    p1 = ev(pg, "RAIL.parses"); open_file(pg, 'notes.md'); at(pg, 2, 1)
+    check('another language: nothing dimmed', '1' not in dims(pg) and ev(pg, "rlBox.hidden"))
+    open_file(pg, 'orders.ts'); at(pg, 11)
+    check('back to the tab: no new parse', ev(pg, "RAIL.parses") == p1, ev(pg, "RAIL.parses"))
+    open_file(pg, 'store.go'); at(pg, 3, 2); d = dims(pg)
+    check('Go: the method Store.Get lit, the rest dimmed', d.startswith('11000') and '1' in d[5:] and ev(pg, "RAIL.list[0].name") == 'Store.Get', d)
+    open_file(pg, 'orders.ts'); at(pg, 11)
+    ev(pg, "setTheme(themeI + 1)"); check('the theme sets the level colours', ev(pg, "document.documentElement.style.getPropertyValue('--lv1') === THEMES[themeI][6][0]"))
+    check('after other tabs: brackets again', ev(pg, "document.querySelectorAll('.rl-par:not([hidden])').length") == 3, ev(pg, "JSON.stringify([RAIL.cur, RAIL.list.slice(0, 5), RAIL.key])"))
+    if SHOTS: ev(pg, "edBody.scrollTop = 0; draw()"); time.sleep(.4); pg.screenshot(path=SHOTS + '/hl-2.png')
+    ev(pg, "setTheme(themeI - 1)")
+    pg.click('#hlBtn'); at(pg, 11)
+    check('switched off: nothing dimmed, no backing, the item greyed', '1' not in dims(pg) and ev(pg, "rlBox.hidden && $('hlBtn').classList.contains('off')"))
+    pg.reload(); ready(pg); open_file(pg, 'orders.ts'); at(pg, 11)
+    check('after a reload it stays off', '1' not in dims(pg) and ev(pg, "$('hlBtn').classList.contains('off')"))
+    pg.click('#hlBtn'); at(pg, 11); check('switched on again: dimmed outside the block', '1' in dims(pg))
+    # «Лайва не будет в этом режиме»: with «подсветка» on the live button is off and does nothing; off — it works again
+    pg.click('#hlBtn'); open_file(pg, 'orders.ts'); pg.click('#liveBtn')
+    check('«подсветка» off: Live switches on', waits(pg, "cur.lv && cur.lv.on && !$('liveBtn').classList.contains('dis')", 'live on'))
+    pg.click('#hlBtn')
+    check('«подсветка» on: Live is switched off, the button greyed', waits(pg, "!(cur.lv && cur.lv.on) && $('liveBtn').classList.contains('dis')", 'live off'), ev(pg, "[!!(cur.lv && cur.lv.on), $('liveBtn').className]"))
+    ev(pg, "$('liveBtn').click(); liveToggle()"); time.sleep(.3)
+    check('a click and the key do nothing', not ev(pg, "!!(cur.lv && cur.lv.on)"))
+    pg.click('#hlBtn'); check('«подсветка» off: the button is back, Live stays off', ev(pg, "!$('liveBtn').classList.contains('dis') && !(cur.lv && cur.lv.on)"))
+    check('no console errors', not pg.errs, pg.errs)
+    pg.context.close()
+done('rail_block')
