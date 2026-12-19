@@ -2,7 +2,7 @@
    left edge of the code, above the strip of meetings and tasks (the menu and the tabs stay free); the whole window: on the left, the code moved right by its width. A floating thing, not a column:
    as tall as its tree (--rph from rail-panel.js), a half-clear gradient ground, corner brackets, no blur; nothing animates: the lit path is a brighter,
    thicker stroke with a faint wide one over it, and a glow on the current dot, set at once. */
-#rail { --railw: 284px; --row: 31px; --cap: max(130px, calc(100vh - var(--edh, 52vh) - 122px)); position: absolute; z-index: 5; left: 19%; bottom: 40px; width: var(--railw);
+#rail { --railw: 284px; --row: 34px; --cap: max(130px, calc(100vh - var(--edh, 52vh) - 122px)); position: absolute; z-index: 5; left: 19%; bottom: 40px; width: var(--railw);
   height: min(var(--rph, 200px), var(--cap));
   display: flex; flex-direction: column; box-sizing: border-box; padding: 0 8px 10px 10px; border-radius: 3px 16px 3px 16px;
   background: radial-gradient(120% 70% at 0% 0%, rgba(40,70,86,.22), transparent 60%), radial-gradient(90% 60% at 100% 100%, rgba(30,24,60,.22), transparent 70%),
@@ -19,22 +19,22 @@
 #railList::-webkit-scrollbar { display: none; }
 /* the branches: cubic curves, thinner with depth (stroke-width from rail-panel.js); the lit path is the line brighter plus a wider faint line over it (.gl), no filter */
 #railWire { position: absolute; left: 0; top: 0; width: 100%; pointer-events: none; overflow: visible; }
-#railWire path { fill: none; stroke: var(--c, var(--lv1)); stroke-opacity: .34; stroke-linecap: round; }
+#railWire path { fill: none; stroke: var(--c, var(--lv1)); stroke-opacity: .65; stroke-linecap: round; }
 #railWire path.sp { stroke: var(--lv1); stroke-opacity: .22; stroke-width: 1.4; }
 #railWire path.gl { stroke-width: 5; stroke-opacity: 0; }
-#railWire path.hot { stroke-opacity: 1; stroke-width: 1.9; }
+#railWire path.hot { stroke-opacity: 1; stroke-width: 2.4; }
 #railWire path.hot + path.gl { stroke-opacity: .16; }
 /* a node: the name, the line number under it, quiet; each row a few px off the ruler of its level (--j) */
 .rp-it { position: relative; display: flex; flex-direction: column; justify-content: flex-start; height: var(--row); box-sizing: border-box;
   padding: 1px 6px 0 calc(var(--d) * 18px + 20px + var(--j, 0px)); white-space: nowrap; cursor: var(--mcp, pointer); }
-.rp-it .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 15.5px; color: var(--nc, #9fb4b6); font: calc((11.5px - var(--d) * .5px) * .85) var(--mono); letter-spacing: calc(.04em + var(--d) * .01em);
+.rp-it .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 17px; color: #9fb4b6; font: calc((11.5px - var(--d) * .5px) * .935) var(--mono); letter-spacing: calc(.04em + var(--d) * .01em);
   transition: color .15s; }
-.rp-it[data-d="0"] .nm { font: 500 8.9px var(--caps); letter-spacing: .26em; text-transform: uppercase; color: var(--nc, #c3d6d5); }
-.rp-it .ln { line-height: 10.5px; font: 7.2px var(--mono); letter-spacing: .22em; color: color-mix(in srgb, var(--nc, #3f5260) 42%, #26343f); transition: color .15s; }
+.rp-it[data-d="0"] .nm { font: 500 9.8px var(--caps); letter-spacing: .26em; text-transform: uppercase; color: #c3d6d5; }
+.rp-it .ln { line-height: 11.5px; font: 7.9px var(--mono); letter-spacing: .22em; color: #3f5260; transition: color .15s; }
 .rp-it::before { content: ""; position: absolute; left: calc(var(--d) * 18px + 6.5px + var(--j, 0px)); top: 6.5px; width: 4px; height: 4px; border-radius: 50%;
-  border: 1px solid var(--c); background: #070c12; z-index: 1; opacity: .8; }
+  border: 1px solid var(--c); background: #070c12; z-index: 1; opacity: 1; }
 .rp-it:hover .nm { color: #e8f4f2; } .rp-it:hover .ln { color: #627a88; }
-.rp-it.anc .nm { color: color-mix(in srgb, var(--nc, #d4e5e3) 55%, #fff); }
+.rp-it.anc .nm { color: #d4e5e3; }
 .rp-it.anc::before { background: color-mix(in srgb, var(--c) 40%, #070c12); opacity: 1; }
 .rp-it.cur::before { background: var(--c); transform: scale(1.4); box-shadow: 0 0 7px var(--c); opacity: 1; }
 .rp-it.cur .nm { color: #fff; text-shadow: 0 0 10px color-mix(in srgb, var(--c) 90%, transparent); } .rp-it.cur .ln { color: var(--c); }
