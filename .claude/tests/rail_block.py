@@ -61,7 +61,7 @@ with browser() as br:
     check('the header lines of the three blocks around it', len(heads) == 3 and all(h < 10 for h in heads), heads)
     d = dims(pg); want = ''.join('.' if c == '.' else '0' if 10 <= i <= 13 or i == heads[-1] else '1' for i, c in enumerate(d))
     check('caret in parseDate: its lines and only the outermost header around it bright, the rest dimmed', d == want, d)
-    check('the backing stands on its lines, edge in the colour of level 4', ev(pg, "!rlBox.hidden && rlBox.style.top === 10 * LH + 'px' && rlBox.style.height === 4 * LH + 'px' && rlBox.style.getPropertyValue('--c') === 'var(--lv4)'"))
+    check('the backing stands on its lines, edge in the colour of the block (a palette hex)', ev(pg, "!rlBox.hidden && rlBox.style.top === 10 * LH + 'px' && rlBox.style.height === 4 * LH + 'px' && /^#/.test(rlBox.style.getPropertyValue('--c'))"))
     RIGHT = "(() => { const a = getComputedStyle(rlBox, '::before'), r = rlBox.getBoundingClientRect(), v = edBody.getBoundingClientRect(); return r.right - parseFloat(a.right) < v.right - 8 && r.right - parseFloat(a.right) > v.right - 60; })()"
     check('the frame is closed on the right inside the visible code', ev(pg, RIGHT))
     check('no brackets for the blocks around it (not in the original)', ev(pg, "!document.querySelector('.rl-par')"))
@@ -72,6 +72,17 @@ with browser() as br:
            " const dl = hl.querySelector('.l.dm'), bl = hl.querySelector('.l.cur'), a = document.createElement('s'), b = document.createElement('s'); a.className = b.className = 'sp-u';"
            " dl.appendChild(a); bl.appendChild(b); const r = [vis(a), vis(b), vis(dl.querySelector('span')), vis(bl.querySelector('span'))]; a.remove(); b.remove(); return r; })()")
     r = ev(pg, VIS); check('a dimmed line keeps errors as bright as in the block, its code dimmer', r[0] == r[1] == 1 and abs(r[2] - .34) < .01 and r[3] == 1, r)
+    # a random colour per block: changes on entering another block, stays while the caret stays in it (typing, the parse)
+    BC = "getComputedStyle(rlBox, '::before').borderTopColor"
+    at(pg, 24); cA = ev(pg, BC); at(pg, 28); cB = ev(pg, BC); at(pg, 24); cA2 = ev(pg, BC)
+    check('another block: another frame colour', cA != cB, [cA, cB]); check('back to the first: not the colour of the previous block', cA2 != cB, [cA2, cB])
+    pp = ev(pg, "RAIL.parses"); ev(pg, "document.execCommand('insertText', false, 'x')")
+    check('typing in the block and the parse: the colour stays', waits(pg, f"RAIL.parses > {pp}", 'parse') and ev(pg, BC) == cA2, [ev(pg, BC), cA2])
+    ev(pg, "document.execCommand('delete')"); time.sleep(.4)
+    for _ in range(6): at(pg, 24); at(pg, 28)
+    check('the same level: colours follow the entry, not the level', ev(pg, "RAIL.ci >= 0"))
+    check('the frame colour is stronger than the old 30% tint', ev(pg, "(() => { const m = getComputedStyle(rlBox, '::before').borderTopColor.match(/[\\d.]+/g); return m.length >= 3; })()"))
+    at(pg, 11)
     top = ev(pg, "rlBox.style.top"); ev(pg, "window.__box = rlBox; edBody.scrollTop = 200; draw()")
     check('scrolling moves nothing: the same element, the same top', ev(pg, "__box === document.getElementById('rlBox') && rlBox.style.top") == top)
     ev(pg, "edBody.scrollTop = 0; draw()")

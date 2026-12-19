@@ -35,8 +35,14 @@ function railSync(ln) {
     let t = RAIL.cur >= 0 ? L[RAIL.cur].p : -1; while (t >= 0 && L[t] && L[t].p >= 0) t = L[t].p;   // only the outermost block around it keeps its header bright (view.js), as in the original
     RAIL.hd = new Set(t >= 0 && L[t] ? [L[t].a] : []);
   }
-  const o = RAIL.on && RAIL.cur >= 0 ? RAIL.list[RAIL.cur] : null; railPaint(o); return o;   // «подсветка» off: the list and RAIL.cur only, nothing dimmed
+  const o = RAIL.on && RAIL.cur >= 0 ? RAIL.list[RAIL.cur] : null;
+  const id = o ? o.name + '|' + o.d + '|' + (o.p >= 0 && RAIL.list[o.p] ? RAIL.list[o.p].name : '') : '';   // «the same block» across reparses and shifts: by name, depth and parent, not by lines
+  if (id !== RAIL.bid) { RAIL.bid = id; if (id) railColor(); }
+  railPaint(o); return o;   // «подсветка» off: the list and RAIL.cur only, nothing dimmed
 }
+// every entry into another block: a random colour of the frame, corners, glow and label, from a small calm palette (the first four are the original's: grey, blue, violet, amber); never the previous one
+const RAIL_COLORS = ['#9aa4b2', '#4f86e0', '#7c6ad8', '#d98a3a', '#3fb3a0', '#d06a9a', '#5fae6a'];
+function railColor() { let i; do i = Math.floor(Math.random() * RAIL_COLORS.length); while (i === RAIL.ci && RAIL_COLORS.length > 1); RAIL.ci = i; rlBox.style.setProperty('--c', RAIL_COLORS[i]); }
 // the frame of the current block (closed on the right inside the visible code: the key holds the side scroll): one element in the scrolled layer, moved only when it changes
 function railPaint(o) {
   const sx = edBody.scrollLeft, vw = edBody.clientWidth, key = o ? [RAIL.ver, LH, CHW, o.a, o.b, sx, vw].join(',') : '';
@@ -44,7 +50,7 @@ function railPaint(o) {
   rlBox.hidden = !o;
   if (!o) return;
   const v = ta.value, x = i => { const l = lineText(i, v); return 16 + colX(l, l.length - l.trimStart().length); };
-  const put = (e, b) => { e.style.top = b.a * LH + 'px'; e.style.height = (b.b - b.a + 1) * LH + 'px'; e.style.left = Math.max(19, x(b.a) - 8) + 'px'; e.style.setProperty('--c', 'var(--lv' + Math.min(4, b.d + 1) + ')'); };   // ≥ 19: the frame and its corner (rail.css) stay inside the code area at column 0
+  const put = (e, b) => { e.style.top = b.a * LH + 'px'; e.style.height = (b.b - b.a + 1) * LH + 'px'; e.style.left = Math.max(19, x(b.a) - 8) + 'px'; };   // ≥ 19: the frame and its corner (rail.css) stay inside the code area at column 0
   put(rlBox, o);                                                                           // its right end: inside the visible code, whatever the scroll to the side
   const pad = i => i < 0 || i >= nLines || !lineText(i, v).trim() ? Math.round(LH * .5) : Math.round(LH * .3);   // air above and below: more over an empty line, never over the next code
   rlBox.style.setProperty('--pt', Math.min(pad(o.a - 1), o.a * LH) + 'px'); rlBox.style.setProperty('--pb', pad(o.b + 1) + 'px');

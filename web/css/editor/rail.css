@@ -5,11 +5,11 @@
 #rlBox { position: absolute; pointer-events: none; box-sizing: border-box; }
 /* #rlBox keeps the exact lines of the block (top/height from rail.js); the frame (::before) stands a little outside them, so no line moves.
    The fill is one dark colour for every theme: the colour of the level only tints the quiet grey-blue frame and corners. Nothing in the block is brighter: the rest is dimmed. */
-#rlBox { --k: color-mix(in srgb, color-mix(in srgb, var(--c, var(--lv1)) 35%, #4c5478) 55%, transparent); --kc: color-mix(in srgb, color-mix(in srgb, var(--c, var(--lv1)) 35%, #4c5478) 80%, transparent);
+#rlBox { --c: #7c6ad8; --k: color-mix(in srgb, var(--c) 52%, transparent); --kc: color-mix(in srgb, var(--c) 92%, transparent);   /* --c: the colour of this block, random per entry (rail.js) */
   --pt: 6px; --pb: 6px; }   /* --pt / --pb: how far the frame stands above / below the lines (rail.js: more where the line next to it is empty) */
 #rlBox::before, #rlBox::after { content: ""; position: absolute; pointer-events: none; box-sizing: border-box; }
-#rlBox::before { inset: calc(-1 * var(--pt)) 14px calc(-1 * var(--pb)) -14px; border: 1px solid var(--k); border-radius: 7px; background: rgba(15, 18, 32, .97);
-  box-shadow: 0 18px 22px -10px color-mix(in srgb, color-mix(in srgb, var(--c, var(--lv1)) 30%, #3a2f78) 60%, transparent); }   /* a soft dark band of the level's colour under the lower edge; the scene does not show through the backing */
+#rlBox::before { inset: calc(-1 * var(--pt)) 14px calc(-1 * var(--pb)) -14px; border: 1px solid var(--k); border-radius: 7px; background: color-mix(in srgb, var(--c) 6%, #0f1220);
+  box-shadow: 0 16px 26px -10px color-mix(in srgb, var(--c) 48%, transparent), -8px -6px 18px -10px color-mix(in srgb, var(--c) 24%, transparent); }   /* a soft dark band of the level's colour under the lower edge; the scene does not show through the backing */
 #rlBox .rl-n { position: absolute; z-index: 1; top: 0; right: 28px; font: 400 8px var(--mono); white-space: nowrap; }   /* the lines of the block: first in the colour of its level, last grey */
 #rlBox .rl-n[hidden] { display: none; } #rlBox .rl-n i { font-style: normal; letter-spacing: .24em; color: var(--kc); } #rlBox .rl-n em { font-style: normal; letter-spacing: .1em; margin-left: .3em; color: rgba(127, 150, 163, .55); }
 #rlBox::after { inset: calc(-4px - var(--pt)) 10px calc(-4px - var(--pb)) -18px; --g: linear-gradient(var(--kc), var(--kc));   /* two corner brackets just outside the frame: top left, bottom right */
