@@ -1,6 +1,8 @@
 /* project radar (js/scene/radar.js): rings of changed files around the beacon, three-line labels, the folder chip on hover */
 #rdC, #rdH { z-index: 1; }
 #rdH { pointer-events: none; }
+/* П1: a canvas with nothing on it is not composited (rdPaint: #rdC while the radar is off; rdHoverPaint: #rdH while no hover is drawn) */
+#rdC.off, #rdH.off { display: none; }
 /* the pointer targets of the lights and arcs (rdPaint): transparent, only the shapes take the pointer */
 #rdHit { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: visible; }
 #rdHit[hidden] { display: none; }

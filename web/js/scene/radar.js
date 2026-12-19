@@ -10,11 +10,11 @@ const RD_OWN = { 'лёд': '#6fd6ff', 'янтарь': '#ffc94a', 'пурпур':
 const RD_WORD = { M: 'изменён', A: 'новый', D: 'удалён' };
 const rd = { chg: [], msg: '', hov: null, seq: 0, ms: 0, lay: null, th: -1, soon: 0, edRaf: 0, cols: null, pos: new Map(), chip: null, chipT: 0, bc: new Map(), labs: new Map(), tmp: null, hDrawn: false };
 const rdC = document.createElement('canvas'), rdG = rdC.getContext('2d'), rdBox = document.createElement('div');
-rdC.id = 'rdC'; rdC.setAttribute('aria-hidden', 'true'); ringEl.before(rdC);
+rdC.id = 'rdC'; rdC.className = 'off'; rdC.setAttribute('aria-hidden', 'true'); ringEl.before(rdC);
 // hover never touches the base canvas: the hovered file's bright threads and light go on a layer of their own (rdHC), cleared when the pointer
 // leaves; the pointer is caught by SVG targets over the lights and arcs (rdHit, enter/leave only, no move listener)
 const rdHC = document.createElement('canvas'), rdHG = rdHC.getContext('2d'), rdHit = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-rdHC.id = 'rdH'; rdHC.setAttribute('aria-hidden', 'true'); rdHit.id = 'rdHit'; rdHit.setAttribute('aria-hidden', 'true'); rdC.after(rdHC, rdHit);
+rdHC.id = 'rdH'; rdHC.className = 'off'; rdHC.setAttribute('aria-hidden', 'true'); rdHit.id = 'rdHit'; rdHit.setAttribute('aria-hidden', 'true'); rdC.after(rdHC, rdHit);
 rdBox.id = 'rd'; rdBox.innerHTML = '<div id="rdBc" aria-hidden="true"></div><div id="rdLabs" aria-hidden="true"></div><div id="rdPath" class="cap"></div><div id="rdChip" hidden></div>'; hero.appendChild(rdBox);
 const rdBcEl = $('rdBc'), rdLabs = $('rdLabs'), rdPathEl = $('rdPath'), rdChipEl = $('rdChip');
 
@@ -139,7 +139,7 @@ function rdPaint() {
   const t0 = performance.now(), dpr = Math.min(devicePixelRatio || 1, 2), L = rd.lay;
   for (const cv of [rdC, rdHC]) if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const g = rdG; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  rdLabs.textContent = ''; rd.tmp = null; rd.labs.clear(); rdHit.textContent = ''; rdBox.hidden = rdHit.hidden = !rdOn();
+  rdLabs.textContent = ''; rd.tmp = null; rd.labs.clear(); rdHit.textContent = ''; rdBox.hidden = rdHit.hidden = !rdOn(); rdC.classList.toggle('off', !rdOn());   // no full-screen layer while nothing is on it (П1)
   if (!rdOn()) { rdHoverPaint(); return; }
   rdPathPaint(); const shown = rdLabels();
   const C = rd.cols = rdColors(), M = rdRGB(C.M), col = f => rdRGB(C[f.st]);
@@ -171,7 +171,7 @@ function rdPaint() {
 // One label gets the class .on; a hovered file without a label gets one for the time of the hover, where it fits without moving the others.
 function rdHoverPaint() {
   const t0 = performance.now(), dpr = Math.min(devicePixelRatio || 1, 2), g = rdHG, L = rd.lay, hv = rd.hov, hf = hv && hv.f, hd = hv && hv.fold;
-  g.setTransform(dpr, 0, 0, dpr, 0, 0); if (rd.hDrawn) { g.clearRect(0, 0, W, H); rd.hDrawn = false; }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); if (rd.hDrawn) { g.clearRect(0, 0, W, H); rd.hDrawn = false; rdHC.classList.add('off'); }
   for (const el of rdLabs.querySelectorAll('.rd-lab.on')) { el.classList.remove('on'); if (el.rdU) { el.children[0].textContent = el.rdU; el.rdU = null; } }
   if (rd.tmp && rd.tmp.rdF !== hf) { rd.tmp.remove(); rd.tmp = null; }
   if (!L || !hv || !rdOn()) return;
@@ -180,7 +180,7 @@ function rdHoverPaint() {
   for (const fd of L.folds) if (hd === fd || (hf && hf.path.startsWith(fd.path + '/'))) rdArc(g, fd, true, M);
   for (const f of hf ? [hf] : L.files.filter(f => rd.labs.has(f.path) && f.path.startsWith(hd.path + '/'))) rdThreads(g, f, col(f), 26, .34);
   if (hf) g.drawImage(rdSprite(col(hf)), hf.x - 26, hf.y - 26, 52, 52);
-  g.restore(); rd.hDrawn = true;
+  g.restore(); rd.hDrawn = true; rdHC.classList.remove('off');
   if (hf) {
     let el = rd.labs.get(hf.path) || rd.tmp;
     if (!el) {                                                                      // no label of its own: one for the hover, off the others
