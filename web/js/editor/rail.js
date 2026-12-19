@@ -6,8 +6,7 @@
 const RAIL = { list: [], doc: null, starts: null, n: 0, ok: true, cur: -1, hd: new Set(), ln: -1, key: '', ver: 0, t: 0, parses: 0, on: lsGet('beacon-hlfn', 1) ? 1 : 0, mm: 0 };   // mm: the item «минимап» is on (rail-panel.js)
 const rlBox = document.createElement('div'); rlBox.id = 'rlBox'; rlBox.hidden = true;
 const rlN = document.createElement('b'); rlN.className = 'rl-n'; rlN.innerHTML = '<i></i><em></em>'; rlBox.appendChild(rlN);   // the lines of the block, top right in the frame
-const rlPars = [0, 1, 2, 3].map(() => { const e = document.createElement('div'); e.className = 'rl-par'; e.hidden = true; return e; });
-edIn.insertBefore(rlBox, hl); for (const e of rlPars) edIn.insertBefore(e, rlBox);
+edIn.insertBefore(rlBox, hl);
 function railRun() {                                                                       // parse the open document now; a failure keeps the last list
   if (!cur) { RAIL.list = []; return; }
   const v = ta.value;
@@ -33,24 +32,26 @@ function railSync(ln) {
   if (ln !== RAIL.ln || RAIL.lk !== RAIL.list) {                                           // the deepest block holding the caret line: once per change of line or list
     RAIL.ln = ln; RAIL.lk = RAIL.list; RAIL.cur = -1;
     const L = RAIL.list; for (let i = 0; i < L.length; i++) if (L[i].a <= ln && ln <= L[i].b) RAIL.cur = i;
-    RAIL.hd = new Set(); for (let p = RAIL.cur >= 0 ? L[RAIL.cur].p : -1; p >= 0 && L[p]; p = L[p].p) RAIL.hd.add(L[p].a);   // their header lines are not dimmed (view.js)
+    let t = RAIL.cur >= 0 ? L[RAIL.cur].p : -1; while (t >= 0 && L[t] && L[t].p >= 0) t = L[t].p;   // only the outermost block around it keeps its header bright (view.js), as in the original
+    RAIL.hd = new Set(t >= 0 && L[t] ? [L[t].a] : []);
   }
   const o = RAIL.on && RAIL.cur >= 0 ? RAIL.list[RAIL.cur] : null; railPaint(o); return o;   // «подсветка» off: the list and RAIL.cur only, nothing dimmed
 }
-// the frame of the current block (closed on the right inside the visible code: the key holds the side scroll) and the brackets of the blocks around it: elements in the scrolled layer, moved only when they change
+// the frame of the current block (closed on the right inside the visible code: the key holds the side scroll): one element in the scrolled layer, moved only when it changes
 function railPaint(o) {
-  const L = RAIL.list, sx = edBody.scrollLeft, vw = edBody.clientWidth, key = o ? [RAIL.ver, LH, CHW, o.a, o.b, sx, vw].concat((() => { const k = []; for (let p = RAIL.cur; p >= 0; p = L[p].p) k.push(L[p].a, L[p].b); return k; })()).join(',') : '';
+  const sx = edBody.scrollLeft, vw = edBody.clientWidth, key = o ? [RAIL.ver, LH, CHW, o.a, o.b, sx, vw].join(',') : '';
   if (key === RAIL.key) return; RAIL.key = key;
-  rlBox.hidden = !o; for (const e of rlPars) e.hidden = true;
+  rlBox.hidden = !o;
   if (!o) return;
   const v = ta.value, x = i => { const l = lineText(i, v); return 16 + colX(l, l.length - l.trimStart().length); };
-  const put = (e, b) => { e.style.top = b.a * LH + 'px'; e.style.height = (b.b - b.a + 1) * LH + 'px'; e.style.left = Math.max(0, x(b.a) - 8) + 'px'; e.style.setProperty('--c', 'var(--lv' + Math.min(4, b.d + 1) + ')'); };
+  const put = (e, b) => { e.style.top = b.a * LH + 'px'; e.style.height = (b.b - b.a + 1) * LH + 'px'; e.style.left = Math.max(19, x(b.a) - 8) + 'px'; e.style.setProperty('--c', 'var(--lv' + Math.min(4, b.d + 1) + ')'); };   // ≥ 19: the frame and its corner (rail.css) stay inside the code area at column 0
   put(rlBox, o);                                                                           // its right end: inside the visible code, whatever the scroll to the side
+  const pad = i => i < 0 || i >= nLines || !lineText(i, v).trim() ? Math.round(LH * .5) : Math.round(LH * .3);   // air above and below: more over an empty line, never over the next code
+  rlBox.style.setProperty('--pt', Math.min(pad(o.a - 1), o.a * LH) + 'px'); rlBox.style.setProperty('--pb', pad(o.b + 1) + 'px');
   rlBox.style.width = Math.max(60, sx + vw - 10 - parseFloat(rlBox.style.left)) + 'px';
   const w = parseFloat(rlBox.style.width), l0 = lineText(o.a, v), end = 16 + colX(l0, l0.length) - parseFloat(rlBox.style.left);
   rlN.firstChild.textContent = o.a + 1; rlN.lastChild.textContent = '–' + (o.b + 1); rlN.style.lineHeight = LH + 'px';
   rlN.hidden = end + 24 > w - 28 - (String(o.a + 1).length + String(o.b + 1).length + 2) * CHW * 1.3;   // hidden where the code of the first line reaches it
-  for (let p = o.p, n = 0; p >= 0 && n < rlPars.length; p = L[p].p, n++) { rlPars[n].hidden = false; put(rlPars[n], L[p]); }
 }
 // the switch in the left menu, after «карта»
 const hlBtn = document.createElement('button'); hlBtn.id = 'hlBtn'; hlBtn.type = 'button'; hlBtn.title = 'Подсветка функции, в которой каретка: остальной код приглушён';

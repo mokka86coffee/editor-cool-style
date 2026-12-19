@@ -111,6 +111,9 @@ function railHead(l, js, go, top) {
     if (/^(?:async\s+)?function\b/.test(r)) return { name: m[1], k: 'f', body: '{' };
     if (/^(?:React\.)?(?:useCallback|useMemo|memo|forwardRef)\s*(?:<[^(]*>)?\s*\(/.test(r)) return { name: m[1], k: 'f', body: '(' };
     if (/^(?:async\s+)?(?:\(|[\w$]+\s*=>|<)/.test(r) && (/=>/.test(r) || /[(,]\s*$/.test(r))) return { name: m[1], k: 'f', arrow: true };
+    // a call that takes a function starting on this line: `const onSave = useQuery(() => {`, `const r = await api.retry(function () {` — a call block named
+    // after the variable (one line long it is dropped, as any call block)
+    if ((m = /^(?:await\s+)?([\w$]+)(?:\s*\.\s*[\w$]+)*\s*(?:<[^(]*>)?\s*\((.*)$/.exec(r)) && !RAIL_KW.test(m[1]) && /=>|\bfunction\b/.test(m[2])) return { name: t.match(/(?:const|let|var)\s+([\w$]+)/)[1], k: 'c', body: '(' };
     return null;
   }
   if (top === 'cls' || top === 'obj') {

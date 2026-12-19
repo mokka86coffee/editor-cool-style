@@ -59,17 +59,19 @@ with browser() as br:
     at(pg, 11)                                                                 # inside parseDate: lines 10..13
     heads = ev(pg, "(() => { const h = []; for (let p = RAIL.list[RAIL.cur].p; p >= 0; p = RAIL.list[p].p) h.push(RAIL.list[p].a); return h; })()")
     check('the header lines of the three blocks around it', len(heads) == 3 and all(h < 10 for h in heads), heads)
-    d = dims(pg); want = ''.join('.' if c == '.' else '0' if 10 <= i <= 13 or i in heads else '1' for i, c in enumerate(d))
-    check('caret in parseDate: its lines and the headers around it bright, the rest dimmed', d == want, d)
+    d = dims(pg); want = ''.join('.' if c == '.' else '0' if 10 <= i <= 13 or i == heads[-1] else '1' for i, c in enumerate(d))
+    check('caret in parseDate: its lines and only the outermost header around it bright, the rest dimmed', d == want, d)
     check('the backing stands on its lines, edge in the colour of level 4', ev(pg, "!rlBox.hidden && rlBox.style.top === 10 * LH + 'px' && rlBox.style.height === 4 * LH + 'px' && rlBox.style.getPropertyValue('--c') === 'var(--lv4)'"))
     RIGHT = "(() => { const a = getComputedStyle(rlBox, '::before'), r = rlBox.getBoundingClientRect(), v = edBody.getBoundingClientRect(); return r.right - parseFloat(a.right) < v.right - 8 && r.right - parseFloat(a.right) > v.right - 60; })()"
     check('the frame is closed on the right inside the visible code', ev(pg, RIGHT))
-    check('three brackets for the blocks around it, drawn by the stylesheet', ev(pg, "document.querySelectorAll('.rl-par:not([hidden])').length === 3 && getComputedStyle(document.querySelector('.rl-par')).opacity === '0.55'"))
+    check('no brackets for the blocks around it (not in the original)', ev(pg, "!document.querySelector('.rl-par')"))
+    FRAME = "(() => { const a = getComputedStyle(rlBox, '::before'), m = a.backgroundColor.match(/[\\d.]+/g); return a.borderTopWidth === '1px' && a.borderTopStyle === 'solid' && m && (m.length < 4 || +m[3] >= .95); })()"
+    check('the frame is drawn: a 1px border on a backing the scene does not show through', ev(pg, FRAME), ev(pg, "(a => [a.borderTopWidth, a.borderTopStyle, a.backgroundColor])(getComputedStyle(rlBox, '::before'))"))
     # the visible opacity of an error mark (and of code) on a dimmed line against one in the block: the product of the opacities up to #hl
     VIS = ("(() => { const vis = e => { let o = 1; for (; e && e !== hl; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; };"
            " const dl = hl.querySelector('.l.dm'), bl = hl.querySelector('.l.cur'), a = document.createElement('s'), b = document.createElement('s'); a.className = b.className = 'sp-u';"
            " dl.appendChild(a); bl.appendChild(b); const r = [vis(a), vis(b), vis(dl.querySelector('span')), vis(bl.querySelector('span'))]; a.remove(); b.remove(); return r; })()")
-    r = ev(pg, VIS); check('a dimmed line keeps errors as bright as in the block, its code dimmer', r[0] == r[1] == 1 and abs(r[2] - .65) < .01 and r[3] == 1, r)
+    r = ev(pg, VIS); check('a dimmed line keeps errors as bright as in the block, its code dimmer', r[0] == r[1] == 1 and abs(r[2] - .34) < .01 and r[3] == 1, r)
     top = ev(pg, "rlBox.style.top"); ev(pg, "window.__box = rlBox; edBody.scrollTop = 200; draw()")
     check('scrolling moves nothing: the same element, the same top', ev(pg, "__box === document.getElementById('rlBox') && rlBox.style.top") == top)
     ev(pg, "edBody.scrollTop = 0; draw()")
@@ -90,7 +92,7 @@ with browser() as br:
     check('Go: the method Store.Get lit, the rest dimmed', d.startswith('11000') and '1' in d[5:] and ev(pg, "RAIL.list[0].name") == 'Store.Get', d)
     open_file(pg, 'orders.ts'); at(pg, 11)
     ev(pg, "setTheme(themeI + 1)"); check('the theme sets the level colours', ev(pg, "document.documentElement.style.getPropertyValue('--lv1') === THEMES[themeI][6][0]"))
-    check('after other tabs: brackets again', ev(pg, "document.querySelectorAll('.rl-par:not([hidden])').length") == 3, ev(pg, "JSON.stringify([RAIL.cur, RAIL.list.slice(0, 5), RAIL.key])"))
+    check('after other tabs: the frame again', ev(pg, "!rlBox.hidden && " + FRAME), ev(pg, "JSON.stringify([RAIL.cur, RAIL.list.slice(0, 5), RAIL.key])"))
     if SHOTS: ev(pg, "edBody.scrollTop = 0; draw()"); time.sleep(.4); pg.screenshot(path=SHOTS + '/hl-2.png')
     if SHOTS:                                                                  # a third look: «космос», the caret in load (level 2, the bright blue)
         t0 = ev(pg, "themeI"); ev(pg, "setTheme(6)"); at(pg, 16); time.sleep(.4); pg.screenshot(path=SHOTS + '/hl-3.png'); ev(pg, "setTheme(%d)" % t0); at(pg, 11)

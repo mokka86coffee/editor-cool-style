@@ -4,6 +4,19 @@ import json, pathlib
 from beacon_test import *
 
 CASES = {
+ 'a variable set to a call with a function over several lines is a block named after the variable; one line is not': ('tsx', '''const onSave = useCallback(async (order: Order) => {
+  await saveOrder(order);
+}, [toast]);
+const q = useQuery(() => {
+  x();
+}, []);
+const r = await api.retry(function () {
+  go();
+});
+const xs = items.map((x) => x * 2);
+const s = createSlice({
+  a: 1,
+});''', ['onSave 0-2 0 -1', 'q 3-5 0 -1', 'r 6-8 0 -1']),
  'class with methods, arrows nested 4 deep, overload, one-line method': ('ts', '''export class OrderStore {
   private items = new Map<string, Order>();
   constructor(private api: Api) {
