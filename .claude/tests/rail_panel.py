@@ -48,13 +48,16 @@ export function createApi(base: string) {
 }
 '''
 LONG = ORDERS + ''.join(f'\nexport function step{i}(x: number) {{\n  return x + {i};\n}}\n' for i in range(60))
-FILES = {'orders.ts': LONG, 'notes.md': '# notes\nfunction a() {\n  x\n}\n'}
+FEW = ''.join(f'function f{i}(x) {{\n  return x + {i};\n}}\n' for i in range(5))
+MANY = ''.join(f'function g{i}(x) {{\n  return x + {i};\n}}\n' for i in range(120))
+FILES = {'orders.ts': LONG, 'few.ts': FEW, 'many.ts': MANY, 'notes.md': '# notes\nfunction a() {\n  x\n}\n'}
 ROWS = "Array.from(document.querySelectorAll('#railRows .rp-it')).map(e => [e.querySelector('.nm').textContent, +e.querySelector('.ln').textContent, +e.dataset.d])"
 LIST = "RAIL.list.map(o => [o.name, o.a + 1, o.d])"
 SHOWN = "(e => !e.hidden && e.getBoundingClientRect().height > 0)($('rail'))"
 CURROW = "(document.querySelector('#railRows .rp-it.cur .nm') || {}).textContent || ''"
 INVIEW = "(() => { const r = document.querySelector('#railRows .rp-it.cur'), l = $('railList'); if (!r) return false; const a = r.getBoundingClientRect(), b = l.getBoundingClientRect(); return a.top >= b.top - 1 && a.bottom <= b.bottom + 1; })()"
 RECT = "(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })"
+CAP = "(d => { d.style.cssText = 'position:absolute;height:var(--cap)'; $('rail').appendChild(d); const h = d.getBoundingClientRect().height; d.remove(); return h; })(document.createElement('div'))"   # the old limit
 def at(pg, line, col=6): ev(pg, f"ta.focus(); ta.setSelectionRange(starts[{line}] + {col}, starts[{line}] + {col}); draw()")
 def apart(a, b): return a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1]
 
@@ -65,6 +68,8 @@ with browser() as br:
     check('the menu item «минимап» is there, on, after «подсветка»', ev(pg, "$('rpBtn').textContent === 'минимап' && !$('rpBtn').classList.contains('off') && $('hlBtn').nextElementSibling === $('rpBtn')"))
     check('the panel is shown', waits(pg, SHOWN, 'panel'))
     check('the rows are the blocks with their line numbers', waits(pg, f"JSON.stringify({ROWS}) === JSON.stringify({LIST})", 'rows'), ev(pg, ROWS)[:6])
+    check('a node: the line number under the name, from the same left edge', ev(pg, "(r => { const a = r.querySelector('.nm').getBoundingClientRect(), b = r.querySelector('.ln').getBoundingClientRect(); return b.top >= a.bottom - 2 && Math.abs(a.left - b.left) < 1; })(document.querySelectorAll('#railRows .rp-it')[2])"))
+    check('the names not on one ruler: rows of one level have different shifts', len(set(ev(pg, "Array.from(document.querySelectorAll('#railRows .rp-it[data-d=\"0\"]')).map(e => e.style.getPropertyValue('--j'))"))) > 1)
     check('the cap: the file and the count', ev(pg, "$('railCap').textContent").startswith('orders.ts · '), ev(pg, "$('railCap').textContent"))
     check('nesting is seen: a deeper row starts further in', ev(pg, "(() => { const p = d => parseFloat(getComputedStyle(document.querySelector('#railRows .rp-it[data-d=\"' + d + '\"]')).paddingLeft); return p(0) < p(1) && p(1) < p(2) && p(2) < p(3); })()"))
     check('the branches: one svg in the list, one path per nested row', ev(pg, "$('railWire').parentElement === $('railList') && $('railWire').querySelectorAll('path.br').length === RAIL.list.filter(o => o.p >= 0).length"))
@@ -133,12 +138,24 @@ with browser() as br:
     check('full window: the caret on the same column with and without the panel', d0 is not None and abs(ev(pg, dot) - d_off) < 1 and abs(d0 - d_off) < 1, [d0, d_off, ev(pg, dot)])
     check('full window: the code width is measured again', ev(pg, "parseFloat(edIn.style.width) >= edBody.clientWidth && edBody.getBoundingClientRect().left >= $('rail').getBoundingClientRect().right"), ev(pg, "[edIn.style.width, edBody.clientWidth, edBody.getBoundingClientRect().left, $('rail').getBoundingClientRect().right]"))
     if SHOTS: at(pg, 11); time.sleep(.3); pg.screenshot(path=SHOTS + '/mm-2.png')
+    # the height by the content: a few functions make a low panel; many: no taller than before, scrolled
+    open_file(pg, 'few.ts'); wait(pg, f"{SHOWN} && RAIL.list.length === 5", 'few')
+    hf = ev(pg, "$('rail').getBoundingClientRect().height")
+    check('full window, 5 functions: the panel lower than 45 % of the window', hf < ev(pg, "innerHeight") * .45, [hf, ev(pg, "innerHeight")])
+    open_file(pg, 'many.ts'); wait(pg, f"{SHOWN} && RAIL.list.length === 120", 'many')
+    pr = ev(pg, RECT + "($('rail'))")
+    check('full window, 120 functions: the panel within the window, the list scrolls', pr[3] <= ev(pg, "innerHeight") - 30 and ev(pg, "$('railList').scrollHeight > $('railList').clientHeight + 100"), pr)
     open_file(pg, 'notes.md')
     check('full window, a .md file: no panel, the code back on the left', waits(pg, "$('rail').hidden && !document.documentElement.classList.contains('rail-on') && hl.getBoundingClientRect().left < 100", 'md full'))
     open_file(pg, 'orders.ts'); at(pg, 11); wait(pg, SHOWN, 'ts full')
     ev(pg, "setEdH(0)"); wait(pg, "!document.documentElement.classList.contains('edfull')", 'normal')
     pr, sr = ev(pg, RECT + "($('rail'))"), ev(pg, RECT + "($('side'))")
     check('back to the normal view: below again, apart from the menu', pr[1] > ev(pg, "innerHeight") * .45 and apart(pr, sr) and not ev(pg, "document.documentElement.classList.contains('edfull')"), [pr, sr])
+    open_file(pg, 'many.ts'); wait(pg, f"{SHOWN} && RAIL.list.length === 120", 'many normal'); pm = ev(pg, RECT + "($('rail'))")
+    check('normal view, 120 functions: no taller than before, the same bottom, scrolled', pm[3] - pm[1] <= ev(pg, CAP) + 1 and pm[1] > ev(pg, "innerHeight") * .45
+          and ev(pg, "$('railList').scrollHeight > $('railList').clientHeight"), pm)
+    open_file(pg, 'few.ts'); wait(pg, f"{SHOWN} && RAIL.list.length === 5", 'few normal'); pf = ev(pg, RECT + "($('rail'))")
+    check('normal view, 5 functions: lower, grows up from the same bottom', pf[3] - pf[1] < pm[3] - pm[1] and abs(pf[3] - pm[3]) < 1, [pf, pm])
     # another language: no panel
     open_file(pg, 'notes.md'); at(pg, 2, 1)
     check('a .md file: no panel', waits(pg, "$('rail').hidden", 'md'))

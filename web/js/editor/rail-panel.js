@@ -4,7 +4,8 @@
 // the panel lies at the bottom over the radar (the menu and the tabs stay free); the whole window (`html.edfull`): on the left, the code moved right
 // by its width (`html.rail-on`, rail-panel.css; the widths are measured again by relayout()). The rows are built again only when the list changes,
 // the current one only moves classes; the branches are one svg inside the scrolled list, so scrolling the panel costs nothing. Nothing per frame.
-const RP = { list: null, key: '', builds: 0, cur: -2, shown: false, rows: [], paths: [], lit: [], h: 0, ROW: 24 };
+// The panel is as tall as its tree (--rph, capped by the css): a few functions make a low panel, not a column the height of the window.
+const RP = { list: null, key: '', builds: 0, cur: -2, shown: false, rows: [], paths: [], lit: [], h: 0, ROW: 36 };
 RAIL.mm = lsGet('beacon-rail', 1) ? 1 : 0;
 const rpEl = document.createElement('nav'); rpEl.id = 'rail'; rpEl.hidden = true; rpEl.setAttribute('aria-label', 'Функции файла');
 rpEl.innerHTML = '<div class="rp-bar"><span class="dots"><button type="button" id="railX" aria-label="Спрятать минимап" title="Спрятать · Cmd/Ctrl+B"></button><i></i><i></i></span>'
@@ -12,19 +13,27 @@ rpEl.innerHTML = '<div class="rp-bar"><span class="dots"><button type="button" i
 $('top').appendChild(rpEl);
 const rpList = $('railList'), rpWire = $('railWire'), rpRows = $('railRows');
 function rpCount(n) { const t = n % 10, h = n % 100; return n + ' ' + (t === 1 && h !== 11 ? 'функция' : t >= 2 && t <= 4 && (h < 12 || h > 14) ? 'функции' : 'функций'); }
+function rpHash(s, i) { let h = (2166136261 ^ (i * 2654435761)) >>> 0; for (let k = 0; k < s.length; k++) h = Math.imul(h ^ s.charCodeAt(k), 16777619); return (h >>> 0) / 4294967296; }
 function rpBuild() {                                                                          // the rows and the branches, once per new list
-  const L = RAIL.list, R = RP.ROW, NS = 'http://www.w3.org/2000/svg', x = d => d * 18 + 10, y = i => i * R + R / 2;
+  // a node is two lines: the name, the line number under it. Each row gets a small fixed shift (0..8px) from its name and index, so the names
+  // do not stand on one ruler and the tree does not «breathe» when it is built again; the branches are cubic curves with their own bend.
+  const L = RAIL.list, R = RP.ROW, NY = 10, j = L.map((o, i) => Math.round(rpHash(o.name, i) * 8)), x = i => L[i].d * 18 + 10 + j[i], y = i => i * R + NY;
   let h = '';
   for (let i = 0; i < L.length; i++) { const o = L[i];
-    h += `<div class="rp-it" data-i="${i}" data-d="${o.d}" style="--d:${o.d};--c:var(--lv${Math.min(4, o.d + 1)})"><span class="nm">${esc(o.name)}</span><span class="ln">${o.a + 1}</span></div>`; }
+    h += `<div class="rp-it" data-i="${i}" data-d="${o.d}" style="--d:${o.d};--j:${j[i]}px;--c:var(--lv${Math.min(4, o.d + 1)})"><span class="nm">${esc(o.name)}</span><span class="ln">${o.a + 1}</span></div>`; }
   rpRows.innerHTML = h; RP.rows = Array.from(rpRows.children);
   let s = '', tops = [];
   for (let i = 0; i < L.length; i++) { const o = L[i];
     if (o.p < 0) { tops.push(i); continue; }
-    const px = x(L[o.p].d), py = y(o.p), cx = x(o.d), cy = y(i);
-    s += `<path class="br" data-i="${i}" style="--c:var(--lv${Math.min(4, o.d + 1)})" d="M${px} ${py + 5}V${cy - 10}Q${px} ${cy} ${px + 10} ${cy}H${cx - 5}"/>`; }
-  if (tops.length > 1) s = `<path class="sp" d="M${x(0)} ${y(tops[0])}V${y(tops[tops.length - 1])}"/>` + s;   // the spine of the top level
+    const r = rpHash(o.name, i + 7), px = x(o.p), py = y(o.p) + 6, cx = x(i) - 6, cy = y(i), b = (r - .5) * 9, k = .3 + r * .35, w = Math.max(.7, 1.5 - o.d * .25).toFixed(2);
+    const d = `M${px} ${py}C${(px + b).toFixed(1)} ${(py + (cy - py) * k).toFixed(1)} ${(px + b * .25 + 1).toFixed(1)} ${cy} ${cx} ${cy}`;
+    s += `<path class="br" data-i="${i}" style="--c:var(--lv${Math.min(4, o.d + 1)})" stroke-width="${w}" d="${d}"/><path class="gl" style="--c:var(--lv${Math.min(4, o.d + 1)})" d="${d}"/>`; }
+  if (tops.length > 1) { let d = `M${x(tops[0])} ${y(tops[0]) + 6}`;                       // the spine of the top level: a slow wave from dot to dot
+    for (let t = 1; t < tops.length; t++) { const a = tops[t - 1], c = tops[t], w = (rpHash(L[c].name, c) - .5) * 10, m = (y(a) + y(c)) / 2;
+      d += `C${x(a) + w} ${m} ${x(c) - w} ${m} ${x(c)} ${y(c) - 6}` + (t < tops.length - 1 ? `M${x(c)} ${y(c) + 6}` : ''); }
+    s = `<path class="sp" d="${d}"/>` + s; }
   rpWire.setAttribute('height', L.length * R); rpWire.style.height = L.length * R + 'px'; rpWire.innerHTML = s;
+  rpEl.style.setProperty('--rph', (L.length * R + 34 + 18) + 'px');                          // the panel as tall as its tree (the css caps it)
   RP.paths = []; for (const e of rpWire.querySelectorAll('path.br')) RP.paths[+e.dataset.i] = e;
   $('railCap').textContent = (cur ? cur.path.split('/').pop() : '') + ' · ' + rpCount(L.length);
   RP.list = L; RP.cur = -2; RP.lit = []; RP.builds++;
