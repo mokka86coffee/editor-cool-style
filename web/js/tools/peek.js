@@ -74,6 +74,7 @@ async function peekShow() {                                                     
     if (seq !== pk.seq || pk.hits[pk.sel] !== h) return; from = r.from; lines = r.lines;
   }
   const L = langOf(h.path), pad = '<span class="q" data-n=""> </span>'.repeat(11);          // blank lines at both ends, so the first and the last line can reach the middle too
+  pk.from = from; pk.lines = lines;                                                        // the text as read, for the pocket (tools/pocket.js): the preview cuts long lines
   el.innerHTML = pad + lines.map((l, i) => `<span class="q${from + i === h.line ? ' hit' : ''}" data-n="${from + i}">${l.length > 600 ? esc(l.slice(0, 600)) + '…' : paint(l, 0, L) || ' '}</span>`).join('') + pad;
   const centre = () => { const hit = el.querySelector('.hit'); if (!hit) return; const a = el.getBoundingClientRect(), b = hit.getBoundingClientRect(); el.scrollTop += b.top - a.top - (a.height - b.height) / 2; };
   el.scrollLeft = 0; centre(); requestAnimationFrame(() => { if (seq === pk.seq && pk.hits[pk.sel] === h) centre(); });   // again once the layout has settled (fonts, a window that has just appeared)

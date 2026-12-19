@@ -71,18 +71,21 @@ function pocketPut() {
 }
 // the lines of the preview the selection touches, as the text of the file: each line from its own element (.q, data-n its number), so the numbers
 // (drawn by CSS) and the blank padding lines (data-n empty) stay out; a line is taken from where the selection starts in it to where it ends.
+// The text comes from the lines as read (pk.lines), not from the page: the preview shows a line over 600 characters cut with '…' and a blank one as ' '.
 // Nothing selected in the preview: no card (the editor's line under the window is not what is meant)
 function pocketPeek() {
   const h = pk.hits[pk.sel], s = getSelection(), box = $('pkPrev');
   if (!h || !s.rangeCount || s.isCollapsed) return;
   const r = s.getRangeAt(0); if (!box.contains(r.commonAncestorContainer)) return;
+  const at = (q, node, off) => { const x = document.createRange(); x.setStart(q, 0); x.setEnd(node, off); return x.toString().length; };   // characters shown before a point of q
+  const raw = (l, o) => !l.length ? 0 : l.length > 600 && o > 600 ? l.length : o;   // a shown offset in the line as read: past the cut ('…' included) is its real end
   const out = []; let line = 0;
   for (const q of box.querySelectorAll('.q[data-n]')) {
     if (!q.dataset.n || !r.intersectsNode(q)) continue;
-    const part = document.createRange(); part.selectNodeContents(q);
-    if (q.contains(r.startContainer)) part.setStart(r.startContainer, r.startOffset);
-    if (q.contains(r.endContainer)) part.setEnd(r.endContainer, r.endOffset);
-    if (!line) line = +q.dataset.n; out.push(part.toString());
+    const l = pk.lines && pk.lines[q.dataset.n - pk.from]; if (l === undefined) continue;
+    const a = q.contains(r.startContainer) ? raw(l, at(q, r.startContainer, r.startOffset)) : 0;
+    const b = q.contains(r.endContainer) ? raw(l, at(q, r.endContainer, r.endOffset)) : l.length;
+    if (!line) line = +q.dataset.n; out.push(l.slice(a, b));
   }
   if (line) pocketAdd(out.join('\n'), h.path, line);
 }
