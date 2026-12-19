@@ -14,21 +14,31 @@ function drawCell(ctx, cl, color, alpha) {
   else { ctx.fillStyle = color; ctx.fillText(cl.d, cl.x, cl.y); }
 }
 function buildDigits() {
-  dgC.width = Math.round(W * DPR); dgC.height = Math.round(H * DPR); dg.setTransform(DPR, 0, 0, DPR, 0, 0); dg.clearRect(0, 0, W, H);
   const r = mulberry(11), chars = '01{}[]();:=<>/_.-#$%&*abcdefxyz'; words = []; flick = []; cells = []; rowLen = []; ripples = [];
   // ---- raw text down the left edge ----
   if (!narrow) {
-    tlh = Math.max(9.5, H / 76); const fs = tlh * .72, tw = W * .15; tFont = `${fs}px ui-monospace, Menlo, Consolas, monospace`; dg.font = tFont; dg.textAlign = 'left'; dg.textBaseline = 'middle';
+    tlh = Math.max(9.5, H / 76); const fs = tlh * .72, tw = W * .15; tFont = `${fs}px ui-monospace, Menlo, Consolas, monospace`; dg.font = tFont;
     hero.style.setProperty('--dgf', tFont); hero.style.setProperty('--dgl', tlh + 'px');
     for (let y = H * .1; y < H * .66; y += tlh) {                                               // the top of the column is covered by the tabs and the menu (#side): sideFit() clips it there
       let x = 6, n = 1 + (r() * 5 | 0);
       for (let k = 0; k < n && x < tw; k++) {
         let wd = ''; const len = 2 + (r() * 9 | 0); for (let i = 0; i < len; i++) wd += chars[(r() * chars.length) | 0];
         const w = { x, y, n: len, s: wd, w: 0, col: r() < .08 ? 'rgba(255,170,90,.8)' : `rgba(170,205,210,${(.2 + r() * .4) * (1 - x / tw * .6)})` };
-        dg.fillStyle = w.col; dg.fillText(wd, x, y); w.w = dg.measureText(wd).width; words.push(w); x += w.w + fs * (.6 + r() * 1.6);
+        w.w = dg.measureText(wd).width; words.push(w); x += w.w + fs * (.6 + r() * 1.6);
       }
     }
   }
+  // the canvas covers only the column: the strips runDigits clears plus 2 px, on a 4 px grid so that x0 * DPR (1, 1.25, 1.5) is a whole pixel
+  // and every word lands on the same device pixels as on a full-scene canvas
+  if (!words.length) { dgC.width = dgC.height = 0; dgC.style.display = 'none'; rowsN = 0; return; }
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (const w of words) { a = Math.min(a, w.x - 1); b = Math.min(b, w.y - tlh / 2); c = Math.max(c, w.x + w.w + 1); d = Math.max(d, w.y + tlh / 2); }
+  const x0 = Math.max(0, Math.floor((a - 2) / 4) * 4), y0 = Math.max(0, Math.floor((b - 2) / 4) * 4), bw = Math.ceil((c + 2 - x0) / 4) * 4, bh = Math.ceil((d + 2 - y0) / 4) * 4;
+  Object.assign(dgC.style, { display: '', left: x0 + 'px', top: y0 + 'px', width: bw + 'px', height: bh + 'px' });
+  if (dgC.dataset.clip) dgC.style.clipPath = `inset(${Math.max(0, dgC.dataset.clip - y0)}px 0 0 0)`;   // sideFit's line under the menu, in the scene's coordinates
+  dgC.width = Math.round(bw * DPR); dgC.height = Math.round(bh * DPR); dg.setTransform(DPR, 0, 0, DPR, -x0 * DPR, -y0 * DPR);
+  dg.font = tFont; dg.textAlign = 'left'; dg.textBaseline = 'middle';
+  for (const w of words) { dg.fillStyle = w.col; dg.fillText(w.s, w.x, w.y); }
   rowsN = 0;
   dg.globalAlpha = 1;
 }

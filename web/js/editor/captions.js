@@ -6,7 +6,7 @@ function tabDir(d) {                                                            
   const tail = dir.slice(-34), cut = tail.indexOf('/'); return '…' + (cut >= 0 && cut < 16 ? tail.slice(cut) : tail) + '/';
 }
 const tabEls = new Map(); let tabCur = null;
-function sideFit() { const hr = hero.getBoundingClientRect(), nb = document.querySelector('.nav').getBoundingClientRect().bottom - hr.top; hero.style.setProperty('--sidetop', Math.round(nb - 8) + 'px'); const b = $('side').getBoundingClientRect().bottom - hr.top; dgC.style.clipPath = narrow ? '' : `inset(${Math.round(b + 14)}px 0 0 0)`; }   // the running text starts under the tabs and the menu
+function sideFit() { const hr = hero.getBoundingClientRect(), nb = document.querySelector('.nav').getBoundingClientRect().bottom - hr.top; hero.style.setProperty('--sidetop', Math.round(nb - 8) + 'px'); const b = $('side').getBoundingClientRect().bottom - hr.top; const cy = Math.round(b + 14); dgC.dataset.clip = narrow ? '' : cy; dgC.style.clipPath = narrow ? '' : `inset(${Math.max(0, cy - (parseFloat(dgC.style.top) || 0))}px 0 0 0)`; }   // #dg is only the column (stage.js): the line is moved into its box   // the running text starts under the tabs and the menu
 if (window.ResizeObserver) { const ro = new ResizeObserver(sideFit); ro.observe($('side')); ro.observe(document.querySelector('.nav')); } addEventListener('resize', sideFit);
 function paintTabs() {
   const box = $('tabs');
