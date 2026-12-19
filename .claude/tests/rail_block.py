@@ -45,7 +45,9 @@ export function createApi(base: string) {
   return { get: (p: string) => request(p), post: (p: string) => request(p, { method: 'POST' }) };
 }
 '''
-FILES = {'orders.ts': ORDERS, 'notes.md': '# notes\nfunction a() {\n  x\n}\n', 'ui.ts': 'function App() {\n  useEffect(() => {\n    a();\n    b();\n  });\n  useEffect(() => {\n    c();\n    d();\n  });\n}\n', 'store.go': 'package main\n\nfunc (r *Store) Get(id string) int {\n\treturn 1\n}\n\nvar x = 1\n'}
+def fn(name, n): return 'function %s() {\n' % name + ''.join('  x%d();\n' % i for i in range(n - 2)) + '}\n'
+BIG = fn('big', 60) + '\n' + fn('small', 10) + '\n' + fn('fifty', 50) + '\n' + fn('fiftyone', 51)   # lines 0..59, 61..70, 72..121, 123..173
+FILES = {'big.ts': BIG, 'orders.ts': ORDERS, 'notes.md': '# notes\nfunction a() {\n  x\n}\n', 'ui.ts': 'function App() {\n  useEffect(() => {\n    a();\n    b();\n  });\n  useEffect(() => {\n    c();\n    d();\n  });\n}\n', 'store.go': 'package main\n\nfunc (r *Store) Get(id string) int {\n\treturn 1\n}\n\nvar x = 1\n'}
 DM = "Array.from({length: nLines}, (_, i) => hl.children[i - hlTop]).map(e => e ? (e.classList.contains('dm') ? '1' : '0') : '.').join('')"   # . : not painted
 def at(pg, line, col=6):
     ev(pg, f"ta.focus(); ta.setSelectionRange(starts[{line}] + {col}, starts[{line}] + {col}); draw()")
@@ -135,6 +137,21 @@ with browser() as br:
     pg.reload(); ready(pg); open_file(pg, 'orders.ts'); at(pg, 11)
     check('after a reload it stays off', '1' not in dims(pg) and ev(pg, "$('hlBtn').classList.contains('off')"))
     pg.click('#hlBtn'); at(pg, 11); check('switched on again: dimmed outside the block', '1' in dims(pg))
+    # a big block (> RAIL_BIG lines): no frame, corners, label, glow or backing — its code as plain code; the code outside dimmed as for a small block
+    SPAN = "(() => { const vis = e => { let o = 1; for (; e && e !== hl; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; }; const dl = hl.querySelector('.l.dm > span'); return dl ? vis(dl) : -1; })()"
+    SHOWN = "!rlBox.hidden && rlBox.offsetHeight > 0 && getComputedStyle(rlBox).display !== 'none'"
+    open_file(pg, 'big.ts'); ev(pg, "edBody.scrollTop = 40 * LH; draw()"); at(pg, 65, 2)
+    check('a small block (10 lines): the frame', ev(pg, SHOWN + " && " + FRAME)); oS = ev(pg, SPAN); dS = dims(pg)
+    at(pg, 58, 2); d = dims(pg)
+    check('a big block (60 lines): no frame, no backing, no label', ev(pg, "!(" + SHOWN + ")") and ev(pg, "RAIL.cur >= 0 && RAIL.list[RAIL.cur].name === 'big'"), ev(pg, "[rlBox.hidden, rlBox.offsetHeight]"))
+    check('a big block: its lines bright, the lines after it dimmed', d[:60].replace('.', '') == '0' * len(d[:60].replace('.', '')) and '1' in d[60:], d)
+    check('a big block: the code outside dimmed as for a small one', oS == ev(pg, SPAN) and abs(oS - .34) < .01, [oS, ev(pg, SPAN)])
+    check('a big block: the block colour is still chosen', ev(pg, "RAIL.bid.startsWith('big|') && /^#/.test(rlBox.style.getPropertyValue('--c'))"))
+    at(pg, 65, 2); check('back to the small block: the frame again', ev(pg, SHOWN + " && " + FRAME) and dims(pg) == dS)
+    if SHOTS: at(pg, 58, 2); time.sleep(.3); pg.screenshot(path=SHOTS + '/big.png'); at(pg, 65, 2); time.sleep(.3); pg.screenshot(path=SHOTS + '/small.png')
+    at(pg, 100, 2); check('exactly 50 lines: the frame', ev(pg, SHOWN) and ev(pg, "RAIL.list[RAIL.cur].name") == 'fifty')
+    at(pg, 150, 2); check('51 lines: no frame', ev(pg, "!(" + SHOWN + ")") and ev(pg, "RAIL.list[RAIL.cur].name") == 'fiftyone')
+    open_file(pg, 'orders.ts')
     # «Лайва не будет в этом режиме»: with «подсветка» on the live button is off and does nothing; off — it works again
     pg.click('#hlBtn'); open_file(pg, 'orders.ts'); pg.click('#liveBtn')
     check('«подсветка» off: Live switches on', waits(pg, "cur.lv && cur.lv.on && !$('liveBtn').classList.contains('dis')", 'live on'))

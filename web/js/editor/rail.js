@@ -45,6 +45,9 @@ function railSync(ln) {
   if (id !== RAIL.bid) { RAIL.bid = id; if (id) railColor(); }
   railPaint(o); return o;   // «подсветка» off: the list and RAIL.cur only, nothing dimmed
 }
+// a block longer than this many lines is not framed: no frame, corners, label, glow or backing, its code as plain code; the rest still dims (view.js).
+// In lines, not by the height of the window: the same block looks the same in the full-screen editor and the usual one (owner, 19.12)
+const RAIL_BIG = 50;
 // every entry into another block: a random colour of the frame, corners, glow and label, from a small calm palette (the first four are the original's: grey, blue, violet, amber); never the previous one
 const RAIL_COLORS = ['#9aa4b2', '#4f86e0', '#7c6ad8', '#d98a3a', '#3fb3a0', '#d06a9a', '#5fae6a'];
 function railColor() { let i; do i = Math.floor(Math.random() * RAIL_COLORS.length); while (i === RAIL.ci && RAIL_COLORS.length > 1); RAIL.ci = i; rlBox.style.setProperty('--c', RAIL_COLORS[i]); }
@@ -52,8 +55,8 @@ function railColor() { let i; do i = Math.floor(Math.random() * RAIL_COLORS.leng
 function railPaint(o) {
   const sx = edBody.scrollLeft, vw = edBody.clientWidth, key = o ? [RAIL.ver, LH, CHW, o.a, o.b, sx, vw].join(',') : '';
   if (key === RAIL.key) return; RAIL.key = key;
-  rlBox.hidden = !o;
-  if (!o) return;
+  rlBox.hidden = !o || o.b - o.a + 1 > RAIL_BIG;   // a big block: only the dimming around it
+  if (rlBox.hidden) return;
   const v = ta.value, x = i => { const l = lineText(i, v); return 16 + colX(l, l.length - l.trimStart().length); };
   const put = (e, b) => { e.style.top = b.a * LH + 'px'; e.style.height = (b.b - b.a + 1) * LH + 'px'; e.style.left = Math.max(19, x(b.a) - 8) + 'px'; };   // ≥ 19: the frame and its corner (rail.css) stay inside the code area at column 0
   put(rlBox, o);                                                                           // its right end: inside the visible code, whatever the scroll to the side
