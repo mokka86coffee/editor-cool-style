@@ -6,7 +6,7 @@
 // the current one only moves classes; the branches are one svg inside the scrolled list, so scrolling the panel costs nothing. Nothing per frame.
 // The panel is as tall as its tree (--rph, capped by the css): a few functions make a low panel, not a column the height of the window.
 const RP = { list: null, key: '', builds: 0, cur: -2, shown: false, rows: [], paths: [], lit: [], h: 0, ROW: 34 };
-RAIL.mm = 1;   // always on: the owner has no switch for it (19.12); the old «beacon-rail» value is ignored
+RAIL.mm = lsGet('beacon-rail', 1) ? 1 : 0;   // shown by default; Alt+E (typing.js) hides and shows it, the choice is kept
 const rpEl = document.createElement('nav'); rpEl.id = 'rail'; rpEl.hidden = true; rpEl.setAttribute('aria-label', 'Функции файла');
 rpEl.innerHTML = '<div class="rp-bar"><span class="dots"><i></i><i></i><i></i></span>'
   + '<span class="cap" id="railCap"></span></div><div id="railList"><svg id="railWire" aria-hidden="true"></svg><div id="railRows"></div></div>';
@@ -75,4 +75,5 @@ rpRows.addEventListener('mousedown', e => {                                     
   const r = e.target.closest('.rp-it'); if (!r || e.button !== 0) return; e.preventDefault();
   const o = RP.list && RP.list[+r.dataset.i]; if (o) gotoLine(o.a + 1);
 });
+function railPanelSet(on) { RAIL.mm = on ? 1 : 0; lsSet('beacon-rail', RAIL.mm); RAIL.doc = null; RAIL.ln = -1; draw(); }   // no menu item, no button: only the key
 drawAfter.push(rpSync);

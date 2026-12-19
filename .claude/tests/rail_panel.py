@@ -128,8 +128,13 @@ with browser() as br:
     check('no red button on the panel', ev(pg, "!$('railX') && !document.querySelector('#rail .dots button')"))
     pg.keyboard.press('ControlOrMeta+b'); check('Cmd/Ctrl+B opens the octopus, the panel stays, nothing typed', waits(pg, "oc.on", 'oc') and ev(pg, SHOWN) and text(pg) == v0)
     pg.keyboard.press('ControlOrMeta+b'); check('Cmd/Ctrl+B again closes the octopus, the panel stays', waits(pg, "!oc.on", 'oc off') and ev(pg, SHOWN) and text(pg) == v0)
-    ev(pg, "localStorage.setItem('beacon-rail', '0')"); pg.reload(); ready(pg); open_file(pg, 'orders.ts'); at(pg, 11)
-    check('an old «off» in localStorage does not hide it', waits(pg, SHOWN, 'old off') and ev(pg, "RAIL.mm === 1"))
+    pg.keyboard.press('Alt+e'); check('Alt+E hides the panel, nothing typed', waits(pg, "$('rail').hidden && RAIL.mm === 0", 'alt-e off') and text(pg) == v0)
+    pg.reload(); ready(pg); open_file(pg, 'orders.ts'); at(pg, 11)
+    check('the hidden state survives a reload', waits(pg, "$('rail').hidden && RAIL.mm === 0", 'stays off') and ev(pg, "lsGet('beacon-rail', 1)") == 0)
+    ev(pg, "ta.blur(); document.body.focus()"); v1 = text(pg); pg.keyboard.press('Alt+e'); check('Alt+E without focus in the editor shows it again, nothing typed', waits(pg, SHOWN, 'alt-e on') and ev(pg, "RAIL.mm === 1") and text(pg) == v1)
+    check('still no menu item and no red button', ev(pg, "!$('rpBtn') && !$('railX')"))
+    pg.reload(); ready(pg); open_file(pg, 'orders.ts'); at(pg, 11)
+    check('the shown state survives a reload', waits(pg, SHOWN, 'stays on') and ev(pg, "RAIL.mm === 1"))
     # the full-window view: on the left, the code moved right, the caret on its column
     LONGL = 30                                                                    # the longest line of the file, the caret at its end
     ev(pg, f"ta.focus(); ta.setSelectionRange(starts[{LONGL}] + 40, starts[{LONGL}] + 40); draw()")
