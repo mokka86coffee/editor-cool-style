@@ -22,7 +22,7 @@ function stickPaint(top, v) {
   if (cur && top > 1) { const first = Math.floor(top / LH); let n = 0; for (let pass = 0; pass < 3; pass++) { anc = ancestors(first + n, v).filter(k => k < first + n).slice(0, STICK_MAX); if (anc.length === n) break; n = anc.length; } }
   const key = anc.length ? cur.path + ':' + anc.join(',') + ':' + anc.map(k => starts[k + 1] - starts[k]).join(',') : '';
   if (key === stickKey) return; stickKey = key; stick.hidden = !anc.length;
-  stick.innerHTML = anc.map(k => `<span class="sl" data-l="${k + 1}" title="строка ${k + 1}"><u>${k + 1}</u>${paint(lineText(k, v), states[k], lang) || ' '}</span>`).join('');
+  stick.innerHTML = anc.map(k => `<span class="sl" data-l="${k + 1}"><u>${k + 1}</u>${paint(lineText(k, v), states[k], lang) || ' '}</span>`).join('');
 }
 stick.addEventListener('mousedown', e => { const sl = e.target.closest('.sl'); if (sl) { e.preventDefault(); gotoLine(+sl.dataset.l); ta.focus({ preventScroll: true }); } });
 stick.addEventListener('wheel', e => { edBody.scrollTop += e.deltaY; }, { passive: true });

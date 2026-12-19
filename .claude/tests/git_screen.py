@@ -109,17 +109,17 @@ with browser() as br:
     sel('two files'); time.sleep(.5)
     t = F("[...document.querySelectorAll('#chT i')].map(i => i.textContent)")
     check('D142: открытый коммит → ветка, потом три тега над заголовком', t == ['rel/two', 'build/5.36.0.0', 'build/5.35.200.1', 'build/5.35.200.0'] and F("document.getElementById('chT').getBoundingClientRect().bottom <= document.querySelector('#side .col-h').getBoundingClientRect().top"), t)
-    # G1: the open commit's labels are the same .ref chips as the hash's pop-up: the lane's colour, a remote branch dashed, the whole name (wrapped), title = the name
+    # G1: the open commit's labels are the same .ref chips as the hash's pop-up: the lane's colour, a remote branch dashed, the whole name (wrapped), no title (the name is already in the chip)
     lane = F(f"getComputedStyle({R('two files')}.querySelector('.kb .tn i')).color")
     ch = F("""(() => { const c = document.getElementById('chT'); return [...c.querySelectorAll('i')].map(i => { const s = getComputedStyle(i), b = i.getBoundingClientRect(), r = c.getBoundingClientRect();
       return [i.className, i.title, i.textContent, s.color, s.borderTopColor, s.borderTopStyle, i.scrollWidth <= i.clientWidth + 1 && i.scrollHeight <= i.clientHeight + 1, b.left >= r.left - .5 && b.right <= r.right + .5]; }); })()""")
-    check('G1: метки открытого коммита — чипы .ref цвета своей дорожки (как в подсказке)', len(ch) == 4 and all(x[0] == 'ref' and x[1] == x[2] and x[3] == lane and x[4] == lane and x[5] == 'solid' for x in ch) and lane != 'rgb(214, 224, 232)', (lane, ch))
+    check('G1: метки открытого коммита — чипы .ref цвета своей дорожки (как в подсказке)', len(ch) == 4 and all(x[0] == 'ref' and x[1] == '' and x[3] == lane and x[4] == lane and x[5] == 'solid' for x in ch) and lane != 'rgb(214, 224, 232)', (lane, ch))
     RM = 'origin/' + 'remote-branch-' * 3 + 'x' * 11
     g('update-ref', 'refs/remotes/' + RM, 'main~1'); F("dispatchEvent(new Event('focus'))")   # a remote branch on the open commit, read again on focus
     fw(f"[...document.querySelectorAll('#chT i')].some(i => i.textContent === {RM!r})", 'remote chip')
     ch = [x for x in F("""(() => { const c = document.getElementById('chT'); return [...c.querySelectorAll('i')].map(i => { const s = getComputedStyle(i), b = i.getBoundingClientRect(), r = c.getBoundingClientRect();
       return [i.className, i.title, i.textContent, s.color, s.borderTopColor, s.borderTopStyle, i.scrollWidth <= i.clientWidth + 1 && i.scrollHeight <= i.clientHeight + 1, b.left >= r.left - .5 && b.right <= r.right + .5]; }); })()""") if x[2] == RM]
-    check('G1: удалённая ветка в карточке — рамка пунктиром, имя из 60 знаков целиком внутри рамки, title — полное имя', len(RM) == 60 and len(ch) == 1 and ch[0][0] == 'ref rm' and ch[0][1] == RM and ch[0][5] == 'dashed' and ch[0][6] and ch[0][7], ch)
+    check('G1: удалённая ветка в карточке — рамка пунктиром, имя из 60 знаков целиком внутри рамки, без title (имя и так видно)', len(RM) == 60 and len(ch) == 1 and ch[0][0] == 'ref rm' and ch[0][1] == '' and ch[0][5] == 'dashed' and ch[0][6] and ch[0][7], ch)
     g('update-ref', '-d', 'refs/remotes/' + RM); F("dispatchEvent(new Event('focus'))"); fw(f"![...document.querySelectorAll('#chT i')].some(i => i.textContent === {RM!r})", 'remote chip gone')
 
     # D26: branches named with '&' and in Cyrillic show their own graph

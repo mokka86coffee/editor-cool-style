@@ -5,7 +5,7 @@ from beacon_test import *
 ENGINE = ''.join('const v%d = needle(%d);\n' % (i, i) for i in range(10))
 FILES = {'app.ts': 'const a = 1;\n', 'src/tools/search/engine.ts': ENGINE, 'src/a.ts': 'needle();\n', 'lib/b.ts': 'export const n = needle;\n'}
 COL = """[...document.querySelectorAll('#pkList .pr.po')].map(r => { const c = s => { const e = r.querySelector('.pl:last-child ' + s); return e ? getComputedStyle(e).color : ''; };
-  return { t: r.title, on: r.classList.contains('on'), b: c('b'), u: c('u'), i: getComputedStyle(r.querySelector('.pl i') || r).color }; })"""
+  return { t: (h => h.path + ':' + h.line)(pk.hits[+r.dataset.i]), on: r.classList.contains('on'), b: c('b'), u: c('u'), i: getComputedStyle(r.querySelector('.pl i') || r).color }; })"""
 lum = lambda c: sum(int(x) for x in re.findall(r'\d+', c)[:3])
 BIN = build(REPO)
 with browser() as br:

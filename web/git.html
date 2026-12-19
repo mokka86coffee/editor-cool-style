@@ -272,7 +272,7 @@ function tagsOf(c) {
 // all a commit's labels (D142): its branches, then its tags
 function labelsOf(c) { return refsOf(c).concat(tagsOf(c).map(n => ({ n }))); }
 // one label chip (G1), the same in the hash's pop-up and in the open commit's card: the lane's colour, a remote branch dashed; tip: the name as title
-function refChip(r, lane, tip) { return `<i class="ref${r.rm ? ' rm' : ''}" style="${lane}"${tip ? ` title="${esc(r.n)}"` : ''}>${esc(r.n)}</i>`; }
+function refChip(r, lane) { return `<i class="ref${r.rm ? ' rm' : ''}" style="${lane}">${esc(r.n)}</i>`; }
 const laneOf = c => `color:rgb(${LANE[c.l % LANE.length]})`;
 // one label badge (D143): the count at rest, these names on hovering it (CSS only, no title: the browser's tip would cover the box)
 function badgeOf(k, t, lane) {
@@ -323,7 +323,7 @@ function render() {
   clearTimeout(armT); armed = null;   // the rows are drawn anew: a delete armed on the old ones is dropped with its label
   $('branches').innerHTML = `<div class="br all${shown === '*' ? ' pick' : ''}" data-all="1"><span>все свежие вместе</span></div><div class="bh cap">локальные · ${nLocal}</div>` + BR.slice(0, nLocal).map(row).join('') + (BR.length > nLocal ? `<div class="bh cap">удалённые · последние ${Math.min(maxRemotes, BR.length - nLocal)}</div>` + BR.slice(nLocal).map((b, i) => row(b, i + nLocal)).join('') : '');
   const tcol = { b: CM.some(c => refsOf(c).length), t: CM.some(c => tagsOf(c).length) }; $('rows').style.setProperty('--tx', tx + 'px'); $('rows').classList.toggle('tdn', tx < 190);   // no branch (tag) in the shown history: no branch (tag) column at all
-  $('rows').innerHTML = CM.map((c, i) => `<div class="cm engr${c.p.length > 1 ? ' mg' : ''}${c.wt ? ' wt' : ''}" data-i="${i}" style="left:${tx}px;top:${PT + i * rh}px">${hashOf(c, tcol)}<span class="m" title="${esc(c.s)}">${esc(c.s)}</span><span class="a">${esc(c.a)} · ${ago(c.t)}</span></div>`).join('');
+  $('rows').innerHTML = CM.map((c, i) => `<div class="cm engr${c.p.length > 1 ? ' mg' : ''}${c.wt ? ' wt' : ''}" data-i="${i}" style="left:${tx}px;top:${PT + i * rh}px">${hashOf(c, tcol)}<span class="m">${esc(c.s)}</span><span class="a">${esc(c.a)} · ${ago(c.t)}</span></div>`).join('');
   GEO.tx = tx; GEO.x0 = x0; GEO.PT = PT; place();
 }
 // the rows' places and the graph under them; a history search (G3) leaves out the commits it does not find: the rest close up, each on its own lane
@@ -391,7 +391,7 @@ async function select(i, quiet) {
   sel = i; mark(); const c = CM[i], my = ++selSeq; shownH = c.h; S = []; ++sheetN;
   if (!quiet && !(qHid && qHid[i])) { const y = GEO.y(i); if (y < graph.scrollTop + GEO.rh || y > graph.scrollTop + graph.clientHeight * .8) graph.scrollTop = Math.max(0, y - graph.clientHeight * .35); }
   const label = c.wt ? 'рабочая папка' : c.h.slice(0, 7), who = c.wt ? (c.p.length ? 'относительно последнего коммита' : 'коммитов ещё нет') : `${esc(c.a)} · ${ago(c.t)} назад`;
-  $('chB').hidden = true; $('chH').textContent = c.s; $('chT').innerHTML = labelsOf(c).map(r => refChip(r, laneOf(c), true)).join(''); $('chS').innerHTML = `<b${c.wt ? '' : ' class="hc"'}>${label}</b> · ${who}`;
+  $('chB').hidden = true; $('chH').textContent = c.s; $('chT').innerHTML = labelsOf(c).map(r => refChip(r, laneOf(c))).join(''); $('chS').innerHTML = `<b${c.wt ? '' : ' class="hc"'}>${label}</b> · ${who}`;
   files = []; $('files').innerHTML = ''; $('diff').innerHTML = '<div class="empty">читаю…</div>'; reMark();   // never the previous commit's files under this one's name
   let r; try { r = await call('gitshow', { hash: c.h }); } catch (e) { if (my === selSeq) { $('files').innerHTML = ''; $('diff').innerHTML = `<div class="empty">не удалось прочитать коммит</div>`; } return; }
   if (my !== selSeq) return;

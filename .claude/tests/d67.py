@@ -9,7 +9,7 @@ APP = 'import { findThing } from "./x";\n' + ' ' * 90 + 'findThing(1);\n' + ''.j
 FILES = {'app.ts': APP, DECL: 'export function findThing(n: number) {\n  return n;\n}\n', 'b.ts': 'findThing(3);\n'}
 CARD = """(() => { const r = $('df').getBoundingClientRect(); return { ok: !$('df').hidden && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, r: [r.left, r.top, r.right, r.bottom].map(Math.round) }; })()"""
 LIST = """(() => { const rs = [...document.querySelectorAll('#pkList .pr.po')], L = $('pkList').getBoundingClientRect(); return rs.map((r, k) => { const b = r.getBoundingClientRect(), w = r.querySelector('.w'), n = rs[k + 1];
-  return { t: r.title.slice(-12), rows: Math.round(w.getBoundingClientRect().height / parseFloat(getComputedStyle(w).lineHeight)), apart: !n || b.bottom <= n.getBoundingClientRect().top + .5,
+  return { t: (h => h.path + ':' + h.line)(pk.hits[+r.dataset.i]).slice(-12), rows: Math.round(w.getBoundingClientRect().height / parseFloat(getComputedStyle(w).lineHeight)), apart: !n || b.bottom <= n.getBoundingClientRect().top + .5,
     inside: [...r.querySelectorAll('.pl')].every(p => p.getBoundingClientRect().right <= L.right + .5 && p.scrollWidth <= p.clientWidth + 1) }; }); })()"""
 def f12_at(pg, needle, k):                                                     # the caret in the k-th occurrence of needle, then F12
     pg.evaluate("([n, k]) => { const t = document.getElementById('ta'); t.focus(); let i = -1; for (let j = 0; j <= k; j++) i = t.value.indexOf(n, i + 1); t.setSelectionRange(i + 2, i + 2); }", [needle, k])

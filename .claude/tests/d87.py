@@ -4,7 +4,7 @@ from beacon_test import *
 
 FILES = {'a.ts': 'export function same() { return 1; }\n', 'b.ts': 'const x = 0;\nexport function same() { return 2; }\nsame();\n',
          'c.ts': 'export function same() { return 3; }\n'}
-SEL = "(() => { const r = document.querySelector('#pkList .pr.on'); return r ? r.title : ''; })()"
+SEL = "(() => { const r = document.querySelector('#pkList .pr.on'); return r ? (h => h.path + ':' + h.line)(pk.hits[+r.dataset.i]) : ''; })()"
 def f12_decl(pg, name):                                                        # the caret inside the declared name, then F12
     pg.evaluate("n => { const t = document.getElementById('ta'); t.focus(); const i = t.value.indexOf('function ' + n) + 10; t.setSelectionRange(i, i); }", name)
     key(pg, 'F12', .4)

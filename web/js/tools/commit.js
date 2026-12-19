@@ -24,8 +24,8 @@ function cmFilesPaint(r, all) {                                                 
   const box = $('cmFiles'), top = box.scrollTop;                                            // C1: a repaint while the window is open keeps the scroll
   box.innerHTML = cmList.map((f, i) => {                                                    // C1: a file staged and changed again is two rows: the part taken (ticked) and "изменён ещё раз" (its tick stages the new edits)
     const st = f.x === '?' ? 'N' : f.x !== ' ' ? f.x : f.y, cf = docs.has(f.path) && cfCount(docs.get(f.path)) ? '<i class="cf" title="в файле конфликты слияния"></i>' : '';
-    const row = `<label title="${esc(f.from ? f.from + ' → ' + f.path : f.path)}"><input type="checkbox"${all || f.staged ? ' checked' : ''} data-i="${i}"><b class="${st}">${st}</b>${cf}<span>${esc(f.path)}</span></label>`;
-    return row + (f.partly && !all ? `<label class="again" title="${esc(f.path)} · правки после того, как файл взят в коммит: галочка добавит их"><input type="checkbox" data-i="${i}" data-b="1"><b class="${f.y}">${f.y}</b><span>${esc(f.path)}</span><em>изменён ещё раз</em></label>` : '');
+    const row = `<label><input type="checkbox"${all || f.staged ? ' checked' : ''} data-i="${i}"><b class="${st}">${st}</b>${cf}<span>${esc(f.path)}</span></label>`;
+    return row + (f.partly && !all ? `<label class="again"><input type="checkbox" data-i="${i}" data-b="1"><b class="${f.y}">${f.y}</b><span>${esc(f.path)}</span><em>изменён ещё раз</em></label>` : '');
   }).join('');
   box.scrollTop = top;
 }

@@ -6,7 +6,7 @@ DEEP = '/'.join(['some-folder-name-%d' % i for i in range(6)]) + '/'
 LONG = 'a_very_long_file_name_that_does_not_fit_into_the_path_column_at_all_' + 'x' * 30 + '.ts'
 FILES = {'app.ts': 'const a = 1;\n', DEEP + LONG: 'const needle = 1;\n', 'short.ts': 'needle;\n'}
 ROWS = """[...document.querySelectorAll('#pkList .pr.po')].map(r => { const w = r.querySelector('.w'), b = w.getBoundingClientRect();
-  return { t: r.title, rows: Math.round(b.height / parseFloat(getComputedStyle(w).lineHeight)), tail: (w.lastElementChild.textContent || '').trim().slice(-3) }; })"""
+  return { t: (h => h.path + ':' + h.line)(pk.hits[+r.dataset.i]), rows: Math.round(b.height / parseFloat(getComputedStyle(w).lineHeight)), tail: (w.lastElementChild.textContent || '').trim().slice(-3) }; })"""
 def look(pg, w):
     pg.set_viewport_size({'width': w, 'height': 800}); time.sleep(.3)
     key(pg, 'Meta+Shift+f'); pg.fill('#pkIn', 'needle')

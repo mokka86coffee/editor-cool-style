@@ -60,7 +60,7 @@ function peekPaths() {
       return `<span class="pl${wide ? ' brk' : ''}">${dir ? `<i>${esc(dir)}</i>` : ''}${last ? `<b>${esc(segs[segs.length - 1])}</b><u>${tail}</u>` : ''}</span>`; }).join('');
     pk.rows.set(k, html); return html;
   };
-  return pk.hits.map((h, i) => `<div class="pr po${i === pk.sel ? ' on' : ''}${h.def ? ' def' : ''}${i && pk.hits[i - 1].path === h.path ? ' same' : ''}" data-i="${i}" title="${esc(h.path)}:${h.line}"><span class="w">${row(h)}</span></div>`).join('');
+  return pk.hits.map((h, i) => `<div class="pr po${i === pk.sel ? ' on' : ''}${h.def ? ' def' : ''}${i && pk.hits[i - 1].path === h.path ? ' same' : ''}" data-i="${i}"><span class="w">${row(h)}</span></div>`).join('');
 }
 addEventListener('resize', () => { if (!$('peek').hidden && pk.scope === 'proj') peekPaint(); });
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { pk.lay = ''; if (!$('peek').hidden && pk.scope === 'proj') peekPaint(); });
