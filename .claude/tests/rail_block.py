@@ -47,7 +47,8 @@ export function createApi(base: string) {
 '''
 def fn(name, n): return 'function %s() {\n' % name + ''.join('  x%d();\n' % i for i in range(n - 2)) + '}\n'
 BIG = fn('big', 60) + '\n' + fn('small', 10) + '\n' + fn('fifty', 50) + '\n' + fn('fiftyone', 51)   # lines 0..59, 61..70, 72..121, 123..173
-FILES = {'big.ts': BIG, 'orders.ts': ORDERS, 'notes.md': '# notes\nfunction a() {\n  x\n}\n', 'ui.ts': 'function App() {\n  useEffect(() => {\n    a();\n    b();\n  });\n  useEffect(() => {\n    c();\n    d();\n  });\n}\n', 'store.go': 'package main\n\nfunc (r *Store) Get(id string) int {\n\treturn 1\n}\n\nvar x = 1\n'}
+LIVE = 'const a = 2;\nfunction f() {\n  return a * 3;\n}\nconsole.log(f());\n'
+FILES = {'live.js': LIVE, 'big.ts': BIG, 'orders.ts': ORDERS, 'notes.md': '# notes\nfunction a() {\n  x\n}\n', 'ui.ts': 'function App() {\n  useEffect(() => {\n    a();\n    b();\n  });\n  useEffect(() => {\n    c();\n    d();\n  });\n}\n', 'store.go': 'package main\n\nfunc (r *Store) Get(id string) int {\n\treturn 1\n}\n\nvar x = 1\n'}
 DM = "Array.from({length: nLines}, (_, i) => hl.children[i - hlTop]).map(e => e ? (e.classList.contains('dm') ? '1' : '0') : '.').join('')"   # . : not painted
 def at(pg, line, col=6):
     ev(pg, f"ta.focus(); ta.setSelectionRange(starts[{line}] + {col}, starts[{line}] + {col}); draw()")
@@ -141,7 +142,7 @@ with browser() as br:
     pg.click('#hlBtn'); at(pg, 11)
     check('the 1st click: «тень», the item not greyed', ev(pg, LBLB) == 'подсветка · тень' and ev(pg, "!$('hlBtn').classList.contains('off') && RAIL.on === 2"), ev(pg, LBLB))
     check('«тень»: no frame, the same lines dimmed as with the frame', ev(pg, "rlBox.hidden") and agree(dims(pg), dF), [dims(pg), dF])
-    check('«тень»: Live stays off', ev(pg, "$('liveBtn').classList.contains('dis')"))
+    check('«тень»: the Live button is not greyed', ev(pg, "!$('liveBtn').classList.contains('dis')"))
     pg.reload(); ready(pg); open_file(pg, 'orders.ts'); at(pg, 11)
     check('after a reload it stays «тень»', ev(pg, LBLB) == 'подсветка · тень' and ev(pg, "rlBox.hidden") and agree(dims(pg), dF), ev(pg, LBLB))
     pg.click('#hlBtn'); at(pg, 11)
@@ -169,14 +170,25 @@ with browser() as br:
     check('«тень», 10 lines: its lines bright, the outside at the same opacity', '1' not in dims(pg)[61:71] and ev(pg, SPAN) == oS, [dims(pg)[61:71], ev(pg, SPAN), oS])
     pg.click('#hlBtn'); pg.click('#hlBtn'); at(pg, 65, 2); check('back to «рамка»: the frame', ev(pg, SHOWN))
     open_file(pg, 'orders.ts')
-    # «Лайва не будет в этом режиме»: with «подсветка» on the live button is off and does nothing; off — it works again
-    pg.click('#hlBtn'); pg.click('#hlBtn'); open_file(pg, 'orders.ts'); pg.click('#liveBtn')
-    check('«подсветка» off: Live switches on', waits(pg, "cur.lv && cur.lv.on && !$('liveBtn').classList.contains('dis')", 'live on'))
-    pg.click('#hlBtn')
-    check('«подсветка» on: Live is switched off, the button greyed', waits(pg, "!(cur.lv && cur.lv.on) && $('liveBtn').classList.contains('dis')", 'live off'), ev(pg, "[!!(cur.lv && cur.lv.on), $('liveBtn').className]"))
-    ev(pg, "$('liveBtn').click(); liveToggle()"); time.sleep(.3)
-    check('a click and the key do nothing', not ev(pg, "!!(cur.lv && cur.lv.on)"))
-    pg.click('#hlBtn'); pg.click('#hlBtn'); check('«подсветка» off: the button is back, Live stays off', ev(pg, "!$('liveBtn').classList.contains('dis') && !(cur.lv && cur.lv.on)"))
+    # Live in every state of «подсветка» (owner, 19.12: «в чем проблема лайф сделать во всех режимах?», the old «Лайва не будет в этом режиме» cancelled)
+    LVO = "(() => { const e = hl.children[4 - hlTop]; const v = e && e.querySelector('.lv'); if (!v) return null; let o = 1; for (let x = v; x && x !== hl; x = x.parentElement) o *= +getComputedStyle(x).opacity; return [e.classList.contains('dm'), +o.toFixed(2)]; })()"
+    VAL = "cur.lv && cur.lv.on && cur.lv.items.has(5) && /6/.test((hl.children[4 - hlTop] || {}).textContent || '')"
+    open_file(pg, 'live.js'); at(pg, 2, 2)
+    for i, mode in enumerate(('рамка', 'тень', 'выкл')):
+        while ev(pg, LBLB) != 'подсветка · ' + mode: pg.click('#hlBtn')
+        at(pg, 2, 2); pg.click('#liveBtn')
+        check(f'«{mode}»: Live switches on by the button and gives a value', waits(pg, VAL, 'live value', 15), ev(pg, "[!!(cur.lv && cur.lv.on), $('liveBtn').className]"))
+        at(pg, 2, 2); time.sleep(.2); r = ev(pg, LVO); print(f'   «{mode}»: line 5 outside the block [dimmed, opacity of the value]:', r)
+        if mode != 'выкл': check(f'«{mode}»: the line outside the block dimmed, its Live value with it', r and r[0] and r[1] < .5, r)
+        else: check('«выкл»: nothing dimmed, the value bright', r and not r[0] and r[1] == 1, r)
+        if mode == 'рамка': check('«рамка» with Live: the frame on the block', ev(pg, "!rlBox.hidden && rlBox.offsetTop === 1 * LH"), ev(pg, "[rlBox.hidden, rlBox.offsetTop, LH]"))
+        pg.click('#liveBtn'); waits(pg, "!(cur.lv && cur.lv.on)", 'live off')
+    pg.click('#liveBtn'); waits(pg, VAL, 'live value', 15)
+    for n in range(6):   # two full rounds of clicks: Live is never switched off by «подсветка»
+        pg.click('#hlBtn'); time.sleep(.15)
+        check(f'click {n + 1} → «{ev(pg, LBLB)}»: Live stays on', ev(pg, "!!(cur.lv && cur.lv.on) && !$('liveBtn').classList.contains('dis')"))
+    check('after the round: values still shown', waits(pg, VAL, 'live value'))
+    pg.click('#liveBtn'); waits(pg, "!(cur.lv && cur.lv.on)", 'live off')
     # the values kept before the third state: 1 — the frame, 0 — off
     for v, want in (('1', 'подсветка · рамка'), ('0', 'подсветка · выкл'), ('2', 'подсветка · тень')):
         ev(pg, f"localStorage.setItem('beacon-hlfn', '{v}')"); pg.reload(); ready(pg)

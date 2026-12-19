@@ -74,11 +74,6 @@ $('mapBtn').after(hlBtn);
 // three states by click, shown as the items «тема», «синтаксис»: рамка → тень (the block as plain code, the rest dimmed; owner, 19.12) → выкл
 const RAIL_MODES = ['выкл', 'рамка', 'тень'];
 function railPaintBtn() { hlBtn.innerHTML = `подсветка · <b>${RAIL_MODES[RAIL.on]}</b>`; hlBtn.classList.toggle('off', !RAIL.on); }
-function railToggle() { RAIL.on = [1, 2, 0][RAIL.on]; lsSet('beacon-hlfn', RAIL.on); RAIL.doc = null; RAIL.ln = -1; railPaintBtn(); railLive(); draw(); }
-// «Лайва не будет в этом режиме»: while it is on the live button is greyed and does nothing (live.js), and a running Live is switched off the usual way
-function railLive() {
-  liveBlocked = !!RAIL.on; $('liveBtn').classList.toggle('dis', liveBlocked); paintLive(); if (!liveBlocked) return;
-  let any = false; for (const o of order) if (o.lv && o.lv.on) { liveOff(o); any = true; }
-  if (any) { call('livestop').catch(() => {}); queueDraw(); paintLive(); }
-}
-hlBtn.addEventListener('click', railToggle); railPaintBtn(); railLive(); railHook = railSync;
+function railToggle() { RAIL.on = [1, 2, 0][RAIL.on]; lsSet('beacon-hlfn', RAIL.on); RAIL.doc = null; RAIL.ln = -1; railPaintBtn(); draw(); }
+// Live works in every state (owner, 19.12: «в чем проблема лайф сделать во всех режимах?»); its values outside the block dim with their line
+hlBtn.addEventListener('click', railToggle); railPaintBtn(); railHook = railSync;

@@ -15,4 +15,3 @@
 #rlBox::after { inset: calc(-4px - var(--pt)) 10px calc(-4px - var(--pb)) -18px; --g: linear-gradient(var(--kc), var(--kc));   /* two corner brackets just outside the frame: top left, bottom right */
   background: var(--g) left top / 10px 1px no-repeat, var(--g) left top / 1px 10px no-repeat, var(--g) right bottom / 10px 1px no-repeat, var(--g) right bottom / 1px 10px no-repeat; }
 #side #hlBtn.off { color: rgba(170,205,210,.6); } #side #hlBtn.off:hover { color: #fff; }
-#side #liveBtn.dis { opacity: .35; cursor: default; }   /* no Live while «подсветка» is on (rail.js) */
