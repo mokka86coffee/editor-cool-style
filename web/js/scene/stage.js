@@ -91,8 +91,8 @@ function build() {
   tiles.forEach(q => { hud.fillStyle = 'rgba(150,180,195,.1)'; hud.fillRect(q.x, q.y, q.s, q.s); hud.strokeStyle = 'rgba(200,220,230,.16)'; hud.lineWidth = 1; hud.strokeRect(q.x + .5, q.y + .5, q.s, q.s); });
   // the bundle, painted once on the static layer
   strands = []; flow = [];
-  flC.width = W; flC.height = H; fl.setTransform(1, 0, 0, 1, 0, 0);
-  if (!narrow) {
+  if (narrow) { flC.width = flC.height = 0; flC.style.display = 'none'; }                          // no bundle in a narrow window
+  else {
     const sr = mulberry(5), R2 = (a, b) => a + sr() * (b - a), tx = bx - RAD * 1.42, ty = by;
     hud.globalCompositeOperation = 'lighter'; hud.lineWidth = .8;
     for (const [fy, cnt] of [[.38, 8], [.45, 9], [.52, 10], [.58, 10], [.63, 10]]) {                 // only strands arriving from above the throat
@@ -108,6 +108,12 @@ function build() {
     const g = hud.createRadialGradient(tx, ty, 0, tx, ty, RAD * .5); g.addColorStop(0, 'rgba(235,242,255,.5)'); g.addColorStop(.3, 'rgba(190,210,255,.14)'); g.addColorStop(1, 'rgba(190,210,255,0)');
     hud.fillStyle = g; hud.beginPath(); hud.arc(tx, ty, RAD * .5, 0, 6.283); hud.fill(); hud.globalCompositeOperation = 'source-over';
     flBox = [0, H * .3, bx + 12, H * .7];
+    // the canvas covers only flBox, down to the bottom, its top on a 4 px grid so that every dot lands on the same pixels as on a full-scene canvas;
+    // the top is taken from the highest dot along the strands (radius 1.4) with 4 px to spare, never below flBox's own top
+    let minY = Infinity; for (const st of strands) for (let i = 0; i <= 200; i++) minY = Math.min(minY, strandPt(st, i / 200)[1] - 1.4);
+    const top = Math.max(0, Math.floor(Math.min(H * .3, minY - 4) / 4) * 4), bw = Math.ceil((bx + 12) / 4) * 4, bh = H - top;
+    Object.assign(flC.style, { display: '', left: '0px', top: top + 'px', width: bw + 'px', height: bh + 'px' });
+    flC.width = bw; flC.height = bh; fl.setTransform(1, 0, 0, 1, 0, -top);
   }
   // ring sprites: arcs on one, tick marks on the other, each drawn once and rotated by CSS
   const ringEl = document.getElementById('ring'), S = Math.ceil(RAD * 1.2 + 34) * 2, cs = ringEl.querySelectorAll('canvas'), pulse = ringEl.querySelector('.pulse');
