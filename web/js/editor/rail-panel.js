@@ -6,9 +6,9 @@
 // the current one only moves classes; the branches are one svg inside the scrolled list, so scrolling the panel costs nothing. Nothing per frame.
 // The panel is as tall as its tree (--rph, capped by the css): a few functions make a low panel, not a column the height of the window.
 const RP = { list: null, key: '', builds: 0, cur: -2, shown: false, rows: [], paths: [], lit: [], h: 0, ROW: 34 };
-RAIL.mm = lsGet('beacon-rail', 1) ? 1 : 0;
+RAIL.mm = 1;   // always on: the owner has no switch for it (19.12); the old «beacon-rail» value is ignored
 const rpEl = document.createElement('nav'); rpEl.id = 'rail'; rpEl.hidden = true; rpEl.setAttribute('aria-label', 'Функции файла');
-rpEl.innerHTML = '<div class="rp-bar"><span class="dots"><button type="button" id="railX" aria-label="Спрятать минимап" title="Спрятать · Cmd/Ctrl+B"></button><i></i><i></i></span>'
+rpEl.innerHTML = '<div class="rp-bar"><span class="dots"><i></i><i></i><i></i></span>'
   + '<span class="cap" id="railCap"></span></div><div id="railList"><svg id="railWire" aria-hidden="true"></svg><div id="railRows"></div></div>';
 $('top').appendChild(rpEl);
 const rpList = $('railList'), rpWire = $('railWire'), rpRows = $('railRows');
@@ -75,11 +75,4 @@ rpRows.addEventListener('mousedown', e => {                                     
   const r = e.target.closest('.rp-it'); if (!r || e.button !== 0) return; e.preventDefault();
   const o = RP.list && RP.list[+r.dataset.i]; if (o) gotoLine(o.a + 1);
 });
-// the switch in the left menu, after «подсветка»; the red button hides only the panel; Cmd+B / Ctrl+B (typing.js) both ways
-const rpBtn = document.createElement('button'); rpBtn.id = 'rpBtn'; rpBtn.type = 'button'; rpBtn.title = 'Минимап: дерево функций файла · Cmd/Ctrl+B';
-$('hlBtn').after(rpBtn);
-function rpPaintBtn() { rpBtn.textContent = 'минимап'; rpBtn.classList.toggle('off', !RAIL.mm); }
-function railPanelSet(on) { RAIL.mm = on ? 1 : 0; lsSet('beacon-rail', RAIL.mm); RAIL.doc = null; RAIL.ln = -1; rpPaintBtn(); draw(); }
-rpBtn.addEventListener('click', () => railPanelSet(!RAIL.mm));
-$('railX').addEventListener('mousedown', e => e.preventDefault()); $('railX').addEventListener('click', () => railPanelSet(0));   // the caret keeps its field
-rpPaintBtn(); drawAfter.push(rpSync);
+drawAfter.push(rpSync);

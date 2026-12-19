@@ -119,7 +119,7 @@ addEventListener('keydown', e => {
   else if (e.key === 'Escape' && !$('wPop').hidden) { e.preventDefault(); wClose(); }
   else if (e.key === 'F12' && cur) { e.preventDefault(); if (online) defOpen(); }   // a draft has no server: the search window would open and do nothing
   else if (e.code === 'KeyE' && !e.altKey && !e.shiftKey && (ED_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey && document.activeElement !== $('tmIn'))) { e.preventDefault(); setEdH(edHi + 1); }   // the size key, round the three; cancelled: Cmd+E is the browser's find-the-selection, Ctrl+E its search bar. Ctrl+E on a Mac, and in the terminal on Windows, stays end of line
-  else if (e.code === 'KeyB' && !e.altKey && !e.shiftKey && (ED_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && (document.activeElement === ta || !/^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test((document.activeElement || document.body).tagName) && !(document.activeElement || document.body).isContentEditable)) { e.preventDefault(); if (typeof railPanelSet === 'function') railPanelSet(!RAIL.mm); }   // «минимап»: show / hide the tree panel (rail-panel.js); only from the code or from no field (palette, search, commit, terminal keep the key)
+  else if (e.code === 'KeyB' && !e.altKey && !e.shiftKey && (ED_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && (document.activeElement === ta || document.activeElement === $('ocIn') || !/^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test((document.activeElement || document.body).tagName) && !(document.activeElement || document.body).isContentEditable)) { e.preventDefault(); ocToggle(); }   // the octopus tree (tools/octo.js); again closes it, also from its own box. Cmd/Ctrl+O is not ours: the browser keeps its file dialog
   else if (e.altKey && !mod && e.code === 'KeyK') { e.preventDefault(); cmOpen(); }
   else if (e.key === 'Escape' && !$('cm').hidden) { e.preventDefault(); cmClose(); }
   else if (e.altKey && !mod && e.code === 'KeyM') { e.preventDefault(); wOpen($('wPop').dataset.m === 'meet' && !$('wPop').hidden ? '' : 'meet'); }
@@ -127,8 +127,7 @@ addEventListener('keydown', e => {
   else if (mod && !e.altKey && e.code === 'KeyF') { e.preventDefault(); peekOpen(e.shiftKey ? 'proj' : 'file'); }
   else if (e.key === 'Escape' && !$('peek').hidden && !gitOpen && $('pal').hidden) { e.preventDefault(); peekClose(); }
   else if (mod && !e.altKey && e.code === 'KeyP') { e.preventDefault(); palette(!$('pal').hidden && palMode === 'tree' ? false : 'tree'); }
-  else if (mod && !e.altKey && e.code === 'KeyO') { e.preventDefault(); ocToggle(); }   // the octopus tree (tools/octo.js); again closes it
-  else if (e.altKey && !mod && e.code === 'KeyO') { e.preventDefault(); palette(!$('pal').hidden && palMode === 'dirs' ? false : 'dirs'); }   // the folder picker; Cmd/Ctrl+O is the octopus (some browsers keep Cmd+O for their own file dialog)
+  else if (e.altKey && !mod && e.code === 'KeyO') { e.preventDefault(); palette(!$('pal').hidden && palMode === 'dirs' ? false : 'dirs'); }   // the folder picker
   else if (e.altKey && !mod && e.code === 'KeyW') { e.preventDefault(); closeDoc(cur); }
   else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyA') { e.preventDefault(); pocketPut(); }   // the pocket (tools/pocket.js)
   else if (e.altKey && !mod && /^Digit[1-9]$/.test(e.code)) { const d = order[+e.code.slice(5) - 1]; if (d) { e.preventDefault(); show(d); } }

@@ -1,5 +1,5 @@
-# The file tree «осьминог» (js/tools/octo.js), Cmd/Ctrl+O: one folder in the centre, its contents as tentacles around it.
-# Step 1 (static picture): Cmd+P and Alt+O as they were; Cmd+O opens on the folder of the open file, again closes, no file = the root;
+# The file tree «осьминог» (js/tools/octo.js), Cmd/Ctrl+B: one folder in the centre, its contents as tentacles around it.
+# Step 1 (static picture): Cmd+P and Alt+O as they were; Cmd+B opens on the folder of the open file, again closes, no file = the root;
 # arrows go round, Enter goes into a folder, Backspace up to the root, no «..» in the root; letters filter (the code stays as it was),
 # Enter opens the match, no match = the best file of the project; Esc clears, the second closes; the open file is marked;
 # Cmd+F, Alt+G, Alt+T close it; folders of 80 files: labels do not cross (1440×900 and 1024×700); not a git folder: no colours.
@@ -66,20 +66,20 @@ with browser() as br:
     srv = start(BIN, changed_repo(), home=tempfile.mkdtemp(prefix='home-', dir=TMP)); pg = page(br, srv.url); ready(pg)
     if not ev(pg, "$('pal').hidden"): key(pg, 'Escape')
     # ---- no file open: the root; Cmd+P and Alt+O as they were ----
-    key(pg, 'Meta+o', .4)
-    check('Cmd+O with no file: the octopus on the root', is_open(pg) and ev(pg, "oc.dir === ''"), ev(pg, "[oc.on, oc.dir]"))
+    key(pg, 'Meta+b', .4)
+    check('Cmd+B with no file: the octopus on the root', is_open(pg) and ev(pg, "oc.dir === ''"), ev(pg, "[oc.on, oc.dir]"))
     check('the root has no «..»', '..' not in names(pg) and names(pg)[:4] == ['big', 'huge', 'many', 'mix'], names(pg))
     check('the root: folders first, then files', names(pg)[-2:] == ['package.json', 'README.md'] or names(pg)[-2:] == ['README.md', 'package.json'], names(pg))
     shot(pg, 'root.png')
-    key(pg, 'Meta+o', .3); check('Cmd+O again closes it, the canvas is freed', not is_open(pg) and ev(pg, "$('ocC').width === 0"))
+    key(pg, 'Meta+b', .3); check('Cmd+B again closes it, the canvas is freed', not is_open(pg) and ev(pg, "$('ocC').width === 0"))
     key(pg, 'Meta+p', .3); check('Cmd+P: the palette tree, as it was', ev(pg, "!$('pal').hidden && palMode === 'tree' && $('oc').hidden")); key(pg, 'Escape')
     key(pg, 'Alt+o', .3); check('Alt+O: the folder picker', ev(pg, "!$('pal').hidden && palMode === 'dirs'")); key(pg, 'Escape')
-    key(pg, 'Meta+o', .3); key(pg, 'Meta+p', .3)
+    key(pg, 'Meta+b', .3); key(pg, 'Meta+p', .3)
     check('Cmd+P over the octopus: the palette, the octopus closed', ev(pg, "!$('pal').hidden && $('oc').hidden")); key(pg, 'Escape')
 
     # ---- a file open: its folder, the mark ----
-    open_file(pg, 'src/main.ts'); key(pg, 'Meta+o', .4)
-    check('Cmd+O with a file: the folder of the file', is_open(pg) and ev(pg, "oc.dir === 'src'"), ev(pg, "oc.dir"))
+    open_file(pg, 'src/main.ts'); key(pg, 'Meta+b', .4)
+    check('Cmd+B with a file: the folder of the file', is_open(pg) and ev(pg, "oc.dir === 'src'"), ev(pg, "oc.dir"))
     check('src: «..», 5 folders, 3 files', sorted(names(pg)) == sorted(['..', 'app', 'scripts', 'server', 'styles', 'tests', 'main.ts', 'routes.ts', 'theme.ts']), names(pg))
     check('the open file is marked and selected', ev(pg, "oc.items[oc.sel] && oc.items[oc.sel].path === 'src/main.ts' && !!document.querySelector('.oc-lab.now')"))
     check('git: main.ts is changed (M), app has changes inside', waits(pg, "oc.st.get('src/main.ts') === 'M' && (oc.dirN.get('src/app') || 0) >= 2", 'statuses'), ev(pg, "[...oc.st]"))
@@ -104,21 +104,21 @@ with browser() as br:
     check('letters shown under the octopus', 'rou' in ev(pg, "$('ocQ').textContent").lower())
     shot(pg, 'filter.png')
     key(pg, 'Enter', .5); check('Enter opens the match', waits(pg, "cur && cur.path === 'src/routes.ts' && $('oc').hidden", 'routes.ts'))
-    key(pg, 'Meta+o', .4); pg.keyboard.type('m40'); time.sleep(.3)
+    key(pg, 'Meta+b', .4); pg.keyboard.type('m40'); time.sleep(.3)
     check('no match in the folder: the best file of the project', ev(pg, "oc.best") == 'many/m40.ts' and 'many/m40.ts' in ev(pg, "$('ocQ').textContent"), ev(pg, "oc.best"))
     shot(pg, 'nomatch.png')
     key(pg, 'Enter', .5); check('Enter opens the best file', waits(pg, "cur && cur.path === 'many/m40.ts'", 'm40'))
-    key(pg, 'Meta+o', .4); pg.keyboard.type('x'); key(pg, 'Escape')
+    key(pg, 'Meta+b', .4); pg.keyboard.type('x'); key(pg, 'Escape')
     check('Esc clears the letters first', is_open(pg) and ev(pg, "oc.q === ''")); key(pg, 'Escape'); check('the second Esc closes', not is_open(pg))
-    key(pg, 'Meta+o', .4); pg.keyboard.type('m4'); key(pg, 'Backspace'); check('Backspace with letters erases one', ev(pg, "oc.q === 'm' && oc.dir === 'many'"))
+    key(pg, 'Meta+b', .4); pg.keyboard.type('m4'); key(pg, 'Backspace'); check('Backspace with letters erases one', ev(pg, "oc.q === 'm' && oc.dir === 'many'"))
     key(pg, 'Escape'); key(pg, 'Escape')
-    key(pg, 'Meta+o', .4); pg.keyboard.type(' m4'); time.sleep(.2)
+    key(pg, 'Meta+b', .4); pg.keyboard.type(' m4'); time.sleep(.2)
     check('a space first is ignored, the letters still filter', ev(pg, "oc.q === 'm4' && oc.items.some(ocHit)"), ev(pg, 'oc.q'))
     key(pg, 'Escape'); key(pg, 'Escape')
 
     # ---- the others close it ----
     for k, what in (('Meta+f', 'Cmd+F'), ('Alt+g', 'Alt+G'), ('Alt+t', 'Alt+T')):
-        key(pg, 'Meta+o', .4); ok = is_open(pg); key(pg, k, .5)
+        key(pg, 'Meta+b', .4); ok = is_open(pg); key(pg, k, .5)
         check(f'{what} closes the octopus', ok and waits(pg, "$('oc').hidden", 'closed', 3))
         key(pg, 'Escape', .3)
         if k == 'Alt+g': ev(pg, "gitToggle(false)")
@@ -128,7 +128,7 @@ with browser() as br:
     for w, h in ((1440, 900), (1024, 700)):
         pg.set_viewport_size({'width': w, 'height': h}); time.sleep(.3)
         for d in ('big', 'many'):
-            key(pg, 'Meta+o', .4); ev(pg, f"ocGo({d!r})"); time.sleep(.2)
+            key(pg, 'Meta+b', .4); ev(pg, f"ocGo({d!r})"); time.sleep(.2)
             bad, n = crossing(pg)
             check(f'{d} at {w}×{h}: {n} labels, none cross', n >= 2 and not bad, bad[:3])
             if d == 'big' and w == 1440: shot(pg, 'big80.png')
@@ -137,7 +137,7 @@ with browser() as br:
     pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.3)
 
     # ---- step 2: big folders ----
-    key(pg, 'Meta+o', .4); ev(pg, "ocGo('mix')"); time.sleep(.7); bad, n = crossing(pg)
+    key(pg, 'Meta+b', .4); ev(pg, "ocGo('mix')"); time.sleep(.7); bad, n = crossing(pg)
     check(f'mix (60 files, 30 extensions): extension groups, {n} labels, none cross', ev(pg, 'oc.mode') == 'ext1' and n <= 31 and not bad, [ev(pg, 'oc.mode'), n, bad[:3]])
     pg.set_viewport_size({'width': 1024, 'height': 700}); time.sleep(.5); bad, n = crossing(pg)
     check(f'mix at 1024×700: two rings, {n} labels, none cross', ev(pg, 'oc.mode').endswith('2') and not bad, [ev(pg, 'oc.mode'), n, bad[:3]]); shot(pg, 'ring2.png')
@@ -179,7 +179,7 @@ with browser() as br:
     # ---- step 2: reduced motion ----
     pg.emulate_media(reduced_motion='reduce'); pg.reload(); ready(pg)
     if not ev(pg, "$('pal').hidden"): key(pg, 'Escape')
-    key(pg, 'Meta+o', .4); time.sleep(.5); d0 = ev(pg, 'oc.draws')
+    key(pg, 'Meta+b', .4); time.sleep(.5); d0 = ev(pg, 'oc.draws')
     check('reduced motion: the loop stands, a picture is there', is_open(pg) and not ev(pg, 'running') and d0 >= 1, [ev(pg, 'running'), d0])
     ev(pg, "ocGo('src')"); time.sleep(.6); d1 = ev(pg, 'oc.draws')
     check('reduced motion: a new level = exactly one picture, no growth', d1 == d0 + 1 and ev(pg, 'oc.gr0 === -1'), [d0, d1])
@@ -189,7 +189,7 @@ with browser() as br:
     # ---- not a git folder ----
     srv = start(BIN, project(tree_files()), home=tempfile.mkdtemp(prefix='home-', dir=TMP)); pg = page(br, srv.url); ready(pg)
     if not ev(pg, "$('pal').hidden"): key(pg, 'Escape')
-    time.sleep(.8); key(pg, 'Meta+o', .4)
+    time.sleep(.8); key(pg, 'Meta+b', .4)
     check('not git: opens, no statuses', is_open(pg) and ev(pg, "oc.st.size === 0 && oc.items.length > 3"))
     go(pg, 'src'); check('not git: Enter works', ev(pg, "oc.dir === 'src'"))
     check('not git: no page errors', not pg.errs, pg.errs); pg.context.close(); stop(srv)

@@ -65,7 +65,7 @@ BIN = build()
 with browser() as br:
     srv = start(BIN, project(FILES), cwd=REPO, home=tempfile.mkdtemp(prefix='home-', dir=TMP))
     pg = page(br, srv.url); ready(pg); ev(pg, "setEdH(0)"); open_file(pg, 'orders.ts')
-    check('the menu item «минимап» is there, on, after «подсветка»', ev(pg, "$('rpBtn').textContent === 'минимап' && !$('rpBtn').classList.contains('off') && $('hlBtn').nextElementSibling === $('rpBtn')"))
+    check('there is no menu item «минимап»; the panel is on', ev(pg, "!$('rpBtn') && ![...document.querySelectorAll('#side button')].some(b => b.textContent === 'минимап') && !$('rail').hidden"))
     check('the panel is shown', waits(pg, SHOWN, 'panel'))
     check('the rows are the blocks with their line numbers', waits(pg, f"JSON.stringify({ROWS}) === JSON.stringify({LIST})", 'rows'), ev(pg, ROWS)[:6])
     check('a node: the line number under the name, from the same left edge', ev(pg, "(r => { const a = r.querySelector('.nm').getBoundingClientRect(), b = r.querySelector('.ln').getBoundingClientRect(); return b.top >= a.bottom - 2 && Math.abs(a.left - b.left) < 1; })(document.querySelectorAll('#railRows .rp-it')[2])"))
@@ -113,7 +113,7 @@ with browser() as br:
     p2 = ev(pg, "RAIL.parses"); at(pg, 12, 8); ev(pg, "document.execCommand('insertText', false, 'q')"); ev(pg, "draw()")
     wait(pg, f"RAIL.parses > {p2}", 'parse after q'); ev(pg, "draw()")
     check('after typing a letter the colours of dots and branches are the same', ev(pg, DC) == nc0 and ev(pg, BC) == bc0)
-    check('no browser tooltips on the rows; the buttons keep theirs', ev(pg, "!document.querySelector('#railRows [title]') && !!$('rpBtn').title && !!$('railX').title && !!$('hlBtn').title"))
+    check('no browser tooltips on the rows; the buttons keep theirs', ev(pg, "!document.querySelector('#railRows [title]') && !!$('hlBtn').title"))
     # a click on a row: the caret at the function, the focus in the code
     ev(pg, "document.querySelector('#railRows .rp-it .nm').closest('.rp-it').parentElement.scrollTop = 0; $('railList').scrollTop = 0")
     pg.click("#railRows .rp-it:nth-child(5)")
@@ -123,33 +123,21 @@ with browser() as br:
     ev(pg, "ta.setSelectionRange(ta.value.length, ta.value.length); document.execCommand('insertText', false, 'function added() {\\n  return 1;\\n}\\n')")
     check('a function typed in appears in the tree', waits(pg, "Array.from(document.querySelectorAll('#railRows .nm')).some(e => e.textContent === 'added')", 'added'))
     check('a new function: the tree built again', ev(pg, "RP.builds") > b0)
-    # Cmd/Ctrl+B in a field that is not the code: nothing
-    ev(pg, "palette(true)"); wait(pg, "document.activeElement && document.activeElement !== ta && /INPUT|TEXTAREA/.test(document.activeElement.tagName)", 'palette field')
-    pg.keyboard.press('ControlOrMeta+b'); time.sleep(.2)
-    check('Cmd/Ctrl+B in the palette field: the panel stays', ev(pg, SHOWN), ev(pg, "document.activeElement.id"))
-    key(pg, 'Escape'); ev(pg, "palette(false)")
-    # Cmd+B / Ctrl+B
+    # the panel is always on: no menu item, no red button, Cmd/Ctrl+B is the octopus and does not touch it
     at(pg, 11); v0 = text(pg)
-    pg.keyboard.press('ControlOrMeta+b'); check('Cmd/Ctrl+B hides the panel, types nothing', waits(pg, "$('rail').hidden", 'hide') and text(pg) == v0 and ev(pg, "document.activeElement === ta"))
-    pg.keyboard.press('ControlOrMeta+b'); check('Cmd/Ctrl+B again shows it', waits(pg, SHOWN, 'show') and text(pg) == v0)
-    pg.keyboard.type('z'); check('typing goes on after it', waits(pg, "ta.value.length === " + str(len(v0) + 1), 'typed')); key(pg, 'Backspace')
-    # the red button: only the panel
-    pg.click('#railX'); at(pg, 11)
-    check('the red button hides the panel, the code stays dimmed', waits(pg, "$('rail').hidden", 'x') and ev(pg, "!!hl.querySelector('.l.dm') && $('rpBtn').classList.contains('off')"))
-    pg.reload(); ready(pg); open_file(pg, 'orders.ts'); at(pg, 11)
-    check('after a reload it stays hidden', ev(pg, "$('rail').hidden && $('rpBtn').classList.contains('off')"))
-    pg.click('#rpBtn'); check('the menu item shows it again', waits(pg, SHOWN, 'item on'))
-    pg.reload(); ready(pg); open_file(pg, 'orders.ts'); at(pg, 11)
-    check('after a reload it stays shown', waits(pg, SHOWN, 'kept on'))
-    pg.click('#rpBtn'); check('the menu item hides it', waits(pg, "$('rail').hidden", 'item off')); pg.click('#rpBtn'); wait(pg, SHOWN, 'on')
+    check('no red button on the panel', ev(pg, "!$('railX') && !document.querySelector('#rail .dots button')"))
+    pg.keyboard.press('ControlOrMeta+b'); check('Cmd/Ctrl+B opens the octopus, the panel stays, nothing typed', waits(pg, "oc.on", 'oc') and ev(pg, SHOWN) and text(pg) == v0)
+    pg.keyboard.press('ControlOrMeta+b'); check('Cmd/Ctrl+B again closes the octopus, the panel stays', waits(pg, "!oc.on", 'oc off') and ev(pg, SHOWN) and text(pg) == v0)
+    ev(pg, "localStorage.setItem('beacon-rail', '0')"); pg.reload(); ready(pg); open_file(pg, 'orders.ts'); at(pg, 11)
+    check('an old «off» in localStorage does not hide it', waits(pg, SHOWN, 'old off') and ev(pg, "RAIL.mm === 1"))
     # the full-window view: on the left, the code moved right, the caret on its column
     LONGL = 30                                                                    # the longest line of the file, the caret at its end
     ev(pg, f"ta.focus(); ta.setSelectionRange(starts[{LONGL}] + 40, starts[{LONGL}] + 40); draw()")
     dot = "(() => { const i = hl.querySelector('.l.cur i'); return i ? i.getBoundingClientRect().left - hl.getBoundingClientRect().left : null; })()"
     ev(pg, "setEdH(EDH.length)")
     wait(pg, "!$('rail').hidden && document.documentElement.classList.contains('rail-on')", 'full on')
-    d0 = ev(pg, dot); ev(pg, "railPanelSet(0)"); wait(pg, "!document.documentElement.classList.contains('rail-on') && hl.getBoundingClientRect().left < 100", 'full off'); d_off, x_off = ev(pg, dot), ev(pg, RECT + "(hl)")[0]
-    ev(pg, "railPanelSet(1)"); wait(pg, "!$('rail').hidden && hl.getBoundingClientRect().left > $('rail').getBoundingClientRect().right", 'full on 2')
+    d0 = ev(pg, dot); ev(pg, "RAIL.mm = 0; RAIL.doc = null; RAIL.ln = -1; draw()"); wait(pg, "!document.documentElement.classList.contains('rail-on') && hl.getBoundingClientRect().left < 100", 'full off'); d_off, x_off = ev(pg, dot), ev(pg, RECT + "(hl)")[0]
+    ev(pg, "RAIL.mm = 1; RAIL.doc = null; RAIL.ln = -1; draw()"); wait(pg, "!$('rail').hidden && hl.getBoundingClientRect().left > $('rail').getBoundingClientRect().right", 'full on 2')
     pr, hr, tr = ev(pg, RECT + "($('rail'))"), ev(pg, RECT + "(hl)"), ev(pg, RECT + "(ta)")
     check('full window: the panel on the left, the code to the right of it', pr[0] < 80 and hr[0] >= pr[2] and abs(hr[0] - tr[0]) < 1 and hr[0] - x_off > 200, [pr, hr, tr, x_off])
     check('full window: the caret on the same column with and without the panel', d0 is not None and abs(ev(pg, dot) - d_off) < 1 and abs(d0 - d_off) < 1, [d0, d_off, ev(pg, dot)])

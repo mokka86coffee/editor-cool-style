@@ -38,7 +38,6 @@
 .rp-it.anc::before { background: color-mix(in srgb, var(--c) 40%, #070c12); opacity: 1; }
 .rp-it.cur::before { background: var(--c); transform: scale(1.4); box-shadow: 0 0 7px var(--c); opacity: 1; }
 .rp-it.cur .nm { color: #fff; text-shadow: 0 0 10px color-mix(in srgb, var(--c) 90%, transparent); } .rp-it.cur .ln { color: var(--c); }
-#side #rpBtn.off { color: rgba(170,205,210,.6); } #side #rpBtn.off:hover { color: #fff; }
 /* the whole window: on the left under the tabs, on the opaque ground of the code; the code and its sticky headers move right by the panel */
 html.edfull #rail { position: fixed; z-index: 7; left: calc(var(--edpx) + 10px); top: calc(var(--edpt) + 16px); bottom: auto; height: min(var(--rph, 200px), calc(100vh - var(--edpt) - 60px));
   background: radial-gradient(120% 70% at 0% 0%, rgba(40,70,86,.2), transparent 60%), linear-gradient(160deg, rgba(8,13,20,.6), rgba(5,8,13,.32)); }

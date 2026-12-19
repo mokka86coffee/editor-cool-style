@@ -13,7 +13,7 @@ def other_tab(br, url, path):   # a second tab takes the free session, moves the
     pb.evaluate("p => call('chroot', {path: p}).catch(() => {})", path); pb.close(); time.sleep(.8)
 COUNT = "(() => { if (window.__n === undefined) { window.__n = 0; const c = window.call; window.call = function (...a) { __n++; return c.apply(this, a); }; } return __n; })()"   # calls of call(), sent or not
 PANELS = "['pal', 'oc', 'peek', 'df', 'term', 'cm', 'gitView'].filter(id => !$(id).hidden).join(',')"
-KEYS = ['Meta+p', 'Meta+o', 'Alt+o', 'Alt+t', 'Alt+k', 'Alt+g', 'Meta+s', 'Alt+l', 'Meta+f', 'Meta+Shift+f', 'F12', 'Alt+w', 'x', 'Backspace']
+KEYS = ['Meta+p', 'Meta+b', 'Alt+o', 'Alt+t', 'Alt+k', 'Alt+g', 'Meta+s', 'Alt+l', 'Meta+f', 'Meta+Shift+f', 'F12', 'Alt+w', 'x', 'Backspace']
 PREVENTED = "c => !document.getElementById('ta').dispatchEvent(new KeyboardEvent('keydown', {code: c, key: c.slice(3).toLowerCase(), metaKey: true, bubbles: true, cancelable: true}))"
 def blocked(pg):   # every editor key under the card: no panel opens, nothing sent, text and font as they were
     n0, t0, f0, p0 = ev(pg, COUNT), text(pg), ev(pg, 'fi'), ev(pg, PANELS)   # p0: the terminal of the last visit may be open since the load
