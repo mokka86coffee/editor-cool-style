@@ -17,6 +17,21 @@ const xs = items.map((x) => x * 2);
 const s = createSlice({
   a: 1,
 });''', ['onSave 0-2 0 -1', 'q 3-5 0 -1', 'r 6-8 0 -1']),
+ 'destructuring set to a call with a function over several lines is a block named after the called function; one line and plain destructuring are not': ('tsx', '''const [value, setValue] = useState<string | number>(() => {
+  return '';
+});
+let {a, b} = useMemo(() => {
+  return {a: 1, b: 2};
+}, []);
+const { data } = await api.retry(function () {
+  return go();
+});
+var [x, y] = useState(() => {
+  return 1;
+});
+const [c, d] = useState(() => 1);
+const [e, f] = pair;
+const {g} = obj;''', ['useState 0-2 0 -1', 'useMemo 3-5 0 -1', 'api.retry 6-8 0 -1', 'useState 9-11 0 -1']),
  'class with methods, arrows nested 4 deep, overload, one-line method': ('ts', '''export class OrderStore {
   private items = new Map<string, Order>();
   constructor(private api: Api) {

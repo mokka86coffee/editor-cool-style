@@ -116,15 +116,25 @@ function railHead(l, js, go, top) {
     if ((m = /^(?:await\s+)?([\w$]+)(?:\s*\.\s*[\w$]+)*\s*(?:<[^(]*>)?\s*\((.*)$/.exec(r)) && !RAIL_KW.test(m[1]) && /=>|\bfunction\b/.test(m[2])) return { name: t.match(/(?:const|let|var)\s+([\w$]+)/)[1], k: 'c', body: '(' };
     return null;
   }
+  // destructuring set to a call that takes a function: `const [value, setValue] = useState<T>(() => {`, `const { data } = await api.get(function () {` —
+  // a call block named after the called function, since the pattern has no one name (one line long it is dropped, as any call block)
+  if ((m = /^(?:export\s+)?(?:const|let|var)\s+([[{])/.exec(t))) {
+    let n = 0, i = m[0].length - 1;
+    for (; i < t.length; i++) { const c = t[i]; if (c === '[' || c === '{') n++; else if ((c === ']' || c === '}') && --n === 0) break; }
+    const r = i < t.length && /^\s*(?::[^=]*)?=(?!=)\s*(.*)$/.exec(t.slice(i + 1));
+    return r ? railCall(r[1]) : null;
+  }
   if (top === 'cls' || top === 'obj') {
     if ((m = /^(?:(?:static|async|get|set|public|private|protected|readonly|override|abstract)\s+)*\*?\s*(#?[\w$]+)\s*(?:<[^(]*>)?\s*\(/.exec(t)) && !/=>/.test(t) && !RAIL_KW.test(m[1])) return { name: m[1], k: 'f', body: '{' };
     if ((m = /^(?:(?:static|public|private|protected|readonly|override)\s+)*(#?[\w$]+)\s*[:=]\s*(?:async\s+)?(function\b|\(.*=>|[\w$]+\s*=>)/.exec(t))) return m[2] === 'function' ? { name: m[1], k: 'f', body: '{' } : { name: m[1], k: 'f', arrow: true };
     if (top === 'cls') return null;
   }
-  // a call that takes a function starting on this line: `useEffect(() => {`, `describe('x', function () {`, `app.get('/', (q, r) => {`
-  if ((m = /^(?:await\s+|return\s+|export\s+default\s+)?([\w$]+(?:\s*\.\s*[\w$]+)*)\s*(?:<[^(]*>)?\s*\((.*)$/.exec(t)) && !RAIL_KW.test(m[1].split('.')[0]) && /=>|\bfunction\b/.test(m[2])) {
-    const f = /\bfunction\s*\*?\s*([\w$]+)\s*\(/.exec(m[2]), name = m[1].replace(/\s+/g, '');
-    return { name: f ? name + ' (' + f[1] + ')' : name, k: 'c', body: '(' };
-  }
-  return null;
+  return railCall(t);
+}
+// a call that takes a function starting on this line: `useEffect(() => {`, `describe('x', function () {`, `app.get('/', (q, r) => {`
+function railCall(t) {
+  const m = /^(?:await\s+|return\s+|export\s+default\s+)?([\w$]+(?:\s*\.\s*[\w$]+)*)\s*(?:<[^(]*>)?\s*\((.*)$/.exec(t);
+  if (!m || RAIL_KW.test(m[1].split('.')[0]) || !/=>|\bfunction\b/.test(m[2])) return null;
+  const f = /\bfunction\s*\*?\s*([\w$]+)\s*\(/.exec(m[2]), name = m[1].replace(/\s+/g, '');
+  return { name: f ? name + ' (' + f[1] + ')' : name, k: 'c', body: '(' };
 }
