@@ -52,12 +52,16 @@ DM = "Array.from({length: nLines}, (_, i) => hl.children[i - hlTop]).map(e => e 
 def at(pg, line, col=6):
     ev(pg, f"ta.focus(); ta.setSelectionRange(starts[{line}] + {col}, starts[{line}] + {col}); draw()")
 def dims(pg): return ev(pg, DM)
+def agree(a, b):                                                               # the same dimming on the lines painted in both (the scroll may differ)
+    both = [(x, y) for x, y in zip(a, b) if x != '.' and y != '.']
+    return len(both) >= 10 and all(x == y for x, y in both)
 
 BIN = build()
 with browser() as br:
     srv = start(BIN, project(FILES), cwd=REPO, home=tempfile.mkdtemp(prefix='home-', dir=TMP))
     pg = page(br, srv.url); ready(pg); open_file(pg, 'orders.ts')
-    check('the menu item «подсветка» is there and on', ev(pg, "$('hlBtn').textContent === 'подсветка' && !$('hlBtn').classList.contains('off') && $('hlBtn').parentElement.id === 'side'"))
+    LBLB = "$('hlBtn').textContent"
+    check('the menu item «подсветка» is there and on', ev(pg, "$('hlBtn').textContent === 'подсветка · рамка' && !$('hlBtn').classList.contains('off') && $('hlBtn').parentElement.id === 'side'"))
     at(pg, 11)                                                                 # inside parseDate: lines 10..13
     heads = ev(pg, "(() => { const h = []; for (let p = RAIL.list[RAIL.cur].p; p >= 0; p = RAIL.list[p].p) h.push(RAIL.list[p].a); return h; })()")
     check('the header lines of the three blocks around it', len(heads) == 3 and all(h < 10 for h in heads), heads)
@@ -132,11 +136,20 @@ with browser() as br:
     time.sleep(.5); check('after the parse: the same', ev(pg, LBL) == '12–16', ev(pg, LBL))
     if SHOTS: ev(pg, "document.documentElement.classList.add('edfull'); window.dispatchEvent(new Event('resize')); draw()"); time.sleep(.4); pg.screenshot(path=SHOTS + '/hl-full.png'); ev(pg, "document.documentElement.classList.remove('edfull'); window.dispatchEvent(new Event('resize'))")
     ev(pg, "ta.value = __t0; ta.dispatchEvent(new Event('input'))"); time.sleep(.5); at(pg, 11)
+    dF = ''.join('.' if c == '.' else '0' if 10 <= i <= 13 or i == heads[-1] else '1' for i, c in enumerate(['0'] * len(dims(pg))))
+    # the middle state «тень» (owner, 19.12): no frame for any block, the block as plain code, the rest dimmed as with the frame
     pg.click('#hlBtn'); at(pg, 11)
+    check('the 1st click: «тень», the item not greyed', ev(pg, LBLB) == 'подсветка · тень' and ev(pg, "!$('hlBtn').classList.contains('off') && RAIL.on === 2"), ev(pg, LBLB))
+    check('«тень»: no frame, the same lines dimmed as with the frame', ev(pg, "rlBox.hidden") and agree(dims(pg), dF), [dims(pg), dF])
+    check('«тень»: Live stays off', ev(pg, "$('liveBtn').classList.contains('dis')"))
+    pg.reload(); ready(pg); open_file(pg, 'orders.ts'); at(pg, 11)
+    check('after a reload it stays «тень»', ev(pg, LBLB) == 'подсветка · тень' and ev(pg, "rlBox.hidden") and agree(dims(pg), dF), ev(pg, LBLB))
+    pg.click('#hlBtn'); at(pg, 11)
+    check('the 2nd click: «выкл»', ev(pg, LBLB) == 'подсветка · выкл', ev(pg, LBLB))
     check('switched off: nothing dimmed, no backing, the item greyed', '1' not in dims(pg) and ev(pg, "rlBox.hidden && $('hlBtn').classList.contains('off')"))
     pg.reload(); ready(pg); open_file(pg, 'orders.ts'); at(pg, 11)
     check('after a reload it stays off', '1' not in dims(pg) and ev(pg, "$('hlBtn').classList.contains('off')"))
-    pg.click('#hlBtn'); at(pg, 11); check('switched on again: dimmed outside the block', '1' in dims(pg))
+    pg.click('#hlBtn'); at(pg, 11); check('the 3rd click: «рамка» again, dimmed outside the block', '1' in dims(pg) and ev(pg, LBLB) == 'подсветка · рамка' and ev(pg, "!rlBox.hidden"), ev(pg, LBLB))
     # a big block (> RAIL_BIG lines): no frame, corners, label, glow or backing — its code as plain code; the code outside dimmed as for a small block
     SPAN = "(() => { const vis = e => { let o = 1; for (; e && e !== hl; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; }; const dl = hl.querySelector('.l.dm > span'); return dl ? vis(dl) : -1; })()"
     SHOWN = "!rlBox.hidden && rlBox.offsetHeight > 0 && getComputedStyle(rlBox).display !== 'none'"
@@ -151,15 +164,23 @@ with browser() as br:
     if SHOTS: at(pg, 58, 2); time.sleep(.3); pg.screenshot(path=SHOTS + '/big.png'); at(pg, 65, 2); time.sleep(.3); pg.screenshot(path=SHOTS + '/small.png')
     at(pg, 100, 2); check('exactly 50 lines: the frame', ev(pg, SHOWN) and ev(pg, "RAIL.list[RAIL.cur].name") == 'fifty')
     at(pg, 150, 2); check('51 lines: no frame', ev(pg, "!(" + SHOWN + ")") and ev(pg, "RAIL.list[RAIL.cur].name") == 'fiftyone')
+    pg.click('#hlBtn'); at(pg, 65, 2); ev(pg, "edBody.scrollTop = 40 * LH; draw()"); time.sleep(.1)   # «тень»: a block of 10 lines without the frame, the rest as with the frame
+    check('«тень», 10 lines: no frame, the lines dimmed as with the frame', ev(pg, "!(" + SHOWN + ")") and agree(dims(pg), dS), [dims(pg), dS])
+    check('«тень», 10 lines: its lines bright, the outside at the same opacity', '1' not in dims(pg)[61:71] and ev(pg, SPAN) == oS, [dims(pg)[61:71], ev(pg, SPAN), oS])
+    pg.click('#hlBtn'); pg.click('#hlBtn'); at(pg, 65, 2); check('back to «рамка»: the frame', ev(pg, SHOWN))
     open_file(pg, 'orders.ts')
     # «Лайва не будет в этом режиме»: with «подсветка» on the live button is off and does nothing; off — it works again
-    pg.click('#hlBtn'); open_file(pg, 'orders.ts'); pg.click('#liveBtn')
+    pg.click('#hlBtn'); pg.click('#hlBtn'); open_file(pg, 'orders.ts'); pg.click('#liveBtn')
     check('«подсветка» off: Live switches on', waits(pg, "cur.lv && cur.lv.on && !$('liveBtn').classList.contains('dis')", 'live on'))
     pg.click('#hlBtn')
     check('«подсветка» on: Live is switched off, the button greyed', waits(pg, "!(cur.lv && cur.lv.on) && $('liveBtn').classList.contains('dis')", 'live off'), ev(pg, "[!!(cur.lv && cur.lv.on), $('liveBtn').className]"))
     ev(pg, "$('liveBtn').click(); liveToggle()"); time.sleep(.3)
     check('a click and the key do nothing', not ev(pg, "!!(cur.lv && cur.lv.on)"))
-    pg.click('#hlBtn'); check('«подсветка» off: the button is back, Live stays off', ev(pg, "!$('liveBtn').classList.contains('dis') && !(cur.lv && cur.lv.on)"))
+    pg.click('#hlBtn'); pg.click('#hlBtn'); check('«подсветка» off: the button is back, Live stays off', ev(pg, "!$('liveBtn').classList.contains('dis') && !(cur.lv && cur.lv.on)"))
+    # the values kept before the third state: 1 — the frame, 0 — off
+    for v, want in (('1', 'подсветка · рамка'), ('0', 'подсветка · выкл'), ('2', 'подсветка · тень')):
+        ev(pg, f"localStorage.setItem('beacon-hlfn', '{v}')"); pg.reload(); ready(pg)
+        check(f'the kept value {v}: {want}', ev(pg, LBLB) == want, ev(pg, LBLB))
     check('no console errors', not pg.errs, pg.errs)
     pg.context.close()
 done('rail_block')

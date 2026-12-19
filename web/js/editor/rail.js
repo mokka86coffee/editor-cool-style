@@ -3,7 +3,8 @@
 // One list of blocks for the document in focus (RAIL.list, built only by railParse, rail-parse.js) and one current block (RAIL.cur).
 // draw() (view.js) asks railSync(ln) first: it notices a new text by a new `starts` array (made only by rescan), shifts the line numbers
 // at once when lines were added or removed, and parses again after 300 ms without typing. Nothing here runs per frame or reads the layout.
-const RAIL = { list: [], doc: null, starts: null, n: 0, ok: true, cur: -1, hd: new Set(), ln: -1, key: '', ver: 0, t: 0, parses: 0, on: lsGet('beacon-hlfn', 1) ? 1 : 0, mm: 0 };   // mm: the item «минимап» is on (rail-panel.js)
+function railMode(v) { return v === 2 ? 2 : v ? 1 : 0; }                                // beacon-hlfn: 1 and 0 as before the third state, 2 «тень»
+const RAIL = { list: [], doc: null, starts: null, n: 0, ok: true, cur: -1, hd: new Set(), ln: -1, key: '', ver: 0, t: 0, parses: 0, on: railMode(lsGet('beacon-hlfn', 1)), mm: 0 };   // on: 1 the frame, 2 «тень» (no frame, the rest dims), 0 off; mm: the item «минимап» is on (rail-panel.js)
 const rlBox = document.createElement('div'); rlBox.id = 'rlBox'; rlBox.hidden = true;
 const rlN = document.createElement('b'); rlN.className = 'rl-n'; rlN.innerHTML = '<i></i><em></em>'; rlBox.appendChild(rlN);   // the lines of the block, top right in the frame
 edIn.insertBefore(rlBox, hl);
@@ -53,9 +54,9 @@ const RAIL_COLORS = ['#9aa4b2', '#4f86e0', '#7c6ad8', '#d98a3a', '#3fb3a0', '#d0
 function railColor() { let i; do i = Math.floor(Math.random() * RAIL_COLORS.length); while (i === RAIL.ci && RAIL_COLORS.length > 1); RAIL.ci = i; rlBox.style.setProperty('--c', RAIL_COLORS[i]); }
 // the frame of the current block (closed on the right inside the visible code: the key holds the side scroll): one element in the scrolled layer, moved only when it changes
 function railPaint(o) {
-  const sx = edBody.scrollLeft, vw = edBody.clientWidth, key = o ? [RAIL.ver, LH, CHW, o.a, o.b, sx, vw].join(',') : '';
+  const sx = edBody.scrollLeft, vw = edBody.clientWidth, key = o ? [RAIL.on, RAIL.ver, LH, CHW, o.a, o.b, sx, vw].join(',') : '';
   if (key === RAIL.key) return; RAIL.key = key;
-  rlBox.hidden = !o || o.b - o.a + 1 > RAIL_BIG;   // a big block: only the dimming around it
+  rlBox.hidden = !o || RAIL.on === 2 || o.b - o.a + 1 > RAIL_BIG;   // «тень» or a big block: only the dimming around it
   if (rlBox.hidden) return;
   const v = ta.value, x = i => { const l = lineText(i, v); return 16 + colX(l, l.length - l.trimStart().length); };
   const put = (e, b) => { e.style.top = b.a * LH + 'px'; e.style.height = (b.b - b.a + 1) * LH + 'px'; e.style.left = Math.max(19, x(b.a) - 8) + 'px'; };   // ≥ 19: the frame and its corner (rail.css) stay inside the code area at column 0
@@ -70,8 +71,10 @@ function railPaint(o) {
 // the switch in the left menu, after «карта»
 const hlBtn = document.createElement('button'); hlBtn.id = 'hlBtn'; hlBtn.type = 'button'; hlBtn.title = 'Подсветка функции, в которой каретка: остальной код приглушён';
 $('mapBtn').after(hlBtn);
-function railPaintBtn() { hlBtn.textContent = 'подсветка'; hlBtn.classList.toggle('off', !RAIL.on); }
-function railToggle() { RAIL.on = RAIL.on ? 0 : 1; lsSet('beacon-hlfn', RAIL.on); RAIL.doc = null; RAIL.ln = -1; railPaintBtn(); railLive(); draw(); }
+// three states by click, shown as the items «тема», «синтаксис»: рамка → тень (the block as plain code, the rest dimmed; owner, 19.12) → выкл
+const RAIL_MODES = ['выкл', 'рамка', 'тень'];
+function railPaintBtn() { hlBtn.innerHTML = `подсветка · <b>${RAIL_MODES[RAIL.on]}</b>`; hlBtn.classList.toggle('off', !RAIL.on); }
+function railToggle() { RAIL.on = [1, 2, 0][RAIL.on]; lsSet('beacon-hlfn', RAIL.on); RAIL.doc = null; RAIL.ln = -1; railPaintBtn(); railLive(); draw(); }
 // «Лайва не будет в этом режиме»: while it is on the live button is greyed and does nothing (live.js), and a running Live is switched off the usual way
 function railLive() {
   liveBlocked = !!RAIL.on; $('liveBtn').classList.toggle('dis', liveBlocked); paintLive(); if (!liveBlocked) return;

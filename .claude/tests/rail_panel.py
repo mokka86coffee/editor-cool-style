@@ -171,7 +171,7 @@ with browser() as br:
     check('a .md file: no panel', waits(pg, "$('rail').hidden", 'md'))
     open_file(pg, 'orders.ts'); at(pg, 11); wait(pg, SHOWN, 'back')
     # «подсветка» off, «минимап» on: the tree is still there and follows the caret
-    pg.click('#hlBtn'); at(pg, 20)
+    pg.click('#hlBtn'); pg.click('#hlBtn'); at(pg, 20)                          # рамка → тень → выкл
     check('«подсветка» off: nothing dimmed, the tree there and current', waits(pg, f"{SHOWN} && {CURROW} === 'get' && !hl.querySelector('.l.dm')", 'hl off'), ev(pg, CURROW))
     ev(pg, "ta.setSelectionRange(ta.value.length, ta.value.length); document.execCommand('insertText', false, 'function more() {\\n  return 2;\\n}\\n')")
     check('«подсветка» off: a new function still appears', waits(pg, "Array.from(document.querySelectorAll('#railRows .nm')).some(e => e.textContent === 'more')", 'more'))
