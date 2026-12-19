@@ -4,7 +4,7 @@
 // cards. A card shows the path of its file (from the project's root, the file name brighter, cut from the left when
 // long), its number, a title (pocketTitle), its line count and the whole piece highlighted as it is, by the language of its file: the card is as
 // wide as its longest line up to a cap, the code scrolls inside it beyond that or beyond 60% of the window's height. Cards lie over everything on the page but the session card (css/tools/pocket.css).
-// A new card stands at the right edge, under the cards already there; a card dragged by the mouse (more than 4 px) stays where it is dropped,
+// A new card stands at the right edge, under the cards already there; a card dragged by the mouse (more than 4 px) stays where it is dropped, partly past an edge if so (80×24 px of its head stay on screen),
 // also after a reload: its place is kept in fractions of the window (pos: x and y in 1/10000) and held inside the window when it shrinks.
 // The card's head (path, number, title, line count) is its handle: dragged, it carries the card; a double click on it goes to where the piece
 // came from, if that place is still there (pocketGo). The pin in the head pins the card or unpins it (a dot by the number). The code in a
@@ -12,6 +12,7 @@
 // one pushes out the oldest unpinned. The server keeps them in ~/.beacon/pocket (pocket.go): pinned cards for every project, the others per project. The
 // menu item «карман» shows and hides them (`beacon-pocket`). A card is never updated from the code. Nothing runs on its own: the blinking is
 // CSS, the cards are placed when they change and when the window changes size, pointer moves are listened to only while a card is pressed.
+const POCKET_KEEP = [80, 24];   // px of a card's head that stay in the window when it is dragged past an edge (pocketClamp)
 const POCKET_MAX = 9, POCKET_CODE = 32 << 10, POCKET_DRAG = 4, POCKET_POS = 1e4, POCKET_EDGE = 24, POCKET_TOP = 64;   // cards at most; bytes of code in a card at most (pocketCode in pocket.go); px a press moves before it is a drag; pos units in a window; px from the right edge and from the top for new cards
 const pocket = { on: lsGet('beacon-pocket', 1) ? 1 : 0, cards: [], hov: null, seq: 0, ver: 0, loaded: false, fresh: null };   // a card: { code, path, line, first, pin, root, pos? }; line: 1-based, first: its first line, trimmed; root: the project's folder as the page names it (myDir); pos: [x, y] once dragged
 // seq: the number of the last load of this folder's cards (a newer load or a change of folder makes an older answer stale); ver: counts changes made here;
@@ -59,16 +60,40 @@ function pocketLoad() {
 // another folder is about to open: its cards are not known yet, the pinned ones stay; nothing is saved until pocketLoad answers
 function pocketRoot() { pocket.seq++; pocket.loaded = false; pocket.cards = pocket.cards.filter(c => c.pin); pocketPaint(); }
 
+// Alt+A: with the peek window open (tools/peek.js) the code selected in its preview, else the editor's selection (nothing selected: the current line)
 function pocketPut() {
+  if (!$('peek').hidden && document.activeElement !== ta) return pocketPeek();
   if (pocketWait()) return;
   if (!cur) return flash('карман: нет открытого файла');
   const v = ta.value; let a = ta.selectionStart, b = ta.selectionEnd;
   if (a === b) { a = v.lastIndexOf('\n', a - 1) + 1; b = v.indexOf('\n', b); if (b < 0) b = v.length; }
-  const code = pocketCut(v.slice(a, b));
+  pocketAdd(v.slice(a, b), cur.path, lineAt(a) + 1);
+}
+// the lines of the preview the selection touches, as the text of the file: each line from its own element (.q, data-n its number), so the numbers
+// (drawn by CSS) and the blank padding lines (data-n empty) stay out; a line is taken from where the selection starts in it to where it ends.
+// Nothing selected in the preview: no card (the editor's line under the window is not what is meant)
+function pocketPeek() {
+  const h = pk.hits[pk.sel], s = getSelection(), box = $('pkPrev');
+  if (!h || !s.rangeCount || s.isCollapsed) return;
+  const r = s.getRangeAt(0); if (!box.contains(r.commonAncestorContainer)) return;
+  const out = []; let line = 0;
+  for (const q of box.querySelectorAll('.q[data-n]')) {
+    if (!q.dataset.n || !r.intersectsNode(q)) continue;
+    const part = document.createRange(); part.selectNodeContents(q);
+    if (q.contains(r.startContainer)) part.setStart(r.startContainer, r.startOffset);
+    if (q.contains(r.endContainer)) part.setEnd(r.endContainer, r.endOffset);
+    if (!line) line = +q.dataset.n; out.push(part.toString());
+  }
+  if (line) pocketAdd(out.join('\n'), h.path, line);
+}
+// a card of raw (a piece of the file at path, starting on its 1-based line), the way Alt+A makes one: blank lines around and the shared indent cut
+function pocketAdd(raw, path, line) {
+  if (pocketWait()) return;
+  const code = pocketCut(raw);
   if (!code) return flash('карман: здесь пусто');
   if (new TextEncoder().encode(code).length > POCKET_CODE) return flash('карман: кусок слишком большой');
-  const skip = /^\s*/.exec(v.slice(a, b))[0], line = lineAt(a + skip.lastIndexOf('\n') + 1) + 1;   // the line the piece starts at, after the blank lines cut off
-  const cards = pocket.cards.slice(), c = { code, path: cur.path, line, first: code.split('\n')[0].trim(), pin: false, root: myDir };
+  const skip = /^\s*/.exec(raw)[0]; line += skip.split('\n').length - 1;   // the line the piece starts at, after the blank lines cut off
+  const cards = pocket.cards.slice(), c = { code, path, line, first: code.split('\n')[0].trim(), pin: false, root: myDir };
   if (cards.length >= POCKET_MAX) { const old = cards.findIndex(x => !x.pin); if (old < 0) return flash('карман полон: все девять закреплены'); cards.splice(old, 1); }
   cards.push(c); pocket.fresh = c; pocketSet(cards); flash('в кармане · ' + cards.length);
 }
@@ -154,10 +179,11 @@ function pocketDrag(c, e) {
   };
   addEventListener('pointermove', move, true); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) addEventListener(t, end, true);
 }
-// a card's top left corner held inside the window
-function pocketClamp(x, y, el) { return [Math.max(0, Math.min(x, innerWidth - el.offsetWidth)), Math.max(0, Math.min(y, innerHeight - el.offsetHeight))]; }
+// a card's top left corner: the card may go partly past the left, right and bottom edges, never above the top (its head is there); a piece
+// of the head POCKET_KEEP px wide and tall always stays in the window, to be taken and brought back
+function pocketClamp(x, y, el) { const [kw, kh] = POCKET_KEEP, w = Math.min(kw, el.offsetWidth); return [Math.max(w - el.offsetWidth, Math.min(x, innerWidth - w)), Math.max(0, Math.min(y, innerHeight - kh))]; }
 // where the cards stand: a dragged one at its pos, the others one under another at the right edge by their real heights (a column that reaches
-// the bottom goes on in a column to the left of its widest card); every card held inside the window
+// the bottom goes on in a column to the left of its widest card); every card keeps a piece of its head in the window
 function pocketLayout() {
   pocketEl.hidden = !pocket.on || !pocket.cards.length; if (pocketEl.hidden) return;
   let x = innerWidth - POCKET_EDGE, y = POCKET_TOP, w = 0;   // w: the widest card of the column so far

@@ -5,7 +5,7 @@
    wide as its longest line, as tall as its code; only the window limits it (24px less than the window each way), beyond that the code scrolls inside it (no scrollbar shown).
    The head never widens the card (.pk-top takes no width of its own): the title and the path are cut with an ellipsis, the path from the left.
    The head is the handle; the code is selectable text. Colours come from the theme (--teal, --hot, --ink, --mute, --bg) and the code's syntax look. */
-#pocket { position: fixed; inset: 0; z-index: 25; pointer-events: none; }
+#pocket { position: fixed; inset: 0; z-index: 25; pointer-events: none; overflow: hidden; }   /* a card dragged past an edge is cut there: the page gets no scroll */
 #pocket[hidden] { display: none; }
 .pk-card { position: absolute; left: 0; top: 0; box-sizing: border-box; display: flex; flex-direction: column; width: max-content; min-width: 170px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); padding: 8px 12px 9px;
   font: 400 10px/15px var(--cf, ui-monospace), monospace; pointer-events: auto; color: var(--mute); border: 0;
