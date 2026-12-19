@@ -1,11 +1,18 @@
-/* «подсветка» (js/editor/rail.js): the block of the caret on a faint backing with an edge in the colour of its level, the blocks around it as thin
+/* «подсветка» (js/editor/rail.js): the block of the caret in a thin frame on a dark backing (as in the original mock-up), the blocks around it as thin
    brackets, the rest of the code dimmed. Static: no animation, no blur, nothing moves the text. Errors (<s>), the caret dot (<i>) and the edit marks
    (::before) are not spans and stay bright; the selection and the search have their own layers. */
 #hl .l.dm > span { opacity: .65; }   /* dimmed, still read easily (the owner: «светлее») */
 #rlBox, .rl-par { position: absolute; pointer-events: none; box-sizing: border-box; }
-#rlBox { right: 0; border-left: 3px solid var(--c, var(--lv1)); border-radius: 10px 0 0 10px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--c, var(--lv1)) 12%, transparent), color-mix(in srgb, var(--c, var(--lv1)) 4%, transparent) 60%, transparent);
-  box-shadow: inset 8px 0 12px -8px var(--c, var(--lv1)); }   /* a still glow at the edge only, inside the box */
+/* #rlBox keeps the exact lines of the block (top/height from rail.js); the frame (::before) stands a little outside them, so no line moves.
+   The fill is one dark colour for every theme: the colour of the level only tints the quiet grey-blue frame and corners. Nothing in the block is brighter: the rest is dimmed. */
+#rlBox { --k: color-mix(in srgb, color-mix(in srgb, var(--c, var(--lv1)) 30%, #4a6075) 70%, transparent); --kc: color-mix(in srgb, color-mix(in srgb, var(--c, var(--lv1)) 30%, #4a6075) 90%, transparent); }
+#rlBox::before, #rlBox::after { content: ""; position: absolute; pointer-events: none; box-sizing: border-box; }
+#rlBox::before { inset: -6px 14px -6px -14px; border: 1px solid var(--k); border-radius: 7px; background: rgba(9, 15, 24, .9);
+  box-shadow: 0 14px 18px -12px rgba(30, 70, 120, .35); }   /* a faint dark-blue band under the lower edge, the same in every theme */
+#rlBox .rl-n { position: absolute; z-index: 1; top: 0; right: 28px; font: 400 8px var(--mono); white-space: nowrap; }   /* the lines of the block: first in the colour of its level, last grey */
+#rlBox .rl-n[hidden] { display: none; } #rlBox .rl-n i { font-style: normal; letter-spacing: .24em; color: var(--kc); } #rlBox .rl-n em { font-style: normal; letter-spacing: .1em; margin-left: .3em; color: rgba(127, 150, 163, .55); }
+#rlBox::after { inset: -10px 10px -10px -18px; --g: linear-gradient(var(--kc), var(--kc));   /* two corner brackets just outside the frame: top left, bottom right */
+  background: var(--g) left top / 11px 1.5px no-repeat, var(--g) left top / 1.5px 11px no-repeat, var(--g) right bottom / 11px 1.5px no-repeat, var(--g) right bottom / 1.5px 11px no-repeat; }
 .rl-par { width: 12px; border: 1.5px solid var(--c, var(--lv1)); border-right: 0; border-radius: 10px 0 0 10px; opacity: .55; }
 #side #hlBtn.off { color: rgba(170,205,210,.6); } #side #hlBtn.off:hover { color: #fff; }
 #side #liveBtn.dis { opacity: .35; cursor: default; }   /* no Live while «подсветка» is on (rail.js) */
