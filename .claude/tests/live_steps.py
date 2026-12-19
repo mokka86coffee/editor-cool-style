@@ -78,6 +78,42 @@ with browser() as br:
     check('5 Live: on, saved, a note is there (by live_state)', on and again, live_state(pg))
     key(pg, 'Alt+l')
 
+    # 7. (Ш7, page side) a refused start (no node, old server…) → the error window in the middle, Live off, nothing in the lines, no «прервано»;
+    #    switched off by hand meanwhile → nothing; no connection → no window, Live waits (halted)
+    ev(pg, "window.__realCall = window.__realCall || call; 0")   # 0: a function as the result would be called by evaluate
+    def fake(msg, delay=0):   # op live fails with msg after delay ms; window.__thrown counts the failures
+        ev(pg, "window.__thrown = 0; call = async (op, args) => { if (op !== 'live') return __realCall(op, args); await new Promise(z => setTimeout(z, %d)); __thrown++; throw new Error('%s'); }; 0" % (delay, msg))
+    UE = "(e => ({shown: !!e && !e.hidden, text: e ? e.querySelector('.ue-text').textContent : ''}))(document.getElementById('uiErr'))"
+    fake('node not found'); pg.focus('#ta'); key(pg, 'Alt+l')
+    shown = waits(pg, "(e => !!e && !e.hidden)(document.getElementById('uiErr'))", 'the error window', 5)
+    w, s = ev(pg, UE), live_state(pg)
+    check('7a refused start: the window with the reason, Live off, nothing in the lines', shown and 'node' in w['text'] and 'прерван' not in w['text'] and not s['on'] and not ev(pg, "document.querySelectorAll('#hl .lv').length"), [w, s])
+    key(pg, 'Escape')
+    fake('node not found', 600); pg.focus('#ta'); key(pg, 'Alt+l', .05); key(pg, 'Alt+l')
+    waits(pg, "window.__thrown > 0", 'the late failure', 5); waits(pg, "false", 'a window that should not come', .4)
+    check('7b switched off by hand during the start: no window', not ev(pg, UE)['shown'], ev(pg, UE))
+    fake('offline'); pg.focus('#ta'); key(pg, 'Alt+l')
+    waits(pg, "window.__thrown > 0", 'the offline failure', 5); halted = waits(pg, lambda s: live_state(pg)['halted'], 'Live waiting for the connection', 3)
+    check('7c no connection: no window, Live stays on and waits', halted and live_state(pg)['on'] and not ev(pg, UE)['shown'], [live_state(pg), ev(pg, UE)])
+    key(pg, 'Alt+l'); ev(pg, "call = __realCall; 0")
+
+    # 8. (Ш8) the three dots on «live» while it runs, waits for the save or for the connection; no words «live…» / «jest»; the dots go after
+    DOTS = "(b => { const w = b.querySelector(':scope > .wdots'); return {on: !!w && !w.hidden, n: w ? w.querySelectorAll('i').length : 0, moving: !!w && !w.hidden && w.getAnimations({subtree: true}).length > 0, text: b.textContent, el: w}; })($('liveBtn'))"
+    dots = lambda: {k: v for k, v in ev(pg, DOTS).items() if k != 'el'}
+    fake('offline'); pg.focus('#ta'); key(pg, 'Alt+l'); waits(pg, lambda s: live_state(pg)['halted'], 'Live waiting for the connection', 3)
+    d0 = dots(); key(pg, 'Alt+l'); ev(pg, "call = __realCall; 0")
+    check('8a waiting for the connection: the dots', d0['on'] and d0['n'] == 3, d0)
+    open_file(pg, 'b.js'); pg.focus('#ta'); key(pg, 'Alt+l')
+    waits(pg, lambda s: live_state(pg)['busy'], 'the slow run', 5); d1 = dots(); ev(pg, "window.__dots = " + DOTS.replace("})($('liveBtn'))", "})($('liveBtn')).el; 0"))
+    ok = waits(pg, lambda s: not live_state(pg)['busy'], 'the slow run to end', 15); d2 = dots()
+    check('8b running: three moving dots, no «…» or «jest» in the button', d1['on'] and d1['n'] == 3 and d1['moving'] and '…' not in d1['text'] and 'jest' not in d1['text'], d1)
+    same = ev(pg, "window.__dots === $('liveBtn').querySelector('.wdots')")
+    check('8c run over: no dots; the dots were one element through the run', ok and not d2['on'] and same, [d2, same])
+    key(pg, 'Alt+l'); type_text(pg, 'const b = 5;\nb //?\n'); key(pg, 'Alt+l'); d3 = dots()
+    save(pg); ok = waits(pg, lambda s: not live_state(pg)['busy'] and live_state(pg)['items'] > 0, 'the run after save', 15); d4 = dots()
+    check('8d on with unsaved edits: dots until saved, none after the run', d3['on'] and ok and not d4['on'], [d3, d4])
+    key(pg, 'Alt+l'); open_file(pg, 'a.js')
+
     check('6 no page errors', not pg.errs, pg.errs)
     stop(srv)
 done('live steps')

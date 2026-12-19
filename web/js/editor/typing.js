@@ -4,7 +4,7 @@ function insert(text) { ta.focus({ preventScroll: true }); if (!document.execCom
 const PAIR = { '(': ')', '[': ']', '{': '}' };
 const CLOSE = { ...PAIR, '"': '"', "'": "'", '`': '`' };   // what each opener pairs with: a quote closes with itself
 const single = (c, before) => CLOSE[c] === c && (/[\p{L}\p{N}_\\]/u.test(before || '') || before === c);   // a quote after a letter (don't), a backslash or the same quote is not an opening one
-ta.addEventListener('input', () => { energy = Math.min(1, energy + .22); if (cur) { cur.dirty = ta.value !== cur.saved; cur.closing = false; if (cur.lv && cur.lv.items.size) cur.lv.stale = cur.dirty; } rescan(); reveal(); draw(); paintTabs(); if (!flashMsg) paintTag(); });
+ta.addEventListener('input', () => { energy = Math.min(1, energy + .22); if (cur) { const was = cur.dirty; cur.dirty = ta.value !== cur.saved; cur.closing = false; if (cur.lv && cur.lv.items.size) cur.lv.stale = cur.dirty; if (cur.lv && cur.lv.on && was !== cur.dirty) paintLive(); } rescan(); reveal(); draw(); paintTabs(); if (!flashMsg) paintTag(); });
 ta.addEventListener('keyup', e => { if (/^(Arrow|Page|Home|End)/.test(e.key)) reveal(); });
 document.addEventListener('selectionchange', () => { if (document.activeElement === ta) queueDraw(); });
 edBody.addEventListener('scroll', () => { edBody.style.setProperty('--top', Math.min(48, edBody.scrollTop) + 'px'); queueDraw(); }, { passive: true });

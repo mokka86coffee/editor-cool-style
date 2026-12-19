@@ -30,7 +30,7 @@ with browser() as br:
     waits(pg, f"{LV.replace('$(', G + '(')}.old > 20", 'the old run to stream again', 15)
     type_text(pg, NEW); pg.focus('#ta'); key(pg, 'Meta+s', .05); key(pg, 'Meta+s', .05)
     ok = waits(pg, f"!{LV.replace('$(', G + '(')}.busy", 'the last run to end', 15); time.sleep(.5); s = ev(pg, LV)
-    check('3 two saves in a row: only the last run\'s value, the button is not stuck', ok and s['nw'] >= 1 and s['old'] == 0 and not s['btn'].endswith('…'), s)
+    check('3 two saves in a row: only the last run\'s value, the button is not stuck', ok and s['nw'] >= 1 and s['old'] == 0 and not live_state(pg)['busy'], s)   # the button shows dots, not words: Live is told by its state
 
     # the answer held back instead (the new run's own events come before it): they are kept, then shown, and the run ends
     ev(pg, "(() => { const real = call; call = async (op, args) => { if (op === 'live') await new Promise(z => setTimeout(z, 400)); const r = await real(op, args); if (op === 'live') await new Promise(z => setTimeout(z, 1500)); return r; }; })()")

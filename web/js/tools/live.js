@@ -11,8 +11,15 @@ function liveNote(lv, line) {
 function paintLive() {
   const b = $('liveBtn'), d = cur, lv = d && d.lv;
   if (!d || !LIVE_EXT.test(d.path) || demo) { b.textContent = ''; return; }
+  if (lv && lv.fault) { const t = lv.fault; lv.fault = null; uiErr(t); }                  // a start that failed: the window, shown once the file is in front
   const t = lv && lv.tests;
-  b.textContent = !lv || !lv.on ? 'live' : lv.busy ? (lv.jestBusy ? 'live · jest…' : 'live…') : 'live' + (t ? ` ✓${t.pass}${t.fail ? ` ✗${t.fail}` : ''}` : '');
+  // waiting (the connection, the save) or working (the run, Jest): three dots and no words; the label is its own text node, so the
+  // dots' element stays and their motion does not start over on each event of the run
+  const wait = !!(lv && lv.on && (lv.busy || lv.jestBusy || lv.halted || d.dirty));
+  const label = 'live' + (lv && lv.on && !wait && t ? ` ✓${t.pass}${t.fail ? ` ✗${t.fail}` : ''}` : '');
+  if (!b.firstChild || b.firstChild.nodeType !== 3) { b.textContent = ''; b.appendChild(document.createTextNode('')); }
+  if (b.firstChild.data !== label) b.firstChild.data = label;
+  waitDots(b, wait);
   b.className = 'cap' + (lv && lv.on ? ' on' : '') + (lv && lv.busy ? ' run' : '') + (lv && lv.on && !lv.busy && t && t.fail ? ' bad' : '');
 }
 // Until the server answers with the new run's number, lv.run is 0 (the server counts from 1) and every Live event is kept in
@@ -20,6 +27,8 @@ function paintLive() {
 // answer to the latest request (two saves in a row) sets the number, then the kept events go through onLive, which drops what
 // belongs to other runs. Past LIVE_EARLY kept events the oldest go and the run gets a warning on line 1 saying how many.
 // A request cut off by the lost connection leaves Live on, marked halted: it runs again when the socket is back.
+// A refused start (no node, old server…) switches Live off and opens the error window (uiErr), not a line or the tag; no word «прервано»;
+// if Live was switched off meanwhile, nothing is shown.
 const LIVE_EARLY = 5000;
 async function runLive(d) {
   const lv = d.lv; lv.items = new Map(); lv.tests = null; lv.stale = false; lv.halted = false; lv.busy = true; lv.jestBusy = false; lv.run = 0; lv.early = []; lv.lost = 0; if (d === cur) { queueDraw(); paintLive(); }
@@ -29,7 +38,9 @@ async function runLive(d) {
   catch (e) {
     if (lv.ask !== ask) return; lv.early = null; lv.busy = false; lv.jestBusy = false;
     if (e.message === 'offline' || e.message === 'not in session') { lv.halted = true; if (d === cur) paintLive(); return; }
-    lv.on = false; paintLive(); flash(({ 'node not found': 'для live нужен node, а его нет в PATH', 'unknown command': 'сервер старой версии: перезапустите его' })[e.message] || ERR[e.message] || e.message, true); return;
+    if (!lv.on) return;                                                                   // switched off by hand meanwhile: nothing to say
+    lv.on = false; lv.fault = ({ 'node not found': 'для live нужен node, а его нет в PATH', 'unknown command': 'сервер старой версии: перезапустите его' })[e.message] || ERR[e.message] || e.message;
+    if (d === cur) paintLive(); return;
   }
   if (lv.ask !== ask || !lv.early) return;                                                // a later request, or Live off / cut off meanwhile
   const early = lv.early, lost = lv.lost; lv.early = null; lv.run = run;
