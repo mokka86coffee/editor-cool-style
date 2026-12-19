@@ -7,6 +7,9 @@
    spotTip.show(at, sev, html, place) / hide(): the speech bubble (#dgTip, css/editor/spots.css); at = {x, top, bottom} in the window (x: where the tail
    points, top/bottom: the line's box); place 'above' (the default) rises over the line and opens down only with no room above inside the field,
    'below' always opens down; html is put as it is: escape the text with esc() first.
+   spotPins.show(items) / hide() / shown() / mark(line) / field(): the bubbles left after a save (#dgPins, one .dg-pin per line, the look of #dgTip);
+   items = [{line, at, sev, html}] in line order; each rises over its line inside field() (the editor's box less the minimap), down only with no room
+   above. An element stays with its line between shows (no second pop); mark(line) brightens that line's bubble, -1 none.
    spotHover.push(fn): one mousemove over the editor, once per frame: fn({line, x, y, colAt}) (line from 0, colAt() the column from 0 under the mouse),
    fn(null) when the mouse leaves. */
 const SPOT_SRC = {};
@@ -50,6 +53,44 @@ const spotTip = (() => {
       el.classList.toggle('down', !up);
       el.style.left = left.toFixed(0) + 'px'; el.style.top = (up ? at.top - h - 10 : at.bottom + 10).toFixed(0) + 'px';
       el.style.setProperty('--tx', Math.max(12, Math.min(w - 12, at.x - left)).toFixed(0) + 'px');
+    },
+  };
+})();
+
+const spotPins = (() => {
+  const wrap = document.createElement('div'); wrap.id = 'dgPins'; document.body.appendChild(wrap);
+  let by = new Map(), on = -1; const free = [];                                            // by: line → its bubble now; free: hidden ones to reuse
+  const field = () => {                                                                    // the field's box, the minimap's strip taken off its right
+    const b = spotTip.box(), m = document.getElementById('map'); let right = b.right;
+    if (m && !m.hidden) { const r = m.getBoundingClientRect(); if (r.width && r.left < right && r.right > b.left) right = r.left; }
+    return { left: b.left, top: b.top, right, bottom: b.bottom };
+  };
+  const hide = el => { el.hidden = true; el.classList.remove('on'); free.push(el); };
+  return {
+    field,
+    shown: () => by.size > 0,
+    hide() { for (const el of by.values()) hide(el); by = new Map(); },   // `on` stays: the mouse is still where it was
+    mark(line) { if (line === on) return; on = line; for (const [n, el] of by) el.classList.toggle('on', n === line); },
+    show(items) {
+      const f = field(), next = new Map(), els = [];
+      wrap.style.setProperty('--pinw', Math.max(120, f.right - f.left - 12).toFixed(0) + 'px');
+      for (const it of items) {                                                            // 1. write: the text and colour of all, at once
+        let el = by.get(it.line);
+        if (el) by.delete(it.line); else { el = free.pop() || wrap.appendChild(document.createElement('div')); el.hidden = false; }
+        el.className = `dg-pin ${it.sev}${it.line === on ? ' on' : ''}`; el.dataset.line = it.line;
+        if (el._h !== it.html) { el.innerHTML = it.html; el._h = it.html; }
+        el.style.left = '0px'; el.style.top = '0px'; next.set(it.line, el); els.push(el);
+      }
+      for (const el of by.values()) hide(el);
+      by = next;
+      const sz = els.map(el => [el.offsetWidth, el.offsetHeight]);                         // 2. read: one layout for all
+      items.forEach((it, i) => {                                                           // 3. place: over its line, the tail at the place
+        const [w, h] = sz[i], el = els[i], at = it.at;
+        const left = Math.max(f.left + 6, Math.min(f.right - w - 6, at.x - w + 24)), up = at.top - h - 10 >= f.top + 4;
+        el.classList.toggle('down', !up);
+        el.style.left = left.toFixed(0) + 'px'; el.style.top = (up ? at.top - h - 10 : at.bottom + 10).toFixed(0) + 'px';
+        el.style.setProperty('--tx', Math.max(12, Math.min(w - 12, at.x - left)).toFixed(0) + 'px');
+      });
     },
   };
 })();

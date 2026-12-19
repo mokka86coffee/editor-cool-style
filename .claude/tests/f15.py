@@ -41,10 +41,12 @@ export function SignalList({ title, items, onSelect, highlighted = false }: Prop
 """
 REACT = ("export function useState<T>(v: T): [T, (v: T) => void] { return [v, () => {}]; }\n"
          "export function useCallback<T>(f: T, deps: unknown[]): T { return f; }\n")
+def tsl(n, errs, warns=()):                                                                   # n lines: a TypeScript error on each of errs, an ESLint warning on each of warns
+    return ''.join(f"export const error_on_line_{i}: number = 'line {i}';\n" if i in errs else f'console.log({i});\n' if i in warns else f'export const v{i} = {i};\n' for i in range(1, n + 1))
 BIG = ''.join((f'console.log({i});\n' if 2440 <= i < 2540 and i % 2 == 0 else f'export const v{i} = {i};\n') for i in range(5000))
 d = project({'tsconfig.json': '{"compilerOptions":{"strict":true,"module":"esnext","moduleResolution":"bundler","target":"es2020","jsx":"preserve","noEmit":true}}',
              'package.json': '{"name":"p"}', 'node_modules/eslint/package.json': '{"name":"eslint","main":"index.js"}', 'node_modules/eslint/index.js': STUB,
-             'app.ts': APP, 'live.js': 'const a = 2;\nconsole.log(a * 3);\n', 'screen.tsx': SCREEN, 'react.ts': REACT, 'big.ts': BIG,
+             'app.ts': APP, 'live.js': 'const a = 2;\nconsole.log(a * 3);\n', 'screen.tsx': SCREEN, 'react.ts': REACT, 'big.ts': BIG, 'pins.ts': tsl(30, {5, 20}, {12}),
              'app.go': 'package main\n\nfunc main() {\n}\n'})
 os.symlink(TS, os.path.join(d, 'node_modules', 'typescript'))
 SHOT = os.environ.get('F15_SHOT')
@@ -131,6 +133,7 @@ with browser() as br:
     # Р2 · no message text in the line, no dot on the edge (D158, D163 cancelled 2026-12-18): the place itself is marked, the text is in the bubble
     open_file(pg, 'screen.tsx'); to_end_of(pg, 11); pg.keyboard.type(' '); save(pg); lines_with(pg, lambda n: len(n) == 3)
     ev(pg, "(() => { ta.setSelectionRange(0, 0); edBody.scrollLeft = 0; queueDraw(); })()"); frame(pg)
+    pg.focus('#ta'); key(pg, 'Escape')                                                          # the bubbles left by the save go: the checks below are of the single #dgTip
     check('Р2: no message text and no dot in the lines', ev(pg, "!hl.querySelector('.dg, .dg-dot, .dg-u') && ![...cur.dg.by.values()].flat().some(m => hl.textContent.includes(dgText(m).slice(0, 20)))"), ev(pg, "hl.textContent.slice(0, 300)"))
     TIP = "(() => { const t = document.getElementById('dgTip'); return t && !t.hidden ? t.textContent : null; })()"
     FULL = "(L => [...new Set(cur.dg.by.get(L).map(dgText))].join(''))"                       # the bubble: all the line's messages
@@ -208,6 +211,37 @@ with browser() as br:
     pg.set_viewport_size({'width': 1440, 'height': 900}); wait(pg, "innerWidth === 1440", 'the window to widen'); ev(pg, "(() => { edBody.scrollLeft = 0; queueDraw(); })()")
     check('wide again: the same marks', len(notes(pg)) == n0, notes(pg))
     for p in places(pg)[:1]: ev(pg, "ta.focus()"); bubble(pg, p, '1440 px')
+    # Подсказки после сохранения, правка 1: after a save every place in view gets its own bubble (#dgPins), wherever the caret is; a key takes them away
+    PINS = """[...document.querySelectorAll('#dgPins .dg-pin:not([hidden])')].map(e => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e), tl = getComputedStyle(e, '::before');
+      return { line: +e.dataset.line, sev: e.classList.contains('warn') ? 'warn' : 'error', text: e.textContent, box: [r.left, r.top, r.right, r.bottom], on: e.classList.contains('on'),
+        down: e.classList.contains('down'), stk: e.classList.contains('stk'), border: cs.borderTopColor,
+        tx: tl.content !== 'none' && tl.content !== '' && tl.display !== 'none' ? r.left + parseFloat(tl.left) + parseFloat(tl.width) / 2 : null }; }).sort((a, b) => a.line - b.line)"""
+    PSET = "[...document.querySelectorAll('#dgPins .dg-pin:not([hidden])')].every(e => e.getAnimations().every(a => a.playState === 'finished'))"
+    NPINS = "document.querySelectorAll('#dgPins .dg-pin:not([hidden])').length"
+    def pins(pg): frame(pg); waits(pg, PSET, 'the bubbles to settle'); return ev(pg, PINS)
+    def pins_n(pg, k): waits(pg, f"{NPINS} === {k}", f'{k} bubbles', 15); return pins(pg)
+    def save_at(pg, name):                                                                   # the caret at the end of line 1 (no message there), a space, a save
+        open_file(pg, name); time.sleep(.3); ev(pg, "(() => { edBody.scrollTop = 0; edBody.scrollLeft = 0; })()"); to_end_of(pg, 1); pg.keyboard.type(' '); save(pg)
+    pg.mouse.move(5, 5); save_at(pg, 'pins.ts'); ps = pins_n(pg, 3); pl = {q['line']: q for q in places(pg)}
+    check('после сохранения: пузырёк у каждого места (5, 12, 20), каретка на строке 1 без сообщений', [p['line'] for p in ps] == [5, 12, 20] and ev(pg, TIP) is None, [ps, ev(pg, TIP)])
+    for p in ps:
+        q = pl.get(p['line']); full = ev(pg, f"{FULL}({p['line']})")
+        check(f"... строка {p['line']}: все сообщения строки, хвостик к месту, над строкой (под ней только без места сверху)", q and p['text'] == full and p['tx'] is not None
+              and abs(p['tx'] - (q['cx'] or q['x'])) <= 10 and (p['box'][3] <= q['top'] + .5 or p['down'] and p['box'][1] >= q['bottom'] - .5), [p, q, full])
+    check('... предупреждение — жёлтый пузырёк, ошибки — красные', [p['sev'] for p in ps] == ['error', 'warn', 'error'] and '255, 214, 74' in ps[1]['border'], ps)
+    ev(pg, "ta.blur()"); check('... blur: пузырьки остаются', len(pins(pg)) == 3, pins(pg))
+    ev(pg, "(() => { ta.focus(); ta.setSelectionRange(starts[4], starts[4]); queueDraw(); })()"); frame(pg)
+    check('... каретка на строке 5 с пузырьком: #dgTip его не повторяет', ev(pg, TIP) is None and len(pins(pg)) == 3, [ev(pg, TIP), pins(pg)])
+    pg.mouse.move(pl[5]['x'], pl[5]['y']); time.sleep(.1); pg.mouse.move(pl[5]['x'] + 1, pl[5]['y']); time.sleep(.3); ps = pins(pg)
+    check('... мышь на месте строки 5: её пузырёк выделен, второго нет', [p['line'] for p in ps if p['on']] == [5] and ev(pg, TIP) is None, [[p['on'] for p in ps], ev(pg, TIP)])
+    pg.mouse.move(5, 5); time.sleep(.1); key(pg, 'ArrowDown')
+    check('... клавиша: пузырьки уходят', waits(pg, f"{NPINS} === 0", 'the bubbles to go'), pins(pg))
+    save_at(pg, 'pins.ts'); ps = pins_n(pg, 3); check('... новое сохранение: снова у всех мест', [p['line'] for p in ps] == [5, 12, 20], ps)
+    ev(pg, "edBody.scrollTop = 3 * LH"); frame(pg); k0 = ev(pg, NPINS); time.sleep(.4); ps = pins(pg)
+    check('... прокрутка: уходят сразу и возвращаются после остановки у видимых строк', k0 == 0 and [p['line'] for p in ps] == [5, 12, 20], [k0, ps])
+    key(pg, 'Escape'); ev(pg, "(() => { ta.focus(); ta.setSelectionRange(starts[19], starts[19]); queueDraw(); })()"); full = ev(pg, f"{FULL}(20)")
+    check('... пузырьки ушли: каретка на строке 20 — прежний пузырёк каретки', ev(pg, NPINS) == 0 and waits(pg, f"{TIP} === {json.dumps(full)}", 'the caret bubble'), [ev(pg, NPINS), ev(pg, TIP)])
+    ev(pg, "(() => { ta.setSelectionRange(0, 0); queueDraw(); })()")
     if os.environ.get('R2_SHOT'):                                                                       # Р2 picture: a red and a yellow mark, the bubble open over the error
         p = [x for x in places(pg) if 'error' in x['cls']]; p and place_tip(pg, p[0]); time.sleep(.3); pg.screenshot(path=os.environ['R2_SHOT']); pg.mouse.move(5, 5)
     if SHOT:
