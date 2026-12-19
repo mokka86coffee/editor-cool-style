@@ -40,7 +40,7 @@ async function defOpen() {
 }
 function dfPaint() {
   const el = $('df'), code = $('dfCode'), b = df.defs[df.i], many = df.defs.length > 1; el.hidden = false;
-  $('dfPath').textContent = b ? '\u200e' + b.path + ':' + b.line : ''; $('dfPath').hidden = !b; $('dfCount').textContent = many ? `${df.i + 1}/${df.defs.length}${df.more ? '+' : ''}` : '';
+  $('dfPath').textContent = b ? '\u200e' + b.path + ':' + b.line : ''; $('dfPath').hidden = $('dfClip').hidden = !b; $('dfCount').textContent = many ? `${df.i + 1}/${df.defs.length}${df.more ? '+' : ''}` : '';
   if (!b) code.innerHTML = `<span class="q note">${df.pkg ? 'из пакета ' + esc(df.pkg) : 'объявление «' + esc(df.name) + '» не найдено'}</span>`;
   else { const L = langOf(b.path), st = scan(b.lines.join('\n'), L).states;
     code.innerHTML = b.lines.map((l, i) => `<span class="q${b.from + i === b.line ? ' at' : ''}" data-n="${b.from + i}">${l.length > 600 ? esc(l.slice(0, 600)) + '…' : paint(l, st[i], L) || ' '}</span>`).join('') + (b.cut ? `<span class="q note">… ещё ${b.all - b.lines.length} строк: блок длинный, показано начало</span>` : ''); }
@@ -83,4 +83,5 @@ $('df').addEventListener('focusout', e => { if (!$('df').contains(e.relatedTarge
 // the card opens only on a page left as it was at the click. A modifier alone does not count, nor the key or click that asked
 ['keydown', 'pointerdown'].forEach(t => addEventListener(t, e => { if (df.wait && df.wait === df.seq && e.timeStamp > df.t && !/^(Meta|Control|Shift|Alt)$/.test(e.key || '')) df.seq++; }, true));
 $('dfX').addEventListener('click', () => dfClose(true)); $('dfPath').addEventListener('click', dfGo);
+$('dfClip').addEventListener('click', () => { if (pocketDef(true)) dfClose(true); });   // the paperclip: all the shown code into the pocket (tools/pocket.js), the window goes
 addEventListener('resize', () => dfClose());

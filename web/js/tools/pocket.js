@@ -60,36 +60,40 @@ function pocketLoad() {
 // another folder is about to open: its cards are not known yet, the pinned ones stay; nothing is saved until pocketLoad answers
 function pocketRoot() { pocket.seq++; pocket.loaded = false; pocket.cards = pocket.cards.filter(c => c.pin); pocketPaint(); }
 
-// Alt+A: with the peek window open (tools/peek.js) the code selected in its preview, else the editor's selection (nothing selected: the current line)
+// Alt+A: with the definition window open (tools/def.js) the code selected in it, with the peek window open (tools/peek.js) the code selected in its
+// preview, else the editor's selection (nothing selected: the current line)
 function pocketPut() {
-  if (!$('peek').hidden && document.activeElement !== ta) return pocketPeek();
+  if (!$('df').hidden) return pocketDef();
+  if (!$('peek').hidden && document.activeElement !== ta) { const h = pk.hits[pk.sel]; return h && pocketPane($('pkPrev'), pk.lines, pk.from, h.path); }
   if (pocketWait()) return;
   if (!cur) return flash('карман: нет открытого файла');
   const v = ta.value; let a = ta.selectionStart, b = ta.selectionEnd;
   if (a === b) { a = v.lastIndexOf('\n', a - 1) + 1; b = v.indexOf('\n', b); if (b < 0) b = v.length; }
   pocketAdd(v.slice(a, b), cur.path, lineAt(a) + 1);
 }
-// the lines of the preview the selection touches, as the text of the file: each line from its own element (.q, data-n its number), so the numbers
-// (drawn by CSS) and the blank padding lines (data-n empty) stay out; a line is taken from where the selection starts in it to where it ends.
-// The text comes from the lines as read (pk.lines), not from the page: the preview shows a line over 600 characters cut with '…' and a blank one as ' '.
-// Nothing selected in the preview: no card (the editor's line under the window is not what is meant)
-function pocketPeek() {
-  const h = pk.hits[pk.sel], s = getSelection(), box = $('pkPrev');
-  if (!h || !s.rangeCount || s.isCollapsed) return;
-  const r = s.getRangeAt(0); if (!box.contains(r.commonAncestorContainer)) return;
+// the definition shown now (df.defs[df.i]) into the pocket: the code selected in the window, or with all every line it shows (the paperclip). True: a card was made
+function pocketDef(all) { const b = df.defs[df.i]; return !!b && pocketPane($('dfCode'), b.lines, b.from, b.path, all) === true; }
+// the lines of a code window (box: the peek preview or the definition window) the selection touches, as the text of the file at path: each line from
+// its own element (.q, data-n its number), so the numbers (drawn by CSS) and the blank padding lines (data-n empty) stay out; a line is taken from
+// where the selection starts in it to where it ends; all: every line, no selection needed.
+// The text comes from the lines as read (lines, the first of them line from), not from the page: a line over 600 characters is shown cut with '…'
+// and a blank one as ' '. Nothing selected in the window: no card (the editor's line under the window is not what is meant)
+function pocketPane(box, lines, from, path, all) {
+  const s = getSelection(), r = all || !s.rangeCount || s.isCollapsed ? null : s.getRangeAt(0);
+  if (!all && (!r || !box.contains(r.commonAncestorContainer))) return;
   const at = (q, node, off) => { const x = document.createRange(); x.setStart(q, 0); x.setEnd(node, off); return x.toString().length; };   // characters shown before a point of q
   const raw = (l, o) => !l.length ? 0 : l.length > 600 && o > 600 ? l.length : o;   // a shown offset in the line as read: past the cut ('…' included) is its real end
   const out = []; let line = 0;
   for (const q of box.querySelectorAll('.q[data-n]')) {
-    if (!q.dataset.n || !r.intersectsNode(q)) continue;
-    const l = pk.lines && pk.lines[q.dataset.n - pk.from]; if (l === undefined) continue;
-    const a = q.contains(r.startContainer) ? raw(l, at(q, r.startContainer, r.startOffset)) : 0;
-    const b = q.contains(r.endContainer) ? raw(l, at(q, r.endContainer, r.endOffset)) : l.length;
+    if (!q.dataset.n || r && !r.intersectsNode(q)) continue;
+    const l = lines && lines[q.dataset.n - from]; if (l === undefined) continue;
+    const a = r && q.contains(r.startContainer) ? raw(l, at(q, r.startContainer, r.startOffset)) : 0;
+    const b = r && q.contains(r.endContainer) ? raw(l, at(q, r.endContainer, r.endOffset)) : l.length;
     if (!line) line = +q.dataset.n; out.push(l.slice(a, b));
   }
-  if (line) pocketAdd(out.join('\n'), h.path, line);
+  if (line) return pocketAdd(out.join('\n'), path, line);
 }
-// a card of raw (a piece of the file at path, starting on its 1-based line), the way Alt+A makes one: blank lines around and the shared indent cut
+// a card of raw (a piece of the file at path, starting on its 1-based line), the way Alt+A makes one: blank lines around and the shared indent cut; true when made
 function pocketAdd(raw, path, line) {
   if (pocketWait()) return;
   const code = pocketCut(raw);
@@ -98,7 +102,7 @@ function pocketAdd(raw, path, line) {
   const skip = /^\s*/.exec(raw)[0]; line += skip.split('\n').length - 1;   // the line the piece starts at, after the blank lines cut off
   const cards = pocket.cards.slice(), c = { code, path, line, first: code.split('\n')[0].trim(), pin: false, root: myDir };
   if (cards.length >= POCKET_MAX) { const old = cards.findIndex(x => !x.pin); if (old < 0) return flash('карман полон: все девять закреплены'); cards.splice(old, 1); }
-  cards.push(c); pocket.fresh = c; pocketSet(cards); flash('в кармане · ' + cards.length);
+  cards.push(c); pocket.fresh = c; pocketSet(cards); flash('в кармане · ' + cards.length); return true;
 }
 // pocketFind: the 0-based line of text where the piece starts now: its saved line when that line (trimmed) is still its first line, else the
 // line with the same text nearest to the saved one; -1 when there is none
