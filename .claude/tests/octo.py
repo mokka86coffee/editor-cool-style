@@ -3,6 +3,9 @@
 # arrows go round, Enter goes into a folder, Backspace up to the root, no «..» in the root; letters filter (the code stays as it was),
 # Enter opens the match, no match = the best file of the project; Esc clears, the second closes; the open file is marked;
 # Cmd+F, Alt+G, Alt+T close it; folders of 80 files: labels do not cross (1440×900 and 1024×700); not a git folder: no colours.
+# Step 2: closed = no pictures and a 0×0 canvas; open ≈ 15 pictures a second, not 60; < 1.5 ms a picture on 80 tentacles at CPU×4;
+# a new level grows; edFull and reduced motion: one still picture per event; 9 themes take --lv1 and the radar's colours;
+# 120 files of one extension: a group, inside it groups by alphabet, two rings; no labels cross anywhere; a space first is ignored.
 #   python3 .claude/tests/octo.py        (OCTO_SHOTS=<folder>: also the screenshots for the owner)
 from beacon_test import *
 import subprocess
@@ -15,6 +18,8 @@ def tree_files():
     for n in ('Button.tsx', 'Card.tsx', 'Modal.tsx', 'deep.ts'): f[f'src/app/components/ui/{n}'] = 'export {};\n'
     for i in range(80): f[f'big/f{i:02d}.{EXT[i % len(EXT)]}'] = 'x\n'
     for i in range(80): f[f'many/m{i:02d}.ts'] = 'x\n'
+    for i in range(120): f[f'huge/h{i:03d}.ts'] = 'x\n'
+    for i in range(int(os.environ.get('OCTO_MIX', '30'))): f[f'mix/a.e{i:02d}'] = f[f'mix/b.e{i:02d}'] = 'x\n'
     return f
 def changed_repo():
     d = project(tree_files(), git=True)
@@ -42,6 +47,18 @@ def compare(br):   # glued by a page (no PIL): both at 2× pixels, the body at t
     pg = br.new_page(viewport={'width': 1286 * 2 + 20, 'height': 1132}, device_scale_factor=1)
     pg.set_content(f'<body style="margin:0;background:#000;display:flex;gap:20px"><img src="{b64(REF, "image/webp")}" width=1286 height=1132><img src="{b64(os.path.join(SHOTS, "cmp-ours.png"), "image/png")}" width=1286 height=1132></body>')
     time.sleep(.5); pg.screenshot(path=os.path.join(SHOTS, 'cmp.png')); pg.close()
+def glue(br, files, out, cols, w, h):   # several screenshots in one picture, by a page
+    if not SHOTS: return
+    import base64
+    imgs = ''.join(f'<img src="data:image/png;base64,{base64.b64encode(open(os.path.join(SHOTS, f), "rb").read()).decode()}" width={w} height={h}>' for f in files)
+    pg = br.new_page(viewport={'width': cols * w + (cols - 1) * 6, 'height': -(-len(files) // cols) * (h + 6)}, device_scale_factor=1)
+    pg.set_content(f'<body style="margin:0;background:#000;display:grid;grid-template-columns:repeat({cols},{w}px);gap:6px">{imgs}</body>')
+    time.sleep(.5); pg.screenshot(path=os.path.join(SHOTS, out)); pg.close()
+def draws(pg, sec, frames=False):   # pictures a second (and the scene's frames a second)
+    d0, f0 = ev(pg, '[oc.draws, oc.ticks]'); time.sleep(sec); d1, f1 = ev(pg, '[oc.draws, oc.ticks]')
+    return ((d1 - d0) / sec, (f1 - f0) / sec) if frames else (d1 - d0) / sec
+LIT = "[...document.querySelectorAll('#ocLabs .oc-lab')].filter(e => !e.classList.contains('dim')).map(e => [e.textContent, +getComputedStyle($('ocLabs')).opacity * +getComputedStyle(e).opacity]).filter(x => x[1] < .85)"
+CENTRE = "(() => { const r = $('oc').getBoundingClientRect(); return [r.left + oc.cx, r.top + oc.cy]; })()"
 
 BIN = build()
 with browser() as br:
@@ -51,7 +68,7 @@ with browser() as br:
     # ---- no file open: the root; Cmd+P and Alt+O as they were ----
     key(pg, 'Meta+o', .4)
     check('Cmd+O with no file: the octopus on the root', is_open(pg) and ev(pg, "oc.dir === ''"), ev(pg, "[oc.on, oc.dir]"))
-    check('the root has no «..»', '..' not in names(pg) and names(pg)[:2] == ['big', 'many'], names(pg))
+    check('the root has no «..»', '..' not in names(pg) and names(pg)[:4] == ['big', 'huge', 'many', 'mix'], names(pg))
     check('the root: folders first, then files', names(pg)[-2:] == ['package.json', 'README.md'] or names(pg)[-2:] == ['README.md', 'package.json'], names(pg))
     shot(pg, 'root.png')
     key(pg, 'Meta+o', .3); check('Cmd+O again closes it, the canvas is freed', not is_open(pg) and ev(pg, "$('ocC').width === 0"))
@@ -67,6 +84,7 @@ with browser() as br:
     check('the open file is marked and selected', ev(pg, "oc.items[oc.sel] && oc.items[oc.sel].path === 'src/main.ts' && !!document.querySelector('.oc-lab.now')"))
     check('git: main.ts is changed (M), app has changes inside', waits(pg, "oc.st.get('src/main.ts') === 'M' && (oc.dirN.get('src/app') || 0) >= 2", 'statuses'), ev(pg, "[...oc.st]"))
     check('the centre: name, path, «изменено»', 'изменено' in ev(pg, "$('ocMid').textContent").lower() or 'ИЗМЕНЕНО' in ev(pg, "$('ocMid').textContent"), ev(pg, "$('ocMid').textContent"))
+    time.sleep(1); check('1 s after opening: every label is lit (≥ 0.85)', not ev(pg, LIT), ev(pg, LIT))
     c = ev(pg, "(() => { const r = $('oc').getBoundingClientRect(); return [r.left + oc.cx, r.top + oc.cy]; })()")
     shot(pg, 'cmp-ours.png', {'x': c[0] - 322.5, 'y': c[1] - 295, 'width': 643, 'height': 566})
     s0 = ev(pg, 'oc.sel'); key(pg, 'ArrowRight'); s1 = ev(pg, 'oc.sel'); key(pg, 'ArrowLeft'); key(pg, 'ArrowLeft'); s2 = ev(pg, 'oc.sel'); n = len(names(pg))
@@ -94,6 +112,9 @@ with browser() as br:
     check('Esc clears the letters first', is_open(pg) and ev(pg, "oc.q === ''")); key(pg, 'Escape'); check('the second Esc closes', not is_open(pg))
     key(pg, 'Meta+o', .4); pg.keyboard.type('m4'); key(pg, 'Backspace'); check('Backspace with letters erases one', ev(pg, "oc.q === 'm' && oc.dir === 'many'"))
     key(pg, 'Escape'); key(pg, 'Escape')
+    key(pg, 'Meta+o', .4); pg.keyboard.type(' m4'); time.sleep(.2)
+    check('a space first is ignored, the letters still filter', ev(pg, "oc.q === 'm4' && oc.items.some(ocHit)"), ev(pg, 'oc.q'))
+    key(pg, 'Escape'); key(pg, 'Escape')
 
     # ---- the others close it ----
     for k, what in (('Meta+f', 'Cmd+F'), ('Alt+g', 'Alt+G'), ('Alt+t', 'Alt+T')):
@@ -110,10 +131,59 @@ with browser() as br:
             key(pg, 'Meta+o', .4); ev(pg, f"ocGo({d!r})"); time.sleep(.2)
             bad, n = crossing(pg)
             check(f'{d} at {w}×{h}: {n} labels, none cross', n >= 2 and not bad, bad[:3])
-            if d == 'big' and w == 1440: shot(pg, 'big.png')
+            if d == 'big' and w == 1440: shot(pg, 'big80.png')
             if d == 'many': check('many: one group «*.ts · 80»', any('80' in x for x in names(pg)), names(pg))
             key(pg, 'Escape'); key(pg, 'Escape')
-    pg.set_viewport_size({'width': 1440, 'height': 900})
+    pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.3)
+
+    # ---- step 2: big folders ----
+    key(pg, 'Meta+o', .4); ev(pg, "ocGo('mix')"); time.sleep(.7); bad, n = crossing(pg)
+    check(f'mix (60 files, 30 extensions): extension groups, {n} labels, none cross', ev(pg, 'oc.mode') == 'ext1' and n <= 31 and not bad, [ev(pg, 'oc.mode'), n, bad[:3]])
+    pg.set_viewport_size({'width': 1024, 'height': 700}); time.sleep(.5); bad, n = crossing(pg)
+    check(f'mix at 1024×700: two rings, {n} labels, none cross', ev(pg, 'oc.mode').endswith('2') and not bad, [ev(pg, 'oc.mode'), n, bad[:3]]); shot(pg, 'ring2.png')
+    pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.4)
+    ev(pg, "ocGo('huge')"); time.sleep(.3)
+    check('huge: one group «*.ts · 120»', '*.ts · 120' in names(pg), names(pg))
+    go(pg, '*.ts · 120'); time.sleep(.7); bad, n = crossing(pg)
+    check(f'inside the group of 120: by alphabet, {n} labels, none cross', ev(pg, 'oc.mode').startswith('alpha') and n >= 4 and not bad, [ev(pg, 'oc.mode'), bad[:3]])
+    shot(pg, 'group120.png')
+    ev(pg, "oc.sel = oc.items.findIndex(it => it.t === 'grp')"); key(pg, 'Enter', .7); bad, n = crossing(pg)
+    check(f'inside an alphabet group: {n} labels, none cross', n >= 4 and not bad and '..' in names(pg), [ev(pg, 'oc.mode'), bad[:3]])
+    key(pg, 'Backspace', .3); check('Backspace: back to the alphabet groups', ev(pg, "oc.mode").startswith('alpha') and ev(pg, "oc.gs.length === 1"))
+
+    # ---- step 2: motion ----
+    ev(pg, "ocGo('src')"); check('a new level grows', ev(pg, "oc.gr0 !== -1")); time.sleep(.15); shot(pg, 'grow.png')
+    time.sleep(.8); r, fps = draws(pg, 3, True)   # a slow headless page may give fewer frames than 15: then a picture on every 2nd–4th
+    check(f'open: {r:.1f} pictures a second at {fps:.0f} frames (≈15, not 60)', r <= 16.5 and (r >= 11 if fps >= 28 else r >= fps / 4.5), [r, fps])
+    check('grown: the labels are shown', ev(pg, "oc.gr0 === -1 && getComputedStyle($('ocLabs')).opacity === '1'"))
+    ev(pg, "ocGo('src/app')"); time.sleep(1); check('1 s after a folder change: every label is lit (≥ 0.85)', not ev(pg, LIT), ev(pg, LIT)); ev(pg, "ocGo('src')"); time.sleep(.6)
+    cdp = pg.context.new_cdp_session(pg); cdp.send('Emulation.setCPUThrottlingRate', {'rate': 4})
+    ev(pg, "oc.items = ocItems(ocNode('big'), 'plain'); oc.items.forEach(it => it.lab = it.name); ocPlace(oc.items, 2); oc.msS = 0; oc.msN = 0; 0"); time.sleep(3)
+    ms, nn = ev(pg, "[oc.msS / oc.msN, oc.msN, oc.items.length]")[:2]; cdp.send('Emulation.setCPUThrottlingRate', {'rate': 1})
+    check(f'80 tentacles at CPU×4: {ms:.2f} ms a picture ({nn} pictures)', ms < 1.5 and nn > 10, ms); print(f'  ms/picture at CPU×4 on 80: {ms:.2f}')
+    ev(pg, "ocGo('src')"); time.sleep(.8)
+    ev(pg, "edFull = true"); time.sleep(.3); r = draws(pg, 1.5)
+    check('edFull: a still picture, no more drawing', r == 0 and not ev(pg, 'running'), r)
+    ev(pg, "edFull = false; kick()"); time.sleep(.3); check('edFull off: the sway goes on', draws(pg, 1) > 5)
+    th = ev(pg, 'THEMES.length'); tf = []
+    for i in range(th):
+        ev(pg, f"setTheme({i})"); time.sleep(.3); ev(pg, "ocFresh()")
+        ok = ev(pg, """(() => { const v = getComputedStyle(document.documentElement).getPropertyValue('--lv1').trim(), C = rdColors();
+          const r = /^#/.test(v) ? rdRGB(v) : v.match(/[\\d.]+/g).slice(0, 3).join(','); return oc.cols.dir === r && oc.cols.M === rdRGB(C.M) && oc.cols.A === rdRGB(C.A); })()""")
+        check(f'theme {i + 1}: the octopus takes --lv1 and the radar colours', ok)
+        c = ev(pg, CENTRE); shot(pg, f'theme{i}.png', {'x': c[0] - 330, 'y': c[1] - 300, 'width': 660, 'height': 600}); tf.append(f'theme{i}.png')
+    glue(br, tf, 'themes.png', 3, 440, 400); ev(pg, "setTheme(0)")
+    key(pg, 'Escape'); key(pg, 'Escape'); time.sleep(.3)
+    r = draws(pg, 2); check(f'closed: no pictures ({r}), the canvas 0×0', r == 0 and ev(pg, "$('ocC').width === 0 && $('ocC').height === 0"), r)
+
+    # ---- step 2: reduced motion ----
+    pg.emulate_media(reduced_motion='reduce'); pg.reload(); ready(pg)
+    if not ev(pg, "$('pal').hidden"): key(pg, 'Escape')
+    key(pg, 'Meta+o', .4); time.sleep(.5); d0 = ev(pg, 'oc.draws')
+    check('reduced motion: the loop stands, a picture is there', is_open(pg) and not ev(pg, 'running') and d0 >= 1, [ev(pg, 'running'), d0])
+    ev(pg, "ocGo('src')"); time.sleep(.6); d1 = ev(pg, 'oc.draws')
+    check('reduced motion: a new level = exactly one picture, no growth', d1 == d0 + 1 and ev(pg, 'oc.gr0 === -1'), [d0, d1])
+    key(pg, 'Escape'); key(pg, 'Escape')
     check('git project: no page errors', not pg.errs, pg.errs); pg.context.close(); stop(srv)
 
     # ---- not a git folder ----

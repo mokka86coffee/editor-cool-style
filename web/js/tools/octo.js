@@ -3,13 +3,18 @@
 // Data: `tree`/`fileList` of palette.js (asked again on every opening, by treeSeq), statuses from the radar's rd.chg (scene/radar.js).
 // Folders are thick with suckers, files thin, «..» short and white in the upper left; a changed or new file glows at its tip.
 // The picture is one canvas the size of the octopus, the labels are DOM placed once per level. Closed = no work: #oc hidden,
-// the canvas 0×0, ocTick returns at once, no listener on window, no timer. Step 2 adds the motion in ocTick (t, gr), nothing else.
-const oc = { on: false, dir: '', grp: null, items: [], sel: -1, q: '', best: '', R: 0, cx: 0, cy: 0, w: 0, h: 0, box: 0, ring: 1, chgRef: null, th: -1,
-  cols: null, st: new Map(), dirN: new Map(), drawT: 0, dirty: false, gr0: 0, draws: 0 };
-const OC_BODY = 46, OC_CUT = 24;                                                           // the body's radius; a longer name is cut in the middle
+// the canvas 0×0, ocTick returns at once, no listener on window, no timer.
+// Motion: ocTick from the scene's frame (stage.js) sways the tentacles (bending, root and tip still) at 15 Hz and grows them for 0.5 s on
+// every new level; while the scene's loop stands (reduced motion, the code over the whole window, a hidden tab) one still picture per event.
+// gs: the groups entered (by extension, then by alphabet), the last is shown; mode: how the level was laid out (for the tests).
+const oc = { on: false, dir: '', gs: [], items: [], sel: -1, q: '', best: '', R: 0, Rx: 0, cx: 0, cy: 0, w: 0, h: 0, mode: '', chgRef: null, th: -1,
+  cols: null, st: new Map(), dirN: new Map(), t: 0, drawT: -1, dirty: false, gr0: -1, odd: false, draws: 0, ticks: 0, msS: 0, msN: 0 };
+const OC_BODY = 54, OC_CUT = 24;                                                           // the body's radius; a longer name is cut in the middle
+const ocG = () => oc.gs[oc.gs.length - 1] || null;
+const ocLive = () => !still && vis && !gitOpen && !edFull && !document.hidden;           // the scene's loop runs: sway and grow
 const ocMc = document.createElement('canvas').getContext('2d'), ocWid = new Map();        // label widths, measured once per text
-const OC_FONT = { dir: '500 10px "Avenir Next", "Helvetica Neue", system-ui, sans-serif', file: '11px "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace', up: '500 13px "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace' };
-const OC_LS = { dir: .26 * 10, file: .05 * 11, up: .2 * 13 };                              // letter spacing in px, as in octo.css
+const OC_FONT = { dir: '500 13px "Avenir Next", "Helvetica Neue", system-ui, sans-serif', file: '13px "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace', up: '600 18px "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace' };
+const OC_LS = { dir: .24 * 13, file: .04 * 13, up: .2 * 18 };                             // letter spacing in px, as in octo.css
 function ocKind(it) { return it.t === 'dir' ? 'dir' : it.t === 'up' ? 'up' : 'file'; }
 function ocWidth(it) {
   const k = ocKind(it), s = k === 'dir' ? it.lab.toUpperCase() : it.lab, key = k + '\n' + s; let w = ocWid.get(key);
@@ -36,55 +41,76 @@ function ocCol(it) {
   const C = oc.cols; return it.t === 'up' ? C.up : it.t === 'dir' ? (oc.dirN.get(it.path) ? C.chg : C.dir) : it.st ? C[it.st] : C.file;
 }
 
-// ---- one level: «..», folders, files (or groups by extension when one ring cannot hold the labels) ----
-function ocItems(n, grouped) {
-  const its = [], file = p => ({ t: 'file', name: base(p), path: p, st: oc.st.get(p) || '' });
-  const files = n ? [...n.files].sort((a, b) => base(a).toLowerCase() < base(b).toLowerCase() ? -1 : 1) : [];
-  if (oc.grp !== null) { for (const p of files) if (ocExt(p) === oc.grp) its.push(file(p)); return its; }
-  if (n) for (const [name, d] of [...n.dirs].sort((a, b) => a[0].toLowerCase() < b[0].toLowerCase() ? -1 : 1)) its.push({ t: 'dir', name, path: d.path, n: d });
-  if (!grouped) { for (const p of files) its.push(file(p)); return its; }
-  const by = new Map(); for (const p of files) { const e = ocExt(p); if (!by.has(e)) by.set(e, []); by.get(e).push(p); }
-  for (const [e, ps] of by) {
-    if (ps.length < 2) { its.push(file(ps[0])); continue; }
+// ---- one level: «..», folders, files; or groups by extension, or by alphabet, when the rings cannot hold the labels ----
+const ocShort = p => { const b = base(p); return b.length > 10 ? b.slice(0, 9) + '…' : b; };
+function ocItems(n, how, k) {
+  const its = [], G = ocG(), file = p => ({ t: 'file', name: base(p), path: p, st: oc.st.get(p) || '' });
+  const files = (G ? G.files : n ? n.files : []).slice().sort((a, b) => base(a).toLowerCase() < base(b).toLowerCase() ? -1 : 1);
+  const grp = (ps, name, title, ext) => {
+    if (ps.length < 2) return its.push(file(ps[0]));
     const st = ps.some(p => oc.st.get(p) === 'M') ? 'M' : ps.some(p => oc.st.get(p) === 'A') ? 'A' : '';
-    its.push({ t: 'grp', name: (e ? '*.' + e : 'без расширения') + ' · ' + ps.length, ext: e, files: ps, path: oc.dir, st, glowOnly: true });
+    its.push({ t: 'grp', name: name + ' · ' + ps.length, title, ext, files: ps, path: oc.dir, st });
+  };
+  if (!G && n) for (const [name, d] of [...n.dirs].sort((a, b) => a[0].toLowerCase() < b[0].toLowerCase() ? -1 : 1)) its.push({ t: 'dir', name, path: d.path, n: d });
+  if (how === 'plain') { for (const p of files) its.push(file(p)); return its; }
+  if (how === 'ext') {
+    const by = new Map(); for (const p of files) { const e = ocExt(p); if (!by.has(e)) by.set(e, []); by.get(e).push(p); }
+    for (const [e, ps] of by) { const t = e ? '*.' + e : 'без расширения'; grp(ps, t, t, e); }
+    return its;
   }
+  const size = Math.ceil(files.length / k);                                                // by alphabet: k runs of neighbours
+  for (let i = 0; i < files.length; i += size) { const ps = files.slice(i, i + size), t = ocShort(ps[0]) + ' – ' + ocShort(ps[ps.length - 1]); grp(ps, t, t, null); }
   return its;
 }
 // the tentacle's curve; t and gr stay 0 and 1 in step 1, the root and the direction never move, the tip at most ±3 px
 function ocGeom(it, i, t, gr) {
-  const a = it.a, len = it.len * gr, ph = i * 1.7, wob = k => Math.sin(t * 1.1 / 3 + ph + k) * 26 * gr, ca = Math.cos(a), sa = Math.sin(a), nx = -sa, ny = ca;
-  const p0 = [ca * 30, sa * 30], p1 = [ca * len * .35 + nx * wob(0), sa * len * .35 + ny * wob(0)];
+  const r0 = OC_BODY * .6, a = it.a, len = r0 + (it.len - r0) * gr, ph = i * 1.7, amp = 24 * Math.min(1, it.len / 170) * gr;
+  const wob = k => Math.sin(t * 1.1 / 3 + ph + k) * amp, ca = Math.cos(a), sa = Math.sin(a), nx = -sa, ny = ca;
+  const p0 = [ca * r0, sa * r0], p1 = [ca * len * .35 + nx * wob(0), sa * len * .35 + ny * wob(0)];
   const p2 = [ca * len * .7 - nx * wob(1.3), sa * len * .7 - ny * wob(1.3)], k3 = Math.sin(t * 1.1 / 3 + ph + 2.4) * 3;
   const p3 = [ca * len + nx * k3, sa * len + ny * k3], pts = [];
-  for (let k = 0; k <= 22; k++) { const s = k / 22, u = 1 - s; pts.push([u*u*u*p0[0] + 3*u*u*s*p1[0] + 3*u*s*s*p2[0] + s*s*s*p3[0], u*u*u*p0[1] + 3*u*u*s*p1[1] + 3*u*s*s*p2[1] + s*s*s*p3[1]]); }
+  const N = it.t === 'dir' || it.t === 'grp' ? 16 : 10;                                  // thin limbs need fewer points
+  for (let k = 0; k <= N; k++) { const s = k / N, u = 1 - s; pts.push([u*u*u*p0[0] + 3*u*u*s*p1[0] + 3*u*s*s*p2[0] + s*s*s*p3[0], u*u*u*p0[1] + 3*u*u*s*p1[1] + 3*u*s*s*p2[1] + s*s*s*p3[1]]); }
   return { pts, tip: p3 };
 }
-// angles: from the top, clockwise; «..» takes the last slot (upper left) with half a step more room
-function ocPlace(its) {
+// angles: from the top, clockwise; «..» takes the last slot (upper left) with half a step more room.
+// mode 0: one ring of short tentacles (as in the owner's picture), 1: one ring as long as the window allows, 2: two rings (1.0 and 0.62)
+function ocPlace(its, mode) {
   const up = its[its.length - 1] && its[its.length - 1].t === 'up', n = its.length - (up ? 1 : 0), step = Math.PI * 2 / Math.max(1, n + (up ? 1.5 : 0));
+  const L = mode ? oc.R : Math.min(oc.R, OC_BODY * 3.3); oc.Rx = 0;
   its.forEach((it, i) => {
     it.a = it.t === 'up' ? -Math.PI / 2 + step * (n + .75) : -Math.PI / 2 + step * (i + .5);
-    it.len = oc.R * (it.t === 'up' ? .62 : it.t === 'dir' ? .92 : .78); it.tip = ocGeom(it, i, 0, 1).tip;
-    const w = ocWidth(it), s = Math.sin(it.a), [x, y] = it.tip;                            // the label beyond the tip, on the outer side
-    if (Math.abs(s) > .92) { it.side = 'c'; it.box = [x - w / 2, s > 0 ? y + 7 : y - 21, x + w / 2, s > 0 ? y + 21 : y - 7]; }
-    else if (Math.cos(it.a) >= -.05) { it.side = 'r'; it.box = [x + 12, y - 7, x + 12 + w, y + 7]; }
-    else { it.side = 'l'; it.box = [x - 12 - w, y - 7, x - 12, y + 7]; }
+    it.len = L * (mode === 2 && it.t !== 'up' && i % 2 ? .62 : 1) * (it.t === 'up' ? .62 : it.t === 'dir' ? .92 : .8);
+    it.tip = ocGeom(it, i, 0, 1).tip; oc.Rx = Math.max(oc.Rx, it.len);
   });
-  for (let i = 0; i < its.length; i++) for (let j = i + 1; j < its.length; j++) {
-    const a = its[i].box, b = its[j].box; if (a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]) return false;
+  // the label beyond the tip on the outer side; if it would cross one placed before (or the centre's text), under or over the tip
+  const boxes = [oc.midBox || [0, 0, 0, 0]], free = b => !boxes.some(a => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]);
+  for (const it of its) {
+    const w = ocWidth(it), s = Math.sin(it.a), co = Math.cos(it.a); let c;
+    for (const d of [0, 22]) {                                                         // if nothing is free at the tip, a little further out
+      const x = it.tip[0] + co * d, y = it.tip[1] + s * d, under = ['c', [x - w / 2, y + 9, x + w / 2, y + 25]], over = ['c', [x - w / 2, y - 25, x + w / 2, y - 9]];
+      const r = ['r', [x + 13, y - 8, x + 13 + w, y + 8]], l = ['l', [x - 13 - w, y - 8, x - 13, y + 8]];
+      c = [Math.abs(s) > .92 ? (s > 0 ? under : over) : co >= -.05 ? r : l, s > 0 ? under : over, s > 0 ? over : under, r, l].find(c => free(c[1]));
+      if (c) break;
+    }
+    if (!c) return false;
+    it.side = c[0]; it.box = c[1]; boxes.push(c[1]);
   }
   return true;
 }
 function ocLevel(keep) {
-  const n = ocNode(oc.dir); if (!n && oc.dir) { oc.dir = dirOf(oc.dir); oc.grp = null; return ocLevel(); }
-  const was = keep && oc.items[oc.sel] ? oc.items[oc.sel].path + '\n' + oc.items[oc.sel].name : '';
-  ocSize(); let its;
-  for (const grouped of oc.grp === null ? [false, true] : [false]) {                      // the chain: one ring, then groups by extension (step 2: two rings, alphabet)
-    its = ocItems(n, grouped); if (oc.dir || oc.grp !== null) its.push({ t: 'up', name: '..', path: oc.grp !== null ? oc.dir : dirOf(oc.dir) });
+  const n = ocNode(oc.dir); if (!n && oc.dir) { oc.dir = dirOf(oc.dir); oc.gs = []; return ocLevel(); }
+  const was = keep && oc.items[oc.sel] ? oc.items[oc.sel].path + '\n' + oc.items[oc.sel].name : '', G = ocG();
+  ocSize(); oc.midBox = ocMidSet(n); let its;
+  // the chain: one ring, groups by extension, two rings, groups by alphabet (folders always stay single tentacles)
+  const A = G ? [['plain', 0], ['plain', 1], ['plain', 2]] : [['plain', 0], ['plain', 1], ['ext', 1], ['ext', 2]];
+  for (const k of [16, 12, 10, 8, 6, 5, 4, 3, 2]) A.push(['alpha', 2, k]);
+  for (const [how, mode, k] of A) {
+    its = ocItems(n, how, k); if (oc.dir || G) its.push({ t: 'up', name: '..', path: G ? oc.dir : dirOf(oc.dir) });
     for (const it of its) it.lab = it.t === 'up' ? '..' : ocCut(it.name);
-    if (ocPlace(its)) break;
+    oc.mode = how + mode; if (ocPlace(its, mode)) break;
   }
+  if (!keep) oc.gr0 = ocLive() ? performance.now() / 1000 : -1;                             // a new level grows from the body (the scene's t is on this clock)
   oc.items = its;
   oc.sel = was ? its.findIndex(it => it.path + '\n' + it.name === was) : -1;
   if (oc.sel < 0 && cur) oc.sel = its.findIndex(it => it.t === 'file' && it.path === cur.path);
@@ -99,14 +125,19 @@ function ocSub(it) {
   if (it.t === 'grp') { const m = it.files.filter(p => oc.st.has(p)).length; return it.files.length + ' файлов' + (m ? ' · изменено ' + m : ''); }
   return (it.lab !== it.name ? it.name + (it.st ? ' · ' : '') : '') + (it.st === 'M' ? 'изменён' : it.st === 'A' ? 'новый' : '');
 }
+// the centre: name, path, «N · изменено M»; set before the labels are placed, so they keep off its box (returned, relative to the body)
+function ocMidSet(n) {
+  const G = ocG(), g = !!G, name = g ? G.title : oc.dir ? base(oc.dir) : rootName || 'папка';
+  const path = g ? (rootName || '') + (oc.dir ? '/' + oc.dir : '') + '/' : oc.dir ? (rootName || '') + '/' + (dirOf(oc.dir) ? dirOf(oc.dir) + '/' : '') : 'корень проекта';
+  const k = g ? G.files.length : n ? n.dirs.size + n.files.length : 0, m = g ? G.files.filter(p => oc.st.has(p)).length : oc.dirN.get(oc.dir) || 0;
+  const mid = $('ocMid'); mid.innerHTML = `<b>${esc(name)}</b><i>${esc(path)}</i><u>${k} · изменено ${m}</u>`;
+  mid.style.left = oc.cx + 'px'; mid.style.top = oc.cy + OC_BODY + 36 + 'px';
+  const w = mid.offsetWidth / 2 + 8, h = mid.offsetHeight / 2 + 4; return [-w, OC_BODY + 36 - h, w, OC_BODY + 36 + h];
+}
 function ocLabels(n) {
   const L = $('ocLabs'), T = { c: 'translate(-50%,0)', r: '', l: 'translate(-100%,0)' };
   L.innerHTML = oc.items.map((it, i) => `<div class="oc-lab ${ocKind(it)}${it.st && it.t === 'file' ? ' ' + it.st : ''}${cur && it.t === 'file' && it.path === cur.path ? ' now' : ''}" data-i="${i}" style="left:${(oc.cx + (it.side === 'l' ? it.box[2] : it.side === 'c' ? (it.box[0] + it.box[2]) / 2 : it.box[0])).toFixed(1)}px;top:${(oc.cy + it.box[1]).toFixed(1)}px;transform:${T[it.side]}">${esc(it.lab)}</div>`).join('') + '<div id="ocHov" hidden></div>';
-  const g = oc.grp !== null, name = g ? (oc.grp ? '*.' + oc.grp : 'без расширения') : oc.dir ? base(oc.dir) : rootName || 'папка';
-  const path = g ? (rootName || '') + (oc.dir ? '/' + oc.dir : '') + '/' : oc.dir ? (rootName || '') + '/' + (dirOf(oc.dir) ? dirOf(oc.dir) + '/' : '') : 'корень проекта';
-  const k = g ? oc.items.length - 1 : n ? n.dirs.size + n.files.length : 0, m = g ? oc.items.filter(it => it.st).length : oc.dirN.get(oc.dir) || 0;
-  const mid = $('ocMid'); mid.innerHTML = `<b>${esc(name)}</b><i>${esc(path)}</i><u>${k} · изменено ${m}</u>`;
-  mid.style.left = oc.cx + 'px'; mid.style.top = oc.cy + OC_BODY + 38 + 'px'; $('ocQ').style.top = oc.cy + oc.R + 48 + 'px';
+  $('ocQ').style.top = oc.cy + oc.Rx + 56 + 'px';
   ocMark();
 }
 function ocHit(it) { const q = oc.q; return !!q && it.t !== 'up' && (it.t === 'grp' ? it.files.some(p => base(p).toLowerCase().includes(q)) : it.name.toLowerCase().includes(q)); }
@@ -115,7 +146,7 @@ function ocMark() {
   const labs = $('ocLabs').querySelectorAll('.oc-lab');
   oc.items.forEach((it, i) => { const l = labs[i]; if (l) { l.classList.toggle('sel', i === oc.sel); l.classList.toggle('dim', ocDim(it)); } });
   const hov = $('ocHov'), it = oc.items[oc.sel], sub = it ? ocSub(it) : '';
-  if (hov) { hov.hidden = !sub; if (sub) { hov.textContent = sub; const l = labs[oc.sel]; hov.style.left = l.style.left; hov.style.top = parseFloat(l.style.top) + 16 + 'px'; hov.style.transform = l.style.transform; } }
+  if (hov) { hov.hidden = !sub; if (sub) { hov.textContent = sub; const l = labs[oc.sel]; hov.style.left = l.style.left; hov.style.top = parseFloat(l.style.top) + 19 + 'px'; hov.style.transform = l.style.transform; } }
   oc.best = '';
   if (oc.q && !oc.items.some(ocHit)) {                                                     // nothing here: the best file of the whole project, as Cmd+P would rank it
     const q = oc.q.trim().toLowerCase().replace(/\s+/g, ''); let b = -1;
@@ -125,9 +156,15 @@ function ocMark() {
 }
 
 // ---- the picture: the body, tentacles in batches (one fill per colour), suckers in one stroke per colour, glows as sprites ----
+const ocBuf = new Float64Array(64);
+const ocEase = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
 function ocDraw() {
   if (!oc.on) return;
-  const t = 0, gr = 1, cv = $('ocC'), dpr = Math.min(2, devicePixelRatio || 1), S = Math.ceil(2 * (oc.R + 16)), px = Math.round(S * dpr);
+  const t0 = performance.now(), live = ocLive(); if (!live) oc.gr0 = -1;
+  const now = performance.now() / 1000; if (oc.gr0 >= 0 && now - oc.gr0 >= .5) oc.gr0 = -1;   // grown even if no frame came (a stalled loop)
+  const t = still ? 0 : oc.t, gr = oc.gr0 < 0 ? 1 : ocEase((now - oc.gr0) / .5), lo = Math.round(gr * 20) / 20;
+  if (oc.lo !== lo) { oc.lo = lo; $('ocLabs').style.opacity = lo; }                         // labels fade in with the growth: one style write per step
+  const cv = $('ocC'), dpr = Math.min(2, devicePixelRatio || 1), S = Math.ceil(2 * (oc.Rx + 34)), px = Math.round(S * dpr);
   if (cv.width !== px) { cv.width = cv.height = px; cv.style.width = cv.style.height = S + 'px'; }
   cv.style.left = oc.cx - S / 2 + 'px'; cv.style.top = oc.cy - S / 2 + 'px';
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, S, S); g.translate(S / 2, S / 2);
@@ -137,14 +174,21 @@ function ocDraw() {
   const fills = new Map(), sucks = new Map(), glows = [], add = (m, k) => { let p = m.get(k); if (!p) m.set(k, p = new Path2D()); return p; };
   oc.items.forEach((it, i) => {
     const { pts, tip } = ocGeom(it, i, t, gr), c = ocCol(it), on = i === oc.sel, dim = ocDim(it) ? .2 : 1;
-    const w0 = it.t === 'dir' ? 13 : it.t === 'grp' ? 9 : 7, p = add(fills, `rgba(${c},${((on ? .8 : .32) * dim).toFixed(3)})`), L = [], Rr = [];
-    for (let k = 0; k < pts.length; k++) {                                                 // a filled limb, wide at the body and thin at the tip
-      const [x, y] = pts[k], [x2, y2] = pts[Math.min(pts.length - 1, k + 1)], [x1, y1] = pts[Math.max(0, k - 1)];
-      let dx = x2 - x1, dy = y2 - y1; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l; const w = (w0 + (1.2 - w0) * k / (pts.length - 1)) / 2;
-      L.push([x - dy * w, y + dx * w]); Rr.push([x + dy * w, y - dx * w]);
-    }
-    Rr.reverse(); p.moveTo(L[0][0], L[0][1]); for (const q of L) p.lineTo(q[0], q[1]); for (const q of Rr) p.lineTo(q[0], q[1]); p.closePath();
-    if (it.t === 'dir') { const s = add(sucks, `rgba(${c},${(.8 * dim).toFixed(3)})`); for (let k = 3; k < pts.length - 3; k += 3) { const r = 2.2 * (1 - k / pts.length) + .8; s.moveTo(pts[k][0] + r, pts[k][1]); s.arc(pts[k][0], pts[k][1], r, 0, Math.PI * 2); } }
+    const w0 = it.t === 'dir' ? 17 : it.t === 'grp' ? 12 : it.t === 'up' ? 6 : 8;
+    const limb = (p, w0, w1) => {                                                         // a filled limb, wide at the body and thin at the tip
+      const m = pts.length - 1, B = ocBuf;
+      for (let k = 0; k <= m; k++) {
+        const a = pts[k], b = pts[k < m ? k + 1 : m], c = pts[k ? k - 1 : 0];
+        let dx = b[0] - c[0], dy = b[1] - c[1]; const w = (w0 + (w1 - w0) * k / m) / 2 / (Math.hypot(dx, dy) || 1); dx *= w; dy *= w;
+        if (k) p.lineTo(a[0] - dy, a[1] + dx); else p.moveTo(a[0] - dy, a[1] + dx);
+        B[2 * k] = a[0] + dy; B[2 * k + 1] = a[1] - dx;
+      }
+      for (let k = m; k >= 0; k--) p.lineTo(B[2 * k], B[2 * k + 1]);
+      p.closePath();
+    };
+    limb(add(fills, `rgba(${c},${((on ? .58 : .34) * dim).toFixed(3)})`), w0, 1.2);
+    if (on) limb(add(fills, `rgba(${c},${(.1 * dim).toFixed(3)})`), w0 * 2.2, 6);          // the chosen one: a soft halo, not a solid fill
+    if (it.t === 'dir') { const s = add(sucks, `rgba(${c},${(.8 * dim).toFixed(3)})`); for (let k = 2; k < pts.length - 2; k += 2) { const r = 2.2 * (1 - k / pts.length) + .8; s.moveTo(pts[k][0] + r, pts[k][1]); s.arc(pts[k][0], pts[k][1], r, 0, Math.PI * 2); } }
     if (it.st || on) glows.push([tip, c, on, !!it.st, dim]);
     if (cur && it.t === 'file' && it.path === cur.path) glows.push([tip, '255,255,255', false, false, dim, true]);
   });
@@ -156,31 +200,35 @@ function ocDraw() {
     const r = on ? 16 : 11; g.drawImage(rdSprite(c), x - r, y - r, r * 2, r * 2);
     if (st) { g.fillStyle = `rgb(${c})`; g.beginPath(); g.arc(x, y, 3.2, 0, Math.PI * 2); g.fill(); }
   }
-  g.globalAlpha = 1; oc.draws++; oc.dirty = false; oc.drawT = t;
+  g.globalAlpha = 1; oc.draws++; oc.dirty = false; oc.drawT = oc.t; oc.msS += performance.now() - t0; oc.msN++;
 }
-function ocTick(t, dt) {                                                                    // from the scene's frame (stage.js); step 2 sways here
+// from the scene's frame (stage.js): 15 pictures a second while swaying, every second frame while growing; closed = nothing
+function ocTick(t) {
   if (!oc.on) return;
-  ocFresh(); if (oc.dirty) ocDraw();
+  oc.t = t; oc.odd = !oc.odd; oc.ticks++; ocFresh();
+  if (!ocLive()) { if (oc.dirty) ocDraw(); return; }
+  if (oc.gr0 >= 0) { if (t - oc.gr0 >= .5) { oc.gr0 = -1; ocDraw(); } else if (oc.odd) ocDraw(); return; }
+  if (oc.dirty || t - oc.drawT >= 1 / 15 - .004) ocDraw();
 }
 
 // ---- open, close, move ----
 function ocOpen() {
   if (toolStop(false, true)) return;                                                       // offline, away, under the session card
   palette(false); if (!$('peek').hidden) peekClose();
-  oc.on = true; $('oc').hidden = false; oc.q = ''; oc.grp = null; oc.dir = cur ? dirOf(cur.path) : '';
+  oc.on = true; $('oc').hidden = false; oc.q = ''; oc.gs = []; oc.dir = cur ? dirOf(cur.path) : '';
   ocStatus(); ocLevel(); $('ocIn').value = ''; $('ocIn').focus({ preventScroll: true });
   if (online && !away) { const my = ++treeSeq; call('tree').then(r => { if (my !== treeSeq) return; setFiles(r.files); if (oc.on) { ocStatus(); ocLevel(true); } }).catch(() => {}); }
 }
 function ocClose(refocus) {
-  if (!oc.on) return; oc.on = false; $('oc').hidden = true; oc.q = ''; oc.items = []; oc.sel = -1;
+  if (!oc.on) return; oc.on = false; oc.lo = -1; $('oc').hidden = true; oc.q = ''; oc.items = []; oc.sel = -1;
   const cv = $('ocC'); cv.width = cv.height = 0; $('ocLabs').innerHTML = '';                 // the buffer is freed
   if (refocus && cur) ta.focus({ preventScroll: true });
 }
 function ocToggle() { if (oc.on) ocClose(true); else ocOpen(); }
 function ocEsc() { if (oc.q) { oc.q = ''; ocMark(); ocDraw(); } else ocClose(true); }
-function ocGo(dir) { oc.dir = dir; oc.grp = null; oc.q = ''; ocLevel(); }
+function ocGo(dir) { oc.dir = dir; oc.gs = []; oc.q = ''; ocLevel(); }
 function ocUp() {
-  if (oc.grp !== null) { const e = oc.grp; oc.grp = null; oc.q = ''; ocLevel(); oc.sel = oc.items.findIndex(it => it.t === 'grp' && it.ext === e); }
+  if (oc.gs.length) { const e = oc.gs.pop().title; oc.q = ''; ocLevel(); oc.sel = oc.items.findIndex(it => it.t === 'grp' && it.title === e); }
   else if (oc.dir) { const from = oc.dir; ocGo(dirOf(from)); oc.sel = oc.items.findIndex(it => it.t === 'dir' && it.path === from); }
   else return;
   ocMark(); ocDraw();
@@ -189,7 +237,7 @@ function ocAct(it) {
   if (!it) return;
   if (it.t === 'up') return ocUp();
   if (it.t === 'dir') return ocGo(it.path);
-  if (it.t === 'grp') { oc.grp = it.ext; oc.q = ''; return ocLevel(); }
+  if (it.t === 'grp') { oc.gs.push({ title: it.title, files: it.files }); oc.q = ''; return ocLevel(); }
   ocClose(true); openFile(it.path);
 }
 function ocEnter() {
@@ -209,7 +257,7 @@ function ocStep(d) {
 function ocAt(e) {
   const lab = e.target.closest && e.target.closest('.oc-lab'); if (lab) return +lab.dataset.i;
   const r = $('oc').getBoundingClientRect(), x = e.clientX - r.left - oc.cx, y = e.clientY - r.top - oc.cy, d = Math.hypot(x, y);
-  if (d < OC_BODY || d > oc.R + 24 || !oc.items.length) return -1;
+  if (d < OC_BODY || d > oc.Rx + 24 || !oc.items.length) return -1;
   const a = Math.atan2(y, x); let best = -1, bd = 9;
   oc.items.forEach((it, i) => { const da = Math.abs(Math.atan2(Math.sin(a - it.a), Math.cos(a - it.a))); if (da < bd) { bd = da; best = i; } });
   return best;
@@ -219,10 +267,17 @@ $('oc').addEventListener('mousemove', e => { ocFresh(); const i = ocAt(e); if (i
 $('oc').addEventListener('click', e => {
   const i = ocAt(e); if (i >= 0) return ocAct(oc.items[i]);
   const r = $('oc').getBoundingClientRect();
-  if (Math.hypot(e.clientX - r.left - oc.cx, e.clientY - r.top - oc.cy) > oc.R + 24) ocClose(true);   // the empty background closes, the body does nothing
+  if (Math.hypot(e.clientX - r.left - oc.cx, e.clientY - r.top - oc.cy) > oc.Rx + 24) ocClose(true);   // the empty background closes, the body does nothing
 });
-$('ocIn').addEventListener('input', e => { const v = e.target.value.toLowerCase(); e.target.value = ''; if (!v) return; oc.q += v; if (oc.items[oc.sel] && !ocHit(oc.items[oc.sel])) oc.sel = oc.items.findIndex(ocHit); ocMark(); ocDraw(); });
+// letters go to oc.q; spaces before the first letter are dropped; an IME composition is left alone until it ends
+function ocType(el) {
+  let v = el.value.toLowerCase(); el.value = ''; if (!oc.q) v = v.replace(/^\s+/, ''); if (!v) return;
+  oc.q += v; if (oc.items[oc.sel] && !ocHit(oc.items[oc.sel])) oc.sel = oc.items.findIndex(ocHit); ocMark(); ocDraw();
+}
+$('ocIn').addEventListener('input', e => { if (!e.isComposing) ocType(e.target); });
+$('ocIn').addEventListener('compositionend', e => ocType(e.target));
 $('ocIn').addEventListener('keydown', e => {
+  if (e.isComposing || e.keyCode === 229) return;
   ocFresh();
   if (e.metaKey || e.ctrlKey || e.altKey) return;                                          // the editor's chords (typing.js) close or keep it
   if (e.key === 'ArrowRight' || e.key === 'ArrowDown') ocStep(1);

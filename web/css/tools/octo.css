@@ -1,21 +1,22 @@
 /* the octopus (js/tools/octo.js): Cmd/Ctrl+O, the folder in the centre, its contents as tentacles; the code dims as under the palette */
-#oc { position: absolute; z-index: 8; inset: 0; background: radial-gradient(62% 60% at 50% 42%, rgba(5,8,13,.9), rgba(5,8,13,.55) 65%, rgba(5,8,13,.15)); --ocM: #ff9a3c; --ocA: #7dffb0; }
+#oc { position: absolute; z-index: 8; inset: 0; background: radial-gradient(48% 56% at 50% 42%, rgba(5,8,13,.97), rgba(5,8,13,.93) 45%, rgba(5,8,13,.7) 72%, rgba(5,8,13,.35)); --ocM: #ff9a3c; --ocA: #7dffb0; }
 #oc[hidden] { display: none; }
 #ocC { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; pointer-events: none; }
-#ocLabs { position: absolute; inset: 0; pointer-events: none; }
+#ocLabs { position: absolute; inset: 0; pointer-events: none; }   /* opacity: set by ocDraw while the limbs grow */
 /* letter spacing and sizes are measured in octo.js (OC_FONT, OC_LS): change them together */
-.oc-lab { position: absolute; white-space: nowrap; line-height: 14px; height: 14px; pointer-events: auto; cursor: var(--mcp); font: 11px/14px var(--mono); letter-spacing: .05em; color: #9fb2bf; text-shadow: 0 0 3px #04070c, 0 0 6px #04070c, 0 0 2px #04070c; transition: color .2s, opacity .2s; }
-.oc-lab.dir { font: 500 10px/14px var(--caps); letter-spacing: .26em; text-transform: uppercase; color: #dfeaea; }
-.oc-lab.up { font: 500 13px/14px var(--mono); letter-spacing: .2em; color: #fff; }
+.oc-lab { position: absolute; white-space: nowrap; line-height: 16px; height: 16px; pointer-events: auto; cursor: var(--mcp); font: 13px/16px var(--mono); letter-spacing: .04em; color: #bccbd4; text-shadow: 0 0 3px #04070c, 0 0 6px #04070c, 0 0 2px #04070c; transition: color .2s, opacity .2s; }
+.oc-lab.dir { font: 500 13px/16px var(--caps); letter-spacing: .24em; text-transform: uppercase; color: #f2f8f8; }
+.oc-lab.up { font: 600 18px/16px var(--mono); letter-spacing: .2em; color: #fff; }
 .oc-lab.M { color: var(--ocM); } .oc-lab.A { color: var(--ocA); }
 .oc-lab.sel, .oc-lab:hover { color: #fff; }
 .oc-lab.dim { opacity: .2; }
-#ocHov { position: absolute; z-index: 1; white-space: nowrap; pointer-events: none; padding: 1px 6px; border-radius: 3px; background: rgba(4,7,12,.88); font: italic 9px/13px var(--mono); letter-spacing: .12em; color: #8aa3ae; }
+#ocHov { position: absolute; z-index: 1; white-space: nowrap; pointer-events: none; padding: 1px 6px; border-radius: 3px; background: rgba(4,7,12,.88); font: italic 10px/14px var(--mono); letter-spacing: .12em; color: #8aa3ae; }
 #ocHov[hidden] { display: none; }
 #ocMid { position: absolute; transform: translate(-50%, -50%); text-align: center; white-space: nowrap; pointer-events: none; }
-#ocMid b { display: block; font: 500 14px var(--caps); letter-spacing: .5em; margin-right: -.5em; text-transform: uppercase; color: #fff; text-shadow: 0 0 16px rgba(79,209,197,.8), 0 0 3px #04070c; }
-#ocMid i { display: block; margin-top: 4px; font: italic 9px var(--mono); letter-spacing: .14em; color: #8aa3ae; text-shadow: 0 0 3px #04070c; }
-#ocMid u { display: block; margin-top: 5px; text-decoration: none; font: 8px var(--caps); letter-spacing: .34em; text-transform: uppercase; color: #6a7f8e; text-shadow: 0 0 3px #04070c; }
+#ocMid b { display: block; font: 500 17px var(--caps); letter-spacing: .5em; margin-right: -.5em; text-transform: uppercase; color: #fff; text-shadow: 0 0 16px rgba(79,209,197,.8), 0 0 3px #04070c; }
+#ocMid i { display: block; margin-top: 5px; font: italic 11px var(--mono); letter-spacing: .14em; color: #8aa3ae; text-shadow: 0 0 3px #04070c; }
+#ocMid u { display: block; margin-top: 5px; text-decoration: none; font: 9px var(--caps); letter-spacing: .34em; text-transform: uppercase; color: #6a7f8e; text-shadow: 0 0 3px #04070c; }
 #ocQ { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; font: 500 13px var(--caps); letter-spacing: .5em; text-transform: uppercase; color: #fff; text-shadow: 0 0 12px rgba(79,209,197,.9); }
 #ocQ small { display: block; margin-top: 8px; font: 10px var(--mono); letter-spacing: .06em; text-transform: none; color: #8aa3ae; text-shadow: none; }
 #ocIn { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .oc-lab { transition: none !important; } }
