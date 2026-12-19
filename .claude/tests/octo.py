@@ -4,7 +4,7 @@
 # Enter opens the match, no match = the best file of the project; Esc clears, the second closes; the open file is marked;
 # Cmd+F, Alt+G, Alt+T close it; folders of 80 files: labels do not cross (1440×900 and 1024×700); not a git folder: no colours.
 # Step 2: closed = no pictures and a 0×0 canvas; open ≈ 15 pictures a second, not 60; < 1.5 ms a picture on 80 tentacles at CPU×4;
-# a new level grows; edFull and reduced motion: one still picture per event; 9 themes take --lv1 and the radar's colours;
+# a new level grows; edFull and reduced motion: one still picture per event; 9 themes: the octopus takes the radar colour;
 # 120 files of one extension: a group, inside it groups by alphabet; no labels cross anywhere; a space first is ignored.
 # 19.12 «монограммы»: folders on the left half-circle, files on the right, a ring with two letters at each tip, the name's first two
 # letters in the ring's colour, a dot at a changed file (no counts), Tab does nothing, names escaped, labels in the window.
@@ -171,13 +171,14 @@ with browser() as br:
     ev(pg, "edFull = true"); time.sleep(.3); r = draws(pg, 1.5)
     check('edFull: a still picture, no more drawing', r == 0 and not ev(pg, 'running'), r)
     ev(pg, "edFull = false; kick()"); time.sleep(.3); check('edFull off: the sway goes on', draws(pg, 1) > 5)
-    th = ev(pg, 'THEMES.length'); tf = []
+    th = ev(pg, 'THEMES.length'); tf = []; cols = []
     for i in range(th):
         ev(pg, f"setTheme({i})"); time.sleep(.3); ev(pg, "ocFresh()")
-        ok = ev(pg, """(() => { const v = getComputedStyle(document.documentElement).getPropertyValue('--lv1').trim(), C = rdColors();
-          const r = /^#/.test(v) ? rdRGB(v) : v.match(/[\\d.]+/g).slice(0, 3).join(','); return oc.cols.dir === r && $('oc').style.getPropertyValue('--ocM') === C.M; })()""")
-        check(f'theme {i + 1}: the octopus takes --lv1 and the radar colours', ok)
+        ok = ev(pg, """(() => { const C = rdColors(), r = rdRGB(C.M); return oc.cols.dir === r && $('oc').style.getPropertyValue('--ocA') === r && $('oc').style.getPropertyValue('--ocM') === C.M; })()""")
+        check(f'theme {i + 1}: the octopus takes the radar colour of the theme', ok, ev(pg, "[oc.cols.dir, rdColors().M]"))
+        cols.append(ev(pg, "oc.cols.dir"))
         c = ev(pg, CENTRE); shot(pg, f'theme{i}.png', {'x': c[0] - 330, 'y': c[1] - 300, 'width': 660, 'height': 600}); tf.append(f'theme{i}.png')
+    check('the octopus colour changes with the theme (лёд ≠ маяк)', len(set(cols)) > 1, cols)
     glue(br, tf, 'themes.png', 3, 440, 400); ev(pg, "setTheme(0)")
     key(pg, 'Escape'); key(pg, 'Escape'); time.sleep(.3)
     r = draws(pg, 2); check(f'closed: no pictures ({r}), the canvas 0×0', r == 0 and ev(pg, "$('ocC').width === 0 && $('ocC').height === 0"), r)
@@ -223,7 +224,7 @@ with browser() as br:
     want = {'app': 'ap', 'scripts': 'sc', 'server': 'se', 'styles': 'st', 'tests': 'te', 'main.ts': 'ma', 'routes.ts': 'ro', 'theme.ts': 'th'}
     check('each ring shows the two first letters', all(r['m'] == want[r['name']] and r['shown'] == f'"{want[r["name"]]}"' for r in D + F), [(r['name'], r['m'], r['shown']) for r in D + F])
     check('the name\'s first two letters: own element, the ring\'s colour', all(r['hd'].lower() == want[r['name']] and r['hc'] == r['rc'] for r in D + F), [(r['name'], r['hd'], r['hc'], r['rc']) for r in D + F])
-    check('ring colours: folder teal, .ts blue', all(r['rc'] == 'rgb(79, 209, 197)' for r in D) and all(r['rc'] == 'rgb(111, 182, 255)' for r in F), [(r['name'], r['rc']) for r in D + F])
+    check('ring colours: folder in the radar colour (маяк: orange), .ts blue', all(r['rc'] == 'rgb(255, 154, 60)' for r in D) and all(r['rc'] == 'rgb(111, 182, 255)' for r in F), [(r['name'], r['rc']) for r in D + F])
     check('a dot at the changed main.ts only; no counts in the labels', [r['name'] for r in R if r['dot']] == ['main.ts'] and 'изменено' not in ev(pg, "$('ocLabs').textContent").lower(), [(r['name'], r['dot']) for r in R])
     ev(pg, "ocGo('pic')"); time.sleep(.7); P = ev(pg, RINGS); pf = {r['name']: r for r in P if r['t'] == 'file'}
     check('pic: .js yellow, .ts blue, others neutral; the dot at store.js', pf['store.js']['rc'] == 'rgb(240, 208, 110)' and pf['router.ts']['rc'] == 'rgb(111, 182, 255)' and pf['config.json']['rc'] not in ('rgb(240, 208, 110)', 'rgb(111, 182, 255)') and pf['store.js']['dot'] and pf['store.js']['hc'] == pf['store.js']['rc'], {k: (v['rc'], v['dot']) for k, v in pf.items()})

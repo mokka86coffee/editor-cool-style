@@ -27,10 +27,10 @@
 #ocHov { position: absolute; z-index: 1; white-space: nowrap; pointer-events: none; padding: 1px 6px; border-radius: 3px; background: rgba(4,7,12,.88); font: italic 10px/14px var(--mono); letter-spacing: .12em; color: #8aa3ae; }
 #ocHov[hidden] { display: none; }
 #ocMid { position: absolute; transform: translate(-50%, -50%); text-align: center; white-space: nowrap; pointer-events: none; }
-#ocMid b { display: block; font: 500 22px var(--caps); letter-spacing: .55em; margin-right: -.55em; text-transform: uppercase; color: #fff; text-shadow: 0 0 16px rgba(79,209,197,.8), 0 0 3px #04070c; }
+#ocMid b { display: block; font: 500 22px var(--caps); letter-spacing: .55em; margin-right: -.55em; text-transform: uppercase; color: #fff; text-shadow: 0 0 16px rgba(var(--ocA, 79,209,197), .8), 0 0 3px #04070c; }
 #ocMid i { display: block; margin-top: 5px; font: italic 13px var(--mono); letter-spacing: .14em; color: #8aa3ae; text-shadow: 0 0 3px #04070c; }
 #ocMid u { display: block; margin-top: 5px; text-decoration: none; font: 9px var(--caps); letter-spacing: .34em; text-transform: uppercase; color: #6a7f8e; text-shadow: 0 0 3px #04070c; }
-#ocQ { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; font: 500 13px var(--caps); letter-spacing: .5em; text-transform: uppercase; color: #fff; text-shadow: 0 0 12px rgba(79,209,197,.9); }
+#ocQ { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; font: 500 13px var(--caps); letter-spacing: .5em; text-transform: uppercase; color: #fff; text-shadow: 0 0 12px rgba(var(--ocA, 79,209,197), .9); }
 #ocQ small { display: block; margin-top: 8px; font: 10px var(--mono); letter-spacing: .06em; text-transform: none; color: #8aa3ae; text-shadow: none; }
 #ocIn { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .oc-lab, .oc-ring { transition: none !important; } }

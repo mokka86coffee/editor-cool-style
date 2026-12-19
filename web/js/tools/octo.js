@@ -47,8 +47,8 @@ function ocStatus() {
   oc.chgRef = rd.chg; oc.th = themeI; oc.st = new Map(); const have = new Set(fileList);
   for (const f of rd.chg) if ((f.st === 'M' || f.st === 'A') && have.has(f.path)) oc.st.set(f.path, f.st);   // deleted files are not in the tree
   const cs = getComputedStyle($('oc')), C = rdColors(), rgb = (v, def) => { v = (v || '').trim() || def; if (/^#[0-9a-f]{6}$/i.test(v)) return rdRGB(v); const m = v.match(/[\d.]+/g); return m && m.length >= 3 ? m.slice(0, 3).join(',') : rdRGB(def); };
-  oc.cols = { dir: rgb(cs.getPropertyValue('--lv1'), '#4fd1c5'), file: '159,179,196', up: '255,255,255' };
-  $('oc').style.setProperty('--ocM', C.M);                                                 // the dot of a changed file
+  oc.cols = { dir: rdRGB(C.M), file: '159,179,196', up: '255,255,255' };                  // the octopus takes the radar's colour of the theme (radar.js rdColors)
+  $('oc').style.setProperty('--ocM', C.M); $('oc').style.setProperty('--ocA', oc.cols.dir); // the dot of a changed file; the octopus colour for css
 }
 function ocFresh() { if (oc.on && (rd.chg !== oc.chgRef || themeI !== oc.th)) { ocStatus(); ocLevel(true); } }
 function ocCol(it) { return it.t === 'up' ? oc.cols.up : it.t === 'dir' ? oc.cols.dir : oc.cols.file; }
@@ -190,7 +190,8 @@ function ocBody(dpr) {                                                          
   const E = B * 2.4, c = document.createElement('canvas'); c.width = c.height = Math.ceil(2 * E * dpr);
   const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, E * dpr, E * dpr);
   g.globalAlpha = .6; g.drawImage(rdSprite(C), -E, -E, 2 * E, 2 * E); g.globalAlpha = 1;
-  const s = g.createRadialGradient(0, 0, 0, 0, 0, B); s.addColorStop(0, 'rgba(235,250,250,.85)'); s.addColorStop(.14, `rgba(${C},.42)`); s.addColorStop(.55, `rgba(${C},.14)`); s.addColorStop(1, 'rgba(8,24,28,.9)');
+  const s = g.createRadialGradient(0, 0, 0, 0, 0, B); const v = C.split(',').map(Number), hi = v.map(x => Math.round(255 - (255 - x) * .11)), lo = v.map(x => Math.round(x * .11));   // the lit centre and the dark rim, from the colour
+  s.addColorStop(0, `rgba(${hi},.85)`); s.addColorStop(.14, `rgba(${C},.42)`); s.addColorStop(.55, `rgba(${C},.14)`); s.addColorStop(1, `rgba(${lo},.9)`);
   g.fillStyle = s; g.beginPath(); g.arc(0, 0, B, 0, Math.PI * 2); g.fill();
   for (const [w, a] of [[8, .06], [4, .14], [1.6, .75]]) { g.strokeStyle = `rgba(${C},${a})`; g.lineWidth = w; g.beginPath(); g.arc(0, 0, B, 0, Math.PI * 2); g.stroke(); }
   oc.body = { k: key, c }; return c;
