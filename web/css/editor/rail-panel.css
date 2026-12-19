@@ -2,7 +2,7 @@
    left edge of the code, above the strip of meetings and tasks (the menu and the tabs stay free); the whole window: on the left, the code moved right by its width. A floating thing, not a column:
    as tall as its tree (--rph from rail-panel.js), a half-clear gradient ground, corner brackets, no blur; nothing animates: the lit path is a brighter,
    thicker stroke with a faint wide one over it, and a glow on the current dot, set at once. */
-#rail { --railw: 284px; --row: 34px; --cap: max(130px, calc(100vh - var(--edh, 52vh) - 122px)); position: absolute; z-index: 5; left: 19%; bottom: 40px; width: var(--railw);
+#rail { --railw: 284px; --row: 34px; --cap: max(130px, calc(48vh - 122px));   /* the same place at 52% and at 70%: at 70% it lies over the bottom of the code */ position: absolute; z-index: 5; left: 19%; bottom: 40px; width: var(--railw);
   height: min(var(--rph, 200px), var(--cap));
   display: flex; flex-direction: column; box-sizing: border-box; padding: 0 8px 10px 10px; border-radius: 3px 16px 3px 16px;
   background: radial-gradient(120% 70% at 0% 0%, rgba(40,70,86,.22), transparent 60%), radial-gradient(90% 60% at 100% 100%, rgba(30,24,60,.22), transparent 70%),
