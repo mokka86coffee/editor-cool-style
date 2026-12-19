@@ -43,6 +43,15 @@ with browser() as br:
     t, nf = F("[document.getElementById('chS').textContent + ' | ' + ((document.getElementById('more') || {}).textContent || ''), document.querySelectorAll('#files .f').length]")
     check('D142: открытый коммит без меток (незакоммиченное) → блока меток нет', F("document.getElementById('chT').children.length === 0 && getComputedStyle(document.getElementById('chT')).display === 'none'"), F("document.getElementById('chT').innerHTML"))
     check('D25: 403 новых файла → «400 из 403» и «ещё 3»', '400 из 403' in t and 'ещё 3' in t and nf == 400, (t, nf))
+    # П3: git open → CSS animations of the scene under #gitView are paused, git's own are not; closed → all running
+    PA = """(() => { const A = document.getAnimations().filter(a => a.animationName && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.hero')); const g = a => a.effect.target.closest('#gitView'); return [A.filter(a => !g(a) && a.playState !== 'finished').map(a => a.playState), A.filter(g).map(a => a.playState), document.documentElement.classList.contains('git-open')]; })()"""
+    sc, inn, cl = pg.evaluate(PA)
+    check('П3: git открыт → git-open, анимации сцены под ним на паузе', cl and len(sc) >= 3 and all(x == 'paused' for x in sc), (cl, len(sc), set(sc)))
+    check('П3: анимации внутри #gitView не на паузе', all(x != 'paused' for x in inn), inn)
+    pg.evaluate('gitToggle(false)')
+    sc, inn, cl = pg.evaluate(PA)
+    check('П3: git закрыт → класса нет, анимации сцены идут', (not cl) and len(sc) >= 3 and all(x == 'running' for x in sc), (cl, len(sc), set(sc)))
+    pg.evaluate('gitToggle(true)'); fw("document.querySelectorAll('#files .f').length === 400", 'git reopened', 8)
 
     # D48: one gitlog per opening; while closed focus reads nothing (headless Chrome barely runs rAF in a background pane, so drawing is not counted here)
     time.sleep(1); pg.evaluate("gitToggle(false)"); time.sleep(.4); F("__sent.length = 0")
