@@ -111,7 +111,7 @@ function ocPlace(its, force) {
       if (it.y + OC_RING > mid[1] - 6 && it.y - OC_RING < mid[3] + 6) D = Math.max(D, mid[2] + OC_RING + 14);
       it.x = k === 'l' ? -D : D; it.side = k; Rx = Math.max(Rx, D + OC_RING + 10);
       const cap = it.t !== 'file', name = it.t === 'grp' ? it.title : it.name;
-      const extra = cap ? 26 + ocMeasure('n', String(it.t === 'dir' ? it.n.dirs.size + it.n.files.length : it.files.length)) : 0;
+      const extra = cap ? 12 + ocMeasure('n', String(it.t === 'dir' ? it.n.dirs.size + it.n.files.length : it.files.length)) : 0;
       it.lab = ocFit(name, cap, half - D - OC_RING - 10 - 14 - extra, it.t === 'file');
       const p = ocSplit(name, it.t === 'file'); it.mono = (p.hd || name.slice(0, 2)).toLowerCase();
     }

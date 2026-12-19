@@ -236,6 +236,7 @@ with browser() as br:
             check(f'{vw}×{vh} {d or "root"}: every label inside the window, none cross', ev(pg, INWIN) == 0 and not crossing(pg)[0], [ev(pg, INWIN), ev(pg, 'oc.mode'), crossing(pg)[0][:2]])
     check('mix (60 files) at 1440×900 folds into groups', ev(pg, "ocGo('mix'), oc.items.some(it => it.t === 'grp')"))
     ev(pg, "setFiles([...fileList, 'pic/<b>x&y.md']); ocGo('pic')"); time.sleep(.5)
+    check('folder name: only a left border in the folder colour, no fill', ev(pg, "(() => { const e = document.querySelector('#ocLabs .oc-lab.dir .oc-nm'), c = getComputedStyle(e); return !!e && c.borderTopWidth === '0px' && c.borderRightWidth === '0px' && c.borderBottomWidth === '0px' && c.borderLeftWidth === '1px' && c.borderLeftColor.startsWith('rgba') && c.backgroundColor === 'rgba(0, 0, 0, 0)'; })()"))
     check('a name with < and & is shown as text', ev(pg, "!document.querySelector('#ocLabs .oc-nm b') && [...document.querySelectorAll('#ocLabs .oc-lab')].some(e => e.textContent === '<b>x&y.md')"), ev(pg, "$('ocLabs').textContent"))
     ev(pg, "setFiles(fileList.filter(p => p !== 'pic/<b>x&y.md')); ocGo('pic')"); time.sleep(.7)
     if os.environ.get('OCTO_CLEAN'): ev(pg, "oc.sel = -1; ocMark(); ocDraw()"); time.sleep(.3); pg.screenshot(path=os.environ['OCTO_CLEAN'])
