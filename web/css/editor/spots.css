@@ -22,3 +22,15 @@
 #dgPins .dg-pin { z-index: 59; max-width: min(42ch, var(--pinw, calc(100vw - 12px))); }
 #dgPins .dg-pin.on { z-index: 61; border-color: rgba(var(--dgc), .95); }
 #dgPins .dg-pin.on::before { border-color: rgba(var(--dgc), .95); }
+/* правка 2: bubbles that would overlap stand in a column (spots.js pinLay); the one next to the group keeps the tail, the rest show their line
+   number on the top edge and a thin lead (1 px, see-through) down beside the column to the place */
+#dgPins .dg-pin.stk::before { display: none; }
+#dgPins .dg-pin.stk::after { content: attr(data-line); position: absolute; left: 10px; top: -.62em; padding: 0 .55ch; font: normal .66rem/1.2 var(--mono); color: rgba(var(--dgc), .95);
+  background: rgb(6,9,14); border-radius: 5px; box-shadow: inset 0 0 0 1px rgba(var(--dgc), .45); }
+#dgPins .dg-pin > .lead { position: absolute; border: 0 solid rgba(var(--dgc), .45); pointer-events: none; }
+#dgPins .dg-pin.on > .lead { border-color: rgba(var(--dgc), .9); }
+#dgPins .dg-more { position: fixed; z-index: 59; padding: 2px 9px; border-radius: 8px; font: italic .72rem/1.4 var(--mono); color: rgba(255,255,255,.75); background: rgb(6,9,14);
+  border: 1px solid rgba(255,255,255,.25); pointer-events: none; }
+#dgPins .dg-more.up { transform: translateY(-100%); }
+#dgPins .dg-more[hidden] { display: none; }
+

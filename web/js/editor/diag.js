@@ -123,8 +123,8 @@ function dgPinsSync() {
     for (const m of list) seen.add(m.from || m);
     t.line = i + 1; items.push(t);
   }
-  dgPinLines = items.length ? new Set(items.map(t => t.line)) : null;
-  if (items.length) spotPins.show(items); else spotPins.hide();
+  const shown = items.length ? spotPins.show(items) : (spotPins.hide(), []);             // a place left out of a full column keeps the #dgTip on hover
+  dgPinLines = shown.length ? new Set(shown) : null;
 }
 function dgPinsPause() {                                                                   // a scroll or a resize: hidden now, back once it stops
   dgTipHide(); const dg = cur && cur.dg; if (!dg || !dg.pins) return;

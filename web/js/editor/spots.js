@@ -57,8 +57,37 @@ const spotTip = (() => {
   };
 })();
 
+const PIN_GAP = 8;                                                                         // between the bubbles of a column, and the room kept around one
+const pinCut = (a, b) => a.l < b.r + PIN_GAP && b.l < a.r + PIN_GAP && a.t < b.b + PIN_GAP && b.t < a.b + PIN_GAP;
+function pinOne(p, f) {                                                                    // where a bubble alone goes: over its line, the tail at the place
+  const l = Math.max(f.left + 6, Math.min(f.right - p.w - 6, p.at.x - p.w + 24)), up = p.at.top - p.h - 10 >= f.top + 4, t = up ? p.at.top - p.h - 10 : p.at.bottom + 10;
+  return { l, t, r: l + p.w, b: t + p.h, down: !up };
+}
+function pinLay(g, f) {                                                                    // a group (line order) → each p.l, p.t, p.down, p.stk, p.lx, p.off; its box
+  for (const p of g) p.off = false, p.stk = false;
+  g.more = null;
+  if (g.length === 1) { const o = pinOne(g[0], f); Object.assign(g[0], { l: o.l, t: o.t, down: o.down }); return o; }
+  const k = g.length, mw = Math.max(...g.map(p => p.w)), H = g.reduce((s, p) => s + p.h, 0) + PIN_GAP * (k - 1);
+  const l = Math.max(f.left + 6, Math.min(f.right - 6 - mw, Math.min(...g.map(p => pinOne(p, f).l))));
+  const roomUp = g[0].at.top - 10 - (f.top + 4), roomDn = f.bottom - 4 - (g[k - 1].at.bottom + 10);
+  const up = H <= roomUp || (H > roomDn && roomUp >= roomDn), room = up ? roomUp : roomDn;
+  const near = up ? g.slice().reverse() : g;                                               // the bubble next to the group first: it keeps the tail
+  let used = 0, y = up ? g[0].at.top - 10 : g[k - 1].at.bottom + 10, n = 0;
+  for (let i = 0; i < k; i++) {
+    const p = near[i], rest = k - i - 1;
+    if (H > room && used + p.h + (rest ? PIN_GAP + 22 : 0) > room) { for (let j = i; j < k; j++) near[j].off = true; n = k - i; break; }
+    p.l = l; p.t = up ? y - p.h : y; p.down = !up; p.stk = i > 0;
+    y = up ? p.t - PIN_GAP : p.t + p.h + PIN_GAP; used += p.h + PIN_GAP;
+  }
+  if (n) g.more = { n, l, t: y, up };
+  const st = g.filter(p => p.stk && !p.off), side = l - 5 * st.length - 3 >= f.left;    // the leads: left of the column, or right with no room there
+  st.forEach((p, j) => { p.lx = side ? l - 5 * (j + 1) : l + mw + 5 * (j + 1); });
+  const on = g.filter(p => !p.off);
+  return { l, r: l + mw, t: Math.min(...on.map(p => p.t)), b: Math.max(...on.map(p => p.t + p.h)) };
+}
 const spotPins = (() => {
   const wrap = document.createElement('div'); wrap.id = 'dgPins'; document.body.appendChild(wrap);
+  const moreEl = wrap.appendChild(document.createElement('div')); moreEl.className = 'dg-more'; moreEl.hidden = true;
   let by = new Map(), on = -1; const free = [];                                            // by: line → its bubble now; free: hidden ones to reuse
   const field = () => {                                                                    // the field's box, the minimap's strip taken off its right
     const b = spotTip.box(), m = document.getElementById('map'); let right = b.right;
@@ -69,7 +98,7 @@ const spotPins = (() => {
   return {
     field,
     shown: () => by.size > 0,
-    hide() { for (const el of by.values()) hide(el); by = new Map(); },   // `on` stays: the mouse is still where it was
+    hide() { for (const el of by.values()) hide(el); by = new Map(); moreEl.hidden = true; },   // `on` stays: the mouse is still where it was
     mark(line) { if (line === on) return; on = line; for (const [n, el] of by) el.classList.toggle('on', n === line); },
     show(items) {
       const f = field(), next = new Map(), els = [];
@@ -77,20 +106,40 @@ const spotPins = (() => {
       for (const it of items) {                                                            // 1. write: the text and colour of all, at once
         let el = by.get(it.line);
         if (el) by.delete(it.line); else { el = free.pop() || wrap.appendChild(document.createElement('div')); el.hidden = false; }
-        el.className = `dg-pin ${it.sev}${it.line === on ? ' on' : ''}`; el.dataset.line = it.line;
+        el.className = `dg-pin ${it.sev}${it.line === on ? ' on' : ''}`; el.hidden = false; el.dataset.line = it.line;
         if (el._h !== it.html) { el.innerHTML = it.html; el._h = it.html; }
         el.style.left = '0px'; el.style.top = '0px'; next.set(it.line, el); els.push(el);
       }
       for (const el of by.values()) hide(el);
       by = next;
       const sz = els.map(el => [el.offsetWidth, el.offsetHeight]);                         // 2. read: one layout for all
-      items.forEach((it, i) => {                                                           // 3. place: over its line, the tail at the place
-        const [w, h] = sz[i], el = els[i], at = it.at;
-        const left = Math.max(f.left + 6, Math.min(f.right - w - 6, at.x - w + 24)), up = at.top - h - 10 >= f.top + 4;
-        el.classList.toggle('down', !up);
-        el.style.left = left.toFixed(0) + 'px'; el.style.top = (up ? at.top - h - 10 : at.bottom + 10).toFixed(0) + 'px';
-        el.style.setProperty('--tx', Math.max(12, Math.min(w - 12, at.x - left)).toFixed(0) + 'px');
-      });
+      const ps = items.map((it, i) => ({ line: it.line, at: it.at, el: els[i], w: sz[i][0], h: sz[i][1] }));
+      const groups = [];                                                                   // 3. the bubbles that would overlap, top down, make a group
+      for (const p of ps) { const g = groups[groups.length - 1], d = pinOne(p, f); if (g && g.some(q => pinCut(pinOne(q, f), d))) g.push(p); else groups.push([p]); }
+      for (let pass = 0; ; pass++) {                                                       // 4. a column that runs into another group: one group (twice at most)
+        const rs = groups.map(g => pinLay(g, f)); let m = false;
+        for (let i = 1; i < groups.length && !m; i++) for (let j = 0; j < i && !m; j++)
+          if (pinCut(rs[i], rs[j])) { groups[j] = groups[j].concat(groups[i]).sort((x, y) => x.line - y.line); groups.splice(i, 1); m = true; }
+        if (!m || pass >= 2) { if (m) groups.forEach(g => pinLay(g, f)); break; }
+      }
+      let more = null, shown = [];                                                         // 5. write the places
+      for (const g of groups) for (const p of g) {
+        const el = p.el; if (p.off) { el.hidden = true; continue; }
+        el.hidden = false; shown.push(p.line);
+        el.classList.toggle('down', p.down); el.classList.toggle('stk', p.stk);
+        el.style.left = p.l.toFixed(0) + 'px'; el.style.top = p.t.toFixed(0) + 'px';
+        el.style.setProperty('--tx', Math.max(12, Math.min(p.w - 12, p.at.x - p.l)).toFixed(0) + 'px');
+        let ld = el.querySelector(':scope > .lead');
+        if (!p.stk) { if (ld) ld.remove(); continue; }
+        if (!ld) { ld = document.createElement('i'); ld.className = 'lead'; el.appendChild(ld); }
+        const X = p.lx - p.l, px = p.at.x - p.l, y0 = p.h / 2, y1 = p.at.bottom - 1 - p.t;   // the lead: down (or up) beside the column, then along to the place
+        ld.style.cssText = `left:${Math.min(X, px).toFixed(0)}px;width:${Math.abs(px - X).toFixed(0)}px;top:${Math.min(y0, y1).toFixed(0)}px;height:${Math.abs(y1 - y0).toFixed(0)}px;`
+          + `border-${X <= px ? 'left' : 'right'}-width:1px;border-${y1 >= y0 ? 'bottom' : 'top'}-width:1px`;
+      }
+      for (const g of groups) if (g.more) more = g.more;
+      if (more) { moreEl.textContent = `ещё ${more.n} — наведите на место`; moreEl.style.left = more.l.toFixed(0) + 'px'; moreEl.style.top = more.t.toFixed(0) + 'px'; moreEl.classList.toggle('up', more.up); moreEl.hidden = false; }
+      else moreEl.hidden = true;
+      return shown;
     },
   };
 })();

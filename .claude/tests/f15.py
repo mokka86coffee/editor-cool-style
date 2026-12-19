@@ -46,7 +46,7 @@ def tsl(n, errs, warns=()):                                                     
 BIG = ''.join((f'console.log({i});\n' if 2440 <= i < 2540 and i % 2 == 0 else f'export const v{i} = {i};\n') for i in range(5000))
 d = project({'tsconfig.json': '{"compilerOptions":{"strict":true,"module":"esnext","moduleResolution":"bundler","target":"es2020","jsx":"preserve","noEmit":true}}',
              'package.json': '{"name":"p"}', 'node_modules/eslint/package.json': '{"name":"eslint","main":"index.js"}', 'node_modules/eslint/index.js': STUB,
-             'app.ts': APP, 'live.js': 'const a = 2;\nconsole.log(a * 3);\n', 'screen.tsx': SCREEN, 'react.ts': REACT, 'big.ts': BIG, 'pins.ts': tsl(30, {5, 20}, {12}),
+             'app.ts': APP, 'live.js': 'const a = 2;\nconsole.log(a * 3);\n', 'screen.tsx': SCREEN, 'react.ts': REACT, 'big.ts': BIG, 'pins.ts': tsl(40, {8, 28}, {18}), 'two.ts': tsl(40, {15, 16, 25}), 'five.ts': tsl(40, {24, 25, 26, 27, 28}), 'top.ts': tsl(30, {1, 2}),
              'app.go': 'package main\n\nfunc main() {\n}\n'})
 os.symlink(TS, os.path.join(d, 'node_modules', 'typescript'))
 SHOT = os.environ.get('F15_SHOT')
@@ -215,6 +215,7 @@ with browser() as br:
     PINS = """[...document.querySelectorAll('#dgPins .dg-pin:not([hidden])')].map(e => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e), tl = getComputedStyle(e, '::before');
       return { line: +e.dataset.line, sev: e.classList.contains('warn') ? 'warn' : 'error', text: e.textContent, box: [r.left, r.top, r.right, r.bottom], on: e.classList.contains('on'),
         down: e.classList.contains('down'), stk: e.classList.contains('stk'), border: cs.borderTopColor,
+        lead: (l => l && getComputedStyle(l).display !== 'none' ? (b => [b.left, b.top, b.right, b.bottom])(l.getBoundingClientRect()) : null)(e.querySelector('.lead')),
         tx: tl.content !== 'none' && tl.content !== '' && tl.display !== 'none' ? r.left + parseFloat(tl.left) + parseFloat(tl.width) / 2 : null }; }).sort((a, b) => a.line - b.line)"""
     PSET = "[...document.querySelectorAll('#dgPins .dg-pin:not([hidden])')].every(e => e.getAnimations().every(a => a.playState === 'finished'))"
     NPINS = "document.querySelectorAll('#dgPins .dg-pin:not([hidden])').length"
@@ -223,25 +224,55 @@ with browser() as br:
     def save_at(pg, name):                                                                   # the caret at the end of line 1 (no message there), a space, a save
         open_file(pg, name); time.sleep(.3); ev(pg, "(() => { edBody.scrollTop = 0; edBody.scrollLeft = 0; })()"); to_end_of(pg, 1); pg.keyboard.type(' '); save(pg)
     pg.mouse.move(5, 5); save_at(pg, 'pins.ts'); ps = pins_n(pg, 3); pl = {q['line']: q for q in places(pg)}
-    check('после сохранения: пузырёк у каждого места (5, 12, 20), каретка на строке 1 без сообщений', [p['line'] for p in ps] == [5, 12, 20] and ev(pg, TIP) is None, [ps, ev(pg, TIP)])
+    check('после сохранения: пузырёк у каждого места (8, 18, 28), каретка на строке 1 без сообщений', [p['line'] for p in ps] == [8, 18, 28] and ev(pg, TIP) is None, [ps, ev(pg, TIP)])
     for p in ps:
         q = pl.get(p['line']); full = ev(pg, f"{FULL}({p['line']})")
         check(f"... строка {p['line']}: все сообщения строки, хвостик к месту, над строкой (под ней только без места сверху)", q and p['text'] == full and p['tx'] is not None
               and abs(p['tx'] - (q['cx'] or q['x'])) <= 10 and (p['box'][3] <= q['top'] + .5 or p['down'] and p['box'][1] >= q['bottom'] - .5), [p, q, full])
     check('... предупреждение — жёлтый пузырёк, ошибки — красные', [p['sev'] for p in ps] == ['error', 'warn', 'error'] and '255, 214, 74' in ps[1]['border'], ps)
     ev(pg, "ta.blur()"); check('... blur: пузырьки остаются', len(pins(pg)) == 3, pins(pg))
-    ev(pg, "(() => { ta.focus(); ta.setSelectionRange(starts[4], starts[4]); queueDraw(); })()"); frame(pg)
-    check('... каретка на строке 5 с пузырьком: #dgTip его не повторяет', ev(pg, TIP) is None and len(pins(pg)) == 3, [ev(pg, TIP), pins(pg)])
-    pg.mouse.move(pl[5]['x'], pl[5]['y']); time.sleep(.1); pg.mouse.move(pl[5]['x'] + 1, pl[5]['y']); time.sleep(.3); ps = pins(pg)
-    check('... мышь на месте строки 5: её пузырёк выделен, второго нет', [p['line'] for p in ps if p['on']] == [5] and ev(pg, TIP) is None, [[p['on'] for p in ps], ev(pg, TIP)])
+    ev(pg, "(() => { ta.focus(); ta.setSelectionRange(starts[7], starts[7]); queueDraw(); })()"); frame(pg)
+    check('... каретка на строке 8 с пузырьком: #dgTip его не повторяет', ev(pg, TIP) is None and len(pins(pg)) == 3, [ev(pg, TIP), pins(pg)])
+    pg.mouse.move(pl[8]['x'], pl[8]['y']); time.sleep(.1); pg.mouse.move(pl[8]['x'] + 1, pl[8]['y']); time.sleep(.3); ps = pins(pg)
+    check('... мышь на месте строки 8: её пузырёк выделен, второго нет', [p['line'] for p in ps if p['on']] == [8] and ev(pg, TIP) is None, [[p['on'] for p in ps], ev(pg, TIP)])
     pg.mouse.move(5, 5); time.sleep(.1); key(pg, 'ArrowDown')
     check('... клавиша: пузырьки уходят', waits(pg, f"{NPINS} === 0", 'the bubbles to go'), pins(pg))
-    save_at(pg, 'pins.ts'); ps = pins_n(pg, 3); check('... новое сохранение: снова у всех мест', [p['line'] for p in ps] == [5, 12, 20], ps)
+    save_at(pg, 'pins.ts'); ps = pins_n(pg, 3); check('... новое сохранение: снова у всех мест', [p['line'] for p in ps] == [8, 18, 28], ps)
     ev(pg, "edBody.scrollTop = 3 * LH"); frame(pg); k0 = ev(pg, NPINS); time.sleep(.4); ps = pins(pg)
-    check('... прокрутка: уходят сразу и возвращаются после остановки у видимых строк', k0 == 0 and [p['line'] for p in ps] == [5, 12, 20], [k0, ps])
-    key(pg, 'Escape'); ev(pg, "(() => { ta.focus(); ta.setSelectionRange(starts[19], starts[19]); queueDraw(); })()"); full = ev(pg, f"{FULL}(20)")
-    check('... пузырьки ушли: каретка на строке 20 — прежний пузырёк каретки', ev(pg, NPINS) == 0 and waits(pg, f"{TIP} === {json.dumps(full)}", 'the caret bubble'), [ev(pg, NPINS), ev(pg, TIP)])
+    check('... прокрутка: уходят сразу и возвращаются после остановки у видимых строк', k0 == 0 and [p['line'] for p in ps] == [8, 18, 28], [k0, ps])
+    key(pg, 'Escape'); ev(pg, "(() => { ta.focus(); ta.setSelectionRange(starts[27], starts[27]); queueDraw(); })()"); full = ev(pg, f"{FULL}(28)")
+    check('... пузырьки ушли: каретка на строке 28 — прежний пузырёк каретки', ev(pg, NPINS) == 0 and waits(pg, f"{TIP} === {json.dumps(full)}", 'the caret bubble'), [ev(pg, NPINS), ev(pg, TIP)])
     ev(pg, "(() => { ta.setSelectionRange(0, 0); queueDraw(); })()")
+    # Подсказки после сохранения, правка 2: bubbles that would overlap stand in a column, in line order, off the group's lines; the lowest keeps the
+    # comic tail, the rest a line number and a thin lead to their place; at the top edge the column goes under the group; all inside the field
+    TSHOT = os.environ.get('TIPS_SHOT')
+    def stack(where, ps, lines):
+        pl = {q['line']: q for q in places(pg)}; f = ev(pg, "spotPins.field()")
+        check(f'{where}: a bubble for each of {lines}', sorted(p['line'] for p in ps) == lines, ps)
+        if sorted(p['line'] for p in ps) != lines: return
+        cut = lambda a, b: a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+        check(f'{where}: no two bubbles overlap', not any(cut(a['box'], b['box']) for i, a in enumerate(ps) for b in ps[i + 1:]), [p['box'] for p in ps])
+        check(f'{where}: top to bottom in line order', [p['line'] for p in sorted(ps, key=lambda p: p['box'][1])] == lines, [[p['line'], p['box'][1]] for p in ps])
+        t0, t1 = min(pl[L]['top'] for L in lines), max(pl[L]['bottom'] for L in lines)
+        check(f'{where}: none over the lines of its group', all(p['box'][3] <= t0 + .5 or p['box'][1] >= t1 - .5 for p in ps), [[p['box'], t0, t1] for p in ps])
+        check(f'{where}: all inside the field (less the minimap)', all(p['box'][0] >= f['left'] - .5 and p['box'][2] <= f['right'] + .5 and p['box'][1] >= f['top'] - .5 and p['box'][3] <= f['bottom'] + .5 for p in ps), [f, [p['box'] for p in ps]])
+        tl = [p for p in ps if p['tx'] is not None]
+        check(f'{where}: one keeps the tail, to its own place', len(tl) == 1 and abs(tl[0]['tx'] - (pl[tl[0]['line']]['cx'] or pl[tl[0]['line']]['x'])) <= 10, [[p['line'], p['tx']] for p in ps])
+        st = [p for p in ps if p['tx'] is None]
+        check(f'{where}: each of the rest: a lead ending at its own place', all(p['stk'] and p['lead'] and p['lead'][1] <= pl[p['line']]['bottom'] + .5 and p['lead'][3] >= pl[p['line']]['top'] - .5
+              and min(abs(p['lead'][0] - pl[p['line']]['cx']), abs(p['lead'][2] - pl[p['line']]['cx'])) <= 16 for p in st), [[p['line'], p['lead'], pl[p['line']]['top'], pl[p['line']]['cx']] for p in st])
+    pg.mouse.move(5, 5); save_at(pg, 'two.ts'); ps = pins_n(pg, 3)
+    stack('две соседние строки (15, 16)', [p for p in ps if p['line'] in (15, 16)], [15, 16])
+    check('... отдельная строка 25: свой пузырёк с хвостиком', [p['tx'] is not None and not p['stk'] for p in ps if p['line'] == 25] == [True], ps)
+    if TSHOT: time.sleep(.3); pg.screenshot(path=os.path.join(TSHOT, 'two.png'))
+    key(pg, 'Escape'); save_at(pg, 'five.ts'); ps = pins_n(pg, 5); stack('пять подряд (24–28)', ps, [24, 25, 26, 27, 28])
+    if TSHOT: time.sleep(.3); pg.screenshot(path=os.path.join(TSHOT, 'five.png'))
+    pg.set_viewport_size({'width': 760, 'height': 900}); wait(pg, "innerWidth === 760", 'the window to narrow'); time.sleep(.4); ps = pins_n(pg, 5)
+    stack('760 px: пять подряд', ps, [24, 25, 26, 27, 28])
+    pg.set_viewport_size({'width': 1440, 'height': 900}); wait(pg, "innerWidth === 1440", 'the window to widen')
+    key(pg, 'Escape'); save_at(pg, 'top.ts'); ps = pins_n(pg, 2); stack('у верхнего края (строки 1, 2)', ps, [1, 2])
+    check('... столбик под группой', all(p['box'][1] >= (places(pg) or [{'bottom': 0}])[-1]['bottom'] - .5 for p in ps), ps)
+    key(pg, 'Escape'); ev(pg, "(() => { ta.setSelectionRange(0, 0); queueDraw(); })()")
     if os.environ.get('R2_SHOT'):                                                                       # Р2 picture: a red and a yellow mark, the bubble open over the error
         p = [x for x in places(pg) if 'error' in x['cls']]; p and place_tip(pg, p[0]); time.sleep(.3); pg.screenshot(path=os.environ['R2_SHOT']); pg.mouse.move(5, 5)
     if SHOT:
