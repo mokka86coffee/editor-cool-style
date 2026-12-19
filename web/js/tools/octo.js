@@ -16,8 +16,8 @@ const ocG = () => oc.gs[oc.gs.length - 1] || null;
 const ocLive = () => !still && vis && !gitOpen && !edFull && !document.hidden;           // the scene's loop runs: sway and grow
 const ocMc = document.createElement('canvas').getContext('2d'), ocWid = new Map();        // label widths, measured once per text
 // fonts and letter spacing as in octo.css: change them together
-const OC_FONT = { cap: '500 13px "Avenir Next", "Helvetica Neue", system-ui, sans-serif', file: '13px "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace', n: '9px "Avenir Next", "Helvetica Neue", system-ui, sans-serif' };
-const OC_LS = { cap: .3 * 13, file: .03 * 13, n: .2 * 9 };
+const OC_FONT = { cap: '500 12.35px "Avenir Next", "Helvetica Neue", system-ui, sans-serif', file: '13px "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace', n: '9px "Avenir Next", "Helvetica Neue", system-ui, sans-serif' };
+const OC_LS = { cap: .3 * 12.35, file: .03 * 13, n: .2 * 9 };
 function ocKind(it) { return it.t === 'dir' ? 'dir' : it.t === 'up' ? 'up' : it.t === 'grp' ? 'grp' : 'file'; }
 function ocMeasure(k, s) {
   const key = k + '\n' + s; let w = ocWid.get(key);
