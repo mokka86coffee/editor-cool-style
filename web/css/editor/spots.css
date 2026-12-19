@@ -1,10 +1,10 @@
 /* the shared error place (js/editor/spots.js, spotPaint): a soft band over the whole line, or a tinted range under the code; no motion */
 #hl .sp-line, #hl .sp-u { position: absolute; top: 1px; bottom: 1px; pointer-events: none; text-decoration: none; border-radius: 3px; --spc: 255, 110, 92; }
-#hl .sp-line.warn, #hl .sp-u.warn { --spc: 255, 192, 104; }
+#hl .sp-line.warn, #hl .sp-u.warn { --spc: 255, 214, 74; }                                  /* Р2 (В1): a warning plainly yellow, one tone with the bubble */
 #hl .sp-line { left: -6px; right: 0; background: linear-gradient(90deg, rgba(var(--spc), .2), rgba(var(--spc), .07) 60%, rgba(var(--spc), 0)); box-shadow: inset 2px 0 0 rgba(var(--spc), .75); }
 #hl .sp-u { background: rgba(var(--spc), .2); box-shadow: inset 0 -1.5px 0 rgba(var(--spc), .85); }
-/* the bubble over a line (spots.js, spotTip): a comic speech bubble, its tail toward the place; moved here from diag.css (Ш3), look unchanged */
-#dgTip { --dge: 255, 110, 92; --dgw: 255, 192, 104; --tx: 50%; position: fixed; z-index: 60; box-sizing: border-box; width: max-content; max-width: min(42ch, calc(100vw - 12px));
+/* the bubble over a line (spots.js, spotTip): a comic speech bubble, its tail toward the place; moved here from diag.css (Ш3); diag.css itself is gone (Р2) */
+#dgTip { --dge: 255, 110, 92; --dgw: 255, 214, 74; --tx: 50%; position: fixed; z-index: 60; box-sizing: border-box; width: max-content; max-width: min(42ch, calc(100vw - 12px));
   padding: 7px 11px 8px; border-radius: 10px; pointer-events: none; overflow-wrap: anywhere; text-wrap: pretty;   /* the dot's message: a comic speech bubble over the line */
   font: italic .78rem/1.45 var(--mono); letter-spacing: .02em; color: rgba(var(--dgc), .92); background: rgb(6,9,14); border: 1px solid rgba(var(--dgc), .5);
   box-shadow: 0 6px 20px rgba(0,0,0,.5); transform-origin: var(--tx) calc(100% + 8px); animation: dgPop .24s cubic-bezier(.2,1.4,.4,1) both; }
