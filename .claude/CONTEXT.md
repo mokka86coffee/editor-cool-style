@@ -70,7 +70,7 @@
 | своя отмена (`histRecord`, `histStep`), изменённые строки (`lineMarks`) | `js/editor/history.js` |
 | высота поля кода (`EDH`, `setEdH`; последняя ступень — всё окно: `edFull` (объявлен в `stage.js`, гасит `kick`), класс `html.edfull`, стили в `css/editor/code.css`) | `js/editor/height.js` |
 | палитра файлов и дерево, смена папки | `js/tools/palette.js` |
-| дерево-осьминог Cmd+B / Ctrl+B (`typing.js`, в т. ч. из поля `ocIn`; Cmd/Ctrl+O не наша, её берёт браузер) (`oc`, `ocOpen`/`ocClose`, `ocLevel` — раскладка уровня, `ocDraw` — canvas, `ocTick` из `drawFrame`; данные `tree` палитры и `rd.chg` радара) | `js/tools/octo.js`, `css/tools/octo.css` |
+| дерево-осьминог Cmd+B / Ctrl+B (`typing.js`, в т. ч. из поля `ocIn`; Cmd/Ctrl+O не наша, её берёт браузер) (`oc`, `ocOpen`/`ocClose`, `ocLevel` — раскладка уровня, `ocPlace` — два полукруга: папки слева, файлы справа, `ocLabels` — кольца-монограммы и имена в DOM один раз на уровень, `ocNav` — стрелки, `ocDraw` — canvas: лучи и тело из кэша, `ocTick` из `drawFrame`; данные `tree` палитры и `rd.chg` радара) | `js/tools/octo.js`, `css/tools/octo.css` |
 | Live | `js/tools/live.js` |
 | окно поиска (в файле, по проекту) | `js/tools/peek.js` |
 | Cmd/Ctrl+клик, F12 (`defOpen`) | `js/tools/def.js` |

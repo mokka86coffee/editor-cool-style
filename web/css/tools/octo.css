@@ -1,22 +1,36 @@
-/* the octopus (js/tools/octo.js): Cmd/Ctrl+O, the folder in the centre, its contents as tentacles; the code dims as under the palette */
-#oc { position: absolute; z-index: 8; inset: 0; background: radial-gradient(48% 56% at 50% 42%, rgba(5,8,13,.97), rgba(5,8,13,.93) 45%, rgba(5,8,13,.7) 72%, rgba(5,8,13,.35)); --ocM: #ff9a3c; --ocA: #7dffb0; }
+/* the octopus (js/tools/octo.js): Cmd/Ctrl+B, the folder in the centre, folders on the left half-circle, files on the right; the code dims as under the palette */
+#oc { position: absolute; z-index: 8; inset: 0; background: radial-gradient(48% 56% at 50% 42%, rgba(5,8,13,.97), rgba(5,8,13,.93) 45%, rgba(5,8,13,.7) 72%, rgba(5,8,13,.35)); --ocM: #ff9a3c; }
 #oc[hidden] { display: none; }
 #ocC { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; pointer-events: none; }
 #ocLabs { position: absolute; inset: 0; pointer-events: none; }   /* opacity: set by ocDraw while the limbs grow */
-/* letter spacing and sizes are measured in octo.js (OC_FONT, OC_LS): change them together */
-.oc-lab { position: absolute; white-space: nowrap; line-height: 16px; height: 16px; pointer-events: auto; cursor: var(--mcp); font: 13px/16px var(--mono); letter-spacing: .04em; color: #bccbd4; text-shadow: 0 0 3px #04070c, 0 0 6px #04070c, 0 0 2px #04070c; transition: color .2s, opacity .2s; }
-.oc-lab.dir { font: 500 13px/16px var(--caps); letter-spacing: .24em; text-transform: uppercase; color: var(--ocD, #f2f8f8); }   /* a light tint of the folder colour, set by ocStatus */
-.oc-lab.up { font: 600 18px/16px var(--mono); letter-spacing: .2em; color: #fff; }
-.oc-lab.M { color: var(--ocM); } .oc-lab.A { color: var(--ocA); }
+/* «монограммы» (19.12): a ring with two letters at the tip (--hc: its colour, set per label), the name beside it with the same two letters
+   in that colour. Font sizes and letter spacing are measured in octo.js (OC_FONT, OC_LS): change them together. Static: no blur, the only
+   bigger shadow is on the one selected ring. */
+.oc-lab { position: absolute; display: flex; align-items: center; gap: 10px; height: 30px; white-space: nowrap; transform: translate(-15px, -50%); pointer-events: auto; cursor: var(--mcp); font: 13px/16px var(--mono); letter-spacing: .03em; color: #b6c7ce; transition: color .2s, opacity .2s; }
+.oc-lab.l { flex-direction: row-reverse; transform: translate(calc(15px - 100%), -50%); }
+.oc-ring { flex: none; width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%; display: grid; place-items: center; font: 600 11px/1 var(--mono); letter-spacing: 0; color: rgb(var(--hc)); border: 1px solid rgba(var(--hc), .7); background: radial-gradient(closest-side, rgba(var(--hc), .22), rgba(6,11,17,.88)); transition: background .2s, color .2s; }
+.oc-ring::before { content: attr(data-m); }
+.oc-nm { text-shadow: 0 0 3px #04070c; }
+.oc-hd { color: rgb(var(--hc)); text-shadow: 0 0 8px rgba(var(--hc), .55); }
+.oc-ex { color: #5d7482; }
+.oc-lab.dir .oc-nm, .oc-lab.grp .oc-nm { padding: 3px 12px 2px; border: 1px solid rgba(var(--hc), .45); border-radius: 999px; background: rgba(var(--hc), .07); font: 500 13px/16px var(--caps); letter-spacing: .3em; text-transform: uppercase; color: #dfeaea; }
+.oc-nm small { margin-left: 4px; font: 9px var(--caps); letter-spacing: .2em; color: #5d7482; } .oc-nm small::after { content: attr(data-n); }
+.oc-dot { position: absolute; top: 50%; left: -5px; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--ocM); box-shadow: 0 0 5px var(--ocM); }
+.oc-lab.l .oc-dot { left: auto; right: -5px; }
+.oc-lab.up { transform: translate(-50%, -50%); font: 600 20px/16px var(--mono); letter-spacing: .2em; color: #fff; text-shadow: 0 0 3px #04070c; }
+.oc-lab.now .oc-ring { border-color: #fff; }
 .oc-lab.sel, .oc-lab:hover { color: #fff; }
+.oc-lab.sel .oc-ring, .oc-lab:hover .oc-ring { color: #fff; border-color: rgb(var(--hc)); background: radial-gradient(closest-side, rgba(var(--hc), .55), rgba(6,11,17,.88)); }
+.oc-lab.sel .oc-ring { box-shadow: 0 0 14px rgba(var(--hc), .5); }
+.oc-lab.sel .oc-nm, .oc-lab:hover .oc-nm { color: #fff; border-color: rgba(var(--hc), .8); } .oc-lab.sel .oc-ex, .oc-lab:hover .oc-ex { color: #9fb2bf; }
 .oc-lab.dim { opacity: .2; }
 #ocHov { position: absolute; z-index: 1; white-space: nowrap; pointer-events: none; padding: 1px 6px; border-radius: 3px; background: rgba(4,7,12,.88); font: italic 10px/14px var(--mono); letter-spacing: .12em; color: #8aa3ae; }
 #ocHov[hidden] { display: none; }
 #ocMid { position: absolute; transform: translate(-50%, -50%); text-align: center; white-space: nowrap; pointer-events: none; }
-#ocMid b { display: block; font: 500 17px var(--caps); letter-spacing: .5em; margin-right: -.5em; text-transform: uppercase; color: #fff; text-shadow: 0 0 16px rgba(79,209,197,.8), 0 0 3px #04070c; }
-#ocMid i { display: block; margin-top: 5px; font: italic 11px var(--mono); letter-spacing: .14em; color: #8aa3ae; text-shadow: 0 0 3px #04070c; }
+#ocMid b { display: block; font: 500 22px var(--caps); letter-spacing: .55em; margin-right: -.55em; text-transform: uppercase; color: #fff; text-shadow: 0 0 16px rgba(79,209,197,.8), 0 0 3px #04070c; }
+#ocMid i { display: block; margin-top: 5px; font: italic 13px var(--mono); letter-spacing: .14em; color: #8aa3ae; text-shadow: 0 0 3px #04070c; }
 #ocMid u { display: block; margin-top: 5px; text-decoration: none; font: 9px var(--caps); letter-spacing: .34em; text-transform: uppercase; color: #6a7f8e; text-shadow: 0 0 3px #04070c; }
 #ocQ { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; font: 500 13px var(--caps); letter-spacing: .5em; text-transform: uppercase; color: #fff; text-shadow: 0 0 12px rgba(79,209,197,.9); }
 #ocQ small { display: block; margin-top: 8px; font: 10px var(--mono); letter-spacing: .06em; text-transform: none; color: #8aa3ae; text-shadow: none; }
 #ocIn { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { .oc-lab { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .oc-lab, .oc-ring { transition: none !important; } }

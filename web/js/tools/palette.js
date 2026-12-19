@@ -1,5 +1,5 @@
 'use strict';
-// ---- palette: Ctrl+P shows the folder as a tree and finds a file by name, Alt+O (or "~/" or "/" in the box) picks another folder; Ctrl+O is the octopus (tools/octo.js) ----
+// ---- palette: Ctrl+P shows the folder as a tree and finds a file by name, Alt+O (or "~/" or "/" in the box) picks another folder; Ctrl+B is the octopus (tools/octo.js) ----
 // treeSeq: only the latest tree request paints the file list (the server answers tree off its read loop, out of order)
 let sshLabel = '', palSel = 0, palHits = [], palMode = 'tree', palSeq = 0, treeSeq = 0, tree = null; const expanded = new Set(['']), dirCache = new Map();
 function rank(q, p) {
