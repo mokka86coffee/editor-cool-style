@@ -3,7 +3,7 @@
 // One list of blocks for the document in focus (RAIL.list, built only by railParse, rail-parse.js) and one current block (RAIL.cur).
 // draw() (view.js) asks railSync(ln) first: it notices a new text by a new `starts` array (made only by rescan), shifts the line numbers
 // at once when lines were added or removed, and parses again after 300 ms without typing. Nothing here runs per frame or reads the layout.
-const RAIL = { list: [], doc: null, starts: null, n: 0, ok: true, cur: -1, hd: new Set(), ln: -1, key: '', ver: 0, t: 0, parses: 0, on: lsGet('beacon-hlfn', 1) ? 1 : 0 };
+const RAIL = { list: [], doc: null, starts: null, n: 0, ok: true, cur: -1, hd: new Set(), ln: -1, key: '', ver: 0, t: 0, parses: 0, on: lsGet('beacon-hlfn', 1) ? 1 : 0, mm: 0 };   // mm: the item «минимап» is on (rail-panel.js)
 const rlBox = document.createElement('div'); rlBox.id = 'rlBox'; rlBox.hidden = true;
 const rlN = document.createElement('b'); rlN.className = 'rl-n'; rlN.innerHTML = '<i></i><em></em>'; rlBox.appendChild(rlN);   // the lines of the block, top right in the frame
 const rlPars = [0, 1, 2, 3].map(() => { const e = document.createElement('div'); e.className = 'rl-par'; e.hidden = true; return e; });
@@ -15,7 +15,7 @@ function railRun() {                                                            
   RAIL.parses++;
 }
 function railSync(ln) {
-  if (!RAIL.on || !cur) { railPaint(null); return null; }
+  if (!(RAIL.on || RAIL.mm) || !cur) { railPaint(null); return null; }                   // the list is kept while «подсветка» or «минимап» (rail-panel.js) is on
   if (cur !== RAIL.doc) {                                                                  // another document: its own list at once (kept by its text)
     RAIL.doc = cur; RAIL.starts = starts; RAIL.n = nLines; clearTimeout(RAIL.t);
     if (!railLangOf(cur.path)) RAIL.list = [];
@@ -35,7 +35,7 @@ function railSync(ln) {
     const L = RAIL.list; for (let i = 0; i < L.length; i++) if (L[i].a <= ln && ln <= L[i].b) RAIL.cur = i;
     RAIL.hd = new Set(); for (let p = RAIL.cur >= 0 ? L[RAIL.cur].p : -1; p >= 0 && L[p]; p = L[p].p) RAIL.hd.add(L[p].a);   // their header lines are not dimmed (view.js)
   }
-  const o = RAIL.cur >= 0 ? RAIL.list[RAIL.cur] : null; railPaint(o); return o;
+  const o = RAIL.on && RAIL.cur >= 0 ? RAIL.list[RAIL.cur] : null; railPaint(o); return o;   // «подсветка» off: the list and RAIL.cur only, nothing dimmed
 }
 // the frame of the current block (closed on the right inside the visible code: the key holds the side scroll) and the brackets of the blocks around it: elements in the scrolled layer, moved only when they change
 function railPaint(o) {

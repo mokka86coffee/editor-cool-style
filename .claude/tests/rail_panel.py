@@ -1,0 +1,154 @@
+# «минимап», step 2 of the function rail: the panel with the tree of the file's blocks. The menu item shows and hides it and is kept after a reload;
+# Cmd+B (Ctrl+B on Windows) does the same and types nothing; the red button hides only the panel (the dimming stays); the rows are the blocks with
+# their line numbers, nested ones further in; the block of the caret is marked and kept in view; a click goes to the function and back to the code;
+# a function typed in appears; below the code in the two smaller views (not over the menu), on the left in the full-window view with the code moved
+# right (the caret stays on its column); no panel for a .md file; it works with «подсветка» off.
+#   python3 .claude/tests/rail_panel.py [shots-folder]
+from beacon_test import *
+import beacon_test; beacon_test.HL_OFF = False                               # the red button must leave the dimming on: «подсветка» on (the page's default)
+
+SHOTS = sys.argv[1] if len(sys.argv) > 1 else ''
+ORDERS = '''import { Api } from "./api";
+
+export class OrderStore {
+  private items = new Map<string, Order>();
+
+  constructor(private api: Api) {}
+
+  async load(userId: string) {
+    const rows = await this.api.get('/orders?user=' + userId);
+    const normalize = (row: RawOrder) => {
+      const parseDate = (s: string) => {
+        const t = Date.parse(s);
+        return Number.isNaN(t) ? 0 : t;
+      };
+      return { ...row, at: parseDate(row.at), sum: Number(row.sum) };
+    };
+    rows.map(normalize).forEach((o) => this.items.set(o.id, o));
+  }
+
+  get(id: string) {
+    return this.items.get(id) ?? null;
+  }
+
+  remove(id: string) {
+    this.items.delete(id);
+  }
+}
+
+export function createApi(base: string) {
+  function request(path: string, init?: RequestInit) {
+    const withAuth = (headers: Headers) => {
+      headers.set('Authorization', 'Bearer ' + token());
+      return headers;
+    };
+    return http(base + path, { ...init, headers: withAuth(new Headers()) });
+  }
+  return { get: (p: string) => request(p), post: (p: string) => request(p, { method: 'POST' }) };
+}
+'''
+LONG = ORDERS + ''.join(f'\nexport function step{i}(x: number) {{\n  return x + {i};\n}}\n' for i in range(60))
+FILES = {'orders.ts': LONG, 'notes.md': '# notes\nfunction a() {\n  x\n}\n'}
+ROWS = "Array.from(document.querySelectorAll('#railRows .rp-it')).map(e => [e.querySelector('.nm').textContent, +e.querySelector('.ln').textContent, +e.dataset.d])"
+LIST = "RAIL.list.map(o => [o.name, o.a + 1, o.d])"
+SHOWN = "(e => !e.hidden && e.getBoundingClientRect().height > 0)($('rail'))"
+CURROW = "(document.querySelector('#railRows .rp-it.cur .nm') || {}).textContent || ''"
+INVIEW = "(() => { const r = document.querySelector('#railRows .rp-it.cur'), l = $('railList'); if (!r) return false; const a = r.getBoundingClientRect(), b = l.getBoundingClientRect(); return a.top >= b.top - 1 && a.bottom <= b.bottom + 1; })()"
+RECT = "(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })"
+def at(pg, line, col=6): ev(pg, f"ta.focus(); ta.setSelectionRange(starts[{line}] + {col}, starts[{line}] + {col}); draw()")
+def apart(a, b): return a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1]
+
+BIN = build()
+with browser() as br:
+    srv = start(BIN, project(FILES), cwd=REPO, home=tempfile.mkdtemp(prefix='home-', dir=TMP))
+    pg = page(br, srv.url); ready(pg); ev(pg, "setEdH(0)"); open_file(pg, 'orders.ts')
+    check('the menu item «минимап» is there, on, after «подсветка»', ev(pg, "$('rpBtn').textContent === 'минимап' && !$('rpBtn').classList.contains('off') && $('hlBtn').nextElementSibling === $('rpBtn')"))
+    check('the panel is shown', waits(pg, SHOWN, 'panel'))
+    check('the rows are the blocks with their line numbers', waits(pg, f"JSON.stringify({ROWS}) === JSON.stringify({LIST})", 'rows'), ev(pg, ROWS)[:6])
+    check('the cap: the file and the count', ev(pg, "$('railCap').textContent").startswith('orders.ts · '), ev(pg, "$('railCap').textContent"))
+    check('nesting is seen: a deeper row starts further in', ev(pg, "(() => { const p = d => parseFloat(getComputedStyle(document.querySelector('#railRows .rp-it[data-d=\"' + d + '\"]')).paddingLeft); return p(0) < p(1) && p(1) < p(2) && p(2) < p(3); })()"))
+    check('the branches: one svg in the list, one path per nested row', ev(pg, "$('railWire').parentElement === $('railList') && $('railWire').querySelectorAll('path.br').length === RAIL.list.filter(o => o.p >= 0).length"))
+    at(pg, 11)                                                                   # inside parseDate
+    check('caret in parseDate: its row is the current one', waits(pg, f"{CURROW} === 'parseDate'", 'cur row'), ev(pg, CURROW))
+    check('the path up to it is lit', ev(pg, "Array.from(document.querySelectorAll('#railRows .rp-it.anc .nm')).map(e => e.textContent).join(',')") == 'OrderStore,load,normalize'
+          and ev(pg, "$('railWire').querySelectorAll('path.hot').length") == 3)
+    # the normal view: below the code, over the radar, the menu and the tabs free
+    pr, sr = ev(pg, RECT + "($('rail'))"), ev(pg, RECT + "($('side'))")
+    check('normal view: the panel in the lower part, apart from the left menu', pr[1] > ev(pg, "innerHeight") * .45 and apart(pr, sr), [pr, sr])
+    wsvg = ev(pg, "window.__svg = $('railWire'); 1")
+    if SHOTS: time.sleep(.3); pg.screenshot(path=SHOTS + '/mm-1.png')
+    # a long file: the caret in the last function, its row in view
+    ln = ev(pg, "RAIL.list[RAIL.list.length - 1].a") + 1; at(pg, ln, 2)
+    check('the last function: current and in the visible part of the panel', waits(pg, f"{CURROW} === 'step59' && {INVIEW}", 'in view'), [ev(pg, CURROW), ev(pg, INVIEW)])
+    check('a change of the current row keeps the same svg', ev(pg, "__svg === $('railWire')"))
+    # the tree is built again only when its content changes: not after typing in a body with a pause, not after Enter in a body
+    b0 = ev(pg, "RP.builds"); p0 = ev(pg, "RAIL.parses"); at(pg, 12, 8)
+    ev(pg, "document.execCommand('insertText', false, 'ab')")
+    wait(pg, f"RAIL.parses > {p0}", 'parse after letters'); ev(pg, "draw()")
+    check('letters in a body and the pause: the tree not built again', ev(pg, "RP.builds") == b0, ev(pg, "RP.builds"))
+    ln20 = ev(pg, "+document.querySelectorAll('#railRows .rp-it')[5].querySelector('.ln').textContent"); p1 = ev(pg, "RAIL.parses")
+    ev(pg, "document.execCommand('insertText', false, '\\n')"); ev(pg, "draw()")
+    wait(pg, f"RAIL.parses > {p1}", 'parse after Enter'); ev(pg, "draw()")
+    check('Enter in a body: not built again, the numbers below moved', ev(pg, "RP.builds") == b0 and ev(pg, "+document.querySelectorAll('#railRows .rp-it')[5].querySelector('.ln').textContent") == ln20 + 1
+          and ev(pg, f"JSON.stringify({ROWS}) === JSON.stringify({LIST})"), [ev(pg, "RP.builds"), b0, ln20])
+    check('no browser tooltips on the rows; the buttons keep theirs', ev(pg, "!document.querySelector('#railRows [title]') && !!$('rpBtn').title && !!$('railX').title && !!$('hlBtn').title"))
+    # a click on a row: the caret at the function, the focus in the code
+    ev(pg, "document.querySelector('#railRows .rp-it .nm').closest('.rp-it').parentElement.scrollTop = 0; $('railList').scrollTop = 0")
+    pg.click("#railRows .rp-it:nth-child(5)")
+    a5 = ev(pg, "RAIL.list[4].a")
+    check('a click on a row: the caret on its line, the focus in the code', waits(pg, f"lineAt(ta.selectionStart) === {a5} && document.activeElement === ta", 'goto'), [ev(pg, "lineAt(ta.selectionStart)"), a5])
+    # a function typed in appears
+    ev(pg, "ta.setSelectionRange(ta.value.length, ta.value.length); document.execCommand('insertText', false, 'function added() {\\n  return 1;\\n}\\n')")
+    check('a function typed in appears in the tree', waits(pg, "Array.from(document.querySelectorAll('#railRows .nm')).some(e => e.textContent === 'added')", 'added'))
+    check('a new function: the tree built again', ev(pg, "RP.builds") > b0)
+    # Cmd/Ctrl+B in a field that is not the code: nothing
+    ev(pg, "palette(true)"); wait(pg, "document.activeElement && document.activeElement !== ta && /INPUT|TEXTAREA/.test(document.activeElement.tagName)", 'palette field')
+    pg.keyboard.press('ControlOrMeta+b'); time.sleep(.2)
+    check('Cmd/Ctrl+B in the palette field: the panel stays', ev(pg, SHOWN), ev(pg, "document.activeElement.id"))
+    key(pg, 'Escape'); ev(pg, "palette(false)")
+    # Cmd+B / Ctrl+B
+    at(pg, 11); v0 = text(pg)
+    pg.keyboard.press('ControlOrMeta+b'); check('Cmd/Ctrl+B hides the panel, types nothing', waits(pg, "$('rail').hidden", 'hide') and text(pg) == v0 and ev(pg, "document.activeElement === ta"))
+    pg.keyboard.press('ControlOrMeta+b'); check('Cmd/Ctrl+B again shows it', waits(pg, SHOWN, 'show') and text(pg) == v0)
+    pg.keyboard.type('z'); check('typing goes on after it', waits(pg, "ta.value.length === " + str(len(v0) + 1), 'typed')); key(pg, 'Backspace')
+    # the red button: only the panel
+    pg.click('#railX'); at(pg, 11)
+    check('the red button hides the panel, the code stays dimmed', waits(pg, "$('rail').hidden", 'x') and ev(pg, "!!hl.querySelector('.l.dm') && $('rpBtn').classList.contains('off')"))
+    pg.reload(); ready(pg); open_file(pg, 'orders.ts'); at(pg, 11)
+    check('after a reload it stays hidden', ev(pg, "$('rail').hidden && $('rpBtn').classList.contains('off')"))
+    pg.click('#rpBtn'); check('the menu item shows it again', waits(pg, SHOWN, 'item on'))
+    pg.reload(); ready(pg); open_file(pg, 'orders.ts'); at(pg, 11)
+    check('after a reload it stays shown', waits(pg, SHOWN, 'kept on'))
+    pg.click('#rpBtn'); check('the menu item hides it', waits(pg, "$('rail').hidden", 'item off')); pg.click('#rpBtn'); wait(pg, SHOWN, 'on')
+    # the full-window view: on the left, the code moved right, the caret on its column
+    LONGL = 30                                                                    # the longest line of the file, the caret at its end
+    ev(pg, f"ta.focus(); ta.setSelectionRange(starts[{LONGL}] + 40, starts[{LONGL}] + 40); draw()")
+    dot = "(() => { const i = hl.querySelector('.l.cur i'); return i ? i.getBoundingClientRect().left - hl.getBoundingClientRect().left : null; })()"
+    ev(pg, "setEdH(EDH.length)")
+    wait(pg, "!$('rail').hidden && document.documentElement.classList.contains('rail-on')", 'full on')
+    d0 = ev(pg, dot); ev(pg, "railPanelSet(0)"); wait(pg, "!document.documentElement.classList.contains('rail-on') && hl.getBoundingClientRect().left < 100", 'full off'); d_off, x_off = ev(pg, dot), ev(pg, RECT + "(hl)")[0]
+    ev(pg, "railPanelSet(1)"); wait(pg, "!$('rail').hidden && hl.getBoundingClientRect().left > $('rail').getBoundingClientRect().right", 'full on 2')
+    pr, hr, tr = ev(pg, RECT + "($('rail'))"), ev(pg, RECT + "(hl)"), ev(pg, RECT + "(ta)")
+    check('full window: the panel on the left, the code to the right of it', pr[0] < 80 and hr[0] >= pr[2] and abs(hr[0] - tr[0]) < 1 and hr[0] - x_off > 200, [pr, hr, tr, x_off])
+    check('full window: the caret on the same column with and without the panel', d0 is not None and abs(ev(pg, dot) - d_off) < 1 and abs(d0 - d_off) < 1, [d0, d_off, ev(pg, dot)])
+    check('full window: the code width is measured again', ev(pg, "parseFloat(edIn.style.width) >= edBody.clientWidth && edBody.getBoundingClientRect().left >= $('rail').getBoundingClientRect().right"), ev(pg, "[edIn.style.width, edBody.clientWidth, edBody.getBoundingClientRect().left, $('rail').getBoundingClientRect().right]"))
+    if SHOTS: at(pg, 11); time.sleep(.3); pg.screenshot(path=SHOTS + '/mm-2.png')
+    open_file(pg, 'notes.md')
+    check('full window, a .md file: no panel, the code back on the left', waits(pg, "$('rail').hidden && !document.documentElement.classList.contains('rail-on') && hl.getBoundingClientRect().left < 100", 'md full'))
+    open_file(pg, 'orders.ts'); at(pg, 11); wait(pg, SHOWN, 'ts full')
+    ev(pg, "setEdH(0)"); wait(pg, "!document.documentElement.classList.contains('edfull')", 'normal')
+    pr, sr = ev(pg, RECT + "($('rail'))"), ev(pg, RECT + "($('side'))")
+    check('back to the normal view: below again, apart from the menu', pr[1] > ev(pg, "innerHeight") * .45 and apart(pr, sr) and not ev(pg, "document.documentElement.classList.contains('edfull')"), [pr, sr])
+    # another language: no panel
+    open_file(pg, 'notes.md'); at(pg, 2, 1)
+    check('a .md file: no panel', waits(pg, "$('rail').hidden", 'md'))
+    open_file(pg, 'orders.ts'); at(pg, 11); wait(pg, SHOWN, 'back')
+    # «подсветка» off, «минимап» on: the tree is still there and follows the caret
+    pg.click('#hlBtn'); at(pg, 20)
+    check('«подсветка» off: nothing dimmed, the tree there and current', waits(pg, f"{SHOWN} && {CURROW} === 'get' && !hl.querySelector('.l.dm')", 'hl off'), ev(pg, CURROW))
+    ev(pg, "ta.setSelectionRange(ta.value.length, ta.value.length); document.execCommand('insertText', false, 'function more() {\\n  return 2;\\n}\\n')")
+    check('«подсветка» off: a new function still appears', waits(pg, "Array.from(document.querySelectorAll('#railRows .nm')).some(e => e.textContent === 'more')", 'more'))
+    pg.click('#hlBtn')
+    check('no console errors', not pg.errs, pg.errs)
+    pg.context.close()
+done('rail_panel')

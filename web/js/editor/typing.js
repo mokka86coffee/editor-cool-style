@@ -119,6 +119,7 @@ addEventListener('keydown', e => {
   else if (e.key === 'Escape' && !$('wPop').hidden) { e.preventDefault(); wClose(); }
   else if (e.key === 'F12' && cur) { e.preventDefault(); if (online) defOpen(); }   // a draft has no server: the search window would open and do nothing
   else if (e.code === 'KeyE' && !e.altKey && !e.shiftKey && (ED_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey && document.activeElement !== $('tmIn'))) { e.preventDefault(); setEdH(edHi + 1); }   // the size key, round the three; cancelled: Cmd+E is the browser's find-the-selection, Ctrl+E its search bar. Ctrl+E on a Mac, and in the terminal on Windows, stays end of line
+  else if (e.code === 'KeyB' && !e.altKey && !e.shiftKey && (ED_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && (document.activeElement === ta || !/^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test((document.activeElement || document.body).tagName) && !(document.activeElement || document.body).isContentEditable)) { e.preventDefault(); if (typeof railPanelSet === 'function') railPanelSet(!RAIL.mm); }   // «минимап»: show / hide the tree panel (rail-panel.js); only from the code or from no field (palette, search, commit, terminal keep the key)
   else if (e.altKey && !mod && e.code === 'KeyK') { e.preventDefault(); cmOpen(); }
   else if (e.key === 'Escape' && !$('cm').hidden) { e.preventDefault(); cmClose(); }
   else if (e.altKey && !mod && e.code === 'KeyM') { e.preventDefault(); wOpen($('wPop').dataset.m === 'meet' && !$('wPop').hidden ? '' : 'meet'); }
