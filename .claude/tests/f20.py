@@ -1,6 +1,8 @@
 # F20: the caret at a bracket lights the bracket and its pair in one colour (js/editor/brackets.js). Nested pairs, a bracket in a string or a
 # comment is not taken, brackets on both sides of the caret take the left one, a selection or no bracket lights nothing; typing moves the pair;
 # the marks stand on the glyphs (within 1px) after a scroll and a change of size; a pair out of view is simply not seen; every syntax scheme.
+# The caret not at a bracket lights the nearest enclosing pair of any kind (owner 19.12), also a multi-line {} of an if; outside all brackets
+# nothing; a scroll does not search again. F20_PERF=1: also the mean search time per caret step in a ~2000-line block (printed, not checked).
 #   python3 .claude/tests/f20.py        (F20_SHOT=<file.png>: also a screenshot of the editor with a lit pair)
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
@@ -9,6 +11,7 @@ L = ['function f(a, b) {',
      '  const s = "(x" + \'[\';',
      '  if (g(a[0], b)) { // ) not this one',
      '    return { k: [1, 2] };',
+     '',
      '  }',
      *[f'  const v{i} = {i};' for i in range(80)],
      '}']
@@ -29,7 +32,7 @@ def placed(ms): return all(m[3] <= 1 and m[4] <= 1 for m in ms)
 
 binary = build()
 with browser() as br:
-    srv = start(binary, project({'b.ts': SRC}))
+    srv = start(binary, project({'b.ts': SRC, 'big.ts': '\n'.join(['function big() {', '  if (x) {', *[f'    const v{i} = [{i}];' for i in range(800)], '  }', '  if (y) {', *[f'    const w{i} = [{i}];' for i in range(1190)], '  }', '}']) + '\n'}))
     pg = page(br, srv.url); ready(pg); open_file(pg, 'b.ts')
     put(pg, at(0, len(L[0])))
     ms = marks(pg); last = len(L) - 1
@@ -40,14 +43,29 @@ with browser() as br:
     check('caret after "[": the nested pair a[0]', where(pg) == [['[', 2, 9], [']', 2, 11]], where(pg))
     put(pg, at(2, 16))
     check('brackets on both sides "|)": the left one, g( ) is lit', where(pg) == [['(', 2, 7], [')', 2, 15]], where(pg))
+    FN = [[0, 17], [last, 0]]; IF = [[2, 18], [5, 2]]
     put(pg, at(1, 14))
-    check('a bracket in a string is not taken', where(pg) == [], where(pg))
+    check('a bracket in a string is not taken: the enclosing function braces instead', where(pg) == [['{', 0, 17]] and ev(pg, 'bmPair') == FN, [where(pg), ev(pg, 'bmPair')])
     put(pg, at(1, 21))
-    check('a bracket in a single-quoted string is not taken', where(pg) == [], where(pg))
+    check('a bracket in a single-quoted string is not taken', ev(pg, 'bmPair') == FN, ev(pg, 'bmPair'))
+    put(pg, at(1, len(L[1])))
+    check('enclosing: string brackets "(" and \'[\' between the caret and the pair do not count', ev(pg, 'bmPair') == FN, ev(pg, 'bmPair'))
     put(pg, at(2, 24))
-    check('a bracket in a comment is not taken', where(pg) == [], where(pg))
+    check('a bracket in a comment is not taken: the enclosing if braces', where(pg) == [['{', 2, 18], ['}', 5, 2]], where(pg))
+    put(pg, at(2, 13))
+    check('enclosing: foo(a, |b) lights ( )', where(pg) == [['(', 2, 7], [')', 2, 15]] and placed(marks(pg)), marks(pg))
+    put(pg, at(4, 0))
+    check('enclosing: an empty line in the body of an if lights its { }', where(pg) == [['{', 2, 18], ['}', 5, 2]] and placed(marks(pg)), marks(pg))
+    put(pg, at(3, 18))
+    check('enclosing: the nearest of nested pairs, [ ] inside { }', where(pg) == [['[', 3, 16], [']', 3, 21]], where(pg))
     put(pg, at(3, 6))
-    check('caret not at a bracket: nothing', where(pg) == [], where(pg))
+    check('enclosing: past a whole pair to the right, the if braces', where(pg) == [['{', 2, 18], ['}', 5, 2]], where(pg))
+    put(pg, len(SRC))
+    check('outside all brackets: nothing', where(pg) == [] and ev(pg, 'bmPair') is None, where(pg))
+    put(pg, at(4, 0))
+    n0 = ev(pg, "(() => { if (!window.bmN) { const f = bmFind; window.bmN = 0; bmFind = () => (window.bmN++, f()); } return bmN; })()")
+    for y in (5, 30, 0): ev(pg, f"(edBody.scrollTop = {y} * LH, draw(), 0)"); time.sleep(.15)
+    check('a scroll does not search again; a caret move does', ev(pg, 'bmN') == n0 and (put(pg, at(4, 0) - 1) or ev(pg, 'bmN') == n0 + 1), [n0, ev(pg, 'bmN')])
     put(pg, at(2, 5), at(2, 8))
     check('a selection: nothing', where(pg) == [], where(pg))
     put(pg, at(2, 7)); pg.keyboard.type('zz'); time.sleep(.3)
@@ -70,6 +88,13 @@ with browser() as br:
         put(pg, at(2, 5)); time.sleep(.3)
         r = ev(pg, "(() => { const r = $('ed').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
         pg.screenshot(path=SHOT, clip=dict(x=r[0], y=r[1], width=min(r[2], 900), height=min(r[3], 420)))
+    if os.environ.get('F20_PERF'):
+        open_file(pg, 'big.ts'); time.sleep(.3)
+        for l0 in (300, 1300):              # the middle of an 800-line if; deep in a 1190-line if
+            ms = pg.evaluate("""(l0 => { const f = bmFind; let t = 0, mx = 0; bmFind = () => { const s = performance.now(), r = f(), d = performance.now() - s; t += d; mx = Math.max(mx, d); return r; };
+              ta.focus(); for (let k = 0; k < 200; k++) { const o = starts[l0 + k] + 4; ta.setSelectionRange(o, o); draw(); }
+              bmFind = f; return [t / 200, mx, bmPair]; })""", l0)
+            print(f'PERF from line {l0}: mean search per caret step {ms[0]:.4f} ms, max {ms[1]:.3f} ms, pair {ms[2]}')
     check('console clean', not pg.errs, pg.errs)
     pg.context.close(); stop(srv)
 done('F20')
