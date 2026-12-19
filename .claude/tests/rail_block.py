@@ -45,7 +45,7 @@ export function createApi(base: string) {
   return { get: (p: string) => request(p), post: (p: string) => request(p, { method: 'POST' }) };
 }
 '''
-FILES = {'orders.ts': ORDERS, 'notes.md': '# notes\nfunction a() {\n  x\n}\n', 'store.go': 'package main\n\nfunc (r *Store) Get(id string) int {\n\treturn 1\n}\n\nvar x = 1\n'}
+FILES = {'orders.ts': ORDERS, 'notes.md': '# notes\nfunction a() {\n  x\n}\n', 'ui.ts': 'function App() {\n  useEffect(() => {\n    a();\n    b();\n  });\n  useEffect(() => {\n    c();\n    d();\n  });\n}\n', 'store.go': 'package main\n\nfunc (r *Store) Get(id string) int {\n\treturn 1\n}\n\nvar x = 1\n'}
 DM = "Array.from({length: nLines}, (_, i) => hl.children[i - hlTop]).map(e => e ? (e.classList.contains('dm') ? '1' : '0') : '.').join('')"   # . : not painted
 def at(pg, line, col=6):
     ev(pg, f"ta.focus(); ta.setSelectionRange(starts[{line}] + {col}, starts[{line}] + {col}); draw()")
@@ -80,6 +80,13 @@ with browser() as br:
     check('typing in the block and the parse: the colour stays', waits(pg, f"RAIL.parses > {pp}", 'parse') and ev(pg, BC) == cA2, [ev(pg, BC), cA2])
     ev(pg, "document.execCommand('delete')"); time.sleep(.4)
     for _ in range(6): at(pg, 24); at(pg, 28)
+    # two same-named sibling call blocks (useEffect twice): different ids and colours; a line inserted above keeps the id and the colour
+    open_file(pg, 'ui.ts'); at(pg, 2); i1 = ev(pg, "RAIL.bid"); c1 = ev(pg, BC); at(pg, 6); i2 = ev(pg, "RAIL.bid"); c2 = ev(pg, BC)
+    check('same-named siblings: another id and another colour', i1 and i2 and i1 != i2 and c1 != c2, [i1, i2, c1, c2])
+    at(pg, 2); i3 = ev(pg, "RAIL.bid"); c3 = ev(pg, BC); pp = ev(pg, "RAIL.parses")
+    ev(pg, "ta.setRangeText('// x\\n', 0, 0, 'preserve'); ta.dispatchEvent(new Event('input'))")
+    check('a line inserted above: the same id and colour', waits(pg, f"RAIL.parses > {pp}", 'parse') and ev(pg, "RAIL.bid") == i3 and ev(pg, BC) == c3, [ev(pg, "RAIL.bid"), i3])
+    open_file(pg, 'orders.ts'); at(pg, 11)
     check('the same level: colours follow the entry, not the level', ev(pg, "RAIL.ci >= 0"))
     check('the frame colour is stronger than the old 30% tint', ev(pg, "(() => { const m = getComputedStyle(rlBox, '::before').borderTopColor.match(/[\\d.]+/g); return m.length >= 3; })()"))
     at(pg, 11)

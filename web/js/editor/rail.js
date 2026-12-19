@@ -36,7 +36,12 @@ function railSync(ln) {
     RAIL.hd = new Set(t >= 0 && L[t] ? [L[t].a] : []);
   }
   const o = RAIL.on && RAIL.cur >= 0 ? RAIL.list[RAIL.cur] : null;
-  const id = o ? o.name + '|' + o.d + '|' + (o.p >= 0 && RAIL.list[o.p] ? RAIL.list[o.p].name : '') : '';   // «the same block» across reparses and shifts: by name, depth and parent, not by lines
+  let id = '';   // «the same block» across reparses and shifts: by name, depth, parent and the order among its namesakes, not by lines
+  if (o) {
+    const pn = o.p >= 0 && RAIL.list[o.p] ? RAIL.list[o.p].name : '', L = RAIL.list; let k = 0;
+    for (let i = 0; i < RAIL.cur; i++) if (L[i].name === o.name && L[i].d === o.d && L[i].p >= 0 === o.p >= 0 && (L[i].p >= 0 && L[L[i].p] ? L[L[i].p].name : '') === pn) k++;
+    id = o.name + '|' + o.d + '|' + pn + '|' + k;
+  }
   if (id !== RAIL.bid) { RAIL.bid = id; if (id) railColor(); }
   railPaint(o); return o;   // «подсветка» off: the list and RAIL.cur only, nothing dimmed
 }
