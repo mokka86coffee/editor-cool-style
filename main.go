@@ -97,6 +97,7 @@ func main() {
 	if *remote {
 		remoteSetup(s)
 	}
+	shellClean(s.tmp)
 
 	// The browser is never opened from here: the link is only printed, and its
 	// key lets in one browser once (see spendKey).

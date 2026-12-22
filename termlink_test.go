@@ -1,0 +1,459 @@
+//go:build darwin || linux
+
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// The live shell through the real socket: requests in, frames out.
+type linkRig struct {
+	t      *testing.T
+	s      *server
+	url    string
+	root   string
+	ws     *rawWS
+	id     int
+	run    float64
+	in     chan map[string]any
+	evs    []map[string]any
+	frames int
+}
+
+func newLink(t *testing.T, rc string) *linkRig {
+	t.Helper()
+	needZsh(t)
+	home, _ := filepath.EvalSymlinks(t.TempDir())
+	if err := os.WriteFile(filepath.Join(home, ".zshrc"), []byte(rc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("ZDOTDIR", "")
+	os.Unsetenv("ZDOTDIR")
+	t.Setenv("BEACON_SHELL", "/bin/zsh")
+	t.Setenv("BEACON_TERM", "shell")
+	root := filepath.Join(home, "project")
+	if err := os.Mkdir(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s := &server{root: root, roots: map[string]bool{root: true}, home: home, tmp: t.TempDir()}
+	ts := httptest.NewServer(http.HandlerFunc(s.serveWS))
+	t.Cleanup(ts.Close)
+	was := lintServer.Load()
+	t.Cleanup(func() { lintServer.Store(was) })
+	return openLink(t, s, ts.URL, "one", true)
+}
+
+// openLink is one more socket; without pump nobody reads what it is sent after hello.
+func openLink(t *testing.T, s *server, url, sid string, pump bool) *linkRig {
+	t.Helper()
+	g := &linkRig{t: t, s: s, url: url, ws: dialRaw(t, url), in: make(chan map[string]any, 1<<14)}
+	g.ws.send(t, `{"id":0,"op":"hello","sid":"`+sid+`","take":true}`)
+	r := g.ws.recv(t)
+	if r["ok"] != true || r["busy"] != false {
+		t.Fatalf("hello: %v", r)
+	}
+	g.root = r["dir"].(string)
+	if pump {
+		go func() {
+			defer close(g.in)
+			for {
+				_ = g.ws.nc.SetReadDeadline(time.Time{})
+				m, err := g.ws.next()
+				if err != nil {
+					return
+				}
+				g.in <- m
+			}
+		}()
+	}
+	return g
+}
+
+func (g *linkRig) get(limit <-chan time.Time) map[string]any {
+	g.t.Helper()
+	select {
+	case m, ok := <-g.in:
+		if !ok {
+			g.t.Fatal("the socket is closed")
+		}
+		g.frames++
+		return m
+	case <-limit:
+		g.t.Fatalf("no answer; waiting: %.300v", g.evs)
+	}
+	return nil
+}
+
+func (g *linkRig) post(m map[string]any) {
+	g.t.Helper()
+	g.id++
+	m["id"], m["root"] = g.id, g.root
+	b, _ := json.Marshal(m)
+	g.ws.send(g.t, string(b))
+}
+
+func (g *linkRig) call(op string, m map[string]any) map[string]any {
+	g.t.Helper()
+	if m == nil {
+		m = map[string]any{}
+	}
+	m["op"] = op
+	g.post(m)
+	for limit := time.After(5 * time.Second); ; {
+		r := g.get(limit)
+		if r["id"] == float64(g.id) {
+			return r
+		}
+		g.evs = append(g.evs, r)
+	}
+}
+
+// until takes the events up to the one want accepts; out is what the run printed.
+func (g *linkRig) until(want func(out string, e map[string]any) bool) (string, map[string]any) {
+	g.t.Helper()
+	var out strings.Builder
+	for limit := time.After(15 * time.Second); ; {
+		var e map[string]any
+		if len(g.evs) > 0 {
+			e, g.evs = g.evs[0], g.evs[1:]
+		} else {
+			e = g.get(limit)
+		}
+		if e["k"] == "out" && e["run"] == g.run {
+			out.WriteString(e["s"].(string))
+		}
+		if e["ev"] == "term" && want(out.String(), e) {
+			return out.String(), e
+		}
+	}
+}
+
+func (g *linkRig) start(line string) {
+	g.t.Helper()
+	r := g.call("term", map[string]any{"text": line, "cols": 90})
+	if r["ok"] != true {
+		g.t.Fatalf("%s: %v", line, r)
+	}
+	g.run = r["run"].(float64)
+}
+
+func (g *linkRig) see(text string) string {
+	g.t.Helper()
+	out, _ := g.until(func(out string, _ map[string]any) bool { return strings.Contains(out, text) })
+	return out
+}
+
+func (g *linkRig) kind(k string) map[string]any {
+	g.t.Helper()
+	_, e := g.until(func(_ string, e map[string]any) bool { return e["k"] == k })
+	return e
+}
+
+func (g *linkRig) end() (string, map[string]any) {
+	g.t.Helper()
+	return g.until(func(_ string, e map[string]any) bool { return e["k"] == "end" && e["run"] == g.run })
+}
+
+func (g *linkRig) do(line, want string, code float64) map[string]any {
+	g.t.Helper()
+	g.start(line)
+	out, e := g.end()
+	if out != want || e["code"] != code {
+		g.t.Errorf("%.80s: got %.300q %v, want %.300q code %v", line, out, e, want, code)
+	}
+	return e
+}
+
+func (g *linkRig) say(text string) {
+	g.t.Helper()
+	if r := g.call("terminput", map[string]any{"run": g.run, "text": text}); r["ok"] != true {
+		g.t.Fatalf("terminput: %v", r)
+	}
+}
+
+func TestShellLink(t *testing.T) {
+	g := newLink(t, "alias hi='echo hello'\n")
+	r := g.call("term", map[string]any{"text": "hi; stty size", "cols": 90})
+	if r["ok"] != true || r["fresh"] != true {
+		t.Fatalf("first: %v", r)
+	}
+	g.run = r["run"].(float64)
+	if out, _ := g.end(); out != "hello\n24 90\n" {
+		t.Errorf("first: %q", out)
+	}
+	if r := g.call("term", map[string]any{"text": "export A=1; mkdir sub; cd sub"}); r["fresh"] != nil {
+		t.Errorf("a new shell for the second line: %v", r)
+	} else {
+		g.run = r["run"].(float64)
+	}
+	if _, e := g.end(); !strings.HasSuffix(e["cwd"].(string), "/sub") || e["killed"] != false || e["gone"] != nil {
+		t.Errorf("cd: %v", e)
+	}
+	g.do("echo $A ${PWD:t}; false", "1 sub\n", 1)
+
+	g.start(`printf 'Go? '; read x; echo "got $x"`)
+	if r := g.call("term", map[string]any{"text": "echo no"}); r["err"] != "busy" {
+		t.Errorf("second command: %v", r)
+	}
+	g.see("Go? ")
+	if r := g.call("terminput", map[string]any{"run": g.run - 1, "text": "old"}); r["err"] != "no run" {
+		t.Errorf("another run: %v", r)
+	}
+	if r := g.call("terminput", map[string]any{"run": g.run, "text": "a\nb"}); r["err"] != "bad input" {
+		t.Errorf("two lines: %v", r)
+	}
+	g.say("yes")
+	if out, _ := g.end(); out != "yes\ngot yes\n" {
+		t.Errorf("read: %q", out)
+	}
+	if r := g.call("terminput", map[string]any{"run": g.run, "text": "late"}); r["err"] != "no run" {
+		t.Errorf("late: %v", r)
+	}
+
+	g.start(`read -s p; echo "len ${#p}"`)
+	if e := g.kind("hide"); e["on"] != true || e["run"] != g.run {
+		t.Errorf("hide: %v", e)
+	}
+	g.say("secret")
+	if out, _ := g.end(); out != "len 6\n" {
+		t.Errorf("read -s: %q", out)
+	}
+
+	g.start("echo go; cat")
+	g.see("go")
+	if r := g.call("terminput", map[string]any{"run": g.run, "eof": true}); r["ok"] != true {
+		t.Errorf("eof: %v", r)
+	}
+	g.end()
+
+	for _, line := range []string{"echo go; sleep 321", "echo go; while :; do :; done", "(trap '' INT; echo go; sleep 322)"} {
+		g.start(line)
+		g.see("go")
+		t0 := time.Now()
+		g.call("termkill", nil)
+		if _, e := g.end(); e["killed"] != true || e["gone"] != nil || time.Since(t0) > 3*time.Second {
+			t.Errorf("%s: %v after %v", line, e, time.Since(t0))
+		}
+	}
+	g.do("echo $A", "1\n", 0)
+
+	// the shell ends: the next command opens another, in the same folder
+	g.start("exit 3")
+	if _, e := g.end(); e["code"] != 3.0 || e["gone"] != true {
+		t.Errorf("exit 3: %v", e)
+	}
+	r = g.call("term", map[string]any{"text": `echo "[$A]" ${PWD:t}`})
+	if r["fresh"] != true {
+		t.Errorf("after exit: %v", r)
+	}
+	g.run = r["run"].(float64)
+	if out, _ := g.end(); out != "[] sub\n" {
+		t.Errorf("after exit: %q", out)
+	}
+	g.start("(sleep 0.3; echo late) & kill_me() { sleep 0.6; kill -9 $$ }; kill_me &!")
+	g.end()
+	if e := g.kind("bg"); e["run"] != nil {
+		t.Errorf("bg: %v", e)
+	}
+	g.kind("gone")
+	g.do("echo back", "back\n", 0)
+
+	// another folder is opened: the same shell goes there
+	other := filepath.Join(g.s.home, "other")
+	_ = os.Mkdir(other, 0o700)
+	g.do("B=2", "", 0)
+	if r := g.call("chroot", map[string]any{"path": other}); r["ok"] != true {
+		t.Fatalf("chroot: %v", r)
+	} else {
+		g.root = r["dir"].(string)
+	}
+	g.do("echo $B ${PWD:t}", "2 other\n", 0)
+}
+
+// Closing the socket takes the shell and the command in front, not the
+// background; every socket has a shell of its own.
+func TestShellLinkClose(t *testing.T) {
+	a := newLink(t, "")
+	b := openLink(t, a.s, a.url, "one", true)
+	a.do("V=a", "", 0)
+	b.do("echo \"[$V]\"; V=b", "[]\n", 0)
+	a.do("echo $V", "a\n", 0)
+
+	a.start("echo pid=$$; sleep 323 & echo pid=$!")
+	out, _ := a.end()
+	shell := readPid(t, out)
+	bg := readPid(t, strings.SplitN(out, "\n", 2)[1])
+	defer func() { _ = syscall.Kill(bg, syscall.SIGKILL) }()
+	a.start("sh -c 'echo pid=$$; exec sleep 324'")
+	front := readPid(t, a.see("\n"))
+	a.ws.nc.Close()
+	if !pidGone(shell) || !pidGone(front) {
+		t.Error("the closed socket left the shell or the command")
+	}
+	if syscall.Kill(bg, 0) != nil {
+		t.Error("the background is gone")
+	}
+	b.do("echo $V", "b\n", 0)
+
+	// another tab takes the session over
+	b.start("echo pid=$$; sleep 325")
+	shell = readPid(t, b.see("\n"))
+	c := openLink(t, a.s, a.url, "two", true)
+	if !pidGone(shell) {
+		t.Error("the shell of the tab that lost the session is there")
+	}
+
+	// the server stops
+	c.start("echo pid=$$; sh -c 'echo pid=$$; exec sleep 326'")
+	out, _ = c.until(func(out string, _ map[string]any) bool { return strings.Count(out, "\n") == 2 })
+	shell, front = readPid(t, out), readPid(t, strings.SplitN(out, "\n", 2)[1])
+	shellCloseAll()
+	if syscall.Kill(shell, 0) == nil || !pidGone(front) {
+		t.Error("shellCloseAll left the shell or the command")
+	}
+}
+
+func TestShellFlood(t *testing.T) {
+	g := newLink(t, "")
+	g.frames = 0
+	g.start("seq 1 100000; echo last")
+	out, _ := g.end()
+	if l := strings.Split(out, "\n"); len(l) != 100002 || l[0] != "1" || l[99999] != "100000" || l[100000] != "last" {
+		t.Errorf("%d lines", len(l))
+	}
+	if g.frames > 2000 {
+		t.Errorf("%d frames", g.frames)
+	}
+	t.Logf("%d frames", g.frames)
+	g.start("yes")
+	g.see("y\ny\n")
+	t0 := time.Now()
+	g.call("termkill", nil)
+	if _, e := g.end(); e["killed"] != true || e["gone"] != nil || time.Since(t0) > 3*time.Second {
+		t.Errorf("yes: %v after %v", e, time.Since(t0))
+	}
+	g.do("echo next", "next\n", 0)
+}
+
+// A program that does not read its input fills the terminal and the queue; the
+// socket answers all the same, and the next command is itself.
+func TestShellInputFull(t *testing.T) {
+	g := newLink(t, "")
+	g.start("echo go; sleep 327")
+	g.see("go")
+	full := false
+	line := strings.Repeat("z", 900)
+	for i := 0; i < 200 && !full; i++ {
+		r := g.call("terminput", map[string]any{"run": g.run, "text": line})
+		full = r["err"] == "input full"
+	}
+	if !full {
+		t.Error("the queue took everything")
+	}
+	t0 := time.Now()
+	if r := g.call("termkill", nil); r["ok"] != true || time.Since(t0) > time.Second {
+		t.Errorf("termkill: %v %v", r, time.Since(t0))
+	}
+	if _, e := g.end(); e["killed"] != true || e["gone"] != nil || time.Since(t0) > 3*time.Second {
+		t.Errorf("end: %v after %v", e, time.Since(t0))
+	}
+	g.do("echo next", "next\n", 0)
+	g.start("echo go; sleep 0.5") // the same, but the command ends by itself
+	g.see("go")
+	for i := 0; i < 80; i++ {
+		g.call("terminput", map[string]any{"run": g.run, "text": line})
+	}
+	g.end()
+	g.do("echo next", "next\n", 0)
+}
+
+// A page that stopped reading does not hold the shell and its goroutines for ever.
+func TestShellDeafPage(t *testing.T) {
+	was := termSendLimit
+	termSendLimit = 500 * time.Millisecond
+	defer func() { termSendLimit = was }()
+	a := newLink(t, "")
+	b := openLink(t, a.s, a.url, "one", false)
+	b.post(map[string]any{"op": "term", "text": "echo $$ >pid; yes"})
+	pid := 0
+	for i := 0; i < 100 && pid == 0; i++ {
+		time.Sleep(50 * time.Millisecond)
+		if s, err := os.ReadFile(filepath.Join(a.s.root, "pid")); err == nil && len(s) > 1 {
+			pid = readPid(t, "pid="+string(s))
+		}
+	}
+	if pid == 0 {
+		t.Fatal("not started")
+	}
+	time.Sleep(time.Second)
+	if !pidGone(pid) {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+		t.Error("the shell of a page that does not read is still there")
+	}
+	a.do("echo fine", "fine\n", 0)
+}
+
+func TestShellSweep(t *testing.T) {
+	tmp := t.TempDir()
+	mk := func(name string) string {
+		d := filepath.Join(tmp, name)
+		_ = os.Mkdir(d, 0o700)
+		_ = os.WriteFile(filepath.Join(d, ".zshenv"), nil, 0o600)
+		return d
+	}
+	dead, odd := mk("beacon-term-99999999-1"), mk("beacon-term-x-1")
+	mine, err := shellRc(tmp, "k")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shellSweep(tmp)
+	if _, err := os.Stat(dead); err == nil {
+		t.Error("the folder of a dead server is there")
+	}
+	for _, d := range []string{odd, mine} {
+		if _, err := os.Stat(d); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// Without BEACON_TERM=shell, and with a shell that is not zsh, each line has a shell of its own.
+func TestShellLinkOff(t *testing.T) {
+	g := newLink(t, "")
+	for _, set := range [][2]string{{"", "/bin/zsh"}, {"line", "/bin/zsh"}, {"shell", "/bin/sh"}} {
+		t.Setenv("BEACON_TERM", set[0])
+		t.Setenv("BEACON_SHELL", set[1])
+		g.do("Q=1", "", 0)
+		g.do(`echo "[$Q]"`, "[]\n", 0)
+		if r := g.call("terminput", map[string]any{"run": g.run, "text": "x"}); r["err"] != "no run" {
+			t.Errorf("%v: terminput: %v", set, r)
+		}
+	}
+	if n := func() (n int) { shellLive.Range(func(_, _ any) bool { n++; return true }); return }(); n != 0 {
+		t.Errorf("%d live shells", n)
+	}
+}
+
+// The same background when the shell is closed while it waits for a command.
+func TestShellLinkCloseIdle(t *testing.T) {
+	g := newLink(t, "")
+	g.start("sleep 328 & echo pid=$!")
+	out, _ := g.end()
+	bg := readPid(t, out)
+	defer func() { _ = syscall.Kill(bg, syscall.SIGKILL) }()
+	g.do("echo pause", "pause\n", 0)
+	shellCloseAll()
+	time.Sleep(300 * time.Millisecond)
+	if syscall.Kill(bg, 0) != nil {
+		t.Error("the background is gone")
+	}
+}

@@ -94,11 +94,12 @@ func (s *server) inSession(c *conn) bool {
 // evict ends a socket whose session moved to another tab: one last event that
 // says so, then everything it was running is stopped and the socket is closed.
 func (c *conn) evict() {
-	_ = c.nc.SetWriteDeadline(time.Now().Add(2 * time.Second)) // a frozen tab must not hold up the one taking over
+	c.lastWrites(2 * time.Second) // a frozen tab must not hold up the one taking over
 	_ = c.send(map[string]any{"ev": "session", "k": "moved"})
 	c.stopLive()
 	c.stopFmt()
 	c.stopTerm()
+	go c.closeShell() // the new tab does not wait for it
 	c.commitCancel()
 	_ = c.frame(8, nil)
 	_ = c.nc.Close()

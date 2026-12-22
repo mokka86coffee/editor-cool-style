@@ -510,3 +510,62 @@ func TestShellOwnRc(t *testing.T) {
 		t.Errorf("history file: %d bytes, was %d", now, was)
 	}
 }
+
+// An answer nobody read, left in a terminal the program put in raw mode, has
+// no end of line the shell knows: the next command comes glued to it.
+func TestShellRawLeft(t *testing.T) {
+	g := newRig(t, "")
+	for _, keys := range []string{"y\r", "\x03", "\x04", "да\r\x04"} {
+		g.start("stty raw; echo go; sleep 0.4")
+		g.see("go")
+		g.sh.mu.Lock()
+		g.sh.write(shellWrite{b: []byte(keys)})
+		g.sh.mu.Unlock()
+		g.wait()
+		g.do("echo short", "short\n", 0)
+		long := strings.Repeat("я", 700)
+		g.start("stty raw; echo go; sleep 0.4")
+		g.see("go")
+		g.sh.mu.Lock()
+		g.sh.write(shellWrite{b: []byte(keys)})
+		g.sh.mu.Unlock()
+		g.wait()
+		g.n++
+		g.sh.run(g.n, "pwd; echo "+long, "/usr", 100)
+		if out, e := g.wait(); out != "/usr\n"+long+"\n" || e.code != 0 {
+			t.Errorf("%q: %.200q %d", keys, out, e.code)
+		}
+		g.do("cd "+g.dir, "", 0)
+	}
+}
+
+// A command that rewrites the hooks, as "source ~/.zshrc" may, ends all the
+// same, and so do the next ones; the history file stays off.
+func TestShellHooksRewritten(t *testing.T) {
+	rc := "precmd_functions=(mine)\npreexec_functions=()\nmine() { : }\nHISTFILE=$HOME/.zsh_history\nSAVEHIST=100\nsetopt zle prompt_sp inc_append_history\nunsetopt hist_ignore_space\n"
+	g := newRig(t, rc)
+	hist := filepath.Join(g.dir, ".zsh_history")
+	if err := os.WriteFile(hist, []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{"source ~/.zshrc", "precmd_functions=()", "preexec_functions=()", "unset precmd_functions preexec_functions", "source ~/.zshrc; false"} {
+		g.start(line)
+		_, e := g.until(func(_ string, e shellEvent) bool { return e.kind == "end" })
+		if want := strings.HasSuffix(line, "false"); (e.code != 0) != want {
+			t.Errorf("%s: code %d", line, e.code)
+		}
+		g.do("echo next", "next\n", 0)
+	}
+	g.start("source ~/.zshrc; echo go; sleep 317") // and when it is stopped half-way
+	g.see("go")
+	g.sh.stop(g.n)
+	if _, e := g.wait(); !e.killed || e.gone {
+		t.Errorf("stopped: %+v", e)
+	}
+	g.do("echo next", "next\n", 0)
+	g.start("exit")
+	g.wait()
+	if b, _ := os.ReadFile(hist); string(b) != "old\n" {
+		t.Errorf("history written: %q", b)
+	}
+}

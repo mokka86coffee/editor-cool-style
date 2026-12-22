@@ -29,7 +29,7 @@ check('D33a 0x1e, 0x01, ESC arrive intact; a fake mark "<1e>0<1e>/<1e>" changes 
       out == 'a\x1eb\x1e0\x1e/\x1ec\x01\x1b[0m\n' and end['code'] == 1 and end['cwd'] not in ('/', ''), (out, end))
 out, end = w.term(root, 'ps -ww -o args= -p $$; echo tail')
 check('D33b the shell\'s own command line (ps) does not hold the mark: output is whole, code 0',
-      'printf' in out and out.endswith('tail\n') and end['code'] == 0, (out[-120:], end))
+      ('printf' in out or ' +Z -il' in out) and out.endswith('tail\n') and end['code'] == 0, (out[-120:], end))
 stop(s0)
 
 # ---- the commit window

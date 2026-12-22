@@ -4,6 +4,8 @@ package main
 // the folder the strip is "in". Output is streamed to the page as it comes.
 // There is no pseudo-terminal behind it, so full-screen programs (vim, less)
 // and password prompts do not work here; everything that just prints does.
+// With BEACON_TERM=shell and zsh the lines go to one live shell instead
+// (termlink.go), and a program can be answered.
 
 import (
 	"bytes"
@@ -201,6 +203,7 @@ func shutdown(code int) {
 		<-shutDone
 		os.Exit(code)
 	}
+	shellCloseAll() // first: it also takes the command in front, a group of its own
 	termKillAll()
 	runCleanups()
 	close(shutDone)
@@ -271,6 +274,9 @@ func (s *server) term(c *conn, r *request, root string) map[string]any {
 	}
 	if strings.ContainsRune(line, termMark) || len(line) > 16<<10 {
 		return fail("bad command")
+	}
+	if zsh, on := shellOn(); on {
+		return s.termShell(c, r, zsh, line, dir)
 	}
 	mark, err := termEndMark()
 	if err != nil {

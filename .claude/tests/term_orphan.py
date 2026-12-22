@@ -11,6 +11,11 @@ import base64, json, os, re, signal, socket, struct, subprocess, sys, time, urll
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
 
+def live():                                                                   # BEACON_TERM=shell and zsh: one live shell per socket
+    return os.environ.get('BEACON_TERM') == 'shell' and os.path.basename(os.environ.get('BEACON_SHELL') or os.environ.get('SHELL', '')) == 'zsh'
+def foreground(pids):                                                         # without the live shell itself, which outlives its commands
+    return [p for p, v in alive(pids).items() if ' +Z -il' not in v]
+
 class WS:
     def __init__(s, url):
         m = re.match(r'http://([\d.]+):(\d+)/', url); host, port = m.group(1), int(m.group(2))
@@ -121,8 +126,13 @@ def normal_use(binary):
     w.term(root, 'mkdir -p sub && cd sub'); out, end = w.term(root, 'pwd')
     check('e: cd persists between commands', out.strip().endswith('/sub'), out)
     out, end = w.term(root, 'exit 3'); check('e: the exit code is reported', end.get('code') == 3, end)
-    out, end = w.term(root, 'echo in; read x; echo got=$x'); check('e: a command that reads stdin ends at once', end.get('code') == 0 and 'got=' in out, (out, end))
-    r = w.call('term', text='sleep 30', root=root); time.sleep(1); kids = tree(s.p.pid); kids = [k for k in kids if k not in guards(kids)]; t0 = time.time()
+    if live():
+        r = w.call('term', text='echo in; read x; echo got=$x', root=root); time.sleep(.3)
+        a = w.call('terminput', run=r['run'], text='yes', root=root); out = ''
+        while 'got=' not in out: out += w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'out')['s']
+        end = w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'end'); check('e: a command that reads gets the answer', a.get('ok') and 'got=yes' in out and end.get('code') == 0, (a, out, end))
+    else: out, end = w.term(root, 'echo in; read x; echo got=$x'); check('e: a command that reads stdin ends at once', end.get('code') == 0 and 'got=' in out, (out, end))
+    r = w.call('term', text='sleep 30', root=root); time.sleep(1); kids = tree(s.p.pid); kids = [k for k in foreground(kids) if k not in guards(kids)]; t0 = time.time()
     w.call('termkill'); e = w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'end', 5)
     check('e: termkill stops a foreground command', e.get('killed') and time.time() - t0 < 3 and not alive(kids), (e, alive(kids)))
     stop(s)

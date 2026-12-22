@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"crypto/rand"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -62,25 +61,42 @@ func (w *rawWS) send(t *testing.T, s string) {
 func (w *rawWS) recv(t *testing.T) map[string]any {
 	t.Helper()
 	_ = w.nc.SetReadDeadline(time.Now().Add(3 * time.Second))
-	var h [2]byte
-	if _, err := io.ReadFull(w.br, h[:]); err != nil {
+	m, err := w.next()
+	if err != nil {
 		t.Fatalf("no answer: %v", err)
 	}
-	n := int(h[1] & 0x7f)
-	if n == 126 {
-		var b [2]byte
-		_, _ = io.ReadFull(w.br, b[:])
-		n = int(binary.BigEndian.Uint16(b[:]))
+	return m
+}
+
+// next reads one frame and may be called outside the goroutine of the test.
+func (w *rawWS) next() (map[string]any, error) {
+	var h [2]byte
+	if _, err := io.ReadFull(w.br, h[:]); err != nil {
+		return nil, err
+	}
+	n := uint64(h[1] & 0x7f)
+	if n >= 126 {
+		b := make([]byte, 8)
+		if n == 126 {
+			b = b[:2]
+		}
+		if _, err := io.ReadFull(w.br, b); err != nil {
+			return nil, err
+		}
+		n = 0
+		for _, x := range b {
+			n = n<<8 | uint64(x)
+		}
 	}
 	p := make([]byte, n)
 	if _, err := io.ReadFull(w.br, p); err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	var m map[string]any
 	if err := json.Unmarshal(p, &m); err != nil {
-		t.Fatalf("answer %q: %v", p, err)
+		return nil, fmt.Errorf("answer %q: %v", p, err)
 	}
-	return m
+	return m, nil
 }
 
 func TestBadRequestIsAnswered(t *testing.T) {

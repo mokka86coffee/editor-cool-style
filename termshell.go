@@ -17,7 +17,7 @@ import (
 
 // The live shell: one zsh in a pseudo terminal that runs the lines of the
 // terminal strip one after another, so that cd, export, aliases and functions
-// stay. Not connected to the page yet.
+// stay. termlink.go connects it to the socket of the page.
 //
 // The shell tells the server where a command begins and ends by marks printed
 // from its hooks (shellHooks), and between commands it waits for the next one
@@ -73,6 +73,25 @@ type shellWrite struct {
 	b    []byte
 	cols int
 	done chan struct{}
+}
+
+// shellLive holds every shell whose process may be there, for shutdown.
+var shellLive sync.Map
+
+// shellCloseAll closes all the live shells at once and waits, but not for ever.
+func shellCloseAll() {
+	var all sync.WaitGroup
+	shellLive.Range(func(k, _ any) bool {
+		all.Add(1)
+		go func() { defer all.Done(); k.(*shell).close() }()
+		return true
+	})
+	done := make(chan struct{})
+	go func() { all.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second): // termKillAll and the guard get the rest
+	}
 }
 
 type shell struct {
@@ -143,29 +162,47 @@ func shellEnv(rcDir string) []string {
 // __beacon_next, the last precmd hook, reports the end of a command and waits
 // for the next: <key>+piece of text, <key>d (the text so far is the folder),
 // <key>. (it is the command). The marks go to $TTY, so "exec >file" does not
-// catch them.
+// catch them. The key is looked for anywhere in the line: a program that left
+// the terminal in raw mode may leave an answer without an end of line, and it
+// comes glued to the front.
+//
+// __beacon_keep runs after every command (arm) and once at the start: what the
+// command did to the hooks or to the settings they stand on ("source ~/.zshrc")
+// is put right before zsh gets to them. __beacon_next needs "unsetopt hup" of its
+// own: emulate turns it on, and closing an idle shell would kill the background. sched is the second way to
+// __beacon_init, for rc files that set precmd_functions anew.
 const shellHooks = `__beacon_next() {
-  local code=$? x n=0 bad=0; emulate -L zsh; trap '' INT; PROMPT= RPROMPT= PS2=
+  local code=$? x n=0 bad=0; emulate -L zsh; unsetopt hup check_jobs; trap '' INT; PROMPT= RPROMPT= PS2=
   print -rn -- $'\036'"${__beacon_key}$code"$'\036'"${__beacon_key}$PWD"$'\036'"$__beacon_key" >|$TTY
   __beacon_line=
   while :; do
     if ! IFS= read -r x <$TTY; then (( ++n > 20 )) && exit; continue; fi
     case $x in
-      "$__beacon_key"+*) __beacon_line+=${x#"$__beacon_key"+} ;;
-      "$__beacon_key"d) builtin cd -q -- "$__beacon_line" 2>/dev/null || bad=1; __beacon_line= ;;
-      "$__beacon_key".) break ;;
+      *"$__beacon_key"+*) __beacon_line+=${x#*"$__beacon_key"+} ;;
+      *"$__beacon_key"d) builtin cd -q -- "$__beacon_line" 2>/dev/null || bad=1; __beacon_line= ;;
+      *"$__beacon_key".) break ;;
     esac
   done
   (( bad )) && __beacon_line='print -u2 "beacon: folder not available"; false'
   return $code
 }
 __beacon_begin() { print -rn -- $'\036'"${__beacon_key}B" >|$TTY }
-__beacon_init() {
-  precmd_functions=("${(@)precmd_functions[@]:#__beacon_init}" __beacon_next)
-  preexec_functions+=(__beacon_begin)
+__beacon_hooks() {
+  emulate -L zsh
+  typeset -ga precmd_functions preexec_functions
+  precmd_functions=("${(@)precmd_functions:#__beacon_(init|next)}" __beacon_next)
+  preexec_functions=("${(@)preexec_functions:#__beacon_begin}" __beacon_begin)
+}
+__beacon_keep() {
+  local code=$?
+  __beacon_hooks
   unsetopt zle prompt_sp prompt_cr hup check_jobs
   setopt hist_ignore_space
   unset HISTFILE
+  return $code
+}
+__beacon_init() {
+  __beacon_keep
   export @VARS@
   unfunction __beacon_init
   __beacon_next
@@ -174,13 +211,33 @@ __beacon_init() {
 [[ -r ${ZDOTDIR:-$HOME}/.zshenv ]] && . "${ZDOTDIR:-$HOME}/.zshenv"
 typeset -g +x __beacon_key=@KEY@ __beacon_line=
 precmd_functions=(__beacon_init)
+zmodload zsh/sched 2>/dev/null && sched +0 '(( $+functions[__beacon_init] )) && __beacon_init'
 `
+
+// shellRcPrefix starts the name of the folder shellRc makes; the pid of the
+// server follows.
+const shellRcPrefix = "beacon-term-"
+
+// shellSweep removes the folders of shellRc left by servers that died while a
+// shell was starting. tmp is the same as for shellStart.
+func shellSweep(tmp string) {
+	if tmp == "" {
+		tmp = os.TempDir()
+	}
+	old, _ := filepath.Glob(filepath.Join(tmp, shellRcPrefix+"*"))
+	for _, d := range old {
+		num, _, _ := strings.Cut(strings.TrimPrefix(filepath.Base(d), shellRcPrefix), "-")
+		if pid, err := strconv.Atoi(num); err == nil && pid > 1 && !pidAlive(pid) {
+			_ = os.RemoveAll(d)
+		}
+	}
+}
 
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // shellRc writes the folder ZDOTDIR points to while the shell starts.
 func shellRc(tmp, key string) (string, error) {
-	dir, err := os.MkdirTemp(tmp, "beacon-term-"+strconv.Itoa(os.Getpid())+"-") // 0700
+	dir, err := os.MkdirTemp(tmp, shellRcPrefix+strconv.Itoa(os.Getpid())+"-") // 0700
 	if err != nil {
 		return "", err
 	}
@@ -235,6 +292,7 @@ func shellStart(zsh, dir, tmp string, emit func(shellEvent)) (*shell, error) {
 		os.RemoveAll(rcDir)
 		return nil, err
 	}
+	shellLive.Store(sh, true)
 	eof := make(chan struct{})
 	go sh.readLoop(eof)
 	go sh.writeLoop()
@@ -278,6 +336,7 @@ func (sh *shell) run(id int, line, dir string, cols int) string {
 
 // arm sends the waiting command; under mu.
 func (sh *shell) arm() {
+	sh.drain() // answers to the command before, which has not read them
 	c := sh.next
 	sh.next = nil
 	sh.show(sh.sc.rest(), "bg")
@@ -302,9 +361,32 @@ func (sh *shell) arm() {
 		b.WriteString(sh.key + "d\n")
 	}
 	text(c.line)
-	b.WriteString(sh.key + ".\n eval -- \"$__beacon_line\"\n") // eval: an open quote is an error, not a wait for more; the space keeps it out of the history
-	sh.write(shellWrite{b: b.Bytes(), cols: c.cols})
+	// eval: an open quote is an error, not a wait for more; always: also after
+	// Ctrl+C; the space keeps the line out of the history.
+	b.WriteString(sh.key + ".\n { eval -- \"$__beacon_line\"; } always { __beacon_keep; }\n")
+	if !sh.write(shellWrite{b: b.Bytes(), cols: c.cols}) { // not after drain; but a command nobody will run must not look like a running one
+		go sh.kill()
+	}
 	go sh.watch(sh.epoch)
+}
+
+// drain throws away what is not written yet; under mu, as every write is.
+func (sh *shell) drain() {
+	for {
+		select {
+		case <-sh.in:
+		default:
+			return
+		}
+	}
+}
+
+// signal goes to the process group fg, as ptyFg gave it: 0 is "not known", and
+// kill(-1) or kill(0) would reach far more than the terminal.
+func (sh *shell) signal(fg int, sig syscall.Signal) {
+	if fg > 1 {
+		_ = syscall.Kill(-fg, sig)
+	}
 }
 
 // write never waits; false: the queue is full.
@@ -360,12 +442,7 @@ func (sh *shell) stop(id int) {
 
 // interrupt presses Ctrl+C; under mu.
 func (sh *shell) interrupt() {
-	for len(sh.in) > 0 { // answers not written yet
-		select {
-		case <-sh.in:
-		default:
-		}
-	}
+	sh.drain()
 	pid := sh.cmd.Process.Pid
 	young := time.Since(sh.began) < 200*time.Millisecond || ptyFg(sh.master) == pid
 	w := shellWrite{b: []byte{3}, done: make(chan struct{})}
@@ -389,8 +466,8 @@ func (sh *shell) interrupt() {
 		case <-time.After(200 * time.Millisecond): // the program does not read and its input is full
 			sh.mu.Lock()
 			defer sh.mu.Unlock()
-			if fg := ptyFg(sh.master); sh.epoch == epoch && fg > 0 {
-				_ = syscall.Kill(-fg, syscall.SIGINT)
+			if sh.epoch == epoch {
+				sh.signal(ptyFg(sh.master), syscall.SIGINT)
 			}
 		}
 	}()
@@ -415,8 +492,8 @@ func (sh *shell) stopHard(epoch int) {
 			sh.kill()
 			return
 		}
-		if fg := ptyFg(sh.master); fg > 0 && fg != sh.cmd.Process.Pid {
-			_ = syscall.Kill(-fg, syscall.SIGKILL)
+		if fg := ptyFg(sh.master); fg > 1 && fg != sh.cmd.Process.Pid {
+			sh.signal(fg, syscall.SIGKILL)
 		} else if !nudged { // Ctrl+C may have cut the hooks short: an empty line makes the shell run them again
 			nudged = true
 			sh.write(shellWrite{b: []byte("\n")})
@@ -426,7 +503,8 @@ func (sh *shell) stopHard(epoch int) {
 }
 
 // close ends the shell and the command in front, but not the background, and
-// waits for that; the owner hears nothing more.
+// waits for that. Nothing more is told, except an event sendLoop has taken
+// already: that one may still reach the owner after close has returned.
 func (sh *shell) close() {
 	sh.mu.Lock()
 	sh.mute = true
@@ -444,8 +522,8 @@ func (sh *shell) kill() {
 	}
 	sh.closing = true
 	sh.room.Broadcast()
-	if fg := ptyFg(sh.master); fg > 0 && fg != sh.cmd.Process.Pid {
-		_ = syscall.Kill(-fg, syscall.SIGKILL)
+	if fg := ptyFg(sh.master); fg != sh.cmd.Process.Pid {
+		sh.signal(fg, syscall.SIGKILL)
 	}
 	sh.mu.Unlock()
 	_ = sh.cmd.Process.Signal(syscall.SIGHUP)
@@ -694,7 +772,7 @@ func (sh *shell) waitLoop(eof chan struct{}) {
 		case <-eof:
 		case <-time.After(200 * time.Millisecond):
 			sh.mu.Lock()
-			still := sh.reads == last && sh.qBytes <= shellBuffer
+			still := sh.mute || sh.reads == last && sh.qBytes <= shellBuffer
 			last = sh.reads
 			sh.mu.Unlock()
 			if !still {
@@ -705,6 +783,7 @@ func (sh *shell) waitLoop(eof chan struct{}) {
 	}
 	sh.master.Close()
 	os.RemoveAll(sh.rcDir)
+	shellLive.Delete(sh)
 
 	sh.mu.Lock()
 	code := sh.cmd.ProcessState.ExitCode()

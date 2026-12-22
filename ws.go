@@ -16,6 +16,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"time"
 )
 
 // ---------- websocket (RFC 6455), just enough for one trusted local page ----------
@@ -42,6 +43,27 @@ type conn struct {
 	commitGen  int64 // the same for stopCommit
 	termRoot   string
 	termCwd    string
+	live       shellSlot // the live shell, with BEACON_TERM=shell (termlink.go)
+
+	dmu      sync.Mutex
+	writeMax time.Duration // how long a frame may take; 0: no limit, below 0: the socket is on its last ones (evict)
+}
+
+// limitWrites sets a time limit for every frame from now on.
+func (c *conn) limitWrites(d time.Duration) {
+	c.dmu.Lock()
+	defer c.dmu.Unlock()
+	if c.writeMax == 0 {
+		c.writeMax = d
+	}
+}
+
+// lastWrites gives the socket d for all it still has to send.
+func (c *conn) lastWrites(d time.Duration) {
+	c.dmu.Lock()
+	defer c.dmu.Unlock()
+	c.writeMax = -1
+	_ = c.nc.SetWriteDeadline(time.Now().Add(d))
 }
 
 func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
@@ -67,6 +89,7 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 	defer s.leave(c)
 	defer c.stopLive()
 	defer c.stopFmt()
+	defer c.closeShell()
 	defer c.stopTerm()
 	defer c.commitCancel()
 	go s.watchLoop(c, done)
@@ -189,6 +212,11 @@ func (c *conn) read() ([]byte, error) {
 func (c *conn) frame(op byte, p []byte) error {
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
+	c.dmu.Lock()
+	if c.writeMax > 0 && c.nc != nil {
+		_ = c.nc.SetWriteDeadline(time.Now().Add(c.writeMax))
+	}
+	c.dmu.Unlock()
 	h := []byte{0x80 | op}
 	switch n := len(p); {
 	case n < 126:

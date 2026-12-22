@@ -59,6 +59,10 @@ type request struct {
 	Word   string          `json:"word"`  // tcomplete: the word to complete, unquoted
 	Kind   string          `json:"kind"`  // tcomplete: path, dir, branch, rbranch, npm or root
 
+	Run  int64 `json:"run"`  // terminput: the run the answer is for
+	Eof  bool  `json:"eof"`  // terminput: the end of input (Ctrl+D) instead of text
+	Cols int   `json:"cols"` // term: the width of the output in characters, for the live shell
+
 	NoHook bool `json:"noHook"` // gitprep: "git commit --no-verify", the pre-commit and commit-msg hooks do not run
 
 	gen [2]int64 // termGen and commitGen of the socket when the request was read: see runSteps
@@ -142,6 +146,8 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		return map[string]any{"ok": true}
 	case "tcomplete": // Tab in the terminal (termcomplete.go)
 		return s.tcomplete(c, r, root)
+	case "terminput": // an answer to the running program (termlink.go)
+		return c.termInput(r)
 	case "termkill":
 		c.stopTerm()
 		return map[string]any{"ok": true}

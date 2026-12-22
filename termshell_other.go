@@ -2,5 +2,20 @@
 
 package main
 
-// shellZsh: there is no live shell here, each line gets a shell of its own (runSteps).
-func shellZsh() (string, bool) { return "", false }
+// There is no live shell here: each line gets a shell of its own (runSteps).
+
+type shellSlot struct{}
+
+func shellOn() (string, bool) { return "", false }
+
+func shellClean(string) {}
+
+func shellCloseAll() {}
+
+func (s *server) termShell(*conn, *request, string, string, string) map[string]any {
+	return fail("cannot start")
+}
+
+func (c *conn) termInput(*request) map[string]any { return fail("no run") }
+
+func (c *conn) closeShell() {}
