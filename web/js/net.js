@@ -88,12 +88,12 @@ function sessStay() { if (sess !== 'ask') return; sessShow('idle'); try { ws.clo
 // numbered below an old one is still taken; an event of an old run that comes late waits for its number and is dropped when the next run starts.
 // shut: the git screen closes too
 function haltRuns(why, shut) {
-  if (tm.busy) {
+  if (tm.zle) tmHalt(why); else if (tm.busy) {
     if (online) call('termkill').catch(() => {});
     tm.busy = false; tm.line = null; tm.carry = ''; tmHideEnd();
     tmSay(why + ' · команда остановлена', 'err'); tmPaint(); tmBottom(true);
   }
-  tm.run = 0; tmLate();
+  tm.run = 0; tm.first = null; tmLate();
   if ((!cmEl.hidden || cm.phase === 'push') && (cmBusy || cm.phase === 'ready')) {   // push goes on with the window closed
     if (online) call('commitkill').catch(() => {});
     const was = cm.phase;

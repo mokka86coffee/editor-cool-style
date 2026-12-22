@@ -1,6 +1,6 @@
 # The terminal with the line editor of zsh itself (BEACON_TERM=zle): the page has no line of its own, every key goes to the shell.
 #   typing, Cyrillic, Ctrl+letter on a Russian layout, Tab, the history, keys as sequences, a paste, Esc, what stays Beacon's, D216,
-#   hidden input, the exit code. The size, Alt+O, exit, a cut socket and a reload: step 3.3
+#   hidden input, the exit code; the life of the shell: the size, Alt+O, exit, a killed shell, a cut socket, a reload, the first answer, the vi keys
 #   python3 .claude/tests/term_zle.py [binary]
 # The shell reads the rc files and writes the history of a temporary HOME, never the owner's. SHOT=<file.png>: one picture of the panel.
 import json, os, sys, time
@@ -13,7 +13,12 @@ IDLE = '!' + BUSY + " && (l => l.length && /^\\S+ > $/.test(l[l.length - 1].trim
 CODE = "document.activeElement && document.activeElement.id === 'ta'"
 TERM = "document.activeElement && document.activeElement.id === 'tmIn'"
 STILL = "matchMedia = (m => q => q.includes('reduced-motion') ? Object.assign(new EventTarget(), {matches: true, media: q}) : m(q))(matchMedia.bind(window));"
-SENT = "window.__k = []; { const f = WebSocket.prototype.send; WebSocket.prototype.send = function (d) { try { const o = JSON.parse(d); if (o.op === 'termkeys') __k.push(o.s); if (o.op === 'termkill') __k.push('KILL'); } catch (e) {} return f.call(this, d); }; }"
+SENT = """window.__k = []; window.__sz = []; window.__op = []; { const f = WebSocket.prototype.send; WebSocket.prototype.send = function (d) {
+  let o = {}; try { o = JSON.parse(d); } catch (e) {}
+  if (o.op === 'termkeys') __k.push(o.s); if (o.op === 'termkill') __k.push('KILL'); if (o.op === 'termsize') __sz.push([o.rows, o.cols]); if (o.op === 'termopen') __op.push(o.root);
+  const r = window.__fake && __fake(o); if (r) return void setTimeout(() => this.onmessage({ data: JSON.stringify({ id: o.id, ...r }) }), 20);   // the answer of another server
+  if (window.__slow && o.op === 'termopen') return void setTimeout(() => f.call(this, d), __slow);
+  return f.call(this, d); }; }"""
 
 RC = r'''HISTFILE=$HOME/hist HISTSIZE=100 SAVEHIST=100
 unsetopt share_history
@@ -117,7 +122,109 @@ def main(binary):
     h = open(os.path.join(home, 'hist')).read() if os.path.exists(os.path.join(home, 'hist')) else ''
     check('12 the history is in the HISTFILE of the temporary HOME, no password in it', 'echo second' in h and 's3cret' not in h, h[-200:])
 
+def alive(pid):
+    try: os.kill(pid, 0); return True
+    except OSError: return False
+def pid(pg): return int((run(pg, 'echo $$') or ['0'])[0])
+def dies(p, t=5):
+    end = time.time() + t
+    while alive(p) and time.time() < end: time.sleep(.05)
+    return not alive(p)
+def width(pg, w): pg.set_viewport_size({'width': w, 'height': 900}); time.sleep(.6)
+def size(pg): return ev(pg, '(g => g.rows + " " + g.cols)(tm.v.size())')
+LINES = "[...document.querySelectorAll('#tmLog .tl')].map(e => e.textContent.trimEnd())"
+WIDEST = "Math.max(...tm.v.m.rows.map(r => tm.v.m.text(r).length)) <= tm.v.m.cols"
+def shown(pg, text): return waits(pg, LINES + '.some(l => l.includes(%s))' % json.dumps(text), text, 6)
+def folder(pg, d):
+    pg.evaluate('p => chroot(p)', d); wait(pg, 'myDir.endsWith("%s")' % os.path.basename(d), 'the folder'); time.sleep(.3); open_file(pg, os.listdir(d)[0]); pg.evaluate("tmIn.focus()")
+def show(pg): key(pg, 'Alt+t', 1.1)   # after an Alt chord insert_text is eaten for a second (altEat in typing.js waits for a key)
+
+def life(binary):
+    home = project({'.zshrc': RC}); os.environ.update(ZDOTDIR=home, BEACON_TERM='zle')
+    d, d2 = os.path.join(home, 'one-%d' % os.getpid()), os.path.join(home, 'two-%d' % os.getpid())   # Alt+O goes only to folders of the HOME
+    for x, f in ((d, 'app.ts'), (d2, 'b.ts')): os.mkdir(x); open(os.path.join(x, f), 'w').write('const a = 1\n')
+    n1, n2 = os.path.basename(d), os.path.basename(d2); s = start(binary, d, cwd=REPO, home=home)
+    with browser() as br:
+        # the first answer is late: a line typed and entered into the field of the page before it
+        pg = page(br, s.url, STILL + SENT + 'window.__slow = 1500;'); ready(pg)
+        pg.focus('#tmIn'); pg.keyboard.type('echo early'); key(pg, 'Enter'); pg.keyboard.type('echo next'); ok = shown(pg, 'early') and part(pg, '> echo next', 12); time.sleep(.3); l = ev(pg, LINES)
+        check('13 a line entered before the first answer runs in zsh, what is typed on stays', ok and 'early' in l and not any('не запустилось' in x for x in l) and ev(pg, 'tm.zle === true && !tm.busy'), l)
+        ev(pg, '__slow = 0'); open_file(pg, 'app.ts'); pg.focus('#tmIn'); idle(pg)
+        # the size
+        words = ' '.join('w%02d' % i for i in range(40)); run(pg, 'echo ' + words); ev(pg, '__sz.length = 0')
+        ev(pg, "(async () => { const end = performance.now() + 900; while (performance.now() < end) { dispatchEvent(new Event('resize')); await new Promise(r => setTimeout(r, 20)); } window.__mid = __sz.length; })(), 0")   # a window being dragged
+        pg.set_viewport_size({'width': 1100, 'height': 900}); time.sleep(1.5); n = ev(pg, '[__mid, __sz.length]'); l = ev(pg, LINES)
+        check('14 narrower: the old line wraps again, nothing of it is lost or cut', words in l and ev(pg, WIDEST), (l, ev(pg, 'tm.v.m.cols')))
+        check('14 one message about the size after the last change, none while it goes on', n == [0, 1], n)
+        a = run(pg, 'stty size'); check('14 the shell has the size of the view', a == [size(pg)], (a, size(pg)))
+        run(pg, 'echo ' + words); long = 'echo ' + 'x' * 70; put(pg, long); part(pg, 'xxx'); width(pg, 1440); l = ev(pg, LINES)
+        rows = ev(pg, "(w => { const e = [...document.querySelectorAll('#tmLog .tl')].find(e => e.textContent.trimEnd() === w); return e ? e.querySelectorAll('.v-r').length : 0; })(%s)" % json.dumps(words)); cols = ev(pg, 'tm.v.m.cols')
+        check('14 wider: the old line takes fewer rows', rows == -(-len(words) // cols), (rows, cols, l))
+        check('14 the line begun is there once, whole, on its prompt', [x for x in l if 'xxx' in x] == [n1 + ' > ' + long] , l)
+        width(pg, 1000); width(pg, 1440); l = ev(pg, LINES); check('14 and after narrower and wider again', [x for x in l if 'xxx' in x] == [n1 + ' > ' + long], l)
+        run(pg, "PROMPT=$'top-%1~\\n> '"); key(pg, 'Control+l'); put(pg, 'abc'); part(pg, '> abc'); width(pg, 1100); width(pg, 1440); l = [x for x in ev(pg, LINES) if x]
+        check('14 a prompt of two lines is not doubled', l[-2:] == ['top-' + n1, '> abc'] and l.count('top-' + n1) == ev(pg, "tm.v.m.hist.filter(r => tm.v.m.text(r).startsWith('top-')).length") + 1, l)
+        key(pg, 'Control+c'); put(pg, "PROMPT='%1~ > '"); key(pg, 'Enter'); idle(pg)
+        fresh(pg); ev(pg, 'setEdH(1)'); time.sleep(.5); pg.focus('#tmIn'); a = run(pg, 'stty size'); check('14 the height of the code area too', a == [size(pg)], (a, size(pg))); ev(pg, 'setEdH(0)'); time.sleep(.4)
+        ev(pg, 'setFont(5)'); time.sleep(.6); pg.focus('#tmIn'); a = run(pg, 'stty size'); check('14 and the font', a == [size(pg)], (a, size(pg))); ev(pg, 'setFont(0)'); time.sleep(.4)
+        # Alt+O
+        p = pid(pg); fresh(pg); put(pg, 'echo beg'); part(pg, '> echo beg'); folder(pg, d2)
+        ok = part(pg, n2 + ' > echo beg', 5); put(pg, 'un; echo $$'); key(pg, 'Enter'); check('15 Alt+O at the prompt: the folder is new, the line begun is kept, the shell is the same', ok and sees(pg, 'begun') and sees(pg, str(p)), log(pg)); idle(pg)
+        fresh(pg); put(pg, 'sleep 2; pwd'); key(pg, 'Enter'); waits(pg, BUSY, 'busy'); folder(pg, d); b = ev(pg, BUSY); ok = waits(pg, LOG + '.some(l => l.trimEnd() === %s)' % json.dumps(n1 + ' >'), 'the prompt of the new folder', 8); l = log(pg)
+        check('15 Alt+O while a command runs: it ends in its own folder, then the shell moves', b and ok and any(x.rstrip().endswith(n2) for x in l) and not ev(pg, 'tm.recwd'), l)
+        # exit
+        fresh(pg); put(pg, 'exit'); key(pg, 'Enter'); ok = waits(pg, "$('term').hidden", 'closed', 5); c = ev(pg, CODE)
+        check('16 exit: the panel is closed, the focus is in the code, the shell is gone', ok and c and dies(p), (ok, c))
+        show(pg); ok = idle(pg); q = pid(pg); check('16 opened again: a new shell', ok and q and q != p and ev(pg, TERM), (p, q, log(pg)))
+        fresh(pg); key(pg, 'Control+d'); ok = waits(pg, "$('term').hidden", 'closed', 5); check('16 Ctrl+D on an empty line: the same', ok)
+        n = ev(pg, '__op.length'); folder(pg, d2); time.sleep(.4); check('16 Alt+O with the panel closed and no shell: none is started', ev(pg, '__op.length') == n, ev(pg, '__op')); folder(pg, d)
+        if ev(pg, "$('term').hidden"): pg.focus('#ta'); show(pg)
+        idle(pg); fresh(pg); put(pg, 'exit 3'); key(pg, 'Enter'); check('16 exit 3 is an exit too', waits(pg, "$('term').hidden", 'closed', 5), log(pg)); show(pg); idle(pg)
+        # a shell that was killed
+        p = pid(pg); fresh(pg); put(pg, 'kill -9 $$'); key(pg, 'Enter'); ok = part(pg, 'оболочка завершилась · Enter откроет новую', 5); pg.evaluate("dispatchEvent(new Event('focus'))"); time.sleep(.6)
+        check('17 kill -9 $$: a note, the panel stays, no new shell by itself', ok and not ev(pg, "$('term').hidden") and ev(pg, 'tm.dead') and dies(p), log(pg))
+        pg.focus('#tmIn'); key(pg, 'Escape'); a = ev(pg, CODE); pg.focus('#tmIn'); pg.keyboard.press('Enter'); pg.keyboard.type('echo ba'); pg.keyboard.type('ck'); pg.keyboard.press('Enter'); ok = sees(pg, 'back', 10); idle(pg); time.sleep(.3); q = pid(pg)
+        check('17 Enter opens a new one, what is typed at once is not lost; Esc led to the code', a and ok and q != p, (a, log(pg)))
+        fresh(pg); put(pg, 'kill -9 $$'); key(pg, 'Enter'); part(pg, 'откроет новую', 5); ev(pg, 'tmOpen(true), tmOpen(true), 0'); idle(pg); a = run(pg, 'echo twice'); check('17 asked twice before the answer (another folder on the way back): it works', a == ['twice'], a); q = pid(pg)
+        # the connection
+        fresh(pg); put(pg, 'sleep 300'); key(pg, 'Enter'); waits(pg, BUSY, 'busy'); cut_socket(pg); time.sleep(3.5); l = ev(pg, LINES)
+        check('18 the connection is cut: the log says so once, nothing is busy', len([x for x in l if 'связь оборвалась · команда остановлена' in x]) == 1 and not any('оболочка закрыта' in x for x in l) and not ev(pg, BUSY), l[-6:])
+        check('18 and the shell has died with it', dies(q), q); restore_socket(pg); ready(pg); ok = idle(pg); pg.focus('#tmIn'); p = pid(pg); check('18 the connection is back: a new shell by itself', ok and p and p != q, log(pg))
+        cut_socket(pg); time.sleep(.3); l = ev(pg, LINES); check('18 cut at the prompt: said too', any('связь оборвалась · оболочка закрыта' in x for x in l), l[-4:])
+        ev(pg, 'termToggle(false)')
+        n = ev(pg, '__op.length'); restore_socket(pg); ready(pg); a = ev(pg, '__op.length') == n; pg.focus('#ta'); show(pg); ok = idle(pg); q = pid(pg); check('18 back with the panel closed: the shell starts when it is shown', a and ok and q and q != p, (a, log(pg)))
+        # a reload
+        fresh(pg); put(pg, 'sleep 300'); key(pg, 'Enter'); waits(pg, BUSY, 'busy'); pg.reload(); ready(pg); ok = idle(pg, 15); pg.focus('#tmIn'); p = pid(pg)
+        check('19 a reload: the old shell is dead, the new one works', dies(q) and ok and p and p != q, (q, p, log(pg)))
+        open_file(pg, 'app.ts'); pg.focus('#tmIn')
+        # a paste in pieces
+        ev(pg, "__n = 0, __fake = o => o.op === 'termkeys' && o.s.length > 100 ? ++__n === 2 ? { ok: false, err: 'input full' } : { ok: true } : 0, 0"); fresh(pg); paste(pg, 'y' * 200000); put(pg, 'after'); time.sleep(1); a = sent(pg)
+        check('20 a big paste goes piece by piece, stops when the shell is full, its end is sent always and before the next key', len(a) == 4 and a[0].startswith('\x1b[200~y') and a[2:] == ['\x1b[201~', 'after'], [(len(x), x[:8]) for x in a])
+        ev(pg, "__n = 0, __fake = o => o.op === 'termkeys' && o.s === '\\x1b[201~' && ++__n < 3 ? { ok: false, err: 'input full' } : o.op === 'termkeys' && o.s.length > 100 ? { ok: true } : 0, 0"); key(pg, 'Control+c'); idle(pg); sent(pg); paste(pg, 'y' * 70000); time.sleep(1.5); a = sent(pg)
+        check('20 the end that did not get in is sent again', [x for x in a if len(x) < 100] == ['\x1b[201~'] * 3, [(len(x), x[:8]) for x in a]); ev(pg, '__fake = null')
+        # keys
+        fresh(pg); got = [ru(pg, '^', 'Digit6', ctrlKey=True, shiftKey=True), ru(pg, '_', 'Minus', ctrlKey=True, shiftKey=True)]; a = sent(pg); check('21 Ctrl+Shift+6 and Ctrl+Shift+−: ^^ and ^_', a == ['\x1e', '\x1f'] and all(got), (a, got))
+        # the vi keys of zsh: Esc is theirs
+        fresh(pg); pg.evaluate("onTerm({ ev: 'term', k: 'prompt', vi: true })"); key(pg, 'Escape'); a = sent(pg); check('22 the vi keys at the prompt: Esc goes to zsh', a == ['\x1b'] and ev(pg, TERM), a)
+        pg.evaluate("onTerm({ ev: 'term', k: 'end', code: 0, vi: true })"); key(pg, 'Escape'); b = sent(pg); pg.evaluate("onTerm({ ev: 'term', k: 'prompt' })"); key(pg, 'Escape'); c = sent(pg); check('22 after a command too; without them: back to the code', b == ['\x1b'] and c == [] and ev(pg, CODE), (b, c))
+        # a server in another mode
+        cut_socket(pg); ev(pg, "__fake = o => o.op === 'termopen' ? { ok: true, live: false } : 0, 0"); restore_socket(pg); ready(pg); time.sleep(.5); ev(pg, "tmIn.focus()"); pg.keyboard.type('echo plain'); time.sleep(.2)
+        a = ev(pg, "[tm.zle, tmIn.tagName, $('tmRow').offsetHeight > 0, $('tmA').textContent, document.querySelectorAll('#tmIn').length]"); check('23 the server has no such shell any more: the line of the page is back', a == [False, 'INPUT', True, 'echo plain', 1], a)
+        ev(pg, '__fake = null'); cut_socket(pg); restore_socket(pg); ready(pg); ok = waits(pg, 'tm.zle === true', 'zle', 6) and part(pg, '> echo plain', 10); check('23 and has it again', ok, log(pg)); pg1 = pg
+        # not a Mac: the browser's own copy and paste
+        ctx = "Object.defineProperty(navigator, 'platform', { get: () => 'Linux x86_64' });"; pg = page(br, s.url, STILL + SENT + ctx); time.sleep(.5)
+        waits(pg, "!$('ses').hidden", 'the card'); pg.click('#sesGo')
+        ready(pg); idle(pg, 15); fresh(pg); got = [ru(pg, 'Insert', 'Insert', shiftKey=True), ru(pg, 'Insert', 'Insert', ctrlKey=True), ru(pg, 'Insert', 'Insert', altKey=False)]; a = sent(pg)
+        check('24 off a Mac Shift+Insert and Ctrl+Insert stay with the browser, Insert goes to zsh', got == [False, False, True] and a == ['\x1b[2~'], (got, a)); pg_end(pg)
+        p = pid(pg); l = ev(pg1, LINES); pg1.bring_to_front(); pg1.click('#sesGo'); ready(pg1); ok = idle(pg1); pg1.focus('#tmIn'); q = pid(pg1)
+        check('24 the session taken by another tab and back: said in the log, a new shell, the shell of that tab is dead', any('оболочка закрыта' in x for x in l) and ok and q and dies(p), (l[-3:], q)); pg_end(pg1); pg = pg1
+        p = pid(pg)
+    check('25 the page is closed: so is the shell', dies(p), p)
+
 def pg_end(pg): check('no errors on the page', not pg.errs, pg.errs)
 
 if __name__ == '__main__':
-    main(sys.argv[1] if len(sys.argv) > 1 else build()); done('term_zle')
+    b = sys.argv[1] if len(sys.argv) > 1 else build(); only = os.environ.get('ONLY')   # ONLY=life or main: one half
+    if only != 'life': main(b)
+    if only != 'main': life(b)
+    done('term_zle')

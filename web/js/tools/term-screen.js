@@ -107,10 +107,34 @@ function termScreen(cols, rows, opt) {
     for (const r of list) if (r.ch.length < m.cols) { length(r, m.cols); r.d = true; } else if (!past) touch(r);
     return cy;
   }
-  m.resize = (c, n) => {
+  // the lines above row "keep" of the main screen, cut again for c columns: a soft wrap is one line, wide characters are not split. What is below
+  // stays as it is: zsh goes up by the rows it has drawn there and draws them anew. Returns how far row "keep" has moved
+  function refold(list, keep, c) {
+    const out = [];
+    for (let i = 0; i < keep;) {
+      let j = i + 1; while (j < keep && list[j].cont) j++;
+      const part = list.slice(i, j); i = j;
+      if (part.length === 1 && part[0].end <= c) { out.push(part[0]); continue; }   // it fits: the same row, nothing to draw
+      const ch = [], st = [], one = part[0];
+      for (const r of part) for (let k = 0; k < r.end; k++) { ch.push(r.ch[k]); st.push(r.st[k]); }
+      let end = ch.length; while (end && ch[end - 1] === ' ' && !st[end - 1]) end--;
+      let a = 0; do {
+        let b = Math.min(end, a + c); if (b < end && ch[b] === '' && b - a > 1) b--;
+        const r = { ch: ch.slice(a, b), st: Uint32Array.from(st.slice(a, b)), cont: a ? true : one.cont, over: one.over, own: one.own, plain: true, end: b - a, d: true };   // plain: seen already, no flash
+        length(r, c); out.push(r); a = b;
+      } while (a < end);
+    }
+    list.splice(0, keep, ...out); return out.length - keep;
+  }
+  m.resize = (c, n, keep) => {                                    // keep: the row where the prompt of zsh begins; given (null: not known), old lines wrap again
     c = Math.max(2, c); n = Math.max(1, n); if (c === m.cols && n === m.rows.length) return;
     if (c < m.cols) { x = Math.min(x, c - 1); for (const s of [main.save, second.save]) if (s) s.x = Math.min(s.x, c - 1); }   // in the last column, not waiting to wrap
-    m.cols = c; moved = true;
+    const again = keep !== undefined && c !== m.cols; m.cols = c; moved = true;
+    if (again) {
+      const s = m.alt ? main.save || { y: 0 } : null; let cy = s ? s.y : y, k = main.rows.indexOf(keep); if (k < 0 || k > cy) k = cy;
+      while (k && main.rows[k].cont) k--;
+      cy += refold(main.rows, k, c); if (s) s.y = cy; else y = cy;
+    }
     if (m.alt) { const s = main.save || { y: 0 }; s.y = fit(main.rows, s.y, n, true); y = fit(second.rows, y, n, false); } else y = fit(main.rows, y, n, true);
   };
 

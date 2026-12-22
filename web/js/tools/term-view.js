@@ -164,8 +164,8 @@ function termView(host, m, opt) {
     m.feed('\x1b[m\r\n');
   }
   // what zsh draws at its prompt (row.plain) neither flashes nor is decoded; the mark comes with the text, in the queue: a short command begins and ends within a frame
-  let prompt = false;
-  function hush(on) { prompt = on; if (!on) for (let i = m.cursor().y; i < m.rows.length; i++) m.rows[i].plain = false; }
+  let prompt = false, first = null;                               // first: the row where the prompt begins (m.resize)
+  function hush(on) { prompt = on; first = on ? m.rows[m.cursor().y] : null; if (!on) for (let i = m.cursor().y; i < m.rows.length; i++) m.rows[i].plain = false; }
   function pump(all) {                                            // parses for BUDGET ms a frame, the rest waits; all: to the end
     let n = 0;
     while (queue.length && (all || spent < BUDGET)) {
@@ -201,7 +201,7 @@ function termView(host, m, opt) {
     over() { if (!dead) { queue.push({ line: null, end: true, stay: true }); plan(); } },   // the program is over: only its modes are put right, the cursor stays
     quiet(on) { queue.push({ quiet: on }); plan(); },
     app: () => m.app, pasting: () => m.paste,
-    resize(cols, rows) { m.resize(cols, rows); for (const r of m.rows) if (segs.has(r)) stale.add(r); scrolled(); plan(); },
+    resize(cols, rows) { m.resize(cols, rows, opt.field ? first : undefined); for (const r of m.rows) if (segs.has(r)) stale.add(r); scrolled(); plan(); },
     size() {                                                      // the grid that fits the panel; null: it is closed. Reads geometry: call it when the size changes, not per frame
       const w = root.getBoundingClientRect().width, h = parseFloat(getComputedStyle(box).maxHeight) || box.clientHeight; if (!cw || !w) return null;
       return { cols: Math.max(20, Math.min(400, Math.floor(w / cw + .01))), rows: Math.max(4, Math.floor(h / (em * 1.85))) };

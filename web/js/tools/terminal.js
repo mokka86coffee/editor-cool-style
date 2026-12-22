@@ -126,15 +126,16 @@ async function tmRun(cmd) {
   if (tm.hist[tm.hist.length - 1] !== cmd) { tm.hist.push(cmd); tm.hist = tm.hist.slice(-200); try { localStorage.setItem('beacon-term-h', JSON.stringify(tm.hist)); } catch (e) {} }
   if (cmd === 'clear' || cmd === 'cls') { tmWipe(); tmPaint(); return tmBottom(); }
   if (cmd === 'exit') { tmPaint(); return termToggle(false); }
+  tm.refused = false; if (tm.zle === undefined) tm.first = cmd;                              // zsh with its own line may answer yet: the command is typed into it (tmZle in term-keys.js)
   tm.busy = tm.wait = true; tm.live = false; tm.line = null; tm.carry = '';   // the line stays open: typing on waits in it for the end; with a live shell Enter gives it to the program
   tmFit(); tmPaint(); tmBottom();
-  try { const r = await call('term', { text: cmd, cols: tmCols(), ...tm.grid }); tm.wait = false; tm.live = !!r.live; tmLive(tm.live);
+  try { const r = await call('term', { text: cmd, cols: tmCols(), ...tm.grid }); tm.wait = false; tm.first = null; tm.live = !!r.live; tmLive(tm.live);
     if (r.fresh && tm.had && tm.busy) tmSay('новая оболочка: переменные сброшены', 'note');
     if (r.live) tmHad(true);
     tmAdopt(r.run); }
-  catch (e) { tm.wait = false; tmLate(); if (!tm.busy) return; tm.busy = false; tmSay(online ? 'не запустилось: ' + (e && (ERR[e.message] || e.message) || 'ошибка') : offMsg(), 'err'); tmPaint(); tmBottom(); }
+  catch (e) { if (tm.zle || tm.first && tm.hold && e && e.message === 'bad command') return void (tm.refused = !tm.zle); tm.first = null; tm.wait = false; tmLate(); if (!tm.busy) return; tm.busy = false; tmSay(online ? 'не запустилось: ' + (e && (ERR[e.message] || e.message) || 'ошибка') : offMsg(), 'err'); tmPaint(); tmBottom(); }
 }
-function tmCwd() { if (online) tmOpen(); if (online && !tm.busy && !tm.zle) call('term', { text: '' }).then(r => { if (tm.zle) return; tm.cwd = r.cwd || ''; if (!tm.busy) tmLive(r.live); tmPaint(); return tmAsk('root', ''); }).catch(() => {}); }   // and the opened folder's full path, for cd
+function tmCwd(force) { if (online) tmOpen(force); if (online && !tm.busy && !tm.zle) call('term', { text: '' }).then(r => { if (tm.zle) return; tm.cwd = r.cwd || ''; if (!tm.busy) tmLive(r.live); tmPaint(); return tmAsk('root', ''); }).catch(() => {}); }   // and the opened folder's full path, for cd
 // ---- Tab and the grey rest: the history here, names from the server only on Tab (op tcomplete, termcomplete.go) ----
 const TM_CMDS = ['git', 'npm', 'npx', 'node', 'go', 'ls', 'cd', 'cat', 'mkdir', 'rm', 'mv', 'cp', 'code', 'pwd', 'echo', 'touch', 'grep', 'find', 'open', 'make', 'python3', 'yarn', 'pnpm', 'curl', 'clear', 'exit'];
 const TM_GIT = ['status', 'add', 'commit', 'push', 'pull', 'fetch', 'checkout', 'switch', 'branch', 'merge', 'rebase', 'stash', 'log', 'diff', 'reset', 'restore', 'tag'], TM_GIT2 = ['cherry-pick'];   // the second only when the first give nothing: git ch → checkout
@@ -231,10 +232,10 @@ function termToggle(on, quiet) {
   if (on === undefined) on = !(tm.on && document.activeElement === tmIn);      // open → focus → close
   if (on && !quiet && toolStop(false, true)) return;   // quiet: the terminal of the last visit, opened while the page loads, before the socket
   if (on && edFull) setEdH(0);                                         // the code area over the whole window steps back to its first height
-  if (on && !tm.cwd) tmCwd();
-  tm.on = on; tmEl.hidden = !on; if (tm.v) { tm.v.show(on); tmFit(); } hero.classList.toggle('term-on', on); $('termBtn').classList.toggle('on', on);
+  tm.on = on; tmEl.hidden = !on; if (on && (!tm.cwd || tm.zle !== false && (tm.dead || tm.asked !== ws))) tmCwd(true);   // the shell with its own line starts when the panel is shown
+  if (tm.v) { tm.v.show(on); tmFit(); } hero.classList.toggle('term-on', on); $('termBtn').classList.toggle('on', on);
   try { localStorage.setItem('beacon-term', on ? '1' : '0'); } catch (e) {}
-  if (on) { if (!quiet) tmIn.focus({ preventScroll: true }); tmPaint(); tmBottom(); } else if (cur) ta.focus({ preventScroll: true });
+  if (on) { if (!quiet) tmIn.focus({ preventScroll: true }); tmPaint(); tmBottom(); } else if (cur && !quiet) ta.focus({ preventScroll: true });   // quiet: the shell ended while the keyboard was elsewhere
   draw();
 }
 $('termBtn').addEventListener('click', () => termToggle(!tm.on));
