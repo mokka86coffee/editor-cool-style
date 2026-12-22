@@ -3,9 +3,9 @@
 //   const m = termScreen(cols, rows, { limit: 1500, fg: '#6f9272', bg: '#0b110d' });
 //   const answer = m.feed(data);            // a string or bytes (UTF-8), cut anywhere; answer: what the program must get back ('' as a rule)
 //   const { changed, moved } = m.take();    // the rows to draw again since the last take; moved: the list of rows itself is another one
-// A row: { ch, st, cont, over }. ch[x]: the character of the cell with its combining marks, ' ' for an empty one, '' for the right half of a
+// A row: { ch, st, cont, over, end }. ch[x]: the character of the cell with its combining marks, ' ' for an empty one, '' for the right half of a
 // wide one. st[x]: the number of its style in m.styles. cont: it goes on the row above (a soft wrap). over: something in it was rewritten or
-// erased. A row is one object for life: on the screen, moved by others, gone up into m.hist. It may be longer than m.cols: the panel became
+// erased. end: how many cells from the left were written (term-view.js reads it). A row is one object for life: on the screen, moved by others, gone up into m.hist. It may be longer than m.cols: the panel became
 // narrower, and the end is kept until the row is written again.
 // A style: { fg, bg, at }. fg, bg: -1 default, 0–255 the palette, 0x1000000 | rgb a colour of its own. at: the bits of termScreen.AT.
 // Numbers of styles no longer on any row are given out again, so a cache must hang on the style object, not on its number.
@@ -32,7 +32,7 @@ function termWidth(cp) {
 
 function termScreen(cols, rows, opt) {
   const AT = termScreen.AT, limit = opt && opt.limit || 1500, colors = { 10: opt && opt.fg || '#6f9272', 11: opt && opt.bg || '#0b110d' };
-  const m = { cols: Math.max(2, cols), rows: null, hist: [], base: 0, alt: false, full: false, styles: [{ fg: -1, bg: -1, at: 0 }] };   // base: how many rows were dropped from the top of hist; full: the screen was cleared by ESC[2J
+  const m = { cols: Math.max(2, cols), rows: null, hist: [], base: 0, alt: false, full: false, wipes: 0, styles: [{ fg: -1, bg: -1, at: 0 }] };   // base: how many rows were dropped from the top of hist; full: the screen was cleared by ESC[2J; wipes: how many times. Both until ESC[!p or ESC c
   let x = 0, y = 0, wrap = true, curOn = true;                  // x === cols: the row is full, the wrap waits for the next character
   let fg = -1, bg = -1, at = 0, cur = 0, bce = 0;               // the pen; cur: its style; bce: the style of what is erased (only the background)
   let moved = true, seen = 0;                                   // seen: rows of hist below this number (counted with base) were taken
@@ -148,7 +148,7 @@ function termScreen(cols, rows, opt) {
     if (n === 0) { erase(list[y], x, m.cols); for (let i = y + 1; i < last; i++) erase(list[i], 0, m.cols); }
     else if (n === 1) { for (let i = 0; i < y; i++) erase(list[i], 0, m.cols); erase(list[y], 0, Math.min(x + 1, m.cols)); apart(y + 1); }
     else if (n === 2) {
-      if (!m.alt) { let k = last; while (k && !text(list[k - 1])) k--; while (k--) up(list); m.full = true; }   // what was on the screen is not lost
+      if (!m.alt) { let k = last; while (k && !text(list[k - 1])) k--; while (k--) up(list); m.full = true; m.wipes++; }   // what was on the screen is not lost
       list.splice(0, list.length, ...page(last)); moved = true;
     } else if (n === 3 && !m.alt) { m.base += m.hist.length; m.hist.length = 0; moved = true; }
   }
@@ -193,6 +193,7 @@ function termScreen(cols, rows, opt) {
   }
   function csi(s, fin) {                                        // s: all between ESC[ and the final character
     const pre = s && '<=>?'.includes(s[0]) ? s[0] : ''; if (pre) s = s.slice(1);
+    if (s === '!' && fin === 'p' && !pre) return soft();
     if (/[^0-9;:]/.test(s)) return;                             // intermediates (ESC[0%m, ESC[!p) make it another command
     const p = s.split(';').map(q => q.split(':').map(v => Math.min(+v, 65535))), n = p[0][0], k = n || 1;
     if (pre) {
@@ -240,9 +241,12 @@ function termScreen(cols, rows, opt) {
     const q = /^(1[01]);\?$/.exec(s); if (!q) return;
     const c = colors[q[1]]; answer += '\x1b]' + q[1] + ';rgb:' + [1, 3, 5].map(i => c.slice(i, i + 2) + c.slice(i, i + 2)).join('/') + end;
   }
+  function soft() {                                             // DECSTR: the modes as at the start, the text stays
+    fg = bg = -1; at = 0; pen(); wrap = curOn = true; here().save = null; m.full = false; m.wipes = 0;
+  }
   function reset() {                                            // ESC c
     if (m.alt) swap(false, false);
-    fg = bg = -1; at = 0; pen(); display(2); x = y = 0; wrap = curOn = true; main.save = second.save = null; m.full = false;
+    fg = bg = -1; at = 0; pen(); display(2); x = y = 0; wrap = curOn = true; main.save = second.save = null; m.full = false; m.wipes = 0;
   }
 
   // ---- the parser: the state lives between the pieces
@@ -304,6 +308,11 @@ function termScreen(cols, rows, opt) {
   };
 
   // ---- for the one who draws
+  m.wipe = () => {                                                // the reader clears the terminal: the text goes, the modes and a sequence half-way stay; the second screen is not touched
+    const b = bce; bce = 0; m.base += m.hist.length; m.hist.length = 0; main.rows.splice(0, main.rows.length, ...page(main.rows.length)); bce = b;
+    if (m.alt) { if (main.save) main.save.x = main.save.y = 0; } else { x = y = 0; m.full = false; m.wipes = 0; }
+    moved = true;
+  };
   m.text = text;                                                  // the text of a row without the blanks at its end
   m.cursor = () => ({ x: Math.min(x, m.cols - 1), y, on: curOn });
   m.take = () => {

@@ -81,6 +81,6 @@ with browser() as br:
     wait(pg, "!tm.busy", 'sleep ends', 6)
     check('D139: after the end the line waits with the prompt, caret at the end', ev(pg, "[tmIn.value, $('tmA').textContent, $('tmPs').textContent !== '', tmIn.selectionStart]") == ['echo hi', 'echo hi', True, 7], ev(pg, "[tmIn.value, $('tmA').textContent, $('tmPs').textContent, tmIn.selectionStart]"))
     key(pg, 'Enter')
-    check('D139: Enter then runs it', waits(pg, "!tm.busy && tmIn.value === '' && [...tmLog.children].some(e => e.textContent === 'hi')", 'echo hi ran'), ev(pg, "tmLog.textContent.slice(-80)"))
+    check('D139: Enter then runs it', waits(pg, "!tm.busy && tmIn.value === '' && [...tmLog.querySelectorAll('.tl')].some(e => e.textContent === 'hi')", 'echo hi ran'), ev(pg, "tmLog.textContent.slice(-80)"))
     check('no page errors', not pg.errs, pg.errs)
 stop(srv); done('f21')

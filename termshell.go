@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,6 +34,8 @@ const (
 	shellPiece   = 32 << 10               // one piece at most
 	shellBuffer  = 256 << 10              // not sent yet; more, and the program itself waits
 	shellRcKeep  = 8 << 10                // of what the rc files print
+	shellUnread  = 256 << 10              // sent and not confirmed by the page (ack): no more until it is
+	shellBehind  = 64 << 10               // the page is behind by more than this at Ctrl+C: the rest of the output is dropped
 	shellLineMax = 500                    // bytes of a command in one line: a Mac terminal takes 1024
 )
 
@@ -62,17 +65,15 @@ const (
 	shDead
 )
 
-type shellCmd struct {
-	line, dir string
-	cols      int
-}
+type shellCmd struct{ line, dir string }
 
-// shellWrite is one write to the terminal; with cols it is a command, and the
-// modes a program may have left behind are put right first.
+// shellWrite is one write to the terminal. Before a command (cmd) the modes a
+// program may have left behind are put right.
 type shellWrite struct {
-	b    []byte
-	cols int
-	done chan struct{}
+	b          []byte
+	cmd        bool
+	cols, rows int // with cmd
+	done       chan struct{}
 }
 
 // shellLive holds every shell whose process may be there, for shutdown.
@@ -108,7 +109,7 @@ type shell struct {
 	done   chan struct{} // the process is reaped, the terminal closed
 
 	mu      sync.Mutex
-	room    *sync.Cond // q got shorter, or closing
+	room    *sync.Cond // q or unread got shorter, or closing, killed, mute, dead
 	state   shellState
 	epoch   int // counts commands, the start included: a timer of an old one does nothing
 	runID   int // 0: no command
@@ -121,11 +122,15 @@ type shell struct {
 	cwd     string
 	hidden  bool
 	killed  bool
+	cut     int // the last command stopped by Ctrl+C, see pass
 	why     string
 	front   int // group in front the guard knows about
 	reads   int
 	q       []shellEvent
 	qBytes  int
+	unread  int // sent and not confirmed yet, see shellUnread
+	cols    int // the grid of the page
+	rows    int
 	closing bool
 	mute    bool // closed by the owner: nothing more is told
 }
@@ -140,12 +145,23 @@ func shellZsh() (string, bool) {
 	return sh, filepath.Base(sh) == "zsh"
 }
 
-// shellVars are set before the rc files and again after them.
-var shellVars = []string{"TERM=dumb", "PAGER=cat", "GIT_PAGER=cat", "NO_COLOR=1", "GIT_EDITOR=true"}
+// shellVars are set before the rc files and again after them. The page draws
+// colours and rewritten lines, but there is no way yet to drive a pager or an editor.
+var shellVars = []string{"TERM=xterm-256color", "COLORTERM=truecolor", "PAGER=cat", "GIT_PAGER=cat", "GIT_EDITOR=true"}
 
 func shellEnv(rcDir string) []string {
 	var env []string
+	if os.Getenv("LC_ALL") == "" && os.Getenv("LC_CTYPE") == "" && os.Getenv("LANG") == "" { // started not from a terminal: Cyrillic would be printed as codes
+		utf8 := "LANG=C.UTF-8"
+		if runtime.GOOS == "darwin" {
+			utf8 = "LANG=en_US.UTF-8"
+		}
+		env = append(env, utf8)
+	}
 	for _, v := range os.Environ() {
+		if strings.HasPrefix(v, "NO_COLOR=") || v == "LANG=" { // NO_COLOR of the rc files stays
+			continue
+		}
 		// With TERM_PROGRAM=Apple_Terminal the /etc/zshrc of a Mac brings back the session of a Terminal window.
 		if !strings.HasPrefix(v, "TERM_PROGRAM") && !strings.HasPrefix(v, "TERM_SESSION_ID=") {
 			env = append(env, v)
@@ -168,11 +184,12 @@ func shellEnv(rcDir string) []string {
 //
 // __beacon_keep runs after every command (arm) and once at the start: what the
 // command did to the hooks or to the settings they stand on ("source ~/.zshrc")
-// is put right before zsh gets to them. __beacon_next needs "unsetopt hup" of its
-// own: emulate turns it on, and closing an idle shell would kill the background. sched is the second way to
-// __beacon_init, for rc files that set precmd_functions anew.
+// is put right before zsh gets to them. hup is on (emulate turns it on in
+// __beacon_next): closing the shell ends its background too, as closing the window
+// of a terminal does. sched is the second way to __beacon_init, for rc files that
+// set precmd_functions anew.
 const shellHooks = `__beacon_next() {
-  local code=$? x n=0 bad=0; emulate -L zsh; unsetopt hup check_jobs; trap '' INT; PROMPT= RPROMPT= PS2=
+  local code=$? x n=0 bad=0; emulate -L zsh; unsetopt check_jobs; trap '' INT; PROMPT= RPROMPT= PS2=
   print -rn -- $'\036'"${__beacon_key}$code"$'\036'"${__beacon_key}$PWD"$'\036'"$__beacon_key" >|$TTY
   __beacon_line=
   while :; do
@@ -196,8 +213,8 @@ __beacon_hooks() {
 __beacon_keep() {
   local code=$?
   __beacon_hooks
-  unsetopt zle prompt_sp prompt_cr hup check_jobs
-  setopt hist_ignore_space
+  unsetopt zle prompt_sp prompt_cr check_jobs
+  setopt hist_ignore_space hup
   unset HISTFILE
   return $code
 }
@@ -310,14 +327,33 @@ func shellText(s string) bool {
 	return !strings.ContainsFunc(s, func(r rune) bool { return r < ' ' && r != '\t' || r == 0x7f })
 }
 
-// run gives the shell a command; dir "" is the folder it is in. The answer is
-// the reason it was not taken, or "". run numbers start from 1.
-func (sh *shell) run(id int, line, dir string, cols int) string {
-	if !shellText(line) || !shellText(dir) {
-		return "bad command"
-	}
+// shellGrid is the size of a terminal the page asks for, or the usual one.
+func shellGrid(cols, rows int) (int, int) {
 	if cols < 1 || cols > 1000 {
 		cols = 80
+	}
+	if rows < 1 || rows > 1000 {
+		rows = 24
+	}
+	return cols, rows
+}
+
+// size follows the panel of the page. Only a running program is told at once:
+// the hook that waits for a command must not be woken by a signal.
+func (sh *shell) size(cols, rows int) {
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	sh.cols, sh.rows = shellGrid(cols, rows)
+	if sh.state == shRunning {
+		_ = ptySize(sh.master, sh.cols, sh.rows)
+	}
+}
+
+// run gives the shell a command; dir "" is the folder it is in. The answer is
+// the reason it was not taken, or "". run numbers start from 1.
+func (sh *shell) run(id int, line, dir string, cols, rows int) string {
+	if !shellText(line) || !shellText(dir) {
+		return "bad command"
 	}
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
@@ -328,7 +364,8 @@ func (sh *shell) run(id int, line, dir string, cols int) string {
 		return "busy"
 	}
 	sh.runID, sh.killed = id, false
-	sh.next = &shellCmd{line, dir, cols}
+	sh.cols, sh.rows = shellGrid(cols, rows)
+	sh.next = &shellCmd{line, dir}
 	if sh.state == shIdle {
 		sh.arm()
 	}
@@ -365,7 +402,7 @@ func (sh *shell) arm() {
 	// eval: an open quote is an error, not a wait for more; always: also after
 	// Ctrl+C; the backslash: the user may have an alias of that name; the space keeps the line out of the history.
 	b.WriteString(sh.key + ".\n { \\eval -- \"$__beacon_line\"; } always { __beacon_keep; }\n")
-	if !sh.write(shellWrite{b: b.Bytes(), cols: c.cols}) { // not after drain; but a command nobody will run must not look like a running one
+	if !sh.write(shellWrite{b: b.Bytes(), cmd: true, cols: sh.cols, rows: sh.rows}) { // not after drain; but a command nobody will run must not look like a running one
 		go sh.kill()
 	}
 	go sh.watch(sh.epoch)
@@ -422,6 +459,34 @@ func (sh *shell) input(id int, text string, eof bool) string {
 	return ""
 }
 
+// keys sends the running program bytes as they are: what the page's terminal
+// answers to its questions. Never logged either.
+func (sh *shell) keys(id int, s string) string {
+	if s == "" || len(s) > 4096 {
+		return "bad input"
+	}
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	if sh.runID == 0 || sh.runID != id || sh.state != shRunning || sh.closing {
+		return "no run"
+	}
+	if !sh.write(shellWrite{b: []byte(s)}) {
+		return "input full"
+	}
+	return ""
+}
+
+// ack: the page has taken in n more units of the output (shellUnits).
+func (sh *shell) ack(n int) {
+	if n < 1 {
+		return
+	}
+	sh.mu.Lock()
+	sh.unread = max(0, sh.unread-n)
+	sh.room.Broadcast()
+	sh.mu.Unlock()
+}
+
 // stop is Ctrl+C for the command id: the key itself, then SIGKILL to the group
 // in front, then the whole shell.
 func (sh *shell) stop(id int) {
@@ -430,7 +495,8 @@ func (sh *shell) stop(id int) {
 	if sh.runID == 0 || sh.runID != id || sh.killed || sh.state == shDead {
 		return
 	}
-	sh.killed = true
+	sh.killed, sh.cut = true, id
+	sh.room.Broadcast() // the end mark is behind output nobody may be taking: see show
 	if sh.state == shStarting {
 		// The command has not begun: it is taken back, and the rc files are read on for
 		// the next one. Files that hang are ended by shellReady.
@@ -507,13 +573,14 @@ func (sh *shell) stopHard(epoch int) {
 	}
 }
 
-// close ends the shell and the command in front, but not the background, and
-// waits for that. Nothing more is told, except an event sendLoop has taken
+// close ends the shell, the command in front and the background (hup in
+// shellHooks; nohup and disown are left alone) and waits for the shell. Nothing more is told, except an event sendLoop has taken
 // already: that one may still reach the owner after close has returned.
 func (sh *shell) close() {
 	sh.mu.Lock()
 	sh.mute = true
 	sh.q, sh.qBytes = nil, 0
+	sh.room.Broadcast()
 	sh.mu.Unlock()
 	sh.kill()
 	<-sh.done
@@ -612,8 +679,12 @@ func (sh *shell) look() {
 	}
 }
 
-// show queues output; under mu.
+// show queues output; under mu. After Ctrl+C what does not fit is dropped: the
+// program must not wait for the page to take it, or its end would never be seen.
 func (sh *shell) show(b []byte, kind string) {
+	if sh.killed && sh.qBytes > shellBuffer || sh.closing && sh.qBytes > 2*shellBuffer { // closing: read to the end without waiting, see readLoop
+		return
+	}
 	if kind == "out" { // the terminal echoes Ctrl+C and Ctrl+D as they are
 		b = bytes.ReplaceAll(bytes.ReplaceAll(b, []byte("\x04\b\b"), nil), []byte{3}, nil)
 		b = bytes.ReplaceAll(b, []byte{4}, nil)
@@ -648,6 +719,31 @@ func (sh *shell) tell(e shellEvent) {
 	}
 }
 
+// pass waits until the page has taken in enough of what it was sent. The queue
+// fills up meanwhile, then the program itself waits. False: e is not to be sent,
+// its command was stopped and the page is far behind. A terminal throws such
+// output away too, otherwise "yes" would run on over the screen after Ctrl+C.
+// Once the shell is over nothing is waited for: what is left is no more than
+// the queue holds, and the end has to be told.
+func (sh *shell) pass(e shellEvent) bool {
+	if e.kind != "out" && e.kind != "bg" {
+		return true
+	}
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	for {
+		if e.kind == "out" && e.run == sh.cut && sh.unread > shellBehind {
+			return false
+		}
+		if sh.unread < shellUnread || sh.mute || sh.closing || sh.state == shDead { // a shell that is over is not held up: its end is behind this
+			break
+		}
+		sh.room.Wait()
+	}
+	sh.unread += shellUnits(e.s)
+	return true
+}
+
 // sendLoop hands the queue to the owner: the first piece at once, more output
 // not sooner than shellFrame later.
 func (sh *shell) sendLoop() {
@@ -658,7 +754,9 @@ func (sh *shell) sendLoop() {
 		sh.room.Broadcast()
 		sh.mu.Unlock()
 		for _, e := range q {
-			sh.emit(e)
+			if sh.pass(e) {
+				sh.emit(e)
+			}
 		}
 		if len(q) > 0 {
 			time.Sleep(shellFrame)
@@ -671,15 +769,33 @@ func (sh *shell) sendLoop() {
 	}
 }
 
+// probe looks, while the terminal is not being read (*on, under mu), whether the
+// shell has died by itself. On a Mac the exit of the leader of a terminal waits
+// until its output is read: without this neither would ever move again.
+func (sh *shell) probe(on *bool) {
+	time.AfterFunc(shellTick, func() {
+		sh.mu.Lock()
+		defer sh.mu.Unlock()
+		if !*on {
+			return
+		}
+		if _, err := syscall.Getpgid(sh.cmd.Process.Pid); err == syscall.ESRCH { // exiting or gone
+			go sh.kill()
+			return
+		}
+		sh.probe(on)
+	})
+}
+
 func (sh *shell) writeLoop() {
 	for {
 		select {
 		case <-sh.done:
 			return
 		case w := <-sh.in:
-			if w.cols > 0 {
+			if w.cmd {
 				_ = ptySetTermios(sh.master, sh.modes)
-				_ = ptySize(sh.master, w.cols)
+				_ = ptySize(sh.master, w.cols, w.rows)
 			}
 			_, _ = sh.master.Write(w.b) // an error: the terminal is closed, waitLoop tells
 			if w.done != nil {
@@ -700,8 +816,13 @@ func (sh *shell) readLoop(eof chan struct{}) {
 			sh.feed(buf[:n])
 			sh.look()
 		}
-		for sh.qBytes > shellBuffer && !sh.closing {
-			sh.room.Wait()
+		if full := func() bool { return sh.qBytes > shellBuffer && !sh.closing && !sh.killed }; full() {
+			on := true
+			sh.probe(&on)
+			for full() {
+				sh.room.Wait()
+			}
+			on = false
 		}
 		sh.mu.Unlock()
 		if err != nil {
@@ -735,6 +856,7 @@ func (sh *shell) marked() ([]byte, bool) {
 	if held[len(sh.mark)] == 'B' {
 		if sh.state == shArmed {
 			sh.state, sh.began = shRunning, time.Now()
+			_ = ptySize(sh.master, sh.cols, sh.rows) // it may have changed since arm
 			if sh.killed {
 				sh.interrupt()
 			}
@@ -812,6 +934,7 @@ func (sh *shell) waitLoop(eof chan struct{}) {
 	}
 	sh.epoch++
 	sh.state, sh.runID = shDead, 0
+	sh.room.Broadcast()
 	sh.tell(e)
 	select { // also when muted: sendLoop has to end
 	case sh.wake <- struct{}{}:
@@ -819,4 +942,16 @@ func (sh *shell) waitLoop(eof chan struct{}) {
 	}
 	sh.mu.Unlock()
 	close(sh.done)
+}
+
+// shellUnits is the length of s as the page counts it, in UTF-16 units.
+func shellUnits(s string) int {
+	n := 0
+	for _, r := range s {
+		n++
+		if r > 0xffff {
+			n++
+		}
+	}
+	return n
 }

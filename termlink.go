@@ -61,7 +61,7 @@ func (s *server) termShell(c *conn, r *request, zsh, line, dir string) map[strin
 	l, run := &c.live, c.termSeq+1
 	why, fresh := "no shell", false
 	if l.sh != nil {
-		why = l.sh.run(int(run), line, dir, r.Cols)
+		why = l.sh.run(int(run), line, dir, r.Cols, r.Rows)
 	}
 	if why == "no shell" { // none yet, or it has just died and its last event is on the way
 		c.limitWrites(termSendLimit)
@@ -73,7 +73,7 @@ func (s *server) termShell(c *conn, r *request, zsh, line, dir string) map[strin
 			return fail("cannot start")
 		}
 		l.sh, fresh = sh, true
-		why = sh.run(int(run), line, dir, r.Cols)
+		why = sh.run(int(run), line, dir, r.Cols, r.Rows)
 	}
 	if why != "" {
 		return fail(why)
@@ -134,17 +134,49 @@ func (s *server) shellTell(c *conn, gen int, e shellEvent) {
 // termInput is "terminput": a line, or the end of input, for the program that
 // is running. The text may be a password: it goes nowhere else.
 func (c *conn) termInput(r *request) map[string]any {
-	c.mu.Lock()
-	sh := c.live.sh
-	c.mu.Unlock()
 	why := "no run"
-	if sh != nil {
+	if sh := c.liveShell(); sh != nil {
 		why = sh.input(int(r.Run), r.Text, r.Eof)
 	}
 	if why != "" {
 		return fail(why)
 	}
 	return map[string]any{"ok": true}
+}
+
+// termKeys is "termkeys": the answer of the page's terminal to a question of
+// the running program (where the cursor is, which colours there are).
+func (c *conn) termKeys(r *request) map[string]any {
+	why := "no run"
+	if sh := c.liveShell(); sh != nil {
+		why = sh.keys(int(r.Run), r.S)
+	}
+	if why != "" {
+		return fail(why)
+	}
+	return map[string]any{"ok": true}
+}
+
+// termAck is "termack": the page has taken in N units of output.
+func (c *conn) termAck(r *request) map[string]any {
+	if sh := c.liveShell(); sh != nil {
+		sh.ack(r.N)
+	}
+	return map[string]any{"ok": true}
+}
+
+// termSize is "termsize": the panel has another size.
+func (c *conn) termSize(r *request) map[string]any {
+	if sh := c.liveShell(); sh != nil {
+		sh.size(r.Cols, r.Rows)
+	}
+	return map[string]any{"ok": true}
+}
+
+func (c *conn) liveShell() *shell {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.live.sh
 }
 
 // closeShell ends the live shell of a socket that is closing.

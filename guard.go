@@ -10,8 +10,9 @@ package main
 // over. When the server is gone in any way (Ctrl+C, its window closed,
 // SIGKILL, a crash) the pipe reaches end of file and the guard stops every
 // group still listed, then exits. A group that has been let go is never
-// touched: what the user put in the background on purpose ("sleep 300 &")
-// outlives the command line and the server.
+// touched: what a command of the prior path (runSteps) left in the background
+// outlives the command line and the server. The live shell ends its background
+// itself: when the server is gone its terminal is too, and that is a SIGHUP.
 //
 // A process group id is the pid of its leader, the program the server
 // started. It is listed only from Start until Wait has returned: until then

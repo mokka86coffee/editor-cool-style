@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -87,6 +88,7 @@ type shellRig struct {
 	ev  chan shellEvent
 	n   int
 	bg  strings.Builder
+	raw string // the output of the last run as it came, with \r\n
 	dir string
 }
 
@@ -126,7 +128,7 @@ func (g *shellRig) open() {
 func (g *shellRig) start(line string) int {
 	g.t.Helper()
 	g.n++
-	if why := g.sh.run(g.n, line, "", 100); why != "" {
+	if why := g.sh.run(g.n, line, "", 100, 24); why != "" {
 		g.t.Fatalf("%s: %s", line, why)
 	}
 	return g.n
@@ -136,17 +138,20 @@ func (g *shellRig) start(line string) int {
 func (g *shellRig) until(want func(out string, e shellEvent) bool) (string, shellEvent) {
 	g.t.Helper()
 	out := ""
+	g.raw = ""
 	for limit := time.After(15 * time.Second); ; {
 		select {
 		case e := <-g.ev:
+			g.sh.ack(shellUnits(e.s))
 			switch e.kind {
 			case "out":
 				if e.run != g.n {
 					g.t.Errorf("output of run %d in run %d", e.run, g.n)
 				}
-				out += e.s
+				g.raw += e.s
+				out = strings.ReplaceAll(out+e.s, "\r\n", "\n")
 			case "bg":
-				g.bg.WriteString(e.s)
+				g.bg.WriteString(strings.ReplaceAll(e.s, "\r\n", "\n"))
 			}
 			if want(out, e) {
 				return out, e
@@ -220,7 +225,7 @@ func TestShellKeeps(t *testing.T) {
 	}
 	g.do("pwd", "/usr/bin\n", 0)
 	g.do("printf 'no newline'", "no newline", 0)
-	g.do("stty size; [ -t 0 ] && echo tty; echo $TERM", "24 100\ntty\ndumb\n", 0)
+	g.do("stty size; [ -t 0 ] && echo tty; echo $TERM", "24 100\ntty\nxterm-256color\n", 0)
 	g.do("echo \"[$HISTFILE]\"", "[]\n", 0)
 	// the folder given with a command, also a long one with odd letters
 	long := filepath.Join(g.dir, strings.Repeat("д", 100), "a 'b' $c", strings.Repeat("е", 100), strings.Repeat("ж", 100))
@@ -228,19 +233,19 @@ func TestShellKeeps(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.n++
-	if why := g.sh.run(g.n, "pwd", long, 100); why != "" {
+	if why := g.sh.run(g.n, "pwd", long, 100, 24); why != "" {
 		t.Fatal(why)
 	}
 	if out, _ := g.wait(); out != long+"\n" {
 		t.Errorf("folder: %q", out)
 	}
 	g.n++
-	g.sh.run(g.n, "echo ran", "/no/such/folder", 100)
+	g.sh.run(g.n, "echo ran", "/no/such/folder", 100, 24)
 	if out, e := g.wait(); strings.Contains(out, "ran") || e.code == 0 {
 		t.Errorf("a command ran though its folder is gone: %q %d", out, e.code)
 	}
 	g.do("echo still $AB", "still two\n", 0)
-	if why := g.sh.run(99, "echo a\necho b", "", 100); why != "bad command" {
+	if why := g.sh.run(99, "echo a\necho b", "", 100, 24); why != "bad command" {
 		t.Errorf("two lines: %q", why)
 	}
 }
@@ -269,7 +274,7 @@ export PAGER=less TERM=xterm
 		}
 	}
 	g.start(`echo "[${ZDOTDIR-unset}:$PAGER:$TERM]"`)
-	if out, _ := g.wait(); !strings.HasPrefix(out, "[unset:cat:dumb]\n") {
+	if out, _ := g.wait(); !strings.HasPrefix(out, "[unset:cat:xterm-256color]\n") {
 		t.Errorf("environment: %q", out)
 	}
 	if left, _ := filepath.Glob(filepath.Join(g.sh.tmp, "beacon-term-*")); len(left) > 0 {
@@ -427,7 +432,7 @@ func TestShellGone(t *testing.T) {
 	if out, e := g.wait(); out != "bye\n" || e.code != 3 || !e.gone || e.killed {
 		t.Errorf("exit 3: %q %+v", out, e)
 	}
-	if why := g.sh.run(77, "echo x", "", 80); why == "" {
+	if why := g.sh.run(77, "echo x", "", 80, 24); why == "" {
 		t.Error("a dead shell took a command")
 	}
 	g.open()
@@ -455,7 +460,7 @@ func TestShellBackground(t *testing.T) {
 		select {
 		case e := <-g.ev:
 			if e.kind == "bg" {
-				g.bg.WriteString(e.s)
+				g.bg.WriteString(strings.ReplaceAll(e.s, "\r\n", "\n"))
 			}
 		case <-time.After(100 * time.Millisecond):
 		}
@@ -471,9 +476,68 @@ func TestShellBackground(t *testing.T) {
 	if !pidGone(front) || !pidGone(shell) {
 		t.Error("close left the command or the shell")
 	}
-	if syscall.Kill(pid, 0) != nil {
-		t.Error("close took the background")
+	if !pidGone(pid) {
+		t.Error("close left the background")
 	}
+}
+
+// Closing the shell ends what it has in the background, as closing the window
+// of a terminal does: while it waits for a command, while one runs, with hup
+// turned off by the rc files. What the user let go of (nohup, disown) stays.
+func TestShellHup(t *testing.T) {
+	for i, busy := range []bool{false, true} {
+		g := newRig(t, "unsetopt hup\n")
+		g.start(fmt.Sprintf("sleep 33%d & echo pid=$!", i))
+		out, _ := g.wait()
+		job := readPid(t, out)
+		var free []int
+		for _, line := range []string{"nohup sleep 334 >/dev/null 2>&1 & echo pid=$!", "sleep 335 >/dev/null 2>&1 & echo pid=$!; disown"} {
+			g.start(line)
+			out, _ = g.wait()
+			pid := readPid(t, out)
+			free = append(free, pid)
+			defer func() { _ = syscall.Kill(pid, syscall.SIGKILL) }()
+		}
+		if syscall.Kill(job, 0) != nil {
+			t.Error("the job is gone before the close")
+		}
+		if busy {
+			g.start("echo go; sleep 336")
+			g.see("go")
+		}
+		g.sh.close()
+		if !pidGone(job) {
+			_ = syscall.Kill(job, syscall.SIGKILL)
+			t.Errorf("busy %v: the job outlived the shell", busy)
+		}
+		for _, pid := range free {
+			if syscall.Kill(pid, 0) != nil {
+				t.Errorf("busy %v: nohup or disown did not help", busy)
+			}
+		}
+	}
+}
+
+// The live shell is a colour terminal with UTF-8, whatever the server was
+// started with; the codes arrive as they were printed.
+func TestShellColors(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	t.Setenv("TERM", "dumb")
+	for _, k := range []string{"LANG", "LC_ALL", "LC_CTYPE"} {
+		t.Setenv(k, "")
+	}
+	g := newRig(t, "export TERM=vt100\n")
+	g.do(`echo "$TERM $COLORTERM [${NO_COLOR-none}] $PAGER $GIT_EDITOR"; locale charmap`, "xterm-256color truecolor [none] cat true\nUTF-8\n", 0)
+	g.start(`printf '\033[31mred\033[0m\n50%%\r\033[2K'`)
+	if g.wait(); g.raw != "\x1b[31mred\x1b[0m\r\n50%\r\x1b[2K" {
+		t.Errorf("raw: %q", g.raw)
+	}
+	g.start("stty -a")
+	if out, _ := g.wait(); !strings.Contains(out, "-ixon") {
+		t.Errorf("Ctrl+S would freeze the output: %q", out)
+	}
+	t.Setenv("LC_ALL", "C")
+	openRig(t, g.dir).do(`echo "$LC_ALL [$LANG]"`, "C []\n", 0) // the user's own choice stays
 }
 
 // The owner's own rc files, as in life. Nothing of them is printed.
@@ -531,7 +595,7 @@ func TestShellRawLeft(t *testing.T) {
 		g.sh.mu.Unlock()
 		g.wait()
 		g.n++
-		g.sh.run(g.n, "pwd; echo "+long, "/usr", 100)
+		g.sh.run(g.n, "pwd; echo "+long, "/usr", 100, 24)
 		if out, e := g.wait(); out != "/usr\n"+long+"\n" || e.code != 0 {
 			t.Errorf("%q: %.200q %d", keys, out, e.code)
 		}

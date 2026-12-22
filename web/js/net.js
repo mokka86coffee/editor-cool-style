@@ -10,7 +10,7 @@ const SID = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toStrin
 // is not its own folder. Until the tab has a folder it sends nothing but hello; while the tab is away (see docs.js) only AWAY_OPS.
 // The git frame (git.html) asks beaconDir for the same folder before each of its commands
 let myDir = '';
-const AWAY_OPS = new Set(['hello', 'dirs', 'chroot', 'termkill', 'commitkill', 'livestop', 'close']);   // the commands with no folder in them, the same list as freeOps in ops.go: the way out, and stopping this socket's own processes
+const AWAY_OPS = new Set(['hello', 'dirs', 'chroot', 'termkill', 'commitkill', 'livestop', 'close', 'termack']);   // the commands with no folder in them, the same list as freeOps in ops.go: the way out, stopping this socket's own processes, and confirming what they print
 window.beaconDir = () => myDir;
 window.beaconBoot = () => boot;   // the git frame sends it in its hello too, so a frame of a tab from an earlier run stays out as well
 // boot: the server's run stamp from this tab's first hello, '' before it. Every hello carries it back; a server started again has another
@@ -31,7 +31,7 @@ async function onDiskChange(path, mtime, gone) {
   } catch (e) {}
 }
 // the page and the server have to be the same build: an old tab on a new server (or the other way round) is the usual reason for "it stopped working"
-const PAGE = '__BEACON_PAGE__', NEED_SERVER = 46;
+const PAGE = '__BEACON_PAGE__', NEED_SERVER = 47;
 if (PAGE === '__BEACON_PAGE__') $('buildTag').hidden = true;                                 // opened as a file: the stamp was never written, so the placeholder stays hidden
 function stale(h) {
   if ((h.v || 0) < NEED_SERVER) { online = false; flashMsg = ['сервер старой версии · остановите его и запустите заново', true]; clearTimeout(flashT); paintTag(); return true; }
@@ -91,9 +91,9 @@ function haltRuns(why, shut) {
   if (tm.busy) {
     if (online) call('termkill').catch(() => {});
     tm.busy = false; tm.line = null; tm.carry = ''; tmHideEnd();
-    tmAdd(why + ' · команда остановлена', 'err'); tmPaint(); tmBottom();
+    tmSay(why + ' · команда остановлена', 'err'); tmPaint(); tmBottom(true);
   }
-  tm.run = 0; tm.early = null;
+  tm.run = 0; tmLate();
   if ((!cmEl.hidden || cm.phase === 'push') && (cmBusy || cm.phase === 'ready')) {   // push goes on with the window closed
     if (online) call('commitkill').catch(() => {});
     const was = cm.phase;
@@ -150,7 +150,7 @@ async function enter(take) {
       try { const r = await call('chroot', { path: myDir }); rootName = r.root; myDir = r.dir; if (tm.on) tmCwd(); }
       catch (e) { if (e.message !== 'offline' && e.message !== 'not in session') goAway(); return; }   // the server stays in another folder: nothing of it is loaded
     }
-    away = false;
+    away = false; tmAck();
     const my = ++treeSeq, t = await call('tree'); if (my === treeSeq) setFiles(t.files); document.title = rootName + ' · Beacon'; pocketLoad(); tkRoot(); meetSync();
     const lvd = order.find(x => x.lv && x.lv.on && x.lv.halted);   // Live is on in one file only: its run cut off by haltRuns runs again, open in front or not
     if (lvd && !lvd.lv.busy && !lvd.dirty) runLive(lvd);

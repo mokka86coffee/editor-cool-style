@@ -1,7 +1,7 @@
 'use strict';
 // ---- the screen of a terminal on the page: draws the model of term-screen.js as engraved lines. Does nothing until termView() is called ----
 //   const v = termView($('tmLog'), termScreen(cols, rows), { answer: s => ..., parsed: n => ... });
-//   v.feed(data);  v.resize(cols, rows);  v.show(on);  v.caret(on);  v.fx(on);  v.clear();  v.bottom();  v.font();  v.size();  v.stop()
+//   v.feed(data);  v.resize(cols, rows);  v.show(on);  v.caret(on);  v.fx(on);  v.clear();  v.line(s, end);  v.bottom();  v.font();  v.size();  v.stop()
 // A line is <div class="tl">, in it one <span class="v-r"> for each row of the model (a soft wrap: several). A row of the screen (.v-on) is a block
 // of the exact height with rigid columns; gone up into the past it is inline, the same node, and the browser wraps the whole line again.
 // The page is touched once a frame: only changed rows are drawn, no geometry is read. The width of a cell comes from a ResizeObserver on a hidden
@@ -70,7 +70,7 @@ function termView(host, m, opt) {
   }
   function draw(s) {
     const r = s.row, n = length(r, s.on ? Math.min(r.ch.length, m.cols) : r.ch.length), out = [];
-    let l = PLAIN, d = 0, text = ''; s.no = no; s.odd = false; stale.delete(r); fx.delete(s);
+    let l = PLAIN, d = 0, text = ''; s.no = no; s.blank = !n; s.odd = false; stale.delete(r); fx.delete(s);
     const span = (cls, l, text) => { const e = mk('span', cls); if (l.css) e.style.cssText = l.css; e.textContent = text; out.push(e); return e; };
     const flush = () => { if (text) { if (l === PLAIN && !d) out.push(text); else { const e = span(l.cls, l, text); if (d) e.style.letterSpacing = 'calc(var(--cl, .1em) + ' + d + 'em)'; } } text = ''; };
     for (let i = 0; i < n; i++) {
@@ -94,7 +94,7 @@ function termView(host, m, opt) {
     list = next; let L = root.firstChild, S = null, tl = null;    // L, S: the node expected next among the lines, and in the line
     for (let i = 0; i < next.length; i++) {
       const r = next[i], on = i >= past; let s = segs.get(r);
-      if (!s) { s = { row: r, el: mk('span', on ? 'v-r v-on' : 'v-r'), tl: null, on, cont: false, odd: false, no }; segs.set(r, s); draw(s); born.push(s); s.late = !on && from + i < total; }
+      if (!s) { s = { row: r, el: mk('span', on ? 'v-r v-on' : 'v-r'), tl: null, on, cont: false, odd: false, no }; segs.set(r, s); draw(s); if (!s.blank) born.push(s); s.late = !on && from + i < total; }
       else if (s.on !== on) { s.on = on; s.el.className = on ? 'v-r v-on' : 'v-r'; if (r.ch.length > m.cols) draw(s); }
       s.cont = r.cont;
       if (r.cont && tl) { if (s.tl) { if (L === s.tl) L = L.nextSibling; s.tl.remove(); s.tl = null; } }
@@ -102,19 +102,23 @@ function termView(host, m, opt) {
       if (s.el === S) S = S.nextSibling; else tl.insertBefore(s.el, S);
     }
   }
-  function paint() {
-    no++; const { changed, moved } = m.take(), c = m.cursor(), end = m.base + m.hist.length, grown = Math.max(0, end - total), born = [], swap = alt !== m.alt;
+  let away = null, wipes = 0;                                     // away: where the reader was before the second screen, null: at the end, or the end was asked for since; wipes: m.wipes seen
+  function paint() {                                              // false: nothing is drawn, the reader is up in rows that would have to go; the rows wait in the model till the end is asked for
+    const c = m.cursor(), end = m.base + m.hist.length, grown = Math.max(0, end - total), born = [], swap = alt !== m.alt;
     let k = m.rows.length; if (!m.alt && !m.full) while (k && !(wantCaret && k - 1 <= c.y) && !length(m.rows[k - 1], m.cols)) k--;   // blank rows below the cursor are not there
-    let first = from;
-    if (!m.alt) { first = swap || grown > BATCH ? end - BATCH : first - (BATCH - grown); first = Math.min(end, Math.max(first, floor(end, k))); }
+    if (!follow && !swap && !m.alt && from < floor(end, k)) { settle(); return false; }   // what is being decoded ends here: no frame would finish it
+    no++; const { changed, moved } = m.take(), back = swap && !m.alt && away; let first = from;
+    if (swap && m.alt) { away = follow ? null : { from, top }; follow = true; }
+    if (!m.alt) { first = back ? away.from : swap || grown > BATCH && follow ? end - BATCH : first - Math.max(0, BATCH - grown); first = Math.min(end, Math.max(first, floor(end, k))); }
     let again = moved || swap || k !== count || first !== from;
     if (!again) for (const r of changed) { const s = segs.get(r); if (s && s.cont !== r.cont) again = true; }
     if (again) { from = first; sync(m.alt ? m.rows.slice() : m.hist.slice(from - m.base).concat(m.rows.slice(0, k)), m.alt ? 0 : end - from, born); }
-    for (const r of changed) { const s = segs.get(r); if (s && s.no !== no) draw(s); }
+    for (const r of changed) { const s = segs.get(r); if (s && s.no !== no) { const was = s.blank; draw(s); if (was && !s.blank) born.push(s); } }
     if (stale.size) for (let i = list.length - 1, n = 0; i >= 0 && n < BATCH && stale.size; i--) if (stale.has(list[i])) { draw(segs.get(list[i])); n++; }
     total = end; count = k; alt = m.alt;
-    effects(born, swap, c.y);
-    place(c, k); if (again && follow) box.scrollTop = 1e9;
+    effects(born, swap || m.wipes > 1 && m.wipes !== wipes, c.y); wipes = m.wipes;   // cleared again and again: a program that redraws itself
+    place(c, k); if (back) { follow = false; box.scrollTop = away.top; away = null; } else if (again && follow) box.scrollTop = 1e9;
+    return true;
   }
   const floor = (end, k) => Math.max(m.base, end + k - LIMIT);
   let put = '', sign = '';
@@ -127,14 +131,14 @@ function termView(host, m, opt) {
 
   // ---- a new line flashes, a finished one is "decoded" (TMG and the pace are those of tmFx in terminal.js): only the output on the main screen, in small portions
   const young = new Set(), fx = new Map(); let fxAt = 0;          // young: drawn, not finished yet
-  function effects(born, swap, y) {
-    const calm = still || !wantFx || m.alt || m.full || swap; born = born.filter(s => !s.late);
+  function effects(born, swap, y) {                               // a row rewritten (over) was seen already, a line of the page (own) only flashes
+    const calm = still || !wantFx || m.alt || swap; born = born.filter(s => !s.late && !s.row.over);
     if (calm || born.length > 30) young.clear();
     else for (const s of born) { young.add(s); if (s.tl) s.tl.classList.add('new'); }
     for (const s of young) {
       if (s.row.over) { young.delete(s); continue; }
       if (s.on && m.rows.indexOf(s.row) >= y) continue;
-      young.delete(s); if (fx.size > 40 || s.el.parentNode.textContent.length > 160) continue;
+      young.delete(s); if (s.row.own || fx.size > 40 || s.el.parentNode.textContent.length > 160) continue;
       const parts = []; let len = 0; for (const e of s.el.childNodes) if (!/v-w[12]$/.test(e.className || '')) { const t = e.nodeType === 3 ? e : e.firstChild; parts.push([t, t.data]); len += t.data.length; }
       if (len > 1) fx.set(s, { parts, len, at: 0 });
     }
@@ -151,9 +155,17 @@ function termView(host, m, opt) {
   // ---- the queue and the frame
   const queue = []; let spent = 0, raf = 0, timer = 0, skip = false;
   const seen = () => shown && !document.hidden;
-  function pump() {                                               // parses for BUDGET ms a frame, the rest waits
+  function own({ line, end }) {                                   // a line of the page itself, on a row of its own below all the text; end: the program is over, the modes it left are put right
+    m.feed(end ? '\x18\x1b[?1049l\x1b[!p' : '\x18'); const c = m.cursor(); let k = m.rows.length; while (k && !m.text(m.rows[k - 1])) k--;
+    if (k > c.y) m.feed('\x1b[' + k + ';1H\r\n'); else if (c.x) m.feed('\r\n');
+    if (line == null) return;
+    m.feed(line); for (let i = m.cursor().y; i >= 0; i--) { m.rows[i].own = true; if (!m.rows[i].cont) break; }
+    m.feed('\x1b[m\r\n');
+  }
+  function pump(all) {                                            // parses for BUDGET ms a frame, the rest waits; all: to the end
     let n = 0;
-    while (queue.length && spent < BUDGET) {
+    while (queue.length && (all || spent < BUDGET)) {
+      if (queue[0].line !== undefined) { own(queue.shift()); continue; }
       const t = performance.now(), q = queue[0], part = q.length > 8192 ? q.slice(0, 8192) : q; if (part === q) queue.shift(); else queue[0] = q.slice(8192);
       const a = m.feed(part); n += part.length; spent += performance.now() - t; if (a && opt.answer) opt.answer(a);
     }
@@ -163,22 +175,24 @@ function termView(host, m, opt) {
   function frame() {
     raf = 0; spent = 0; pump(); if (!seen()) return plan();
     if (skip) { skip = false; return plan(); }
-    const t = performance.now(); paint(); skip = performance.now() - t > BUDGET;
+    const t = performance.now(), done = paint(); skip = performance.now() - t > BUDGET;
+    if (!done) { if (queue.length) plan(); return; }
     if (queue.length || stale.size || fx.size || !m.alt && from > floor(total, count)) plan();
   }
-  function wake() { if (!seen()) { settle(); cancelAnimationFrame(raf); raf = 0; } plan(); }
+  function wake() { if (document.hidden) pump(true); if (!seen()) { settle(); cancelAnimationFrame(raf); raf = 0; } plan(); }
 
   // ---- scrolling back: the end is followed until the reader goes up. Geometry is read here, on the event, not in the frame that draws
-  let follow = true;
-  function scrolled() { const t = box.scrollTop; follow = box.scrollHeight - box.clientHeight - t < 8; box.style.setProperty('--top', t > 2 ? '34px' : '0px'); }
+  let follow = true, top = 0;
+  function scrolled() { const t = top = box.scrollTop, was = follow; follow = box.scrollHeight - box.clientHeight - t < 8; if (follow && !was) plan(); box.style.setProperty('--top', t > 2 ? '34px' : '0px'); }
   box.addEventListener('scroll', scrolled, { passive: true }); document.addEventListener('visibilitychange', wake); document.fonts.addEventListener('loadingdone', font);
   const watch = new ResizeObserver(e => cell(e[0].contentRect.width / 100)); watch.observe(probe);
   cell(probe.getBoundingClientRect().width / 100); plan();
 
   return {
     m, root,
-    feed(data) { if (dead || !data.length) return; queue.push(data); pump(); plan(); },
-    resize(cols, rows) { m.resize(cols, rows); for (const r of m.rows) if (segs.has(r)) stale.add(r); plan(); },
+    feed(data) { if (dead || !data.length) return; queue.push(data); pump(document.hidden); plan(); },   // a hidden tab: at once, its timers are choked and the program would wait for them
+    line(s, end) { if (dead) return; queue.push({ line: s == null ? null : s, end }); pump(document.hidden); plan(); },   // s: text with colours, null: only begin a new row
+    resize(cols, rows) { m.resize(cols, rows); for (const r of m.rows) if (segs.has(r)) stale.add(r); scrolled(); plan(); },
     size() {                                                      // the grid that fits the panel; null: it is closed. Reads geometry: call it when the size changes, not per frame
       const w = root.getBoundingClientRect().width, h = parseFloat(getComputedStyle(box).maxHeight) || box.clientHeight; if (!cw || !w) return null;
       return { cols: Math.max(20, Math.min(400, Math.floor(w / cw + .01))), rows: Math.max(4, Math.floor(h / (em * 1.85))) };
@@ -186,8 +200,8 @@ function termView(host, m, opt) {
     show(on) { shown = on; wake(); },
     caret(on) { wantCaret = on; plan(); },
     fx(on) { wantFx = on; if (!on) settle(); },
-    clear() { let n = 0; for (const q of queue) n += q.length; queue.length = 0; if (n && opt.parsed) opt.parsed(n); m.feed('\x1bc\x1b[3J'); follow = true; plan(); },
-    bottom() { follow = true; box.scrollTop = 1e9; },
+    clear() { pump(true); m.wipe(); follow = true; away = null; plan(); },
+    bottom(soft) { if (soft && !follow) return; if (!soft) away = null; follow = true; box.scrollTop = 1e9; plan(); },   // soft: not if the reader is up
     font,
     stop() { dead = true; cancelAnimationFrame(raf); clearTimeout(timer); watch.disconnect(); box.removeEventListener('scroll', scrolled); document.removeEventListener('visibilitychange', wake); document.fonts.removeEventListener('loadingdone', font); root.remove(); hold.remove(); },
   };

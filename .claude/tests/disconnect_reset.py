@@ -12,7 +12,7 @@ d = project({'app.js': 'const a = 1 + 2;\na\n', 'slow.js': SLOW}, git=True)
 hook = os.path.join(d, '.git', 'hooks', 'pre-commit'); open(hook, 'w').write('#!/bin/sh\nsleep 20\n'); os.chmod(hook, 0o755)
 open(os.path.join(d, 'app.js'), 'a').write('a * 2\n')
 def ncommits(): return int(subprocess.run(['git', 'rev-list', '--count', 'HEAD'], cwd=d, capture_output=True, text=True).stdout)
-TM = "({busy: tm.busy, ro: tmIn.readOnly, log: tmLog.textContent})"
+TM = "(async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); return {busy: tm.busy, ro: tmIn.readOnly, log: tmLog.textContent}; })()"   # the live shell is drawn once a frame
 def term_run(pg, cmd):
     pg.focus('#tmIn'); pg.keyboard.type(cmd); key(pg, 'Enter')
 def sleeps_under(pid): return [p for p, c in alive(tree(pid)).items() if c.endswith('sleep 37')]
@@ -27,7 +27,7 @@ with browser() as br:
     cut_socket(pg); time.sleep(1); t = ev(pg, TM)
     gone = waits(pg, lambda s: not sleeps_under(srv.p.pid), 'sleep gone on the server', 5)
     restore_socket(pg); ready(pg); term_run(pg, 'echo ok-D19')
-    out = waits(pg, lambda s: 'ok-D19\n' in ev(pg, 'tmLog.innerText') or ev(pg, "[...tmLog.children].some(e => e.textContent === 'ok-D19')"), 'echo output', 5)
+    out = waits(pg, lambda s: 'ok-D19\n' in ev(pg, 'tmLog.innerText') or ev(pg, "[...tmLog.querySelectorAll('.tl')].some(e => e.textContent === 'ok-D19')"), 'echo output', 5)
     check('1 terminal: input unlocked within 1 s, the log says why; after restore a command runs; the sleep is gone on the server',
           not t['busy'] and not t['ro'] and 'связь оборвалась · команда остановлена' in t['log'] and out and gone, (t, out, gone))
     for c in ('true', 'ls', 'true'): term_run(pg, c); wait(pg, "!tm.busy", c)
@@ -78,7 +78,7 @@ with browser() as br:
     wait(pg, lambda s: s['ses'] == 'out', 'the card'); t = ev(pg, TM)
     w.s.close(); pg.click('#sesGo'); wait(pg, lambda s: s['ses'] == '' and s['ws'] == 1, 'the session back', 10); ready(pg)
     lv4 = waits(pg, "cur.lv.on && !cur.lv.busy && cur.lv.items.size > 0 && !cur.lv.stale", 'live again after taking back', 10); term_run(pg, 'echo back-D19')
-    back = waits(pg, "[...tmLog.children].some(e => e.textContent === 'back-D19')", 'echo output', 5)
+    back = waits(pg, "[...tmLog.querySelectorAll('.tl')].some(e => e.textContent === 'back-D19')", 'echo output', 5)
     check('4 session taken: terminal unlocked with «сессия в другой вкладке · команда остановлена»; taken back, a command runs and Live gives values again',
           not t['busy'] and not t['ro'] and 'сессия в другой вкладке · команда остановлена' in t['log'] and back and lv4, (t, back, lv4))
 

@@ -28,8 +28,8 @@ func ptyIoctl(f *os.File, req uintptr, arg unsafe.Pointer) error {
 }
 
 // ptyOpen opens a pseudo terminal: the server keeps master, the shell gets slave.
-// Output comes with a bare \n, as from a pipe, and ^C is not echoed (the page
-// shows its own). ECHO stays on: an answer is drawn by the terminal, a password
+// Output comes with \r\n, as programs expect, Ctrl+S does not freeze it, and ^C
+// is not echoed (the page shows its own). ECHO stays on: an answer is drawn by the terminal, a password
 // is not, because the program that asks for it turns the echo off.
 func ptyOpen() (master, slave *os.File, err error) {
 	fd, err := syscall.Open("/dev/ptmx", syscall.O_RDWR|syscall.O_NOCTTY|syscall.O_CLOEXEC|syscall.O_NONBLOCK, 0)
@@ -47,7 +47,8 @@ func ptyOpen() (master, slave *os.File, err error) {
 	}
 	t, err := ptyAttr(slave)
 	if err == nil {
-		t.Oflag &^= syscall.ONLCR
+		t.Oflag |= syscall.OPOST | syscall.ONLCR
+		t.Iflag &^= syscall.IXON
 		t.Lflag &^= syscall.ECHOCTL
 		t.Lflag |= syscall.NOFLSH // Ctrl+C must not wipe what is not read yet: the mark of a command that has just ended
 		err = ptySetTermios(slave, t)
@@ -69,9 +70,10 @@ func ptySetTermios(f *os.File, t *syscall.Termios) error {
 	return ptyIoctl(f, ptySetAttr, unsafe.Pointer(t))
 }
 
-// ptySize tells the terminal its width; the height is not known to anybody here.
-func ptySize(f *os.File, cols int) error {
-	ws := [4]uint16{24, uint16(cols), 0, 0}
+// ptySize tells the terminal its size; when it is another one, the programs in
+// front get SIGWINCH.
+func ptySize(f *os.File, cols, rows int) error {
+	ws := [4]uint16{uint16(rows), uint16(cols), 0, 0}
 	return ptyIoctl(f, syscall.TIOCSWINSZ, unsafe.Pointer(&ws[0]))
 }
 

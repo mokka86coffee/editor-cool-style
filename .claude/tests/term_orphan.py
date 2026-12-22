@@ -1,8 +1,10 @@
 # Nothing the terminal strip started may outlive the server by accident (D06):
 # whether the server is stopped (Ctrl+C, SIGTERM), its window is closed (SIGHUP)
 # or it dies at once (SIGKILL), the shell of a running command must not stay
-# behind, least of all spinning at full CPU. What the user puts in the
-# background on purpose ("sleep 300 &") must survive all of these. The same
+# behind, least of all spinning at full CPU. With the live shell the background
+# ("sleep 300 &") goes too, as when the window of a terminal is closed; what the
+# user let go of (nohup, disown) survives all of these. On the prior path
+# (bash, BEACON_TERM=line) any background survives. The same
 # holds for a Live run and what its file started (D05) and for a commit
 # waiting for its message; behind it is one "beacon guard" per server.
 #   python3 .claude/tests/term_orphan.py [binary] [abcdefgh]      (no binary: build this tree)
@@ -60,7 +62,7 @@ class WS:
         while True:
             e = s.until(lambda e: e.get('ev') == 'term' and e.get('run') == r['run'], t)
             if e.get('k') == 'out': out += e['s']
-            if e.get('k') == 'end': return out, e
+            if e.get('k') == 'end': return out.replace('\r\n', '\n'), e             # the live shell has a terminal's ends of lines
 
 def tree(root):                                                               # the processes below pid root
     rows = [l.split() for l in subprocess.run(['ps', '-A', '-o', 'pid=,ppid='], capture_output=True, text=True).stdout.splitlines()]
@@ -102,17 +104,19 @@ def server_dies(binary, sig, name):
     check(f'{name}: nothing spins', not any(float(v.split()[1]) > 20 for v in left.values()), left)
     reap(left)
 
-def background_survives(binary, sig, name):
-    """d: "sleep 300 &" was put in the background on purpose: it outlives the server."""
-    s, w, root = session(binary)
+def background(binary, sig, name):
+    """d: "sleep 300 &" ends with the server or the tab (sig 'close'), nohup lives on; on the prior path both live on."""
+    s, w, root = session(binary); here = live()
     out, end = w.term(root, 'sleep 300 & echo bg=$!')
     m = re.search(r'bg=(\d+)', out); bg = int(m.group(1)) if m else 0
     check(f'{name}: the command with "&" ends at once', end.get('code') == 0 and bg, (out, end))
     out, end = w.term(root, '(sleep 301 &) ; nohup sleep 302 >/dev/null 2>&1 & echo ok')
-    s.p.send_signal(sig); s.p.wait(5); time.sleep(3)
+    if sig == 'close': w.s.close()
+    else: s.p.send_signal(sig); s.p.wait(5)
+    time.sleep(3)
     bgs = [int(l.split()[0]) for l in subprocess.run(['ps', '-A', '-o', 'pid=,command='], capture_output=True, text=True).stdout.splitlines() if re.search(r'\bsleep 30[12]$', l.strip())]
     ok = bg in alive([bg])
-    check(f'{name}: the background sleep 300 survives', ok, alive([bg]))
+    check(f'{name}: the background sleep 300 ' + ('is gone' if here else 'survives'), ok != here, alive([bg]))
     check(f'{name}: (sleep 301 &) and nohup sleep 302 & survive', len(bgs) >= 2, bgs)
     reap([bg] + bgs)
 
@@ -194,12 +198,14 @@ if __name__ == '__main__':
         if 'a' in only: server_dies(binary, signal.SIGHUP, 'a bash SIGHUP')
         if 'b' in only: server_dies(binary, signal.SIGKILL, 'b bash SIGKILL')
         if 'd' in only:
-            background_survives(binary, signal.SIGHUP, 'd bash SIGHUP')
-            background_survives(binary, signal.SIGKILL, 'd bash SIGKILL')
+            background(binary, signal.SIGHUP, 'd bash SIGHUP')
+            background(binary, signal.SIGKILL, 'd bash SIGKILL')
         os.environ['SHELL'] = sh
     if 'd' in only:
-        background_survives(binary, signal.SIGHUP, 'd SIGHUP')
-        background_survives(binary, signal.SIGKILL, 'd SIGKILL')
+        background(binary, signal.SIGHUP, 'd SIGHUP')
+        background(binary, signal.SIGKILL, 'd SIGKILL')
+        background(binary, signal.SIGTERM, 'd SIGTERM')
+        background(binary, 'close', 'd the tab closed')
     if 'e' in only: normal_use(binary)
     if 'f' in only: commit_and_live(binary)
     if 'g' in only:

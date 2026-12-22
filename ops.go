@@ -12,13 +12,13 @@ import (
 // freeOps are the commands that do not depend on the opened folder: hello
 // enters the session, dirs and chroot choose a folder by their own path,
 // termkill commitkill livestop stop this socket's own process, close forgets a
-// watched file. Every other command must name the folder the page has open
+// watched file, termack confirms what this socket's own shell has printed. Every other command must name the folder the page has open
 // (request.Root, as hello and chroot gave it in "dir"); handle refuses it with
 // errFolder when the root is missing or is not the server's folder, and
 // otherwise the command works in exactly the folder that was compared,
 // whatever chroot does meanwhile. The page keeps the same list as AWAY_OPS
 // (web/js/net.js); .claude/tests/root_check.py compares the two.
-var freeOps = map[string]bool{"hello": true, "dirs": true, "chroot": true, "termkill": true, "commitkill": true, "livestop": true, "close": true}
+var freeOps = map[string]bool{"hello": true, "dirs": true, "chroot": true, "termkill": true, "commitkill": true, "livestop": true, "close": true, "termack": true}
 
 // ---------- commands ----------
 
@@ -59,9 +59,12 @@ type request struct {
 	Word   string          `json:"word"`  // tcomplete: the word to complete, unquoted
 	Kind   string          `json:"kind"`  // tcomplete: path, dir, branch, rbranch, npm or root
 
-	Run  int64 `json:"run"`  // terminput: the run the answer is for
-	Eof  bool  `json:"eof"`  // terminput: the end of input (Ctrl+D) instead of text
-	Cols int   `json:"cols"` // term: the width of the output in characters, for the live shell
+	Run  int64  `json:"run"`  // terminput: the run the answer is for
+	Eof  bool   `json:"eof"`  // terminput: the end of input (Ctrl+D) instead of text
+	Cols int    `json:"cols"` // term, termsize: the grid of the page's terminal, for the live shell
+	Rows int    `json:"rows"`
+	S    string `json:"s"` // termkeys: raw bytes for the running program
+	N    int    `json:"n"` // termack: how much output the page has taken in, in UTF-16 units
 
 	NoHook bool `json:"noHook"` // gitprep: "git commit --no-verify", the pre-commit and commit-msg hooks do not run
 
@@ -148,6 +151,12 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		return s.tcomplete(c, r, root)
 	case "terminput": // an answer to the running program (termlink.go)
 		return c.termInput(r)
+	case "termkeys": // what the page's terminal answers to the running program
+		return c.termKeys(r)
+	case "termack": // the page has taken in this much of the output
+		return c.termAck(r)
+	case "termsize": // the panel has another size
+		return c.termSize(r)
 	case "termkill":
 		c.stopTerm()
 		return map[string]any{"ok": true}

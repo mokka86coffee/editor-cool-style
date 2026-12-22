@@ -34,11 +34,11 @@ def page_cases(binary):
         # 1 the focus
         run_cmd(pg, 'sleep 201'); key(pg, 'Control+c'); stopped(pg, 201, '1a Ctrl+C in the line')
         run_cmd(pg, 'echo out-line; sleep 202'); time.sleep(.3)
-        box = pg.locator('#tmLog > *').first.bounding_box(); pg.mouse.click(box['x'] + 5, box['y'] + box['height'] / 2); time.sleep(.2)
+        box = pg.locator('#tmLog .tl').first.bounding_box(); pg.mouse.click(box['x'] + 5, box['y'] + box['height'] / 2); time.sleep(.2)
         print('      after a click on the output, focus:', ev(pg, 'document.activeElement.id'))
         key(pg, 'Control+c'); stopped(pg, 202, '1b Ctrl+C after a click on the output')
         run_cmd(pg, 'echo select-me-please; sleep 203'); time.sleep(.3)
-        b = pg.locator('#tmLog > *').last.bounding_box(); pg.mouse.move(b['x'] + 2, b['y'] + b['height'] / 2); pg.mouse.down(); pg.mouse.move(b['x'] + 60, b['y'] + b['height'] / 2); pg.mouse.up(); time.sleep(.2)
+        b = pg.locator('#tmLog .tl').last.bounding_box(); pg.mouse.move(b['x'] + 2, b['y'] + b['height'] / 2); pg.mouse.down(); pg.mouse.move(b['x'] + 60, b['y'] + b['height'] / 2); pg.mouse.up(); time.sleep(.2)
         print('      with output selected, focus:', ev(pg, 'document.activeElement.id'), 'selection:', repr(ev(pg, 'String(getSelection())')))
         key(pg, 'Control+c'); stopped(pg, 203, '1c Ctrl+C with output text selected')
         run_cmd(pg, 'sleep 204'); pg.focus('#ta'); time.sleep(.1); key(pg, 'Control+c'); stopped(pg, 204, '1d Ctrl+C with the focus in the code')

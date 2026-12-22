@@ -4,10 +4,12 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -27,6 +29,8 @@ type linkRig struct {
 	in     chan map[string]any
 	evs    []map[string]any
 	frames int
+	mute   bool // does not confirm what it has read
+	owe    int
 }
 
 func newLink(t *testing.T, rc string) *linkRig {
@@ -121,7 +125,7 @@ func (g *linkRig) call(op string, m map[string]any) map[string]any {
 // until takes the events up to the one want accepts; out is what the run printed.
 func (g *linkRig) until(want func(out string, e map[string]any) bool) (string, map[string]any) {
 	g.t.Helper()
-	var out strings.Builder
+	out := ""
 	for limit := time.After(15 * time.Second); ; {
 		var e map[string]any
 		if len(g.evs) > 0 {
@@ -130,10 +134,16 @@ func (g *linkRig) until(want func(out string, e map[string]any) bool) (string, m
 			e = g.get(limit)
 		}
 		if e["k"] == "out" && e["run"] == g.run {
-			out.WriteString(e["s"].(string))
+			out = strings.ReplaceAll(out+e["s"].(string), "\r\n", "\n")
 		}
-		if e["ev"] == "term" && want(out.String(), e) {
-			return out.String(), e
+		if s, ok := e["s"].(string); ok && e["ev"] == "term" {
+			if g.owe += shellUnits(s); !g.mute && g.owe >= 64<<10 {
+				g.post(map[string]any{"op": "termack", "n": g.owe})
+				g.owe = 0
+			}
+		}
+		if e["ev"] == "term" && want(out, e) {
+			return out, e
 		}
 	}
 }
@@ -146,6 +156,18 @@ func (g *linkRig) start(line string) {
 	}
 	g.run = r["run"].(float64)
 	g.fresh = r["fresh"] == true
+}
+
+// shell is the live one of the socket in the session, not of another rig.
+func (g *linkRig) shell() *shell {
+	g.s.ses.Lock()
+	defer g.s.ses.Unlock()
+	for c := range g.s.sesConns {
+		if sh := c.liveShell(); sh != nil {
+			return sh
+		}
+	}
+	return nil
 }
 
 func (g *linkRig) see(text string) string {
@@ -281,7 +303,7 @@ func TestShellLink(t *testing.T) {
 	g.do("echo $B ${PWD:t}", "2 other\n", 0)
 }
 
-// Closing the socket takes the shell and the command in front, not the
+// Closing the socket takes the shell, the command in front and the
 // background; every socket has a shell of its own.
 func TestShellLinkClose(t *testing.T) {
 	a := newLink(t, "")
@@ -301,8 +323,8 @@ func TestShellLinkClose(t *testing.T) {
 	if !pidGone(shell) || !pidGone(front) {
 		t.Error("the closed socket left the shell or the command")
 	}
-	if syscall.Kill(bg, 0) != nil {
-		t.Error("the background is gone")
+	if !pidGone(bg) {
+		t.Error("the closed socket left the background")
 	}
 	b.do("echo $V", "b\n", 0)
 
@@ -378,7 +400,7 @@ func TestShellInputFull(t *testing.T) {
 	g.do("echo next", "next\n", 0)
 }
 
-// A page that stopped reading does not hold the shell and its goroutines for ever.
+// A page that stopped reading holds only its own shell, which ends with the socket.
 func TestShellDeafPage(t *testing.T) {
 	was := termSendLimit
 	termSendLimit = 500 * time.Millisecond
@@ -397,6 +419,8 @@ func TestShellDeafPage(t *testing.T) {
 		t.Fatal("not started")
 	}
 	time.Sleep(time.Second)
+	a.do("echo meanwhile", "meanwhile\n", 0)
+	b.ws.nc.Close()
 	if !pidGone(pid) {
 		_ = syscall.Kill(pid, syscall.SIGKILL)
 		t.Error("the shell of a page that does not read is still there")
@@ -436,6 +460,10 @@ func TestShellLinkOff(t *testing.T) {
 		t.Setenv("BEACON_SHELL", set[1])
 		g.do("Q=1", "", 0)
 		g.do(`echo "[$Q]"`, "[]\n", 0)
+		g.do("echo $NO_COLOR", "1\n", 0) // no colours on this path
+		if r := g.call("term", map[string]any{"text": ""}); r["live"] == true {
+			t.Errorf("%v: live: %v", set, r)
+		}
 		if r := g.call("terminput", map[string]any{"run": g.run, "text": "x"}); r["err"] != "no run" {
 			t.Errorf("%v: terminput: %v", set, r)
 		}
@@ -454,9 +482,8 @@ func TestShellLinkCloseIdle(t *testing.T) {
 	defer func() { _ = syscall.Kill(bg, syscall.SIGKILL) }()
 	g.do("echo pause", "pause\n", 0)
 	shellCloseAll()
-	time.Sleep(300 * time.Millisecond)
-	if syscall.Kill(bg, 0) != nil {
-		t.Error("the background is gone")
+	if !pidGone(bg) {
+		t.Error("the background is there")
 	}
 }
 
@@ -486,5 +513,162 @@ func TestShellOptions(t *testing.T) {
 		g.do(`echo "$V"`, "a  b\n", 0)
 		g.do("(exit 3)", "", 3)
 		g.do("echo $?", "3\n", 0)
+	}
+}
+
+// A page that does not confirm what it got: the server stops sending, keeps
+// little, and Ctrl+C works all the same.
+func TestShellAck(t *testing.T) {
+	g := newLink(t, "")
+	g.mute = true
+	g.start("sh -c 'echo pid=$$; exec yes'")
+	pid := readPid(t, g.see("\n"))
+	quiet := func() {
+		for {
+			select {
+			case e := <-g.in:
+				if s, ok := e["s"].(string); ok {
+					g.owe += shellUnits(s)
+				} else if e["k"] == "end" {
+					g.evs = append(g.evs, e)
+				}
+				continue
+			case <-time.After(500 * time.Millisecond):
+			}
+			return
+		}
+	}
+	quiet()
+	if g.owe < shellUnread || g.owe > shellUnread+2*shellPiece {
+		t.Errorf("sent without an answer: %d", g.owe)
+	}
+	sh := g.shell()
+	kept := func() int { sh.mu.Lock(); defer sh.mu.Unlock(); return sh.qBytes }
+	if n := kept(); n > shellBuffer+2*shellPiece {
+		t.Errorf("kept: %d", n)
+	}
+	t0 := time.Now()
+	g.call("termkill", nil)
+	if !pidGone(pid) || time.Since(t0) > time.Second {
+		t.Errorf("Ctrl+C: %v", time.Since(t0))
+	}
+	time.Sleep(5 * time.Second) // longer than stopHard waits: the shell itself must stay
+	if n := kept(); n > shellBuffer+2*shellPiece {
+		t.Errorf("kept after Ctrl+C: %d", n)
+	}
+	g.mute = false
+	g.post(map[string]any{"op": "termack", "n": g.owe})
+	g.owe = 0
+	if _, e := g.end(); e["killed"] != true || e["gone"] != nil {
+		t.Errorf("end: %v", e)
+	}
+	g.do("echo next", "next\n", 0)
+}
+
+// The grid of the page is the size of the terminal, also when it changes while
+// a program runs; what the page's terminal answers reaches the program.
+func TestShellSizeKeys(t *testing.T) {
+	g := newLink(t, "")
+	r := g.call("term", map[string]any{"text": "stty size; read x; stty size", "cols": 90, "rows": 31})
+	g.run = r["run"].(float64)
+	if out := g.see("\n"); out != "31 90\n" {
+		t.Errorf("at the start: %q", out)
+	}
+	if r := g.call("termsize", map[string]any{"cols": 70, "rows": 20}); r["ok"] != true {
+		t.Errorf("termsize: %v", r)
+	}
+	g.say("")
+	if out, _ := g.end(); out != "\n20 70\n" {
+		t.Errorf("after: %q", out)
+	}
+	for i := 0; i < 30; i++ { // between commands it must not disturb the shell
+		g.call("termsize", map[string]any{"cols": 60 + i, "rows": 20})
+	}
+	g.start(`printf 'ask\033[6n'; IFS= read -rs -d R x; echo "got ${x#*\[}"`)
+	g.see("ask")
+	if r := g.call("termkeys", map[string]any{"run": g.run - 1, "s": "\x1b[1;1R"}); r["err"] != "no run" {
+		t.Errorf("an answer to another run: %v", r)
+	}
+	if r := g.call("termkeys", map[string]any{"run": g.run, "s": "\x1b[3;7R"}); r["ok"] != true {
+		t.Errorf("termkeys: %v", r)
+	}
+	if out, _ := g.end(); !strings.Contains(out, "got 3;7\n") || g.fresh {
+		t.Errorf("the answer: %q", out)
+	}
+}
+
+// A page that confirms nothing while the shell dies, in a command or with the
+// background printing: the end is told all the same, the next command gets a new
+// shell and nothing of the old one stays waiting.
+func TestShellAckDead(t *testing.T) {
+	for _, busy := range []bool{true, false} {
+		g := newLink(t, "")
+		g.mute = true
+		line := "sh -c 'echo pid=$$; exec yes'"
+		if !busy {
+			line = "{ sleep .5; exec yes } & echo pid=$!"
+		}
+		g.start(line)
+		pid := readPid(t, g.see("\n"))
+		defer func() { _ = syscall.Kill(pid, syscall.SIGKILL) }()
+		if !busy {
+			g.end()
+		}
+		sh := g.shell()
+		full := func() bool { sh.mu.Lock(); defer sh.mu.Unlock(); return sh.unread >= shellUnread && sh.qBytes > 0 }
+		t0 := time.Now()
+		for time.Since(t0) < 20*time.Second && !full() { // a loaded machine under -race is slow to print this much
+			time.Sleep(50 * time.Millisecond)
+		}
+		if !full() {
+			t.Fatalf("busy %v: the page is not behind", busy)
+		}
+		_ = sh.cmd.Process.Kill()
+		<-sh.done
+		if busy {
+			if _, e := g.end(); e["gone"] != true {
+				t.Errorf("the end: %v", e)
+			}
+		}
+		g.mute = false
+		g.do("echo next", "next\n", 0)
+		if !g.fresh {
+			t.Errorf("busy %v: not a new shell", busy)
+		}
+		loop := func() bool {
+			buf := make([]byte, 1<<20)
+			return strings.Contains(string(buf[:runtime.Stack(buf, true)]), fmt.Sprintf("sendLoop(%p", sh))
+		}
+		for i := 0; i < 40 && loop(); i++ {
+			time.Sleep(50 * time.Millisecond)
+		}
+		if loop() {
+			t.Errorf("busy %v: sendLoop of the dead shell waits for ever", busy)
+		}
+	}
+}
+
+// What a page has taken in is confirmed whatever folder it has open; the rest
+// needs the folder, and a tab that lost the session has no say at all.
+func TestShellAckFolder(t *testing.T) {
+	g := newLink(t, "")
+	g.mute = true
+	g.start("yes | head -c 900000; echo; echo done")
+	root := g.root
+	g.root = "/another"
+	if r := g.call("termsize", map[string]any{"cols": 70, "rows": 20}); r["err"] != errFolder {
+		t.Errorf("termsize: %v", r)
+	}
+	if r := g.call("termack", map[string]any{"n": 1}); r["ok"] != true {
+		t.Errorf("termack: %v", r)
+	}
+	g.mute = false
+	if out, _ := g.end(); !strings.HasSuffix(out, "done\n") {
+		t.Errorf("the output: %.80q", out)
+	}
+	g.root = root
+	c := &conn{srv: g.s}
+	if r := g.s.handle(c, &request{Op: "termack", N: 1}); r["err"] != errNoSession {
+		t.Errorf("another tab: %v", r)
 	}
 }

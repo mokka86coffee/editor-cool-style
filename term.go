@@ -270,7 +270,8 @@ func (s *server) term(c *conn, r *request, root string) map[string]any {
 	line := strings.TrimSpace(r.Text)
 	dir := s.termDir(c, root)
 	if line == "" {
-		return map[string]any{"ok": true, "cwd": s.display(dir)}
+		_, on := shellOn() // live: the page draws the output as a terminal
+		return map[string]any{"ok": true, "cwd": s.display(dir), "live": on}
 	}
 	if strings.ContainsRune(line, termMark) || len(line) > 16<<10 {
 		return fail("bad command")
