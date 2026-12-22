@@ -73,6 +73,7 @@ const ED_MAC = /Mac|iP/.test(navigator.platform);   // the code-area size key: C
 addEventListener('keydown', e => {
   if (typeof fxKey === 'function' && fxKey(e)) return;   // the key that wakes the screensaver goes nowhere (scene/fx.js)
   if (sess) return sessKey(e);   // the session card is on screen: only its own keys and the browser's plain ones (net.js)
+  if (typeof tmKey === 'function' && tmKey(e)) return;   // a key of the terminal, Ctrl+S, F, P, L too (term-keys.js); Cmd+… and the Alt chords below stay here
   const mod = e.metaKey || e.ctrlKey;
   if (mod && !e.altKey && (e.code === 'KeyZ' || (e.code === 'KeyY' && e.ctrlKey)) && document.activeElement === ta) { e.preventDefault(); histStep(e.code === 'KeyY' || e.shiftKey ? 1 : -1); }
   else if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyX' && document.activeElement === ta && cur && ta.selectionStart === ta.selectionEnd) {   // nothing selected: the whole line goes to the clipboard

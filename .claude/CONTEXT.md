@@ -77,6 +77,7 @@
 | фрейм экрана git, текущая ветка под GIT | `js/tools/git.js` |
 | терминал | `js/tools/terminal.js` |
 | экран терминала: модель без DOM (`termScreen`) и её отрисовка (`termView`, палитра `termPalette` из `setTheme`); живой терминал рисует ими (`tm.v`, `tmLive` в `terminal.js`), прежний путь — `tmWrite` | `js/tools/term-screen.js`, `js/tools/term-view.js` |
+| клавиши терминала со строкой самой zsh (пока только `BEACON_TERM=zle`; `tm.zle` ставит ответ на `termopen`): поле у курсора, `tmKey` (первым из `typing.js`), вставка, события оболочки | `js/tools/term-keys.js` |
 | окно коммита | `js/tools/commit.js` |
 | форматирование на сохранении (`fmtBuf`, выключатель `fmtBtn`; для JS/TS — op `fix`, `FIX_EXT`, старый сервер без `fix` → `fmt`); правка всего текста одним шагом истории — `swapText` в `history.js` | `js/tools/format.js` |
 | шейдер облаков, сцены и таблица тем (`THEMES`), `build`, цифры слева, кадр (`drawFrame`, `kick`) | `js/scene/matter.js`, `scenes.js`, `stage.js` |

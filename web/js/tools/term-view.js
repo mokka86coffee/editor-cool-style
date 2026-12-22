@@ -1,7 +1,7 @@
 'use strict';
 // ---- the screen of a terminal on the page: draws the model of term-screen.js as engraved lines. Does nothing until termView() is called ----
 //   const v = termView($('tmLog'), termScreen(cols, rows), { answer: s => ..., parsed: n => ... });
-//   v.feed(data);  v.resize(cols, rows);  v.show(on);  v.caret(on);  v.fx(on);  v.clear();  v.line(s, end);  v.bottom();  v.font();  v.size();  v.stop()
+//   v.feed(data);  v.resize(cols, rows);  v.show(on);  v.caret(on);  v.fx(on);  v.clear();  v.line(s, end);  v.over();  v.quiet(on);  v.bottom();  v.font();  v.size();  v.stop()
 // A line is <div class="tl">, in it one <span class="v-r"> for each row of the model (a soft wrap: several). A row of the screen (.v-on) is a block
 // of the exact height with rigid columns; gone up into the past it is inline, the same node, and the browser wraps the whole line again.
 // The page is touched once a frame: only changed rows are drawn, no geometry is read. The width of a cell comes from a ResizeObserver on a hidden
@@ -123,16 +123,16 @@ function termView(host, m, opt) {
   const floor = (end, k) => Math.max(m.base, end + k - LIMIT);
   let put = '', sign = '';
   function place(c, k) {                                          // the caret hangs from the bottom: rows of the screen have the exact height, lines of the past may not
-    const on = wantCaret && c.on && c.y < k; if (caret.hidden === on) caret.hidden = !on; if (!on) return;
+    const on = wantCaret && c.on && c.y < k; if (caret.hidden === on) caret.hidden = !on; if (!on && !(opt.field && c.y < k)) return;   // opt.field: the empty field of term-keys.js, it goes with the caret, a hidden one too
     const at = 'translate(calc(var(--tw) * ' + c.x + '), ' + (c.y + 1 - k) * 1.85 + 'em)', ch = icon(m.rows[c.y].ch[c.x] || ' ');
-    if (at !== put) caret.style.transform = put = at;
+    if (at !== put) { caret.style.transform = put = at; if (opt.field) opt.field.style.transform = at; }
     if (ch !== sign) mark.textContent = sign = ch;
   }
 
   // ---- a new line flashes, a finished one is "decoded" (TMG and the pace are those of tmFx in terminal.js): only the output on the main screen, in small portions
   const young = new Set(), fx = new Map(); let fxAt = 0;          // young: drawn, not finished yet
   function effects(born, swap, y) {                               // a row rewritten (over) was seen already, a line of the page (own) only flashes
-    const calm = still || !wantFx || m.alt || swap; born = born.filter(s => !s.late && !s.row.over);
+    const calm = still || !wantFx || m.alt || swap; born = born.filter(s => !s.late && !s.row.over && !s.row.plain);
     if (calm || born.length > 30) young.clear();
     else for (const s of born) { young.add(s); if (s.tl) s.tl.classList.add('new'); }
     for (const s of young) {
@@ -155,19 +155,25 @@ function termView(host, m, opt) {
   // ---- the queue and the frame
   const queue = []; let spent = 0, raf = 0, timer = 0, skip = false;
   const seen = () => shown && !document.hidden;
-  function own({ line, end }) {                                   // a line of the page itself, on a row of its own below all the text; end: the program is over, the modes it left are put right
-    m.feed(end ? '\x18\x1b[?1049l\x1b[!p' : '\x18'); const c = m.cursor(); let k = m.rows.length; while (k && !m.text(m.rows[k - 1])) k--;
+  function own({ line, end, stay }) {                                   // a line of the page itself, on a row of its own below all the text; end: the program is over, the modes it left are put right
+    const full = m.full; m.feed(end ? '\x18\x1b[?1049l\x1b[!p' : '\x18'); if (stay) { m.full = full; return; }   // a cleared screen stays cleared
+    const c = m.cursor(); let k = m.rows.length; while (k && !m.text(m.rows[k - 1])) k--;
     if (k > c.y) m.feed('\x1b[' + k + ';1H\r\n'); else if (c.x) m.feed('\r\n');
     if (line == null) return;
     m.feed(line); for (let i = m.cursor().y; i >= 0; i--) { m.rows[i].own = true; if (!m.rows[i].cont) break; }
     m.feed('\x1b[m\r\n');
   }
+  // what zsh draws at its prompt (row.plain) neither flashes nor is decoded; the mark comes with the text, in the queue: a short command begins and ends within a frame
+  let prompt = false;
+  function hush(on) { prompt = on; if (!on) for (let i = m.cursor().y; i < m.rows.length; i++) m.rows[i].plain = false; }
   function pump(all) {                                            // parses for BUDGET ms a frame, the rest waits; all: to the end
     let n = 0;
     while (queue.length && (all || spent < BUDGET)) {
       if (queue[0].line !== undefined) { own(queue.shift()); continue; }
+      if (queue[0].quiet !== undefined) { hush(queue.shift().quiet); continue; }
       const t = performance.now(), q = queue[0], part = q.length > 8192 ? q.slice(0, 8192) : q; if (part === q) queue.shift(); else queue[0] = q.slice(8192);
-      const a = m.feed(part); n += part.length; spent += performance.now() - t; if (a && opt.answer) opt.answer(a);
+      const row = prompt && m.rows[m.cursor().y], a = m.feed(part); if (prompt) for (let i = Math.max(0, m.rows.indexOf(row)); i < m.rows.length; i++) m.rows[i].plain = true;
+      n += part.length; spent += performance.now() - t; if (a && opt.answer) opt.answer(a);
     }
     if (n && opt.parsed) opt.parsed(n);
   }
@@ -183,7 +189,7 @@ function termView(host, m, opt) {
 
   // ---- scrolling back: the end is followed until the reader goes up. Geometry is read here, on the event, not in the frame that draws
   let follow = true, top = 0;
-  function scrolled() { const t = top = box.scrollTop, was = follow; follow = box.scrollHeight - box.clientHeight - t < 8; if (follow && !was) plan(); box.style.setProperty('--top', t > 2 ? '34px' : '0px'); }
+  function scrolled() { const t = top = box.scrollTop, was = follow; follow = box.scrollHeight - box.clientHeight - t < 8; if (follow && !was) plan(); box.style.setProperty('--top', t > 2 && !(opt.field && follow && m.full) ? '34px' : '0px'); }   // a screen cleared by zsh: its prompt is the first row, no fading there
   box.addEventListener('scroll', scrolled, { passive: true }); document.addEventListener('visibilitychange', wake); document.fonts.addEventListener('loadingdone', font);
   const watch = new ResizeObserver(e => cell(e[0].contentRect.width / 100)); watch.observe(probe);
   cell(probe.getBoundingClientRect().width / 100); plan();
@@ -192,6 +198,9 @@ function termView(host, m, opt) {
     m, root,
     feed(data) { if (dead || !data.length) return; queue.push(data); pump(document.hidden); plan(); },   // a hidden tab: at once, its timers are choked and the program would wait for them
     line(s, end) { if (dead) return; queue.push({ line: s == null ? null : s, end }); pump(document.hidden); plan(); },   // s: text with colours, null: only begin a new row
+    over() { if (!dead) { queue.push({ line: null, end: true, stay: true }); plan(); } },   // the program is over: only its modes are put right, the cursor stays
+    quiet(on) { queue.push({ quiet: on }); plan(); },
+    app: () => m.app, pasting: () => m.paste,
     resize(cols, rows) { m.resize(cols, rows); for (const r of m.rows) if (segs.has(r)) stale.add(r); scrolled(); plan(); },
     size() {                                                      // the grid that fits the panel; null: it is closed. Reads geometry: call it when the size changes, not per frame
       const w = root.getBoundingClientRect().width, h = parseFloat(getComputedStyle(box).maxHeight) || box.clientHeight; if (!cw || !w) return null;

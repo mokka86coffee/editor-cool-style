@@ -1,12 +1,13 @@
 'use strict';
 // ---- terminal: one command at a time through the shell, the output engraved on the right ----
 const tm = { on: false, busy: false, run: 0, cwd: '', line: null, carry: '', hist: [], hi: -1, draft: '', fx: new Map(), fxT: 0 };
-const tmEl = $('term'), tmLog = $('tmLog'), tmIn = $('tmIn');
+const tmEl = $('term'), tmLog = $('tmLog'); let tmIn = $('tmIn');   // another field when the line is that of zsh itself (term-keys.js, tm.zle)
 const tmGh = document.createElement('span'), tmMenuEl = document.createElement('div');
 tmGh.id = 'tmGh'; $('tmB').after(tmGh); tmMenuEl.id = 'tmMenu'; tmMenuEl.hidden = true; $('tmRow').appendChild(tmMenuEl);
 try { tm.hist = JSON.parse(localStorage.getItem('beacon-term-h') || '[]').filter(x => typeof x === 'string').slice(-200); } catch (e) {}
 const tmPrompt = () => (tm.cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || tm.cwd || '~') + ' ❯ ';
 function tmPaint() {
+  if (tm.zle) { for (const [c, on] of [['busy', tm.busy], ['hide', tm.hide], ['focus', document.activeElement === tmIn]]) tmEl.classList.toggle(c, !!on); return; }
   const v = tmIn.value, p = Math.min(tmIn.selectionStart == null ? v.length : tmIn.selectionStart, v.length);
   const gh = tm.ghost = tm.busy || p < v.length ? '' : tmGhostOf(v);       // the grey rest of a command: it starts under the caret
   $('tmPs').textContent = tm.busy ? '' : tmPrompt(); $('tmA').textContent = v.slice(0, p); $('tmCur').textContent = v[p] || gh[0] || ' '; $('tmB').textContent = v.slice(p + 1);   // while a command runs: what is typed on, dimmed, no prompt (terminal.css)
@@ -66,7 +67,7 @@ function tmLate() { for (const o of tm.early || []) if (o.k === 'out') tmTaken(o
 function tmOut(s) { if (tm.v) tm.v.feed(s); else tmWrite(s); }
 const tmClean = s => s.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
 // a line of the page itself among the output: a note, an error; and the command as it was given
-function tmSay(text, cls) { tm.line = null; if (!tm.v) return tmAdd(text, cls); tm.v.line((cls === 'err' ? '\x1b[38;2;255;138;92m' : cls ? '\x1b[90m' : '') + tmClean(text), !tm.busy); }
+function tmSay(text, cls) { tm.line = null; if (!tm.v) return tmAdd(text, cls); tm.v.line((cls === 'err' ? '\x1b[38;2;255;138;92m' : cls ? '\x1b[90m' : '') + tmClean(text), !tm.busy && !tm.zle); }   // the modes of zsh itself are not touched: v.over() is for that
 function tmEcho(ps, cmd) {
   if (tm.v) return tm.v.line('\x1b[38;2;79;209;160m' + tmClean(ps) + '\x1b[37m' + tmClean(cmd), !tm.busy);
   const row = tmAdd('', 'cmd'); row.appendChild(document.createElement('b')).textContent = ps; row.appendChild(document.createTextNode(cmd));
@@ -75,8 +76,8 @@ function tmWipe() { if (tm.v) tm.v.clear(); else tmLog.textContent = ''; tm.line
 // the size of the panel in characters goes to the program. One row less than fits: the line below takes it
 function tmFit() {
   clearTimeout(tm.fitT); const g = tm.v && tm.on && tm.v.size(); if (!g) return;
-  g.rows = Math.max(4, g.rows - 1); if (tm.grid && tm.grid.cols === g.cols && tm.grid.rows === g.rows) return;
-  tm.grid = g; tm.v.resize(g.cols, g.rows); if (tm.busy && online) call('termsize', { ...g }).catch(() => {});
+  if (!tm.zle) g.rows = Math.max(4, g.rows - 1); if (tm.grid && tm.grid.cols === g.cols && tm.grid.rows === g.rows) return;
+  tm.grid = g; tm.v.resize(g.cols, g.rows); if ((tm.busy || tm.zle) && online) call('termsize', { ...g }).catch(() => {});
 }
 function tmRefit() { clearTimeout(tm.fitT); tm.fitT = setTimeout(tmFit, 120); }
 new ResizeObserver(tmRefit).observe($('tmRow')); addEventListener('resize', tmRefit);
@@ -101,6 +102,8 @@ function tmSend(m) {   // a line or the end of input for the running program; th
   });
 }
 function onTerm(o) {
+  if (tm.hold && o.run === undefined && o.k !== 'bg') return tm.hold.push(o);   // the answer to termopen is on its way (term-keys.js)
+  if (tm.zle) return tmEvent(o);
   if (o.k === 'bg') return tmOut(o.s);                                   // these two have no run
   if (o.k === 'gone') { tm.line = null; tm.carry = ''; if (o.code) tmSay('✘ ' + o.code, 'err'); tmGone(o); return tmBottom(true); }
   if (o.run > tm.run && !tm.wait) { if (o.k === 'out') tmTaken(o.s.length); return; }   // no number is on its way: a command cut off by haltRuns whose stop did not reach the server
@@ -131,7 +134,7 @@ async function tmRun(cmd) {
     tmAdopt(r.run); }
   catch (e) { tm.wait = false; tmLate(); if (!tm.busy) return; tm.busy = false; tmSay(online ? 'не запустилось: ' + (e && (ERR[e.message] || e.message) || 'ошибка') : offMsg(), 'err'); tmPaint(); tmBottom(); }
 }
-function tmCwd() { if (online && !tm.busy) call('term', { text: '' }).then(r => { tm.cwd = r.cwd || ''; if (!tm.busy) tmLive(r.live); tmPaint(); return tmAsk('root', ''); }).catch(() => {}); }   // and the opened folder's full path, for cd
+function tmCwd() { if (online) tmOpen(); if (online && !tm.busy && !tm.zle) call('term', { text: '' }).then(r => { if (tm.zle) return; tm.cwd = r.cwd || ''; if (!tm.busy) tmLive(r.live); tmPaint(); return tmAsk('root', ''); }).catch(() => {}); }   // and the opened folder's full path, for cd
 // ---- Tab and the grey rest: the history here, names from the server only on Tab (op tcomplete, termcomplete.go) ----
 const TM_CMDS = ['git', 'npm', 'npx', 'node', 'go', 'ls', 'cd', 'cat', 'mkdir', 'rm', 'mv', 'cp', 'code', 'pwd', 'echo', 'touch', 'grep', 'find', 'open', 'make', 'python3', 'yarn', 'pnpm', 'curl', 'clear', 'exit'];
 const TM_GIT = ['status', 'add', 'commit', 'push', 'pull', 'fetch', 'checkout', 'switch', 'branch', 'merge', 'rebase', 'stash', 'log', 'diff', 'reset', 'restore', 'tag'], TM_GIT2 = ['cherry-pick'];   // the second only when the first give nothing: git ch → checkout
@@ -247,7 +250,7 @@ addEventListener('keydown', e => {
   if (!tm.busy || !tm.on || e.target === tmIn || e.isComposing || e.code !== 'KeyC' || !e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
   const a = document.activeElement, picked = String(getSelection()) !== '' || !!(a && a.value != null && a.selectionStart !== a.selectionEnd);
   if (picked && !ED_MAC) return;
-  e.preventDefault(); call('termkill').catch(() => {});
+  e.preventDefault(); if (tm.zle) tmType('\x03'); else call('termkill').catch(() => {});
 }, true);
 tmIn.addEventListener('keydown', e => {
   if (e.isComposing) return;

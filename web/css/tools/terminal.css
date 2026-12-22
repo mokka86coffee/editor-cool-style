@@ -23,6 +23,10 @@
   font-size: .9em; color: #4f9a66; text-shadow: 0 -1px 0 rgba(0,0,0,.9); background: linear-gradient(0deg, rgba(5,8,13,.85), rgba(5,8,13,.55) 70%, transparent); }
 #tmMenu[hidden] { display: none; } #tmMenu span.on { color: #d6ffdc; text-shadow: 0 0 7px rgba(125,255,154,.55); }
 #tmIn { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; margin: 0; font: inherit; cursor: var(--mct); }
+/* the line of zsh itself (term-keys.js): no line of the page, an unseen field of one cell at the caret, moved with it by term-view.js */
+#term.zle { overflow-x: hidden; } #term.zle #tmRow { display: none; }
+#term.zle #tmIn { top: auto; bottom: 0; width: var(--tw); height: 1.85em; resize: none; overflow: hidden; white-space: pre; pointer-events: none; }
+#term.zle.hide .tc::after { content: 'скрытый ввод'; position: absolute; left: calc(var(--tw) * 2); top: 0; color: #4f6b56; }
 #tmCur, #term .tc span { background: none; outline: 1px solid rgba(125,255,154,.55); outline-offset: -1px; color: inherit; }
 #term.focus #tmCur, #term.focus .tc span { outline: 0; background: #7dff9a; color: #05080d; text-shadow: none; box-shadow: 0 0 10px 1px rgba(125,255,154,.6); animation: tmblink 1.06s steps(1) infinite; }
 #term.busy #tmCur { background: #4f9a66; box-shadow: none; } #term.busy #tmRow { opacity: .5; }   /* typed on while a command runs: waits, dimmed */

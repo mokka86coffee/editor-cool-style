@@ -32,7 +32,7 @@ function termWidth(cp) {
 
 function termScreen(cols, rows, opt) {
   const AT = termScreen.AT, limit = opt && opt.limit || 1500, colors = { 10: opt && opt.fg || '#6f9272', 11: opt && opt.bg || '#0b110d' };
-  const m = { cols: Math.max(2, cols), rows: null, hist: [], base: 0, alt: false, full: false, wipes: 0, styles: [{ fg: -1, bg: -1, at: 0 }] };   // base: how many rows were dropped from the top of hist; full: the screen was cleared by ESC[2J; wipes: how many times. Both until ESC[!p or ESC c
+  const m = { cols: Math.max(2, cols), rows: null, hist: [], base: 0, alt: false, full: false, wipes: 0, app: false, paste: false, styles: [{ fg: -1, bg: -1, at: 0 }] };   // base: how many rows were dropped from the top of hist; full: the screen was cleared by ESC[2J; wipes: how many times. Both until ESC[!p or ESC c
   let x = 0, y = 0, wrap = true, curOn = true;                  // x === cols: the row is full, the wrap waits for the next character
   let fg = -1, bg = -1, at = 0, cur = 0, bce = 0;               // the pen; cur: its style; bce: the style of what is erased (only the background)
   let moved = true, seen = 0;                                   // seen: rows of hist below this number (counted with base) were taken
@@ -188,6 +188,8 @@ function termScreen(cols, rows, opt) {
   function mode(n, on) {
     if (n === 7) { wrap = on; if (!on) x = Math.min(x, m.cols - 1); }
     else if (n === 25) curOn = on;
+    else if (n === 1) m.app = on;                               // the arrows of an application: ESC O A
+    else if (n === 2004) m.paste = on;                          // a paste comes in brackets
     else if (n === 1049) swap(on, true);
     else if (n === 47 || n === 1047) swap(on, false);
   }
@@ -242,11 +244,11 @@ function termScreen(cols, rows, opt) {
     const c = colors[q[1]]; answer += '\x1b]' + q[1] + ';rgb:' + [1, 3, 5].map(i => c.slice(i, i + 2) + c.slice(i, i + 2)).join('/') + end;
   }
   function soft() {                                             // DECSTR: the modes as at the start, the text stays
-    fg = bg = -1; at = 0; pen(); wrap = curOn = true; here().save = null; m.full = false; m.wipes = 0;
+    fg = bg = -1; at = 0; pen(); wrap = curOn = true; here().save = null; m.full = m.app = false; m.wipes = 0;   // not m.paste: a line of the page may be put in while the shell waits for a paste
   }
   function reset() {                                            // ESC c
     if (m.alt) swap(false, false);
-    fg = bg = -1; at = 0; pen(); display(2); x = y = 0; wrap = curOn = true; main.save = second.save = null; m.full = false; m.wipes = 0;
+    fg = bg = -1; at = 0; pen(); display(2); x = y = 0; wrap = curOn = true; main.save = second.save = null; m.full = m.app = m.paste = false; m.wipes = 0;
   }
 
   // ---- the parser: the state lives between the pieces
