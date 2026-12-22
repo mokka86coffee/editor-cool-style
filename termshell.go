@@ -55,6 +55,7 @@ type shellEvent struct {
 	run, code        int
 	s, cwd, why      string
 	on, killed, gone bool
+	vi               bool // termzle.go
 }
 
 type shellState int
@@ -432,7 +433,18 @@ func (sh *shell) arm() {
 func (sh *shell) drain() {
 	for {
 		select {
-		case <-sh.in:
+		case w := <-sh.in:
+			if sh.zle != nil { // nobody is to wait for what was not typed
+				switch string(w.b) {
+				case zleCdKeys:
+					sh.zle.sent = false
+				case zleRehookKeys:
+					sh.zle.asked = time.Time{}
+				}
+				if w.done != nil {
+					close(w.done)
+				}
+			}
 		default:
 			return
 		}
@@ -966,7 +978,7 @@ func (sh *shell) waitLoop(eof chan struct{}) {
 	sh.track(0)
 	e := shellEvent{kind: "gone", code: code, cwd: sh.cwd, why: sh.why, gone: true}
 	if sh.zle != nil {
-		e.why = sh.zleWhy()
+		e.why, sh.zle.code = sh.zleWhy(), code
 	} else if sh.runID != 0 {
 		e.kind, e.run, e.killed = "end", sh.runID, sh.killed
 	}

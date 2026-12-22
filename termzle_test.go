@@ -485,3 +485,246 @@ func (g *linkRig) see0(t *testing.T) {
 		t.Errorf("termopen without zle: %v", r)
 	}
 }
+
+// Inside a command the editor may read too (vared, zed, select): that is not the end of it.
+func TestZleVared(t *testing.T) {
+	g := newZle(t, "")
+	g.see("> ")
+	still := func(what string) {
+		t.Helper()
+		for limit := time.After(1800 * time.Millisecond); ; {
+			select {
+			case e := <-g.ev:
+				if e.kind == "end" || e.kind == "prompt" {
+					t.Fatalf("%s is taken for the end: %+v", what, e)
+				}
+			case <-limit:
+				return
+			}
+		}
+	}
+	g.keys("x=ab; vared x; echo got-$x; (exit 4)\r")
+	g.kind("begin")
+	still("vared")
+	g.keys("c")
+	still("vared after a key")
+	g.keys("\r")
+	if out, e := g.kind("end"); !strings.Contains(out, "got-abc\n") || e.code != 4 {
+		t.Errorf("vared: %q %+v", out, e)
+	}
+	g.see("> ")
+	g.keys("select y in one two; do echo got-$y; break; done\r")
+	g.kind("begin")
+	still("select")
+	g.keys("2\r")
+	if out, _ := g.kind("end"); !strings.Contains(out, "got-two\n") {
+		t.Errorf("select: %q", out)
+	}
+	g.see("> ")
+	g.keys("vared x; precmd_functions=()\r") // and a hook that is gone is still seen after it
+	g.kind("begin")
+	still("vared")
+	g.keys("\r")
+	g.kind("end")
+	if _, e := g.do("(exit 5)"); e.code != 5 {
+		t.Errorf("after: %+v", e)
+	}
+}
+
+// The page cannot run the hidden widgets, and a folder is gone to once.
+func TestZleForeign(t *testing.T) {
+	g := newZle(t, "")
+	g.see("> ")
+	g.sh.cd("/usr/bin")
+	g.kind("cwd")
+	g.do("cd /usr")
+	quiet := func(what string) {
+		t.Helper()
+		g.keys("\x03") // whatever is begun is dropped
+		n := 0
+		g.until("prompt", func(_ string, e shellEvent) bool {
+			if e.kind == "cwd" || e.kind == "end" {
+				t.Errorf("%s has run a widget: %+v", what, e)
+			}
+			if e.kind == "prompt" {
+				n++
+				if e.cwd != "/usr" {
+					t.Errorf("%s: the folder %q", what, e.cwd)
+				}
+			}
+			return n > 0
+		})
+		select {
+		case e := <-g.ev:
+			if e.kind != "out" {
+				t.Errorf("%s: one more event %+v", what, e)
+			}
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
+	for _, s := range []string{"a" + zleCdKeys + "b", "\x18\x18\x1f\x1f", "a" + zleRehookKeys} {
+		g.keys(s)
+		time.Sleep(200 * time.Millisecond)
+		quiet(strings.Trim(s, "ab"))
+	}
+	g.keys("\x18")
+	g.keys("\x1f")
+	time.Sleep(200 * time.Millisecond)
+	quiet("in two pieces")
+	g.sh.write(shellWrite{b: []byte(zleCdKeys)}) // were it to get through
+	if _, e := g.kind("cwd"); e.on || e.cwd != "/usr" {
+		t.Errorf("the folder of the last time: %+v", e)
+	}
+}
+
+// A line zsh is slow to take up: what is meant for the widget must not get to the program.
+func TestZleSlow(t *testing.T) {
+	g := newZle(t, "zmodload zsh/zselect; slow() { zselect -t 60 }; zle -N zle-line-finish slow; nothing() { : }; zle -N nothing; bindkey '^J' nothing\n")
+	g.see("> ")
+	check := func(what, dir string) {
+		t.Helper()
+		time.Sleep(400 * time.Millisecond)
+		g.keys("\x04")
+		if out, e := g.kind("end"); strings.Contains(out, "^X") || e.code != 0 {
+			t.Errorf("%s: the program got %q %+v", what, out, e)
+		}
+		if _, e := g.kind("cwd"); e.cwd != dir || !e.on {
+			t.Errorf("%s: %+v", what, e)
+		}
+		g.see("> ")
+	}
+	g.keys("cat -v\r")
+	g.sh.cd("/usr")
+	g.kind("begin")
+	check("at once", "/usr")
+	g.keys("sleep 1\r")
+	g.kind("begin")
+	g.keys("cat -v\r")
+	g.sh.cd("/usr/bin")
+	g.kind("end")
+	g.kind("begin")
+	check("typed ahead", "/usr/bin")
+	g.keys("\n") // Enter that runs nothing (a menu, fzf) does not put it off for ever
+	g.sh.cd("/usr")
+	if _, e := g.kind("cwd"); e.cwd != "/usr" {
+		t.Errorf("after Enter without a command: %+v", e)
+	}
+}
+
+// Our folder in the temporary one may be cleaned away, and somebody else's may stand in its place.
+func TestZleFolder(t *testing.T) {
+	g := newZle(t, "")
+	g.see("> ")
+	if err := os.RemoveAll(g.sh.rcDir); err != nil {
+		t.Fatal(err)
+	}
+	g.sh.cd("/usr")
+	if _, e := g.kind("cwd"); e.cwd != "/usr" || !e.on {
+		t.Errorf("cleaned away: %+v", e)
+	}
+	g.see("> ")
+	other := t.TempDir()
+	_ = os.Chmod(other, 0o700)
+	for what, put := range map[string]func() error{
+		"a link":           func() error { return os.Symlink(other, g.sh.rcDir) },
+		"open to everyone": func() error { _ = os.Mkdir(g.sh.rcDir, 0o700); return os.Chmod(g.sh.rcDir, 0o777) },
+	} {
+		_ = os.RemoveAll(g.sh.rcDir)
+		if err := put(); err != nil {
+			t.Fatal(err)
+		}
+		g.sh.cd("/usr/bin")
+		if _, e := g.kind("cwd"); e.on || e.cwd != "/usr" {
+			t.Errorf("%s: %+v", what, e)
+			g.sh.cd("/usr")
+			g.kind("cwd")
+		}
+		if _, err := os.Stat(filepath.Join(g.sh.rcDir, "cd")); err == nil {
+			t.Errorf("%s: written to", what)
+		}
+	}
+	_ = os.RemoveAll(g.sh.rcDir)
+}
+
+// Ctrl+C throws away what is not typed yet: nobody is to go on waiting for it.
+func TestZleDrain(t *testing.T) {
+	sh := &shell{in: make(chan shellWrite, 8), zle: &zleState{sent: true, asked: time.Now()}}
+	c := shellWrite{b: []byte{3}, done: make(chan struct{})}
+	for _, w := range []shellWrite{{b: []byte(zleCdKeys)}, {b: []byte(zleRehookKeys)}, c, {b: []byte("text")}} {
+		sh.write(w)
+	}
+	sh.drain()
+	if sh.zle.sent {
+		t.Error("the change of folder counts as sent")
+	}
+	if !sh.zle.asked.IsZero() {
+		t.Error("the hooks count as asked for")
+	}
+	select {
+	case <-c.done:
+	default:
+		t.Error("the Ctrl+C before will send its signal")
+	}
+	if len(sh.in) != 0 {
+		t.Error("not drained")
+	}
+}
+
+// A new shell is opened while the old one is still ending: the page hears of both, in order.
+func TestZleGone(t *testing.T) {
+	g := newLink(t, "PROMPT='<%~> ' HISTFILE=$HOME/.zsh_history\n")
+	t.Setenv("BEACON_TERM", "zle")
+	g.call("termopen", nil)
+	g.kind("prompt")
+	g.call("termkeys", map[string]any{"s": "trap '' INT HUP; while :; do :; done\r"})
+	g.kind("begin")
+	time.Sleep(200 * time.Millisecond)
+	old := g.shell()
+	g.call("termkeys", map[string]any{"s": "\x03\x03\x03"})
+	for i := 0; i < 100 && !old.over(); i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if r := g.call("termopen", nil); r["fresh"] != true {
+		t.Fatalf("termopen: %v", r)
+	}
+	_, e := g.until(func(_ string, e map[string]any) bool { return e["k"] == "gone" || e["k"] == "prompt" })
+	if e["k"] != "gone" || e["why"] != "killed" || e["gone"] != true {
+		t.Errorf("the old one: %v", e)
+	}
+	if e["k"] != "prompt" {
+		g.kind("prompt")
+	}
+	<-old.done
+	g.call("termkeys", map[string]any{"s": "(exit 6)\r"})
+	if _, e := g.until(func(_ string, e map[string]any) bool { return e["k"] == "gone" || e["k"] == "end" }); e["code"] != 6.0 {
+		t.Errorf("the new one: %v", e)
+	}
+	g.shut()
+}
+
+// The page is told when the keys of the line are those of vi: Esc is then for zsh.
+func TestZleVi(t *testing.T) {
+	g := newLink(t, "PROMPT='<%~> ' HISTFILE=$HOME/.zsh_history\nbindkey -v\n")
+	t.Setenv("BEACON_TERM", "zle")
+	g.call("termopen", nil)
+	if e := g.kind("prompt"); e["vi"] != true {
+		t.Errorf("at the start: %v", e)
+	}
+	for _, w := range []struct {
+		line string
+		vi   any
+	}{{"(exit 3)", true}, {"bindkey -e", nil}, {"true", nil}, {"set -o vi", true}, {"bindkey -N my-vivid emacs; bindkey -A my-vivid main", nil}} {
+		g.call("termkeys", map[string]any{"s": w.line + "\r"})
+		if e := g.kind("end"); e["vi"] != w.vi || w.line == "(exit 3)" && e["code"] != 3.0 {
+			t.Errorf("%s: %v", w.line, e)
+		}
+	}
+	g.shut()
+}
+
+// shut closes the socket and waits for its shell: it may be saving its history in the home that is about to go.
+func (g *linkRig) shut() {
+	sh := g.shell()
+	_ = g.ws.nc.Close()
+	<-sh.done
+}

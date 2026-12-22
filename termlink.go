@@ -121,6 +121,14 @@ func (s *server) termOpen(c *conn, r *request, root string) map[string]any {
 		return res
 	}
 	c.limitWrites(termSendLimit)
+	if l.sh != nil { // still ending, or its last event is on the way: told now, for shellTell will not pass it after the new one
+		e := l.sh.zleLast()
+		m := map[string]any{"ev": "term", "k": e.kind, "code": e.code, "gone": true}
+		if e.why != "" {
+			m["why"] = e.why
+		}
+		_ = c.push(m)
+	}
 	l.gen++
 	gen := l.gen
 	sh, err := zleStart(zsh, dir, s.tmp, r.Cols, r.Rows, func(e shellEvent) { s.shellTell(c, gen, e) })
@@ -170,6 +178,9 @@ func (s *server) shellTell(c *conn, gen int, e shellEvent) {
 		m["cwd"] = s.display(cwd)
 		if e.kind == "end" {
 			m["code"] = e.code
+		}
+		if e.vi {
+			m["vi"] = true
 		}
 		if e.kind == "cwd" && !e.on {
 			m["bad"] = true
