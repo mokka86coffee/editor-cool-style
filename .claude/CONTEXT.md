@@ -76,6 +76,7 @@
 | Cmd/Ctrl+клик, F12 (`defOpen`) | `js/tools/def.js` |
 | фрейм экрана git, текущая ветка под GIT | `js/tools/git.js` |
 | терминал | `js/tools/terminal.js` |
+| экран терминала: модель без DOM (`termScreen`) и её отрисовка (`termView`, палитра `termPalette` из `setTheme`); к живому терминалу пока не подключены | `js/tools/term-screen.js`, `js/tools/term-view.js` |
 | окно коммита | `js/tools/commit.js` |
 | форматирование на сохранении (`fmtBuf`, выключатель `fmtBtn`; для JS/TS — op `fix`, `FIX_EXT`, старый сервер без `fix` → `fmt`); правка всего текста одним шагом истории — `swapText` в `history.js` | `js/tools/format.js` |
 | шейдер облаков, сцены и таблица тем (`THEMES`), `build`, цифры слева, кадр (`drawFrame`, `kick`) | `js/scene/matter.js`, `scenes.js`, `stage.js` |

@@ -1,0 +1,105 @@
+# The drawing of the terminal's screen (web/js/tools/term-view.js) on the real page: themes, fonts and css are the page's own, the shell is not
+# used, the output goes straight into the model. How many rows one change draws, even columns in every font, colours that follow the theme
+# without new nodes, the limit of rows, the caret in its cell, a flood, and no geometry read in the frame that draws.
+#   python3 .claude/tests/term_view.py        SHOT=<folder>: the pictures view.png (was / is) and view-theme.png
+from beacon_test import *
+
+HELP = r"""
+window.$$t = s => [...document.querySelectorAll(s)];
+window.frames = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); };
+window.mk = async (c = 60, r = 12, o = {}) => { if (window.v) v.stop(); document.getElementById('tmLog').textContent = ''; window.v = termView(document.getElementById('tmLog'), termScreen(c, r, { limit: 1500 }), o); if (!o.effects) v.fx(false); await frames(); return v; };
+window.texts = () => $$t('#tmLog .tl').map(e => e.textContent);
+// rows drawn, frame by frame: a new row in the page, or an old one with other contents
+window.spy = () => { const per = []; const ob = new MutationObserver(l => { const s = new Set(); for (const x of l) { const e = x.target; if (e.classList && e.classList.contains('v-r')) s.add(e); for (const a of x.addedNodes) if (a.nodeType === 1) { if (a.classList.contains('v-r')) s.add(a); else for (const b of a.querySelectorAll('.v-r')) s.add(b); } } if (s.size) per.push(s.size); }); ob.observe(v.root, { childList: true, subtree: true }); return { per, end() { ob.disconnect(); return per; } }; };
+// the left edge of every cell with a character, in cells: [text, column wanted, column got]
+window.columns = () => { const x0 = v.root.getBoundingClientRect().left, w = document.querySelector('#term .tp').getBoundingClientRect().width / 100, bad = [];
+  $$t('#tmLog .v-r.v-on').forEach((el, y) => { const row = v.m.rows[y], cells = []; for (let i = 0; i < row.ch.length; i++) if (row.ch[i] !== '') cells.push([i, row.ch[i]]);
+    const it = document.createTreeWalker(el, 4); let k = 0, n;
+    while (n = it.nextNode()) { const fixed = /v-w[12]/.test(n.parentNode.className); let at = 0; while (at < n.data.length) { const [i, ch] = cells[k++], len = fixed ? n.data.length : ch.length, r = document.createRange(); r.setStart(n, at); r.setEnd(n, at + len);
+      const left = (fixed ? n.parentNode : r).getBoundingClientRect().left; if (ch.trim() && Math.abs((left - x0) / w - i) > .12) bad.push([ch, i, +((left - x0) / w).toFixed(2)]); at += len; } } });
+  return bad; };
+"""
+E = '\x1b'
+TABLE = (f'{E}[34mсборка{E}[0m      README.md   {E}[32mweb{E}[0m\r\nmain.go     {E}[1;36mtests{E}[0m       {E}[3mкурсив{E}[0m x\r\n{E}[32m❯{E}[0m a ✔ b ⠋ c   \ue0a0 main {E}[1mжирный{E}[0m|\r\n'
+         '┌────┬────┐ x\r\n│ ab │ вг │ x\r\n└────┴────┘ x\r\n😀 эмодзи  漢字 конец|\r\n12345678901234567890123456789012345678901234567890|')
+def main():
+    s = start(build(), project(), cwd=REPO)
+    with browser() as br:
+        pg = page(br, s.url); ready(pg); pg.add_script_tag(content=HELP)
+        if ev(pg, "$('term').hidden"): key(pg, 'Alt+t', .4)
+        j = pg.evaluate
+        was = j("(() => { const e = tmAdd('x', ''); e.classList.remove('new'); const c = getComputedStyle(e), r = [c.color, c.fontFamily, c.fontSize, c.lineHeight, c.letterSpacing, c.textShadow, e.getBoundingClientRect().height, e.getBoundingClientRect().left]; e.remove(); return r; })()")
+        j("mk().then(() => { v.feed('x\\r\\n'); return frames(); })")
+        now = j("(() => { const e = document.querySelector('#tmLog .v-r'), c = getComputedStyle(e), b = e.getBoundingClientRect(); return [c.color, c.fontFamily, c.fontSize, c.lineHeight, c.letterSpacing, c.textShadow, b.height, b.left]; })()")
+        check('plain output looks as it does now: colour, font, size, spacing, shadow, height, place', was[:6] == now[:6] and abs(was[6] - now[6]) < .1 and abs(was[7] - now[7]) < .1, (was, now))
+
+        # ---- the price
+        r = j("(async () => { await mk(); for (let i = 0; i < 300; i++) v.feed('строка ' + i + '\\r\\n'); await frames(8); v.feed('50%'); await frames(); const nodes = $$t('#tmLog .v-r'); let s = spy(); v.feed('\\r\\x1b[32m99%\\x1b[0m'); await frames(4); const one = s.end(); s = spy(); v.feed('\\r\\nещё'); await frames(4); const next = s.end(); return [one, next, nodes.every(e => e.isConnected)]; })()")
+        check('one change draws one row; the nodes stay', r == [[1], [1], True], r)
+        r = j("(async () => { await mk(); const hits = []; const names = [[Element.prototype, 'getBoundingClientRect'], [Range.prototype, 'getBoundingClientRect']], props = [[Element.prototype, 'scrollHeight'], [Element.prototype, 'clientHeight'], [Element.prototype, 'clientWidth'], [HTMLElement.prototype, 'offsetWidth'], [HTMLElement.prototype, 'offsetHeight'], [HTMLElement.prototype, 'offsetTop']], back = []; const mine = () => { const e = new Error().stack; return /term-view/.test(e) && /at paint|at frame|at draw|at place/.test(e); }; for (const [o, k] of names) { const f = o[k]; o[k] = function () { if (mine()) hits.push(k); return f.call(this); }; back.push(() => { o[k] = f; }); } for (const [o, k] of props) { const d = Object.getOwnPropertyDescriptor(o, k); Object.defineProperty(o, k, { configurable: true, get() { if (mine()) hits.push(k); return d.get.call(this); } }); back.push(() => Object.defineProperty(o, k, d)); } for (let i = 0; i < 60; i++) { v.feed('❯ строка ' + i + '\\r\\n'); if (i % 10 === 0) await frames(1); } await frames(4); back.forEach(f => f()); return hits; })()")
+        check('no geometry is read in the frame that draws', r == [], r)
+        r = j("""(async () => { await mk(60, 20); const s = spy(); let late = 0, t = performance.now(), on = true; const tick = () => { const n = performance.now(); late = Math.max(late, n - t); t = n; if (on) setTimeout(tick, 0); }; tick();
+          for (let i = 0; i < 2000; i++) { v.feed('\\x1b[32m+\\x1b[0m строка потока ' + i + '\\r\\n'); if (i % 100 === 0) await new Promise(r => setTimeout(r, 0)); } await frames(60); on = false; const per = s.end(), l = $$t('#tmLog .v-r'), x = texts();
+          return { max: Math.max(...per), rows: l.length, last: x[x.length - 2], first: x[0], late: Math.round(late), gaps: x.slice(0, -1).some((q, i) => q !== '+ строка потока ' + (i + 2000 - x.length + 1)), bottom: document.getElementById('term').scrollHeight - document.getElementById('term').scrollTop - document.getElementById('term').clientHeight < 2 }; })()""")
+        check('a flood of 2000 lines: at most 100 rows and the screen in a frame', r['max'] <= 120, r)
+        check('then the page holds 1500 rows, all in order, the end is in sight', r['rows'] == 1500 and r['last'] == '+ строка потока 1999' and not r['gaps'] and r['bottom'], r)
+        check('and the page answers meanwhile', r['late'] < 400, r)
+        r = j("(async () => { const b = document.getElementById('term'); b.scrollTop = 200; await frames(); v.feed('новая\\r\\n'.repeat(5)); await frames(6); const a = b.scrollTop; v.bottom(); await frames(); return [a < 400, b.scrollHeight - b.scrollTop - b.clientHeight < 2]; })()")
+        check('scrolled back: new output does not pull the reader down; bottom() does', r == [True, True], r)
+
+        # ---- colours
+        r = j("""(async () => { await mk(); v.feed('\\x1b[34mсиний\\x1b[0m \\x1b[31mкрасный\\x1b[0m \\x1b[32mзел\\x1b[0m \\x1b[38;5;208m208\\x1b[0m \\x1b[38;2;10;20;30mтёмный\\x1b[0m \\x1b[38;2;10;20;30;48;2;200;200;200mна светлом\\x1b[0m \\x1b[7mинв\\x1b[0m \\x1b[1mж\\x1b[0m \\x1b[2mт\\x1b[0m \\x1b[3mк\\x1b[0m \\x1b[4mп\\x1b[0m'); await frames();
+          const e = $$t('#tmLog .v-r span'), col = i => getComputedStyle(e[i]).color, all = $$t('#tmLog *'), t0 = themeI, a = [0, 1, 2].map(col); setTheme(4); await frames(); const b = [0, 1, 2].map(col), all2 = $$t('#tmLog *'); setTheme(t0); await frames();
+          const c = getComputedStyle; return { a, b, same: all.length === all2.length && all.every((x, i) => x === all2[i]), n208: col(3), dark: col(4), dark2: col(5), inv: [col(6), c(e[6]).backgroundColor !== 'rgba(0, 0, 0, 0)'], bold: c(e[7]).fontWeight, dim: col(8) !== 'rgb(111, 146, 114)', it: c(e[9]).fontStyle, un: c(e[10]).textDecorationLine }; })()""")
+        check('another theme: the blue cell already drawn has another colour, red and green the same, no new nodes', r['a'][0] != r['b'][0] and r['a'][1:] == r['b'][1:] == ['rgb(255, 107, 112)', 'rgb(125, 255, 154)'] and r['same'], r)
+        check('256 colours as sent; dark text is lifted unless it has its own background', r['n208'] == 'rgb(255, 135, 0)' and r['dark'] != 'rgb(10, 20, 30)' and r['dark2'] == 'rgb(10, 20, 30)', r)
+        check('inverse, bold, dim, italic, underlined', r['inv'] == ['rgb(5, 8, 13)', True] and r['bold'] == '700' and r['dim'] and r['it'] == 'italic' and r['un'] == 'underline', r)
+
+        # ---- columns in every font
+        j("(async () => { await mk(60, 12); window.fi0 = fi; })()"); n = j('FONTS.length'); check('ten fonts', n == 10, n)
+        for i in range(n):
+            bad = j("async ([i, t]) => { setFont(i); await document.fonts.ready; v.clear(); v.feed(t); await frames(4); await document.fonts.ready; await frames(4); return [columns(), $$t('#tmLog .v-r').length]; }", [i, TABLE])
+            check(f'even columns: {j(f"FONTS[{i}][0]")}', bad == [[], 8], bad)
+        check('the icon of a branch is ⎇, in the model it stays', j("[texts()[2].includes('⎇ main'), v.m.text(v.m.rows[2]).includes('\\ue0a0')]") == [True, True], j('texts()'))
+        j('setFont(fi0)'); time.sleep(.2)
+
+        # ---- the caret, the past, the other screen
+        r = j("""(async () => { await mk(20, 6); const at = () => { const c = document.querySelector('#term .tc'), b = c.getBoundingClientRect(), o = v.root.getBoundingClientRect(), w = document.querySelector('#term .tp').getBoundingClientRect().width / 100, h = document.querySelector('#tmLog .v-r.v-on').getBoundingClientRect().height, y0 = document.querySelector('#tmLog .v-r.v-on').getBoundingClientRect().top; return [c.hidden, Math.round((b.left - o.left) / w * 10) / 10, Math.round((b.top - y0) / h * 10) / 10, c.textContent]; };
+          const out = []; v.feed('abc\\r\\nпривет\\x1b[3D'); await frames(); out.push(at()); v.feed('\\x1b[A'); await frames(); out.push(at()); v.feed('\\x1b[?25l'); await frames(); out.push(at()[0]); v.feed('\\x1b[?25h' + '\\r\\nслово '.repeat(3) + 'длинная строка с переносом через край и ещё раз\\r\\n'.repeat(4)); await frames(); out.push(at()); return out; })()""")
+        check('the caret is in its cell, hides with ?25l, and stays right under wrapped lines of the past', r == [[False, 3, 1, 'в'], [False, 3, 0, ' '], True, [False, 0, 5, ' ']], r)
+        r = j("(async () => { await mk(20, 4); v.feed('0123456789'.repeat(5) + '\\r\\nкороткая\\r\\n'); await frames(); const a = texts(); v.feed('a\\r\\nb\\r\\nc\\r\\nd\\r\\n'); await frames(); return [a, texts()]; })()")
+        check('a soft wrap is one line, on the screen and in the past', r[0][:2] == ['0123456789' * 5, 'короткая'] and r[1] == ['0123456789' * 5, 'короткая', 'a', 'b', 'c', 'd', ''], r)
+        r = j("(async () => { await mk(20, 4); v.feed('до\\r\\nещё'); await frames(); v.feed('\\x1b[?1049h\\x1b[Hvim'); await frames(); const a = texts(); v.feed('\\x1b[?1049l'); await frames(); const b = texts(); v.clear(); await frames(); const c = texts(); v.caret(false); await frames(); return [a, b, c, texts()]; })()")
+        check('the second screen replaces the first and gives it back; clear() empties; no caret, no blank row', r == [['vim', '', '', ''], ['до', 'ещё'], [''], []], r)
+        r = j("(async () => { await mk(20, 4); v.show(false); v.feed('пока закрыто'); await frames(); const a = texts(); v.show(true); await frames(); return [a, texts()]; })()")
+        check('closed: parsed, not drawn; opened: it is there', r[0] in ([], ['']) and r[1] == ['пока закрыто'], r)
+        r = j("(async () => { let got = '', n = 0; await mk(20, 4, { answer: s => { got += s; }, parsed: k => { n += k; } }); v.feed('ab\\x1b[6n'); const at = got; await frames(); return [at, n, v.size()]; })()")
+        check('the answer comes at once, what is parsed is counted, size() gives the grid', r[0] == '\x1b[1;3R' and r[1] == 6 and r[2]['cols'] >= 20 and r[2]['rows'] >= 4, r)
+
+        # ---- the flash and the decoding
+        r = j("""(async () => { await mk(60, 12, { effects: true }); const real = 'итоговая строка вывода команды'; v.feed(real + '\\r\\nприглашение'); const seen = new Set(); let flash = false; for (let i = 0; i < 40; i++) { await frames(1); seen.add(texts()[0]); flash = flash || !!document.querySelector('#tmLog .tl.new'); } const end = texts();
+          v.feed('\\r\\n' + 'x строка\\r\\n'.repeat(40)); await frames(2); const flood = $$t('#tmLog .tl.new').length; return [seen.size > 2, flash, end, flood]; })()""")
+        check('a finished line is decoded and flashes, the unfinished one is not touched; a big portion is calm', r[0] and r[1] and r[2] == ['итоговая строка вывода команды', 'приглашение'] and r[3] <= 2, r)
+        if os.environ.get('SHOT'): shots(pg, j, os.environ['SHOT'])
+        j("v.stop()"); check('stop() leaves nothing', j("$$t('.tv, .tp').length") == 0)
+        check('no errors on the page', pg.errs == [], pg.errs)
+    done('term_view')
+
+def shots(pg, j, folder):
+    pg.keyboard.press('Escape'); open_file(pg, 'app.ts'); time.sleep(.5)
+    P, R, G, Y, B, M, C, W, D, X = '\x1b[38;2;79;209;160m', '\x1b[31m', '\x1b[32m', '\x1b[33m', '\x1b[34m', '\x1b[35m', '\x1b[36m', '\x1b[37m', '\x1b[90m', '\x1b[0m'
+    out = [f'{P}beacon ❯ {W}git status{X}', 'On branch main', 'Changes to be committed:', f'\t{G}modified:   web/index.html{X}', f'\t{G}new file:   web/js/tools/term-view.js{X}', 'Changes not staged for commit:', f'\t{R}modified:   web/css/terminal.css{X}', f'\t{R}deleted:    старый файл.txt{X}', '',
+           f'{P}beacon ❯ {W}ls{X}', f'{B}live{X}        README.md   {B}scene{X}       term.go', f'{B}web{X}         HOTKEYS.md  {G}build.sh{X}    {M}logo.png{X}', f'main.go     go.mod      {C}link{X}        ws.go', '',
+           f'{P}beacon ❯ {W}npm test{X}', f'⠋ установка {G}██████████{D}░░░░░░{X} 62% {Y}⚠ 2{X}', f'{G}✔{X} терминал │ {G}12 passed{X} │ {D}0.8s{X}', f'{R}✘{X} рельса   │ {R}1 failed{X}  │ {D}1.2s{X}', f'\x1b[30;42m PASS {X} \x1b[1mтема{X} 🚀 готово 漢字 │', f'{C}main{X} on {M}\ue0a0 main{X} {R}[!?]{X}', f'{G}❯{X} ']
+    pg.evaluate("$ => { v.stop(); document.getElementById('tmRow').style.display = 'none'; document.getElementById('term').classList.add('focus'); tmLog.textContent = ''; setTheme(0); setFont(0); }", None)
+    def clip(name):
+        time.sleep(1.8); b = j("(() => { const b = document.getElementById('term').getBoundingClientRect(); return { x: b.x - 24, y: b.y - 10, width: Math.min(innerWidth - b.x + 24, b.width + 60), height: 380 }; })()"); f = os.path.join(TMP, name); pg.screenshot(path=f, clip=b); return f
+    pg.evaluate("l => { for (const t of l) { const p = t.replace(/\\x1b\\[[0-9;]*m/g, '').match(/^(beacon ❯ )(.+)/); if (!p) { tmWrite(t + '\\r\\n'); continue; } const e = tmAdd('', 'cmd'), b = e.appendChild(document.createElement('b')); b.textContent = p[1]; e.append(p[2]); } }", out); a = clip('a.png')
+    j("async t => { tmLog.textContent = ''; await mk(48, 24); v.feed(t); await frames(4); }", '\r\n'.join(out)); b = clip('b.png'); print('      size()', j('v.size()'), 'wide', j("document.getElementById('term').scrollWidth - document.getElementById('term').clientWidth"))
+    j("setTheme(5)"); c = clip('c.png')
+    import base64
+    def join(files, dst):
+        p2 = pg.context.browser.new_page(viewport={'width': 1700, 'height': 1200}, device_scale_factor=1); im = ''.join(f'<figure><figcaption>{t}</figcaption><img src="data:image/png;base64,{base64.b64encode(open(f, "rb").read()).decode()}"></figure>' for t, f in files)
+        p2.set_content('<style>body{margin:0;background:#05080d;color:#8fb59a;font:15px monospace;display:inline-flex;gap:14px;padding:12px}figure{margin:0}figcaption{padding:0 0 8px}img{zoom:1.6;display:block}</style>' + im); p2.locator('body').screenshot(path=dst); p2.close()
+    os.makedirs(folder, exist_ok=True); join([('было', a), ('стало', b)], os.path.join(folder, 'view.png')); join([('стало, тема «уголь»', c)], os.path.join(folder, 'view-theme.png'))
+main()
