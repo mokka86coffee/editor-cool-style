@@ -75,7 +75,8 @@ type shellCmd struct{ line, dir string }
 type shellWrite struct {
 	b          []byte
 	cmd        bool
-	cols, rows int // with cmd
+	cols, rows int  // with cmd
+	drop       bool // what was typed before and is not read yet is thrown away first
 	done       chan struct{}
 }
 
@@ -832,6 +833,9 @@ func (sh *shell) writeLoop() {
 			if w.cmd {
 				_ = ptySetTermios(sh.master, sh.modes)
 				_ = ptySize(sh.master, w.cols, w.rows)
+			}
+			if w.drop {
+				_ = ptyDropInput(sh.master)
 			}
 			_, _ = sh.master.Write(w.b) // an error: the terminal is closed, waitLoop tells
 			if w.done != nil {

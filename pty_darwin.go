@@ -30,3 +30,9 @@ func ptySlave(master *os.File) (string, error) {
 	}
 	return string(name[:n]), nil
 }
+
+// ptyDropInput throws away what is typed and not read yet; the output stays.
+func ptyDropInput(master *os.File) error {
+	in := int32(1) // FREAD
+	return ptyIoctl(master, syscall.TIOCFLUSH, unsafe.Pointer(&in))
+}

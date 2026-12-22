@@ -15,22 +15,23 @@
 #        that beats the start of git starts it over); the tick is off at each opening
 #   LNK  a failed commit: file names in the log, and in the note under the list (LNK3), are links; a click opens the file (at line:col when the output has one), the window closes
 #   python3 .claude/tests/commit_term.py [binary]      (no binary: build this tree)
-import os, sys, subprocess, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import os, re, sys, subprocess, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
-from term_orphan import WS
+from term_orphan import WS, ways
 
 binary = sys.argv[1] if len(sys.argv) > 1 else build()
 def git(d, *a): return subprocess.run(['git', '-C', d] + list(a), capture_output=True, text=True).stdout
 
 # ---- D33, over the socket: what the server sends is what the command printed
-s0 = start(binary, project({'a.txt': 'x\n'})); w = WS(s0.url); root = w.call('hello', sid='D33')['dir']
-out, end = w.term(root, r"printf 'a\036b\0360\036/\036c\001\033[0m\n'; false")
-check('D33a 0x1e, 0x01, ESC arrive intact; a fake mark "<1e>0<1e>/<1e>" changes neither the code (1) nor the folder',
-      out == 'a\x1eb\x1e0\x1e/\x1ec\x01\x1b[0m\n' and end['code'] == 1 and end['cwd'] not in ('/', ''), (out, end))
-out, end = w.term(root, 'ps -ww -o args= -p $$; echo tail')
-check('D33b the shell\'s own command line (ps) does not hold the mark: output is whole, code 0',
-      ('printf' in out or ' +Z -il' in out) and out.endswith('tail\n') and end['code'] == 0, (out[-120:], end))
-stop(s0)
+for way in ways():
+    s0 = start(binary, project({'a.txt': 'x\n'})); w = WS(s0.url); root = w.call('hello', sid='D33')['dir']
+    out, end = w.term(root, r"printf 'a\036b\0360\036/\036c\001\033[0m\n'; false")
+    check(way + ' D33a 0x1e, 0x01, ESC arrive intact; a fake mark "<1e>0<1e>/<1e>" changes neither the code (1) nor the folder',
+          out == 'a\x1eb\x1e0\x1e/\x1ec\x01\x1b[0m\n' and end['code'] == 1 and end['cwd'] not in ('/', ''), (out, end))
+    out, end = w.term(root, 'ps -ww -o args= -p $$; echo tail')
+    check(way + ' D33b the shell\'s own command line (ps) does not hold the mark: output is whole, code 0',
+          ('printf' in out or re.search(r'zsh (\+Z )?-il\n', out)) and out.endswith('tail\n') and end['code'] == 0, (out[-120:], end))
+    stop(s0)
 
 # ---- the commit window
 d = project({'a.txt': 'one\n'}, git=True)

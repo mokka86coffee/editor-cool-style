@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -297,4 +298,95 @@ precmd_functions+=(seen meter)
 	}
 	out, _ := g.do(`printf '%d commands, %.2f ms each\n' $NUM $(( SUM * 1000 / NUM ))`)
 	t.Log(filepath.Base(g.sh.rcDir), out)
+}
+
+// Without BEACON_TERM a zsh user gets the line editor of zsh; "shell" and "line"
+// bring the earlier ways back, and another shell never has a live one.
+func TestZleDefault(t *testing.T) {
+	g := newLink(t, "PROMPT='<%~> ' HISTFILE=$HOME/.zsh_history\n")
+	for _, set := range []struct {
+		mode, shell string
+		live        bool
+	}{{"shell", "/bin/zsh", false}, {"line", "/bin/zsh", false}, {"", "/bin/bash", false}, {"", "/bin/sh", false}, {"", "/bin/zsh", true}} {
+		t.Setenv("BEACON_TERM", set.mode)
+		t.Setenv("BEACON_SHELL", set.shell)
+		if r := g.call("termopen", map[string]any{"cols": 80, "rows": 20}); r["ok"] != true || r["live"] != set.live {
+			t.Errorf("%+v: termopen: %v", set, r)
+		}
+	}
+	if r := g.call("term", map[string]any{"text": "echo no"}); r["err"] != "bad command" {
+		t.Errorf("a line of the page: %v", r)
+	}
+}
+
+// An Esc the program has not read dies with it at Ctrl+C, as in any terminal:
+// left behind, it would make one key with the first letter of the next line.
+func TestZleEscThenC(t *testing.T) {
+	g := newZle(t, "")
+	g.see("> ")
+	g.keys("seq 1 300; sleep 30\r")
+	g.kind("begin")
+	g.see("\n300\n")
+	g.keys("\x1b")
+	time.Sleep(100 * time.Millisecond)
+	g.keys("\x03")
+	if _, e := g.kind("end"); e.code != 130 {
+		t.Errorf("stopped: %+v", e)
+	}
+	g.see("> ")
+	if out, e := g.do("echo ok"); !strings.HasPrefix(out, "ok\n") || e.code != 0 {
+		t.Errorf("the next line: %q %+v", out, e)
+	}
+	// What is typed right after Ctrl+C, without waiting for the prompt, is kept.
+	g.keys("sleep 30\r")
+	g.kind("begin")
+	time.Sleep(200 * time.Millisecond)
+	g.keys("lost\x1b")
+	g.keys("\x03")
+	g.keys("echo af")
+	g.keys("ter\r")
+	g.kind("end")
+	if out, e := g.kind("end"); !strings.Contains(out, "\nafter\n") || strings.Contains(out, "lost") || e.code != 0 {
+		t.Errorf("typed after Ctrl+C: %q %+v", out, e)
+	}
+	g.see("> ")
+	// And without Ctrl+C a line typed ahead reaches zsh as before.
+	g.keys("sleep 1\r")
+	g.kind("begin")
+	g.keys("echo ahead\r")
+	g.kind("end")
+	if out, e := g.kind("end"); !strings.Contains(out, "\nahead\n") || e.code != 0 {
+		t.Errorf("typed ahead: %q %+v", out, e)
+	}
+}
+
+// ptyDropInput takes what is typed and leaves what is printed, both not read by anybody yet.
+func TestPtyDropInput(t *testing.T) {
+	m, s, err := ptyOpen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	defer s.Close()
+	a, err := ptyAttr(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Lflag &^= syscall.ECHO
+	if err := ptySetTermios(s, a); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = s.WriteString("printed\n")
+	_, _ = m.WriteString("whole\nhalf\x1b")
+	if err := ptyDropInput(m); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = m.WriteString("next\n")
+	b := make([]byte, 100)
+	if n, _ := s.Read(b); string(b[:n]) != "next\n" {
+		t.Errorf("typed: %q", b[:n])
+	}
+	if n, _ := m.Read(b); string(b[:n]) != "printed\r\n" {
+		t.Errorf("printed: %q", b[:n])
+	}
 }

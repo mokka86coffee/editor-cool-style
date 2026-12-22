@@ -35,7 +35,7 @@ def served(br, mode, cwd):
     pg.keyboard.down('Meta'); pg.mouse.click(box[0], box[1]); pg.keyboard.up('Meta')
     c('Cmd+click shows the declaration', waits(pg, "!$('df').hidden && /function greet/.test($('dfCode').textContent)", 'def card')); key(pg, 'Escape')
     if ev(pg, "$('term').hidden"): key(pg, 'Alt+t')
-    pg.focus('#tmIn'); pg.keyboard.type('echo smoke-$((40+2))'); key(pg, 'Enter')
+    term_run(pg, 'echo smoke-$((40+2))')
     c('the terminal runs a command', waits(pg, "/smoke-42/.test($('tmLog').textContent)", 'terminal output', 15))
     open_file(pg, 'calc.js'); pg.focus('#ta'); key(pg, 'Alt+l')
     c('Live prints next to the line', waits(pg, "/42/.test([...document.querySelectorAll('#hl .lv')].map(e => e.textContent).join(' '))", 'live', 20)); key(pg, 'Alt+l')

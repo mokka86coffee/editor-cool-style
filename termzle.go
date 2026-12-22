@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// The live shell with the line editor of zsh on (BEACON_TERM=zle). The page
+// The live shell with the line editor of zsh on: what a zsh user gets. The page
 // sends keys and zsh draws the prompt, the line, its hints and its history;
 // the server only learns from the marks where a command begins and ends. The
 // process, the queue and the terminal are those of termshell.go. The events:
@@ -69,7 +69,7 @@ type zleState struct {
 	code   int // of the shell itself, once it is dead
 }
 
-// zleHooks is the .zshenv of a shell with its line editor on (BEACON_TERM=zle).
+// zleHooks is the .zshenv of a shell with its line editor on.
 // Like shellHooks it gives ZDOTDIR back and reads the user's own .zshenv; the
 // rest is up to zsh and the user's rc files: the prompt, the history, Tab.
 //
@@ -163,8 +163,10 @@ func zleReads(t *syscall.Termios) bool {
 	return t.Lflag&(syscall.ICANON|syscall.ECHO) == 0 && t.Iflag&syscall.INLCR != 0
 }
 
-// zleOn tells whether the live shell is to have its line editor.
-func zleOn() bool { return os.Getenv("BEACON_TERM") == "zle" }
+// zleOn tells whether the live shell is to have its line editor. It has one
+// unless BEACON_TERM=shell asks for the shell of step 1, whose line is the
+// page's own. Whether there is a live shell at all is up to shellOn.
+func zleOn() bool { return os.Getenv("BEACON_TERM") != "shell" }
 
 func zleStart(zsh, dir, tmp string, cols, rows int, emit func(shellEvent)) (*shell, error) {
 	return shellOpen(zsh, dir, tmp, &zleState{cols: cols, rows: rows}, emit)
@@ -521,7 +523,8 @@ func (sh *shell) zleStop(s string, now time.Time) {
 	sh.drain()
 	sh.killed, sh.cut, z.cutAt = true, id, now
 	sh.room.Broadcast()
-	w := shellWrite{b: []byte(s), done: make(chan struct{})}
+	// An Esc nobody has read would make one key with the first letter of the next line.
+	w := shellWrite{b: []byte(s), drop: true, done: make(chan struct{})}
 	sh.write(w)
 	go func() {
 		select {

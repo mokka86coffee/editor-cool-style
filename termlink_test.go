@@ -45,7 +45,7 @@ func newLink(t *testing.T, rc string) *linkRig {
 	t.Setenv("ZDOTDIR", "")
 	os.Unsetenv("ZDOTDIR")
 	t.Setenv("BEACON_SHELL", "/bin/zsh")
-	t.Setenv("BEACON_TERM", "") // the live shell is what one gets without it
+	t.Setenv("BEACON_TERM", "shell") // the line is the page's; the tests of the line editor set "zle"
 	root := filepath.Join(home, "project")
 	if err := os.Mkdir(root, 0o700); err != nil {
 		t.Fatal(err)
@@ -456,7 +456,7 @@ func TestShellSweep(t *testing.T) {
 // With BEACON_TERM=line, and with a shell that is not zsh, each line has a shell of its own.
 func TestShellLinkOff(t *testing.T) {
 	g := newLink(t, "")
-	for _, set := range [][2]string{{"line", "/bin/zsh"}, {"", "/bin/sh"}, {"shell", "/bin/sh"}} {
+	for _, set := range [][2]string{{"line", "/bin/zsh"}, {"", "/bin/sh"}, {"shell", "/bin/sh"}, {"zle", "/bin/sh"}} {
 		t.Setenv("BEACON_TERM", set[0])
 		t.Setenv("BEACON_SHELL", set[1])
 		g.do("Q=1", "", 0)

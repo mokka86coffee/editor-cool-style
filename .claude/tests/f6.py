@@ -100,7 +100,8 @@ with browser() as br:
     check('Mac: Cmd+E is cancelled and steps; Alt+E, Alt+Shift+E, Cmd+Shift+E, Ctrl+E (end of line) take nothing', a == [True, 1] and all(x == [False, 1] for x in b) and text(pg) == t0, [a, b])
     ev(pg, "setEdH(0)"); time.sleep(.3)
     check('console clean', not pg.errs, pg.errs)
-    pg.close()
+    pg.close(); stop(srv); os.environ['BEACON_TERM'] = 'line'                      # on Windows the line of the terminal is Beacon's own
+    srv = start(BIN, d, cwd=REPO, home=tempfile.mkdtemp(prefix='home-', dir=TMP))
     pw = page(br, srv.url, "Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'Win32' })"); ready(pw); time.sleep(.3)
     w = [ev(pw, DISP + f"({o})") for o in ("{ ctrlKey: true }", "{ metaKey: true }", "{ altKey: true }", "{ ctrlKey: true, shiftKey: true }")]
     check('Windows: Ctrl+E is cancelled and steps; Win+E, Alt+E, Ctrl+Shift+E take nothing', w[0] == [True, 1] and all(x == [False, 1] for x in w[1:]), w)

@@ -26,6 +26,7 @@ type conn struct {
 	rw    *bufio.ReadWriter
 	nc    net.Conn
 	wmu   sync.Mutex
+	shut  bool // the close frame has gone out, nothing may follow it; under wmu
 	mu    sync.Mutex
 	watch map[string]watched // rel path -> the folder it was opened in and the mtime the page knows
 
@@ -212,6 +213,10 @@ func (c *conn) read() ([]byte, error) {
 func (c *conn) frame(op byte, p []byte) error {
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
+	if c.shut { // a slow answer or the end of what ran is late
+		return net.ErrClosed
+	}
+	c.shut = op == 8
 	c.dmu.Lock()
 	if c.writeMax > 0 && c.nc != nil {
 		_ = c.nc.SetWriteDeadline(time.Now().Add(c.writeMax))

@@ -2,16 +2,18 @@
 #   page: Ctrl+C with the focus in the line, after a click on the output, with output text selected, in the code,
 #         after Esc; Cmd+C; after a reload, a cut socket, the panel closed and opened again
 #   server: children in the background, a pipe, a wrapper script, SIGINT ignored: nothing is left, the run ends
+# The page goes through the line of zsh itself and through the shell of step 1 (BEACON_TERM=shell); set, BEACON_TERM leaves one. The server
+# part is of the shell of step 1 ("termkill"): Ctrl+C with the line of zsh is a key, its cases are in termzle_test.go.
 #   python3 .claude/tests/term_stop.py [binary]
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
-from term_orphan import WS, tree, alive, reap, sleeps, live, foreground
+from term_orphan import WS, tree, alive, reap, sleeps, live, foreground, ways
 
 BUSY = "document.getElementById('term').classList.contains('busy')"
 
 def run_cmd(pg, cmd):
-    pg.focus('#tmIn'); pg.keyboard.insert_text(cmd); key(pg, 'Enter', .2)
+    term_run(pg, cmd, end=False)
     return waits(pg, BUSY, 'busy', 3) and wait_sleep(cmd)
 def wait_sleep(cmd):
     n = cmd.split('sleep ')[1].split()[0].strip(";'\"")
@@ -21,12 +23,14 @@ def wait_sleep(cmd):
         time.sleep(.1)
     return False
 def stopped(pg, n, what, t=4):
+    what = os.environ.get('BEACON_TERM', '') + ' ' + what
     ok = waits(pg, '!' + BUSY, what + ': the prompt back', t); end = time.time() + t
     while sleeps(n) and time.time() < end: time.sleep(.1)
     left = sleeps(n); reap(left)
     check(what + ': stops (prompt back, no sleep left)', ok and not left, (ok, left))
 
-def page_cases(binary):
+def page_cases(binary, way):
+    print('      -- BEACON_TERM=' + way); check_ = lambda name, *a: check((way or 'default') + ' ' + name, *a)
     s = start(binary, project({'app.ts': 'const a = 1\n'}))
     with browser() as br:
         pg = page(br, s.url); ready(pg); open_file(pg, 'app.ts')
@@ -44,10 +48,10 @@ def page_cases(binary):
         run_cmd(pg, 'sleep 204'); pg.focus('#ta'); time.sleep(.1); key(pg, 'Control+c'); stopped(pg, 204, '1d Ctrl+C with the focus in the code')
         run_cmd(pg, 'sleep 205'); key(pg, 'Escape'); print('      after Esc, focus:', ev(pg, 'document.activeElement.id')); key(pg, 'Control+c'); stopped(pg, 205, '1e Ctrl+C after Esc')
         # 2 the keys
-        run_cmd(pg, 'sleep 206'); key(pg, 'Meta+c'); time.sleep(1); check('2a Cmd+C copies, it does not stop (no new key)', ev(pg, BUSY) and sleeps(206)); key(pg, 'Control+c'); stopped(pg, 206, '2a then Ctrl+C')
+        run_cmd(pg, 'sleep 206'); key(pg, 'Meta+c'); time.sleep(1); check_('2a Cmd+C copies, it does not stop (no new key)', ev(pg, BUSY) and sleeps(206)); key(pg, 'Control+c'); stopped(pg, 206, '2a then Ctrl+C')
         run_cmd(pg, 'sleep 215'); pg.evaluate('termToggle(false)'); time.sleep(.3)
         print('      panel closed from the code: hidden', ev(pg, "document.getElementById('term').hidden"))
-        if ev(pg, "document.getElementById('term').hidden"): pg.focus('#ta'); key(pg, 'Control+c'); time.sleep(1); check('4d Ctrl+C in the code with the panel closed does not stop the hidden command', ev(pg, BUSY) and sleeps(215)); pg.evaluate('termToggle(true)'); time.sleep(.3)
+        if ev(pg, "document.getElementById('term').hidden"): pg.focus('#ta'); key(pg, 'Control+c'); time.sleep(1); check_('4d Ctrl+C in the code with the panel closed does not stop the hidden command', ev(pg, BUSY) and sleeps(215)); pg.evaluate('termToggle(true)'); time.sleep(.3)
         key(pg, 'Control+c'); stopped(pg, 215, '4d then Ctrl+C with the panel open')
         # 4 the page
         run_cmd(pg, 'sleep 207'); key(pg, 'Alt+t', .3); key(pg, 'Alt+t', .3)
@@ -55,7 +59,7 @@ def page_cases(binary):
         key(pg, 'Control+c'); stopped(pg, 207, '4a Ctrl+C after the panel was closed and opened')
         run_cmd(pg, 'sleep 208'); cut_socket(pg); restore_socket(pg); stopped(pg, 208, '4b a cut socket')
         run_cmd(pg, 'sleep 209'); pg.reload(); ready(pg); stopped(pg, 209, '4c a reload', 6)
-        check('page: no errors', not pg.errs, pg.errs)
+        check_('page: no errors', not pg.errs, pg.errs)
     stop(s)
 
 def server_cases(binary):
@@ -90,5 +94,6 @@ def live_cases(w, root):                                                      # 
 
 if __name__ == '__main__':
     binary = sys.argv[1] if len(sys.argv) > 1 else build()
-    server_cases(binary); page_cases(binary)
+    for way in ways(): page_cases(binary, way)
+    os.environ.setdefault('BEACON_TERM', 'shell'); server_cases(binary)
     done('term_stop')

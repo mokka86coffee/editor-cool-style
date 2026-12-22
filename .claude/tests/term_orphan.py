@@ -4,7 +4,8 @@
 # behind, least of all spinning at full CPU. With the live shell the background
 # ("sleep 300 &") goes too, as when the window of a terminal is closed; what the
 # user let go of (nohup, disown) survives all of these. On the prior path
-# (bash, BEACON_TERM=line) any background survives. The same
+# (bash, BEACON_TERM=line) any background survives. BEACON_TERM set: only that way
+# of the terminal; not set: the line of zsh itself, then the shell of step 1. The same
 # holds for a Live run and what its file started (D05) and for a commit
 # waiting for its message; behind it is one "beacon guard" per server.
 #   python3 .claude/tests/term_orphan.py [binary] [abcdefgh]      (no binary: build this tree)
@@ -15,8 +16,14 @@ from beacon_test import *
 
 def live():                                                                   # zsh and not BEACON_TERM=line: one live shell per socket
     return os.environ.get('BEACON_TERM') != 'line' and os.path.basename(os.environ.get('BEACON_SHELL') or os.environ.get('SHELL', '')) == 'zsh'
+def zle():                                                                    # and its line is that of zsh itself
+    return live() and os.environ.get('BEACON_TERM') != 'shell'
+def ways():                                                                   # the ways of the terminal a scenario goes through, one after the other
+    if 'BEACON_TERM' in os.environ or not live(): yield os.environ.get('BEACON_TERM', ''); return
+    for m in ('zle', 'shell'): os.environ['BEACON_TERM'] = m; yield m
+    del os.environ['BEACON_TERM']
 def foreground(pids):                                                         # without the live shell itself, which outlives its commands
-    return [p for p, v in alive(pids).items() if ' +Z -il' not in v]
+    return [p for p, v in alive(pids).items() if not re.search(r'zsh (\+Z )?-il$', v)]
 
 class WS:
     def __init__(s, url):
@@ -44,7 +51,7 @@ class WS:
         elif n == 127: n = struct.unpack('>Q', s.rd(8))[0]
         pl = s.rd(n)
         return {'ev': 'CLOSE'} if h[0] & 15 == 8 else json.loads(pl)
-    def call(s, op, **a):
+    def call(s, op, /, **a):
         s.id += 1; s.send(dict(id=s.id, op=op, **a))
         while True:
             r = s.recv()
@@ -57,7 +64,20 @@ class WS:
                 if f(e): s.evs.remove(e); return e
             s.evs.append(s.recv())
         raise AssertionError('no event')
+    def begin(s, root, text):                                                 # starts a command: the answer to "term", or an ok once the line of zsh has run it
+        if not zle(): return s.call('term', text=text, root=root)
+        r = s.call('termopen', root=root, cols=200, rows=50); assert r.get('live'), r
+        if r.get('fresh'): s.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'prompt', 20)
+        r = s.call('termkeys', s=text + '\r', root=root); assert r.get('ok'), r
+        s.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'begin', 10); s.evs = [e for e in s.evs if e.get('k') != 'out']; return r
+    def interrupt(s, root): return s.call('termkeys', s='\x03', root=root) if zle() else s.call('termkill')
     def term(s, root, text, t=10):                                            # runs a command to its end: (output, end event)
+        if zle():
+            s.begin(root, text); out = ''
+            while True:
+                e = s.until(lambda e: e.get('ev') == 'term' and e.get('k') in ('out', 'end', 'gone'), t)
+                if e['k'] != 'out': return re.sub(r'(\x1b\[\d*m)*%(\x1b\[\d*m)* +\r \r$', '', out).replace('\r\n', '\n'), e   # zsh clears the row for its prompt (prompt_sp) before it tells the end
+                out += e['s']
         r = s.call('term', text=text, root=root); assert r.get('ok'), r; out = ''
         while True:
             e = s.until(lambda e: e.get('ev') == 'term' and e.get('run') == r['run'], t)
@@ -97,7 +117,7 @@ def sleeps(n):                                                                # 
 def server_dies(binary, sig, name):
     """a/b/c: a foreground command runs, the server gets sig: nothing of it is left behind, the guard included."""
     s, w, root = session(binary)
-    r = w.call('term', text='sleep 60', root=root); time.sleep(1.5)
+    r = w.begin(root, 'sleep 60'); time.sleep(1.5)
     kids = tree(s.p.pid); g = guards(kids); s.p.send_signal(sig); s.p.wait(5); gt = gone_within(g, 2); time.sleep(4)
     left = alive(kids); print(f'      {name}: children {kids} guard {g} gone in {gt and round(gt, 2)} s, left {left}')
     check(f'{name}: the shell, the command and the one guard (gone in 2 s) are gone', not left and len(g) == 1 and gt is not None, (g, gt, left))
@@ -123,23 +143,28 @@ def background(binary, sig, name):
 def normal_use(binary):
     """e: output streams, cd persists, termkill stops a foreground command, the exit code comes back."""
     s, w, root = session(binary)
-    r = w.call('term', text='echo one; sleep 1; echo two', root=root)
+    r = w.begin(root, 'echo one; sleep 1; echo two')
     e = w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'out' and 'one' in e['s']); t0 = time.time()
     w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'end')
     check('e: the first line arrives before the command ends', time.time() - t0 > 0.8 and 'two' not in e['s'], e)
     w.term(root, 'mkdir -p sub && cd sub'); out, end = w.term(root, 'pwd')
     check('e: cd persists between commands', out.strip().endswith('/sub'), out)
     out, end = w.term(root, 'exit 3'); check('e: the exit code is reported', end.get('code') == 3, end)
-    if live():
+    if zle():
+        w.term(root, 'x='); w.begin(root, 'echo in; read x; echo got=$x'); w.until(lambda e: e.get('k') == 'out' and 'in' in e['s'])
+        a = w.call('termkeys', s='yes\r', root=root); out = ''
+        while 'got=' not in out: out += w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'out')['s']
+        end = w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'end'); check('e: a command that reads gets the answer', a.get('ok') and 'got=yes' in out and end.get('code') == 0, (a, out, end))
+    elif live():
         r = w.call('term', text='echo in; read x; echo got=$x', root=root)          # a new shell after exit 3: an answer sent before the question, while the rc files are read, is lost
         w.until(lambda e: e.get('ev') == 'term' and e.get('run') == r['run'] and e.get('k') == 'out' and 'in' in e['s'])
         a = w.call('terminput', run=r['run'], text='yes', root=root); out = ''
         while 'got=' not in out: out += w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'out')['s']
         end = w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'end'); check('e: a command that reads gets the answer', a.get('ok') and 'got=yes' in out and end.get('code') == 0, (a, out, end))
     else: out, end = w.term(root, 'echo in; read x; echo got=$x'); check('e: a command that reads stdin ends at once', end.get('code') == 0 and 'got=' in out, (out, end))
-    r = w.call('term', text='sleep 30', root=root); time.sleep(1); kids = tree(s.p.pid); kids = [k for k in foreground(kids) if k not in guards(kids)]; t0 = time.time()
-    w.call('termkill'); e = w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'end', 5)
-    check('e: termkill stops a foreground command', e.get('killed') and time.time() - t0 < 3 and not alive(kids), (e, alive(kids)))
+    r = w.begin(root, 'sleep 30'); time.sleep(1); kids = tree(s.p.pid); kids = [k for k in foreground(kids) if k not in guards(kids)]; t0 = time.time()
+    w.interrupt(root); e = w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'end', 5)
+    check('e: termkill (Ctrl+C) stops a foreground command', (e.get('code') == 130 if zle() else e.get('killed')) and time.time() - t0 < 3 and not alive(kids), (e, alive(kids)))
     stop(s)
 
 def commit_and_live(binary):
@@ -188,11 +213,19 @@ def commit_server_killed(binary):
 if __name__ == '__main__':
     binary = sys.argv[1] if len(sys.argv) > 1 else build()
     only = sys.argv[2] if len(sys.argv) > 2 else 'abcdefgh'
-    if 'a' in only: server_dies(binary, signal.SIGHUP, 'a SIGHUP')
-    if 'b' in only: server_dies(binary, signal.SIGKILL, 'b SIGKILL')
-    if 'c' in only:
-        server_dies(binary, signal.SIGTERM, 'c SIGTERM')
-        server_dies(binary, signal.SIGINT, 'c Ctrl+C')
+    for m in ways():
+        print('      -- BEACON_TERM=' + m)
+        if 'a' in only: server_dies(binary, signal.SIGHUP, 'a SIGHUP')
+        if 'b' in only: server_dies(binary, signal.SIGKILL, 'b SIGKILL')
+        if 'c' in only:
+            server_dies(binary, signal.SIGTERM, 'c SIGTERM')
+            server_dies(binary, signal.SIGINT, 'c Ctrl+C')
+        if 'd' in only:
+            background(binary, signal.SIGHUP, 'd SIGHUP')
+            background(binary, signal.SIGKILL, 'd SIGKILL')
+            background(binary, signal.SIGTERM, 'd SIGTERM')
+            background(binary, 'close', 'd the tab closed')
+        if 'e' in only: normal_use(binary)
     if set('abd') & set(only):                                                # under bash too: the guard does not depend on the shell
         sh = os.environ.get('SHELL', ''); os.environ['SHELL'] = '/bin/bash'
         if 'a' in only: server_dies(binary, signal.SIGHUP, 'a bash SIGHUP')
@@ -201,12 +234,6 @@ if __name__ == '__main__':
             background(binary, signal.SIGHUP, 'd bash SIGHUP')
             background(binary, signal.SIGKILL, 'd bash SIGKILL')
         os.environ['SHELL'] = sh
-    if 'd' in only:
-        background(binary, signal.SIGHUP, 'd SIGHUP')
-        background(binary, signal.SIGKILL, 'd SIGKILL')
-        background(binary, signal.SIGTERM, 'd SIGTERM')
-        background(binary, 'close', 'd the tab closed')
-    if 'e' in only: normal_use(binary)
     if 'f' in only: commit_and_live(binary)
     if 'g' in only:
         for i, how in enumerate(('end', 'livestop', 'close', signal.SIGTERM, signal.SIGKILL)): live_stops(binary, how, 61 + i)

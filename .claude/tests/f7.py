@@ -169,7 +169,7 @@ with browser() as br:
         on_(); r = try_leave(pg); off_(); check(f'no screensaver with {name}', not r)
         if r: key(pg, 'Shift', .2); woke(pg)
     pg.focus('#ta'); check('with nothing open the same call starts it', try_leave(pg), ev(pg, BL)); key(pg, 'Shift', .2); woke(pg)
-    ev(pg, "termToggle(true, true)"); time.sleep(.4); pg.fill('#tmIn', 'sleep 3'); pg.focus('#tmIn'); key(pg, 'Enter', .1)
+    ev(pg, "termToggle(true, true)"); time.sleep(.4); term_run(pg, 'sleep 3', end=False)
     if waits(pg, "tm.busy", 'the command running', 3): check('no screensaver while a terminal command runs', not try_leave(pg))
     else: check('the terminal command started', False)
     wait(pg, "!tm.busy", 'the command done', 8); ev(pg, "termToggle(false, true)"); time.sleep(.3)

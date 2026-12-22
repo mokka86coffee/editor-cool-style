@@ -9,8 +9,9 @@ import (
 )
 
 // The live shell (termshell.go) on the socket of the page. It is what a zsh
-// user gets; BEACON_TERM=line brings back a shell of its own for each line. A
-// socket has one shell, opened by its first command and closed with the socket
+// user gets, with the line editor of zsh itself (termzle.go); BEACON_TERM=shell
+// leaves the line to the page, BEACON_TERM=line brings back a shell of its own
+// for each line. A socket has one shell, opened by its first command and closed with the socket
 // or the server. A command takes the same slot (conn.termStop) by the same
 // rules as in runSteps.
 

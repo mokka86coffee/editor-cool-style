@@ -13,8 +13,6 @@ hook = os.path.join(d, '.git', 'hooks', 'pre-commit'); open(hook, 'w').write('#!
 open(os.path.join(d, 'app.js'), 'a').write('a * 2\n')
 def ncommits(): return int(subprocess.run(['git', 'rev-list', '--count', 'HEAD'], cwd=d, capture_output=True, text=True).stdout)
 TM = "(async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); return {busy: tm.busy, ro: tmIn.readOnly, log: tmLog.textContent}; })()"   # the live shell is drawn once a frame
-def term_run(pg, cmd):
-    pg.focus('#tmIn'); pg.keyboard.type(cmd); key(pg, 'Enter')
 def sleeps_under(pid): return [p for p, c in alive(tree(pid)).items() if c.endswith('sleep 37')]
 
 with browser() as br:
@@ -22,7 +20,7 @@ with browser() as br:
     pg = page(br, srv.url); ready(pg); open_file(pg, 'slow.js')
 
     # 1. terminal: a running command, the socket drops
-    key(pg, 'Alt+t'); wait(pg, "!$('term').hidden", 'terminal'); term_run(pg, 'sleep 37')
+    key(pg, 'Alt+t'); wait(pg, "!$('term').hidden", 'terminal'); term_run(pg, 'sleep 37', end=False)
     wait(pg, lambda s: ev(pg, 'tm.busy') and sleeps_under(srv.p.pid), 'sleep to run')
     cut_socket(pg); time.sleep(1); t = ev(pg, TM)
     gone = waits(pg, lambda s: not sleeps_under(srv.p.pid), 'sleep gone on the server', 5)
@@ -30,7 +28,8 @@ with browser() as br:
     out = waits(pg, lambda s: 'ok-D19\n' in ev(pg, 'tmLog.innerText') or ev(pg, "[...tmLog.querySelectorAll('.tl')].some(e => e.textContent === 'ok-D19')"), 'echo output', 5)
     check('1 terminal: input unlocked within 1 s, the log says why; after restore a command runs; the sleep is gone on the server',
           not t['busy'] and not t['ro'] and 'связь оборвалась · команда остановлена' in t['log'] and out and gone, (t, out, gone))
-    for c in ('true', 'ls', 'true'): term_run(pg, c); wait(pg, "!tm.busy", c)
+    for c in ('true', 'ls', 'true'): term_run(pg, c)
+    time.sleep(.6)                                                            # idle: git, asked after each command, has answered too
     cut_socket(pg); restore_socket(pg); ready(pg); free = 0
     for i in range(10): term_run(pg, 'true' if i % 2 else 'ls'); free += waits(pg, "!tm.busy && !tmIn.readOnly", 'command %d' % i, 8)
     check('1b terminal idle through a drop (old run numbers): 10 quick commands after restore each unlock the input', free == 10, free)
@@ -72,7 +71,7 @@ with browser() as br:
     check('3b live: after restore Live runs again by itself and gives a result', again and res, live_state(pg))
 
     # 4. the session taken by a raw socket while a command runs
-    key(pg, 'Alt+t'); wait(pg, "!$('term').hidden", 'terminal'); term_run(pg, 'sleep 37')
+    key(pg, 'Alt+t'); wait(pg, "!$('term').hidden", 'terminal'); term_run(pg, 'sleep 37', end=False)
     wait(pg, lambda s: ev(pg, 'tm.busy'), 'sleep to run')
     w = WS(srv.url); w.call('hello', sid='D19RAW', take=True)
     wait(pg, lambda s: s['ses'] == 'out', 'the card'); t = ev(pg, TM)

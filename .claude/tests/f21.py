@@ -2,12 +2,13 @@
 # history and → / Tab take it; Tab on a path: one folder is written out with "/", several give the common part and a list, Tab again walks
 # the list, Esc puts it away; a name with a space goes in quotes; git subcommands, branches after git checkout, npm scripts; after "cd "
 # the opened folder comes first while the terminal is elsewhere, then the folders of recent cd commands.
+# The line here is Beacon's own (Windows, bash, BEACON_TERM=line): with zsh the grey rest and Tab are those of zsh (term_zle.py).
 #   python3 .claude/tests/f21.py
 import os, sys, subprocess; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
 
 PJ = '{"name": "p", "scripts": {"build": "echo b", "test": "echo t"}}'
-binary = build()
+os.environ['BEACON_TERM'] = 'line'; binary = build()
 with browser() as br:
     d = project({'app.ts': 'const a = 1;\n', 'sample-a.txt': 'a', 'sample-b.txt': 'b', 'src/x.ts': 'x', 'My Docs/n.txt': 'n', 'package.json': PJ}, git=True)
     for b in ('feature-x', 'fix-1'): subprocess.run(['git', 'branch', b], cwd=d, check=True)

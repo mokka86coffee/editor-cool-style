@@ -2,6 +2,7 @@
 #   what stays between commands, the exit code, answers to a program, hidden input, Ctrl+C (also while the rc files are read),
 #   Ctrl+D, output of the background, the end of the shell, a cut socket and a reload, exit, a progress line, the look of the line
 #   python3 .claude/tests/term_shell.py [binary]
+# The line is the page's own here: BEACON_TERM=shell, the way kept in reserve; what a zsh user gets is in term_zle.py.
 # The shell reads the rc files of a temporary HOME, never the owner's. SHOT=<file.png>: one picture of the panel.
 import os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -148,6 +149,7 @@ def shot(pg):                                                                 # 
     os.makedirs(os.path.dirname(os.environ['SHOT']), exist_ok=True); pg.screenshot(path=os.environ['SHOT'], clip={'x': 860, 'y': 0, 'width': 580, 'height': 420}); raise SystemExit('shot: ' + os.environ['SHOT'])
 
 if __name__ == '__main__':
-    if not live(): print('term_shell: skipped, no live shell here (zsh and not BEACON_TERM=line)'); raise SystemExit
+    os.environ['BEACON_TERM'] = 'shell'
+    if not live(): print('term_shell: skipped, no live shell here (not zsh)'); raise SystemExit
     main(sys.argv[1] if len(sys.argv) > 1 else build())
     done('term_shell')

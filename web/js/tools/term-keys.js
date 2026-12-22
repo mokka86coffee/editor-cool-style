@@ -1,5 +1,5 @@
 'use strict';
-// ---- the keys of a terminal whose line is drawn by zsh itself (the server runs with BEACON_TERM=zle, termzle.go) ----
+// ---- the keys of a terminal whose line is drawn by zsh itself (zsh on a Mac or Linux, termzle.go) ----
 // Which terminal it is, the server says: the answer to "termopen" has live: true. Until then, and with live: false, nothing here works and
 // terminal.js does all as before (tm.zle is not true). In this mode the page has no line of its own: #tmIn is an empty textarea at the caret,
 // what is typed goes to "termkeys" at once and the field is cleared, so a password is never kept anywhere on the page.

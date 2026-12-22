@@ -22,6 +22,9 @@ except ImportError:                                                           # 
 ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 TMP = tempfile.mkdtemp(prefix='beacon-test-')
 _n = [0, 0]; _servers = []
+# The shell of the terminal reads the rc files and writes the history of this folder, never the owner's; a test with rc files of its own sets ZDOTDIR.
+os.environ['ZDOTDIR'] = os.path.join(TMP, 'zsh'); os.makedirs(os.environ['ZDOTDIR']); os.environ.pop('HISTFILE', None)
+open(os.path.join(os.environ['ZDOTDIR'], '.zshrc'), 'w').write("PROMPT='%1~ ❯ '\nunsetopt share_history\n")
 atexit.register(lambda: ([stop(s) for s in list(_servers)], shutil.rmtree(TMP, ignore_errors=True)))   # also when a scenario dies half-way
 
 def check(name, cond, note=''):
@@ -141,6 +144,22 @@ def line_classes(pg, n):
                        " const first = top ? Math.round((top.offsetTop || 0) / (lh || 1)) : 0; const l = all[n - 1 - first]; return l ? [l.className, [...l.querySelectorAll('span')].map(s => s.className)] : null; }", n)
 def cut_socket(pg):
     pg.evaluate("__block = true; __ws[__ws.length - 1].close()"); wait(pg, lambda s: s['tag'] == 'нет связи', 'no connection')
+# ---- the terminal, in any mode of the server (BEACON_TERM: not set = the line of zsh itself, shell, line)
+def term_ready(pg, t=20):
+    """The terminal is open, its shell takes keys and no command runs."""
+    wait(pg, "!$('term').hidden && !tm.busy && (tm.zle === false && !!tm.cwd || tm.zle && !tm.hold && !tm.dead)", 'the terminal to be ready', t)
+def term_run(pg, cmd, end=True, t=15):
+    """Types cmd into the terminal with the keys, Enter, and waits for its end (end=False: for its start). With the line of zsh the end is the
+    event of the shell, not the look of the screen: a command may be over before the next question of the test."""
+    term_ready(pg)
+    ev(pg, "(window.__tmEnds === undefined && (window.__tmEnds = 0, tmEvent = (f => o => { f(o); if (o.k === 'begin') __tmBegun++; if (o.k === 'end' || o.k === 'gone') __tmEnds++; })(tmEvent)), window.__tmBegun = 0, __tmEnds = 0)")
+    pg.focus('#tmIn'); pg.keyboard.type(cmd); pg.keyboard.press('Enter')
+    if end: wait(pg, "tm.zle ? __tmEnds > 0 && !tm.busy : !tm.busy", 'the end of ' + cmd, t)
+    else: wait(pg, "tm.zle ? __tmBegun > 0 : tm.busy", 'the start of ' + cmd, t)
+    pg.evaluate("async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); }")   # the view draws once a frame
+def term_prompt(pg):
+    """The prompt on the screen: that of zsh itself or the page's own."""
+    return pg.evaluate("tm.zle ? ([...document.querySelectorAll('#tmLog .tl')].map(e => e.textContent.trimEnd()).filter(Boolean).pop() || '') : $('tmPs').textContent.trimEnd()".replace("$('tmPs')", "document.getElementById('tmPs')"))
 LIVE = "(l => l ? {on: !!l.on, busy: !!l.busy, jestBusy: !!l.jestBusy, halted: !!l.halted, items: l.items ? l.items.size : 0} : {on: false, busy: false, jestBusy: false, halted: false, items: 0})(cur && cur.lv)"
 def live_state(pg):
     """Live of the open file from cur.lv, not from the button's text: {on, busy, jestBusy, halted, items (lines with notes)}."""

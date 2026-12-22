@@ -50,7 +50,7 @@ func ptyOpen() (master, slave *os.File, err error) {
 		t.Oflag |= syscall.OPOST | syscall.ONLCR
 		t.Iflag &^= syscall.IXON
 		t.Lflag &^= syscall.ECHOCTL
-		t.Lflag |= syscall.NOFLSH // Ctrl+C must not wipe what is not read yet: the mark of a command that has just ended
+		t.Lflag |= syscall.NOFLSH // Ctrl+C must not wipe what is not read yet: the mark of a command that has just ended (the input: ptyDropInput)
 		err = ptySetTermios(slave, t)
 	}
 	if err != nil {
