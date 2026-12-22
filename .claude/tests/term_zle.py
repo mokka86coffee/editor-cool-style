@@ -63,6 +63,8 @@ def main(binary):
         # the caret and the field are where zsh has its cursor
         fresh(pg); put(pg, 'abc'); part(pg, '> abc'); log(pg); a = pg.evaluate("() => { const r = e => e.getBoundingClientRect(), c = r(document.querySelector('#tmLog .tc')), f = r(document.getElementById('tmIn')), b = r(document.querySelector('#tmLog .tv')); return [Math.abs(c.left - f.left), Math.abs(c.top - f.top), c.left - b.left]; }")
         check('2 the field stands at the caret', a[0] < 1.5 and a[1] < 1.5 and a[2] > 20, a)
+        key(pg, 'ArrowLeft', .3); log(pg); a = pg.evaluate("() => { const e = document.querySelector('#tmLog .tc span'), a = e.getAnimations()[0]; return [e.textContent].concat([100, 700].map(t => { if (a) { a.pause(); a.currentTime = t; } return getComputedStyle(e).backgroundColor; }), (a && a.play(), !!a)); }")
+        check('2 the caret on a character is a filled block, in both halves of the blink', a[0] == 'c' and a[3] and all(x.startswith('rgb(') for x in a[1:3]), a)
         if os.environ.get('SHOT'):
             fresh(pg); run(pg, 'ls'); put(pg, 'echo "ещё не выполнено"'); part(pg, 'выполнено'); time.sleep(.3); pg.screenshot(path=os.environ['SHOT'], clip=ev(pg, "(r => ({x: r.x - 20, y: 0, width: r.width + 60, height: 420}))($('term').getBoundingClientRect())"))
         # Ctrl+letter on a Russian layout

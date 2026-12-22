@@ -12,7 +12,7 @@
 #term .v-r.v-on { display: block; height: 1.85em; white-space: pre; }
 #term .v-w1, #term .v-w2 { display: inline-block; vertical-align: top; height: 1.85em; width: var(--tw); letter-spacing: 0; text-align: center; white-space: pre; } #term .v-w2 { width: calc(var(--tw) * 2); }
 #term .v-f0 { --c: var(--t0); } #term .v-f1 { --c: var(--t1); } #term .v-f2 { --c: var(--t2); } #term .v-f3 { --c: var(--t3); } #term .v-f4 { --c: var(--t4); } #term .v-f5 { --c: var(--t5); } #term .v-f6 { --c: var(--t6); } #term .v-f7 { --c: var(--t7); } #term .v-f8 { --c: var(--t8); } #term .v-f9 { --c: var(--t9); } #term .v-f10 { --c: var(--t10); } #term .v-f11 { --c: var(--t11); } #term .v-f12 { --c: var(--t12); } #term .v-f13 { --c: var(--t13); } #term .v-f14 { --c: var(--t14); } #term .v-f15 { --c: var(--t15); }
-#term .v-b0 { --b: var(--t0); } #term .v-b1 { --b: var(--t1); } #term .v-b2 { --b: var(--t2); } #term .v-b3 { --b: var(--t3); } #term .v-b4 { --b: var(--t4); } #term .v-b5 { --b: var(--t5); } #term .v-b6 { --b: var(--t6); } #term .v-b7 { --b: var(--t7); } #term .v-b8 { --b: var(--t8); } #term .v-b9 { --b: var(--t9); } #term .v-b10 { --b: var(--t10); } #term .v-b11 { --b: var(--t11); } #term .v-b12 { --b: var(--t12); } #term .v-b13 { --b: var(--t13); } #term .v-b14 { --b: var(--t14); } #term .v-b15 { --b: var(--t15); }
+#term .v-b0 { --b: var(--t0); } #term .v-b1 { --b: var(--t1); } #term .v-b2 { --b: var(--t2); } #term .v-b3 { --b: var(--t3); } #term .v-b4 { --b: var(--t4); } #term .v-b5 { --b: var(--t5); } #term .v-b6 { --b: var(--t6); } #term .v-b7 { --b: var(--t7); } #term .v-b8 { --b: color-mix(in srgb, var(--t8) 87%, #05080d); } #term .v-b9 { --b: var(--t9); } #term .v-b10 { --b: var(--t10); } #term .v-b11 { --b: var(--t11); } #term .v-b12 { --b: var(--t12); } #term .v-b13 { --b: var(--t13); } #term .v-b14 { --b: var(--t14); } #term .v-b15 { --b: var(--t15); }
 #term .v-c { color: var(--c); } #term .v-g { background: color-mix(in srgb, var(--b) 65%, transparent); text-shadow: none; } #term .v-ib { --b: #6f9272; } #term .v-iv { --c: #05080d; color: #05080d; }
 #term .v-di { color: color-mix(in srgb, var(--c, #6f9272) 60%, transparent); } #term .v-bo { font-weight: 700; } #term .v-it { font-style: italic; } #term .v-un { text-decoration: underline; } #term .v-st { text-decoration: line-through; } #term .v-un.v-st { text-decoration: underline line-through; } #term .v-hi { color: transparent; text-shadow: none; }
 #term .tc { position: absolute; left: 0; bottom: 0; height: 1.85em; white-space: pre; pointer-events: none; color: #d6ffdc; }
@@ -31,6 +31,9 @@
 #term.focus #tmCur, #term.focus .tc span { outline: 0; background: #7dff9a; color: #05080d; text-shadow: none; box-shadow: 0 0 10px 1px rgba(125,255,154,.6); animation: tmblink 1.06s steps(1) infinite; }
 #term.busy #tmCur { background: #4f9a66; box-shadow: none; } #term.busy #tmRow { opacity: .5; }   /* typed on while a command runs: waits, dimmed */
 @keyframes tmblink { 50% { background: transparent; color: inherit; box-shadow: none; } }
+/* the caret of the screen stands on characters (a suggestion of zsh): it dims and does not go out, or half the time it is only a brighter letter */
+#term.focus .tc span { animation-name: tmdim; }
+@keyframes tmdim { 50% { background: #4f9a66; box-shadow: none; } }
 #termBtn { background: none; border: 0; padding: 6px 0; color: var(--mute); cursor: var(--mcp); } #termBtn:hover { color: var(--ink); } #termBtn.on { color: #7dff9a; }
 @media (max-width: 860px) { #term, #termBtn { display: none; } .hero.term-on .ed { right: 12px; } }
 @media (prefers-reduced-motion: reduce) { #term .tl.new, #term.focus #tmCur, #term.focus .tc span { animation: none; } }

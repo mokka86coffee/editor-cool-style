@@ -12,7 +12,7 @@
 function termPalette(t) {
   const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
   const mix = (a, b, k) => { const p = rgb(a), q = rgb(b); return '#' + p.map((v, i) => Math.round(v + (q[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
-  const own = c => mix(c, t[1], .15), c = ['#1d2a22', '#ff6b70', '#7dff9a', t[6][3], own(t[6][1]), own(t[6][2]), own(t[6][0]), '#b4e8b4', '#4f6b56'];
+  const own = c => mix(c, t[1], .15), c = ['#1d2a22', '#ff6b70', '#7dff9a', t[6][3], own(t[6][1]), own(t[6][2]), own(t[6][0]), '#b4e8b4', '#5a7a62'];
   for (let i = 1; i < 7; i++) c.push(mix(c[i], '#ffffff', .25));
   c.push('#d6ffdc'); c.forEach((v, i) => $('term').style.setProperty('--t' + i, v));
 }
