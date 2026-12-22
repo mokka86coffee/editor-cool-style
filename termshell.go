@@ -47,6 +47,8 @@ const (
 //	bg    s                             output of the background between commands
 //	gone  code                          the shell has ended without a command
 //
+// With the line editor on the events are others, see termzle.go.
+//
 // why is "timeout" when the shell was closed because its rc files did not finish.
 type shellEvent struct {
 	kind             string
@@ -132,7 +134,8 @@ type shell struct {
 	cols    int // the grid of the page
 	rows    int
 	closing bool
-	mute    bool // closed by the owner: nothing more is told
+	mute    bool      // closed by the owner: nothing more is told
+	zle     *zleState // nil: the lines come from the page (shellHooks); see termzle.go
 }
 
 // shellZsh tells which zsh to run live. With another shell each line keeps
@@ -254,7 +257,7 @@ func shellSweep(tmp string) {
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // shellRc writes the folder ZDOTDIR points to while the shell starts.
-func shellRc(tmp, key string) (string, error) {
+func shellRc(tmp, key, hooks string) (string, error) {
 	dir, err := os.MkdirTemp(tmp, shellRcPrefix+strconv.Itoa(os.Getpid())+"-") // 0700
 	if err != nil {
 		return "", err
@@ -263,7 +266,7 @@ func shellRc(tmp, key string) (string, error) {
 	if old, ok := os.LookupEnv("ZDOTDIR"); ok {
 		back = "export ZDOTDIR=" + shellQuote(old)
 	}
-	text := strings.NewReplacer("@VARS@", strings.Join(shellVars, " "), "@ZDOTDIR@", back, "@KEY@", key).Replace(shellHooks)
+	text := strings.NewReplacer("@VARS@", strings.Join(shellVars, " "), "@ZDOTDIR@", back, "@KEY@", key, "@DIR@", shellQuote(dir)).Replace(hooks)
 	if err := os.WriteFile(filepath.Join(dir, ".zshenv"), []byte(text), 0o600); err != nil {
 		os.RemoveAll(dir)
 		return "", err
@@ -274,12 +277,21 @@ func shellRc(tmp, key string) (string, error) {
 // shellStart starts zsh in dir. A command may be given to it at once (run): it
 // waits for the rc files. emit must not call close.
 func shellStart(zsh, dir, tmp string, emit func(shellEvent)) (*shell, error) {
+	return shellOpen(zsh, dir, tmp, nil, emit)
+}
+
+// shellOpen starts either kind of shell; with zle the grid is known already.
+func shellOpen(zsh, dir, tmp string, zle *zleState, emit func(shellEvent)) (*shell, error) {
 	mark, err := termEndMark()
 	if err != nil {
 		return nil, err
 	}
 	key := mark[1:]
-	rcDir, err := shellRc(tmp, key)
+	hooks, args := shellHooks, []string{"+Z", "-il"} // +Z: no line editor, nothing redraws the line
+	if zle != nil {
+		hooks, args = zleHooks, []string{"-il"}
+	}
+	rcDir, err := shellRc(tmp, key, hooks)
 	if err != nil {
 		return nil, err
 	}
@@ -291,13 +303,17 @@ func shellStart(zsh, dir, tmp string, emit func(shellEvent)) (*shell, error) {
 	sh := &shell{
 		master: master, key: key, mark: []byte(mark), tmp: tmp, rcDir: rcDir, emit: emit, cwd: dir,
 		in: make(chan shellWrite, 64), wake: make(chan struct{}, 1), done: make(chan struct{}),
-		since: time.Now(),
+		since: time.Now(), zle: zle,
 	}
 	sh.room = sync.NewCond(&sh.mu)
 	sh.sc = sh.scanner()
 	sh.modes, err = ptyAttr(slave)
+	if err == nil && zle != nil {
+		sh.cols, sh.rows = shellGrid(zle.cols, zle.rows)
+		err = zleModes(slave, sh.modes, sh.cols, sh.rows)
+	}
 	if err == nil {
-		sh.cmd = exec.Command(zsh, "+Z", "-il") // +Z: no line editor, nothing redraws the line
+		sh.cmd = exec.Command(zsh, args...)
 		sh.cmd.Dir = dir
 		sh.cmd.Env = shellEnv(rcDir)
 		sh.cmd.Stdin, sh.cmd.Stdout, sh.cmd.Stderr = slave, slave, slave
@@ -316,7 +332,11 @@ func shellStart(zsh, dir, tmp string, emit func(shellEvent)) (*shell, error) {
 	go sh.writeLoop()
 	go sh.sendLoop()
 	go sh.waitLoop(eof)
-	go sh.watch(0)
+	if zle != nil {
+		go sh.zleWatch()
+	} else {
+		go sh.watch(0)
+	}
 	return sh, nil
 }
 
@@ -344,7 +364,7 @@ func (sh *shell) size(cols, rows int) {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	sh.cols, sh.rows = shellGrid(cols, rows)
-	if sh.state == shRunning {
+	if sh.state == shRunning || sh.zle != nil && sh.state != shDead { // the line editor draws its line anew
 		_ = ptySize(sh.master, sh.cols, sh.rows)
 	}
 }
@@ -599,10 +619,14 @@ func (sh *shell) kill() {
 	}
 	sh.mu.Unlock()
 	_ = sh.cmd.Process.Signal(syscall.SIGHUP)
+	late := 300 * time.Millisecond
+	if sh.zle != nil {
+		late = zleLate
+	}
 	go func() {
 		select {
 		case <-sh.done:
-		case <-time.After(300 * time.Millisecond):
+		case <-time.After(late):
 			lateKill(sh.cmd)
 		}
 	}()
@@ -682,10 +706,10 @@ func (sh *shell) look() {
 // show queues output; under mu. After Ctrl+C what does not fit is dropped: the
 // program must not wait for the page to take it, or its end would never be seen.
 func (sh *shell) show(b []byte, kind string) {
-	if sh.killed && sh.qBytes > shellBuffer || sh.closing && sh.qBytes > 2*shellBuffer { // closing: read to the end without waiting, see readLoop
+	if sh.cutting() && sh.qBytes > shellBuffer || sh.closing && sh.qBytes > 2*shellBuffer { // closing: read to the end without waiting, see readLoop
 		return
 	}
-	if kind == "out" { // the terminal echoes Ctrl+C and Ctrl+D as they are
+	if kind == "out" && sh.zle == nil { // the terminal echoes Ctrl+C and Ctrl+D as they are
 		b = bytes.ReplaceAll(bytes.ReplaceAll(b, []byte("\x04\b\b"), nil), []byte{3}, nil)
 		b = bytes.ReplaceAll(b, []byte{4}, nil)
 	}
@@ -732,7 +756,7 @@ func (sh *shell) pass(e shellEvent) bool {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	for {
-		if e.kind == "out" && e.run == sh.cut && sh.unread > shellBehind {
+		if e.kind == "out" && e.run == sh.cut && sh.unread > shellBehind && sh.cutting() {
 			return false
 		}
 		if sh.unread < shellUnread || sh.mute || sh.closing || sh.state == shDead { // a shell that is over is not held up: its end is behind this
@@ -816,13 +840,19 @@ func (sh *shell) readLoop(eof chan struct{}) {
 			sh.feed(buf[:n])
 			sh.look()
 		}
-		if full := func() bool { return sh.qBytes > shellBuffer && !sh.closing && !sh.killed }; full() {
+		if full := func() bool { return sh.qBytes > shellBuffer && !sh.closing && !sh.cutting() }; full() {
 			on := true
+			if sh.zle != nil {
+				sh.zle.unread = true
+			}
 			sh.probe(&on)
 			for full() {
 				sh.room.Wait()
 			}
 			on = false
+			if sh.zle != nil {
+				sh.zle.unread = false
+			}
 		}
 		sh.mu.Unlock()
 		if err != nil {
@@ -836,6 +866,8 @@ func (sh *shell) feed(b []byte) {
 	for more := true; more; {
 		out := sh.sc.feed(b)
 		switch {
+		case sh.zle != nil:
+			sh.show(out, "out")
 		case sh.state == shIdle:
 			sh.show(out, "bg")
 		case sh.state == shRunning || sh.state == shStarting && sh.loud: // loud: there is a command, see stop
@@ -843,7 +875,11 @@ func (sh *shell) feed(b []byte) {
 		case sh.state == shStarting:
 			sh.early = append(sh.early, out[:min(len(out), shellRcKeep-len(sh.early))]...)
 		} // armed: the echo of the protocol and the prompt
-		b, more = sh.marked()
+		if sh.zle != nil {
+			b, more = sh.zleMarked()
+		} else {
+			b, more = sh.marked()
+		}
 	}
 }
 
@@ -922,14 +958,16 @@ func (sh *shell) waitLoop(eof chan struct{}) {
 	}
 	if sh.state != shArmed {
 		kind := "out"
-		if sh.runID == 0 {
+		if sh.runID == 0 && sh.zle == nil {
 			kind = "bg"
 		}
 		sh.show(sh.sc.rest(), kind)
 	}
 	sh.track(0)
 	e := shellEvent{kind: "gone", code: code, cwd: sh.cwd, why: sh.why, gone: true}
-	if sh.runID != 0 {
+	if sh.zle != nil {
+		e.why = sh.zleWhy()
+	} else if sh.runID != 0 {
 		e.kind, e.run, e.killed = "end", sh.runID, sh.killed
 	}
 	sh.epoch++

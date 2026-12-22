@@ -438,7 +438,7 @@ func TestShellSweep(t *testing.T) {
 		return d
 	}
 	dead, odd := mk("beacon-term-99999999-1"), mk("beacon-term-x-1")
-	mine, err := shellRc(tmp, "k")
+	mine, err := shellRc(tmp, "k", shellHooks)
 	if err != nil {
 		t.Fatal(err)
 	}

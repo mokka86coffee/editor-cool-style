@@ -63,7 +63,7 @@ type request struct {
 	Eof  bool   `json:"eof"`  // terminput: the end of input (Ctrl+D) instead of text
 	Cols int    `json:"cols"` // term, termsize: the grid of the page's terminal, for the live shell
 	Rows int    `json:"rows"`
-	S    string `json:"s"` // termkeys: raw bytes for the running program
+	S    string `json:"s"` // termkeys: raw bytes for the terminal
 	N    int    `json:"n"` // termack: how much output the page has taken in, in UTF-16 units
 
 	NoHook bool `json:"noHook"` // gitprep: "git commit --no-verify", the pre-commit and commit-msg hooks do not run
@@ -131,6 +131,8 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		return s.live(c, r, root)
 	case "term":
 		return s.term(c, r, root)
+	case "termopen": // the shell with its line editor (termlink.go)
+		return s.termOpen(c, r, root)
 	case "gitchanges":
 		if r.Def { // opening the commit window: everything goes in first (D144)
 			return s.gitChangesAdd(root)

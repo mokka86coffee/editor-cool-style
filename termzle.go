@@ -1,0 +1,409 @@
+//go:build darwin || linux
+
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// The live shell with the line editor of zsh on (BEACON_TERM=zle). The page
+// sends keys and zsh draws the prompt, the line, its hints and its history;
+// the server only learns from the marks where a command begins and ends. The
+// process, the queue and the terminal are those of termshell.go. The events:
+//
+//	out    s         everything the terminal prints, the prompt included
+//	prompt cwd       a prompt comes next and no command has run: the start, an empty line, Ctrl+C
+//	begin            a command begins
+//	end    code, cwd it is over, a prompt comes next; hide and fg are off again, with prompt too
+//	cwd    cwd, on   the folder was changed by cd; on is false when it could not be
+//	hide   on        the running program asks for hidden input
+//	fg     on        a program is in front, one run by a widget included (fzf)
+//	gone   code, why the shell is over. why: "" its own exit, "signal", "killed" (by three
+//	                 Ctrl+C), "timeout" (the rc files), "start" (over before the first prompt)
+//
+// Keys go to the terminal whatever the state is, so a wrong guess of the state
+// never loses input.
+
+const (
+	zleLate   = 1500 * time.Millisecond // from SIGHUP to SIGKILL: zsh saves the history
+	zlePaste  = 256 << 10               // keys in one message
+	zleTriple = 2 * time.Second         // three Ctrl+C in this time end the program
+	zleMercy  = 300 * time.Millisecond  // after the third
+	zleCut    = time.Second             // after Ctrl+C output the page is behind with is dropped for this long
+	zleTyped  = 100 * time.Millisecond  // keys on their way: the hidden widgets wait
+)
+
+// zleState is what a shell with a line editor has besides; under shell.mu.
+type zleState struct {
+	cols, rows int // the grid at the start
+
+	seq    int  // commands so far: the number of the next run
+	begun  bool // the first prompt has come
+	bare   bool // no hooks and no way to bring them back: begin and end are guessed
+	fg     bool // told in fg
+	unread bool // readLoop waits: marks may be in the terminal unread
+	typed  time.Time
+	asked  time.Time // when __beacon_rehook was run for this command; zero: it was not
+	folder string    // to go to; "": nowhere
+	sent   bool      // __beacon_cd was run for it
+	stops  []time.Time
+	cutAt  time.Time
+	why    string
+}
+
+// zleHooks is the .zshenv of a shell with its line editor on (BEACON_TERM=zle).
+// Like shellHooks it gives ZDOTDIR back and reads the user's own .zshenv; the
+// rest is up to zsh and the user's rc files: the prompt, the history, Tab.
+//
+// The marks: __beacon_end, the first precmd hook, prints <mark>code<mark>folder<mark>
+// before each prompt; __beacon_begin, the last preexec hook, prints <mark>B.
+// __beacon_end also puts the hooks, the settings and the keys back in place, so
+// a command that has touched them ("source ~/.zshrc") spoils nothing for longer
+// than itself. The two hidden widgets are run by the server (zleCdKeys,
+// zleRehookKeys): one goes to the folder named in $__beacon_dir/cd and keeps the
+// line begun, the other answers for a precmd hook that is gone (zle -I: from the start of a line, as the hook would).
+//
+// __beacon_cd itself has no emulate: reset-prompt expands the prompt with the
+// options it is called with, and prompt_subst is the user's.
+const zleHooks = `__beacon_mark() { print -rn -- $'\036'"${__beacon_key}$1"$'\036'"${__beacon_key}$PWD"$'\036'"$__beacon_key" >|$TTY }
+__beacon_begin() { print -rn -- $'\036'"${__beacon_key}B" >|$TTY }
+__beacon_hooks() {
+  emulate -L zsh
+  typeset -ga precmd_functions preexec_functions
+  [[ $precmd_functions[1] == __beacon_end && $precmd_functions[(I)__beacon_init] == 0 ]] ||
+    precmd_functions=(__beacon_end "${(@)precmd_functions:#__beacon_(init|end)}")
+  [[ $preexec_functions[-1] == __beacon_begin ]] ||
+    preexec_functions=("${(@)preexec_functions:#__beacon_begin}" __beacon_begin)
+  local m
+  zle -N __beacon_cd; zle -N __beacon_rehook
+  for m in emacs viins vicmd; do
+    bindkey -M $m '^X^_' __beacon_cd
+    bindkey -M $m '^X^^' __beacon_rehook
+  done 2>/dev/null
+}
+__beacon_end() {
+  local __beacon_code=$?
+  __beacon_hooks
+  setopt hup; unsetopt check_jobs
+  __beacon_mark $__beacon_code
+  return $__beacon_code
+}
+__beacon_rehook() { zle -I; __beacon_end; return 0 }
+__beacon_go() {
+  emulate -L zsh
+  local d r=X
+  IFS= read -r d <$__beacon_dir/cd && builtin cd -q -- "$d" && r=C
+  __beacon_mark $r
+} 2>/dev/null
+__beacon_cd() { __beacon_go; zle reset-prompt }
+__beacon_init() {
+  local __beacon_code=$?
+  export @VARS@
+  unfunction __beacon_init
+  return $__beacon_code
+}
+@ZDOTDIR@
+[[ -r ${ZDOTDIR:-$HOME}/.zshenv ]] && . "${ZDOTDIR:-$HOME}/.zshenv"
+typeset -g +x __beacon_key=@KEY@ __beacon_dir=@DIR@
+precmd_functions=(__beacon_init __beacon_end)
+zmodload zsh/sched 2>/dev/null && sched +0 '(( $+functions[__beacon_init] )) && { __beacon_init; __beacon_end }'
+`
+
+// What the server types to run the hidden widgets, only when the line editor is
+// reading. Control characters alone: a zsh without the widgets (after "exec
+// zsh") only beeps.
+const (
+	zleCdKeys     = "\x18\x1f"
+	zleRehookKeys = "\x18\x1e"
+)
+
+// zleReads tells by the modes of the terminal whether the line editor is
+// reading a key. INLCR with ICRNL is its own habit (it swaps the two ends of
+// line): "read -k" and programs with an editor of their own leave it alone.
+func zleReads(t *syscall.Termios) bool {
+	return t.Lflag&(syscall.ICANON|syscall.ECHO) == 0 && t.Iflag&syscall.INLCR != 0
+}
+
+// zleOn tells whether the live shell is to have its line editor.
+func zleOn() bool { return os.Getenv("BEACON_TERM") == "zle" }
+
+func zleStart(zsh, dir, tmp string, cols, rows int, emit func(shellEvent)) (*shell, error) {
+	return shellOpen(zsh, dir, tmp, &zleState{cols: cols, rows: rows}, emit)
+}
+
+// zleModes: ^C is echoed as "^C", for here it is the terminal that shows it, and
+// Backspace in a plain "read" takes a whole Cyrillic letter.
+func zleModes(slave *os.File, t *syscall.Termios, cols, rows int) error {
+	t.Lflag |= syscall.ECHOCTL
+	t.Iflag |= syscall.IUTF8
+	if err := ptySetTermios(slave, t); err != nil {
+		return err
+	}
+	return ptySize(slave, cols, rows)
+}
+
+// cutting: after Ctrl+C output that does not fit is dropped. With the line
+// editor a program may live on after it, so not for ever. Under mu.
+func (sh *shell) cutting() bool {
+	return sh.killed && (sh.zle == nil || time.Since(sh.zle.cutAt) < zleCut)
+}
+
+// zleWhy is the reason for gone; under mu, once the process is reaped.
+func (sh *shell) zleWhy() string {
+	ws, ok := sh.cmd.ProcessState.Sys().(syscall.WaitStatus)
+	switch {
+	case sh.why != "":
+		return sh.why
+	case sh.zle.why != "":
+		return sh.zle.why
+	case ok && ws.Signaled():
+		return "signal"
+	case !sh.zle.begun:
+		return "start"
+	}
+	return ""
+}
+
+// zleMarked is marked for the marks of zleHooks; under mu.
+func (sh *shell) zleMarked() ([]byte, bool) {
+	held, z := sh.sc.held, sh.zle
+	if len(held) <= len(sh.mark) {
+		return nil, false
+	}
+	if held[len(sh.mark)] == 'B' {
+		sh.sc, z.bare = sh.scanner(), false
+		sh.zleBegin()
+		return held[len(sh.mark)+1:], true
+	}
+	p := bytes.SplitN(held, sh.mark, 4) // "", code, folder, the rest
+	if len(p) < 4 {
+		return nil, false
+	}
+	sh.sc, sh.cwd = sh.scanner(), string(p[2])
+	switch what := string(p[1]); what {
+	case "C", "X":
+		z.folder = ""
+		sh.tell(shellEvent{kind: "cwd", cwd: sh.cwd, on: what == "C"})
+	default:
+		code, _ := strconv.Atoi(what)
+		z.bare = false
+		sh.zleEnd(code)
+	}
+	return p[3], true
+}
+
+func (sh *shell) zleBegin() {
+	if sh.runID != 0 {
+		return
+	}
+	sh.zle.seq++
+	sh.state, sh.runID, sh.killed = shRunning, sh.zle.seq, false
+	sh.zle.asked, sh.zle.sent = time.Time{}, false
+	sh.tell(shellEvent{kind: "begin", run: sh.runID})
+}
+
+func (sh *shell) zleEnd(code int) {
+	e := shellEvent{kind: "prompt", cwd: sh.cwd}
+	if sh.runID != 0 {
+		e = shellEvent{kind: "end", run: sh.runID, code: code, cwd: sh.cwd}
+	}
+	sh.state, sh.runID, sh.hidden = shIdle, 0, false
+	sh.zle.begun, sh.zle.fg, sh.zle.asked, sh.zle.stops = true, false, time.Time{}, nil
+	sh.track(0)
+	sh.tell(e)
+}
+
+// over: the shell has ended or is being ended.
+func (sh *shell) over() bool {
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	return sh.closing || sh.state == shDead
+}
+
+// zleReading: the line editor of the shell itself waits for a key; under mu.
+func (sh *shell) zleReading() bool {
+	if ptyFg(sh.master) != sh.cmd.Process.Pid {
+		return false
+	}
+	t, err := ptyAttr(sh.master)
+	return err == nil && zleReads(t)
+}
+
+// zleWatch looks at the terminal every shellTick, for as long as the shell lives.
+func (sh *shell) zleWatch() {
+	tick := time.NewTicker(shellTick)
+	defer tick.Stop()
+	reads, still, away, front := 0, 0, 0, 0 // how many ticks in a row
+	for {
+		select {
+		case <-sh.done:
+			return
+		case <-tick.C:
+		}
+		sh.mu.Lock()
+		if sh.state == shDead || sh.closing {
+			sh.mu.Unlock()
+			return
+		}
+		if sh.state == shStarting && time.Since(sh.since) > shellReady {
+			sh.why = "timeout"
+			sh.mu.Unlock()
+			sh.kill()
+			return
+		}
+		z := sh.zle
+		sh.look()
+		fg := ptyFg(sh.master)
+		if fg == sh.cmd.Process.Pid {
+			fg = 0
+		}
+		sh.track(fg)
+		// A prompt runs programs too (starship): only one that stays is told.
+		if front++; fg == 0 {
+			front = 0
+		}
+		if on := front > 0; on != z.fg && (!on || front > 1) {
+			z.fg = on
+			sh.tell(shellEvent{kind: "fg", on: on})
+		}
+		reading := sh.zleReading()
+		if still++; !reading || z.unread || reads != sh.reads {
+			still = 0
+		}
+		if away++; reading {
+			away = 0
+		}
+		reads = sh.reads
+		switch {
+		case sh.state != shIdle && still > 1: // no mark, and the editor reads: the hooks are gone
+			if z.asked.IsZero() {
+				if time.Since(z.typed) > zleTyped && sh.write(shellWrite{b: []byte(zleRehookKeys)}) {
+					z.asked = time.Now()
+				}
+			} else if time.Since(z.asked) > time.Second {
+				z.bare = true
+				sh.zleEnd(0)
+			}
+		case sh.state == shIdle && z.bare && away > 1:
+			sh.zleBegin()
+		}
+		sh.zleGo()
+		sh.mu.Unlock()
+	}
+}
+
+// cd takes the shell to dir and keeps the line begun: at once, or when the
+// editor reads again. What is typed to a program is never mixed with it.
+func (sh *shell) cd(dir string) {
+	if !shellText(dir) {
+		return
+	}
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	sh.zle.folder, sh.zle.sent = dir, false
+	sh.zleGo()
+}
+
+// zleGo runs __beacon_cd if there is a folder to go to and it can be done; under mu.
+func (sh *shell) zleGo() {
+	z := sh.zle
+	if z.folder == "" || z.sent || sh.state != shIdle || sh.closing || time.Since(z.typed) < zleTyped || !sh.zleReading() {
+		return
+	}
+	if z.bare || z.folder == sh.cwd { // bare: there is no widget to run
+		if z.bare {
+			sh.tell(shellEvent{kind: "cwd", cwd: sh.cwd})
+		}
+		z.folder = ""
+		return
+	}
+	_ = os.Mkdir(sh.rcDir, 0o700) // the system cleans its temporary folder now and then
+	if err := os.WriteFile(filepath.Join(sh.rcDir, "cd"), []byte(z.folder+"\n"), 0o600); err == nil {
+		z.sent = sh.write(shellWrite{b: []byte(zleCdKeys)})
+	}
+}
+
+// zleKeys types s, whatever is in front. It may be a password: it is never logged.
+func (sh *shell) zleKeys(s string) string {
+	if s == "" || len(s) > zlePaste {
+		return "bad input"
+	}
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	if sh.closing || sh.state == shDead {
+		return "no shell"
+	}
+	now := time.Now()
+	sh.since, sh.zle.typed = now, now
+	if strings.Trim(s, "\x03") == "" {
+		sh.zleStop(s, now)
+		return ""
+	}
+	if !sh.write(shellWrite{b: []byte(s)}) {
+		return "input full"
+	}
+	return ""
+}
+
+// zleStop is Ctrl+C: a key like any other for a program that takes keys as they
+// are; otherwise it gets ahead of what is not typed yet and of output the page
+// has not taken, and the third one in zleTriple ends the program. Under mu.
+func (sh *shell) zleStop(s string, now time.Time) {
+	t, err := ptyAttr(sh.master)
+	if sh.state != shRunning || err != nil || t.Lflag&syscall.ISIG == 0 {
+		sh.write(shellWrite{b: []byte(s)})
+		return
+	}
+	z, id := sh.zle, sh.runID
+	sh.drain()
+	sh.killed, sh.cut, z.cutAt = true, id, now
+	sh.room.Broadcast()
+	w := shellWrite{b: []byte(s), done: make(chan struct{})}
+	sh.write(w)
+	go func() {
+		select {
+		case <-w.done:
+		case <-sh.done:
+		case <-time.After(200 * time.Millisecond): // the program does not read and its input is full
+			sh.mu.Lock()
+			defer sh.mu.Unlock()
+			if sh.runID == id && !sh.closing {
+				sh.signal(ptyFg(sh.master), syscall.SIGINT)
+			}
+		}
+	}()
+	for range s {
+		z.stops = append(z.stops, now)
+	}
+	for len(z.stops) > 0 && now.Sub(z.stops[0]) > zleTriple {
+		z.stops = z.stops[1:]
+	}
+	if len(z.stops) < 3 {
+		return
+	}
+	z.stops = nil
+	time.AfterFunc(zleMercy, func() {
+		sh.mu.Lock()
+		if sh.runID != id || sh.closing || sh.state == shDead {
+			sh.mu.Unlock()
+			return
+		}
+		fg := ptyFg(sh.master)
+		self := fg == sh.cmd.Process.Pid && !sh.zleReading()
+		if self { // a loop of the shell itself
+			z.why = "killed"
+		} else if fg != sh.cmd.Process.Pid {
+			sh.signal(fg, syscall.SIGKILL)
+		}
+		sh.mu.Unlock()
+		if self {
+			sh.kill()
+		}
+	})
+}

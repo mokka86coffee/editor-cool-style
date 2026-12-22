@@ -16,6 +16,10 @@ func (s *server) termShell(*conn, *request, string, string, string) map[string]a
 	return fail("cannot start")
 }
 
+func (s *server) termOpen(*conn, *request, string) map[string]any {
+	return map[string]any{"ok": true, "live": false}
+}
+
 func (c *conn) termInput(*request) map[string]any { return fail("no run") }
 
 func (c *conn) termKeys(*request) map[string]any { return fail("no run") }
