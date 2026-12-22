@@ -7,10 +7,11 @@ import (
 	"time"
 )
 
-// The live shell (termshell.go) on the socket of the page, with
-// BEACON_TERM=shell: a socket has one shell, opened by its first command and
-// closed with the socket or the server. A command takes the same slot
-// (conn.termStop) by the same rules as in runSteps.
+// The live shell (termshell.go) on the socket of the page. It is what a zsh
+// user gets; BEACON_TERM=line brings back a shell of its own for each line. A
+// socket has one shell, opened by its first command and closed with the socket
+// or the server. A command takes the same slot (conn.termStop) by the same
+// rules as in runSteps.
 
 // termSendLimit is how long one frame may wait for a page that does not read.
 // Then the socket is closed: otherwise the shell and its goroutines would wait
@@ -27,7 +28,7 @@ type shellSlot struct {
 
 // shellOn tells whether a line goes to the live shell, and to which zsh.
 func shellOn() (string, bool) {
-	if os.Getenv("BEACON_TERM") != "shell" {
+	if os.Getenv("BEACON_TERM") == "line" {
 		return "", false
 	}
 	return shellZsh()
@@ -41,7 +42,7 @@ func shellClean(tmp string) {
 }
 
 // termShell gives a line to the live shell of the socket and opens one if
-// there is none ("fresh" in the answer). c.mu is held throughout, so an event
+// there is none ("fresh" in the answer; "live": the run takes terminput). c.mu is held throughout, so an event
 // of the run, a stop and closeShell all find the slot filled in.
 func (s *server) termShell(c *conn, r *request, zsh, line, dir string) map[string]any {
 	if !shellText(line) || !shellText(dir) {
@@ -81,7 +82,7 @@ func (s *server) termShell(c *conn, r *request, zsh, line, dir string) map[strin
 	l.root, l.dir = c.termRoot, dir
 	sh := l.sh
 	c.termStop = func() { sh.stop(int(run)) }
-	res := map[string]any{"ok": true, "run": run}
+	res := map[string]any{"ok": true, "run": run, "live": true}
 	if fresh {
 		res["fresh"] = true
 	}

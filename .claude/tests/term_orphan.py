@@ -11,8 +11,8 @@ import base64, json, os, re, signal, socket, struct, subprocess, sys, time, urll
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
 
-def live():                                                                   # BEACON_TERM=shell and zsh: one live shell per socket
-    return os.environ.get('BEACON_TERM') == 'shell' and os.path.basename(os.environ.get('BEACON_SHELL') or os.environ.get('SHELL', '')) == 'zsh'
+def live():                                                                   # zsh and not BEACON_TERM=line: one live shell per socket
+    return os.environ.get('BEACON_TERM') != 'line' and os.path.basename(os.environ.get('BEACON_SHELL') or os.environ.get('SHELL', '')) == 'zsh'
 def foreground(pids):                                                         # without the live shell itself, which outlives its commands
     return [p for p, v in alive(pids).items() if ' +Z -il' not in v]
 
@@ -127,7 +127,8 @@ def normal_use(binary):
     check('e: cd persists between commands', out.strip().endswith('/sub'), out)
     out, end = w.term(root, 'exit 3'); check('e: the exit code is reported', end.get('code') == 3, end)
     if live():
-        r = w.call('term', text='echo in; read x; echo got=$x', root=root); time.sleep(.3)
+        r = w.call('term', text='echo in; read x; echo got=$x', root=root)          # a new shell after exit 3: an answer sent before the question, while the rc files are read, is lost
+        w.until(lambda e: e.get('ev') == 'term' and e.get('run') == r['run'] and e.get('k') == 'out' and 'in' in e['s'])
         a = w.call('terminput', run=r['run'], text='yes', root=root); out = ''
         while 'got=' not in out: out += w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'out')['s']
         end = w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'end'); check('e: a command that reads gets the answer', a.get('ok') and 'got=yes' in out and end.get('code') == 0, (a, out, end))

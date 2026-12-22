@@ -60,6 +60,7 @@ def page_cases(binary):
 
 def server_cases(binary):
     s = start(binary, project({'w.sh': 'sleep 214\n'})); w = WS(s.url); root = w.call('hello', sid='TSTOP')['dir']
+    if live(): w.term(root, 'echo ready', 20)                                 # the rc files are read: the stops below are of commands, not of a start
     for name, cmd, n in [('3a children in the background', "sh -c 'sleep 210 & sleep 210; wait'", 210), ('3b a pipe', 'sleep 211 | cat', 211),
                          ('3c SIGINT ignored', "trap '' INT; sleep 212", 212), ('3d a wrapper script', 'sh w.sh', 214),
                          ('3e a child that leaves the group', "python3 -c 'import os,time; os.setpgid(0,0); time.sleep(213)'", 213)]:
@@ -68,15 +69,15 @@ def server_cases(binary):
         try: e = w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'end' and e.get('run') == r['run'], 6); dt = time.time() - t0
         except AssertionError: e, dt = {}, None
         time.sleep(.3); left = alive(kids); print(f'      {name}: end in {dt and round(dt, 2)} s, left {left}')
-        if n in (210, 213): check(name + ': the run ends within 2 s (what left on purpose, as in a real terminal, may stay)', e.get('killed') and dt is not None and dt < 2.2, (dt, e.get('killed'), e.get('gone'), e.get('why'), e))
-        else: check(name + ': the run ends within 2 s, nothing left', e.get('killed') and dt is not None and dt < 2 and not left, (e, dt, left))
+        if n in (210, 213): check(name + ': the run ends within 2 s (what left on purpose, as in a real terminal, may stay)', e.get('killed') and not e.get('gone') and dt is not None and dt < 2.2, (dt, e.get('killed'), e.get('gone'), e.get('why'), e))
+        else: check(name + ': the run ends within 2 s, nothing left', e.get('killed') and not e.get('gone') and dt is not None and dt < 2 and not left, (e, dt, left))
         reap(list(left)); reap(sleeps(n))
     if live(): live_cases(w, root); return stop(s)
     out, end = w.term(root, 'cat; read x; echo got')
     check('3f cat and read get no input: they end at once', end.get('code') == 0 and 'got' in out, (out, end))
     stop(s)
 
-def live_cases(w, root):                                                      # BEACON_TERM=shell
+def live_cases(w, root):                                                      # without BEACON_TERM=line
     isend = lambda e: e.get('ev') == 'term' and e.get('k') == 'end'
     w.term(root, 'trap - INT; export KEEP=1'); r = w.call('term', text='cat; read x; echo got=$x', root=root); time.sleep(.5)
     a = [w.call('terminput', run=r['run'], root=root, **k) for k in (dict(text='to cat'), dict(eof=True))]; time.sleep(.3)

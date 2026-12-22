@@ -2,10 +2,10 @@ package main
 
 // The terminal strip: one command at a time, run through the user's shell in
 // the folder the strip is "in". Output is streamed to the page as it comes.
-// There is no pseudo-terminal behind it, so full-screen programs (vim, less)
-// and password prompts do not work here; everything that just prints does.
-// With BEACON_TERM=shell and zsh the lines go to one live shell instead
-// (termlink.go), and a program can be answered.
+// With zsh on a Mac or Linux the lines go to one live shell in a pseudo-terminal
+// (termlink.go), and a program can be answered. With another shell, on Windows
+// and with BEACON_TERM=line each line gets a shell of its own on a pipe: programs
+// that ask for something do not work there. Full-screen ones (vim, less) work in neither.
 
 import (
 	"bytes"

@@ -11,6 +11,7 @@ function tmPaint() {
   const gh = tm.ghost = tm.busy || p < v.length ? '' : tmGhostOf(v);       // the grey rest of a command: it starts under the caret
   $('tmPs').textContent = tm.busy ? '' : tmPrompt(); $('tmA').textContent = v.slice(0, p); $('tmCur').textContent = v[p] || gh[0] || ' '; $('tmB').textContent = v.slice(p + 1);   // while a command runs: what is typed on, dimmed, no prompt (terminal.css)
   tmGh.textContent = gh.slice(1); $('tmCur').classList.toggle('gh', !!gh);
+  if (tm.hide) { $('tmPs').textContent = 'скрытый ввод '; $('tmA').textContent = $('tmB').textContent = ''; $('tmCur').textContent = ' '; }   // a password: not even its length
   tmEl.classList.toggle('busy', tm.busy); tmEl.classList.toggle('focus', document.activeElement === tmIn);
 }
 function tmBottom() { tmEl.scrollTop = tmEl.scrollHeight; tmEl.style.setProperty('--top', tmEl.scrollTop > 2 ? '34px' : '0px'); }
@@ -31,6 +32,7 @@ function tmWrite(text) {
   text = tm.carry + text; tm.carry = '';
   const cut = text.match(/\x1b[^a-zA-Z\x07]{0,40}$/); if (cut) { tm.carry = cut[0]; text = text.slice(0, cut.index); }
   text = text.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]|[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
+  if (text.endsWith('\r')) { tm.carry = '\r' + tm.carry; text = text.slice(0, -1); }   // "50%\r": the line stays until what rewrites it comes
   const parts = text.split('\n'), many = parts.length > 30;
   for (let i = 0; i < parts.length; i++) {
     let s = parts[i]; const last = i === parts.length - 1;
@@ -44,15 +46,39 @@ function tmWrite(text) {
   tmBottom();
 }
 function tmAdopt(run) { tm.run = run; const early = tm.early || []; tm.early = null; for (const o of early) if (o.run === run) onTerm(o); }   // what the run printed before its number reached the page is not lost
+// the program asks for a password (event hide): the line goes blind. tm.secret: it has asked during this command, so whatever was typed into the
+// line meanwhile, before the question too, may be a part of the password: it is dropped, not kept as a draft one Enter away from the history
+function tmHide(on) { if (!!tm.hide === on) return; tm.hide = on; tmIn.value = ''; if (on) tm.secret = true; }
+function tmHideEnd() { tm.hide = false; if (tm.secret) tmIn.value = ''; tm.secret = false; }   // the command is over
+// a live shell (termlink.go) lives as long as the socket; tm.had, kept over a reload: there was one, so a fresh one has lost its cd and export
+function tmHad(on) { tm.had = on; try { if (on) sessionStorage.setItem('beacon-term-had', '1'); else sessionStorage.removeItem('beacon-term-had'); } catch (e) {} }
+try { tm.had = sessionStorage.getItem('beacon-term-had') === '1'; } catch (e) {}
+function tmGone(o) { tmHad(false); tmAdd((o.why === 'timeout' ? 'оболочка не ответила' : 'оболочка завершилась') + ' · следующая команда откроет новую', 'note'); }
+function tmSend(m) {   // a line or the end of input for the running program; the line may be a password: it goes nowhere else
+  const v = m.text;
+  if (v && new TextEncoder().encode(v).length > 1000) { tm.line = null; tmAdd('слишком длинная строка (до 1000 байт)', 'err'); return tmBottom(); }   // the limit of terminput (termshell.go); the line stays as it is
+  if (v != null) tmIn.value = '';
+  tmPaint(); tmBottom();
+  call('terminput', { run: tm.run, ...m }).catch(e => {
+    if (!tm.busy || !e || e.message === 'no run') return;                  // the program has just ended: the line was for it, not a command
+    if (v && !tm.secret && !tmIn.value) tmIn.value = v;
+    tm.line = null; tmAdd('не отправлено: ' + (e.message === 'input full' ? 'программа не читает ввод' : ERR[e.message] || e.message), 'err'); tmPaint(); tmBottom();
+  });
+}
 function onTerm(o) {
+  if (o.k === 'bg') return tmWrite(o.s);                                   // these two have no run
+  if (o.k === 'gone') { tm.line = null; tm.carry = ''; if (o.code) tmAdd('✘ ' + o.code, 'err'); tmGone(o); return tmBottom(); }
   if (o.run > tm.run) { (tm.early = tm.early || []).push(o); if (tm.early.length > 400) tm.early.shift(); return; }
   if (o.run !== tm.run) return;
   if (o.k === 'out') return tmWrite(o.s);
-  tm.line = null; tm.carry = ''; tm.busy = false; tm.cwd = o.cwd || tm.cwd;
+  if (o.k === 'hide') { tmHide(!!o.on); return tmPaint(); }
+  tm.line = null; tm.carry = ''; tm.busy = false; tmHideEnd(); tm.cwd = o.cwd || tm.cwd;
   if (tm.recwd) { tm.recwd = false; tmCwd(); }   // the folder changed while the command ran: its end names the old folder
   if (o.killed) tmAdd('^C', 'note'); else if (o.code) tmAdd('✘ ' + o.code, 'err');
+  if (o.gone) tmGone(o);
   tmPaint(); tmBottom(); readBranch(); headsRefresh(true);
 }
+const tmCols = () => { const w = $('tmCur').getBoundingClientRect().width, all = tmLog.getBoundingClientRect().width; return w > 1 && all > 0 ? Math.max(20, Math.min(400, Math.floor(all / w))) : 80; };   // the width for programs that lay out columns
 async function tmRun(cmd) {
   tmAdd('', 'cmd').innerHTML = '<b></b>'; const row = tmLog.lastChild; row.firstChild.textContent = tmPrompt(); row.appendChild(document.createTextNode(cmd));
   tmIn.value = ''; tm.hi = -1; tm.draft = '';
@@ -60,10 +86,13 @@ async function tmRun(cmd) {
   if (tm.hist[tm.hist.length - 1] !== cmd) { tm.hist.push(cmd); tm.hist = tm.hist.slice(-200); try { localStorage.setItem('beacon-term-h', JSON.stringify(tm.hist)); } catch (e) {} }
   if (cmd === 'clear' || cmd === 'cls') { tmLog.textContent = ''; tm.line = null; tmPaint(); return tmBottom(); }
   if (cmd === 'exit') { tmPaint(); return termToggle(false); }
-  tm.busy = true; tm.line = null;   // the line stays open: typing on waits in it for the end (Enter, → and history wait too)
+  tm.busy = tm.wait = true; tm.live = false; tm.line = null; tm.carry = '';   // the line stays open: typing on waits in it for the end; with a live shell Enter gives it to the program
   tmPaint(); tmBottom();
-  try { const r = await call('term', { text: cmd }); tmAdopt(r.run); }
-  catch (e) { if (!tm.busy) return; tm.busy = false; tmAdd(online ? 'не запустилось: ' + (e && (ERR[e.message] || e.message) || 'ошибка') : offMsg(), 'err'); tmPaint(); tmBottom(); }
+  try { const r = await call('term', { text: cmd, cols: tmCols() }); tm.wait = false; tm.live = !!r.live;
+    if (r.fresh && tm.had && tm.busy) tmAdd('новая оболочка: переменные сброшены', 'note');
+    if (r.live) tmHad(true);
+    tmAdopt(r.run); }
+  catch (e) { tm.wait = false; if (!tm.busy) return; tm.busy = false; tmAdd(online ? 'не запустилось: ' + (e && (ERR[e.message] || e.message) || 'ошибка') : offMsg(), 'err'); tmPaint(); tmBottom(); }
 }
 function tmCwd() { if (online && !tm.busy) call('term', { text: '' }).then(r => { tm.cwd = r.cwd || ''; tmPaint(); return tmAsk('root', ''); }).catch(() => {}); }   // and the opened folder's full path, for cd
 // ---- Tab and the grey rest: the history here, names from the server only on Tab (op tcomplete, termcomplete.go) ----
@@ -174,7 +203,7 @@ tmEl.addEventListener('mouseup', () => { if (String(getSelection()) === '') tmIn
 tmEl.addEventListener('scroll', () => tmEl.style.setProperty('--top', tmEl.scrollTop > 2 ? '34px' : '0px'), { passive: true });
 for (const ev of ['input', 'keyup', 'click', 'select', 'focus', 'blur']) tmIn.addEventListener(ev, tmPaint);
 document.addEventListener('selectionchange', () => { if (document.activeElement === tmIn) tmPaint(); });
-tmIn.addEventListener('input', () => { energy = Math.min(1, energy + .22); kick(); });
+tmIn.addEventListener('input', () => { if (tm.hide) return; energy = Math.min(1, energy + .22); kick(); });
 // Ctrl+C stops the running command also with the focus out of the line: output text selected with the mouse, after Esc, in the code.
 // Only while the terminal is on screen; off a Mac a selection keeps Ctrl+C for copying. The line itself has its own handler below.
 addEventListener('keydown', e => {
@@ -191,7 +220,12 @@ tmIn.addEventListener('keydown', e => {
   else if (ctrl && e.code === 'KeyL') { e.preventDefault(); tmLog.textContent = ''; tm.line = null; tmBottom(); }
   else if (e.key === 'Escape') { e.preventDefault(); if (tm.menu) tmMenu(null); else if (cur) ta.focus({ preventScroll: true }); else tmIn.blur(); }
   else if (e.key === 'Tab') { e.preventDefault(); if (!tm.busy) tmTab(e.shiftKey); }
-  else if (tm.busy) return;
+  else if (tm.busy) {
+    const eof = ctrl && !e.shiftKey && e.code === 'KeyD'; if (eof && (tm.live || tm.wait)) e.preventDefault();   // never the browser's bookmark
+    if (!tm.live || tm.wait) return;
+    if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) tmSend({ text: tmIn.value }); }
+    else if (eof && !tmIn.value) tmSend({ eof: true });
+  }
   else if (e.key === 'ArrowRight' && tm.ghost && tmIn.selectionStart === tmIn.value.length && tmIn.selectionEnd === tmIn.value.length) { e.preventDefault(); tmPut(tmIn.value.length, tmIn.value.length, tm.ghost); }
   else if (e.key === 'Enter') { e.preventDefault(); tmRun(tmIn.value.trim()); }
   else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {

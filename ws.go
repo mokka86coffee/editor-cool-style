@@ -43,7 +43,7 @@ type conn struct {
 	commitGen  int64 // the same for stopCommit
 	termRoot   string
 	termCwd    string
-	live       shellSlot // the live shell, with BEACON_TERM=shell (termlink.go)
+	live       shellSlot // the live shell (termlink.go)
 
 	dmu      sync.Mutex
 	writeMax time.Duration // how long a frame may take; 0: no limit, below 0: the socket is on its last ones (evict)

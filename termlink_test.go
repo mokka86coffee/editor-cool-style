@@ -23,6 +23,7 @@ type linkRig struct {
 	ws     *rawWS
 	id     int
 	run    float64
+	fresh  bool // the last command opened a new shell
 	in     chan map[string]any
 	evs    []map[string]any
 	frames int
@@ -39,7 +40,7 @@ func newLink(t *testing.T, rc string) *linkRig {
 	t.Setenv("ZDOTDIR", "")
 	os.Unsetenv("ZDOTDIR")
 	t.Setenv("BEACON_SHELL", "/bin/zsh")
-	t.Setenv("BEACON_TERM", "shell")
+	t.Setenv("BEACON_TERM", "") // the live shell is what one gets without it
 	root := filepath.Join(home, "project")
 	if err := os.Mkdir(root, 0o700); err != nil {
 		t.Fatal(err)
@@ -144,6 +145,7 @@ func (g *linkRig) start(line string) {
 		g.t.Fatalf("%s: %v", line, r)
 	}
 	g.run = r["run"].(float64)
+	g.fresh = r["fresh"] == true
 }
 
 func (g *linkRig) see(text string) string {
@@ -426,10 +428,10 @@ func TestShellSweep(t *testing.T) {
 	}
 }
 
-// Without BEACON_TERM=shell, and with a shell that is not zsh, each line has a shell of its own.
+// With BEACON_TERM=line, and with a shell that is not zsh, each line has a shell of its own.
 func TestShellLinkOff(t *testing.T) {
 	g := newLink(t, "")
-	for _, set := range [][2]string{{"", "/bin/zsh"}, {"line", "/bin/zsh"}, {"shell", "/bin/sh"}} {
+	for _, set := range [][2]string{{"line", "/bin/zsh"}, {"", "/bin/sh"}, {"shell", "/bin/sh"}} {
 		t.Setenv("BEACON_TERM", set[0])
 		t.Setenv("BEACON_SHELL", set[1])
 		g.do("Q=1", "", 0)
@@ -455,5 +457,34 @@ func TestShellLinkCloseIdle(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if syscall.Kill(bg, 0) != nil {
 		t.Error("the background is gone")
+	}
+}
+
+// Ctrl+C while the rc files are still being read takes back the waiting command only.
+func TestShellStopInRc(t *testing.T) {
+	g := newLink(t, "sleep 3\nalias hi='echo hello'\n")
+	g.start("echo never")
+	time.Sleep(time.Second)
+	t0 := time.Now()
+	g.call("termkill", nil)
+	out, e := g.end()
+	if out != "" || e["killed"] != true || e["gone"] != nil || time.Since(t0) > time.Second {
+		t.Fatalf("%v: %q %v", time.Since(t0), out, e)
+	}
+	g.do("hi", "hello\n", 0) // the same shell, its rc files read to the end
+	if g.fresh {
+		t.Error("another shell was opened")
+	}
+	g.do("echo $?", "0\n", 0)
+}
+
+// The line around a command is read with the options the user has set in the session.
+func TestShellOptions(t *testing.T) {
+	g := newLink(t, "")
+	for _, set := range []string{"setopt ignore_braces", "setopt ignore_close_braces", "setopt sh_glob", "setopt ksh_arrays sh_word_split", "set -u", "alias eval=false", "emulate sh", "emulate ksh", "emulate -R sh", "emulate zsh"} {
+		g.do(set+"; V='a  b'", "", 0)
+		g.do(`echo "$V"`, "a  b\n", 0)
+		g.do("(exit 3)", "", 3)
+		g.do("echo $?", "3\n", 0)
 	}
 }

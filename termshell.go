@@ -211,6 +211,7 @@ __beacon_init() {
 [[ -r ${ZDOTDIR:-$HOME}/.zshenv ]] && . "${ZDOTDIR:-$HOME}/.zshenv"
 typeset -g +x __beacon_key=@KEY@ __beacon_line=
 precmd_functions=(__beacon_init)
+unsetopt prompt_sp prompt_cr
 zmodload zsh/sched 2>/dev/null && sched +0 '(( $+functions[__beacon_init] )) && __beacon_init'
 `
 
@@ -362,8 +363,8 @@ func (sh *shell) arm() {
 	}
 	text(c.line)
 	// eval: an open quote is an error, not a wait for more; always: also after
-	// Ctrl+C; the space keeps the line out of the history.
-	b.WriteString(sh.key + ".\n { eval -- \"$__beacon_line\"; } always { __beacon_keep; }\n")
+	// Ctrl+C; the backslash: the user may have an alias of that name; the space keeps the line out of the history.
+	b.WriteString(sh.key + ".\n { \\eval -- \"$__beacon_line\"; } always { __beacon_keep; }\n")
 	if !sh.write(shellWrite{b: b.Bytes(), cols: c.cols}) { // not after drain; but a command nobody will run must not look like a running one
 		go sh.kill()
 	}
@@ -430,8 +431,12 @@ func (sh *shell) stop(id int) {
 		return
 	}
 	sh.killed = true
-	if sh.state == shStarting { // its rc files hang: nothing to keep
-		go sh.kill()
+	if sh.state == shStarting {
+		// The command has not begun: it is taken back, and the rc files are read on for
+		// the next one. Files that hang are ended by shellReady.
+		sh.next, sh.loud, sh.hidden = nil, false, false
+		sh.tell(shellEvent{kind: "end", run: id, code: 130, cwd: sh.cwd, killed: true})
+		sh.runID = 0
 		return
 	}
 	if sh.state == shRunning { // armed: at the begin mark, the hook that reads the command does not hear it
@@ -712,7 +717,7 @@ func (sh *shell) feed(b []byte) {
 		switch {
 		case sh.state == shIdle:
 			sh.show(out, "bg")
-		case sh.state == shRunning || sh.state == shStarting && sh.loud:
+		case sh.state == shRunning || sh.state == shStarting && sh.loud: // loud: there is a command, see stop
 			sh.show(out, "out")
 		case sh.state == shStarting:
 			sh.early = append(sh.early, out[:min(len(out), shellRcKeep-len(sh.early))]...)
@@ -750,7 +755,7 @@ func (sh *shell) marked() ([]byte, bool) {
 	if starting {
 		sh.early = nil
 		os.RemoveAll(sh.rcDir)
-		if sh.next != nil && !sh.killed {
+		if sh.next != nil {
 			sh.arm()
 		}
 	} else if sh.runID != 0 {

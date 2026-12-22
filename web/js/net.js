@@ -31,7 +31,7 @@ async function onDiskChange(path, mtime, gone) {
   } catch (e) {}
 }
 // the page and the server have to be the same build: an old tab on a new server (or the other way round) is the usual reason for "it stopped working"
-const PAGE = '__BEACON_PAGE__', NEED_SERVER = 45;
+const PAGE = '__BEACON_PAGE__', NEED_SERVER = 46;
 if (PAGE === '__BEACON_PAGE__') $('buildTag').hidden = true;                                 // opened as a file: the stamp was never written, so the placeholder stays hidden
 function stale(h) {
   if ((h.v || 0) < NEED_SERVER) { online = false; flashMsg = ['сервер старой версии · остановите его и запустите заново', true]; clearTimeout(flashT); paintTag(); return true; }
@@ -90,7 +90,7 @@ function sessStay() { if (sess !== 'ask') return; sessShow('idle'); try { ws.clo
 function haltRuns(why, shut) {
   if (tm.busy) {
     if (online) call('termkill').catch(() => {});
-    tm.busy = false; tm.line = null; tm.carry = '';
+    tm.busy = false; tm.line = null; tm.carry = ''; tmHideEnd();
     tmAdd(why + ' · команда остановлена', 'err'); tmPaint(); tmBottom();
   }
   tm.run = 0; tm.early = null;
