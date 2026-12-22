@@ -53,12 +53,15 @@ type zleState struct {
 	unread bool // readLoop waits: marks may be in the terminal unread
 	typed  time.Time
 	enter  time.Time // Enter was typed and no prompt has come since; zero: it has
-	ctrlX  bool      // the last key typed: the first half of the keys of a hidden widget
+	ctrlX  bool      // the last key sent: the first half of the keys of a hidden widget
+	half   byte      // the key zsh waits for the second half after (zleHalf); 0: it does not
+	vi     bool      // the keys of the line at the last prompt, as told in vi
 	asked  time.Time // when __beacon_rehook was run for this command; zero: it was not
 	inner  bool      // and its answer was that the command itself reads with the editor (vared)
 	folder string    // to go to; "": nowhere
 	sent   bool      // __beacon_cd was run and has not answered
 	sentAt time.Time
+	asks   int    // how many times it was run and has not answered: one slow to answer is run again
 	going  string // the folder it was run for
 	stops  []time.Time
 	cutAt  time.Time
@@ -80,7 +83,11 @@ type zleState struct {
 // zleRehookKeys): one goes to the folder named in $__beacon_dir/cd and keeps the
 // line begun, the other answers for a precmd hook that is gone (zle -I: from the start of a line, as the hook would)
 // or, when it is the command that reads with the editor (vared, select), prints V: it goes on.
-// The folder is read once: the file is emptied.
+// The folder is read once: the file is emptied, and __beacon_cd run once more finds nothing there (N).
+//
+// __beacon_look runs before every prompt, so it starts no process: the answer of
+// bindkey goes through a file. Only into a folder that is still our own (see
+// zleDir); without it a process is started after all.
 //
 // __beacon_cd itself has no emulate: reset-prompt expands the prompt with the
 // options it is called with, and prompt_subst is the user's.
@@ -103,7 +110,10 @@ __beacon_hooks() {
 __beacon_look() {
   emulate -L zsh
   local -a reply
-  [[ $(bindkey -lL main) == *' '(viins|vicmd)' main' ]] && __beacon_flags+=v
+  local keys f=$__beacon_dir/keys
+  [[ -O $__beacon_dir && ! -L $__beacon_dir ]] && bindkey -lL main >|$f && IFS= read -r keys <$f
+  [[ -n $keys ]] || keys=$(bindkey -lL main)
+  [[ $keys == *' '(viins|vicmd)' main' ]] && __beacon_flags+=v
   zmodload zsh/zselect && zselect -t 0 -r 0 <$TTY && __beacon_flags+=p
 } 2>/dev/null
 __beacon_end() {
@@ -120,8 +130,8 @@ __beacon_rehook() {
 }
 __beacon_go() {
   emulate -L zsh
-  local d r=X
-  IFS= read -r d <$__beacon_dir/cd && : >|$__beacon_dir/cd && builtin cd -q -- "$d" && r=C
+  local d r=N
+  IFS= read -r d <$__beacon_dir/cd && r=X && : >|$__beacon_dir/cd && builtin cd -q -- "$d" && r=C
   __beacon_mark $r
 } 2>/dev/null
 __beacon_cd() { __beacon_go; zle reset-prompt }
@@ -210,7 +220,11 @@ func (sh *shell) zleMarked() ([]byte, bool) {
 	}
 	sh.sc, sh.cwd = sh.scanner(), string(p[2])
 	switch what := string(p[1]); what {
-	case "C", "X":
+	case "C", "X", "N":
+		z.asks = max(z.asks-1, 0)
+		if what == "N" && (!z.sent || z.asks > 0) { // the one before has taken the folder, or the one after will
+			break
+		}
 		if z.sent = false; z.folder == z.going { // otherwise another one was asked for meanwhile
 			z.folder = ""
 		}
@@ -221,7 +235,8 @@ func (sh *shell) zleMarked() ([]byte, bool) {
 		num := strings.TrimRight(what, "vp")
 		code, _ := strconv.Atoi(num)
 		z.bare = false
-		sh.zleEnd(code, strings.Contains(what[len(num):], "v"))
+		z.vi = strings.Contains(what[len(num):], "v")
+		sh.zleEnd(code)
 		if strings.HasSuffix(what, "p") {
 			z.enter = time.Now()
 		}
@@ -235,11 +250,12 @@ func (sh *shell) zleBegin() {
 	}
 	sh.zle.seq++
 	sh.state, sh.runID, sh.killed = shRunning, sh.zle.seq, false
-	sh.zle.asked, sh.zle.inner, sh.zle.sent = time.Time{}, false, false
+	sh.zle.asked, sh.zle.inner, sh.zle.sent, sh.zle.asks = time.Time{}, false, false, 0
 	sh.tell(shellEvent{kind: "begin", run: sh.runID})
 }
 
-func (sh *shell) zleEnd(code int, vi bool) {
+func (sh *shell) zleEnd(code int) {
+	vi := sh.zle.vi
 	e := shellEvent{kind: "prompt", cwd: sh.cwd, vi: vi}
 	if sh.runID != 0 {
 		e = shellEvent{kind: "end", run: sh.runID, code: code, cwd: sh.cwd, vi: vi}
@@ -259,8 +275,7 @@ func (sh *shell) over() bool {
 }
 
 // zleLast is the gone event of a shell that is over, for an owner who will not
-// wait for its own. The code of one still ending is that of the kill it is given;
-// without a reason it ends by itself.
+// wait for its own (termOpen waits a little). One still ending is given a kill.
 func (sh *shell) zleLast() shellEvent {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
@@ -272,10 +287,25 @@ func (sh *shell) zleLast() shellEvent {
 	if e.why = sh.why; e.why == "" {
 		e.why = sh.zle.why
 	}
-	if e.why != "" {
-		e.code = 128 + int(syscall.SIGKILL)
+	if e.why == "" {
+		e.why = "signal"
 	}
+	e.code = 128 + int(syscall.SIGKILL)
 	return e
+}
+
+// zleSettle gives a shell that is ending by itself a moment to do it, so that
+// zleLast knows its code. One that is killed for a reason is not waited for.
+func (sh *shell) zleSettle() {
+	sh.mu.Lock()
+	wait := sh.closing && sh.state != shDead && sh.why == "" && sh.zle.why == ""
+	sh.mu.Unlock()
+	if wait {
+		select {
+		case <-sh.done:
+		case <-time.After(zleAnswer):
+		}
+	}
 }
 
 // zleReading: the line editor of the shell itself waits for a key; under mu.
@@ -338,12 +368,12 @@ func (sh *shell) zleWatch() {
 		switch {
 		case sh.state != shIdle && still > 1: // no mark, and the editor reads: the hooks are gone
 			if z.asked.IsZero() {
-				if time.Since(z.typed) > zleTyped && sh.write(shellWrite{b: []byte(zleRehookKeys)}) {
+				if z.half == 0 && time.Since(z.typed) > zleTyped && sh.write(shellWrite{b: []byte(zleRehookKeys)}) {
 					z.asked = time.Now()
 				}
 			} else if !z.inner && time.Since(z.asked) > zleAnswer {
 				z.bare = true
-				sh.zleEnd(0, false)
+				sh.zleEnd(0)
 			}
 		case sh.state == shIdle && z.bare && away > 1:
 			sh.zleBegin()
@@ -354,7 +384,8 @@ func (sh *shell) zleWatch() {
 }
 
 // cd takes the shell to dir and keeps the line begun: at once, or when the
-// editor reads again. What is typed to a program is never mixed with it.
+// editor reads again. What is typed to a program is never mixed with it, and
+// the second half of a pair of keys (Ctrl+X Ctrl+E) is waited for.
 func (sh *shell) cd(dir string) {
 	if !shellText(dir) {
 		return
@@ -363,7 +394,7 @@ func (sh *shell) cd(dir string) {
 	defer sh.mu.Unlock()
 	z := sh.zle
 	z.folder = dir
-	if time.Since(z.sentAt) > zleAnswer { // one at a time: they share the file
+	if time.Since(z.sentAt) > zleAnswer { // one at a time: they share the file; but its keys may have been lost (a menu took them)
 		z.sent = false
 	}
 	sh.zleGo()
@@ -372,7 +403,7 @@ func (sh *shell) cd(dir string) {
 // zleGo runs __beacon_cd if there is a folder to go to and it can be done; under mu.
 func (sh *shell) zleGo() {
 	z := sh.zle
-	if z.folder == "" || z.sent || sh.state != shIdle || sh.closing || time.Since(z.typed) < zleTyped || !sh.zleReading() {
+	if z.folder == "" || z.sent || sh.state != shIdle || sh.closing || z.half != 0 || time.Since(z.typed) < zleTyped || !sh.zleReading() {
 		return
 	}
 	if !z.enter.IsZero() && time.Since(z.enter) < zleEnter { // zsh may be slow to take it up, and the keys would get to the program
@@ -390,7 +421,9 @@ func (sh *shell) zleGo() {
 		sh.tell(shellEvent{kind: "cwd", cwd: sh.cwd})
 		return
 	}
-	z.sent, z.going, z.sentAt = sh.write(shellWrite{b: []byte(zleCdKeys)}), z.folder, time.Now()
+	if z.sent, z.going, z.sentAt = sh.write(shellWrite{b: []byte(zleCdKeys)}), z.folder, time.Now(); z.sent {
+		z.asks++
+	}
 }
 
 // zleDir makes the folder of the shell again if the system has cleaned it away.
@@ -408,21 +441,38 @@ func zleDir(dir string) bool {
 
 // zleOwn takes the keys of the hidden widgets out of what the page sends (a
 // pasted text may hold them), also when they come in two messages; under mu.
+// A first half that has been sent stays one until another key follows it.
 func (z *zleState) zleOwn(s string) string {
 	out := make([]byte, 0, len(s))
-	for i := 0; i < len(s); i++ {
-		b := s[i]
-		if (b == zleCdKeys[1] || b == zleRehookKeys[1]) && z.ctrlX {
-			if n := len(out); n > 0 {
-				out = out[:n-1]
-			}
-			z.ctrlX = len(out) > 0 && out[len(out)-1] == zleCdKeys[0]
-			continue
+	first := func() bool {
+		if n := len(out); n > 0 {
+			return out[n-1] == zleCdKeys[0]
 		}
-		out = append(out, b)
-		z.ctrlX = b == zleCdKeys[0]
+		return z.ctrlX
 	}
+	for i := 0; i < len(s); i++ {
+		if b := s[i]; b != zleCdKeys[1] && b != zleRehookKeys[1] || !first() {
+			out = append(out, b)
+		} else if n := len(out); n > 0 {
+			out = out[:n-1]
+		}
+	}
+	z.ctrlX = first()
 	return string(out)
+}
+
+// zleHalf tells after which key zsh is waiting for another one once s is typed:
+// Ctrl+X begins a pair, Ctrl+V (with the keys of vi Ctrl+Q too) takes the next key
+// as it is. The keys of a hidden widget would be that other one.
+func (z *zleState) zleHalf(s string) {
+	for i := 0; i < len(s); i++ {
+		switch b := s[i]; {
+		case z.half != 0:
+			z.half = 0
+		case b == '\x18' || b == '\x16' || b == '\x11' && z.vi:
+			z.half = b
+		}
+	}
 }
 
 // zleKeys types s, whatever is in front. It may be a password: it is never logged.
@@ -439,6 +489,11 @@ func (sh *shell) zleKeys(s string) string {
 	sh.since, sh.zle.typed = now, now
 	if s = sh.zle.zleOwn(s); s == "" {
 		return ""
+	}
+	if t, err := ptyAttr(sh.master); err == nil && t.Lflag&syscall.ICANON == 0 && !zleReads(t) {
+		sh.zle.half = 0 // it is for a program that takes keys as they are (nano), not for zsh
+	} else {
+		sh.zle.zleHalf(s)
 	}
 	if strings.ContainsAny(s, "\r\n\x0f") { // Ctrl+O runs the line too
 		sh.zle.enter = now

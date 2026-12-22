@@ -572,8 +572,9 @@ func TestZleForeign(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	quiet("in two pieces")
 	g.sh.write(shellWrite{b: []byte(zleCdKeys)}) // were it to get through
-	if _, e := g.kind("cwd"); e.on || e.cwd != "/usr" {
-		t.Errorf("the folder of the last time: %+v", e)
+	g.none("nobody has asked for it", 300*time.Millisecond, "cwd")
+	if out, _ := g.do("pwd"); !strings.HasPrefix(out, "/usr\n") {
+		t.Errorf("gone to the folder of the last time: %q", out)
 	}
 }
 

@@ -4,6 +4,7 @@ package main
 
 import (
 	"os"
+	"sync"
 	"time"
 )
 
@@ -25,6 +26,9 @@ type shellSlot struct {
 	root string // the opened folder and the folder of the terminal when the command started
 	dir  string
 	zle  bool // it has its line editor: other events (termzle.go)
+
+	out  []map[string]any // events for the page, in order; termFlush sends them
+	send sync.Mutex       // held by termFlush, taken before conn.mu
 }
 
 // shellOn tells whether a line goes to the live shell, and to which zsh.
@@ -103,6 +107,10 @@ func (s *server) termOpen(c *conn, r *request, root string) map[string]any {
 	if !shellText(dir) {
 		return fail("bad folder")
 	}
+	if sh := c.liveShell(); sh != nil && sh.zle != nil {
+		sh.zleSettle()
+	}
+	defer c.termFlush() // after the unlock: the page may be slow to read
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !s.inSession(c) {
@@ -127,7 +135,7 @@ func (s *server) termOpen(c *conn, r *request, root string) map[string]any {
 		if e.why != "" {
 			m["why"] = e.why
 		}
-		_ = c.push(m)
+		l.out = append(l.out, m)
 	}
 	l.gen++
 	gen := l.gen
@@ -199,9 +207,32 @@ func (s *server) shellTell(c *conn, gen int, e shellEvent) {
 			m["why"] = e.why
 		}
 	}
+	c.live.out = append(c.live.out, m)
 	c.mu.Unlock()
-	if c.push(m) != nil && c.nc != nil && s.inSession(c) { // the page does not read, or is gone: serveWS cleans up
-		_ = c.nc.Close()
+	c.termFlush()
+}
+
+// termFlush sends the events of the live shell to the page in the order they
+// were put into the slot, without conn.mu: a page that does not read holds up
+// only those who tell it something. It returns when all are sent, the caller's
+// own among them, so a shell is never further ahead than by one event.
+func (c *conn) termFlush() {
+	l := &c.live
+	l.send.Lock()
+	defer l.send.Unlock()
+	for {
+		c.mu.Lock()
+		if len(l.out) == 0 {
+			l.out = nil
+			c.mu.Unlock()
+			return
+		}
+		m := l.out[0]
+		l.out = l.out[1:]
+		c.mu.Unlock()
+		if c.push(m) != nil && c.nc != nil && c.srv.inSession(c) { // the page does not read, or is gone: serveWS cleans up
+			_ = c.nc.Close()
+		}
 	}
 }
 

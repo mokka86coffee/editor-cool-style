@@ -437,7 +437,7 @@ func (sh *shell) drain() {
 			if sh.zle != nil { // nobody is to wait for what was not typed
 				switch string(w.b) {
 				case zleCdKeys:
-					sh.zle.sent = false
+					sh.zle.sent, sh.zle.asks = false, max(sh.zle.asks-1, 0)
 				case zleRehookKeys:
 					sh.zle.asked = time.Time{}
 				}
