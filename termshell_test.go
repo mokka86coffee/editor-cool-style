@@ -1,0 +1,512 @@
+//go:build darwin || linux
+
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+func needZsh(t *testing.T) {
+	t.Helper()
+	if _, err := os.Stat("/bin/zsh"); err != nil {
+		t.Skip("no /bin/zsh")
+	}
+}
+
+// The proof everything else stands on: a pseudo terminal without cgo, a zsh
+// in it that keeps its state, and Close that breaks a waiting Read.
+func TestPtyZsh(t *testing.T) {
+	needZsh(t)
+	m, s, err := ptyOpen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	cmd := exec.Command("/bin/zsh", "+Z", "-f", "-i")
+	cmd.Env = append(os.Environ(), "TERM=dumb", "PS1=", "HISTFILE=")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = s, s, s
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
+	err = cmd.Start()
+	s.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	got := make(chan string, 256)
+	ended := make(chan error, 1)
+	go func() {
+		b := make([]byte, 4096)
+		for {
+			n, err := m.Read(b)
+			if n > 0 {
+				got <- string(b[:n])
+			}
+			if err != nil {
+				ended <- err
+				return
+			}
+		}
+	}()
+	out := ""
+	for _, l := range []string{"echo one", "cd /usr/bin", "export AB=two", `echo "[$AB:$PWD]"`} {
+		if _, err := m.WriteString(l + "\r"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for limit := time.After(10 * time.Second); !strings.Contains(out, "[two:/usr/bin]"); {
+		select {
+		case x := <-got:
+			out += x
+		case <-limit:
+			t.Fatalf("no answer: %q", out)
+		}
+	}
+	if pg := ptyFg(m); pg != cmd.Process.Pid {
+		t.Errorf("foreground group %d, shell %d", pg, cmd.Process.Pid)
+	}
+	m.Close()
+	select {
+	case <-ended:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Close did not break Read")
+	}
+}
+
+// shellRig is a live shell with everything it said.
+type shellRig struct {
+	t   *testing.T
+	sh  *shell
+	ev  chan shellEvent
+	n   int
+	bg  strings.Builder
+	dir string
+}
+
+func newRig(t *testing.T, rc string) *shellRig {
+	t.Helper()
+	needZsh(t)
+	home := t.TempDir()
+	if rc != "" {
+		if err := os.WriteFile(filepath.Join(home, ".zshrc"), []byte(rc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("ZDOTDIR", "")
+	os.Unsetenv("ZDOTDIR")
+	return openRig(t, home)
+}
+
+func openRig(t *testing.T, dir string) *shellRig {
+	t.Helper()
+	g := &shellRig{t: t, dir: dir}
+	g.open()
+	return g
+}
+
+func (g *shellRig) open() {
+	g.t.Helper()
+	ch := make(chan shellEvent, 1<<14)
+	sh, err := shellStart("/bin/zsh", g.dir, g.t.TempDir(), func(e shellEvent) { ch <- e })
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	g.sh, g.ev = sh, ch
+	g.t.Cleanup(sh.close)
+}
+
+func (g *shellRig) start(line string) int {
+	g.t.Helper()
+	g.n++
+	if why := g.sh.run(g.n, line, "", 100); why != "" {
+		g.t.Fatalf("%s: %s", line, why)
+	}
+	return g.n
+}
+
+// until collects the output of the run up to the event want accepts.
+func (g *shellRig) until(want func(out string, e shellEvent) bool) (string, shellEvent) {
+	g.t.Helper()
+	out := ""
+	for limit := time.After(15 * time.Second); ; {
+		select {
+		case e := <-g.ev:
+			switch e.kind {
+			case "out":
+				if e.run != g.n {
+					g.t.Errorf("output of run %d in run %d", e.run, g.n)
+				}
+				out += e.s
+			case "bg":
+				g.bg.WriteString(e.s)
+			}
+			if want(out, e) {
+				return out, e
+			}
+		case <-limit:
+			g.t.Fatalf("no answer, so far %.300q", out)
+		}
+	}
+}
+
+func (g *shellRig) wait() (string, shellEvent) {
+	g.t.Helper()
+	return g.until(func(_ string, e shellEvent) bool { return e.kind == "end" })
+}
+
+func (g *shellRig) see(text string) string {
+	g.t.Helper()
+	out, _ := g.until(func(out string, _ shellEvent) bool { return strings.Contains(out, text) })
+	return out
+}
+
+func (g *shellRig) do(line, want string, code int) shellEvent {
+	g.t.Helper()
+	g.start(line)
+	out, e := g.wait()
+	if out != want || e.code != code || e.run != g.n {
+		g.t.Errorf("%.80s: got %.300q code %d run %d, want %.300q code %d", line, out, e.code, e.run, want, code)
+	}
+	return e
+}
+
+func (g *shellRig) say(text string) {
+	g.t.Helper()
+	if why := g.sh.input(g.n, text, false); why != "" {
+		g.t.Fatal(why)
+	}
+}
+
+func pidGone(pid int) bool {
+	for i := 0; i < 40; i++ {
+		if syscall.Kill(pid, 0) != nil {
+			return true
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return false
+}
+
+func readPid(t *testing.T, s string) int {
+	t.Helper()
+	m := regexp.MustCompile(`pid=(\d+)`).FindStringSubmatch(s)
+	if m == nil {
+		t.Fatalf("no pid in %q", s)
+	}
+	n, _ := strconv.Atoi(m[1])
+	return n
+}
+
+func TestShellKeeps(t *testing.T) {
+	g := newRig(t, "alias fromrc='echo rc alias'\n")
+	g.do("echo one", "one\n", 0)
+	g.do("export AB=two; plain=3", "", 0)
+	g.do("alias hi='echo hello'", "", 0)
+	g.do("f() { echo \"f:$1\" }", "", 0)
+	g.do(`echo $AB $plain; hi; f x; fromrc; sh -c 'echo $AB'`, "two 3\nhello\nf:x\nrc alias\ntwo\n", 0)
+	g.do("false", "", 1)
+	g.do("echo $?", "1\n", 0)
+	g.do("(exit 7)", "", 7)
+	if e := g.do("cd /usr/bin", "", 0); e.cwd != "/usr/bin" {
+		t.Errorf("folder %q", e.cwd)
+	}
+	g.do("pwd", "/usr/bin\n", 0)
+	g.do("printf 'no newline'", "no newline", 0)
+	g.do("stty size; [ -t 0 ] && echo tty; echo $TERM", "24 100\ntty\ndumb\n", 0)
+	g.do("echo \"[$HISTFILE]\"", "[]\n", 0)
+	// the folder given with a command, also a long one with odd letters
+	long := filepath.Join(g.dir, strings.Repeat("д", 100), "a 'b' $c", strings.Repeat("е", 100), strings.Repeat("ж", 100))
+	if err := os.MkdirAll(long, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	g.n++
+	if why := g.sh.run(g.n, "pwd", long, 100); why != "" {
+		t.Fatal(why)
+	}
+	if out, _ := g.wait(); out != long+"\n" {
+		t.Errorf("folder: %q", out)
+	}
+	g.n++
+	g.sh.run(g.n, "echo ran", "/no/such/folder", 100)
+	if out, e := g.wait(); strings.Contains(out, "ran") || e.code == 0 {
+		t.Errorf("a command ran though its folder is gone: %q %d", out, e.code)
+	}
+	g.do("echo still $AB", "still two\n", 0)
+	if why := g.sh.run(99, "echo a\necho b", "", 100); why != "bad command" {
+		t.Errorf("two lines: %q", why)
+	}
+}
+
+func TestShellRc(t *testing.T) {
+	g := newRig(t, `echo noise from rc
+print -n 'half a line'
+zmodload zsh/terminfo
+p() { PROMPT='junk> '; RPROMPT=right; echo hook noise }
+precmd_functions+=(p)
+q() { echo before $1 }
+preexec_functions+=(q)
+HISTFILE=$HOME/.zsh_history
+SAVEHIST=1000
+setopt inc_append_history share_history
+export PAGER=less TERM=xterm
+`)
+	hist := filepath.Join(g.dir, ".zsh_history")
+	if err := os.WriteFile(hist, []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ { // what the hooks of the rc print after a command is part of its output
+		g.start("echo two")
+		if out, _ := g.wait(); strings.Contains(out, "junk") || strings.Contains(out, "before") || out != "two\nhook noise\n" {
+			t.Errorf("command %d: %q", i+1, out)
+		}
+	}
+	g.start(`echo "[${ZDOTDIR-unset}:$PAGER:$TERM]"`)
+	if out, _ := g.wait(); !strings.HasPrefix(out, "[unset:cat:dumb]\n") {
+		t.Errorf("environment: %q", out)
+	}
+	if left, _ := filepath.Glob(filepath.Join(g.sh.tmp, "beacon-term-*")); len(left) > 0 {
+		t.Errorf("left behind: %v", left)
+	}
+	g.start("exit")
+	g.wait()
+	if b, _ := os.ReadFile(hist); string(b) != "old\n" {
+		t.Errorf("history written: %q", b)
+	}
+
+	// a ZDOTDIR of the user's own is given back and used
+	z := filepath.Join(t.TempDir(), "it's mine")
+	_ = os.Mkdir(z, 0o700)
+	_ = os.WriteFile(filepath.Join(z, ".zshenv"), []byte("E=env\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(z, ".zshrc"), []byte("R=rc\n"), 0o600)
+	t.Setenv("ZDOTDIR", z)
+	openRig(t, g.dir).do(`echo "$ZDOTDIR:$E:$R"`, z+":env:rc\n", 0)
+}
+
+func TestShellInput(t *testing.T) {
+	g := newRig(t, "")
+	g.start(`printf 'Go? '; read x; echo "got [$x]"`)
+	g.see("Go? ")
+	g.say("да y")
+	if out, _ := g.wait(); out != "да y\ngot [да y]\n" {
+		t.Errorf("read: %q", out)
+	}
+	if why := g.sh.input(g.n, "late", false); why != "no run" {
+		t.Errorf("input after the end: %q", why)
+	}
+
+	g.start(`printf 'Password: '; read -s p; echo; echo "len ${#p}"`)
+	hidden := func(on bool) string {
+		out, _ := g.until(func(_ string, e shellEvent) bool { return e.kind == "hide" && e.on == on && e.run == g.n })
+		return out
+	}
+	hidden(true)
+	g.say("secret")
+	out, _ := g.wait()
+	if strings.Contains(out, "secret") || !strings.Contains(out, "len 6") {
+		t.Errorf("read -s: %q", out)
+	}
+	g.start("sh -c 'stty -echo; read a; stty echo; sleep 0.4; echo ok'")
+	hidden(true)
+	g.say("x")
+	hidden(false)
+	g.wait()
+	g.start("stty -echo -icanon; sleep 0.4; stty sane") // a menu, not a password
+	g.until(func(_ string, e shellEvent) bool {
+		if e.kind == "hide" {
+			t.Error("a menu taken for a password")
+		}
+		return e.kind == "end"
+	})
+	g.do("printf 'a\\nb\\n'", "a\nb\n", 0) // the terminal is as it was after stty sane
+
+	// an answer nobody read is not run as a command
+	g.start("sleep 0.4")
+	g.say("echo WRONG > wrong.txt")
+	g.wait()
+	g.do("echo next; ls", "next\n", 0)
+	g.start("echo go; cat")
+	g.see("go")
+	g.say("line")
+	g.see("line\nline\n")
+	if why := g.sh.input(g.n, "", true); why != "" {
+		t.Fatal(why)
+	}
+	if out, e := g.wait(); e.code != 0 || strings.ContainsAny(out, "\x04\b") {
+		t.Errorf("end of input: %q %d", out, e.code)
+	}
+}
+
+func TestShellLong(t *testing.T) {
+	g := newRig(t, "")
+	for _, n := range []int{1500, 6000} { // 3000 and 12000 bytes
+		s := strings.Repeat("я", n)
+		g.do("echo "+s, s+"\n", 0)
+		g.do("echo a"+s, "a"+s+"\n", 0)
+	}
+	g.start("echo 'open")
+	if out, e := g.wait(); e.code == 0 || !strings.Contains(out, "unmatched") {
+		t.Errorf("open quote: %q %d", out, e.code)
+	}
+	g.start("seq 1 100000; echo last")
+	out, _ := g.wait()
+	if l := strings.Split(out, "\n"); len(l) != 100002 || l[99999] != "100000" || l[100000] != "last" {
+		t.Errorf("long output: %d lines", len(l))
+	}
+	g.do("echo after", "after\n", 0)
+}
+
+func TestShellStop(t *testing.T) {
+	g := newRig(t, "")
+	g.do("export KEEP=1", "", 0)
+	stop := func(line string, min, max time.Duration) {
+		t.Helper()
+		g.start(line)
+		g.see("go")
+		t0 := time.Now()
+		g.sh.stop(g.n)
+		out, e := g.wait()
+		if d := time.Since(t0); d < min || d > max || !e.killed || e.gone || e.code == 0 {
+			t.Errorf("%s: %v %+v", line, d, e)
+		}
+		if strings.ContainsRune(out, 3) {
+			t.Errorf("%s: %q", line, out)
+		}
+	}
+	stop("echo go; sleep 311", 0, time.Second)
+	stop("echo go; while :; do :; done", 0, time.Second)
+	stop("yes go", 0, 2*time.Second)
+	stop("(trap '' INT; echo go; sleep 312)", 1400*time.Millisecond, 3*time.Second)
+	g.do("echo $KEEP", "1\n", 0)
+	// told to stop before it began, or just as it begins
+	for i := 0; i < 20; i++ {
+		g.start("sleep 313")
+		time.Sleep(time.Duration(i) * time.Millisecond / 2)
+		g.sh.stop(g.n)
+		t0 := time.Now()
+		if _, e := g.wait(); !e.killed || e.gone || time.Since(t0) > time.Second {
+			t.Errorf("early stop %d: %v %+v", i, time.Since(t0), e)
+		}
+	}
+	// the shell itself is deaf: closed
+	g.start("trap '' INT; echo go; while :; do :; done")
+	g.see("go")
+	g.sh.stop(g.n)
+	if _, e := g.wait(); !e.killed || !e.gone {
+		t.Errorf("deaf shell: %+v", e)
+	}
+	if !pidGone(g.sh.cmd.Process.Pid) {
+		t.Error("the shell is still there")
+	}
+}
+
+// Ctrl+C that lands in a slow hook of the rc, after the command itself has ended.
+func TestShellStopInHook(t *testing.T) {
+	g := newRig(t, "precmd_functions+=(slow)\nslow() { [[ -n $S ]] && sleep 0.6 }\n")
+	g.do("S=1", "", 0)
+	g.start("echo go")
+	g.see("go")
+	time.Sleep(200 * time.Millisecond)
+	g.sh.stop(g.n)
+	if _, e := g.wait(); e.gone {
+		t.Errorf("the shell was lost: %+v", e)
+	}
+	g.do("echo $S", "1\n", 0)
+}
+
+func TestShellGone(t *testing.T) {
+	g := newRig(t, "")
+	g.start("echo bye; exit 3")
+	if out, e := g.wait(); out != "bye\n" || e.code != 3 || !e.gone || e.killed {
+		t.Errorf("exit 3: %q %+v", out, e)
+	}
+	if why := g.sh.run(77, "echo x", "", 80); why == "" {
+		t.Error("a dead shell took a command")
+	}
+	g.open()
+	g.do("echo new", "new\n", 0)
+	_ = g.sh.cmd.Process.Kill() // without a command
+	g.until(func(_ string, e shellEvent) bool { return e.kind == "gone" })
+}
+
+func TestShellBackground(t *testing.T) {
+	g := newRig(t, "")
+	g.start("sleep 314 & echo pid=$!")
+	out, _ := g.wait()
+	pid := readPid(t, out)
+	defer func() { _ = syscall.Kill(pid, syscall.SIGKILL) }()
+	g.start("echo go; sleep 315")
+	g.see("go")
+	g.sh.stop(g.n)
+	g.wait()
+	if syscall.Kill(pid, 0) != nil {
+		t.Error("Ctrl+C reached the background")
+	}
+	g.start("(sleep 0.5; echo late) &")
+	g.wait()
+	for i := 0; i < 40 && !strings.Contains(g.bg.String(), "late\n"); i++ {
+		select {
+		case e := <-g.ev:
+			if e.kind == "bg" {
+				g.bg.WriteString(e.s)
+			}
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	if !strings.Contains(g.bg.String(), "late\n") {
+		t.Errorf("late output: %q", g.bg.String())
+	}
+
+	g.start("sh -c 'echo pid=$$; exec sleep 316'")
+	front := readPid(t, g.see("\n"))
+	shell := g.sh.cmd.Process.Pid
+	g.sh.close()
+	if !pidGone(front) || !pidGone(shell) {
+		t.Error("close left the command or the shell")
+	}
+	if syscall.Kill(pid, 0) != nil {
+		t.Error("close took the background")
+	}
+}
+
+// The owner's own rc files, as in life. Nothing of them is printed.
+func TestShellOwnRc(t *testing.T) {
+	needZsh(t)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip("no home")
+	}
+	if _, err := os.Stat(filepath.Join(home, ".zshrc")); err != nil {
+		t.Skip("no .zshrc")
+	}
+	size := func() int64 {
+		if st, err := os.Stat(filepath.Join(home, ".zsh_history")); err == nil {
+			return st.Size()
+		}
+		return -1
+	}
+	was := size()
+	t0 := time.Now()
+	g := openRig(t, t.TempDir())
+	for i, want := range []string{"beacon-first", "beacon-second", "beacon-third"} {
+		g.start("echo " + want)
+		out, e := g.wait()
+		t.Logf("command %d: %v", i+1, time.Since(t0).Round(time.Millisecond))
+		if out != want+"\n" || e.code != 0 {
+			t.Errorf("command %d: %d bytes instead of %d, code %d", i+1, len(out), len(want)+1, e.code)
+		}
+		t0 = time.Now()
+	}
+	g.start("exit")
+	g.wait()
+	if now := size(); now != was {
+		t.Errorf("history file: %d bytes, was %d", now, was)
+	}
+}
