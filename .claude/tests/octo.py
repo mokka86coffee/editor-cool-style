@@ -237,6 +237,8 @@ with browser() as br:
     check('mix (60 files) at 1440×900 folds into groups', ev(pg, "ocGo('mix'), oc.items.some(it => it.t === 'grp')"))
     ev(pg, "setFiles([...fileList, 'pic/<b>x&y.md']); ocGo('pic')"); time.sleep(.5)
     check('folder name: only a left border in the folder colour, no fill', ev(pg, "(() => { const e = document.querySelector('#ocLabs .oc-lab.dir .oc-nm'), c = getComputedStyle(e); return !!e && c.borderTopWidth === '0px' && c.borderRightWidth === '0px' && c.borderBottomWidth === '0px' && c.borderLeftWidth === '1px' && c.borderLeftColor.startsWith('rgba') && c.backgroundColor === 'rgba(0, 0, 0, 0)'; })()"))
+    fw = ev(pg, "(() => { const e = document.querySelector('#ocLabs .oc-lab.dir .oc-nm'); if (!e) return null; const c = getComputedStyle(e), sm = e.querySelector('small'), g = document.createRange(); g.selectNodeContents(e); if (sm) g.setEndBefore(sm); const s = g.toString(); return [s, ocMeasure('cap', s.toUpperCase()) - 6, g.getBoundingClientRect().width, c.fontSize]; })()")   # [text, measured, real, font size]; the count is measured apart
+    check('folder name: 9.35px, and the measured width matches the real one', bool(fw) and fw[3] == '9.35px' and abs(fw[1] - fw[2]) < 2, fw)
     check('a name with < and & is shown as text', ev(pg, "!document.querySelector('#ocLabs .oc-nm b') && [...document.querySelectorAll('#ocLabs .oc-lab')].some(e => e.textContent === '<b>x&y.md')"), ev(pg, "$('ocLabs').textContent"))
     ev(pg, "setFiles(fileList.filter(p => p !== 'pic/<b>x&y.md')); ocGo('pic')"); time.sleep(.7)
     if os.environ.get('OCTO_CLEAN'): ev(pg, "oc.sel = -1; ocMark(); ocDraw()"); time.sleep(.3); pg.screenshot(path=os.environ['OCTO_CLEAN'])
