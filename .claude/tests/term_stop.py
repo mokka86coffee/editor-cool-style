@@ -1,0 +1,81 @@
+# "The terminal cannot be stopped": a running command of the terminal strip stops in every real case.
+#   page: Ctrl+C with the focus in the line, after a click on the output, with output text selected, in the code,
+#         after Esc; Cmd+C; after a reload, a cut socket, the panel closed and opened again
+#   server: children in the background, a pipe, a wrapper script, SIGINT ignored: nothing is left, the run ends
+#   python3 .claude/tests/term_stop.py [binary]
+import os, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from beacon_test import *
+from term_orphan import WS, tree, alive, reap, sleeps
+
+BUSY = "document.getElementById('term').classList.contains('busy')"
+
+def run_cmd(pg, cmd):
+    pg.focus('#tmIn'); pg.keyboard.insert_text(cmd); key(pg, 'Enter', .2)
+    return waits(pg, BUSY, 'busy', 3) and wait_sleep(cmd)
+def wait_sleep(cmd):
+    n = cmd.split('sleep ')[1].split()[0].strip(";'\"")
+    t = time.time() + 4
+    while time.time() < t:
+        if sleeps(n): return True
+        time.sleep(.1)
+    return False
+def stopped(pg, n, what, t=4):
+    ok = waits(pg, '!' + BUSY, what + ': the prompt back', t); end = time.time() + t
+    while sleeps(n) and time.time() < end: time.sleep(.1)
+    left = sleeps(n); reap(left)
+    check(what + ': stops (prompt back, no sleep left)', ok and not left, (ok, left))
+
+def page_cases(binary):
+    s = start(binary, project({'app.ts': 'const a = 1\n'}))
+    with browser() as br:
+        pg = page(br, s.url); ready(pg); open_file(pg, 'app.ts')
+        if ev(pg, "document.getElementById('term').hidden"): key(pg, 'Alt+t', .4)
+        # 1 the focus
+        run_cmd(pg, 'sleep 201'); key(pg, 'Control+c'); stopped(pg, 201, '1a Ctrl+C in the line')
+        run_cmd(pg, 'echo out-line; sleep 202'); time.sleep(.3)
+        box = pg.locator('#tmLog > *').first.bounding_box(); pg.mouse.click(box['x'] + 5, box['y'] + box['height'] / 2); time.sleep(.2)
+        print('      after a click on the output, focus:', ev(pg, 'document.activeElement.id'))
+        key(pg, 'Control+c'); stopped(pg, 202, '1b Ctrl+C after a click on the output')
+        run_cmd(pg, 'echo select-me-please; sleep 203'); time.sleep(.3)
+        b = pg.locator('#tmLog > *').last.bounding_box(); pg.mouse.move(b['x'] + 2, b['y'] + b['height'] / 2); pg.mouse.down(); pg.mouse.move(b['x'] + 60, b['y'] + b['height'] / 2); pg.mouse.up(); time.sleep(.2)
+        print('      with output selected, focus:', ev(pg, 'document.activeElement.id'), 'selection:', repr(ev(pg, 'String(getSelection())')))
+        key(pg, 'Control+c'); stopped(pg, 203, '1c Ctrl+C with output text selected')
+        run_cmd(pg, 'sleep 204'); pg.focus('#ta'); time.sleep(.1); key(pg, 'Control+c'); stopped(pg, 204, '1d Ctrl+C with the focus in the code')
+        run_cmd(pg, 'sleep 205'); key(pg, 'Escape'); print('      after Esc, focus:', ev(pg, 'document.activeElement.id')); key(pg, 'Control+c'); stopped(pg, 205, '1e Ctrl+C after Esc')
+        # 2 the keys
+        run_cmd(pg, 'sleep 206'); key(pg, 'Meta+c'); time.sleep(1); check('2a Cmd+C copies, it does not stop (no new key)', ev(pg, BUSY) and sleeps(206)); key(pg, 'Control+c'); stopped(pg, 206, '2a then Ctrl+C')
+        run_cmd(pg, 'sleep 215'); pg.evaluate('termToggle(false)'); time.sleep(.3)
+        print('      panel closed from the code: hidden', ev(pg, "document.getElementById('term').hidden"))
+        if ev(pg, "document.getElementById('term').hidden"): pg.focus('#ta'); key(pg, 'Control+c'); time.sleep(1); check('4d Ctrl+C in the code with the panel closed does not stop the hidden command', ev(pg, BUSY) and sleeps(215)); pg.evaluate('termToggle(true)'); time.sleep(.3)
+        key(pg, 'Control+c'); stopped(pg, 215, '4d then Ctrl+C with the panel open')
+        # 4 the page
+        run_cmd(pg, 'sleep 207'); key(pg, 'Alt+t', .3); key(pg, 'Alt+t', .3)
+        print('      panel closed and opened: hidden', ev(pg, "document.getElementById('term').hidden"), 'focus', ev(pg, 'document.activeElement.id'), 'busy', ev(pg, BUSY))
+        key(pg, 'Control+c'); stopped(pg, 207, '4a Ctrl+C after the panel was closed and opened')
+        run_cmd(pg, 'sleep 208'); cut_socket(pg); restore_socket(pg); stopped(pg, 208, '4b a cut socket')
+        run_cmd(pg, 'sleep 209'); pg.reload(); ready(pg); stopped(pg, 209, '4c a reload', 6)
+        check('page: no errors', not pg.errs, pg.errs)
+    stop(s)
+
+def server_cases(binary):
+    s = start(binary, project({'w.sh': 'sleep 214\n'})); w = WS(s.url); root = w.call('hello', sid='TSTOP')['dir']
+    for name, cmd, n in [('3a children in the background', "sh -c 'sleep 210 & sleep 210; wait'", 210), ('3b a pipe', 'sleep 211 | cat', 211),
+                         ('3c SIGINT ignored', "trap '' INT; sleep 212", 212), ('3d a wrapper script', 'sh w.sh', 214),
+                         ('3e a child that leaves the group', "python3 -c 'import os,time; os.setpgid(0,0); time.sleep(213)'", 213)]:
+        r = w.call('term', text=cmd, root=root); time.sleep(1.2); kids = [k for k in tree(s.p.pid) if 'guard' not in alive([k]).get(k, '')]
+        t0 = time.time(); w.call('termkill')
+        try: e = w.until(lambda e: e.get('ev') == 'term' and e.get('k') == 'end' and e.get('run') == r['run'], 6); dt = time.time() - t0
+        except AssertionError: e, dt = {}, None
+        time.sleep(.3); left = alive(kids); print(f'      {name}: end in {dt and round(dt, 2)} s, left {left}')
+        if n in (210, 213): check(name + ': the run ends within 2 s (what left on purpose, as in a real terminal, may stay)', e.get('killed') and dt is not None and dt < 2.2, (e, dt))
+        else: check(name + ': the run ends within 2 s, nothing left', e.get('killed') and dt is not None and dt < 2 and not left, (e, dt, left))
+        reap(list(left)); reap(sleeps(n))
+    out, end = w.term(root, 'cat; read x; echo got')
+    check('3f cat and read get no input: they end at once', end.get('code') == 0 and 'got' in out, (out, end))
+    stop(s)
+
+if __name__ == '__main__':
+    binary = sys.argv[1] if len(sys.argv) > 1 else build()
+    server_cases(binary); page_cases(binary)
+    done('term_stop')

@@ -175,6 +175,14 @@ tmEl.addEventListener('scroll', () => tmEl.style.setProperty('--top', tmEl.scrol
 for (const ev of ['input', 'keyup', 'click', 'select', 'focus', 'blur']) tmIn.addEventListener(ev, tmPaint);
 document.addEventListener('selectionchange', () => { if (document.activeElement === tmIn) tmPaint(); });
 tmIn.addEventListener('input', () => { energy = Math.min(1, energy + .22); kick(); });
+// Ctrl+C stops the running command also with the focus out of the line: output text selected with the mouse, after Esc, in the code.
+// Only while the terminal is on screen; off a Mac a selection keeps Ctrl+C for copying. The line itself has its own handler below.
+addEventListener('keydown', e => {
+  if (!tm.busy || !tm.on || e.target === tmIn || e.isComposing || e.code !== 'KeyC' || !e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const a = document.activeElement, picked = String(getSelection()) !== '' || !!(a && a.value != null && a.selectionStart !== a.selectionEnd);
+  if (picked && !ED_MAC) return;
+  e.preventDefault(); call('termkill').catch(() => {});
+}, true);
 tmIn.addEventListener('keydown', e => {
   if (e.isComposing) return;
   const ctrl = e.ctrlKey && !e.metaKey && !e.altKey;
