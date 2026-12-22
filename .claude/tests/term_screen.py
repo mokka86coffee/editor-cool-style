@@ -2,6 +2,7 @@
 # programs goes straight into the model and is read back as the text of rows, the styles of cells and the cursor. The main property: any
 # stream cut in two at any place, or fed byte by byte, gives the same screen as the whole one.
 #   python3 .claude/tests/term_screen.py
+import base64, json
 from beacon_test import *
 
 HELP = r"""
@@ -11,9 +12,11 @@ window.show = m => m.rows.map(r => m.text(r));
 window.pos = m => { const c = m.cursor(); return [c.x, c.y]; };
 window.sty = (m, y, x) => { const s = m.styles[m.rows[y].st[x]]; return [s.fg, s.bg, s.at]; };
 // everything a reader can see, with the styles by value: their numbers may differ between two models
-window.dump = m => { const row = r => [r.ch.join('|'), [...r.st].map(i => Object.values(m.styles[i]).join()).join(' '), r.cont, r.over]; return JSON.stringify([m.hist.map(row), m.rows.map(row), m.cursor(), m.alt, m.base, m.full]); };
+window.dump = m => { const row = r => [r.ch.join('|'), [...r.st].map(i => Object.values(m.styles[i]).join()).join(' '), r.cont, r.over]; return JSON.stringify([m.hist.map(row), m.rows.map(row), m.cursor(), m.alt, m.base, m.full, m.app, m.keypad, m.focus, m.shape]); };
+window.b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 """
 E = '\x1b'
+S4 = 'a\r\nb\r\nc\r\nd'
 # short records in the shape of real programs: zsh with starship, npm, less, vim, git
 STREAMS = {
     'prompt': f'{E}[1m{E}[7m%{E}[27m{E}[1m{E}[0m' + ' ' * 39 + f'\r \r\r{E}[0m{E}[27m{E}[24m{E}[J\r\n{E}[1;36mпроект{E}[0m on {E}[1;35m\ue0a0 main{E}[0m {E}[1;31m[!?]{E}[0m\r\n{E}[1;32m❯{E}[0m {E}[K{E}[?2004h{E}[4mg{E}[24m\b{E}[32mgi{E}[32mt{E}[39m{E}[90m status{E}[39m{E}[7D{E}[?2004l\r\r\n',
@@ -79,7 +82,7 @@ with browser() as br:
         ("zsh's % on an empty row leaves nothing", '%' + ' ' * 9 + f'\r \r{E}[J$ ', ['$', '', '', ''], [2, 0]),
         ("zsh's % after an unfinished line", 'abc%' + ' ' * 9 + f'\r \r{E}[J$ ', ['abc%', '$', '', ''], [2, 1]),
         # what is not supported goes by in silence
-        ('unknown CSI', f'a{E}[5!p{E}[?2004h{E}[1;4r{E}[22;0;0t{E}[99zb', ['ab', '', '', ''], [2, 0]),
+        ('unknown CSI', f'a{E}[5!p{E}[?2004h{E}[?1;4r{E}[22;0;0t{E}[99zb', ['ab', '', '', ''], [2, 0]),
         ('ESC[1 A with a blank inside is not CUU', f'a\r\n{E}[1 Ab', ['a', 'b', '', ''], [1, 1]),
         ('unknown ESC and charsets', f'a{E}(B{E})0{E}={E}>{E}Zb', ['ab', '', '', ''], [2, 0]),
         ('OSC by BEL and by ST', f'a{E}]0;title\x07b{E}]8;;http://x{E}\\c', ['abc', '', '', ''], [3, 0]),
@@ -100,6 +103,41 @@ with browser() as br:
         ('half of a wide one written over', '漢字\rX', ['X 字', '', '', ''], [1, 0]),
         ('the other half written over', f'漢字{E}[2GX', [' X字', '', '', ''], [2, 0]),
         ('DCH and ECH through a wide one', f'漢字ab{E}[2G{E}[P{E}[2G{E}[X', ['   ab', '', '', ''], [1, 0]),
+        # the scrolling region
+        ('DECSTBM: the cursor goes home', f'ab{E}[2;3rX', ['Xb', '', '', ''], [1, 0]),
+        ('DECSTBM: a region of one row or upside down is not taken', f'{S4}{E}[3;2r{E}[2;2rX', ['a', 'b', 'c', 'dX'], [2, 3]),
+        ('LF at the bottom of the region moves only the region', f'{S4}{E}[2;3r{E}[3;1H\nX', ['a', 'c', 'X', 'd'], [1, 2]),
+        ('a wrap at the bottom of the region too', f'{S4}{E}[2;3r{E}[3;1H0123456789X', ['a', '0123456789', 'X', 'd'], [1, 2]),
+        ('LF in the last row below the region moves nothing', f'{S4}{E}[1;2r{E}[4;1H\nX', ['a', 'b', 'c', 'X'], [1, 3]),
+        ('ESC[r: the whole screen again', f'{S4}{E}[2;3r{E}[r{E}[4;1H\nX', ['b', 'c', 'd', 'X'], [1, 3]),
+        ('a region lower than the screen ends with it', f'{S4}{E}[2;99r{E}[4;1H\nX', ['a', 'c', 'd', 'X'], [1, 3]),
+        ('RI goes up', f'{S4}{E}[3;1H{E}MX', ['a', 'X', 'c', 'd'], [1, 1]),
+        ('RI in the first row moves all down', f'{S4}{E}[H{E}MX', ['X', 'a', 'b', 'c'], [1, 0]),
+        ('RI at the top of the region', f'{S4}{E}[2;3r{E}[2;1H{E}MX', ['a', 'X', 'b', 'd'], [1, 1]),
+        ('RI in the first row above the region moves nothing', f'{S4}{E}[2;3r{E}[H{E}MX', ['X', 'b', 'c', 'd'], [1, 0]),
+        ('IND and NEL', f'ab{E}DX{E}EY', ['ab', '  X', 'Y', ''], [1, 2]),
+        ('IL inside the region', f'{S4}{E}[1;3r{E}[2;1H{E}[L', ['a', '', 'b', 'd'], [0, 1]),
+        ('DL inside the region', f'{S4}{E}[1;3r{E}[2;1H{E}[9M', ['a', '', '', 'd'], [0, 1]),
+        ('IL and DL outside the region do nothing', f'{S4}{E}[2;3r{E}[4;1H{E}[L{E}[M', S4.split('\r\n'), [0, 3]),
+        ('SU', f'{S4}{E}[2S', ['c', 'd', '', ''], [1, 3]), ('SD', f'{S4}{E}[T', ['', 'a', 'b', 'c'], [1, 3]),
+        ('SU in the region', f'{S4}{E}[2;3r{E}[S', ['a', 'c', '', 'd'], [0, 0]), ('SD in the region', f'{S4}{E}[2;3r{E}[9T', ['a', '', '', 'd'], [0, 0]),
+        ('ESC[1;1;1;1;1T is about the mouse', f'{S4}{E}[1;1;1;1;1T', S4.split('\r\n'), [1, 3]),
+        ('CUU and CUD stop at the edges of the region', f'{E}[2;3r{E}[3;1H{E}[9AX{E}[9BY', ['', 'X', ' Y', ''], [2, 2]),
+        ('and go past it from outside', f'{E}[2;3r{E}[9BX', ['', '', 'X', ''], [1, 2]), ('CUU from below stops at its top', f'{E}[2;3r{E}[4;1H{E}[9AX', ['', 'X', '', ''], [1, 1]),
+        ('?6: rows are counted from the region and stay in it', f'{S4}{E}[2;3r{E}[?6hX{E}[9;2HY{E}[dZ', ['a', 'X Z', 'cY', 'd'], [3, 1]),
+        ('?6l: from the screen again', f'{S4}{E}[2;3r{E}[?6h{E}[?6lX', ['X', 'b', 'c', 'd'], [1, 0]),
+        ('DECSC keeps ?6 and the lines, DECRC gives them back', f'{E}[2;3r{E}[?6h{E}(0{E}7{E}[?6l{E}(B{E}8q{E}[Hq', ['', '─', '', ''], [1, 1]),
+        # the tab stops
+        ('HTS', f'{E}[4G{E}H\r\tX\tY', ['   X    Y', '', '', ''], [9, 0]), ('TBC of one stop', f'{E}[9G{E}[g\r\tX', ['         X', '', '', ''], [9, 0]),
+        ('TBC of all, a new one is kept', f'{E}[3g{E}[6G{E}H\r\tX\tY', ['     X   Y', '', '', ''], [9, 0]),
+        ('CHT', f'{E}[4G{E}H\r{E}[2IX', ['        X', '', '', ''], [9, 0]), ('CBT', f'0123456789{E}[ZX{E}[9ZY', ['Y1234567X9', '', '', ''], [1, 0]),
+        # the lines of DEC
+        ('ESC(0: lines, ESC(B: letters', f'{E}(0lqkx{E}(Bqx', ['┌─┐│qx', '', '', ''], [6, 0]), ('all the signs', f'{E}(0jmntuvwa~', ['┘└┼├┤┴┬▒·', '', '', ''], [9, 0]),
+        ('SO takes G1, SI goes back', f'{E})0q\x0eq\x0fq', ['q─q', '', '', ''], [3, 0]), ('capitals, digits and Cyrillic stay', f'{E}(0AZ09я', ['AZ09я', '', '', ''], [5, 0]),
+        ('ESC(A is not lines', f'{E}(0{E}(Aq', ['q', '', '', ''], [1, 0]),
+        # REP
+        ('REP', f'ab{E}[3bc', ['abbbbc', '', '', ''], [6, 0]), ('REP of a wide one and of a line', f'漢{E}[b{E}(0q{E}[2b', ['漢漢───', '', '', ''], [7, 0]),
+        ('REP wraps', f'-{E}[11b', ['----------', '--', '', ''], [2, 1]), ('REP with nothing before', f'{E}[5bx', ['x', '', '', ''], [1, 0]),
     ]: eq(name, scr(s), [rows, cur])
 
     # ---- styles: [fg, bg, bits]
@@ -155,6 +193,33 @@ with browser() as br:
 
     eq('and its cursor stays on its text', j(pg, f"(() => {{ const m = mk('a\\r\\nb\\r\\nc\\r\\nd{E}[A{E}[?1049h'); m.resize(10, 3); m.feed('{E}[?1049l!'); return show(m); }})()"), ['b', 'c!', 'd'])
 
+    # ---- the region and the past; the modes that the keys and the view read
+    past = lambda s: j(pg, "s => { const m = mk(s); return [m.hist.map(m.text), show(m), m.rows.map(r => r.cont)]; }", s)
+    eq('the region and the past: rows go up from its top when that is the top of the screen', past(f'{S4}{E}[1;3r{E}[3;1H\n\nX'), [['a', 'b'], ['c', '', 'X', 'd'], [False] * 4])
+    eq('and never from a region lower down', past(f'{S4}{E}[2;4r{E}[4;1H\n\nX')[:2], [[], ['a', 'd', '', 'X']])
+    eq('nor on the second screen', j(pg, f"(() => {{ const m = mk('{E}[?1049h1\\r\\n2\\r\\n3\\r\\n4\\r\\n5{E}[1;3r{E}[3;1H\\n\\n{E}[2S'); return [m.hist.length, show(m)]; }})()"), [0, ['', '', '', '5']])
+    eq('SU sends rows into the past', past(f'{S4}{E}[2S')[0], ['a', 'b'])
+    eq('a wrapped line cut by the region is no longer one', past(f'0123456789AB\r\nc\r\nd{E}[2;4r{E}[4;1H\n')[2], [False] * 4)
+    eq('a scroll in the region moves the rows themselves, only the new one is drawn', j(pg, f"(() => {{ const m = mk('a\\r\\nb\\r\\nc\\r\\nd{E}[2;3r{E}[3;1H'), c = m.rows[2], d = m.rows[3]; m.take(); m.feed('\\n'); const t = m.take(); return [m.rows[1] === c, m.rows[3] === d, t.changed.length, t.moved]; }})()"), [True, True, 1, True])
+    eq('a new size and another screen: the region is the whole screen', j(pg, f"(() => {{ const a = mk('{E}[2;3r'), b = mk('{E}[2;3r{E}[?1049h'), out = []; a.resize(10, 5); for (const m of [a, b]) {{ m.feed('{E}[Ha\\r\\nb\\r\\nc\\r\\nd{E}[9B\\nX'); out.push(show(m)); }} return out; }})()"), [['b', 'c', 'd', '', ' X'], ['b', 'c', 'd', ' X']])
+    eq('6n with ?6 counts from the region', j(pg, "s => mk(s).out", f'{E}[2;3r{E}[?6h{E}[2;4H{E}[6n'), f'{E}[2;4R')
+    eq('?2026$p: the program learns that whole frames are known', j(pg, "s => mk(s).out", f'{E}[?2026$p{E}[?2026h{E}[?2026$p'), f'{E}[?2026;2$y{E}[?2026;1$y')
+    MODES = "s => { const m = mk(s); return [m.app, m.keypad, m.focus, m.shape]; }"
+    for name, s, want in [
+        ('at the start', '', [False, False, False, 0]), ('on', f'{E}[?1h{E}={E}[?1004h{E}[5 q', [True, True, True, 5]), ('off', f'{E}[?1;1004h{E}={E}[5 q{E}[?1l{E}>{E}[?1004l{E}[ q', [False, False, False, 0]),
+        ('all by themselves after ESC[!p', f'{E}[?1;1004h{E}={E}[4 q{E}[!p', [False, False, False, 0]), ('and after ESC c', f'{E}[?1;1004h{E}={E}[4 q{E}c', [False, False, False, 0]), ('an unknown shape is not taken', f'{E}[3 q{E}[9 q', [False, False, False, 3]),
+    ]: eq('modes: ' + name, j(pg, MODES, s), want)
+    eq('ESC[!p: what a killed program left is put right, the stops of tabs(1) stay', scr(f'{E}[4G{E}H{E}[2;3r{E}[?6h{E}(0{E}[!p{E}[H\tq{E}[4;1H\nX'), [['', '', '', 'X'], [1, 3]])
+    eq('ESC c: the region, the lines and the stops too', scr(f'{E}[4G{E}H{E}[2;3r{E}[?6h{E})0\x0e{E}c\tq'), [['        q', '', '', ''], [9, 0]])
+
+    # ---- ?2026: a frame is given whole; the time is ours here
+    SYNC = """([steps]) => { const real = performance.now; let now = 1000; performance.now = () => now; try { const m = mk('a'), out = []; m.take();
+      for (const s of steps) { if (typeof s === 'number') now += s; else m.feed(s); const h = !!m.held && m.held(), t = m.take(); out.push([h, t.changed.map(m.text), t.moved]); } return out; } finally { performance.now = real; } }"""
+    eq('?2026: nothing is given till the frame ends, then all at once', j(pg, SYNC, [[f'{E}[?2026h{E}[2;1Hb', '\r\nc\r\nd\r\ne', f'{E}[?2026l']]), [[True, [], False], [True, [], False], [False, ['a', 'b', 'c', 'd', 'e'][1:], True]])
+    eq('?2026: a program that hangs does not freeze the screen', j(pg, SYNC, [[f'{E}[?2026hb', 100, 100, 'c']]), [[True, [], False], [True, [], False], [False, ['ab'], False], [False, ['abc'], False]])
+    eq('?2026: frame after frame with no gap: the screen is drawn all the same', j(pg, SYNC, [[f'{E}[?2026hb', 100, f'{E}[?2026l{E}[?2026hc', 60]]), [[True, [], False], [True, [], False], [True, [], False], [False, ['abc'], False]])
+    eq('?2026: ESC[!p ends it', j(pg, SYNC, [[f'{E}[?2026hb', f'{E}[!p']]), [[True, [], False], [False, ['ab'], False]])
+
     # ---- shifts next to wide characters, and what the review found
     CELLS = "([s, c]) => { const r = mk(s, c).rows[0]; return [r.ch, r.end, r.over]; }"
     for name, s, c, want in [
@@ -182,17 +247,30 @@ with browser() as br:
     for name, s in STREAMS.items():
         for c, r in ((40, 5), (13, 3)):
             bad = j(pg, CUTS, [s, c, r]); check(f'cut anywhere: {name}, {c}×{r}', bad == [], bad[:6])
+    # records of real programs (fixtures/term/record.py): the screen at every step against what vim itself says, and against the lines of the file for less
+    HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures/term')
+    PLAY = """([d, marks]) => { const b = b64(d), m = termScreen(80, 24), out = []; let at = 0; for (const k of marks) { m.feed(b.subarray(at, at = k.at)); const s = show(m), c = pos(m), bad = s.map((t, i) => [i, t, k.rows[i]]).filter(q => q[1] !== q[2]); out.push(bad.length || c + '' !== k.cur + '' ? [c, k.cur, bad.slice(0, 2)] : 0); } m.feed(b.subarray(at)); return [out, m.alt, m.app, m.keypad, m.focus, m.hist.length]; }"""
+    SOME = """d => { const b = b64(d), whole = termScreen(80, 24), a = whole.feed(b), want = dump(whole) + a, bad = []; const mid = b.length >> 1, half = termScreen(80, 24); half.feed(b.subarray(0, mid)); const there = dump(half);
+      for (let i = 0; i <= b.length; i += 7) { const m = termScreen(80, 24), o = m.feed(b.subarray(0, i)); let p = o; if (i < mid) { p += m.feed(b.subarray(i, mid)); if (dump(m) !== there) bad.push('half ' + i); p += m.feed(b.subarray(mid)); } else p += m.feed(b.subarray(i)); if (dump(m) + p !== want) bad.push(i); } return bad; }"""
+    for name in ('vim', 'less'):
+        with open(f'{HERE}/{name}.bin', 'rb') as f: d = base64.b64encode(f.read()).decode()
+        with open(f'{HERE}/{name}.json') as f: marks = json.load(f)
+        got = j(pg, PLAY, [d, marks]); bad = [(i, b) for i, b in enumerate(got[0]) if b]
+        check(f'{name}, recorded: the screen and the cursor at each of {len(marks)} steps', not bad, (len(bad), bad[:2])); eq(f'{name}, recorded: after it all modes are off and the past is empty', got[1:], [False, False, False, False, 0])
+        bad = j(pg, SOME, d); check(f'{name}, recorded: cut at every 7th byte', bad == [], bad[:6])
     eq('prompt: the rows', scr(STREAMS['prompt'], 40, 5)[0], ['', 'проект on \ue0a0 main [!?]', '❯ git status', '', ''])
     eq('progress: the rows', scr('$ npm i\r\n' + STREAMS['progress'], 40, 5)[0], ['added 12 packages', '✔ готово', '', '', ''])
     eq('less: the rows after it', scr(STREAMS['alt'], 40, 5)[0], ['до', 'после', '', '', ''])
     eq('vim: the rows', scr(STREAMS['vim'], 40, 5)[0], ['  1 конст 😀 = 漢字;', '', 'ab', '', ''])
 
     # ---- rubbish and the price
-    eq('rubbish does not break it: after a reset it draws', j(pg, """(() => { let x = 7; const rnd = n => (x = x * 1103515245 + 12345 & 0x7fffffff) >> 8 & n - 1, bits = ['\\x1b[', '\\x1b', ';', '9', '?', '\\x1b]', 'H', 'J', 'K', 'L', 'M', '@', 'P', 'X', 'm', '漢', '\\u0301', '\\ud83d', '\\n', '\\r', '\\t', '\\b', 'h', 'l', '1049', '7'];
-      const m = termScreen(9, 3); for (let i = 0; i < 20000; i++) { m.feed(bits[rnd(32) % bits.length]); if (rnd(256) === 0) m.resize(2 + rnd(16), 1 + rnd(8)); const c = m.cursor(); if (c.x < 0 || c.x >= m.cols || c.y < 0 || c.y >= m.rows.length || m.rows.some(r => r.ch.length < m.cols || r.ch.length !== r.st.length || r.ch[0] === '')) return 'broken at ' + i; }
+    eq('rubbish does not break it: after a reset it draws', j(pg, """(() => { let x = 7; const rnd = n => (x = x * 1103515245 + 12345 & 0x7fffffff) >> 8 & n - 1, bits = ['\\x1b[', '\\x1b', ';', '9', '?', '\\x1b]', 'S', 'T', 'r', 'b', '\\x1bM', '\\x1b[?6h', '\\x1b[2;3r', 'H', 'J', 'K', 'L', 'M', '@', 'P', 'X', 'm', '漢', '\\u0301', '\\ud83d', '\\n', '\\r', '\\t', '\\b', 'h', 'l', '1049', '7'];
+      const m = termScreen(9, 3); for (let i = 0; i < 20000; i++) { m.feed(bits[rnd(64) % bits.length]); if (rnd(256) === 0) m.resize(2 + rnd(16), 1 + rnd(8)); const c = m.cursor(); if (c.x < 0 || c.x >= m.cols || c.y < 0 || c.y >= m.rows.length || m.rows.some(r => r.ch.length < m.cols || r.ch.length !== r.st.length || r.ch[0] === '')) return 'broken at ' + i; }
       m.resize(9, 3); m.feed('\\x18\\x1bcok'); return show(m); })()"""), ['ok', '', ''])
     ms = j(pg, f"(() => {{ const s = '{E}[32m+  const a = 1;{E}[0m обычная строка вывода {E}[1mbold{E}[m\\r\\n'.repeat(16000), m = termScreen(100, 40), t = performance.now(); for (let i = 0; i < s.length; i += 16384) m.feed(s.slice(i, i + 16384)); return performance.now() - t; }})()")
     check('about 1 MB of coloured lines: under a second', ms < 1000, f'{ms:.0f} ms')
+    ms = j(pg, f"(() => {{ const s = '  const a = 1; обычная строка вывода\\r\\n'.repeat(20000), m = termScreen(100, 40), t = performance.now(); m.feed('{E}[?1049h{E}[2;39r{E}[39;1H'); for (let i = 0; i < s.length; i += 16384) m.feed(s.slice(i, i + 16384)); return performance.now() - t; }})()")
+    check('20 000 rows through a region: under a second', ms < 1000, f'{ms:.0f} ms')
     if not os.environ.get('BEACON_QUIET'): print(f'      1 MB: {ms:.0f} ms')
     check('no exceptions', errs == [], errs)
 done('term_screen')

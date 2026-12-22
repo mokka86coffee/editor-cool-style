@@ -31,7 +31,7 @@ function tmOpen(force) {
 function tmPlain() {
   tm.ahead = null; tmFirst(); if (!tm.zle) { tm.zle = false; return tmPaint(); }
   const had = document.activeElement === tmIn; tmState(false); tm.zle = tm.dead = false; tm.pasting = tm.grid = null;
-  tm.v.stop(); tm.v = null; tmIn.remove(); tmIn = tm.field; $('tmRow').insertBefore(tmIn, tmMenuEl); tmEl.classList.remove('zle', 'hide');
+  tm.v.stop(); tm.v = tm.m = null; tmIn.remove(); tmIn = tm.field; $('tmRow').insertBefore(tmIn, tmMenuEl); tmEl.classList.remove('zle', 'hide');
   if (had) tmIn.focus({ preventScroll: true }); tm.cwd = ''; tmCwd();
 }
 
@@ -46,12 +46,13 @@ function tmZle(g) {
   if (tm.v) tmLive(false); tm.field = old; old.value = ''; tm.busy = tm.wait = false;
   tmMenu(null); old.remove(); tmIn = f; tmLog.textContent = ''; tm.line = null; tm.carry = '';
   tm.zle = true; tm.grid = g; tmEl.classList.add('zle');
-  tm.v = termView(tmLog, termScreen(g.cols, g.rows, { limit: 1500 }), { cell: () => tmRefit(), parsed: tmTaken, answer: s => tmKeys(s), field: f });
+  tm.m = termScreen(g.cols, g.rows, { limit: 1500 });
+  tm.v = termView(tmLog, tm.m, { cell: () => tmRefit(), parsed: tmTaken, answer: s => tmKeys(s), field: f });
   tm.v.root.appendChild(f); tm.v.show(tm.on); tmEl.classList.remove('busy');
   f.addEventListener('input', e => { if (!e.isComposing) tmTyped(); });
   f.addEventListener('compositionend', tmTyped);
   f.addEventListener('paste', e => { e.preventDefault(); tmPaste(e.clipboardData ? e.clipboardData.getData('text/plain') : ''); });
-  f.addEventListener('focus', tmPaint); f.addEventListener('blur', tmPaint);
+  f.addEventListener('focus', () => { tmPaint(); tmLook('\x1b[I'); }); f.addEventListener('blur', () => { tmPaint(); tmLook('\x1b[O'); });
   f.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); if (cur) ta.focus({ preventScroll: true }); else f.blur(); } });   // only Esc at the prompt gets here
   if (had) f.focus({ preventScroll: true });
   if (tm.first) tmKeys(tm.first + '\r'); tm.first = null;               // entered before this answer came
@@ -80,6 +81,7 @@ async function tmPieces(s, end) {
   } catch (e) {}                                                          // the shell or the socket is gone
   if (tm.pasting === wait) { tm.pasting = null; for (const [k, e] of wait) tmKeys(k, e); }
 }
+function tmLook(s) { if (tm.m && tm.m.focus && !tm.dead && (tm.busy || tm.fg)) tmKeys(s); }   // the focus came or went, for a program that asked (?1004); at the prompt nobody waits for it
 function tmType(s) { tmKeys(s); tmBottom(); }
 function tmTyped() {
   const s = tmIn.value; if (!s) return; tmIn.value = '';
@@ -104,9 +106,9 @@ function tmBytes(e) {
   if (k === 'Enter') return alt ? '\x1b\r' : '\r';
   if (k === 'Tab') return ctrl || alt ? null : shift ? '\x1b[Z' : '\t';
   if (k === 'Backspace') return (alt ? '\x1b' : '') + (ctrl ? '\x08' : '\x7f');
-  if (TM_F[k]) return mod === 1 ? TM_F[k] : null;
+  if (TM_F[k]) return mod === 1 ? TM_F[k] : !tm.m.alt ? null : TM_F[k].length === 3 ? '\x1b[1;' + mod + TM_F[k][2] : TM_F[k].slice(0, -1) + ';' + mod + '~';   // with modifiers only for a full-screen program, else the browser's
   if (TM_LET[k]) {
-    if (alt && !ctrl && !shift && (k === 'ArrowLeft' || k === 'ArrowRight')) return k === 'ArrowLeft' ? '\x1bb' : '\x1bf';   // by words, as zsh has it from the start
+    if (alt && !ctrl && !shift && !tm.m.alt && (k === 'ArrowLeft' || k === 'ArrowRight')) return k === 'ArrowLeft' ? '\x1bb' : '\x1bf';   // by words, as zsh has it from the start; a full-screen program gets the arrow with its modifier
     return mod > 1 ? '\x1b[1;' + mod + TM_LET[k] : (tm.v.app() ? '\x1bO' : '\x1b[') + TM_LET[k];
   }
   if (k === 'Insert' && !ED_MAC && !alt && ctrl !== shift) return null;   // there it is copy and paste of the browser

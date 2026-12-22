@@ -8,6 +8,8 @@
 // erased. end: how many cells from the left were written (term-view.js reads it). A row is one object for life: on the screen, moved by others, gone up into m.hist. It may be longer than m.cols: the panel became
 // narrower, and the end is kept until the row is written again.
 // A style: { fg, bg, at }. fg, bg: -1 default, 0–255 the palette, 0x1000000 | rgb a colour of its own. at: the bits of termScreen.AT.
+// What programs ask for and others read: m.app (?1, the arrows as ESC O A), m.keypad (ESC=), m.focus (?1004), m.shape (the cursor, 0–6 of ESC[n q:
+// 0–2 a block, 3 4 an underline, 5 6 a bar; the odd ones blink, 0 is ours). m.held(): a program is half-way through a frame (?2026), take() gives nothing.
 // Numbers of styles no longer on any row are given out again, so a cache must hang on the style object, not on its number.
 
 // the width of a character in cells, as zsh counts it: 2 for East Asian and emoji, 0 for combining and invisible, 1 for the rest
@@ -30,11 +32,19 @@ function termWidth(cp) {
   return w;
 }
 
+const TERM_LINES = ' ◆▒␉␌␍␊°±␤␋┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·';   // the signs of DEC in place of _ ` a … ~
+const TERM_HOLD = 150;                         // ms: a frame that has not ended by then is drawn as it is
+
 function termScreen(cols, rows, opt) {
   const AT = termScreen.AT, limit = opt && opt.limit || 1500, colors = { 10: opt && opt.fg || '#6f9272', 11: opt && opt.bg || '#0b110d' };
-  const m = { cols: Math.max(2, cols), rows: null, hist: [], base: 0, alt: false, full: false, wipes: 0, app: false, paste: false, styles: [{ fg: -1, bg: -1, at: 0 }] };   // base: how many rows were dropped from the top of hist; full: the screen was cleared by ESC[2J; wipes: how many times. Both until ESC[!p or ESC c
+  const m = { cols: Math.max(2, cols), rows: null, hist: [], base: 0, alt: false, full: false, wipes: 0, app: false, keypad: false, focus: false, shape: 0, paste: false, styles: [{ fg: -1, bg: -1, at: 0 }] };   // base: how many rows were dropped from the top of hist; full: the screen was cleared by ESC[2J; wipes: how many times. Both until ESC[!p or ESC c
   let x = 0, y = 0, wrap = true, curOn = true;                  // x === cols: the row is full, the wrap waits for the next character
   let fg = -1, bg = -1, at = 0, cur = 0, bce = 0;               // the pen; cur: its style; bce: the style of what is erased (only the background)
+  let top = 0, bot = Math.max(1, rows) - 1, origin = false;     // the region that scrolls (DECSTBM), its first and last row; origin: rows are counted from it (?6)
+  let sets = [false, false], gl = 0, lines = false;             // G0 and G1: is it the lines of DEC; gl: which one is on; lines: sets[gl]
+  let every = true, stops = new Map();                          // the tab stops: every 8 cells, and those set or cleared by a program
+  let prev = '', prevW = 1;                                     // the last character printed, for REP
+  let sync = false, since = 0;                                  // ?2026 is on; since: when the first frame not yet taken began
   let moved = true, seen = 0;                                   // seen: rows of hist below this number (counted with base) were taken
 
   // ---- styles
@@ -75,19 +85,28 @@ function termScreen(cols, rows, opt) {
     m.hist.push(list.shift()); moved = true;
     if (m.hist.length > limit) { m.hist.shift(); m.base++; }
   }
-  function down() {
-    if (y < m.rows.length - 1) { y++; return; }
-    if (m.alt) { m.rows.shift(); moved = true; } else up(m.rows);
-    m.rows.push(fresh());
+  function shift(t, n) {                                        // rows t … bot move up by n, or down by -n; what goes out is lost
+    const c = Math.min(Math.abs(n), bot + 1 - t); moved = true;
+    if (n > 0) { m.rows.splice(t, c); m.rows.splice(bot + 1 - c, 0, ...page(c)); apart(t); }
+    else { apart(t); m.rows.splice(bot + 1 - c, c); m.rows.splice(t, 0, ...page(c)); }
+    apart(bot + 1);
   }
+  function scroll(n) {                                          // the region moves up; from the top of the main screen the rows go into the past
+    if (m.alt || top) return shift(top, n);
+    for (n = Math.min(n, bot + 1); n; n--) { up(m.rows); m.rows.splice(bot, 0, fresh()); }
+    apart(bot + 1);
+  }
+  function down() { if (y === bot) scroll(1); else if (y < m.rows.length - 1) y++; }
+  function region(a, b) { top = a; bot = b; }
 
   // ---- the two screens; save: the cursor kept by DECSC, each screen has its own
   const main = { rows: page(Math.max(1, rows)), save: null }, second = { rows: [], save: null };
   m.rows = main.rows;
   const here = () => m.alt ? second : main;
-  function save() { here().save = { x, y, fg, bg, at }; }
+  function save() { here().save = { x, y, fg, bg, at, origin, sets: [...sets], gl }; }
   function restore() {
-    const s = here().save || { x: 0, y: 0, fg: -1, bg: -1, at: 0 };
+    const s = here().save || { x: 0, y: 0, fg: -1, bg: -1, at: 0, origin: false, sets: [false, false], gl: 0 };
+    origin = s.origin; sets = [...s.sets]; gl = s.gl; lines = sets[gl];
     x = Math.min(s.x, m.cols); y = Math.min(s.y, m.rows.length - 1); fg = s.fg; bg = s.bg; at = s.at; pen();
   }
   function swap(on, keep) {                                     // keep: ?1049, the cursor of the main screen waits for the way back
@@ -95,7 +114,7 @@ function termScreen(cols, rows, opt) {
     if (on && keep) save();
     m.alt = on; moved = true;
     if (on) second.rows = page(main.rows.length); else second.rows = [];
-    m.rows = here().rows;
+    m.rows = here().rows; region(0, m.rows.length - 1);
     if (!on && keep) restore();
   }
   function fit(list, cy, n, past) {                             // a screen of n rows; returns the row of the cursor
@@ -135,7 +154,7 @@ function termScreen(cols, rows, opt) {
     c = Math.max(2, c); n = Math.max(1, n); if (c === m.cols && n === m.rows.length) return;
     const again = keep !== undefined && c !== m.cols, kept = again && !m.alt ? main.save : null, keptX = kept && kept.x;
     if (c < m.cols) { x = Math.min(x, c - 1); for (const s of [main.save, second.save]) if (s) s.x = Math.min(s.x, c - 1); }   // in the last column, not waiting to wrap
-    m.cols = c; moved = true;
+    m.cols = c; moved = true; region(0, n - 1);                   // the program sets its region again when it is told of the size
     if (again) {
       const s = m.alt ? main.save || { y: 0 } : null; let cy = s ? s.y : y, k = main.rows.indexOf(keep); if (k < 0 || k > cy) k = cy;
       while (k && main.rows[k].cont) k--;
@@ -150,14 +169,14 @@ function termScreen(cols, rows, opt) {
   function put(ch, w) {
     let r = m.rows[y];
     if (x + w > m.cols) {
-      if (wrap) { if (x < m.cols) { touch(r); split(r, x); r.ch[x] = ' '; r.st[x] = 0; } down(); x = 0; r = m.rows[y]; r.cont = true; }
+      if (wrap) { if (x < m.cols) { touch(r); split(r, x); r.ch[x] = ' '; r.st[x] = 0; } const was = r; down(); x = 0; r = m.rows[y]; r.cont = r !== was; }
       else if (w > 1) return;
       else x = m.cols - 1;
     } else if (!x) r.cont = false;
     if (!r.d || r.ch.length > m.cols) touch(r);
     if (r.ch[x] === '') split(r, x);
     if (x + w < m.cols && r.ch[x + w] === '') split(r, x + w);
-    r.ch[x] = ch; r.st[x] = cur; if (w > 1) { r.ch[x + 1] = ''; r.st[x + 1] = cur; }
+    prev = ch; prevW = w; r.ch[x] = ch; r.st[x] = cur; if (w > 1) { r.ch[x + 1] = ''; r.st[x + 1] = cur; }
     if (x < r.end) r.over = true;
     x += w; if (x > r.end) r.end = x;
     if (!wrap && x >= m.cols) x = m.cols - 1;
@@ -170,7 +189,13 @@ function termScreen(cols, rows, opt) {
     if (c === 13) x = 0;
     else if (c === 10 || c === 11 || c === 12) { x = Math.min(x, m.cols - 1); down(); }
     else if (c === 8) x = Math.max(0, Math.min(x, m.cols - 1) - 1);
-    else if (c === 9) x = Math.min(m.cols - 1, (x >> 3) + 1 << 3);
+    else if (c === 9) tab(1, 1);
+    else if (c === 14 || c === 15) { gl = 15 - c; lines = sets[gl]; }
+  }
+  const stop = i => stops.has(i) ? stops.get(i) : every && !(i & 7);
+  function tab(n, d) {                                          // n stops to the right (d 1) or to the left (d -1)
+    const edge = d > 0 ? m.cols - 1 : 0; x = Math.min(x, m.cols - 1);
+    for (; n && x !== edge; n--) do x += d; while (x !== edge && !stop(x));
   }
 
   // ---- sequences
@@ -220,6 +245,9 @@ function termScreen(cols, rows, opt) {
   function mode(n, on) {
     if (n === 7) { wrap = on; if (!on) x = Math.min(x, m.cols - 1); }
     else if (n === 25) curOn = on;
+    else if (n === 6) { origin = on; x = 0; y = on ? top : 0; }
+    else if (n === 1004) m.focus = on;
+    else if (n === 2026) { sync = on; if (on && !since) since = performance.now(); }   // not moved by the next frame: a program that draws without a pause is seen too
     else if (n === 1) m.app = on;                               // the arrows of an application: ESC O A
     else if (n === 2004) m.paste = on;                          // a paste comes in brackets
     else if (n === 1049) swap(on, true);
@@ -228,6 +256,8 @@ function termScreen(cols, rows, opt) {
   function csi(s, fin) {                                        // s: all between ESC[ and the final character
     const pre = s && '<=>?'.includes(s[0]) ? s[0] : ''; if (pre) s = s.slice(1);
     if (s === '!' && fin === 'p' && !pre) return soft();
+    if (fin === 'q' && !pre && /^[0-6]? $/.test(s)) { m.shape = +s; return; }
+    if (fin === 'p' && pre === '?' && s === '2026$') { answer += '\x1b[?2026;' + (sync ? 1 : 2) + '$y'; return; }
     if (/[^0-9;:]/.test(s)) return;                             // intermediates (ESC[0%m, ESC[!p) make it another command
     const p = s.split(';').map(q => q.split(':').map(v => Math.min(+v, 65535))), n = p[0][0], k = n || 1;
     if (pre) {
@@ -235,17 +265,18 @@ function termScreen(cols, rows, opt) {
       else if (pre === '>' && fin === 'c' && !n) answer += '\x1b[>0;276;0c';
       return;
     }
-    const last = m.rows.length - 1, edge = m.cols - 1, cx = Math.min(x, edge), r = m.rows[y];
+    const last = m.rows.length - 1, edge = m.cols - 1, cx = Math.min(x, edge), r = m.rows[y], inside = y >= top && y <= bot;
+    const first = y >= top ? top : 0, low = y <= bot ? bot : last, row = v => origin ? Math.min(bot, top + v - 1) : Math.min(last, v - 1);
     switch (fin) {
-      case 'A': y = Math.max(0, y - k); x = cx; break;
-      case 'B': y = Math.min(last, y + k); x = cx; break;
+      case 'A': y = Math.max(first, y - k); x = cx; break;
+      case 'B': y = Math.min(low, y + k); x = cx; break;
       case 'C': x = Math.min(edge, cx + k); break;
       case 'D': x = Math.max(0, cx - k); break;
-      case 'E': y = Math.min(last, y + k); x = 0; break;
-      case 'F': y = Math.max(0, y - k); x = 0; break;
+      case 'E': y = Math.min(low, y + k); x = 0; break;
+      case 'F': y = Math.max(first, y - k); x = 0; break;
       case 'G': x = Math.min(edge, k - 1); break;
-      case 'd': y = Math.min(last, k - 1); x = cx; break;
-      case 'H': case 'f': y = Math.min(last, k - 1); x = Math.min(edge, (p[1] && p[1][0] || 1) - 1); break;
+      case 'd': y = row(k); x = cx; break;
+      case 'H': case 'f': y = row(k); x = Math.min(edge, (p[1] && p[1][0] || 1) - 1); break;
       case 'J': display(n); break;
       case 'K':                                                 // on a full row there is nothing to the right: the last character stays (grep --color)
         if (n === 0) { if (x < m.cols) { erase(r, x, m.cols); apart(y + 1); } } else if (n === 1) erase(r, 0, cx + 1); else if (n === 2) { erase(r, 0, m.cols); apart(y + 1); }
@@ -259,15 +290,18 @@ function termScreen(cols, rows, opt) {
           if (r.end) r.over = true; if (r.end > cx) r.end = Math.max(cx, r.end - c); }
         break;
       }
-      case 'L': case 'M': {
-        const c = Math.min(k, last + 1 - y); x = 0; moved = true;
-        if (fin === 'L') { apart(y); m.rows.splice(last + 1 - c, c); m.rows.splice(y, 0, ...page(c)); } else { m.rows.splice(y, c); m.rows.push(...page(c)); apart(y); }
-        break;
-      }
+      case 'L': case 'M': if (inside) { x = 0; shift(y, fin === 'M' ? k : -k); } break;
+      case 'S': scroll(k); break;
+      case 'T': if (p.length === 1) shift(top, -k); break;      // with five numbers it is about the mouse
+      case 'r': { const b = Math.min(p[1] && p[1][0] || last + 1, last + 1); if (k < b) { region(k - 1, b - 1); x = 0; y = origin ? top : 0; } break; }
+      case 'I': tab(k, 1); break;
+      case 'Z': tab(k, -1); break;
+      case 'g': if (n === 3) { every = false; stops.clear(); } else if (!n) stops.set(cx, false); break;
+      case 'b': if (prev) for (let i = Math.min(k, m.cols * (last + 1)); i; i--) put(prev, prevW); break;
       case 'm': sgr(p); break;
       case 's': if (s === '') save(); break;
       case 'u': if (s === '') restore(); break;
-      case 'n': if (n === 6) answer += '\x1b[' + (y + 1) + ';' + (cx + 1) + 'R'; else if (n === 5) answer += '\x1b[0n'; break;
+      case 'n': if (n === 6) answer += '\x1b[' + (y + 1 - (origin ? top : 0)) + ';' + (cx + 1) + 'R'; else if (n === 5) answer += '\x1b[0n'; break;
       case 'c': if (!n) answer += '\x1b[?1;2c'; break;
     }
   }
@@ -276,11 +310,12 @@ function termScreen(cols, rows, opt) {
     const c = colors[q[1]]; answer += '\x1b]' + q[1] + ';rgb:' + [1, 3, 5].map(i => c.slice(i, i + 2) + c.slice(i, i + 2)).join('/') + end;
   }
   function soft() {                                             // DECSTR: the modes as at the start, the text stays
-    fg = bg = -1; at = 0; pen(); wrap = curOn = true; here().save = null; m.full = m.app = false; m.wipes = 0;   // not m.paste: a line of the page may be put in while the shell waits for a paste
+    fg = bg = -1; at = 0; pen(); wrap = curOn = true; here().save = null; m.full = m.app = m.keypad = m.focus = sync = origin = lines = false; m.wipes = m.shape = gl = 0;   // not m.paste: a line of the page may be put in while the shell waits for a paste
+    sets = [false, false]; region(0, m.rows.length - 1);          // the tab stops stay: tabs(1) sets them for the commands after it
   }
   function reset() {                                            // ESC c
     if (m.alt) swap(false, false);
-    fg = bg = -1; at = 0; pen(); display(2); x = y = 0; wrap = curOn = true; main.save = second.save = null; m.full = m.app = m.paste = false; m.wipes = 0;
+    soft(); display(2); x = y = 0; m.full = m.paste = false; m.wipes = 0; every = true; stops.clear(); prev = '';
   }
 
   // ---- the parser: the state lives between the pieces
@@ -291,17 +326,22 @@ function termScreen(cols, rows, opt) {
     state = TEXT;
     if (c === 0x5b) { state = CSI; buf = ''; }
     else if (c === 0x5d || c === 0x50 || c === 0x58 || c === 0x5e || c === 0x5f) { state = STR; buf = ''; kind = String.fromCharCode(c); }
-    else if (c >= 0x20 && c < 0x30) state = CHARSET;
+    else if (c >= 0x20 && c < 0x30) { state = CHARSET; buf = String.fromCharCode(c); }
     else if (c === 0x37) save();
     else if (c === 0x38) restore();
     else if (c === 0x63) reset();
+    else if (c === 0x3d || c === 0x3e) m.keypad = c === 0x3d;
+    else if (c === 0x44) control(10);
+    else if (c === 0x45) { x = 0; down(); }
+    else if (c === 0x48) stops.set(Math.min(x, m.cols - 1), true);
+    else if (c === 0x4d) { x = Math.min(x, m.cols - 1); if (y === top) shift(top, -1); else if (y) y--; }   // RI
   }
   function parse(s) {
     const n = s.length;
     for (let i = 0; i < n; i++) {
       const c = s.charCodeAt(i);
       if (state === TEXT && c >= 0x20) {
-        if (c < 0x7f) put(s[i], 1);
+        if (c < 0x7f) put(lines && c > 0x5e ? TERM_LINES[c - 0x5f] : s[i], 1);
         else if (c >= 0xa0) {
           let ch = s[i], cp = c;
           if (c >= 0xd800 && c < 0xe000) {                        // a pair is one character, a half without the other is a mark of a broken one
@@ -325,7 +365,10 @@ function termScreen(cols, rows, opt) {
       else if (c === 0x18 || c === 0x1a) state = TEXT;
       else if (c < 0x20) control(c);
       else if (state === ESC) escape(c);
-      else if (state === CHARSET) { if (c >= 0x30) state = TEXT; }
+      else if (state === CHARSET) {
+        if (c < 0x30) { keep(s[i]); continue; }
+        const k = '()'.indexOf(buf[0]); state = TEXT; if (k >= 0) { sets[k] = buf.length === 1 && c === 0x30; lines = sets[gl]; }
+      }
       else if (state === CSI) {
         if (c < 0x40) keep(s[i]);
         else if (c < 0x7f) { state = TEXT; csi(buf, s[i]); }
@@ -349,8 +392,10 @@ function termScreen(cols, rows, opt) {
   };
   m.text = text;                                                  // the text of a row without the blanks at its end
   m.cursor = () => ({ x: Math.min(x, m.cols - 1), y, on: curOn });
+  m.held = () => sync && since > 0 && performance.now() - since < TERM_HOLD;
   m.take = () => {
-    const changed = [], t = { changed, moved };
+    if (m.held()) return { changed: [], moved: false };           // all of it waits for the end of the frame
+    since = 0; const changed = [], t = { changed, moved };
     for (let i = Math.max(0, seen - m.base); i < m.hist.length; i++) if (m.hist[i].d) { m.hist[i].d = false; changed.push(m.hist[i]); }
     for (const r of m.rows) if (r.d) { r.d = false; changed.push(r); }
     seen = m.base + m.hist.length; moved = false; return t;

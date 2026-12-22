@@ -90,6 +90,12 @@ def main(binary):
         a = sent(pg); check('5 arrows, words, Backspace, Delete, Home, End: the sequences', a == ['\x1b[C', '\x1b[D', '\x1b[A', '\x1b[B', '\x1bb', '\x1bf', '\x1b\x7f', '\x7f', '\x1b[3~', '\x1b[H', '\x1b[F', '\x1b[Z', '\x1b[1;5C', '\x1b[5~'], a)
         fresh(pg); put(pg, 'echo one two'); part(pg, 'one two'); key(pg, 'Alt+ArrowLeft', .05); key(pg, 'Alt+Backspace', .05); put(pg, 'X'); check('5 and zsh moves and deletes by words', part(pg, '> echo Xtwo', 3), log(pg))
         fresh(pg); put(pg, "printf '\\e[?1h'; cat"); key(pg, 'Enter'); waits(pg, BUSY, 'busy'); time.sleep(.3); sent(pg); key(pg, 'ArrowUp'); a = sent(pg); key(pg, 'Control+c'); idle(pg); check('5 ESC[?1h: the arrows of an application', a == ['\x1bOA'], a)
+        # a full-screen program: Alt+arrows with the modifier, as xterm; F-keys with modifiers; the focus told to who asked
+        fresh(pg); put(pg, "printf '\\e[?1049h\\e[?1h\\e[?1004h'; cat >/dev/null"); key(pg, 'Enter'); waits(pg, 'tm.busy && tm.m && tm.m.alt && tm.m.focus', 'the second screen'); sent(pg)
+        for k in ('Alt+ArrowLeft', 'Alt+ArrowRight', 'Control+ArrowRight', 'Shift+ArrowUp', 'Control+Alt+ArrowDown', 'Shift+Home', 'ArrowLeft', 'Home', 'Control+PageUp', 'Shift+F1', 'Control+F4', 'Alt+F5', 'Control+Shift+F11'): key(pg, k, .02)
+        a = sent(pg); check('5 a full-screen program: the modifiers as xterm sends them', a == ['\x1b[1;3D', '\x1b[1;3C', '\x1b[1;5C', '\x1b[1;2A', '\x1b[1;7B', '\x1b[1;2H', '\x1bOD', '\x1bOH', '\x1b[5;5~', '\x1b[1;2P', '\x1b[1;5S', '\x1b[15;3~', '\x1b[23;6~'], a)
+        pg.focus('#ta'); a = sent(pg); pg.focus('#tmIn'); b = sent(pg); check('5 ?1004: the program is told of the focus', (a, b) == (['\x1b[O'], ['\x1b[I']), (a, b))
+        key(pg, 'Control+c'); idle(pg); sent(pg); pg.focus('#ta'); pg.focus('#tmIn'); key(pg, 'Alt+ArrowLeft', .05); key(pg, 'Shift+F1', .05); a = sent(pg); check('5 and after it all is as before: by words, no word of the focus', a == ['\x1bb'], a)
         # the function keys; F12 is taken by Beacon: the declaration of a name
         fresh(pg); put(pg, 'cat >/dev/null'); key(pg, 'Enter'); waits(pg, BUSY, 'busy'); time.sleep(.2); sent(pg)
         for i in range(1, 12): key(pg, 'F%d' % i, .02)
