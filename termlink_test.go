@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"syscall"
@@ -609,7 +610,10 @@ func TestShellAckDead(t *testing.T) {
 			line = "{ sleep .5; exec yes } & echo pid=$!"
 		}
 		g.start(line)
-		pid := readPid(t, g.see("\n"))
+		// zsh may tell of the background job ("[1] 2031") before echo prints
+		printed := regexp.MustCompile(`pid=\d+\n`)
+		out, _ := g.until(func(out string, _ map[string]any) bool { return printed.MatchString(out) })
+		pid := readPid(t, out)
 		defer func() { _ = syscall.Kill(pid, syscall.SIGKILL) }()
 		if !busy {
 			g.end()
