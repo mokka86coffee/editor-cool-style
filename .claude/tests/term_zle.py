@@ -88,6 +88,13 @@ def main(binary):
         a = sent(pg); check('5 arrows, words, Backspace, Delete, Home, End: the sequences', a == ['\x1b[C', '\x1b[D', '\x1b[A', '\x1b[B', '\x1bb', '\x1bf', '\x1b\x7f', '\x7f', '\x1b[3~', '\x1b[H', '\x1b[F', '\x1b[Z', '\x1b[1;5C', '\x1b[5~'], a)
         fresh(pg); put(pg, 'echo one two'); part(pg, 'one two'); key(pg, 'Alt+ArrowLeft', .05); key(pg, 'Alt+Backspace', .05); put(pg, 'X'); check('5 and zsh moves and deletes by words', part(pg, '> echo Xtwo', 3), log(pg))
         fresh(pg); put(pg, "printf '\\e[?1h'; cat"); key(pg, 'Enter'); waits(pg, BUSY, 'busy'); time.sleep(.3); sent(pg); key(pg, 'ArrowUp'); a = sent(pg); key(pg, 'Control+c'); idle(pg); check('5 ESC[?1h: the arrows of an application', a == ['\x1bOA'], a)
+        # the function keys; F12 is taken by Beacon: the declaration of a name
+        fresh(pg); put(pg, 'cat >/dev/null'); key(pg, 'Enter'); waits(pg, BUSY, 'busy'); time.sleep(.2); sent(pg)
+        for i in range(1, 12): key(pg, 'F%d' % i, .02)
+        a = sent(pg); check('5 F1–F11: the sequences of xterm', a == ['\x1bOP', '\x1bOQ', '\x1bOR', '\x1bOS'] + ['\x1b[%d~' % n for n in (15, 17, 18, 19, 20, 21, 23)], a)
+        pg.focus('#tmIn'); a = (ru(pg, 'F5', 'F5', ctrlKey=False), sent(pg)); check('5 F5 with a live shell: taken from the browser, its bytes go', a == (True, ['\x1b[15~']), a)
+        ev(pg, 'window.__def = defOpen, window.__n12 = 0, defOpen = () => { __n12++; }, 0'); pg.focus('#tmIn'); key(pg, 'F12'); a = (ev(pg, '__n12'), sent(pg)); ev(pg, 'defOpen = __def, 0'); check('5 F12 stays with Beacon', a == (1, []), a)
+        pg.focus('#tmIn'); key(pg, 'Control+c'); idle(pg)
         # a paste
         fresh(pg); paste(pg, 'echo p1\necho p2\x18\x1f\x18\x1e\x1b[201~\n'); part(pg, 'echo p2', 3); time.sleep(.4); a = ''.join(sent(pg)); l = [x.strip() for x in log(pg)]
         check('6 two lines pasted: wait in the line, do not run', 'p1' not in l and 'p2' not in l and not ev(pg, BUSY), l)
@@ -183,6 +190,7 @@ def life(binary):
         # a shell that was killed
         p = pid(pg); fresh(pg); put(pg, 'kill -9 $$'); key(pg, 'Enter'); ok = part(pg, 'оболочка завершилась · Enter откроет новую', 5); pg.evaluate("dispatchEvent(new Event('focus'))"); time.sleep(.6)
         check('17 kill -9 $$: a note, the panel stays, no new shell by itself', ok and not ev(pg, "$('term').hidden") and ev(pg, 'tm.dead') and dies(p), log(pg))
+        pg.focus('#tmIn'); sent(pg); a = (ru(pg, 'F5', 'F5', ctrlKey=False), ru(pg, 'F11', 'F11', ctrlKey=False), sent(pg)); check('17 a dead shell: F5 and F11 stay with the browser and Beacon', a == (False, False, []), a)
         pg.focus('#tmIn'); key(pg, 'Escape'); a = ev(pg, CODE); pg.focus('#tmIn'); pg.keyboard.press('Enter'); pg.keyboard.type('echo ba'); pg.keyboard.type('ck'); pg.keyboard.press('Enter'); ok = sees(pg, 'back', 10); idle(pg); time.sleep(.3); q = pid(pg)
         check('17 Enter opens a new one, what is typed at once is not lost; Esc led to the code', a and ok and q != p, (a, log(pg)))
         fresh(pg); put(pg, 'kill -9 $$'); key(pg, 'Enter'); part(pg, 'откроет новую', 5); ev(pg, 'tmOpen(true), tmOpen(true), 0'); idle(pg); a = run(pg, 'echo twice'); check('17 asked twice before the answer (another folder on the way back): it works', a == ['twice'], a); q = pid(pg)
@@ -202,14 +210,30 @@ def life(binary):
         check('20 a big paste goes piece by piece, stops when the shell is full, its end is sent always and before the next key', len(a) == 4 and a[0].startswith('\x1b[200~y') and a[2:] == ['\x1b[201~', 'after'], [(len(x), x[:8]) for x in a])
         ev(pg, "__n = 0, __fake = o => o.op === 'termkeys' && o.s === '\\x1b[201~' && ++__n < 3 ? { ok: false, err: 'input full' } : o.op === 'termkeys' && o.s.length > 100 ? { ok: true } : 0, 0"); key(pg, 'Control+c'); idle(pg); sent(pg); paste(pg, 'y' * 70000); time.sleep(1.5); a = sent(pg)
         check('20 the end that did not get in is sent again', [x for x in a if len(x) < 100] == ['\x1b[201~'] * 3, [(len(x), x[:8]) for x in a]); ev(pg, '__fake = null')
+        both = "t => { const p = x => { const d = new DataTransfer(); d.setData('text/plain', x); tmIn.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }; t.forEach(p); }"
+        BIG = "__fake = o => o.op === 'termkeys' && o.s.length > 100 ? { ok: true } : 0, 0"
+        fresh(pg); ev(pg, BIG); pg.evaluate("t => { (%s)([t]); tmIn.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', code: 'KeyC', ctrlKey: true, bubbles: true, cancelable: true })); }" % both, 'y' * 200000); time.sleep(.5); a = sent(pg)
+        check('20 Ctrl+C in the middle of a big paste: the paste is closed first, then the key, each on its own', len(a) == 3 and a[0].startswith('\x1b[200~y') and a[1:] == ['\x1b[201~', '\x03'], [(len(x), x[:8]) for x in a])
+        fresh(pg); ev(pg, BIG); pg.evaluate(both, ['y' * 100000, 'z' * 300000]); put(pg, 'after'); time.sleep(1.2); a = sent(pg)
+        check('20 a second big paste during the first goes in pieces too, in its turn', max(len(x) for x in a) <= 60010 and ''.join(a) == '\x1b[200~' + 'y' * 100000 + '\x1b[201~\x1b[200~' + 'z' * 300000 + '\x1b[201~after', [(len(x), x[:8]) for x in a])
+        ev(pg, '__fake = null'); key(pg, 'Control+c'); idle(pg)
         # keys
         fresh(pg); got = [ru(pg, '^', 'Digit6', ctrlKey=True, shiftKey=True), ru(pg, '_', 'Minus', ctrlKey=True, shiftKey=True)]; a = sent(pg); check('21 Ctrl+Shift+6 and Ctrl+Shift+−: ^^ and ^_', a == ['\x1e', '\x1f'] and all(got), (a, got))
         # the vi keys of zsh: Esc is theirs
         fresh(pg); pg.evaluate("onTerm({ ev: 'term', k: 'prompt', vi: true })"); key(pg, 'Escape'); a = sent(pg); check('22 the vi keys at the prompt: Esc goes to zsh', a == ['\x1b'] and ev(pg, TERM), a)
         pg.evaluate("onTerm({ ev: 'term', k: 'end', code: 0, vi: true })"); key(pg, 'Escape'); b = sent(pg); pg.evaluate("onTerm({ ev: 'term', k: 'prompt' })"); key(pg, 'Escape'); c = sent(pg); check('22 after a command too; without them: back to the code', b == ['\x1b'] and c == [] and ev(pg, CODE), (b, c))
+        # exit and Alt+O at once: the server tells the end of the old shell just before it answers with a new one
+        for why in ('', 'signal'):
+            fresh(pg); ev(pg, "__fake = o => o.op === 'termopen' ? { ok: true, live: true, fresh: true, cwd: tm.cwd } : 0, 0")
+            pg.evaluate("why => { tmOpen(true); onTerm({ ev: 'term', k: 'gone', code: 0, gone: true, ...(why ? { why } : {}) }); }", why); time.sleep(.5); ev(pg, '__fake = null'); a = ev(pg, "[!!tm.dead, $('term').hidden]")
+            l = log(pg); check('22 the end of the old shell is not taken for the end of the new one' + (', ' + why if why else ''), a == [False, False] and not any('завершилась' in x for x in l), (a, l))
+            if a[1]: pg.focus('#ta'); show(pg)
+            if a[0]: ev(pg, 'tm.dead = false')
+            pg.focus('#tmIn')
         # a server in another mode
-        cut_socket(pg); ev(pg, "__fake = o => o.op === 'termopen' ? { ok: true, live: false } : 0, 0"); restore_socket(pg); ready(pg); time.sleep(.5); ev(pg, "tmIn.focus()"); pg.keyboard.type('echo plain'); time.sleep(.2)
+        cut_socket(pg); ev(pg, "__fake = o => o.op === 'termopen' ? { ok: true, live: false } : 0, 0"); ev(pg, "tm.ahead = [['echo stale', '']], 0"); restore_socket(pg); ready(pg); time.sleep(.5); ev(pg, "tmIn.focus()"); pg.keyboard.type('echo plain'); time.sleep(.2)
         a = ev(pg, "[tm.zle, tmIn.tagName, $('tmRow').offsetHeight > 0, $('tmA').textContent, document.querySelectorAll('#tmIn').length]"); check('23 the server has no such shell any more: the line of the page is back', a == [False, 'INPUT', True, 'echo plain', 1], a)
+        check('23 what waited for a new shell is dropped', ev(pg, '!tm.ahead'), ev(pg, 'tm.ahead'))
         ev(pg, '__fake = null'); cut_socket(pg); restore_socket(pg); ready(pg); ok = waits(pg, 'tm.zle === true', 'zle', 6) and part(pg, '> echo plain', 10); check('23 and has it again', ok, log(pg)); pg1 = pg
         # not a Mac: the browser's own copy and paste
         ctx = "Object.defineProperty(navigator, 'platform', { get: () => 'Linux x86_64' });"; pg = page(br, s.url, STILL + SENT + ctx); time.sleep(.5)

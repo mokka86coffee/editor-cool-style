@@ -16,11 +16,12 @@ function tmOpen(force) {
   const n = tm.asks = (tm.asks || 0) + 1;                                 // only the last question counts: another folder may be on its way
   tm.asked = ws; tm.hold = tm.hold || [];                                 // its first events may come before the answer
   call('termopen', { ...g }).then(r => {
+    if (r.fresh && tm.hold) { const i = tm.hold.findIndex(o => o.k === 'gone'); if (i >= 0) tm.hold.splice(i, 1); }   // the end of the shell before, told just ahead of this answer: the new one lives
     tm.fresh = tm.fresh || r.fresh; if (n !== tm.asks) return;            // the new shell may be the answer to the question before
     if (!r.live) return tmPlain();
     if (!tm.zle) tmZle(g || { cols: 80, rows: 24 });
     if (tm.fresh || tm.dead) { tm.fresh = false; tmState(false); tm.vi = tm.dead = false; tm.v.over(); tm.v.line(null); tm.v.quiet(true); }
-    tm.cwd = r.cwd || tm.cwd; const s = tm.ahead || []; tm.ahead = null; if (!tm.dead) s.forEach(tmKeys); tmPaint(); tmRefit();
+    tm.cwd = r.cwd || tm.cwd; const s = tm.ahead || []; tm.ahead = null; if (!tm.dead) for (const [k, end] of s) tmKeys(k, end); tmPaint(); tmRefit();
   }).catch(e => {
     if (n !== tm.asks) return; tm.asked = tm.ahead = null; if (!online) return;
     if (tm.zle) { tm.dead = true; tmSay('оболочка не запустилась · Enter — ещё раз', 'err'); } else tmFirst();
@@ -28,7 +29,7 @@ function tmOpen(force) {
 }
 // no shell with a line of its own here: the line of the page, back in its place if it was put away
 function tmPlain() {
-  tmFirst(); if (!tm.zle) { tm.zle = false; return tmPaint(); }
+  tm.ahead = null; tmFirst(); if (!tm.zle) { tm.zle = false; return tmPaint(); }
   const had = document.activeElement === tmIn; tmState(false); tm.zle = tm.dead = false; tm.pasting = tm.grid = null;
   tm.v.stop(); tm.v = null; tmIn.remove(); tmIn = tm.field; $('tmRow').insertBefore(tmIn, tmMenuEl); tmEl.classList.remove('zle', 'hide');
   if (had) tmIn.focus({ preventScroll: true }); tm.cwd = ''; tmCwd();
@@ -45,7 +46,7 @@ function tmZle(g) {
   if (tm.v) tmLive(false); tm.field = old; old.value = ''; tm.busy = tm.wait = false;
   tmMenu(null); old.remove(); tmIn = f; tmLog.textContent = ''; tm.line = null; tm.carry = '';
   tm.zle = true; tm.grid = g; tmEl.classList.add('zle');
-  tm.v = termView(tmLog, termScreen(g.cols, g.rows, { limit: 1500 }), { cell: () => tmRefit(), parsed: tmTaken, answer: tmKeys, field: f });
+  tm.v = termView(tmLog, termScreen(g.cols, g.rows, { limit: 1500 }), { cell: () => tmRefit(), parsed: tmTaken, answer: s => tmKeys(s), field: f });
   tm.v.root.appendChild(f); tm.v.show(tm.on); tmEl.classList.remove('busy');
   f.addEventListener('input', e => { if (!e.isComposing) tmTyped(); });
   f.addEventListener('compositionend', tmTyped);
@@ -58,23 +59,26 @@ function tmZle(g) {
 }
 
 // ---- to the shell
-// while a paste goes in pieces, and while a new shell is on its way, what is typed waits for its turn. Ctrl+C does not wait: it ends the paste, for zsh too
-function tmKeys(s) {
-  if (tm.dead) { if (tm.hold) (tm.ahead = tm.ahead || []).push(s); return; }
-  if (tm.pasting) { if (s !== '\x03') return void tm.pasting.push(s); tm.pasting = null; }
-  call('termkeys', { s }).catch(e => { if (e && e.message === 'input full') tmFull(); });
+// while a paste goes in pieces, and while a new shell is on its way, what is typed waits for its turn. Ctrl+C does not wait: it ends the paste, and the
+// closing bracket goes before it, on its own: a program that takes keys as they are (vim) would have the \x03 for text of the paste and wait on.
+// end: the closing bracket of a paste, not to be lost when s is cut into pieces
+function tmKeys(s, end = '') {
+  if (tm.dead) { if (tm.hold) (tm.ahead = tm.ahead || []).push([s, end]); return; }
+  if (tm.pasting) { if (s !== '\x03') return void tm.pasting.push([s, end]); const e = tm.pasting.end; tm.pasting = null; if (e) tmKeys(e); }
+  if (s.length > 60000) return void tmPieces(s, end);                     // termkeys takes up to 256K bytes at a time
+  call('termkeys', { s: s + end }).catch(e => { if (e && e.message === 'input full') tmFull(); });
 }
 function tmFull() { if (!tm.full) { tm.full = true; tmSay('не отправлено: программа не читает ввод', 'err'); } }   // said once per command
 // a paste too big for one message: a piece goes when the one before is taken in. A full shell ends it, but the closing bracket is sent till it gets
 // in: without it zsh would take all that is typed later for the paste
 async function tmPieces(s, end) {
-  const wait = tm.pasting = [], sent = async p => { try { await call('termkeys', { s: p }); return true; } catch (e) { if (e.message !== 'input full') throw e; tmFull(); return false; } };
+  const wait = tm.pasting = Object.assign([], { end }), sent = async p => { try { await call('termkeys', { s: p }); return true; } catch (e) { if (e.message !== 'input full') throw e; tmFull(); return false; } };
   try {
     let some = false;
     for (const p of s.match(/[^]{1,60000}/gu)) { if (tm.pasting !== wait) return; if (!await sent(p)) break; some = true; }
     while (end && some && tm.pasting === wait && !await sent(end)) await new Promise(r => setTimeout(r, 200));
   } catch (e) {}                                                          // the shell or the socket is gone
-  if (tm.pasting === wait) { tm.pasting = null; wait.forEach(tmKeys); }
+  if (tm.pasting === wait) { tm.pasting = null; for (const [k, e] of wait) tmKeys(k, e); }
 }
 function tmType(s) { tmKeys(s); tmBottom(); }
 function tmTyped() {
@@ -86,12 +90,12 @@ function tmTyped() {
 function tmPaste(s) {
   s = s.replace(/\r?\n/g, '\r').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, ''); if (!s) return;
   const open = tm.dead || tm.v.pasting() ? '\x1b[200~' : '', end = open && '\x1b[201~';
-  if (s.length <= 60000 || tm.dead || tm.pasting) tmKeys(open + s + end); else tmPieces(open + s, end);   // termkeys takes up to 256K bytes at a time
-  tmBottom();
+  tmKeys(open + s, end); tmBottom();
 }
 
 // ---- a key as the bytes a terminal sends for it; null: not a key of the terminal (a character, or Beacon's own)
 const TM_LET = { ArrowUp: 'A', ArrowDown: 'B', ArrowRight: 'C', ArrowLeft: 'D', Home: 'H', End: 'F' }, TM_NUM = { Insert: 2, Delete: 3, PageUp: 5, PageDown: 6 };
+const TM_F = { F1: '\x1bOP', F2: '\x1bOQ', F3: '\x1bOR', F4: '\x1bOS', F5: '\x1b[15~', F6: '\x1b[17~', F7: '\x1b[18~', F8: '\x1b[19~', F9: '\x1b[20~', F10: '\x1b[21~', F11: '\x1b[23~' };   // F12 is Beacon's: the declaration of a name (typing.js)
 const TM_CTRL = { Space: '\x00', BracketLeft: '\x1b', Backslash: '\x1c', BracketRight: '\x1d', Slash: '\x1f' };
 function tmBytes(e) {
   const k = e.key, alt = e.altKey, ctrl = e.ctrlKey, shift = e.shiftKey, mod = 1 + (shift ? 1 : 0) + (alt ? 2 : 0) + (ctrl ? 4 : 0);
@@ -100,6 +104,7 @@ function tmBytes(e) {
   if (k === 'Enter') return alt ? '\x1b\r' : '\r';
   if (k === 'Tab') return ctrl || alt ? null : shift ? '\x1b[Z' : '\t';
   if (k === 'Backspace') return (alt ? '\x1b' : '') + (ctrl ? '\x08' : '\x7f');
+  if (TM_F[k]) return mod === 1 ? TM_F[k] : null;
   if (TM_LET[k]) {
     if (alt && !ctrl && !shift && (k === 'ArrowLeft' || k === 'ArrowRight')) return k === 'ArrowLeft' ? '\x1bb' : '\x1bf';   // by words, as zsh has it from the start
     return mod > 1 ? '\x1b[1;' + mod + TM_LET[k] : (tm.v.app() ? '\x1bO' : '\x1b[') + TM_LET[k];
@@ -112,7 +117,7 @@ function tmBytes(e) {
 }
 function tmKey(e) {
   if (!tm.zle || e.target !== tmIn || e.isComposing || e.keyCode === 229) return false;
-  const s = tmBytes(e); if (s === null) return false;
+  const s = tmBytes(e); if (s === null || tm.dead && !tm.hold && TM_F[e.key]) return false;   // no shell to take it: F5 reloads the tab, F11 is the browser's
   e.preventDefault(); e.stopImmediatePropagation();
   if (!tm.dead || tm.hold) tmType(s); else if (s === '\r' && !e.repeat) tmOpen(true);
   return true;
@@ -141,6 +146,6 @@ function tmDead() { tmState(false); tm.dead = true; tm.vi = false; tm.pasting = 
 // the socket has closed, the session went to another tab or the folder is away (haltRuns in net.js): the shell of the tab has ended with it. Said once, a
 // socket that cannot get through closes again and again. The next one opens a new shell, a panel out of sight does it when shown
 function tmHalt(why) {
-  tm.asks++; tm.hold = tm.ahead = tm.asked = null; tm.fresh = false; if (tm.dead) return;
+  clearTimeout(tm.fitT); tm.asks++; tm.hold = tm.ahead = tm.asked = null; tm.fresh = false; if (tm.dead) return;
   const busy = tm.busy; tmDead(); tmSay(why + (busy ? ' · команда остановлена' : ' · оболочка закрыта'), busy ? 'err' : 'note'); tmPaint(); tmBottom(true);
 }

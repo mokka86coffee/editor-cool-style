@@ -169,6 +169,8 @@ with browser() as br:
     eq('ED 3 on the second screen leaves the past of the first', j(pg, f"(() => {{ const m = mk('1\\r\\n2\\r\\n3\\r\\n4\\r\\n5\\r\\n6{E}[?1049h{E}[3J{E}[?1049l'); return [m.hist.map(m.text), m.base]; }})()"), [['1', '2'], 0])
     eq('narrower: the cursor is in the last column, the next character does not wrap', j(pg, "(() => { const m = mk('01234567'); m.resize(5, 4); m.feed('X'); return show(m); })()"), ['0123X', '', '', ''])
     eq('narrower under the second screen: the same on the way back', j(pg, f"(() => {{ const m = mk('01234567{E}[?1049h'); m.resize(5, 4); m.feed('{E}[?1049lX'); return show(m); }})()"), ['0123X', '', '', ''])
+    KEEP = "(() => { const out = []; for (const [s, k, n] of [['0123456789\\r\\nab\\x1b7\\r\\n$ ', 2, 4], ['0123456789\\r\\nab\\x1b7\\r\\n$ ', 2, 3], ['01234567\\x1b789\\r\\n$ ', 1, 4], ['0123456789\\r\\n$ \\x1b7', 1, 4]]) { const m = mk(s); m.resize(5, n, m.rows[k]); m.feed('\\x1b8X'); out.push(show(m)); } return out; })()"
+    eq('old lines wrap again: the cursor kept by DECSC stays on its text', j(pg, KEEP), [['01234', '56789', 'abX', '$'], ['56789', 'abX', '$'], ['01234', '567X9', '$', ''], ['01234', '56789', '$ X', '']])
     eq('lower only: a full row still waits to wrap', j(pg, "(() => { const m = mk('0123456789'); m.resize(10, 3); m.feed('X'); return show(m); })()"), ['0123456789', 'X', ''])
     eq('a wide one that wraps does not mark the rows as rewritten', j(pg, "mk('012345678漢').rows.map(r => r.over)"), [False] * 4)
 
