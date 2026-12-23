@@ -1,6 +1,9 @@
 # «подсветка», step 1: railParse (web/js/editor/rail-parse.js) on small examples, run in the page opened as a file (no server).
 #   python3 .claude/tests/rail_parse.py
-import json, pathlib
+# Then the cost of a parse on the code of the project itself: how many times it runs a regular expression (a counter, the check) and its time (a hint).
+#   RAIL_BASE=<commit> python3 .claude/tests/rail_parse.py   also compares every block and every header with the parser of that commit,
+#   on all web/js/** and *.go: for a change that must not alter the result
+import json, pathlib, subprocess
 from beacon_test import *
 
 CASES = {
@@ -123,14 +126,52 @@ class C {
     if (y) { z(); }
   }
 }""", ['h 0-6 0 -1']),
+ 'type parameters over several lines: the first line has no parenthesis, no arrow and no `function` (a comma outside any bracket ends the header: h, i are not blocks)': ('ts', '''const f = <T extends { a: A,
+  b: B }>(o: T) => {
+  return o;
+};
+const g = <T extends [A,
+  B]>(o: T) => {
+  return o;
+};
+export const h = async <T extends object,
+  K>(o: T, k: K) => {
+  return o;
+};
+const i = <T,
+  K>(o: T) => {
+  return o;
+};
+const el = <p>Hello,
+  you</p>;''', ['f 0-3 0 -1', 'g 4-7 0 -1']),
  'another language: nothing': ('md', 'function a() {\n}\n', []),
 }
 SHOW = "([e, t]) => railParse(t, e).list.map(o => `${o.name} ${o.a}-${o.b} ${o.d} ${o.p}`)"
+SRC = [(p.suffix[1:], p.read_text(encoding='utf-8')) for p in [*sorted(pathlib.Path(REPO, 'web', 'js').rglob('*.js')), *sorted(pathlib.Path(REPO).glob('*.go'))]]
+BIG = {'js': '\n'.join(t for e, t in SRC if e == 'js').split('\n'), 'go': '\n'.join(t for e, t in SRC if e == 'go').split('\n')}
+# test() and match() run exec too, so one counter sees them all; the time is the median of 15 parses after a warm-up, without the counter
+COST = """([e, t]) => { const real = RegExp.prototype.exec; let n = 0; RegExp.prototype.exec = function (s) { n++; return real.call(this, s); };
+  try { railParse(t, e); } finally { RegExp.prototype.exec = real; }
+  const ms = []; for (let i = 0; i < 25; i++) { const a = performance.now(); railParse(t, e); ms.push(performance.now() - a); } return [n, ms.slice(10).sort((a, b) => a - b)[7]]; }"""
+SAME = """([old, src]) => { const o = new Function(old + '; return { railParse, railHead };')(), bad = []; let blocks = 0, heads = 0; const js = x => JSON.stringify(x);
+  for (const [e, t] of src) {
+    for (const x of e === 'go' ? ['go'] : ['js', 'ts', 'tsx']) { const a = o.railParse(t, x), b = railParse(t, x); blocks += a.list.length; if (js(a) !== js(b)) bad.push('list ' + x + ' ' + t.slice(0, 60)); }
+    for (const l of t.split('\\n')) for (const top of ['', 'obj', 'cls']) { const a = js(o.railHead(l, e !== 'go', e === 'go', top)); if (a !== 'null') heads++; if (a !== js(railHead(l, e !== 'go', e === 'go', top))) bad.push(top + ' ' + l.slice(0, 120)); }
+  }
+  return { blocks, heads, bad: bad.slice(0, 5), n: bad.length }; }"""
 with browser() as br:
     pg = page(br, pathlib.Path(REPO, 'web', 'index.html').as_uri())
     wait(pg, "typeof railParse === 'function'", 'railParse')
     for name, (ext, src, want) in CASES.items():
         got = pg.evaluate(SHOW, [ext, src]); check(name, got == want, json.dumps(got, ensure_ascii=False))
     check('railLangOf: ts/tsx/js/go yes, vue/md no', pg.evaluate("['a.ts','b.TSX','c.mjs','d.go','e.vue','f.md'].map(railLangOf).join(',')") == 'ts,tsx,mjs,go,,', pg.evaluate("['a.ts','b.TSX','c.mjs','d.go','e.vue','f.md'].map(railLangOf).join(',')"))
+    for ext, lines in BIG.items():
+        for n in (200, 1200, 4900):
+            rx, ms = pg.evaluate(COST, [ext, '\n'.join(lines[:n])]); print(f'     {ext}, {n} lines: {rx} regular expressions, {ms:.2f} ms')
+            check(f'{ext}, {n} lines: regular expressions in total, at most 5 for each line on average', rx <= n * 5, rx)   # one per character would be 20 and more
+    if os.environ.get('RAIL_BASE'):
+        old = subprocess.run(['git', '-C', str(REPO), 'show', os.environ['RAIL_BASE'] + ':web/js/editor/rail-parse.js'], capture_output=True, text=True, check=True).stdout
+        r = pg.evaluate(SAME, [old, SRC + [(e, t) for e, t, _ in CASES.values() if e != 'md']]); print(f"     compared with {os.environ['RAIL_BASE']}: {len(SRC)} files, {r['blocks']} blocks, {r['heads']} headers")
+        check('the same blocks and headers as the parser of RAIL_BASE', not r['n'], r)
     check('no console errors', not pg.errs, pg.errs)
 done('rail_parse')

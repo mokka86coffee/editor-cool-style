@@ -43,14 +43,14 @@ function railParse(text, ext) {
       let ab = false;                                                                    // just after `=>`: a body in braces or parentheses, or an expression (not a block)
       if (after && pend) { after = false; if (c === '{' || c === '(') ab = true; else pend = null; }
       if (c === '"' || c === '`' && go) { mode = c === '`' ? 2 : 1; q = c; continue; }
-      if (c === '\'') { if (!(jsx && /[A-Za-z]/.test(l[i - 1] || ''))) { mode = 1; q = c; } else prev = c; continue; }
+      if (c === '\'') { if (!(jsx && railLetter(l.charCodeAt(i - 1)))) { mode = 1; q = c; } else prev = c; continue; }
       if (c === '`') { mode = 2; continue; }
       if (js && c === '/' && (!prev || RAIL_RX_BEFORE.includes(prev) || word === 'return' || word === 'typeof')) {   // a regular expression
         let cls = false; i++;
         for (; i < l.length; i++) { const r = l[i]; if (r === '\\') i++; else if (r === '[') cls = true; else if (r === ']') cls = false; else if (r === '/' && !cls) break; }
         prev = '/'; word = ''; continue;
       }
-      if (/[\w$]/.test(c)) { let j = i; while (j + 1 < l.length && /[\w$]/.test(l[j + 1])) j++; word = l.slice(i, j + 1); i = j; prev = 'w'; continue; }
+      if (railWord(l.charCodeAt(i))) { let j = i + 1; while (railWord(l.charCodeAt(j))) j++; word = l.slice(i, j); i = j - 1; prev = 'w'; continue; }
       if (c === '=' && l[i + 1] === '>') { if (pend && pend.arrow && stack.length === pend.d0) after = true; i++; prev = '='; word = ''; continue; }
       if ((c === ';' || c === ',') && pend && stack.length === pend.d0) pend = null;   // a statement or an item ended before any body: a TS overload, a plain value
       if (c === '{' || c === '(' || c === '[') {
@@ -95,41 +95,50 @@ function railTypeBrace(l, i) {
   for (let k = i; k < l.length; k++) { const c = l[k]; if (c === '{') n++; else if (c === '}' && --n === 0) return l.indexOf('{', k + 1) >= 0; }
   return false;
 }
+// a character by its code, the same sets as [\w$] and [A-Za-z]; past the ends of a line the code is NaN: false
+function railWord(n) { return n >= 97 && n <= 122 || n >= 65 && n <= 90 || n >= 48 && n <= 57 || n === 95 || n === 36; }
+function railLetter(n) { return n >= 97 && n <= 122 || n >= 65 && n <= 90; }
 function railIndent(l) { let n = 0; for (let i = 0; i < l.length; i++) { const c = l[i]; if (c === ' ') n++; else if (c === '\t') n += 4; else break; } return n; }
 // the header at the start of a line: { name, k, body: '{' | '(', arrow } or null. top: the kind of the brace the line stands in ('cls', 'obj', '')
+// It is asked for every line of code, so each regular expression runs only on a line that has what it cannot match without: its first word, `(`, `=>`, `function`
 function railHead(l, js, go, top) {
   let m;
   if (go) {
-    if ((m = /^func\s+(\(\s*\w*\s*\*?\s*(\w+)[^)]*\)\s*)?(\w+)/.exec(l))) return { name: m[2] ? m[2] + '.' + m[3] : m[3], k: 'f', body: '{' };
+    if (l.startsWith('func') && (m = /^func\s+(\(\s*\w*\s*\*?\s*(\w+)[^)]*\)\s*)?(\w+)/.exec(l))) return { name: m[2] ? m[2] + '.' + m[3] : m[3], k: 'f', body: '{' };
     return null;
   }
-  const t = l.trimStart();
-  if ((m = /^(?:export\s+(?:default\s+)?)?(?:declare\s+)?(?:async\s+)?function\s*\*?\s*([\w$]+)/.exec(t))) return { name: m[1], k: 'f', body: '{' };
-  if ((m = /^(?:export\s+(?:default\s+)?)?(?:declare\s+)?(?:abstract\s+)?class\s+([\w$]+)/.exec(t))) return { name: m[1], k: 'f', body: '{', cls: true };
-  if ((m = /^(?:export\s+)?(?:const|let|var)\s+([\w$]+)\s*(?::[^=]*)?=(?!=)\s*(.*)$/.exec(t))) {
+  const t = l.trimStart(), c0 = t.charCodeAt(0);
+  if (!railWord(c0) && c0 !== 35 && c0 !== 42) return null;                                // 35 `#`, 42 `*`: a private or a generator method
+  let e = 0; while (railWord(t.charCodeAt(e))) e++;
+  const w = t.slice(0, e), exp = w === 'export', fn = t.includes('function'), arrow = t.includes('=>'), par = t.includes('(');
+  if (fn && (exp || w === 'declare' || w === 'async' || w.startsWith('function')) && (m = /^(?:export\s+(?:default\s+)?)?(?:declare\s+)?(?:async\s+)?function\s*\*?\s*([\w$]+)/.exec(t))) return { name: m[1], k: 'f', body: '{' };
+  if ((exp || w === 'declare' || w === 'abstract' || w === 'class') && (m = /^(?:export\s+(?:default\s+)?)?(?:declare\s+)?(?:abstract\s+)?class\s+([\w$]+)/.exec(t))) return { name: m[1], k: 'f', body: '{', cls: true };
+  const decl = exp || w === 'const' || w === 'let' || w === 'var';
+  if (!fn && !arrow && !par && !(decl && t.includes('<'))) return null;                    // everything below needs one of them, or the type parameters of an arrow left open: `const f = <T,`
+  if (decl && (m = /^(?:export\s+)?(?:const|let|var)\s+([\w$]+)\s*(?::[^=]*)?=(?!=)\s*(.*)$/.exec(t))) {
     const r = m[2];
-    if (/^(?:async\s+)?function\b/.test(r)) return { name: m[1], k: 'f', body: '{' };
-    if (/^(?:React\.)?(?:useCallback|useMemo|memo|forwardRef)\s*(?:<[^(]*>)?\s*\(/.test(r)) return { name: m[1], k: 'f', body: '(' };
-    if (/^(?:async\s+)?(?:\(|[\w$]+\s*=>|<)/.test(r) && (/=>/.test(r) || /[(,]\s*$/.test(r))) return { name: m[1], k: 'f', arrow: true };
+    if (fn && /^(?:async\s+)?function\b/.test(r)) return { name: m[1], k: 'f', body: '{' };
+    if (par && /^(?:React\.)?(?:useCallback|useMemo|memo|forwardRef)\s*(?:<[^(]*>)?\s*\(/.test(r)) return { name: m[1], k: 'f', body: '(' };
+    if (/^(?:async\s+)?(?:\(|[\w$]+\s*=>|<)/.test(r) && (r.includes('=>') || /[(,]\s*$/.test(r))) return { name: m[1], k: 'f', arrow: true };
     // a call that takes a function starting on this line: `const onSave = useQuery(() => {`, `const r = await api.retry(function () {` — a call block named
     // after the variable (one line long it is dropped, as any call block)
-    if ((m = /^(?:await\s+)?([\w$]+)(?:\s*\.\s*[\w$]+)*\s*(?:<[^(]*>)?\s*\((.*)$/.exec(r)) && !RAIL_KW.test(m[1]) && /=>|\bfunction\b/.test(m[2])) return { name: t.match(/(?:const|let|var)\s+([\w$]+)/)[1], k: 'c', body: '(' };
+    if (par && (fn || arrow) && (m = /^(?:await\s+)?([\w$]+)(?:\s*\.\s*[\w$]+)*\s*(?:<[^(]*>)?\s*\((.*)$/.exec(r)) && !RAIL_KW.test(m[1]) && /=>|\bfunction\b/.test(m[2])) return { name: t.match(/(?:const|let|var)\s+([\w$]+)/)[1], k: 'c', body: '(' };
     return null;
   }
   // destructuring set to a call that takes a function: `const [value, setValue] = useState<T>(() => {`, `const { data } = await api.get(function () {` —
   // a call block named after the called function, since the pattern has no one name (one line long it is dropped, as any call block)
-  if ((m = /^(?:export\s+)?(?:const|let|var)\s+([[{])/.exec(t))) {
+  if (decl && (m = /^(?:export\s+)?(?:const|let|var)\s+([[{])/.exec(t))) {
     let n = 0, i = m[0].length - 1;
     for (; i < t.length; i++) { const c = t[i]; if (c === '[' || c === '{') n++; else if ((c === ']' || c === '}') && --n === 0) break; }
     const r = i < t.length && /^\s*(?::[^=]*)?=(?!=)\s*(.*)$/.exec(t.slice(i + 1));
     return r ? railCall(r[1]) : null;
   }
   if (top === 'cls' || top === 'obj') {
-    if ((m = /^(?:(?:static|async|get|set|public|private|protected|readonly|override|abstract)\s+)*\*?\s*(#?[\w$]+)\s*(?:<[^(]*>)?\s*\(/.exec(t)) && !/=>/.test(t) && !RAIL_KW.test(m[1])) return { name: m[1], k: 'f', body: '{' };
-    if ((m = /^(?:(?:static|public|private|protected|readonly|override)\s+)*(#?[\w$]+)\s*[:=]\s*(?:async\s+)?(function\b|\(.*=>|[\w$]+\s*=>)/.exec(t))) return m[2] === 'function' ? { name: m[1], k: 'f', body: '{' } : { name: m[1], k: 'f', arrow: true };
+    if (par && !arrow && (m = /^(?:(?:static|async|get|set|public|private|protected|readonly|override|abstract)\s+)*\*?\s*(#?[\w$]+)\s*(?:<[^(]*>)?\s*\(/.exec(t)) && !RAIL_KW.test(m[1])) return { name: m[1], k: 'f', body: '{' };
+    if ((fn || arrow) && (m = /^(?:(?:static|public|private|protected|readonly|override)\s+)*(#?[\w$]+)\s*[:=]\s*(?:async\s+)?(function\b|\(.*=>|[\w$]+\s*=>)/.exec(t))) return m[2] === 'function' ? { name: m[1], k: 'f', body: '{' } : { name: m[1], k: 'f', arrow: true };
     if (top === 'cls') return null;
   }
-  return railCall(t);
+  return par && (fn || arrow) ? railCall(t) : null;
 }
 // a call that takes a function starting on this line: `useEffect(() => {`, `describe('x', function () {`, `app.get('/', (q, r) => {`
 function railCall(t) {
