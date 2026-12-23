@@ -10,7 +10,8 @@
    spotPins.show(items) / hide() / shown() / mark(line) / field(): the bubbles left after a save (#dgPins, one .dg-pin per line, the look of #dgTip);
    items = [{line, at, sev, html}] in line order; each rises over its line inside field() (the editor's box less the minimap), down only with no room
    above. An element stays with its line between shows (no second pop); mark(line) brightens that line's bubble, -1 none.
-   spotHover.push(fn): one mousemove over the editor, once per frame: fn({line, x, y, colAt}) (line from 0, colAt() the column from 0 under the mouse),
+   spotHover.push(fn): one mousemove over the editor, once per frame: fn({line, x, y, left, colAt}) (line from 0, left: px from the left edge of the
+   code, colAt() the column from 0 under the mouse),
    fn(null) when the mouse leaves. */
 const SPOT_SRC = {};
 function spotPaint(l, list) {
@@ -158,7 +159,7 @@ const spotHover = [];
       const v = ta.value, l = v.slice(starts[line], line + 1 < nLines ? starts[line + 1] - 1 : v.length);
       let c = 0; while (c < l.length && colX(l, c + 1) <= x) c++; return c;
     };
-    const at = { line, x: e.clientX, y: e.clientY, colAt };
+    const at = { line, x: e.clientX, y: e.clientY, left: x, colAt };
     for (const f of spotHover) f(at);
   };
   ta.addEventListener('mousemove', e => { ev = e; if (!q) q = requestAnimationFrame(run); }, { passive: true });

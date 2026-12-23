@@ -10,9 +10,10 @@ function rvHunkAt(ln, low) {                               // the stretch marked
   const end = hs.find(h => !h.nb && h.b === nLines && ln === nLines - 1);
   return (low && end) || hs.find(h => h.nb ? ln >= h.b && ln < h.b + h.nb : h.b === ln) || end || null;
 }
+const rvStrip = x => x >= 0 && x <= 12;                    // x px from the left edge of the code: on the strip of marks
 function rvMarkAt(e) {                                     // the stretch under the pointer when it stands on the strip of marks at the left edge of the code
   const r = ta.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-  if (x < 0 || x > 12 || y < 0) return null;
+  if (!rvStrip(x) || y < 0) return null;
   const ln = Math.floor(y / LH); return ln < nLines ? rvHunkAt(ln, y - ln * LH > LH / 2) : null;
 }
 function rvOpen(h) {
@@ -54,7 +55,7 @@ ta.addEventListener('mousedown', e => {
   if (e.button || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !rvMarkAt(e)) return;
   e.preventDefault(); marksNow(); const h = rvMarkAt(e); if (h) rvOpen(h);   // the marks are counted afresh: the last keystroke may not be in them yet
 });
-ta.addEventListener('mousemove', e => ta.classList.toggle('on-mark', !!rvMarkAt(e)));
+spotHover.push(at => ta.classList.toggle('on-mark', !!at && rvStrip(at.left) && at.line >= 0 && at.line < nLines && !!rvHunkAt(at.line)));   // the hand over a mark (revert.css), once per frame
 $('rv').addEventListener('keydown', e => {
   if (sess) return;                                        // the session card has the keyboard (net.js)
   const code = $('rvCode'), mod = e.metaKey || e.ctrlKey || e.altKey; let hit = true;

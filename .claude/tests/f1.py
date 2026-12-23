@@ -45,8 +45,25 @@ with browser() as br:
     if SHOTS: pg.screenshot(path=os.path.join(TMP, 'first.png')); time.sleep(.3)   # the first screenshot of a page takes the focus once
 
     # a modified stretch: «было» lines 5-6, «сейчас» lines 5-6, two unchanged lines on each side
-    open_file(pg, 'mod.js'); marks_ready(pg); click_mark(pg, 5)
-    r = rows(pg)
+    # the hand over a mark: the class comes with the mouse on the strip of marks and goes when it leaves; the place is read once per frame, not per event
+    open_file(pg, 'mod.js'); marks_ready(pg)
+    on = lambda: ev(pg, "$('ta').classList.contains('on-mark')")
+    def hover(x, ln):                                                              # the mouse x px from the left edge of the code, in the middle of line ln (from 1)
+        pg.mouse.move(*pg.evaluate("([x, n]) => { const r = document.getElementById('ta').getBoundingClientRect(); return [r.left + x, r.top + (n - .5) * LH]; }", [x, ln])); time.sleep(.15)
+    seen = []
+    for x, ln in ((3, 5), (3, 9), (3, 6), (40, 6), (11, 5), (14, 5), (3, 5), (3, 20)): hover(x, ln); seen.append(on())
+    check('hover: the class on a mark only, not beside it, not on an unmarked line, not under the text', seen == [True, False, True, False, True, False, True, False], seen)
+    hover(3, 5); was = on(); pg.mouse.move(2, 2); time.sleep(.15)
+    check('hover: the class goes when the mouse leaves the code', was and not on(), [was, on()])
+    reads = pg.evaluate("""async () => {
+      const ta = document.getElementById('ta'), hl = document.getElementById('hl'), P = Element.prototype, was = P.getBoundingClientRect, r = ta.getBoundingClientRect(); let n = 0;
+      const frame = () => new Promise(f => requestAnimationFrame(() => setTimeout(f)));
+      await frame(); P.getBoundingClientRect = function () { if (this === ta || this === hl) n++; return was.call(this); };
+      for (let i = 0; i < 60; i++) { ta.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: r.left + 3, clientY: r.top + (i % 10 + .5) * LH })); if (i % 10 === 9) await frame(); }
+      P.getBoundingClientRect = was; return n; }""")
+    print('     geometry reads on 60 mouse moves in 6 frames:', reads)
+    check('hover: 60 mouse moves in 6 frames read the place of the code at most 6 times', 0 < reads <= 6, reads)
+    click_mark(pg, 5); r = rows(pg)
     check('modified: the card opens with the path, the line and «было в последнем коммите»', ev(pg, CARD) and ev(pg, "$('rvPath').textContent").endswith('mod.js:5 · было в последнем коммите'), ev(pg, "$('rvPath').textContent"))
     check('modified: ctx 3-4, было 5-6, сейчас 5-6, ctx 7-8',
           [x[:2] for x in r] == [['ctx', '3'], ['ctx', '4'], ['old', '5'], ['old', '6'], ['new', '5'], ['new', '6'], ['ctx', '7'], ['ctx', '8']]
