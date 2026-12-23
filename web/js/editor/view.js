@@ -95,7 +95,7 @@ function longPiece(l) {                                                         
   return `<span data-c0="${c0}" style="margin-left:${x0.toFixed(2)}px">${esc(l.slice(c0, k))}</span>`;
 }
 function draw() {
-  drawQ = 0;
+  drawQ = 0; drawnFor = drawState();
   const top = edBody.scrollTop, a = Math.max(0, Math.floor(top / LH) - 4), b = Math.min(nLines, Math.ceil((top + edBody.clientHeight) / LH) + 4), v = ta.value, [ln, col] = caret();
   let html = '', nt = '';
   const lv = cur && cur.lv && cur.lv.items.size ? cur.lv : null, mk = cur && cur.marks, dg = typeof dgFor === 'function' ? dgFor(cur, ln) : null;   // dg: TypeScript / ESLint messages (diag.js)
@@ -108,6 +108,12 @@ function draw() {
 }
 let railHook = null;                                                                       // «подсветка» (editor/rail.js, loaded later): the block of the caret line, or null
 const drawAfter = [];                                                                      // functions run after each `draw()`, added by files loaded later
+// What the last draw() was made for. A key draws at once (typing.js, `input`), and the selectionchange and the scroll it causes come after that: they
+// ask `drawnNow()` and queue no second draw of the same picture. Marks, messages, Live and the rest are not in it: who changes them calls queueDraw().
+// A draw without the focus in the code does not count: the bubble of a message (diag.js) is shown only with it.
+let drawnFor = null;
+const drawState = () => document.activeElement !== ta ? null : [cur, starts, ta.selectionStart, ta.selectionEnd, ta.selectionDirection, edBody.scrollTop, edBody.scrollLeft, edBody.clientWidth, edBody.clientHeight, ta.value];
+function drawnNow() { const was = drawnFor, now = was && drawState(); return !!now && now.every((x, i) => x === was[i]); }
 const queueDraw = () => { if (!drawQ) drawQ = requestAnimationFrame(draw); };
 function reveal() {                                                                        // keep the caret line in the clear part of the strip
   const [ln, col] = caret(), y = ln * LH, h = edBody.clientHeight, w = edBody.clientWidth, v = ta.value;

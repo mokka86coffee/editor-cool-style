@@ -6,8 +6,9 @@ const CLOSE = { ...PAIR, '"': '"', "'": "'", '`': '`' };   // what each opener p
 const single = (c, before) => CLOSE[c] === c && (/[\p{L}\p{N}_\\]/u.test(before || '') || before === c);   // a quote after a letter (don't), a backslash or the same quote is not an opening one
 ta.addEventListener('input', () => { energy = Math.min(1, energy + .22); if (cur) { const was = cur.dirty; cur.dirty = ta.value !== cur.saved; cur.closing = false; if (cur.lv && cur.lv.items.size) cur.lv.stale = cur.dirty; if (cur.lv && cur.lv.on && was !== cur.dirty) paintLive(); } rescan(); reveal(); draw(); paintTabs(); if (!flashMsg) paintTag(); });
 ta.addEventListener('keyup', e => { if (/^(Arrow|Page|Home|End)/.test(e.key)) reveal(); });
-document.addEventListener('selectionchange', () => { if (document.activeElement === ta) queueDraw(); });
-edBody.addEventListener('scroll', () => { edBody.style.setProperty('--top', Math.min(48, edBody.scrollTop) + 'px'); queueDraw(); }, { passive: true });
+document.addEventListener('selectionchange', () => { if (document.activeElement === ta && !drawnNow()) queueDraw(); });
+ta.addEventListener('blur', () => { drawnFor = null; });   // a blur hides the bubble of a message: the next selectionchange draws it again
+edBody.addEventListener('scroll', () => { edBody.style.setProperty('--top', Math.min(48, edBody.scrollTop) + 'px'); if (!drawnNow() || (typeof dgTipOn !== 'undefined' && dgTipOn)) queueDraw(); }, { passive: true });   // the bubble of a message (diag.js) goes with any scroll and comes back only with a draw
 // A word is letters, digits, _ and $ only: a dot ends it, so in a.b each name is its own word. The browser on a Mac takes a.b for one word
 // (double click, Alt+Backspace, Alt+arrows), so these go through here. One step (Alt+arrows; Alt+Backspace and Alt+Delete take the same) skips
 // spaces and tabs, then takes one piece: a word, one bracket, or a run of other marks (=> ++; ,). A line break is a stop of its own: spaces up to
