@@ -1,4 +1,4 @@
-# П1 (Документация/Сцена/Архитектура.md): the radar's full-screen canvases exist only while something is drawn on them.
+# П1 (Документация/Модули/Сцена/Архитектура.md): the radar's full-screen canvases exist only while something is drawn on them.
 # #rdC is display: none while the radar is off (rdOn() false); #rdH is display: none while no hover is drawn (rd.hDrawn false).
 #   python3 .claude/tests/p1.py
 from beacon_test import *

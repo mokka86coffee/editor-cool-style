@@ -1,4 +1,4 @@
-# Live Ш5 (Документация/Live-запуск/Архитектура.md): Live is on in one file only. Switching it on in another file switches it off in the
+# Live Ш5 (Документация/Модули/Live-запуск/Архитектура.md): Live is on in one file only. Switching it on in another file switches it off in the
 # former one (state, button, notes gone, its run stopped); switching off works as before; after the connection comes back the file with
 # Live runs again even when another tab is in front.
 #   python3 .claude/tests/live_one.py [binary]      (no binary: build this tree)

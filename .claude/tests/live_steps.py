@@ -1,4 +1,4 @@
-# Live run (Документация/Live-запуск/Архитектура.md): one scenario that each step of the plan adds to.
+# Live run (Документация/Модули/Live-запуск/Архитектура.md): one scenario that each step of the plan adds to.
 # Ш0: the shared parts exist and work on their own, nobody calls them yet — the error window (uiErr), the three waiting dots (waitDots),
 # the error place (spotPaint); Live itself is told by its state (live_state), not by the button's text.
 #   python3 .claude/tests/live_steps.py [binary]      (no binary: build this tree)
