@@ -132,7 +132,7 @@ function cmpPaint() {                                                           
   el.innerHTML = CMP.items.slice(CMP.top, CMP.top + CMP_MAX).map((c, j) => { const i = CMP.top + j, tag = c.k || c.from ? `<em data-k="${CMP_FAM[c.k] || ''}">${c.from ? `<i>${esc(c.from)}</i>` : ''}${c.k}</em>` : c.src ? `<em>${esc(c.src)}</em>` : '';
     return `<div class="cp-i${i === CMP.i ? ' on' : ''}" data-i="${i}"><span><b>${esc(c.w.slice(0, n))}</b>${esc(c.w.slice(n))}</span>${tag}</div>`; }).join('');
   el.classList.toggle('more', CMP.top + CMP_MAX < N); el.classList.toggle('less', CMP.top > 0);
-  const v = ta.value, ln = CMP.ln, r = edBody.getBoundingClientRect(), x0 = r.left + 16 + colX(lineText(ln, v), CMP.a - starts[ln]) - edBody.scrollLeft - 14, y0 = r.top + ln * LH - edBody.scrollTop;
+  const v = ta.value, ln = CMP.ln, r = edBody.getBoundingClientRect(), x0 = r.left + GUT + 16 + colX(lineText(ln, v), CMP.a - starts[ln]) - edBody.scrollLeft - 14, y0 = r.top + ln * LH - edBody.scrollTop;
   if (y0 + LH < r.top || y0 > r.bottom) return cmpClose();
   const h = el.offsetHeight, w = el.offsetWidth, y = y0 + LH + 4 + h > innerHeight - 6 ? y0 - h - 4 : y0 + LH + 4, x = Math.max(6, Math.min(x0, innerWidth - w - 6));
   el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; el.classList.toggle('up', y < y0); el.classList.add('on');

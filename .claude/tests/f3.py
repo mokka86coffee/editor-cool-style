@@ -46,7 +46,7 @@ with browser() as br:
     # 1. the strip at the right edge, the code area left of it: the end of the long line, scrolled to with End, stands left of the strip
     caret_to(pg, 10); key(pg, 'Meta+ArrowRight', .3)          # the end of the line (End on a Mac scrolls the page)
     g = ev(pg, "(() => { const m = $('map').getBoundingClientRect(), e = $('ed').getBoundingClientRect(), b = edBody.getBoundingClientRect(), l = lineText(10, ta.value);"
-               " const x = b.left + 16 + colX(l, l.length) - edBody.scrollLeft; return { w: Math.round(m.width), right: Math.round(e.right - m.right), gap: Math.round(m.left - b.right), end: Math.round(m.left - x), endIn: x <= b.right, sl: edBody.scrollLeft }; })()")
+               " const x = b.left + GUT + 16 + colX(l, l.length) - edBody.scrollLeft; return { w: Math.round(m.width), right: Math.round(e.right - m.right), gap: Math.round(m.left - b.right), end: Math.round(m.left - x), endIn: x <= b.right, sl: edBody.scrollLeft }; })()")
     check('the strip is 58 px at the right edge; the end of a long line after Cmd+→ is in view, left of the strip', g['w'] == 58 and g['right'] == 0 and g['gap'] >= 4 and g['end'] > 0 and g['endIn'] and g['sl'] > 0, g)
     # 1b. scrolled to the very end: the right edge of the long line's last character, as drawn, is left of the strip
     ev(pg, "edBody.scrollLeft = 1e9"); time.sleep(.2)

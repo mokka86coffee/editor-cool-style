@@ -62,7 +62,7 @@ const RAIL_COLORS = ['#9aa4b2', '#4f86e0', '#7c6ad8', '#d98a3a', '#3fb3a0', '#d0
 function railColor() { let i; do i = Math.floor(Math.random() * RAIL_COLORS.length); while (i === RAIL.ci && RAIL_COLORS.length > 1); RAIL.ci = i; rlBox.style.setProperty('--c', RAIL_COLORS[i]); }
 // the frame of the current block (closed on the right inside the visible code: the key holds the side scroll): one element in the scrolled layer, moved only when it changes
 function railPaint(o) {
-  const sx = edBody.scrollLeft, vw = edBody.clientWidth, key = o ? [RAIL.on, RAIL.ver, LH, CHW, o.a, o.b, sx, vw].join(',') : '';
+  const sx = edBody.scrollLeft, vw = edWidth(), key = o ? [RAIL.on, RAIL.ver, LH, CHW, o.a, o.b, sx, vw].join(',') : '';
   if (key === RAIL.key) return; RAIL.key = key;
   rlBox.hidden = !o || RAIL.on === 2 || o.b - o.a + 1 > RAIL_BIG;   // «тень» or a big block: only the dimming around it
   if (rlBox.hidden) return;

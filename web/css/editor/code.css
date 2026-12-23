@@ -20,6 +20,17 @@ html.edfull #tag { position: fixed; z-index: 7; left: auto !important; top: auto
 .ed-in { position: relative; }   /* room below the last line, so the end of the file can be scrolled up out of the dissolving zone */
 .ed-body { --top: 0px; --edfade: 78%; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--top), #000 52%, rgba(0,0,0,.45) var(--edfade), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 var(--top), #000 52%, rgba(0,0,0,.45) var(--edfade), transparent 100%); }   /* the code dissolves towards the bottom of the strip, and at the top once scrolled; --edfade, where it turns faint, is also the minimap's height (js/scene/minimap.js) */
 .ed::before { display: none; content: ""; position: absolute; z-index: -1; inset: -30px -40px -40px -40px; opacity: .5; pointer-events: none; background: radial-gradient(closest-side, rgba(5,8,13,.8), rgba(5,8,13,.62) 55%, rgba(5,8,13,0)); }   /* a soft shadow under the code, so it reads over bright matter */
+/* line numbers: a faint shadow left of the code, no column of their own. The field reaches --gut to the left of the code (GUT in view.js, the same number)
+   and the code stays where it was; the numbers lie in that strip, in the scrolled layer, so they move and dissolve together with the lines.
+   Their right end is 2px left of the outermost mark of the margin (the red dash of deleted lines, marks.css) */
+.ed-body { --gut: 22px; margin-left: calc(-1 * var(--gut)); padding-left: var(--gut); }
+#nums { position: absolute; left: -43px; top: 0; width: 40px; text-align: right; white-space: pre; pointer-events: none; user-select: none; -webkit-user-select: none;
+  letter-spacing: 0;
+  font: 400 min(calc(18.6px / var(--nd, 4) / var(--nw, .6)), calc(clamp(8.5px, .6vw, 10px) * var(--cs, 1) * var(--cz, 1) * .8))/var(--lh, 1.85) var(--cf, var(--mono)); color: color-mix(in srgb, var(--ink) 22%, transparent); }
+#nums.w5 { --nd: 5; }   /* --nd digits have to fit the strip; --nw: the width of a digit in this font, in em (measure in view.js) */
+#nums b { position: absolute; right: 0; top: 0; font-weight: inherit; color: color-mix(in srgb, var(--ink) 34%, transparent); }   /* the caret's line: over its faint number */
+html.edfull #stick::before { content: ""; position: absolute; left: -22px; width: 22px; top: 0; bottom: 0; background: rgba(6,10,15,.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }   /* the numbers of the lines under the pinned headers, hidden as those lines are */
+@media (max-width: 860px) { #nums { display: none; } }   /* no room left of the code */
 #hl { overflow: visible !important; }
 #hl, #ta { margin: 0; padding: 0 24px 0 16px; border: 0; font: var(--cw, 400) calc(clamp(8.5px, .6vw, 10px) * var(--cs, 1) * var(--cz, 1))/var(--lh, 1.85) var(--cf, var(--mono)); letter-spacing: calc(var(--cl, .1em) + .4px); text-transform: var(--ct, none); tab-size: 4; white-space: pre; overflow: hidden; }
 #hl { position: absolute; left: 0; top: 0; right: 0; will-change: transform; pointer-events: none; color: #7f96a3; min-height: 2em; text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(190,230,235,.16), 0 0 10px rgba(5,8,13,.9); }   /* cut into the surface: dark upper edge, a thin light lip below */

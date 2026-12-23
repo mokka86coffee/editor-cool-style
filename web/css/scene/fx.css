@@ -2,7 +2,7 @@
 /* the canvas stands inside the editor, above the code, and is stretched over the scene by the script (left, top, width, height) */
 #fx { position: absolute; z-index: 6; left: 0; top: 0; pointer-events: none; }
 /* the screensaver: the painted code, its pinned context and the caret are hidden; the text box and its selection stay as they are */
-.ed.fx-away #hl, .ed.fx-away #stick { visibility: hidden; }
+.ed.fx-away #hl, .ed.fx-away #nums, .ed.fx-away #stick { visibility: hidden; }
 .ed.fx-away #ta { caret-color: transparent; }
 .ed.fx-away #ta::selection { background: transparent; }
 /* a save: the code is brighter for a moment */

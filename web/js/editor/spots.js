@@ -45,7 +45,7 @@ const spotTip = (() => {
   const field = () => {                                                                    // the field's box, the minimap's strip taken off its right
     const b = box(), m = document.getElementById('map'); let right = b.right;
     if (m && !m.hidden) { const r = m.getBoundingClientRect(); if (r.width && r.left < right && r.right > b.left) right = r.left; }
-    return { left: b.left, top: b.top, right, bottom: b.bottom };
+    return { left: b.left + GUT, top: b.top, right, bottom: b.bottom };
   };
   return {
     el, box, field, reset: () => { br = null; },                                          // reset: the field moved or changed size (diag.js, a ResizeObserver)

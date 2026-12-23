@@ -34,9 +34,9 @@ with browser() as br:
     open_file(pg, 'tabs.txt'); ev(pg, END % (len(TABS), len(TABS))); time.sleep(.2); a = ev(pg, LAST)
     check('caret at the end of a line with 60 leading tabs: in view', a[1] <= a[0] <= a[2] + 2, a)
     widths = {}
-    for f in WIDTH_BEFORE: open_file(pg, f); widths[f] = ev(pg, "document.querySelector('.ed-body').scrollWidth")
+    for f in WIDTH_BEFORE: open_file(pg, f); widths[f] = ev(pg, "document.querySelector('.ed-body').scrollWidth - GUT")
     t = ev(pg, INPUT)                                                          # big.js is open
-    open_file(pg, 'ru.js'); ru = ev(pg, "[parseFloat(edIn.style.width), Math.max(document.querySelector('.ed-body').clientWidth, Math.ceil((Math.max(...ta.value.split('\\n').map(l => l.length)) + 8) * CHW) + 48)]")
+    open_file(pg, 'ru.js'); ru = ev(pg, "[parseFloat(edIn.style.width), Math.max(edWidth(), Math.ceil((Math.max(...ta.value.split('\\n').map(l => l.length)) + 8) * CHW) + 48)]")
     tt = {}
     for f in ('lat.js', 'cyr.js'): open_file(pg, f); tt[f] = ev(pg, INPUT.replace('i < 20', 'i < 10'))
     print('Russian comments: width %s, by the count of characters %s; 10 inputs on 20500 lines: %s' % (ru[0], ru[1], tt))

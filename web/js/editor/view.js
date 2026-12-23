@@ -40,15 +40,17 @@ function measure() {
   { const cs = getComputedStyle(hl), w = (f) => { const e = document.createElement('span'); e.textContent = '(),.;[]{}ab'.repeat(4); e.style.cssText = 'visibility:hidden;font-weight:' + f; hl.appendChild(e); const r = e.getBoundingClientRect().width / 44; e.remove(); return r; };
     const fw = +cs.fontWeight || 400, d = w(fw) - w(fw + 100), ls = parseFloat(cs.letterSpacing) || 0;
     document.documentElement.style.setProperty('--code-bls', (ls + (Math.abs(d) < 0.003 ? 0 : d)).toFixed(3) + 'px'); }
-  { const cs = getComputedStyle(hl); TAB = +cs.tabSize || 4; wideW.clear(); lineW = new Map(); plainC.clear(); wideCtx.font = cs.font; wideCtx.letterSpacing = cs.letterSpacing;
+  { const cs = getComputedStyle(hl); TAB = +cs.tabSize || 4; wideW.clear(); lineW = new Map(); plainC.clear(); wideCtx.font = cs.font;
+    wideCtx.letterSpacing = '0px'; $('nums').style.setProperty('--nw', (wideCtx.measureText('0').width / parseFloat(cs.fontSize) || .6).toFixed(3)); wideCtx.letterSpacing = cs.letterSpacing;
     // Latin, Greek and Cyrillic letters are as wide as ASCII in a monospaced font: then only the other characters make a line wider than its length
     const same = ch => Math.abs(wideCtx.measureText(ch).width - CHW) < CHW * .02;
     WIDE = same('é') && same('ω') && same('ж') ? '[^\\x00-\\x7f\\u00a0-\\u04ff]' : '[^\\x00-\\x7f]'; }
 }
+const GUT = 22, edWidth = () => edBody.clientWidth - GUT;                                   // GUT: the strip of the field left of the code, where the line numbers are (--gut in code.css); edWidth: the visible code without it
 function rescan() {
   const r = scan(ta.value, lang); starts = r.starts; states = r.states; nLines = starts.length;
   edIn.style.height = nLines * LH + Math.round((parseFloat(getComputedStyle(edBody).maxHeight) || edBody.clientHeight) * .6) + 'px';      // room below the last line, so the end of the file scrolls up out of the dissolving zone
-  edIn.style.width = Math.max(edBody.clientWidth, Math.ceil(widest(ta.value, r.maxLen * CHW) + 8 * CHW) + 48) + 'px';
+  edIn.style.width = Math.max(edWidth(), Math.ceil(widest(ta.value, r.maxLen * CHW) + 8 * CHW) + 48) + 'px';
 }
 // the width of the widest line: `scan` counts characters, which is the width while every character is as wide as ASCII; lines with wider ones
 // (`WIDE`: CJK, emoji, and the rest when the font sets them apart) are laid out by `colX`. The widths of one pass are kept by the text of their line
@@ -108,6 +110,17 @@ function hlPut(rows) {
   }
   hlRows = rows;
 }
+// Line numbers. They depend on the place in the file only, never on the text, so typing writes nothing here: one text for whole blocks of 32 lines, written
+// when the view enters another block (or the file ends inside one), and the number of the caret's line over it, moved when the caret changes its line
+const nums = $('nums'), numCur = nums.querySelector('b'), numTxt = nums.insertBefore(document.createTextNode(''), numCur); let numKey = '', numAt = '';
+function numsPut(a, b, ln) {
+  const a0 = a & ~31, b0 = Math.min(nLines, (b + 31) & ~31), key = cur ? `${a0}:${b0}:${LH}` : '', at = cur ? `${ln}:${a0}:${LH}` : '';
+  if (key !== numKey) {
+    numKey = key; let s = ''; if (cur) for (let i = a0; i < b0; i++) s += i + 1 + '\n';
+    numTxt.data = s; nums.style.transform = `translateY(${a0 * LH}px)`; nums.classList.toggle('w5', b0 > 9999);
+  }
+  if (at !== numAt) { numAt = at; numCur.textContent = cur ? ln + 1 : ''; numCur.style.transform = `translateY(${(ln - a0) * LH}px)`; }
+}
 function draw() {
   drawQ = 0; drawnFor = drawState();
   if (hlLang !== lang) { hl.textContent = ''; hlRows = []; hlLang = lang; }   // the same text in another language has other colours
@@ -128,7 +141,7 @@ function draw() {
     const r = hlRows[k]; p = k + 1; rows.push(r);
     if (r.cls !== cls) { r.el.className = cls + r.el.className.slice(r.cls.length); r.cls = cls; }   // what others added to the class (conflict.js) stands after it
   }
-  hlPut(rows); hlTop = a; hlN = nLines; hl.style.transform = `translateY(${a * LH}px)`; stickPaint(top, v);
+  hlPut(rows); hlTop = a; hlN = nLines; hl.style.transform = `translateY(${a * LH}px)`; numsPut(a, b, ln); stickPaint(top, v);
   posEl.textContent = cur ? `стр ${ln + 1} · кол ${col + 1}` : '';
   for (const f of drawAfter) f();                                                           // what follows the painted lines: the minimap (scene/minimap.js)
 }
@@ -142,7 +155,7 @@ const drawState = () => document.activeElement !== ta ? null : [cur, starts, ta.
 function drawnNow() { const was = drawnFor, now = was && drawState(); return !!now && now.every((x, i) => x === was[i]); }
 const queueDraw = () => { if (!drawQ) drawQ = requestAnimationFrame(draw); };
 function reveal() {                                                                        // keep the caret line in the clear part of the strip
-  const [ln, col] = caret(), y = ln * LH, h = edBody.clientHeight, w = edBody.clientWidth, v = ta.value;
+  const [ln, col] = caret(), y = ln * LH, h = edBody.clientHeight, w = edWidth(), v = ta.value;
   const x = 16 + colX(v.slice(starts[ln], ln + 1 < nLines ? starts[ln + 1] - 1 : v.length), col);
   if (y < edBody.scrollTop + LH) edBody.scrollTop = Math.max(0, y - LH); else if (y + LH > edBody.scrollTop + h * .62) edBody.scrollTop = y + LH - h * .62;
   if (x < edBody.scrollLeft + 30) edBody.scrollLeft = Math.max(0, x - 90); else if (x > edBody.scrollLeft + w - 50) edBody.scrollLeft = x - w + 130;
