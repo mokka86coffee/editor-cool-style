@@ -56,7 +56,7 @@ def start(binary, folder, cwd=None, home=None):
     None = a temporary folder, one for the run. Never the owner's: the server keeps meetings, tasks and the pocket in HOME/.beacon."""
     s = Server(); s.dir = folder; s.log = os.path.join(tempfile.mkdtemp(prefix='run-', dir=TMP), 'server.log')
     env = dict(os.environ); env.pop('BEACON_DEV', None)
-    env['HOME'] = env['USERPROFILE'] = home or HOME_TMP
+    env['HOME'] = env['USERPROFILE'] = s.home = home or HOME_TMP
     if cwd and os.path.isfile(os.path.join(cwd, 'go.mod')) and os.path.isfile(os.path.join(cwd, 'web', 'index.html')): env['BEACON_DEV'] = os.path.abspath(cwd)
     s.p = subprocess.Popen([binary, '-no-open', '-port', '0', folder], cwd=cwd or os.path.dirname(s.log), stdout=open(s.log, 'w'), stderr=subprocess.STDOUT, env=env)
     for _ in range(200):
@@ -102,8 +102,12 @@ def browser():
 # «подсветка» turns Live off and its button away (web/js/editor/rail.js): pages of the tests start with it off, unless a test sets HL_OFF = False
 # (import beacon_test; beacon_test.HL_OFF = False). Only the first load of a context: a switch made in the test is kept over a reload.
 HL_OFF = True
-def page(br, url, init=''):
-    """A fresh context: nothing kept from other pages, the outside network closed. pg.errs collects console errors and exceptions."""
+def page(br, url, init='', keep=False):
+    """A fresh context: nothing kept from other pages, the outside network closed. pg.errs collects console errors and exceptions.
+    keep: the settings of the machine (HOME/.beacon/prefs.json) stay; else they go too, or the page would take those of the page before."""
+    for s in _servers:
+        if not keep and url.startswith(origin(s.url) + '/'):
+            with contextlib.suppress(FileNotFoundError): os.remove(os.path.join(s.home, '.beacon', 'prefs.json'))
     hl = ";try { if (localStorage.getItem('beacon-hlfn') === null) localStorage.setItem('beacon-hlfn', '0'); } catch (e) {}" if HL_OFF else ''
     ctx = br.new_context(viewport={'width': 1440, 'height': 900}); ctx.add_init_script(INIT + hl + ';' + init)
     ctx.route(lambda u: not u.startswith(('http://127.0.0.1', 'file:')), lambda r: r.abort())   # weather, rates and fonts stay unasked

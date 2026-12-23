@@ -72,7 +72,7 @@ with browser() as br:
         check('restart: «вернуть сессию сюда» says the server was restarted', waits(pg, "$('sesD').textContent.includes('перезапущен')", 'the restart message'), ev(pg, "$('sesD').textContent"))
         # the question after a restart: Enter does not spin on reconnecting, it says so
         url2 = re.search(r'open:\s+(http\S+)', open(log).read()).group(1)
-        pc = page(br, url2); ready(pc); pd = page(br, url2); wait(pd, lambda s: s['ses'] == 'ask', 'the question on the new server')
+        pc = page(br, url2); wait(pc, 'pf.loaded', 'the settings of the machine'); ready(pc); pd = page(br, url2); wait(pd, lambda s: s['ses'] == 'ask', 'the question on the new server')
         p2.terminate(); p2.wait(3); time.sleep(.4)
         p2 = subprocess.Popen([binary, '-no-open', '-port', port, A], cwd=TMP, stdout=open(log + '3', 'w'), stderr=subprocess.STDOUT, env=dict(os.environ, HOME=H)); time.sleep(1.2)
         pd.bring_to_front(); key(pd, 'Enter')

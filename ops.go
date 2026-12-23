@@ -58,7 +58,7 @@ type request struct {
 	Name   string          `json:"name"`   // completeApply: the chosen item's name, source and data as complete gave them
 	Source string          `json:"source"`
 	Data   json.RawMessage `json:"data"`
-	Items  json.RawMessage `json:"items"` // taskssave: the project's whole list of tasks; meetssave: the whole list of meetings
+	Items  json.RawMessage `json:"items"` // taskssave: the project's whole list of tasks; meetssave: the whole list of meetings; prefssave: the set of settings
 	Cwd    string          `json:"cwd"`   // tcomplete: the terminal's folder as the page has it
 	Word   string          `json:"word"`  // tcomplete: the word to complete, unquoted
 	Kind   string          `json:"kind"`  // tcomplete: path, dir, branch, rbranch, npm or root
@@ -249,6 +249,10 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		return s.meetsGet()
 	case "meetssave":
 		return s.meetsSave(r)
+	case "prefs":
+		return s.prefsGet()
+	case "prefssave":
+		return s.prefsSave(r)
 	case "close":
 		c.mu.Lock()
 		delete(c.watch, r.Path)

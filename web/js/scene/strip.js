@@ -1,7 +1,14 @@
 'use strict';
 // ---- coins and meetings: the strip at the bottom ----
 const COIN_EVERY = 5 * 60e3, DIG = '0123456789';
-let coins = lsGet('beacon-coins', null); if (!Array.isArray(coins)) coins = ['BTC', 'AT', 'STRK', 'RIVER']; coins = coins.filter(t => typeof t === 'string' && /^[A-Z0-9]{1,10}$/.test(t)).slice(0, 8);
+const coinList = l => (Array.isArray(l) ? l : ['BTC', 'AT', 'STRK', 'RIVER']).filter(t => typeof t === 'string' && /^[A-Z0-9]{1,10}$/.test(t)).slice(0, 8);
+let coins = coinList(lsGet('beacon-coins', null));
+// one coin added or removed in the list of the file (store.js): a page left open for long does not put its old list over the coins of another address
+async function coinEdit(t, on) {
+  if (!pf.dirty.has('beacon-coins')) try { const l = JSON.parse((await keptCall('/prefs', 'prefs')).items[0]['beacon-coins']); if (Array.isArray(l)) coins = coinList(l); } catch (e) {}
+  coins = coins.filter(x => x !== t); if (on) coins = [...coins, t].slice(0, 8);
+  lsSet('beacon-coins', coins); paintCoins(); if (coins.some(x => !quotes.get(x))) updateCoins();
+}
 const quotes = new Map();                                                                  // ticker -> { v, pct, i, src, at, bad }; at: the last success (0: none), bad: «не работает» is shown
 const bn = j => ({ v: +j.lastPrice, pct: +j.priceChangePercent }), bb = j => { const o = j.result && j.result.list && j.result.list[0]; return o ? { v: +o.lastPrice, pct: +o.price24hPcnt * 100 } : {}; };
 const bnK = j => j.map(k => +k[4]), bbK = j => j.result.list.map(k => +k[4]).reverse();      // hourly closes, oldest first
@@ -219,7 +226,7 @@ wp.addEventListener('submit', async e => {
     if (coins.length >= 8) { wMsg = 'не больше восьми, строка не резиновая'; return wPaint(true); }
     wMsg = '· ищу ' + t + '…'; wPaint(true); const q = await quote(t);
     if (!q) { wMsg = `не нашёл ${t}/USDT на Binance и Bybit`; return wPaint(true); }
-    quotes.set(t, q); coins.push(t); lsSet('beacon-coins', coins); wMsg = ''; paintCoins(); wPaint(); wp.querySelector('input').focus();
+    quotes.set(t, q); await coinEdit(t, true); wMsg = ''; wPaint(); wp.querySelector('input').focus();
   } else {
     const m = /^(\d{1,2})[:.\s](\d{2})\s+(.+)$/.exec(raw);
     if (!m || +m[1] > 23 || +m[2] > 59) { wMsg = 'формат: 10:30 название'; return wPaint(true); }
@@ -231,7 +238,7 @@ wp.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.at) { const i = wp.querySelector('input'); i.value = b.dataset.at + ' ' + i.value.replace(/^\s*\d{1,2}[:.\s]\d{2}(\s+|$)/, '').trimStart(); i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
   if (b.id === 'wxGeo') { wMsg = '· спрашиваю у браузера, где вы…'; wPaint(true); return wxLocate(true); }
-  if (b.dataset.x) { coins = coins.filter(t => t !== b.dataset.x); lsSet('beacon-coins', coins); paintCoins(); wPaint(true); }
+  if (b.dataset.x) coinEdit(b.dataset.x, false).then(() => wPaint(true));
   else if (b.dataset.i) { meets.splice(+b.dataset.i, 1); meetSave(); wPaint(true); meetTick(); }
 });
 $('coins').addEventListener('click', () => wOpen(wp.dataset.m === 'coin' && !wp.hidden ? '' : 'coin'));

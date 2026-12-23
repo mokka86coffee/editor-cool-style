@@ -16,10 +16,13 @@ function pomoTick() {
     const late = Date.now() - pomo.t0 - len > 90e3;                                         // the page was closed across the end: no fanfare for the past
     if (!pomo.rest) { pomo = { t0: late ? Date.now() - POMO[1] * 60e3 : Date.now(), rest: 1 }; if (!late) { snd('pomo'); ringEl.classList.remove('call'); void ringEl.offsetWidth; ringEl.classList.add('call'); setTimeout(() => ringEl.classList.remove('call'), 2900); energy = 1; kick(); wakeShow('wake up'); flash('фокус окончен · перерыв'); } }
     else { pomo = null; if (!late) { snd('rest'); flash('перерыв окончен'); } }
-    lsSet('beacon-pomo', pomo); pomoArm(); if (pomo && Date.now() >= pomo.t0 + POMO[1] * 60e3) return pomoTick();
+    try { localStorage.setItem('beacon-pomo', JSON.stringify(pomo)); } catch (e) {}         // not lsSet: the file of the machine changes by a click only, another address may have a newer focus there
+    pomoArm(); if (pomo && Date.now() >= pomo.t0 + POMO[1] * 60e3) return pomoTick();
   }
   pomoPaint();
 }
+// a focus of the file (its string) that has run out: nothing to take from it (store.js prefLoad)
+function pomoOver(s) { try { const p = JSON.parse(s); return !!p && Date.now() >= p.t0 + POMO[p.rest ? 1 : 0] * 60e3; } catch (e) { return false; } }
 function pomoToggle() { pomo = pomo ? null : { t0: Date.now(), rest: 0 }; lsSet('beacon-pomo', pomo); pomoArm(); snd('tick'); pomoPaint(); if (pomo) flash('фокус · ' + POMO[0] + ' минут'); }
 $('pomoBtn').addEventListener('click', pomoToggle);
 if (pomo && !(isFinite(pomo.t0) && pomo.t0 <= Date.now())) pomo = null;

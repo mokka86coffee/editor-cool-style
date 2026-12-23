@@ -2,7 +2,7 @@
 
 Этот файл написан для следующего чата с Claude (или человека), который продолжит проект с нуля. Подробности для пользователя лежат в `README.md` и `HOTKEYS.md`; здесь то, чего там нет: как всё устроено внутри, как принято работать и что осталось открытым.
 
-Состояние на 23 декабря 2026: `serverVer = 51` в `main.go`, `NEED_SERVER = 51` в `web/js/net.js`.
+Состояние на 23 декабря 2026: `serverVer = 52` в `main.go`, `NEED_SERVER = 52` в `web/js/net.js`.
 
 ## Что это
 
@@ -32,7 +32,8 @@
 | `pocket.go` | команды `pocket`, `pocketsave`: карточки кармана в `~/.beacon/pocket/` (`pinned.json` общий, `<sha256 папки>.json` на проект), пределы `pocketMax`/`pocketCode`/`pocketLine`/`pocketTextMax`, запись через `writeRenamed` |
 | `tasks.go` | задачи всегда на машине, где запущен `beacon`: `~/.beacon/tasks/<ключ>.json`, ключ `tasksKey` — имя папки проекта (нижний регистр, безопасные символы), по SSH `ssh-<хост>-<имя папки>`; прежний `<sha256 пути>.json` переименовывается в новый ключ при первом чтении (только локально). Локально команды `tasks`, `taskssave`; дальний сервер `beacon ssh` (`s.far`) их отклоняет, а `POST /tasks` отвечает локальный `beacon ssh` (`keptHTTP` в `kept.go`). Чтение, проверка и запись списка — общие (`kept.go`) |
 | `meets.go` | встречи — один список на машину, где запущен `beacon`, общий для всех проектов и портов: `~/.beacon/meets.json`. Команды `meets` (→ `{items, has}`, `has` — файл есть), `meetssave {items}`; дальний сервер `beacon ssh` их отклоняет, `POST /meets` отвечает локальный `beacon ssh` из того же файла. На дальнюю машину ничего не пишется |
-| `kept.go` | общее для списков в `~/.beacon` (задачи, встречи): `beaconDir`, `keptParse` (массив объектов, до 1 МБ), `keptRead`, `keptWrite` (целиком через временный файл и rename, папка 0700, файл 0600), `keptHTTP` — ответ локального `beacon ssh` на `POST /tasks` и `/meets` (cookie дальнего сервера, Host и Origin; команда должна быть своего пути) |
+| `prefs.go` | настройки — один набор на машину: `~/.beacon/prefs.json`, список из одного объекта «ключ `localStorage` → его строка». Команды `prefs` (→ `{items, has}`), `prefssave {items}`; дальний сервер их отклоняет, `POST /prefs` отвечает локальный `beacon ssh` |
+| `kept.go` | общее для списков в `~/.beacon` (задачи, встречи, настройки): `beaconDir`, `keptParse` (массив объектов, до 1 МБ), `keptRead`, `keptWrite` (целиком через временный файл и rename, папка 0700, файл 0600), `keptHTTP` — ответ локального `beacon ssh` на `POST /tasks`, `/meets` и `/prefs` (cookie дальнего сервера, Host и Origin; команда должна быть своего пути) |
 | `fmt.go` | команда `fmt` (форматирование на сохранении): `prettier` из `node_modules/.bin` проекта (`projectPrettier`) или `gofmt`, срок `fmtWait`, отмена новым `fmt` (`fmtStop`), предел вывода; в режиме SSH отвечает `same` |
 | `fix.go` | команда `fix` (F16, починка на сохранении JS/TS): `fixImports` (служба TS, `organizeImports` с `mode:RemoveUnused`, только TS ≥ 4.9, пропуск при синтаксической ошибке, `fixImportsWait` 2 с; правки — `tsApply`, UTF-16) → `fixLint` (хозяин ESLint, запрос `fix:true` → `output`, `fixLintWait` 4 с) → `fmtText`; ответ `{ok, text\|same, steps:[{step, state}]}`; ошибка форматтера — ошибка всего ответа (страница пишет как набрано) |
 | `def.go` | команда `def`: объявление имени. Разбор импортов TS/JS, `tsconfig` (`paths`, `baseUrl`), реэкспорты, вырезание блока кода (`stmtEnd`, `pyEnd`, `blockAt`) |
@@ -61,7 +62,7 @@
 |---|---|
 | общие части Live-запуска (Ш0; место ошибки и пузырёк с Ш3 зовут view.js и diag.js): окно ошибки `uiErr(text, {title})`/`uiErrClose()` (`#uiErr`, z 28 под `#ses`, Esc и щелчок закрывают, фокус в `#ta`); три точки ожидания `waitDots(el, on)` (`.wdots`, только CSS transform/opacity); общий слой места ошибки (Ш3): `spotPaint(l, list)`, реестр источников `SPOT_SRC` (`dg` есть; у источника `{list?, note?}`), `spotsFor(n, l, ln, nt)` — его зовёт `draw()` (view.js) для каждой строки, пузырёк `spotTip.show(at, sev, html, place)`/`hide()` (элемент `#dgTip`, вид в `spots.css`), одно наведение мыши `spotHover` (раз в кадр, строка и колонка под мышью); проверка — `.claude/tests/live_steps.py`, состояние Live в тестах — `live_state(pg)` из `cur.lv` | `js/ui/alert.js`, `js/ui/dots.js` (сразу после `core.js`), `js/editor/spots.js` (перед `diag.js`); `css/ui/alert.css`, `css/ui/dots.css`, `css/editor/spots.css` |
 | `$`, `esc`, `span`, ссылки на поле кода (`ta`, `hl`, `edBody`), таймер `every`, шина `on(тема, fn)`/`emit(тема, данные)` | `js/core.js` |
-| `lsGet`, `lsSet` (настройки в браузере) | `js/store.js` |
+| `lsGet`, `lsSet` (настройки в браузере), `PREFS` — ключи, общие на машину, `prefSync` (зовёт `net.js enter`), `prefFlush`; тест `.claude/tests/prefs.py` | `js/store.js` |
 | сокет, `call`, сессия, `enter`, `connect`, `NEED_SERVER` | `js/net.js` |
 | порядок запуска: первые вызовы, черновик или `connect()`, `vis`, `resize` | `js/boot.js` |
 | языки и раскраска (`langOf`, `scan`, `paint`) | `js/editor/languages.js` |
@@ -129,6 +130,7 @@
 
 При несовпадении версий страница показывает «сервер старой версии». Когда меняется протокол, поднимаются оба числа: `serverVer` и `NEED_SERVER`.
 
+- `serverVer 52` (Н7): команды `prefs`/`prefssave` — настройки в `~/.beacon/prefs.json`; по SSH — `POST /prefs {op, items}` локальному `beacon ssh`.
 - `serverVer 51` (Р61): в событии `repo` и ответе `hello` — `watch`: сервер узнаёт обо всех изменениях сам, спрашивать ветку по таймеру не нужно.
 - `serverVer 50` (Р55): в `branch` события `repo` (и в ответах `hello`, `branch`) — `upstream`: есть ли у ветки upstream.
 - `serverVer 49` (Р54): событие `repo`, команда `seen {on}`, в ответе `hello` — `rev`, `frev`, `branch`, `oid`, `files`.
@@ -157,6 +159,8 @@
 - **Порядок объявлений в скриптах.** Файлы выполняются по порядку тегов в `index.html`, каждый сверху вниз, а `let vis` (`boot.js`), `edHi` и подобное объявлены ближе к концу. Обращение к таким переменным во время загрузки даёт ошибку «… is not defined» или «Cannot access before initialization»; то же с вызовом функции из файла, который ещё не выполнен (функция видна всем только после своего файла). Начальные вызовы оборачиваются в `setTimeout(…, 0)` или `try`. Ошибка в одном файле не останавливает следующие. Пока не выполнен последний файл, страница не рисуется (`html.boot`). `smoke.py` ловит чтение функции раньше её файла.
 
 ## Настройки в браузере
+
+Общие на машину (`PREFS` в `js/store.js`: `beacon-coins`, `-wx`, `-pomo`, `-theme`, `-font`, `-syn`, `-size`, `-snd`, `-fmt`, `-fx`, `-fx-idle`, `-map`, `-hlfn`, `-rail`, `-pocket`, `-edh`) лежат в `~/.beacon/prefs.json`, `localStorage` — копия адреса, которую модули читают при загрузке. При первом входе страница спрашивает файл: нет файла — шлёт весь набор; отличается — пишет его себе и один раз перезагружается (не при открытом файле). Потом каждая правка: прочитать файл, поменять свой ключ, сохранить. Писать их только через `lsSet` и только по действию человека: конец фокуса (`pomoTick`) пишет лишь в `localStorage`, закончившийся фокус из файла не берётся (`pomoOver`). Монету `coinEdit` меняет в списке, прочитанном из файла. В тестах `page()` убирает `prefs.json` своего сервера (`keep=True` — оставить); прямой `localStorage.setItem` общего ключа с перезагрузкой уступит файлу.
 
 `localStorage`: `beacon-coins`, `beacon-meets` (только прежнее хранение встреч: один раз переносится на сервер, когда у него нет `meets.json`, потом не читается; ключ остаётся), `beacon-meets-rung` (сработавшие напоминания, только сегодняшние), `beacon-tasks:<ssh-метка:>папка` (только прежнее хранение задач: переносится на сервер и удаляется), `beacon-wx`, `beacon-theme`, `beacon-font`, `beacon-snd`, `beacon-map`, `beacon-fx`, `beacon-fx-idle`, `beacon-fmt`, `beacon-pomo`, `beacon-term`, `beacon-term-h`, `beacon-edh`, `beacon-commit-msg`, `beacon-commit-push`. В файлы проекта ничего из этого не попадает.
 

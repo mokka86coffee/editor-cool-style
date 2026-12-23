@@ -191,7 +191,7 @@ with browser() as br:
     pg.click('#liveBtn'); waits(pg, "!(cur.lv && cur.lv.on)", 'live off')
     # the values kept before the third state: 1 — the frame, 0 — off
     for v, want in (('1', 'подсветка · рамка'), ('0', 'подсветка · выкл'), ('2', 'подсветка · тень')):
-        ev(pg, f"localStorage.setItem('beacon-hlfn', '{v}')"); pg.reload(); ready(pg)
+        ev(pg, f"lsSet('beacon-hlfn', {v})"); wait(pg, 'pf.loaded && !pf.saving && !pf.dirty.size', 'the save'); pg.reload(); ready(pg)
         check(f'the kept value {v}: {want}', ev(pg, LBLB) == want, ev(pg, LBLB))
     check('no console errors', not pg.errs, pg.errs)
     pg.context.close()
