@@ -61,15 +61,17 @@ function bmFind() {
   }
   return null;
 }
+let bmOn = [];                                                                              // the lit spans: a line that did not change keeps its element, so the class is taken back here
 function bmMark() {                                                                         // after each draw(): the class on the two painted bracket spans
   if (bmStarts !== starts || bmAt !== ta.selectionStart + ':' + ta.selectionEnd || bmLang !== lang) { bmStarts = starts; bmAt = ta.selectionStart + ':' + ta.selectionEnd; bmLang = lang; bmPair = bmFind(); }
-  if (!bmPair) return;
-  for (const [i, c] of bmPair) {
+  const was = bmOn; bmOn = [];
+  for (const [i, c] of bmPair || []) {
     const le = hl.children[i - hlTop]; if (!le || i < hlTop) continue;
     const w = document.createTreeWalker(le, NodeFilter.SHOW_TEXT); let n, k = 0;
     while ((n = w.nextNode()) && k + n.data.length <= c) k += n.data.length;
     const e = n && n.parentElement;
-    if (e && e.classList.contains('br') && n.data.length === 1) e.classList.add('bm');
+    if (e && e.classList.contains('br') && n.data.length === 1) { e.classList.add('bm'); bmOn.push(e); }
   }
+  for (const e of was) if (!bmOn.includes(e)) e.classList.remove('bm');
 }
 drawAfter.push(bmMark);

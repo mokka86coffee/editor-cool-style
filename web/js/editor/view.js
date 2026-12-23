@@ -94,15 +94,41 @@ function longPiece(l) {                                                         
   if (c0 < 0) { c0 = k; x0 = x; }
   return `<span data-c0="${c0}" style="margin-left:${x0.toFixed(2)}px">${esc(l.slice(c0, k))}</span>`;
 }
+// The lines in #hl, one record for each element: `key` is all its content is made of (the state it starts in, the notes and marks after the text, the
+// text), `cls` the class given here. draw() makes anew only the lines whose key is not among those of the last draw; a class alone is changed in place.
+// So an element lives on from draw to draw: what is added to one in `drawAfter` has to be taken back there too (brackets.js, conflict.js)
+let hlRows = [], hlN = 0, hlLang = null;                                                    // hlN: nLines of the last draw
+const hlTpl = document.createElement('template'), hlHas = (k, p, key) => k >= p && k < hlRows.length && hlRows[k].key === key;
+function hlPut(rows) {
+  const kept = new Set(rows); for (const r of hlRows) if (!kept.has(r)) r.el.remove();
+  const fresh = rows.filter(r => !r.el);
+  if (fresh.length) {
+    hlTpl.innerHTML = fresh.map(r => r.html).join(''); const els = [...hlTpl.content.children]; fresh.forEach((r, k) => { r.el = els[k]; r.html = ''; });
+    let at = hl.firstChild; for (const r of rows) if (r.el === at) at = at.nextSibling; else hl.insertBefore(r.el, at);
+  }
+  hlRows = rows;
+}
 function draw() {
   drawQ = 0; drawnFor = drawState();
+  if (hlLang !== lang) { hl.textContent = ''; hlRows = []; hlLang = lang; }   // the same text in another language has other colours
   const top = edBody.scrollTop, a = Math.max(0, Math.floor(top / LH) - 4), b = Math.min(nLines, Math.ceil((top + edBody.clientHeight) / LH) + 4), v = ta.value, [ln, col] = caret();
-  let html = '', nt = '';
+  const rows = [], d = nLines - hlN; let p = 0, past = false;                               // d: how far the lines below a change moved; p: the first line of the last draw not taken yet; past: below the first change
   const lv = cur && cur.lv && cur.lv.items.size ? cur.lv : null, mk = cur && cur.marks, dg = typeof dgFor === 'function' ? dgFor(cur, ln) : null;   // dg: TypeScript / ESLint messages (diag.js)
   let rb = null; try { rb = railHook ? railHook(ln) : null; } catch (e) { rb = null; }   // a failure there never stops the editor painting
   const dmA = rb ? rb.a : -1, dmB = rb ? rb.b : Infinity;   // «подсветка» (rail.js): lines outside the block of the caret dim
-  for (let i = a; i < b; i++) { const l = v.slice(starts[i], i + 1 < nLines ? starts[i + 1] - 1 : v.length); const f = mk ? mk[i] | (i === nLines - 1 && mk[nLines] ? 8 : 0) : 0; html += `<span class="l${i === ln ? ' cur' : ''}${(i < dmA || i > dmB) && !(rb && RAIL.hd.has(i)) ? ' dm' : ''}${f & 2 ? ' mm' : f & 1 ? ' ma' : ''}">${l.length > LONG ? longPiece(l) : paint(l, states[i], lang) || ' '}${(nt = lv && lv.items.has(i + 1) ? liveNote(lv, i + 1) : '')}${typeof spotsFor === 'function' ? spotsFor(i + 1, l, ln, nt) : ''}${i === ln ? '<i></i>' : ''}${f & 4 ? '<s class="dl"></s>' : ''}${f & 8 ? '<s class="dl b"></s>' : ''}</span>`; }
-  hlTop = a; hl.style.transform = `translateY(${a * LH}px)`; hl.innerHTML = html; stickPaint(top, v);
+  for (let i = a; i < b; i++) {
+    const l = v.slice(starts[i], i + 1 < nLines ? starts[i + 1] - 1 : v.length), f = mk ? mk[i] | (i === nLines - 1 && mk[nLines] ? 8 : 0) : 0, on = i === ln;
+    const cls = `l${on ? ' cur' : ''}${(i < dmA || i > dmB) && !(rb && RAIL.hd.has(i)) ? ' dm' : ''}${f & 2 ? ' mm' : f & 1 ? ' ma' : ''}`;
+    const long = l.length > LONG ? longPiece(l) : '', nt = lv && lv.items.has(i + 1) ? liveNote(lv, i + 1) : '';
+    const tail = `${nt}${typeof spotsFor === 'function' ? spotsFor(i + 1, l, ln, nt) : ''}${on ? '<i></i>' : ''}${f & 4 ? '<s class="dl"></s>' : ''}${f & 8 ? '<s class="dl b"></s>' : ''}`;
+    const key = (long ? 'L' : states[i]) + '\0' + tail + '\0' + (long || l);
+    let k = i - hlTop - (past ? d : 0);                                                      // the same line in the last draw: above the change by its number, below it moved by d
+    if (!hlHas(k, p, key)) { k = i - hlTop - (past ? 0 : d); if (!hlHas(k, p, key)) k = -1; past = true; }
+    if (k < 0) { rows.push({ key, cls, el: null, html: `<span class="${cls}">${long || paint(l, states[i], lang) || ' '}${tail}</span>` }); continue; }
+    const r = hlRows[k]; p = k + 1; rows.push(r);
+    if (r.cls !== cls) { r.el.className = cls + r.el.className.slice(r.cls.length); r.cls = cls; }   // what others added to the class (conflict.js) stands after it
+  }
+  hlPut(rows); hlTop = a; hlN = nLines; hl.style.transform = `translateY(${a * LH}px)`; stickPaint(top, v);
   posEl.textContent = cur ? `стр ${ln + 1} · кол ${col + 1}` : '';
   for (const f of drawAfter) f();                                                           // what follows the painted lines: the minimap (scene/minimap.js)
 }

@@ -2,7 +2,7 @@
 # that the same key causes come after it and must not draw the same picture again. Two halves:
 #   counts  — draw() is wrapped, every call is put down to the event that queued it ('now': called at once); the marks against the last
 #             commit (history.js, 140 ms after the last key) and the blocks (rail.js, 300 ms) bring a new picture and a draw of their own: off while counting;
-#   picture — after each of many different actions one more draw() changes nothing: neither the painted lines, nor the caret, the scroll,
+#   picture — after each of many different actions one more draw(), of all the lines anew (`hlLang = null`, Р59), changes nothing: neither the painted lines, nor the caret, the scroll,
 #             the pinned lines, the bubble of a message. That one more draw is what the page did itself before Р06.
 #   python3 .claude/tests/draw_count.py
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -48,7 +48,7 @@ with browser() as br:
 
     # ---- the picture: one more draw changes nothing ----
     def same(name):
-        frames(2); a = pg.evaluate(SNAP); pg.evaluate("() => draw()"); b = pg.evaluate(SNAP)
+        frames(2); a = pg.evaluate(SNAP); pg.evaluate("() => { hlLang = null; draw(); }"); b = pg.evaluate(SNAP)
         bad = [k for k in a if a[k] != b[k]]; ln = int(a['caret'].split(':')[0]); ok = not bad and (ln == a['cur'] if a['on'] else a['cur'] < a['top'])
         return check('the picture after ' + name, ok, [(k, str(a[k])[:60], str(b[k])[:60]) for k in bad] or [a['caret'], a['cur']])
     def paste(t): pg.evaluate("t => insert(t)", t)

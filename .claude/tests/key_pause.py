@@ -22,7 +22,7 @@ with browser() as br:
     def draws(): d = pg.evaluate("() => __d.splice(0)"); return len([1 for n, c in d if n]), len([1 for n, c in d if not n]), len([1 for n, c in d if not n and c])
     def settled(name):
         """the picture and the frame are those of the page's text: made anew they come out the same"""
-        a, b = pg.evaluate("() => { const s = () => " + SNAP + ", a = s(); RAIL.key = ''; draw(); return [a, s()]; }"); pg.evaluate("() => { __d.length = 0; }"); check('the picture after ' + name, a == b, [x[x.find('<div id="rlBox"'):][:330] for x in (a, b)])
+        a, b = pg.evaluate("() => { const s = () => " + SNAP + ", a = s(); RAIL.key = ''; hlLang = null; draw(); return [a, s()]; }"); pg.evaluate("() => { __d.length = 0; }"); check('the picture after ' + name, a == b, [x[x.find('<div id="rlBox"'):][:330] for x in (a, b)])
     tag = lambda: ev(pg, "$('tagS').textContent"); dirty = lambda: ev(pg, "document.querySelector('#tabs .tab.on').classList.contains('dirty')")
 
     # ---- Р57: the later draws ----

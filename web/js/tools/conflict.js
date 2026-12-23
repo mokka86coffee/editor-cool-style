@@ -113,26 +113,31 @@ function cfShowNext(at) {                                                       
   const y = b.a * LH, h = edBody.clientHeight;
   if (y < edBody.scrollTop || (b.z + 1) * LH > edBody.scrollTop + h * .62) edBody.scrollTop = Math.max(0, Math.min(y - LH, (b.z + 1) * LH - h * .62));
 }
-// the painted lines, after each `draw()` (which builds the lines of `#hl` anew): classes on the visible lines of blocks; the layer is built
+// the painted lines, after each `draw()` (which keeps the elements of the lines that did not change): classes on the visible lines of blocks,
+// taken back from the lines that are in none; the layer is built
 // anew only when the visible blocks, the text, the caret's marker line, the operation or the line height changed
 function cfPaint() {
   const bl = cfBlocks();
   if (cf.tabs) { cf.tabs = false; paintTabs(); }
-  if (!bl.length) { if (cf.sig) { cf.sig = ''; cfLayer.textContent = ''; cf.hot = null; } return; }
-  const kids = hl.children, m = /translateY\((-?[\d.]+)px\)/.exec(hl.style.transform), a = m ? Math.round(+m[1] / LH) : 0, z = a + kids.length - 1, ln = caret()[0];
+  if (!bl.length) { if (cf.sig) { cf.sig = ''; cfLayer.textContent = ''; cf.hot = null; for (const r of hlRows) if (r.el.className !== r.cls) r.el.className = r.cls; } return; }
+  const a = hlTop, z = a + hlRows.length - 1, ln = caret()[0];
   const fl = cf.flash && performance.now() - cf.flash.t < 900 ? cf.flash : (cf.flash = null);
-  const vis = [];
+  const vis = [], add = hlRows.map(() => '');                                                // add: the classes of each visible line, after its own
   for (let j = 0; j < bl.length; j++) {
     const b = bl[j]; if (b.z < a) continue; if (b.a > z) break;
     vis.push(j);
     const ob = b.base >= 0 ? b.base : b.mid, h = cf.hot && cf.hot.j === j ? ' cfh-' + cf.hot.k : '';
     for (let i = Math.max(a, b.a); i <= Math.min(z, b.z); i++) {
-      const el = kids[i - a]; if (!el || !el.classList.contains('l')) continue;
       const mk = i === b.a || i === b.base || i === b.mid || i === b.z;
-      el.className += (mk ? (i === ln ? ' cf-raw' : ' cf-m') : i < ob ? ' cf-u' : i < b.mid ? ' cf-b' : ' cf-t') + h;
+      add[i - a] = (mk ? (i === ln ? ' cf-raw' : ' cf-m') : i < ob ? ' cf-u' : i < b.mid ? ' cf-b' : ' cf-t') + h;
     }
   }
-  if (fl) for (let i = Math.max(a, fl.a); i <= Math.min(z, fl.z); i++) { const el = kids[i - a]; if (el) { el.classList.add('cf-kept'); el.style.animationDelay = -(performance.now() - fl.t) + 'ms'; } }
+  if (fl) for (let i = Math.max(a, fl.a); i <= Math.min(z, fl.z); i++) add[i - a] += ' cf-kept';
+  hlRows.forEach((r, k) => {
+    const c = r.cls + add[k]; if (r.el.className === c) return;
+    if (fl && add[k].endsWith(' cf-kept') && !r.el.classList.contains('cf-kept')) r.el.style.animationDelay = -(performance.now() - fl.t) + 'ms';   // only where the animation starts: one that runs keeps its time
+    r.el.className = c;
+  });
   const raw = vis.some(j => { const b = bl[j]; return ln === b.a || ln === b.base || ln === b.mid || ln === b.z; }) ? ln : -1;
   const sig = [cf.ver, vis.join(','), raw, gitOp, LH].join('|');
   if (sig !== cf.sig) { cf.sig = sig; cfBuild(bl, vis, raw); }

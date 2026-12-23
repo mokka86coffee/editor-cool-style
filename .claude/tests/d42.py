@@ -16,7 +16,7 @@ INPUT_MS_BEFORE = 657.5
 
 # where the last character of line 0 stands against the visible part of the strip: [its right edge, the strip's left, the strip's right]
 LAST = """(() => { const hl = $('hl'), l = ta.value.split('\\n')[0]; hl.innerHTML = '<span class="l">' + esc(l) + '</span>';
-  const n = hl.querySelector('.l').firstChild, r = document.createRange(); r.setStart(n, l.length - 1); r.setEnd(n, l.length); const x = r.getBoundingClientRect().right; draw();
+  const n = hl.querySelector('.l').firstChild, r = document.createRange(); r.setStart(n, l.length - 1); r.setEnd(n, l.length); const x = r.getBoundingClientRect().right; hlLang = null; draw();
   const eb = document.querySelector('.ed-body'), b = eb.getBoundingClientRect(); return [x, b.left, b.left + eb.clientWidth]; })()"""
 END = "(() => { const eb = document.querySelector('.ed-body'); ta.focus(); eb.scrollLeft = 0; ta.setSelectionRange(%d, %d); reveal(); draw(); })()"
 INPUT = """(() => { const ta = $('ta'); let best = 1e9; for (let r = 0; r < 5; r++) { const t0 = performance.now();

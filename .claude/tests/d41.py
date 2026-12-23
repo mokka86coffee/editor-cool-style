@@ -14,7 +14,7 @@ STEADY = "(() => { const s = getComputedStyle(document.getElementById('hl')); re
 
 # the x of character i of the line: in the piece that is drawn, and in the whole line laid out as the textarea lays it out; they must match
 ALIGN = """(() => { const i = %d, hl = $('hl'), x = (root, i) => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n, k = 0; while ((n = w.nextNode())) { if (k + n.length > i) { const r = document.createRange(); r.setStart(n, i - k); r.setEnd(n, i - k + 1); return r.getBoundingClientRect().left; } k += n.length; } return NaN; };
-  const whole = () => { hl.innerHTML = '<span class="l">' + esc(ta.value.split('\\n')[0]) + '</span>'; const v = x(hl, i); draw(); return v; };
+  const whole = () => { hl.innerHTML = '<span class="l">' + esc(ta.value.split('\\n')[0]) + '</span>'; const v = x(hl, i); hlLang = null; draw(); return v; };
   const eb = document.querySelector('.ed-body'); eb.scrollLeft += whole() - eb.getBoundingClientRect().left - 300; draw();   // character i in view, wherever tabs and wide characters put it
   const piece = hl.querySelector('.l span[data-c0]'); if (!piece) return null; const got = x(piece, i - +piece.dataset.c0); return [got, whole()]; })()"""
 
