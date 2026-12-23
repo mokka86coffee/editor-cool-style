@@ -41,6 +41,20 @@ function findTs(file) {
   return loadTs([process.env.BEACON_TYPESCRIPT, own && own.p, ...apps.map((a) => path.join(a, 'extensions', 'node_modules', 'typescript'))].filter(Boolean))
 }
 
+// Go: what a line that is one whole fmt.Print / Println / Printf call prints is shown at it without «//?». The line is rewritten to print the
+// text as a value of its line, in the Go runner's own form («@@live-compile:<line> …»), in hex, so that it stays one line. Not «//?» added:
+// that catches everything printed while the arguments are worked out, so in fmt.Println(f()) the values shown inside f would go astray.
+// Strings and comments are blanked first: a call inside a `raw string` is text. Line ends become \n: the runner does not know \r\n.
+const GO_TEXT = /`[^`]*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\/\/[^\n]*|\/\*[\s\S]*?\*\//g
+const GO_HEX = '@print:'
+function goPrints(source) {
+  const src = source.replace(/\r\n/g, '\n')
+  const blank = src.replace(GO_TEXT, (t) => t.replace(/[^\n]/g, '_')), bare = blank.split('\n')
+  if (/(?<![\w.])fmt\b(?!\s*\.)/.test(blank)) return src // the file has a fmt of its own (a variable, a parameter, `import fmt "log"`): left as it is
+  return src.split('\n').map((text, i) => !/^\s*fmt\.Print(ln|f)?\s*\([^;]*\)\s*$/.test(bare[i]) ? text
+    : text.replace(/^(\s*)fmt\.P(rint(?:ln|f)?)\s*(\(.*\))\s*$/, (_, pad, name, args) => `${pad}__liveCompileFmt.Printf("\\n@@live-compile:${i + 1} ${GO_HEX}%x\\n", fmt.Sp${name}${args})`)).join('\n')
+}
+
 function main({ file, root, timeoutMs }) {
   const source = fs.readFileSync(file, 'utf8')
   const lastLine = source.split('\n').length
@@ -54,20 +68,46 @@ function main({ file, root, timeoutMs }) {
   // the Go runner (the extension's, unchanged) says its start errors as values: only those exact messages, with their own line and kind,
   // are taken for a fault — the program's output (kind value/log, or its stderr joined with other lines) never is
   const GO_MS = 30000
+  // A print in an endless loop must not flood the page: a source line sends its first GO_MAX values, of the rest only the last few,
+  // at the end of the run, after a note how many are not shown. A long text is cut (the page shows 240 characters of it).
+  const GO_MAX = 200, GO_LAST = 4, GO_LEN = 2000
+  const seen = new Map() // line → { n, last }
+  const goValue = (line, { text, kind }) => {
+    const item = { text: text.length > GO_LEN ? text.slice(0, GO_LEN) + '…' : text, kind }
+    if (!seen.has(line)) seen.set(line, { n: 0, last: [] })
+    const s = seen.get(line)
+    if (++s.n <= GO_MAX) return emit(line, item)
+    s.last.push(item)
+    if (s.last.length > GO_LAST) s.last.shift()
+  }
+  const goFinish = () => {
+    for (const [line, { n, last }] of seen) {
+      if (n > GO_MAX + GO_LAST) emit(line, { text: `… ещё ${n - GO_MAX - GO_LAST}`, kind: 'log' })
+      for (const item of last) emit(line, item)
+    }
+    finish()
+  }
   const goEmit = (line, item) => {
     const t = String(item.text)
+    const inner = item.kind === 'log' && /^@@live-compile:(\d+) (.*)$/.exec(t) // a value from inside a call marked «fmt.Println(f()) //?»: to its own line
+    if (inner) return goEmit(+inner[1], { text: inner[2].replace(/\bmain\./g, ''), kind: 'value' })
+    if (item.kind === 'value' && t.startsWith(GO_HEX)) { // goPrints
+      for (const text of Buffer.from(t.slice(GO_HEX.length), 'hex').toString().split('\n')) if (text) goValue(line, { text, kind: 'log' })
+      return
+    }
     if (faulted && line == null) return                                       // what a cut run left in stderr (signal: killed)
     if (line === 1 && item.kind === 'error' && t === 'Live Compile для Go: нужен package main') return fault('nomain', t)
     if (line === 1 && item.kind === 'error' && t === 'Live Compile для Go: нужна func main()') return fault('nofunc', t)
     if (line == null && item.kind === 'warn' && t === `Live Compile: остановлено через ${GO_MS} мс (liveCompile.goTimeoutMs)`) return fault('timeout', t, GO_MS / 1000)
     if (line == null && item.kind === 'error' && /^Не удалось запустить [^\n]*\. Укажи путь в настройке liveCompile\.goPath$/.test(t)) return fault('nogo', t)
+    if (line != null && (item.kind === 'value' || item.kind === 'log')) return goValue(line, { text: t, kind: item.kind })
     emit(line, item)
   }
   let open = 1
   const finish = () => { if (--open === 0) { out({ type: 'done' }); process.exit(0) } }
 
   if (isGo) {
-    const h = runGo({ source, sourcePath: file, isUntitled: false, goBinary: findGo(process.env.BEACON_GO || ''), timeoutMs: GO_MS }, goEmit, finish)
+    const h = runGo({ source: goPrints(source), sourcePath: file, isUntitled: false, goBinary: findGo(process.env.BEACON_GO || ''), timeoutMs: GO_MS }, goEmit, goFinish)
     kills.push(() => h.kill())
     return
   }
