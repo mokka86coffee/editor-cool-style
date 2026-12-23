@@ -41,14 +41,13 @@ const SCENE_FS = {
   c+=C*exp(-max(0.,r-r0)*26.)*(.5+E*.8)*step(r0,r)*(.35+.65*max(0.,dot(normalize(p),Ld.xy)));
   if(!behind)c=mix(c,rc*1.2,min(1.,ring*1.1));
   gl_FragColor=vec4(fin(c),1.);}`,
-  // dark water under a night sky; the beam of the lighthouse goes round and lights the waves when it faces you
+  // dark water under a night sky; the light of the lighthouse swings left and right, always towards you: a soft glow, never a flash
   ocean: `void main(){
   vec2 p=P();float hy=-.012;
-  float th=T*.5;
-  vec2 d=vec2(cos(th),sin(th)*.2);float len=length(d);vec2 dn=d/len;
+  float a=1.5708*sin(T*.5),sw=sin(a);                      // from the left edge (-1) to the right one (1) and back, slowing down at the edges
+  vec2 d=vec2(sw,-.2*cos(a));float len=length(d);vec2 dn=d/len;
   float along=dot(p,dn),perp=abs(dot(p,vec2(-dn.y,dn.x)));
-  float beam=step(0.,along)*smoothstep(.012+along*.16,0.,perp)*exp(-along*1.4/(len+.15))*(.25+len);
-  float flare=pow(max(0.,-sin(th)),14.);
+  float beam=step(0.,along)*smoothstep(.02+along*.26,0.,perp)*exp(-along*1.4/(len+.15))*(.25+len)*.5;
   float r=length(p);vec3 c;
   if(p.y>hy){
     float cl=fbm(vec2(p.x*1.6+T*.012,p.y*4.));
@@ -62,13 +61,13 @@ const SCENE_FS = {
     float wv=vn(vec2(w.x*2.2+T*.25,w.y*2.6-T*.7))*.6+vn(vec2(w.x*6.-T*.4,w.y*7.+T*.9))*.4;
     float fade=exp(-z*.05);
     c=vec3(.008,.026,.042)+vec3(.035,.1,.13)*wv*fade;
-    c+=C*pow(wv,4.)*exp(-abs(p.x)*(4.+z*.4))*(1.3+flare*5.+E*2.)*1.8;
-    c+=C*pow(wv,3.)*exp(-abs(p.x-cos(th)*(hy-p.y)*5.)*8.)*len*.6;
+    c+=C*pow(wv,4.)*exp(-abs(p.x)*(4.+z*.4))*(1.3+E*2.)*1.8;
+    c+=C*pow(wv,3.)*exp(-abs(p.x-sw*(hy-p.y)*5.)*8.)*len*.6;
     c+=vec3(.14,.22,.28)*pow(wv,7.)*2.4*fade;
     c+=vec3(.05,.09,.12)*exp(-(hy-p.y)*40.);
   }
-  c+=C*(.002/(r*r+.0012))*(.5+flare*3.);
-  c+=C*flare*exp(-r*3.)*.8;
+  c+=C*(.002/(r*r+.0012))*.5;
+  c+=C*exp(-length(vec2(p.x-sw*.6,p.y*1.5))*3.)*.09;       // the glow that travels with the light
   gl_FragColor=vec4(fin(c),1.);}`,
   // rolling clouds and rain; F is the flash of a lightning, L picks where it strikes
   storm: `void main(){
