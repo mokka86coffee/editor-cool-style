@@ -20,4 +20,4 @@
 /* js/scene/sidenoise.js drops noise from a row that would reach the code area: behind the label, the gap after the leading noise, the leading noise */
 #side .sn-t::after { content: none !important; }
 #side .sn-o::before { margin-right: .3em !important; }
-#side .sn-n::before { content: none !important; }
+#side .sn-n::before { content: none !important; } #side .sn-n { padding-right: 0 !important; }

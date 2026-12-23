@@ -20,15 +20,15 @@ sideNoiseAll();
 new MutationObserver(sideNoiseAll).observe(document.getElementById('side'), { childList: true });
 
 // A row never runs past the code area: after layout, and whenever the menu, the code area or the window changes size or a row's text changes, a
-// row whose right edge (noise and the −/+ buttons included) is closer than 12 px to the code area's left edge drops, in this order, the noise
-// behind its label (sn-t), the gap after the leading noise (sn-o), the leading noise (sn-n). The label and the buttons are never clipped.
+// row whose right edge (noise and the −/+ buttons included) is closer than 12 px (or the strip of the line numbers) to the code area's left edge drops, in this order, the noise
+// behind its label (sn-t), the gap after the leading noise (sn-o), the leading noise and the empty end of the row (sn-n). The label and the buttons are never clipped.
 const SIDE_FIT = ['', 'sn-t', 'sn-t sn-o', 'sn-t sn-o sn-n'];
 let sideFitQ = 0;
 let sideFitRuns = 0, sideRO = null;
 function sideFit() {
   sideFitQ = 0; sideFitRuns++;
   const side = document.getElementById('side'), ed = document.getElementById('ed'); if (!side || !ed) return;
-  const lim = ed.getBoundingClientRect().left - 12;
+  const lim = ed.getBoundingClientRect().left - Math.max(12, parseFloat(getComputedStyle(ed).getPropertyValue('--gut')) || 0);   // --gut: the strip of the line numbers (view.js)
   side.querySelectorAll(':scope > button, :scope > .srow').forEach(row => {
     if (sideRO) sideRO.observe(row);
     const b = row.classList.contains('srow') ? row.querySelector('button') : row; if (!b || !row.offsetParent) return;

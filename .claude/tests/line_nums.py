@@ -39,6 +39,28 @@ with browser() as br:
     check('the strip is as wide as the script takes it', ev(pg, "parseFloat(getComputedStyle(edBody).paddingLeft) === GUT"))
     for k in range(4):
         p = ev(pg, PLACE); check(f'step {k} of Cmd+E: the code at the left edge of its field, no side scroll', abs(p[0]) < .6 and p[1] <= 0, p); right(f'step {k} of Cmd+E'); key(pg, 'Meta+e', .8)
+    # ---- large and bright enough to read: as large as the code, whatever its size; and beside the tree of functions in the whole window ----
+    SIZE = "(() => { const n = getComputedStyle($('nums')); return [parseFloat(n.fontSize) / parseFloat(getComputedStyle(hl).fontSize), +(n.color.match(/[/,] *([.0-9]+)\\)$/) || [0, 1])[1]]; })()".replace("$(", G + "(")
+    for z in (0, 99): ev(pg, f"(setSize({z}), 0)"); time.sleep(.3); q = ev(pg, SIZE); check(f'size {z}: the numbers are as large as the code', .99 <= q[0] <= 1.01 and .3 <= q[1] <= .4, q)
+    ev(pg, "(setSize(0), 0)"); open_file(pg, 'big.ts')
+    for k in range(4):
+        if ev(pg, "document.documentElement.classList.contains('edfull')"): break
+        key(pg, 'Meta+e', .8)
+    ev(pg, "(document.documentElement.classList.add('rail-on'), document.getElementById('rail').hidden = false, 0)"); put(11000); q = pg.evaluate("() => { const r = document.createRange(); r.selectNodeContents(document.getElementById('nums')); return [r.getBoundingClientRect().left, document.getElementById('rail').getBoundingClientRect().right - 9]; }")
+    check('whole window: five digits stay right of the names of the tree', q[0] >= q[1] - .5 and q[1] > 100, q)
+    ev(pg, "(document.documentElement.classList.remove('rail-on'), document.getElementById('rail').hidden = true, 0)")
+    for k in range(4):
+        if not ev(pg, "document.documentElement.classList.contains('edfull')"): break
+        key(pg, 'Meta+e', .8)
+    # ---- the menu on the left: its rows end before the strip, at the usual widths of a window ----
+    SIDE = "() => { const f = edBody.getBoundingClientRect().left, n = parseFloat(getComputedStyle(document.getElementById('nums')).fontSize) / parseFloat(getComputedStyle(hl).fontSize); return [GUT, n, Math.max(...[...document.querySelectorAll('#side > button, #side > .srow, #side .tab')].map(e => e.getBoundingClientRect().right)) - f]; }"
+    for w in (1280, 1440, 1720):
+        pg.set_viewport_size({'width': w, 'height': 900})
+        for f in ('a.ts', 'big.ts'):
+            for z in (0, 99):
+                open_file(pg, f); ev(pg, f"(setSize({z}), setSyn(1), 0)"); time.sleep(.5); q = pg.evaluate(SIDE); check(f'{w}, {f}, size {z}: the menu ends before the strip, the numbers whole', q[2] <= .5 and q[1] > .99, q)
+    pg.set_viewport_size({'width': 1440, 'height': 900}); ev(pg, "(setSize(0), setSyn(0), 0)"); time.sleep(.4)
+    x0 = ev(pg, "hl.getBoundingClientRect().left"); open_file(pg, 'a.ts'); time.sleep(.3); check('another count of digits: the code stays where it was', abs(ev(pg, "hl.getBoundingClientRect().left") - x0) < .1)
     # ---- beside the marks of the margin: the caret's dot and line, a changed line, deleted lines, a side of a conflict ----
     put(150, 3); ev(pg, "edBody.scrollTop = 140 * LH"); pg.evaluate("() => { insert('x'); cur.marks = new Uint8Array(nLines + 1); cur.marks[149] = 2; cur.marks[151] = 1 | 4; cur.marks[153] = 8 | 4; draw(); hl.children[155 - hlTop].classList.add('cf-u'); }")
     GAP = """() => { const t = [...document.getElementById('nums').childNodes].find(c => c.nodeType === 3), r = document.createRange(), out = []; let p = 0; const num = {};

@@ -41,12 +41,19 @@ function measure() {
     const fw = +cs.fontWeight || 400, d = w(fw) - w(fw + 100), ls = parseFloat(cs.letterSpacing) || 0;
     document.documentElement.style.setProperty('--code-bls', (ls + (Math.abs(d) < 0.003 ? 0 : d)).toFixed(3) + 'px'); }
   { const cs = getComputedStyle(hl); TAB = +cs.tabSize || 4; wideW.clear(); lineW = new Map(); plainC.clear(); wideCtx.font = cs.font;
-    wideCtx.letterSpacing = '0px'; $('nums').style.setProperty('--nw', (wideCtx.measureText('0').width / parseFloat(cs.fontSize) || .6).toFixed(3)); wideCtx.letterSpacing = cs.letterSpacing;
+    wideCtx.letterSpacing = '0px'; NW = wideCtx.measureText('0').width || 5; $('nums').style.setProperty('--nw', (NW / parseFloat(cs.fontSize) || .6).toFixed(3)); wideCtx.letterSpacing = cs.letterSpacing; gutPut();
     // Latin, Greek and Cyrillic letters are as wide as ASCII in a monospaced font: then only the other characters make a line wider than its length
     const same = ch => Math.abs(wideCtx.measureText(ch).width - CHW) < CHW * .02;
     WIDE = same('é') && same('ω') && same('ж') ? '[^\\x00-\\x7f\\u00a0-\\u04ff]' : '[^\\x00-\\x7f]'; }
 }
-const GUT = 22, edWidth = () => edBody.clientWidth - GUT;                                   // GUT: the strip of the field left of the code, where the line numbers are (--gut in code.css); edWidth: the visible code without it
+// GUT: the strip of the field left of the code, where the line numbers are (--gut in the styles); edWidth: the visible code without it. The strip is as wide as
+// the last number of the file (3 digits at least), so it changes only with the count of digits, the font or its size; the code does not move with it
+let GUT = 22, NW = 5, numNd = 3;
+const edWidth = () => edBody.clientWidth - GUT;
+function gutPut() {
+  const g = Math.ceil(numNd * NW + 3.4); if (g === GUT) return;
+  GUT = g; document.documentElement.style.setProperty('--gut', g + 'px'); if (typeof sideFitSoon === 'function') sideFitSoon();
+}
 function rescan() {
   const r = scan(ta.value, lang); starts = r.starts; states = r.states; nLines = starts.length;
   edIn.style.height = nLines * LH + Math.round((parseFloat(getComputedStyle(edBody).maxHeight) || edBody.clientHeight) * .6) + 'px';      // room below the last line, so the end of the file scrolls up out of the dissolving zone
@@ -114,10 +121,10 @@ function hlPut(rows) {
 // when the view enters another block (or the file ends inside one), and the number of the caret's line over it, moved when the caret changes its line
 const nums = $('nums'), numCur = nums.querySelector('b'), numTxt = nums.insertBefore(document.createTextNode(''), numCur); let numKey = '', numAt = '';
 function numsPut(a, b, ln) {
-  const a0 = a & ~31, b0 = Math.min(nLines, (b + 31) & ~31), key = cur ? `${a0}:${b0}:${LH}` : '', at = cur ? `${ln}:${a0}:${LH}` : '';
+  const a0 = a & ~31, b0 = Math.min(nLines, (b + 31) & ~31), nd = Math.max(3, String(nLines).length), key = cur ? `${a0}:${b0}:${LH}:${nd}` : '', at = cur ? `${ln}:${a0}:${LH}` : '';
   if (key !== numKey) {
     numKey = key; let s = ''; if (cur) for (let i = a0; i < b0; i++) s += i + 1 + '\n';
-    numTxt.data = s; nums.style.transform = `translateY(${a0 * LH}px)`; nums.classList.toggle('w5', b0 > 9999);
+    numTxt.data = s; nums.style.transform = `translateY(${a0 * LH}px)`; if (nd !== numNd) { numNd = nd; nums.style.setProperty('--nd', nd); gutPut(); }   // the digits of the last line: one size for the whole file
   }
   if (at !== numAt) { numAt = at; numCur.textContent = cur ? ln + 1 : ''; numCur.style.transform = `translateY(${(ln - a0) * LH}px)`; }
 }
