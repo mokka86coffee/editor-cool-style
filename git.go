@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -73,30 +74,133 @@ func (s *server) gitHead(root, rel string) map[string]any {
 
 // ---------- git, read-only ----------
 
+// gitPaths is where git keeps, for one folder, the files read on every "branch"
+// poll. Only the places are remembered, never what is in them.
+type gitPaths struct {
+	repo string    // the repository they belong to (gitRepoMark)
+	op   [4]string // rebase-merge, rebase-apply, CHERRY_PICK_HEAD, MERGE_HEAD
+	// the stash is shared by all worktrees: a file of its own, or a line in packed-refs, or inside the reftable folder
+	stash, packed, reftable string
+}
+
+var gitPathsOf = struct {
+	sync.Mutex
+	m map[string]*gitPaths // by the real path of the folder
+}{m: map[string]*gitPaths{}}
+
+var evalSymlinks = filepath.EvalSymlinks // a variable for the tests
+
+// gitPathsFor asks git for the paths of dir once and then answers from memory
+// for as long as dir belongs to the same repository. The paths come from
+// `git rev-parse --git-path`, so a linked worktree gets its own state files and
+// the shared stash. nil when git fails.
+func gitPathsFor(dir string) *gitPaths {
+	real, err := evalSymlinks(dir) // git answers relative to the real folder
+	repo := ""
+	if err == nil {
+		repo = gitRepoMark(real)
+	} else {
+		real = dir // a volume where links cannot be resolved: ask git every time, remember nothing
+	}
+	gitPathsOf.Lock()
+	p := gitPathsOf.m[real]
+	gitPathsOf.Unlock()
+	if p != nil && repo != "" && p.repo == repo {
+		return p
+	}
+	args := []string{"rev-parse"}
+	for _, n := range []string{"rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "MERGE_HEAD", "refs/stash", "packed-refs"} {
+		args = append(args, "--git-path", n)
+	}
+	out, err := git(real, append(args, "--git-common-dir")...)
+	if err != nil {
+		return nil
+	}
+	l := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if len(l) != 7 {
+		return nil
+	}
+	for i := range l {
+		l[i] = strings.TrimSpace(l[i])
+		if !filepath.IsAbs(l[i]) {
+			l[i] = filepath.Join(real, l[i])
+		}
+	}
+	p = &gitPaths{repo: repo, op: [4]string(l[:4]), stash: l[4], packed: l[5], reftable: filepath.Join(l[6], "reftable")}
+	if repo != "" {
+		gitPathsOf.Lock()
+		gitPathsOf.m[real] = p
+		gitPathsOf.Unlock()
+	}
+	return p
+}
+
+// gitRepoMark tells which repository dir is in without starting git: the
+// nearest .git folder, or the .git file of a worktree or submodule with its
+// text. "" when there is none.
+func gitRepoMark(dir string) string {
+	for {
+		p := filepath.Join(dir, ".git")
+		if st, err := os.Stat(p); err == nil {
+			if !st.IsDir() {
+				b, _ := os.ReadFile(p)
+				return p + "\n" + string(b)
+			}
+			if _, err := os.Lstat(filepath.Join(p, "HEAD")); err == nil { // without HEAD git looks further up
+				if real, err := filepath.EvalSymlinks(p); err == nil {
+					return real
+				}
+			}
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return ""
+		}
+		dir = up
+	}
+}
+
 // gitOp names the operation that left the repository of dir half done, by the
 // files git keeps for it: "rebase" (rebase-merge or rebase-apply), "cherry"
-// (CHERRY_PICK_HEAD), "merge" (MERGE_HEAD), or "" for none, or when git
-// fails. The paths come from `git rev-parse --git-path`, so a linked worktree
-// is asked about its own state, not the main checkout's.
+// (CHERRY_PICK_HEAD), "merge" (MERGE_HEAD), or "" for none, or when git fails.
 func gitOp(dir string) string {
-	out, err := git(dir, "rev-parse", "--git-path", "rebase-merge", "--git-path", "rebase-apply", "--git-path", "CHERRY_PICK_HEAD", "--git-path", "MERGE_HEAD")
-	if err != nil {
+	p := gitPathsFor(dir)
+	if p == nil {
 		return ""
 	}
-	names := []string{"rebase", "rebase", "cherry", "merge"}
-	for i, p := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		p = strings.TrimSpace(p)
-		if i >= len(names) || p == "" {
-			break
-		}
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(dir, p)
-		}
-		if _, err := os.Stat(p); err == nil {
-			return names[i]
+	for i, name := range []string{"rebase", "rebase", "cherry", "merge"} {
+		if _, err := os.Stat(p.op[i]); err == nil {
+			return name
 		}
 	}
 	return ""
+}
+
+// gitHasStash tells whether the repository of dir has a stash. It reads the
+// files of the ref itself; git is asked only when they cannot tell: refs kept
+// as a reftable, or a ref file that is not a plain hash.
+func gitHasStash(dir string) bool {
+	if p := gitPathsFor(dir); p != nil {
+		if _, err := os.Stat(p.reftable); os.IsNotExist(err) {
+			b, err := os.ReadFile(p.stash)
+			if err == nil && isHash(strings.TrimSpace(string(b))) {
+				return true
+			}
+			if os.IsNotExist(err) { // looked at second: git writes packed-refs before it removes the file
+				b, err = os.ReadFile(p.packed)
+				if err == nil || os.IsNotExist(err) {
+					return bytes.Contains(b, []byte(" refs/stash\n"))
+				}
+			}
+		}
+	}
+	_, err := git(dir, "rev-parse", "--verify", "--quiet", "refs/stash")
+	return err == nil
+}
+
+// isHash: a full object name, SHA-1 or SHA-256.
+func isHash(s string) bool {
+	return (len(s) == 40 || len(s) == 64) && strings.Trim(s, "0123456789abcdef") == ""
 }
 
 // git runs a git command in dir and returns its output. Nothing here writes to
@@ -248,14 +352,11 @@ func gitRemoteDelete(dir, name string) map[string]any {
 // the upstream as of the last fetch. It only reads: no fetch, no index lock.
 // nil when the folder is not a repository or git is not installed.
 func gitStatus(dir string) map[string]any {
-	run := func(args ...string) ([]byte, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "--no-optional-locks"}, args...)...)
-		cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C")
-		return cmd.Output()
-	}
-	out, err := run("status", "--porcelain=v2", "--branch")
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "--no-optional-locks", "status", "--porcelain=v2", "--branch")
+	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C")
+	out, err := cmd.Output()
 	if err != nil {
 		return nil
 	}
@@ -297,12 +398,11 @@ func gitStatus(dir string) map[string]any {
 			branch = branch[:7]
 		}
 	}
-	_, stashErr := run("rev-parse", "--verify", "--quiet", "refs/stash")
 	flags := ""
 	for _, f := range []struct {
 		on bool
 		c  string
-	}{{conflict, "="}, {stashErr == nil, "$"}, {deleted, "✘"}, {renamed, "»"}, {modified, "!"}, {staged, "+"}, {untracked, "?"}} {
+	}{{conflict, "="}, {gitHasStash(dir), "$"}, {deleted, "✘"}, {renamed, "»"}, {modified, "!"}, {staged, "+"}, {untracked, "?"}} {
 		if f.on {
 			flags += f.c
 		}
