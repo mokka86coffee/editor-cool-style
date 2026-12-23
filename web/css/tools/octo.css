@@ -4,7 +4,7 @@
 #ocC { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; pointer-events: none; }
 #ocLabs { position: absolute; inset: 0; pointer-events: none; }   /* opacity: set by ocDraw while the limbs grow */
 /* «монограммы» (19.12): a ring with two letters at the tip (--hc: its colour, set per label), the name beside it with the same two letters
-   in that colour. Font sizes and letter spacing are measured in octo.js (OC_FONT, OC_LS): change them together. Static: no blur, the only
+   in that colour. Font sizes and letter spacing are read from here by octo.js (ocFonts) to measure the names. Static: no blur, the only
    bigger shadow is on the one selected ring. */
 .oc-lab { position: absolute; display: flex; align-items: center; gap: 10px; height: 30px; white-space: nowrap; transform: translate(-15px, -50%); pointer-events: auto; cursor: var(--mcp); font: 13px/16px var(--mono); letter-spacing: .03em; color: #b6c7ce; transition: color .2s, opacity .2s; }
 .oc-lab.l { flex-direction: row-reverse; transform: translate(calc(15px - 100%), -50%); }

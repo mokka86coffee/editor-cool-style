@@ -138,7 +138,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyL' && !e.shiftKey && ((e.altKey && !mod) || (!e.altKey && (e.metaKey || (e.ctrlKey && document.activeElement !== $('tmIn')))))) { e.preventDefault(); liveToggle(); }   // Alt+L or Cmd/Ctrl+L; in the terminal Ctrl+L stays "clear"
   else if (e.altKey && !mod && e.code === 'KeyG') { e.preventDefault(); gitToggle(!gitOpen); }
   else if (e.key === 'Escape' && gitOpen) { e.preventDefault(); gitToggle(false); }
-  else if (e.key === 'Escape' && !$('oc').hidden && document.activeElement !== $('ocIn')) { e.preventDefault(); ocEsc(); }   // the focus left the octopus' box
+  else if (e.key === 'Escape' && oc.on && document.activeElement !== $('ocIn')) { e.preventDefault(); ocEsc(); }   // the focus left the octopus' box
   else if (e.key === 'Escape' && !$('pal').hidden) { e.preventDefault(); palette(false); }   // the focus left the palette's box
   else if (e.altKey && !mod && (e.code === 'Equal' || e.code === 'NumpadAdd')) { e.preventDefault(); setSize(szI + 1); }
   else if (e.altKey && !mod && (e.code === 'Minus' || e.code === 'NumpadSubtract')) { e.preventDefault(); setSize(szI - 1); }
