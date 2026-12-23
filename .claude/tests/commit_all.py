@@ -4,7 +4,7 @@
 #   A3 a file made or changed while the window is open is not taken (ticks show it)
 #   M1 a conflict fixed on disk, never "git add"-ed: in the commit, the merge is finished
 #   M2 opened with markers: refused; fixed on disk, the disk button: the merge is finished
-#   M3 the tick of the fixed file taken off: what the merge commit holds (printed, not judged)
+#   M3 (Н9) the tick of the fixed file cannot be taken off while the merge goes on: the merge commit holds the fixed file, not our version
 #   python3 .claude/tests/commit_all.py [binary]        (no binary: build this tree)
 import os, sys, subprocess, tempfile, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
@@ -80,7 +80,9 @@ with browser() as br:
 
     d6 = repo(); merge(d6); put(d6, 'c.txt', 'both\n'); put(d6, 'mod.txt', 'two\n')
     def m3(pg):
-        opened(pg); untick(pg, 'c.txt'); commit(pg)
-        print('M3 merge finished:', merged(d6), '· HEAD:c.txt =', repr(git(d6, 'show', 'HEAD:c.txt')), '· status:', repr(status(d6)))
+        opened(pg); untick(pg, 'c.txt'); t = ticks(pg)
+        check('M3 the tick comes back, the note says why', len(t) == 2 and all(c for _, c in t) and 'идёт слияние' in ev(pg, "$('cmNote').textContent"), (t, ev(pg, "$('cmNote').textContent")))
+        commit(pg)
+        check('M3 the merge is finished with the fixed file', merged(d6) and git(d6, 'show', 'HEAD:c.txt') == 'both\n' and status(d6) == '', (merged(d6), git(d6, 'show', 'HEAD:c.txt'), status(d6)))
     run(d6, m3)
 done('commit_all')

@@ -145,9 +145,22 @@ with browser() as br:
     open(ph, 'w').write('#!/bin/sh\nsleep 1\necho hook-broke\nexit 4\n'); open(os.path.join(d, 'a.txt'), 'a').write('three\n')
     commit(pg, 'D133 fail'); tr = watch(pg); time.sleep(.5)
     check('D133b post-commit fails (exit 4): the commit stays, no push, the window says post-commit failed with its code',
-          tr[-1][0] == 'pushfail' and git(d, 'log', '-1', '--format=%s').strip() == 'D133 fail' and git(bare, 'log', '-1', '--format=%s').strip() == 'D133 bg'
+          tr[-1][0] == 'done' and git(d, 'log', '-1', '--format=%s').strip() == 'D133 fail' and git(bare, 'log', '-1', '--format=%s').strip() == 'D133 bg'
           and open(seen).read().split() == ['yes'] and 'post-commit' in ev(pg, LOG) and '4' in ev(pg, LOG).split('post-commit')[-1], (tr, ev(pg, LOG)[-200:]))
-    key(pg, 'Escape', .3)
+    # Н8: the disk after it is dead, with "и push" and without: not lit, and a click or Cmd+Enter starts nothing, though there is something to commit
+    def dead(name):
+        open(os.path.join(d, 'a.txt'), 'a').write(name + '\n'); n = git(d, 'rev-list', '--count', 'HEAD').strip()
+        ev(pg, "window.__sent = [], window.__call = window.__call || call, call = (op, a) => { __sent.push(op); return __call(op, a); }, 0")
+        look = ev(pg, "(s => [cmEl.className, s.boxShadow, s.animationName, getComputedStyle($('cmGo').querySelector('svg')).filter])(getComputedStyle($('cmGo')))")
+        pg.click('#cmGo'); time.sleep(1); pg.focus('#cmMsg'); pg.keyboard.type('again'); key(pg, 'Meta+Enter'); time.sleep(1.5)
+        sent = [x for x in ev(pg, '__sent') if x in ('gitpush', 'gitprep', 'gitmsg', 'gitstage')]; ev(pg, "call = __call, 0")
+        check('Н8 %s: the disk is not lit and not red' % name, 'bad' not in look[0].split() and look[1:] == ['none', 'none', 'none'], look)
+        check('Н8 %s: the disk starts neither a push nor a commit' % name, not sent and ev(pg, 'cm.phase') == 'done' and git(d, 'rev-list', '--count', 'HEAD').strip() == n, (sent, ev(pg, 'cm.phase')))
+        check('Н8 %s: "отправить всё равно" is not offered' % name, 'всё равно' not in ev(pg, LOG), ev(pg, LOG)[-200:])
+        key(pg, 'Escape', .3); ev(pg, "localStorage.setItem('beacon-commit-msg', ''), 0")
+    dead('with push')
+    ev(pg, "localStorage.setItem('beacon-commit-push', '0')"); commit(pg, 'N8 no push'); watch(pg); time.sleep(.5); dead('without push')
+    ev(pg, "localStorage.setItem('beacon-commit-push', '1')")
     # D133c: Esc while git has the message and post-commit runs: git stops with its hooks
     os.remove(mk); open(ph, 'w').write('#!/bin/sh\nsleep 3\necho done > marker\n'); open(os.path.join(d, 'a.txt'), 'a').write('four\n')
     commit(pg, 'D133 esc')

@@ -62,5 +62,7 @@
 #cm.ok #cmGo::after { background: none; -webkit-mask: none; mask: none; border: 1.5px solid currentColor; animation: cmburst 1s ease-out both; } #cm.ok #cmState { color: #9dffb4; text-shadow: 0 0 10px rgba(125,255,154,.6); } #cm.ok .cm-box { border-color: rgba(95,211,138,.4); }
 /* failed: red, a short shake */
 #cm.bad .cm-lk.l, #cm.bad .cm-hub .col { color: #ff6b5c; } #cm.bad .cm-lk.l { opacity: 1; } #cm.bad #cmGo { border-color: #ff6b5c; color: #ffd9d4; background: radial-gradient(circle at 50% 35%, rgba(255,107,92,.2), rgba(255,107,92,.04) 70%); box-shadow: 0 0 34px rgba(255,107,92,.4); } #cm.bad .cm-hub .col { animation: cmshake .45s; } #cm.bad #cmState { color: #ff8a5c; } #cm.bad .cm-out { border-color: rgba(255,107,92,.4); }
+/* the commit is made but post-commit failed: the disk is out and answers nothing */
+#cm.dead #cmGo { border-color: rgba(127,150,163,.3); color: #4b6272; background: none; box-shadow: none; transform: none; cursor: default; } #cm.dead #cmGo svg { filter: none; }
 @media (max-width: 900px) { .cm-wrap { grid-template-columns: 1fr; top: 6vh; gap: 10px; } .cm-msg { order: 1; } .cm-hub { order: 2; margin: 0; justify-content: center; } .cm-out { order: 3; } .cm-lk { display: none; } }
 @media (prefers-reduced-motion: reduce) { .cm-out, .cm-msg, .cm-hub, #cm .cm-lk::before, #cm .cm-lk::after, #cm #cmGo, #cm #cmGo::after, #cm .cm-box::before, #cmDots i, #cm .cm-hub .col { animation: none !important; } }

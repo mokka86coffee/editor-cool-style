@@ -3,6 +3,7 @@
 # under «конфликты», each block has «наша / их / обе»; a choice writes the file on disk and the blocks are counted again; after the last block
 # the file is added to the index (no unmerged entry, no markers) and leaves the group; a file with blocks left is not added; the file open in
 # the editor with unsaved changes is not touched, a window says to save it first; a file name with markup stays text.
+# Н9: while the merge goes on the commit window keeps its ticks: one taken off comes back, «снять все» takes nothing off; a tick can still be put on.
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
 
@@ -73,5 +74,20 @@ with browser() as br:
     check('по файлу: «обе» → обе стороны (наша первой), файл в индексе', ok and staged('<b>x.txt') and t.index('nine-ours') < t.index('nine-theirs') and '=======' not in t, t[:120])
     check('по файлу: группы «конфликты» больше нет', fw("!document.querySelector('#files > .fg') && !document.querySelector('#diff .cfx')", 'no group', 8))
     check('ok.txt не тронут и не в индексе', not staged('ok.txt'))
+    # Н9: the commit window during the merge
+    if pg.evaluate('gitOpen'): pg.evaluate('gitToggle(false)')
+    g('config', 'user.name', 't'); g('config', 'user.email', 't@t')
+    T = "[...$('cmFiles').querySelectorAll('input')].map(b => b.checked)"; idle = "cm.phase === 'ready' && !cm.staging"
+    pg.evaluate("$('cmBtn').click()"); wait(pg, "!$('cm').hidden && " + idle, 'git to wait for the message', 15); t0 = pg.evaluate(T)
+    check('Н9 setup: идёт слияние, все галочки стоят', pg.evaluate('gitOp') == 'merge' and len(t0) == 3 and all(t0), (pg.evaluate('gitOp'), t0))
+    names = lambda: g('diff', '--cached', '--name-only').stdout; was = names()
+    pg.click('#cmFiles input'); time.sleep(1); wait(pg, idle, 'ready', 15)
+    check('Н9 снятая галочка возвращается, набор в индексе тот же, заметка объясняет', pg.evaluate(T) == t0 and names() == was and 'идёт слияние' in pg.evaluate("$('cmNote').textContent"), (pg.evaluate(T), names()))
+    pg.click('#cmAll'); time.sleep(1.5)
+    check('Н9 «снять все» ничего не снимает', pg.evaluate(T) == t0 and names() == was, (pg.evaluate(T), names()))
+    put('late.txt', 'l\n'); wait(pg, "$('cmFiles').querySelectorAll('input').length === 4", 'the new file in the list', 15)
+    pg.click('#cmFiles input:not(:checked)'); time.sleep(1); wait(pg, idle, 'ready', 15)
+    check('Н9 поставить галочку можно', pg.evaluate(T) == [True] * 4 and 'late.txt' in names(), (pg.evaluate(T), names()))
+    key(pg, 'Escape', .3)
     check('нет ошибок в консоли', not pg.errs, pg.errs[:3])
 done('git_conflicts')
