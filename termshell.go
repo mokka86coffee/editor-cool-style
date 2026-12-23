@@ -29,7 +29,7 @@ import (
 const (
 	shellQuiet   = 3 * time.Second        // the rc files take longer: show what they print
 	shellReady   = 20 * time.Second       // and longer than this without input: give up
-	shellTick    = 150 * time.Millisecond // hidden input and the group in front are looked at this often
+	shellTick    = 150 * time.Millisecond // hidden input and the group in front are looked at this often, with a line editor only while something is awaited (zleWake)
 	shellFrame   = 16 * time.Millisecond  // pause between two pieces of output
 	shellPiece   = 32 << 10               // one piece at most
 	shellBuffer  = 256 << 10              // not sent yet; more, and the program itself waits
@@ -346,7 +346,9 @@ func shellOpen(zsh, dir, tmp string, zle *zleState, emit func(shellEvent)) (*she
 	go sh.sendLoop()
 	go sh.waitLoop(eof)
 	if zle != nil {
-		go sh.zleWatch()
+		sh.mu.Lock()
+		sh.zleWake()
+		sh.mu.Unlock()
 	} else {
 		go sh.watch(0)
 	}
@@ -717,8 +719,14 @@ func (sh *shell) look() {
 	if sh.state != shRunning && !(sh.state == shStarting && sh.loud) {
 		return
 	}
-	t, err := ptyAttr(sh.master)
-	if err != nil {
+	if t, err := ptyAttr(sh.master); err == nil {
+		sh.lookAt(t)
+	}
+}
+
+// lookAt is look for modes that have been read already.
+func (sh *shell) lookAt(t *syscall.Termios) {
+	if sh.state != shRunning && !(sh.state == shStarting && sh.loud) {
 		return
 	}
 	if on := t.Lflag&syscall.ICANON != 0 && t.Lflag&syscall.ECHO == 0; on != sh.hidden {
@@ -866,6 +874,9 @@ func (sh *shell) readLoop(eof chan struct{}) {
 		if n > 0 {
 			sh.feed(buf[:n])
 			sh.look()
+			if sh.zle != nil {
+				sh.zleWake()
+			}
 		}
 		if full := func() bool { return sh.qBytes > shellBuffer && !sh.closing && !sh.cutting() }; full() {
 			on := true
@@ -879,6 +890,7 @@ func (sh *shell) readLoop(eof chan struct{}) {
 			on = false
 			if sh.zle != nil {
 				sh.zle.unread = false
+				sh.zleWake()
 			}
 		}
 		sh.mu.Unlock()

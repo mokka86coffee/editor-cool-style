@@ -67,6 +67,13 @@ type zleState struct {
 	cutAt  time.Time
 	why    string
 	code   int // of the shell itself, once it is dead
+
+	tail  bool // zleLook is to come
+	stir  bool // something was typed or printed since the last zleLook
+	seen  int  // sh.reads at the last zleLook
+	still int  // how many looks in a row, shellTick apart: the editor reads and nothing is printed
+	away  int  // the editor does not read
+	front int  // a program is in front
 }
 
 // zleHooks is the .zshenv of a shell with its line editor on.
@@ -319,70 +326,105 @@ func (sh *shell) zleReading() bool {
 	return err == nil && zleReads(t)
 }
 
-// zleWatch looks at the terminal every shellTick, for as long as the shell lives.
-func (sh *shell) zleWatch() {
-	tick := time.NewTicker(shellTick)
-	defer tick.Stop()
-	reads, still, away, front := 0, 0, 0, 0 // how many ticks in a row
-	for {
-		select {
-		case <-sh.done:
-			return
-		case <-tick.C:
-		}
-		sh.mu.Lock()
-		if sh.state == shDead || sh.closing {
-			sh.mu.Unlock()
-			return
-		}
-		if sh.state == shStarting && time.Since(sh.since) > shellReady {
-			sh.why = "timeout"
-			sh.mu.Unlock()
-			sh.kill()
-			return
-		}
-		z := sh.zle
-		sh.look()
-		fg := ptyFg(sh.master)
-		if fg == sh.cmd.Process.Pid {
-			fg = 0
-		}
-		sh.track(fg)
-		// A prompt runs programs too (starship): only one that stays is told.
-		if front++; fg == 0 {
-			front = 0
-		}
-		if on := front > 0; on != z.fg && (!on || front > 1) {
-			z.fg = on
-			sh.tell(shellEvent{kind: "fg", on: on})
-		}
-		reading := sh.zleReading()
-		if still++; !reading || z.unread || reads != sh.reads {
-			still = 0
-		}
-		if away++; reading {
-			away = 0
-		}
-		reads = sh.reads
-		if z.inner && (away > 0 || z.typed.After(z.asked)) { // vared may be over by now
-			z.inner, z.asked = false, time.Time{}
-		}
-		switch {
-		case sh.state != shIdle && still > 1: // no mark, and the editor reads: the hooks are gone
-			if z.asked.IsZero() {
-				if z.half == 0 && time.Since(z.typed) > zleTyped && sh.write(shellWrite{b: []byte(zleRehookKeys)}) {
-					z.asked = time.Now()
-				}
-			} else if !z.inner && time.Since(z.asked) > zleAnswer {
-				z.bare = true
-				sh.zleEnd(0)
-			}
-		case sh.state == shIdle && z.bare && away > 1:
-			sh.zleBegin()
-		}
-		sh.zleGo()
-		sh.mu.Unlock()
+// zleWake: something was typed or printed, so the terminal is looked at shellTick
+// later. No clock runs at rest: at the prompt and while a command is silent nobody
+// looks. What a program changes without a word meanwhile (the echo, the group in
+// front) is seen with the next key or output. Under mu.
+func (sh *shell) zleWake() {
+	sh.zle.stir = true
+	sh.zleTail()
+}
+
+func (sh *shell) zleTail() {
+	if !sh.zle.tail {
+		sh.zle.tail = true
+		time.AfterFunc(shellTick, sh.zleLook)
 	}
+}
+
+// zleLook looks at the terminal once, and has itself called again while there is
+// something to wait for (zleWaits). After zleWake it looks twice: the second time
+// a whole shellTick later at least.
+func (sh *shell) zleLook() {
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	z := sh.zle
+	z.tail = false
+	if sh.state == shDead || sh.closing {
+		return
+	}
+	if sh.state == shStarting && time.Since(sh.since) > shellReady {
+		sh.why = "timeout"
+		go sh.kill()
+		return
+	}
+	stir := z.stir
+	z.stir = false
+	t, err := ptyAttr(sh.master)
+	if err == nil {
+		sh.lookAt(t)
+	}
+	fg := ptyFg(sh.master)
+	reading := fg == sh.cmd.Process.Pid && err == nil && zleReads(t)
+	if fg == sh.cmd.Process.Pid {
+		fg = 0
+	}
+	sh.track(fg)
+	// A prompt runs programs too (starship): only one that stays is told.
+	if z.front++; fg == 0 {
+		z.front = 0
+	}
+	if on := z.front > 0; on != z.fg && (!on || z.front > 1) {
+		z.fg = on
+		sh.tell(shellEvent{kind: "fg", on: on})
+	}
+	if z.still++; !reading || z.unread || z.seen != sh.reads {
+		z.still = 0
+	}
+	if z.away++; reading {
+		z.away = 0
+	}
+	z.seen = sh.reads
+	if z.inner && (z.away > 0 || z.typed.After(z.asked)) { // vared may be over by now
+		z.inner, z.asked = false, time.Time{}
+	}
+	switch {
+	case sh.state != shIdle && z.still > 1: // no mark, and the editor reads: the hooks are gone
+		if z.asked.IsZero() {
+			if z.half == 0 && time.Since(z.typed) > zleTyped && sh.write(shellWrite{b: []byte(zleRehookKeys)}) {
+				z.asked = time.Now()
+			}
+		} else if !z.inner && time.Since(z.asked) > zleAnswer {
+			z.bare = true
+			sh.zleEnd(0)
+		}
+	case sh.state == shIdle && z.bare && z.away > 1:
+		sh.zleBegin()
+	}
+	sh.zleGo(reading)
+	if stir || sh.zleWaits(fg != 0, reading) {
+		sh.zleTail()
+	}
+}
+
+// zleWaits tells whether the terminal is to be looked at again though nothing may
+// be typed or printed; under mu. Each of these comes to an end by itself, except a
+// folder to go to while a widget of the user's is in front.
+func (sh *shell) zleWaits(fg, reading bool) bool {
+	z := sh.zle
+	switch {
+	case sh.state == shStarting, time.Since(z.typed) < zleEnter:
+		return true
+	case fg && !z.fg: // to be told, if it stays
+		return true
+	case !z.asked.IsZero() && !z.inner && time.Since(z.asked) <= zleAnswer:
+		return true
+	case sh.state != shIdle: // the hooks may be gone; with a half of a pair typed the next key is waited for
+		return reading && !z.unread && !z.inner && (z.half == 0 || !z.asked.IsZero())
+	case z.bare && !reading: // a command may have begun
+		return true
+	}
+	return z.folder != "" && !z.sent && z.half == 0
 }
 
 // cd takes the shell to dir and keeps the line begun: at once, or when the
@@ -399,13 +441,15 @@ func (sh *shell) cd(dir string) {
 	if time.Since(z.sentAt) > zleAnswer { // one at a time: they share the file; but its keys may have been lost (a menu took them)
 		z.sent = false
 	}
-	sh.zleGo()
+	sh.zleGo(sh.zleReading())
+	sh.zleWake()
 }
 
-// zleGo runs __beacon_cd if there is a folder to go to and it can be done; under mu.
-func (sh *shell) zleGo() {
+// zleGo runs __beacon_cd if there is a folder to go to and it can be done; reading
+// is what zleReading tells. Under mu.
+func (sh *shell) zleGo(reading bool) {
 	z := sh.zle
-	if z.folder == "" || z.sent || sh.state != shIdle || sh.closing || z.half != 0 || time.Since(z.typed) < zleTyped || !sh.zleReading() {
+	if z.folder == "" || z.sent || sh.state != shIdle || sh.closing || z.half != 0 || time.Since(z.typed) < zleTyped || !reading {
 		return
 	}
 	if !z.enter.IsZero() && time.Since(z.enter) < zleEnter { // zsh may be slow to take it up, and the keys would get to the program
@@ -492,7 +536,12 @@ func (sh *shell) zleKeys(s string) string {
 	if s = sh.zle.zleOwn(s); s == "" {
 		return ""
 	}
-	if t, err := ptyAttr(sh.master); err == nil && t.Lflag&syscall.ICANON == 0 && !zleReads(t) {
+	sh.zleWake()
+	t, err := ptyAttr(sh.master)
+	if err == nil {
+		sh.lookAt(t) // the echo may have gone off without a word
+	}
+	if err == nil && t.Lflag&syscall.ICANON == 0 && !zleReads(t) {
 		sh.zle.half = 0 // it is for a program that takes keys as they are (nano), not for zsh
 	} else {
 		sh.zle.zleHalf(s)

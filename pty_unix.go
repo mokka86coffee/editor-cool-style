@@ -61,7 +61,8 @@ func ptyOpen() (master, slave *os.File, err error) {
 	return master, slave, nil
 }
 
-func ptyAttr(f *os.File) (*syscall.Termios, error) {
+// ptyAttr and ptyFg are variables for the test that counts how often a shell at rest is looked at.
+var ptyAttr = func(f *os.File) (*syscall.Termios, error) {
 	t := new(syscall.Termios)
 	return t, ptyIoctl(f, ptyGetAttr, unsafe.Pointer(t))
 }
@@ -78,7 +79,7 @@ func ptySize(f *os.File, cols, rows int) error {
 }
 
 // ptyFg is the process group in front, the one Ctrl+C goes to; 0 when not known.
-func ptyFg(f *os.File) int {
+var ptyFg = func(f *os.File) int {
 	var pg int32
 	if ptyIoctl(f, syscall.TIOCGPGRP, unsafe.Pointer(&pg)) != nil {
 		return 0
