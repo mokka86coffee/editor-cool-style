@@ -80,7 +80,7 @@ function lineMarks(A, B, hunks) {                                               
 let marksT = 0;
 function marksNow(d) { d = d || cur; if (!d) return; const h = d.hunks = []; d.marks = typeof d.head === 'string' ? lineMarks(d.head.split('\n'), (d === cur ? ta.value : d.text).split('\n'), h) : null; if (d === cur) queueDraw(); }
 function marksSoon() { clearTimeout(marksT); marksT = setTimeout(() => marksNow(), 140); }
-async function headFetch(d) { if (!online) return; try { const r = await call('githead', { path: d.path }); const h = r.none ? null : r.text; if (h !== d.head) { d.head = h; marksNow(d); } } catch (e) {} }
+async function headFetch(d) { if (!online) return; const my = d.headSeq = (d.headSeq || 0) + 1; try { const r = await call('githead', { path: d.path }); if (my !== d.headSeq) return; const h = r.none ? null : r.text; if (h !== d.head) { d.head = h; marksNow(d); } } catch (e) {} }   // the server may answer in another order: only the request sent last counts
 let headsAt = 0;
 function headsRefresh(force) { const now = Date.now(); if (!force && now - headsAt < 4000) return; headsAt = now; for (const d of order) headFetch(d); rdSoon(); }   // a commit or a checkout moves what "changed" means
 addEventListener('focus', () => headsRefresh(false));

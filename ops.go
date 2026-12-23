@@ -23,9 +23,12 @@ var freeOps = map[string]bool{"hello": true, "dirs": true, "chroot": true, "term
 // ---------- commands ----------
 
 // slowOps may take seconds (the network, a big tree, git on a big repository,
-// the user's shell starting up); each runs beside the others.
+// the user's shell starting up); each runs beside the others, so their answers
+// may come in another order than they were asked. Commands that write
+// (gitstage, pocketsave, taskssave) stay out: for them the order matters.
 var slowOps = map[string]bool{"gitfetch": true, "gitpushdel": true, "gitbranchdel": true, "search": true, "gitprep": true, "gitpush": true, "gitlog": true, "def": true,
-	"gitchanges": true, "gitshow": true, "gitdiff": true, "gitsheet": true, "gitfind": true, "branch": true, "tree": true, "fmt": true, "fix": true, "complete": true, "completeApply": true, "diag": true, "tcomplete": true}
+	"gitchanges": true, "gitshow": true, "gitdiff": true, "gitsheet": true, "gitfind": true, "branch": true, "tree": true, "fmt": true, "fix": true, "complete": true, "completeApply": true, "diag": true, "tcomplete": true,
+	"githead": true, "peek": true}
 
 type request struct {
 	ID     int64           `json:"id"`
