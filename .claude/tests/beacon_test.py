@@ -21,6 +21,7 @@ except ImportError:                                                           # 
     raise
 ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 TMP = tempfile.mkdtemp(prefix='beacon-test-')
+HOME_TMP = os.path.join(TMP, 'server-home'); os.makedirs(HOME_TMP)
 _n = [0, 0]; _servers = []
 # The shell of the terminal reads the rc files and writes the history of this folder, never the owner's; a test with rc files of its own sets ZDOTDIR.
 os.environ['ZDOTDIR'] = os.path.join(TMP, 'zsh'); os.makedirs(os.environ['ZDOTDIR']); os.environ.pop('HISTFILE', None)
@@ -38,7 +39,9 @@ def done(label=''):
 # ---- the server ----
 def build(src=REPO, name='beacon'):
     out = os.path.join(TMP, 'bin', name); os.makedirs(os.path.dirname(out), exist_ok=True)
-    subprocess.run(['go', 'build', '-o', out, '.'], cwd=src, check=True); return out
+    subprocess.run(['go', 'build', '-o', out, '.'], cwd=src, check=True)
+    for k in ('GOCACHE', 'GOMODCACHE'): os.environ[k] = subprocess.check_output(['go', 'env', k], text=True).strip()   # Live of Go builds in the server's temporary HOME: the caches stay the machine's
+    return out
 def project(files=None, git=False):
     d = tempfile.mkdtemp(prefix='proj-', dir=TMP)
     for f, text in (files or {'app.ts': 'const a = 1;\n'}).items():
@@ -49,10 +52,11 @@ def project(files=None, git=False):
 class Server: pass
 def start(binary, folder, cwd=None, home=None):
     """cwd: the repo folder = the page and Live scripts are read from disk (passed to the server as BEACON_DEV; the server never reads
-    them from its working folder); anything else or None = the embedded page. home: a HOME of its own."""
+    them from its working folder); anything else or None = the embedded page. home: the server's HOME (and USERPROFILE);
+    None = a temporary folder, one for the run. Never the owner's: the server keeps meetings, tasks and the pocket in HOME/.beacon."""
     s = Server(); s.dir = folder; s.log = os.path.join(tempfile.mkdtemp(prefix='run-', dir=TMP), 'server.log')
     env = dict(os.environ); env.pop('BEACON_DEV', None)
-    if home: env['HOME'] = home
+    env['HOME'] = env['USERPROFILE'] = home or HOME_TMP
     if cwd and os.path.isfile(os.path.join(cwd, 'go.mod')) and os.path.isfile(os.path.join(cwd, 'web', 'index.html')): env['BEACON_DEV'] = os.path.abspath(cwd)
     s.p = subprocess.Popen([binary, '-no-open', '-port', '0', folder], cwd=cwd or os.path.dirname(s.log), stdout=open(s.log, 'w'), stderr=subprocess.STDOUT, env=env)
     for _ in range(200):
