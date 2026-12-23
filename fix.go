@@ -221,7 +221,7 @@ func tsApply(text string, edits []tsEdit) (string, bool) {
 
 // fixLint gives text with the fixes of the project's ESLint rules.
 func fixLint(root, p, text string) (string, string) {
-	if !lintFind(root, p) {
+	if packageAbove(root, p, lintIn) == "" {
 		return text, "none"
 	}
 	h := lintFor(root)

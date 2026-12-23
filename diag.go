@@ -8,11 +8,9 @@ import (
 	"encoding/json"
 	"io"
 	"log"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -143,39 +141,12 @@ type lintResp struct {
 	} `json:"items"`
 }
 
-func lintHasEslint(dir string) bool {
-	return isFile(filepath.Join(dir, "node_modules", "eslint", "package.json"))
-}
-
-// lintSign gives the node_modules/eslint of root, or of a folder of root's
-// first level that has a package.json; "" when there is none.
-func lintSign(root string) string {
-	if lintHasEslint(root) {
-		return filepath.Join(root, "node_modules", "eslint")
-	}
-	list, _ := os.ReadDir(root)
-	for _, e := range list {
-		if n := e.Name(); e.IsDir() && n != "node_modules" && !strings.HasPrefix(n, ".") {
-			if dir := filepath.Join(root, n); isFile(filepath.Join(dir, "package.json")) && lintHasEslint(dir) {
-				return filepath.Join(dir, "node_modules", "eslint")
-			}
-		}
+// lintIn gives the node_modules/eslint of dir, "" when there is none.
+func lintIn(dir string) string {
+	if p := filepath.Join(dir, "node_modules", "eslint"); isFile(filepath.Join(p, "package.json")) {
+		return p
 	}
 	return ""
-}
-
-// lintFind: whether there is an ESLint from the folder of file up to root.
-func lintFind(root, file string) bool {
-	for dir := filepath.Dir(file); ; {
-		if lintHasEslint(dir) {
-			return true
-		}
-		parent := filepath.Dir(dir)
-		if dir == root || parent == dir || !strings.HasPrefix(dir, root) {
-			return false
-		}
-		dir = parent
-	}
 }
 
 // lintFor gives the host of root, made when missing; the hosts of other
@@ -235,14 +206,7 @@ func (h *lintHost) stop() {
 	h.mu.Lock()
 	cmd, done := h.cmd, h.done
 	h.mu.Unlock()
-	if cmd == nil {
-		return
-	}
-	termKill(cmd, true)
-	select {
-	case <-done:
-	case <-time.After(3 * time.Second):
-	}
+	stopProc(cmd, done)
 }
 
 // lintWarm (services.go): the host of root starts and makes its ESLint.
@@ -391,7 +355,7 @@ func (h *lintHost) read(cmd *exec.Cmd, stdout io.Reader, done chan struct{}) {
 
 func lintDiag(root, p, text string) map[string]any {
 	res := map[string]any{"ok": true, "state": "none", "items": []diagItem{}}
-	if !lintFind(root, p) {
+	if packageAbove(root, p, lintIn) == "" {
 		return res
 	}
 	h := lintFor(root)

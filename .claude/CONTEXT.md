@@ -100,7 +100,7 @@
 
 Правка поведения редактора не требует открывать `scene/`: остальным файлам оттуда нужны лишь отдельные имена (`kick()`, `energy`, `snd()`, `hero` и немногие другие), они ищутся через `grep -rn`.
 
-- F15, ошибки после сохранения: `web/js/editor/diag.js` (+ `web/css/editor/diag.css`): `dgSaved` из `save()` (docs.js), `dgNote` из `draw()` через `spotsFor` → `SPOT_SRC.dg`, пузырёк точки — общий `spotTip` (spots.js); пузырьки у всех мест после сохранения — `spotPins` (spots.js, `#dgPins`, раскладка столбиком `pinLay`) из `dgPinsSync` (diag.js, флаг `d.dg.pins`, пересчёт только при смене ответов/правки/строк/шрифта); наведение — `spotHover`, метка правки в `beforeinput`; сервер — `diag.go` (op `diag`, TS через `tsserver.go`, хозяин ESLint `lintHost`), `live/eslint-host.js` (собственный файл Beacon, вшивается как `driver.js`), строка `{lintSign, lintWarm}` в `services.go`.
+- F15, ошибки после сохранения: `web/js/editor/diag.js` (+ `web/css/editor/diag.css`): `dgSaved` из `save()` (docs.js), `dgNote` из `draw()` через `spotsFor` → `SPOT_SRC.dg`, пузырёк точки — общий `spotTip` (spots.js); пузырьки у всех мест после сохранения — `spotPins` (spots.js, `#dgPins`, раскладка столбиком `pinLay`) из `dgPinsSync` (diag.js, флаг `d.dg.pins`, пересчёт только при смене ответов/правки/строк/шрифта); наведение — `spotHover`, метка правки в `beforeinput`; сервер — `diag.go` (op `diag`, TS через `tsserver.go`, хозяин ESLint `lintHost`), `live/eslint-host.js` (собственный файл Beacon, вшивается как `driver.js`), строка `{lintIn, lintWarm}` в `services.go`.
 
 ## Протокол
 

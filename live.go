@@ -129,15 +129,9 @@ func (s *server) live(c *conn, r *request, root string) map[string]any {
 	// node, and what the runner starts (go, the test runner), are looked for
 	// on the PATH of the user's shell, as in the user's terminal; without it,
 	// on the PATH of the server.
-	env, node := os.Environ(), ""
-	if sp := shellPath(); sp != "" {
-		env = append(env, "PATH="+sp)
-		node = lookPathIn("node", sp)
-	}
-	if node == "" {
-		if node, err = exec.LookPath("node"); err != nil {
-			return fail("node not found")
-		}
+	node, env, err := tsNode()
+	if err != nil {
+		return fail("node not found")
 	}
 	dir, err := s.liveDir()
 	if err != nil {

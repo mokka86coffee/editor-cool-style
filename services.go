@@ -2,20 +2,22 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // The services a project gets as soon as it is open, so that the first
-// completion finds them ready. One row per kind of project: the sign that
-// tells it (a path, "" when the project is not of the kind) and the start of
-// its service. A project of no kind here (Go, Python, ...) starts nothing.
+// completion finds them ready. One row per kind of project: the package that
+// tells it (its path in a folder, "" when not there) and the start of its
+// service. A project of no kind here (Go, Python, ...) starts nothing.
 var projectServices = []struct {
-	sign func(root string) string
+	in   func(dir string) string
 	warm func(root, found string)
 }{
-	{tsSign, tsWarm},     // node_modules/typescript/lib/tsserver.js → the TypeScript service, the project loaded
-	{lintSign, lintWarm}, // node_modules/eslint → the ESLint host (diag.go), its ESLint made
+	{tsIn, tsWarm},     // node_modules/typescript/lib/tsserver.js → the TypeScript service, the project loaded
+	{lintIn, lintWarm}, // node_modules/eslint → the ESLint host (diag.go), its ESLint made
 }
 
 // servicesOpen: root is the project now (opened, changed, a tab has entered
@@ -29,7 +31,7 @@ func servicesOpen(root string) {
 	}
 	go func() {
 		for _, ps := range projectServices {
-			if found := ps.sign(root); found != "" {
+			if found := packageBelow(root, ps.in); found != "" {
 				ps.warm(root, found)
 			}
 		}
@@ -41,22 +43,51 @@ func isFile(p string) bool {
 	return err == nil && st.Mode().IsRegular()
 }
 
-// tsSign gives the tsserver.js of root, or of a folder of root's first level
-// that has a package.json; "" when there is none.
-func tsSign(root string) string {
-	ts := func(dir string) string { return filepath.Join(dir, "node_modules", "typescript", "lib", "tsserver.js") }
-	if p := ts(root); isFile(p) {
+// packageBelow looks for a package of the project in root, then in the folders
+// of root's first level that have a package.json. in gives the path of the
+// package in one folder, "" when it is not there (tsIn, lintIn).
+func packageBelow(root string, in func(dir string) string) string {
+	if p := in(root); p != "" {
 		return p
 	}
 	list, _ := os.ReadDir(root)
 	for _, e := range list {
 		if n := e.Name(); e.IsDir() && n != "node_modules" && !strings.HasPrefix(n, ".") {
-			if dir := filepath.Join(root, n); isFile(filepath.Join(dir, "package.json")) && isFile(ts(dir)) {
-				return ts(dir)
+			if dir := filepath.Join(root, n); isFile(filepath.Join(dir, "package.json")) {
+				if p := in(dir); p != "" {
+					return p
+				}
 			}
 		}
 	}
 	return ""
+}
+
+// packageAbove looks for a package from the folder of file up to root.
+func packageAbove(root, file string, in func(dir string) string) string {
+	for dir := filepath.Dir(file); ; {
+		if p := in(dir); p != "" {
+			return p
+		}
+		parent := filepath.Dir(dir)
+		if dir == root || parent == dir || !strings.HasPrefix(dir, root) {
+			return ""
+		}
+		dir = parent
+	}
+}
+
+// stopProc kills the process of a service and waits up to 3 s for it to be
+// reaped (done is closed then); nothing when there is none (cmd nil).
+func stopProc(cmd *exec.Cmd, done <-chan struct{}) {
+	if cmd == nil {
+		return
+	}
+	termKill(cmd, true)
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+	}
 }
 
 var tsSourceExt = map[string]bool{".ts": true, ".tsx": true, ".js": true, ".jsx": true}

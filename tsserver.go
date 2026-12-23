@@ -151,24 +151,17 @@ func tsHash(text string) uint64 {
 	return h.Sum64()
 }
 
-// tsFind looks for typescript's tsserver.js from the folder of file up to root.
-func tsFind(root, file string) string {
-	for dir := filepath.Dir(file); ; {
-		p := filepath.Join(dir, "node_modules", "typescript", "lib", "tsserver.js")
-		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
-			return p
-		}
-		parent := filepath.Dir(dir)
-		if dir == root || parent == dir || !strings.HasPrefix(dir, root) {
-			return ""
-		}
-		dir = parent
+// tsIn gives the tsserver.js of the typescript in dir, "" when there is none.
+func tsIn(dir string) string {
+	if p := filepath.Join(dir, "node_modules", "typescript", "lib", "tsserver.js"); isFile(p) {
+		return p
 	}
+	return ""
 }
 
 // tsFor gives the service for file, nil when there is no typescript.
 func tsFor(root, file string) *tsService {
-	tsjs := tsFind(root, file)
+	tsjs := packageAbove(root, file, tsIn)
 	tsStopOther(root)
 	tsMu.Lock()
 	defer tsMu.Unlock()
@@ -246,17 +239,11 @@ func (sv *tsService) stop() {
 	sv.mu.Lock()
 	cmd, done := sv.cmd, sv.done
 	sv.mu.Unlock()
-	if cmd == nil {
-		return
-	}
-	termKill(cmd, true)
-	select {
-	case <-done:
-	case <-time.After(3 * time.Second):
-	}
+	stopProc(cmd, done)
 }
 
-// tsNode finds node as Live does: on the PATH of the user's shell (asked once,
+// tsNode finds node, for the services and for Live, and the environment to run
+// it in: on the PATH of the user's shell (asked once,
 // the first time may take a second), else on the server's.
 func tsNode() (string, []string, error) {
 	env, node := os.Environ(), ""
