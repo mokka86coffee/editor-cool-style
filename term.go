@@ -515,14 +515,31 @@ func gitTop(root string) (string, bool) {
 }
 
 // gitPlace is gitTop and where root sits under it: "" at the top, "web/" one
-// level down.
+// level down. No git process: the top is workTop's (repo.go).
 func gitPlace(root string) (top, prefix string, ok bool) {
-	out, err := git(root, "rev-parse", "--show-toplevel", "--show-prefix")
+	real, err := filepath.EvalSymlinks(root) // as git names it
+	if err != nil || gitRepoMark(real) == "" {
+		return "", "", false
+	}
+	top = workTop(real)
+	if real == top {
+		return top, "", true
+	}
+	rel, err := filepath.Rel(top, real)
 	if err != nil {
 		return "", "", false
 	}
-	top, prefix, _ = strings.Cut(string(out), "\n")
-	return strings.TrimSpace(top), strings.TrimSpace(prefix), true
+	prefix = filepath.ToSlash(rel) + "/"
+	if strings.HasPrefix(prefix, ".git/") { // git's own folder is no work tree
+		return "", "", false
+	}
+	return top, prefix, true
+}
+
+// gitRefuses: git does not work in this folder at all (no git, a broken repository or somebody else's), so for the page there is none.
+func gitRefuses(top string) bool {
+	_, err := git(top, "rev-parse", "--show-toplevel")
+	return err != nil
 }
 
 // statusHead reads the header of "git status --porcelain -b" (LC_ALL=C):
@@ -599,7 +616,7 @@ func badRepoPath(f string) bool {
 // its lines (a regular file only, never through a symlink; at most 200 files
 // and 8 MB per call), a binary, too big or uncounted file has -1 in both.
 // "branch" is the one HEAD points at, even before its first commit; a detached
-// HEAD has none. The page asks often, so this is four git processes, no more.
+// HEAD has none. The page asks often, so this is three git processes, no more.
 func (s *server) gitChanges(root string) map[string]any {
 	top, prefix, ok := gitPlace(root)
 	if !ok {
@@ -608,6 +625,9 @@ func (s *server) gitChanges(root string) map[string]any {
 	// the header needs only whether there is an upstream, not how far away it is
 	out, err := git(top, "status", "--porcelain", "-b", "--no-ahead-behind", "-z", "--untracked-files=all")
 	if err != nil {
+		if gitRefuses(top) {
+			return map[string]any{"ok": true, "none": true}
+		}
 		return fail("git status failed")
 	}
 	files := []map[string]any{}
@@ -666,7 +686,7 @@ func (s *server) gitChanges(root string) map[string]any {
 // left out: a merge conflict stays unresolved until it is fixed on disk.
 func (s *server) gitChangesAdd(root string) map[string]any {
 	if top, ok := gitTop(root); ok {
-		if _, err := addAll(top); err != nil {
+		if _, err := addAll(top); err != nil && !gitRefuses(top) {
 			return fail("git could not change the index")
 		}
 	}

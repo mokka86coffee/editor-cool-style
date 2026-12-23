@@ -47,13 +47,23 @@ function stale(h) {
 addEventListener('focus', () => { if (online) { if (away) enter(false); else call('hello').then(h => { if (!stale(h) && h.rev) repoTake(h); }).catch(() => {}); } });
 // ---- the repository: the server says when it is another one (repo.go), the page never asks after its own actions ----
 // rev and frev: the last state taken and the last one with other changed files; head: the folder and the commit of HEAD; watch: the server hears of every change from the system
-const repo = { rev: 0, frev: 0, head: '', watch: false };
+// list: the answer (a promise) with the changed files of this state, asked for once however many want it: repoList
+const repo = { rev: 0, frev: 0, head: '', watch: false, list: null, listDir: '' };
 function repoTake(o) {   // the event "repo", or the answer of hello, which carries the same fields
   if (away || (myDir && o.dir !== myDir) || o.rev < repo.rev) return;                       // the state of another tab's folder, or an answer older than an event
   const files = o.frev !== repo.frev, head = o.dir + '\n' + o.oid, moved = head !== repo.head;
+  if (o.rev !== repo.rev) repo.list = null;
   repo.rev = o.rev; repo.frev = o.frev; repo.head = head;
   if (!!o.watch !== repo.watch) { repo.watch = !!o.watch; emit('repo:watch', repo.watch); }
   emit('repo', o.branch); if (files) emit('repo:files'); if (moved) emit('repo:head');
+}
+// the changed files (gitchanges) for the radar and the commit window: one request after a change, the later askers get the same answer. fresh: ask
+// git now, after an action of one's own whose event is still on its way. add: the server takes everything into the index first (the window opens)
+function repoList(fresh, add) {
+  if (!fresh && repo.list && repo.listDir === myDir) return repo.list;
+  const p = repo.list = add ? call('gitchanges', { def: true }) : call('gitchanges'); repo.listDir = myDir;
+  p.catch(() => { if (repo.list === p) repo.list = null; });
+  return p;
 }
 on('ws:session', () => sessLost()); on('ws:live', o => onLive(o)); on('ws:term', o => onTerm(o)); on('ws:commit', o => onCommit(o)); on('ws:repo', repoTake);
 on('ws:changed', o => onDiskChange(o.path, o.mtime, false)); on('ws:gone', o => onDiskChange(o.path, o.mtime, true));

@@ -21,11 +21,14 @@ const repoPause = 150 * time.Millisecond
 type repoState struct {
 	run sync.Mutex // held over a whole check: one at a time, so an older answer never replaces a newer one
 
-	mu    sync.Mutex // over the fields below, for assignments only
-	seen  bool       // the page is in the session and on the screen; while it is not, nothing is checked
-	dirty bool       // touched since the last check began
-	armed bool       // the timer of the next check is set
-	info  repoInfo   // info.rev is 0 until the first check
+	mu    sync.Mutex  // over the fields below, for assignments only
+	seen  bool        // the page is in the session and on the screen; while it is not, nothing is checked
+	dirty bool        // touched since the last check began
+	armed bool        // the timer of the next check is set
+	timer *time.Timer // that timer
+	hold  int         // commands going on that change it step by step: repoHold
+	began time.Time   // when the check began whose answer is remembered; zero when git gave none
+	info  repoInfo    // info.rev is 0 until the first check
 }
 
 type repoInfo struct {
@@ -46,9 +49,15 @@ var repoOps = map[string]bool{"save": true, "gitstage": true, "gitfetch": true, 
 
 // repoTouch says that the repository may have changed: a check follows shortly, or when the page is seen again. It takes no lock of a
 // socket and never waits for git.
-func (s *server) repoTouch() {
+func (s *server) repoTouch() { s.repoTouchAt(time.Now()) }
+
+// repoTouchAt is repoTouch for a change that had happened by then: a check that began later has seen it already.
+func (s *server) repoTouchAt(at time.Time) {
 	s.repo.mu.Lock()
 	defer s.repo.mu.Unlock()
+	if at.Before(s.repo.began) {
+		return
+	}
 	s.repo.dirty = true
 	s.repoArm()
 }
@@ -56,11 +65,11 @@ func (s *server) repoTouch() {
 // repoArm sets the timer when there is something to check and someone to tell. Called under repo.mu.
 func (s *server) repoArm() {
 	r := &s.repo
-	if !r.dirty || !r.seen || r.armed {
+	if !r.dirty || !r.seen || r.armed || r.hold > 0 {
 		return
 	}
 	r.armed = true
-	time.AfterFunc(repoPause, func() {
+	r.timer = time.AfterFunc(repoPause, func() {
 		r.mu.Lock()
 		r.armed = false
 		r.mu.Unlock()
@@ -69,6 +78,22 @@ func (s *server) repoArm() {
 		}
 		s.repoCheck(s.rootDir(), false)
 	})
+}
+
+// repoHold puts the checks off until the returned function is called, and the pause after it: one check sees all that a command does.
+func (s *server) repoHold() (release func()) {
+	s.repo.mu.Lock()
+	defer s.repo.mu.Unlock()
+	s.repo.hold++
+	if s.repo.armed && s.repo.timer.Stop() {
+		s.repo.armed = false
+	}
+	return func() {
+		s.repo.mu.Lock()
+		defer s.repo.mu.Unlock()
+		s.repo.hold--
+		s.repoArm()
+	}
 }
 
 // repoSeen: the page is on the screen (hello, "seen"), or no longer is.
@@ -83,6 +108,7 @@ func (s *server) repoSeen(on bool) {
 func (s *server) repoForget() {
 	s.repo.mu.Lock()
 	defer s.repo.mu.Unlock()
+	s.repo.began = time.Time{}
 	s.repo.info = repoInfo{rev: s.repo.info.rev, frev: s.repo.info.frev}
 }
 
@@ -102,6 +128,7 @@ func (s *server) repoCheck(dir string, force bool) repoInfo {
 	r.dirty = false // before git runs: a touch from now on asks for one more check
 	r.mu.Unlock()
 
+	began := time.Now()
 	now := repoRead(dir)
 	if now.watch = s.watchWhole(dir); now.watch {
 		now.sig += " watch"
@@ -113,6 +140,9 @@ func (s *server) repoCheck(dir string, force bool) repoInfo {
 		s.repoArm()
 		r.mu.Unlock()
 		return now
+	}
+	if r.began = began; now.oid == "" { // git did not answer
+		r.began = time.Time{}
 	}
 	old := r.info
 	if now.sig == old.sig {

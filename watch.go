@@ -40,13 +40,14 @@ var watchOps = map[string]time.Duration{"hello": 0, "chroot": 0, "open": 0, "sav
 type watcher struct {
 	mu      sync.Mutex // over the fields below, for assignments only
 	timer   *time.Timer
-	at      time.Time    // when timer fires
-	outside bool         // the next check was asked by the system
-	last    time.Time    // when the last such check began
-	fired   map[int]bool // what the system named since the last check; true: the thing itself was removed or renamed
-	lost    bool         // the system stopped telling
-	hold    int          // saves going on: watchHold
-	whole   string       // the root all of whose repository is watched, "" when it is not: watchWhole
+	at      time.Time         // when timer fires
+	outside bool              // the next check was asked by the system
+	last    time.Time         // when the last such check began
+	heard   map[int]time.Time // when the system named it last
+	fired   map[int]bool      // what the system named since the last check; true: the thing itself was removed or renamed
+	lost    bool              // the system stopped telling
+	hold    int               // saves going on: watchHold
+	whole   string            // the root all of whose repository is watched, "" when it is not: watchWhole
 
 	run    sync.Mutex // held over a whole check; over the fields below
 	sys    *sysWatch  // nil until the first check, and for good when noSys
@@ -58,6 +59,7 @@ type watcher struct {
 	repo   string            // gitRepoMark of the folder
 	git    []string          // the places of that repository
 	deaf   bool              // the system does not tell about some of them
+	anew   bool              // this check armed something: what happened there before that is not known
 	tree   watchTree
 }
 
@@ -119,10 +121,10 @@ func (s *server) watchListen(sys *sysWatch) {
 			return
 		}
 		if w.fired == nil {
-			w.fired = map[int]bool{}
+			w.fired, w.heard = map[int]bool{}, map[int]time.Time{}
 		}
 		for id, gone := range hits {
-			w.fired[id] = w.fired[id] || gone
+			w.fired[id], w.heard[id] = w.fired[id] || gone, time.Now()
 		}
 		w.outside = true
 		if w.hold == 0 {
@@ -143,8 +145,8 @@ func (s *server) watchCheck() {
 	if w.outside {
 		w.outside, w.last = false, time.Now()
 	}
-	fired, lost := w.fired, w.lost
-	w.fired, w.lost = nil, false
+	fired, lost, heard := w.fired, w.lost, w.heard
+	w.fired, w.heard, w.lost = nil, nil, false
 	w.mu.Unlock()
 	if lost && w.sys != nil {
 		for p := range w.armed {
@@ -154,13 +156,19 @@ func (s *server) watchCheck() {
 		w.sys, w.noSys, w.armed, w.byID = nil, true, nil, nil
 	}
 
+	w.anew = false
+	var told time.Time // when git's folders last moved; reading a file of the work tree is heard too and does not count
 	touched, hit, all, stale := false, false, false, map[string]bool{}
 	for id, gone := range fired {
 		if id < 0 { // the system dropped some events: anything may have happened
 			touched, all = true, true
 		}
 		for _, p := range append([]string(nil), w.byID[id]...) {
-			touched = touched || w.armed[p].git
+			if w.armed[p].git {
+				if touched = true; told.Before(heard[id]) {
+					told = heard[id]
+				}
+			}
 			if dir, in := w.tree.has[p]; in && (gone || w.moved(p)) {
 				w.tree.owed, hit = true, true
 				if gone {
@@ -213,10 +221,11 @@ func (s *server) watchCheck() {
 	if w.noSys {
 		w.treeSync("", nil, false)
 	}
-	turned := w.setWhole(whole) // the page has to know who asks from now on
+	turned := w.setWhole(whole)                                                               // the page has to know who asks from now on
+	known := touched && !told.IsZero() && !all && !lost && !turned && !w.anew && !w.tree.owed // git's folders alone, watched all along: it had happened when it was heard
 	for _, c := range conns {
 		if s.watchTell(c, root) {
-			touched = true
+			touched, known = true, false
 		}
 	}
 	if touched || !w.tree.owed {
@@ -224,7 +233,9 @@ func (s *server) watchCheck() {
 	} else {
 		touched = s.treeDue(hit)
 	}
-	if touched && !w.noSys || turned {
+	if known && !w.noSys {
+		s.repoTouchAt(told) // a command of the page has been checked at its own end already
+	} else if touched && !w.noSys || turned {
 		s.repoTouch()
 	}
 	if tick && len(files) > 0 {
@@ -407,6 +418,7 @@ func (w *watcher) armOne(p watchPlace) error {
 			return err
 		}
 		w.armed[p.path] = watchMark{id, st, p.git}
+		w.anew = true
 		w.byID[id] = append(w.byID[id], p.path)
 		var now fs.FileInfo
 		if now, err = os.Stat(p.path); err == nil && os.SameFile(st, now) {

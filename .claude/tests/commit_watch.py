@@ -11,6 +11,9 @@
 #   W9 an upstream set in the terminal (git push -u) takes "ещё не на сервере" away
 #   W10 an answer older than the last change that comes late does not leave an old list
 #   W8 "выбрать все" over many files: the events of its own git add do not paint the old ticks back, every file is staged
+#   W11 opening asks for the list three times at most (taking everything, when the hooks are through, after the event), the radar included, and not for the log; after the window is stopped and the disk pressed again
+#      the ticks stay while git takes the new edits
+#   W12 a file the pre-commit hook wrote into in place, not added: shown as changed again when git is ready, without an event
 #   python3 .claude/tests/commit_watch.py [binary]      (no binary: build this tree)
 import os, sys, subprocess, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
@@ -101,5 +104,24 @@ with browser() as br:
     allon = waits(pg, lambda s: ev(pg, "cm.phase === 'ready'") and not git(d, 'diff', '--name-only').split() and not git(d, 'ls-files', '-o').split(), 'all staged', 12)
     time.sleep(1); ticks = ev(pg, "[...$('cmFiles').querySelectorAll('input')].map(b => b.checked)")
     check('W8 "выбрать все" over many files: all staged and ticked, one row each', allon and all(ticks) and len(ticks) == ev(pg, 'cmList.length'), (git(d, 'status', '--short'), ticks))
+
+    # W11: the window opens anew over an edit the radar knows already
+    key(pg, 'Escape'); wait(pg, "$('cm').hidden", 'the window to close', 5); open(os.path.join(d, 'a.txt'), 'a').write('five\n'); time.sleep(2.5)
+    ev(pg, "(() => { window.__log = 0; const c0 = call; call = (op, a) => { if (op === 'gitlog') __log++; return c0(op, a); }; })()"); n0 = ev(pg, '__chg')
+    key(pg, 'Alt+k'); wait(pg, "!$('cm').hidden && cm.phase === 'ready'", 'ready', 10); time.sleep(2.5); n = ev(pg, '__chg') - n0; head = ev(pg, 'cm.head')
+    check('W11a opening: 3 gitchanges at most, no gitlog, HEAD is known', n <= 3 and ev(pg, '__log') == 0 and head == git(d, 'rev-parse', 'HEAD').strip(), (n, ev(pg, '__log'), head))
+    pg.click('#cmStop'); wait(pg, "cm.phase === 'bad'", 'stopped', 5); time.sleep(1); open(os.path.join(d, 'a.txt'), 'a').write('six\n'); open(os.path.join(d, 'last.txt'), 'w').write('l\n'); time.sleep(1.5)
+    ev(pg, "(() => { window.__off = 0; const p0 = cmFilesPaint; cmFilesPaint = (r, all) => { p0(r, all); if (/^(hook|ready)$/.test(cm.phase) && $('cmFiles').querySelector('input:not(:checked)')) __off++; }; })()")
+    ev(pg, "void (window.__repo = topics.get('ws:repo'), topics.set('ws:repo', []))")          # the event of the add is late: git is ready before it
+    ev(pg, 'cmDisk()'); wait(pg, "cm.phase === 'ready'", 'ready once more', 10); time.sleep(1); ev(pg, "void topics.set('ws:repo', __repo)")
+    check('W11b the disk after a stop: the ticks never go out', ev(pg, '__off') == 0 and 'last.txt' in git(d, 'diff', '--cached', '--name-only').split(), ev(pg, '__off'))
+
+    # W12: a hook writes into a file in place and does not add it (prettier --write); the system does not tell of it: the events are cut off
+    key(pg, 'Escape'); wait(pg, "$('cm').hidden", 'the window to close', 5); time.sleep(2)
+    hook = os.path.join(d, '.git', 'hooks', 'pre-commit'); open(hook, 'w').write('#!/bin/sh\necho hook >> a.txt\n'); os.chmod(hook, 0o755); open(os.path.join(d, 'a.txt'), 'a').write('seven\n'); time.sleep(2.5)
+    ev(pg, "void (window.__repo = topics.get('ws:repo'), topics.set('ws:repo', []))")
+    key(pg, 'Alt+k'); wait(pg, "!$('cm').hidden && cm.phase === 'ready'", 'ready after the hook', 10)
+    check('W12 a hook rewrote a file in place: "изменён ещё раз" at once', waits(pg, "%s.length === 2" % rows('a.txt'), 'a.txt twice', 3), ev(pg, 'cmList'))
+    ev(pg, "void topics.set('ws:repo', __repo)"); os.remove(hook)
     check('no page errors', not pg.errs, pg.errs[:3])
 done('commit_watch')

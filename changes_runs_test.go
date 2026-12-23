@@ -9,7 +9,7 @@ import (
 )
 
 // The page asks "gitchanges" on every save, on every focus of the window and
-// every 2 seconds while the commit window is open: it must cost four git
+// every 2 seconds while the commit window is open: it must cost three git
 // processes, and the branch, the upstream and the prefix read from the header
 // of git status must be what the separate git commands say.
 func TestChangesRuns(t *testing.T) {
@@ -85,29 +85,29 @@ func TestChangesRuns(t *testing.T) {
 
 	t.Run("upstream", func(t *testing.T) {
 		dir := clone(t)
-		check(t, dir, "main", true, 4)
+		check(t, dir, "main", true, 3)
 		commit(t, dir, "2\n") // ahead of it
-		check(t, dir, "main", true, 4)
+		check(t, dir, "main", true, 3)
 	})
 	t.Run("no upstream", func(t *testing.T) {
 		dir := clone(t)
 		g(t, dir, "checkout", "-q", "--no-track", "-b", "feat/a.b-ветка")
-		check(t, dir, "feat/a.b-ветка", false, 4)
+		check(t, dir, "feat/a.b-ветка", false, 3)
 	})
 	t.Run("upstream is a local branch", func(t *testing.T) {
 		dir := clone(t)
 		g(t, dir, "checkout", "-q", "--track", "-b", "side", "main")
-		check(t, dir, "side", true, 4)
+		check(t, dir, "side", true, 3)
 	})
 	t.Run("upstream is gone", func(t *testing.T) {
 		dir := clone(t)
 		g(t, dir, "branch", "-d", "-r", "origin/main")
-		check(t, dir, "main", false, 4)
+		check(t, dir, "main", false, 3)
 	})
 	t.Run("detached", func(t *testing.T) {
 		dir := clone(t)
 		g(t, dir, "checkout", "-q", "--detach")
-		check(t, dir, "", false, 4)
+		check(t, dir, "", false, 3)
 	})
 	t.Run("rebase stopped on a conflict", func(t *testing.T) {
 		dir := clone(t)
@@ -118,27 +118,27 @@ func TestChangesRuns(t *testing.T) {
 		if _, ok := say(dir, "rebase", "side"); ok {
 			t.Fatal("no conflict")
 		}
-		check(t, dir, "", false, 4)
+		check(t, dir, "", false, 3)
 	})
 	// with no commits the base of the diff is the empty tree, one process more
 	t.Run("no commits", func(t *testing.T) {
 		dir := t.TempDir()
 		g(t, dir, "init", "-q", "-b", "fresh")
-		check(t, dir, "fresh", false, 5)
+		check(t, dir, "fresh", false, 4)
 	})
 	t.Run("no commits, upstream is gone", func(t *testing.T) { // a clone of an empty repository
 		dir := clone(t)
 		g(t, dir, "checkout", "-q", "--orphan", "fresh")
 		g(t, dir, "config", "branch.fresh.remote", "origin")
 		g(t, dir, "config", "branch.fresh.merge", "refs/heads/fresh")
-		check(t, dir, "fresh", false, 6)
+		check(t, dir, "fresh", false, 5)
 	})
 	t.Run("no commits, upstream is there", func(t *testing.T) { // git status calls it gone too
 		dir := clone(t)
 		g(t, dir, "checkout", "-q", "--orphan", "fresh")
 		g(t, dir, "config", "branch.fresh.remote", "origin")
 		g(t, dir, "config", "branch.fresh.merge", "refs/heads/main")
-		check(t, dir, "fresh", true, 6)
+		check(t, dir, "fresh", true, 5)
 	})
 	t.Run("not a repository", func(t *testing.T) {
 		if r := (&server{}).gitChanges(t.TempDir()); r["ok"] != true || r["none"] != true {

@@ -158,7 +158,8 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 			return s.gitChangesAdd(root)
 		}
 		return s.gitChanges(root)
-	case "gitprep":
+	case "gitprep": // it stages, then git commit begins with a lock of the index: one check after both
+		defer s.repoHold()()
 		return s.gitPrep(c, r, root)
 	case "gitmsg":
 		return s.gitMsg(c, r)

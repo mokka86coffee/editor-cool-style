@@ -30,7 +30,7 @@ function rdWake() { if (!rd.old || gitOpen || (!rdOn() && !oc.on)) return; clear
 on('repo:files', rdSoon); on('repo', () => rdWake()); addEventListener('resize', () => rdWake());
 async function rdLoad() {
   const my = ++rd.seq; let r; rd.old = false; clearTimeout(rd.soon);
-  try { r = await call('gitchanges'); } catch (e) { r = { err: true }; }
+  try { r = await repoList(); } catch (e) { r = { err: true }; }
   if (my !== rd.seq) return;                                                       // a later request is on its way: only the latest paints
   if (r.err) rd.old = true;
   rd.chg = []; rd.msg = r.none ? 'папка не под git' : r.err || !r.ok ? 'изменения не получены' : '';

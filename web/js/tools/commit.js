@@ -39,7 +39,7 @@ function cmWake() { clearTimeout(cm.wakeT); if (!cmEl.hidden) cm.wakeT = setTime
 // cmPeek moves cmChgSeq and drops its answer: what is painted always answers the latest request, and a change told meanwhile is asked for after it.
 async function cmAsk() {
   cm.old = false; cm.asking = (cm.asking || 0) + 1;
-  try { return await call('gitchanges'); } catch (e) { cm.old = true; throw e; } finally { cm.asking--; cmWake(); }
+  try { return await repoList(true); } catch (e) { cm.old = true; throw e; } finally { cm.asking--; cmWake(); }
 }
 async function cmPeek() {
   const can = () => !cmEl.hidden && !document.hidden && !cm.opening && !cm.asking && !cm.staging && !cm.restart && /^(ready|bad|done|pushfail)$/.test(cm.phase);
@@ -47,7 +47,7 @@ async function cmPeek() {
   cm.peeking = true;
   try {
     while (cm.old && can()) {
-      const my = cmChgSeq; cm.old = false; const r = await call('gitchanges');
+      const my = cmChgSeq; cm.old = false; const r = await repoList();
       if (r.none) return;
       if (my !== cmChgSeq || !can()) { cm.old = true; continue; }
       const all = cm.paintAll && cm.phase === 'bad' && cmAgain(r).all;                      // a list painted "all ticked" (a failed try that took everything) stays so while that holds
@@ -144,9 +144,9 @@ function cmAgain(r) {
   if (cm.all && [...took].some(p => here.has(p)) && [...took].every(p => !here.has(p) || here.get(p).staged)) return { all: true, again: [] };
   return { all: false, again: r.files.filter(f => took.has(f.path) && f.partly) };
 }
-async function cmRestage(files) {
+async function cmRestage(files) {                                                           // repo.list goes even with no files: the disk pressed again (cmRetry) stands on it, or the list from before "git add -A" would put the ticks out
   cm.staging = (cm.staging || 0) + 1;
-  try { for (const f of files) { await call('gitstage', { path: f.path, push: true }); f.partly = false; } } finally { cm.staging--; cmWake(); }
+  try { for (const f of files) { await call('gitstage', { path: f.path, push: true }); f.partly = false; } } finally { repo.list = null; cm.staging--; cmWake(); }
 }
 async function cmSaveDirty() {                                                              // D138: unsaved buffers go to disk first, the way Cmd+S saves them (formatter included)
   const ds = order.filter(d => d.dirty), back = cur; if (!ds.length) return true;
@@ -164,7 +164,7 @@ async function cmOpen() {
   cm.opening = true;
   try {
     if (!await cmSaveDirty()) return flash('не все файлы сохранены: коммит не запускаю', true);   // a save still formatting returns without a word (docs.js)
-    let r; cm.old = false; try { r = await call('gitchanges', { def: true }); } catch (e) { return flash(ERR[e.message] || 'git не ответил', true); }   // D144: opening takes everything ("git add -A" on the server, a merge conflict fixed on disk included); a tick taken off lives only while the window is open
+    let r; cm.old = false; try { r = await repoList(true, true); } catch (e) { return flash(ERR[e.message] || 'git не ответил', true); }   // D144: opening takes everything ("git add -A" on the server, a merge conflict fixed on disk included); a tick taken off lives only while the window is open
     if (r.none) return flash('здесь нет репозитория', true);
     if (!r.files.length) return flash('нечего коммитить: изменений нет');
     cmFilesPaint(r, false); cmMsg.value = lsGet('beacon-commit-msg', '') || ''; $('cmPush').checked = !!lsGet('beacon-commit-push', 1); $('cmNoHook').checked = false; cm.closing = false; cmNote('');
@@ -177,7 +177,7 @@ async function cmPrep(all) {                                                    
   cm.all = !!all; cm.took = new Set([...$('cmFiles').querySelectorAll('input')].filter(b => b.checked).map(b => cmList[+b.dataset.i]).filter(f => f && (all || !f.partly)).map(f => f.path));   // what this try takes (cmAgain)
   cm.phase = 'hook'; cm.armed = false; cm.restart = false; cmBusy = true; cmOut.textContent = ''; cmLine = null; cmCarry = ''; $('cmRun').textContent = '';
   cmAdd('запускаю git…', 'idle'); cmState('hook', 'идут проверки'); cmClock(true);
-  cm.head = null; const prep = cm.prep = (cm.prep || 0) + 1; call('gitlog').then(r => { if (cm.prep === prep) cm.head = r.head || ''; }).catch(() => {});   // HEAD before this commit: a save cut off half-way is checked against it (cmDisk)
+  cm.head = null; const prep = cm.prep = (cm.prep || 0) + 1; if (repo.watch && repo.head) cm.head = repo.head.slice(repo.head.lastIndexOf('\n') + 1); else call('gitlog').then(r => { if (cm.prep === prep) cm.head = r.head || ''; }).catch(() => {});   // HEAD before this commit: a save cut off half-way is checked against it (cmDisk)
   cm.nohook = $('cmNoHook').checked; let r; try { r = await call('gitprep', { def: !!all, noHook: cm.nohook }); }
   catch (e) { const why = e && e.message || 'ошибка'; if (cm.phase !== 'hook') return; if (why === 'cancelled' && cm.restart === true) return cmPrep(false); return cmFail(why === 'busy' ? 'прошлый запуск git ещё не закончился: попробуйте через пару секунд' : why === 'offline' ? offMsg() : 'сервер ответил: ' + (ERR[why] || why)); }   // not hook: haltRuns already said why
   if (r.markers || r.markErr) {                                                             // D144: a file is still in conflict (unresolved, or a conflict block in it), or git could not tell: git is not started
@@ -190,6 +190,7 @@ async function cmPrep(all) {                                                    
 function cmReady(o) {                                                                       // the hooks are through and git is waiting for the message
   cm.phase = 'ready'; cmClock(false); cmAdd(cm.nohook ? '✔ проверки пропущены · git ждёт сообщение' : '✔ проверки пройдены · git ждёт сообщение', 'ok'); cmState('rdy', 'жду сообщение');
   if (o.msg && !cmMsg.value.trim()) { cmMsg.value = o.msg; cmGrow(); }                      // what a prepare-commit-msg hook put there, e.g. a ticket number
+  // asked anew, never from memory: a hook that wrote into a file in place (prettier --write) is not heard by the watching of the folders
   const my = ++cmChgSeq; cmAsk().then(r2 => { if (my === cmChgSeq && !r2.none && cm.phase === 'ready') { cmFilesPaint(r2, false); cmPaint(); } else cm.old = true; }).catch(() => {});
   if (cm.armed) cmSubmit(); else snd('tick');
 }
@@ -272,7 +273,7 @@ async function cmToggle(boxes) {                                                
   ++cmChgSeq;                                                                               // a file list asked for before these ticks changed must not paint the old ones back
   cm.staging = (cm.staging || 0) + 1;
   try { for (const b of boxes) if (b.checked || !b.dataset.b) await call('gitstage', { path: cmList[+b.dataset.i].path, push: b.checked }); } catch (e) { cmNote('git не смог изменить набор файлов'); }   // "изменён ещё раз" unticked: nothing to take back
-  if (boxes.some(b => (cmList[+b.dataset.i] || {}).partly)) { const my = ++cmChgSeq; try { const r = await cmAsk(); if (my === cmChgSeq && !r.none) cmFilesPaint(r, false); } catch (e) {} }   // C1: the two rows of a file become one
+  if (boxes.some(b => (cmList[+b.dataset.i] || {}).partly)) { const my = ++cmChgSeq; try { const r = await cmAsk(); if (my === cmChgSeq && !r.none) cmFilesPaint(r, false); } catch (e) {} } else repo.list = null;   // C1: the two rows of a file become one. A list asked for before these ticks is no answer any more
   cm.staging--; cmWake();
   cmPaint();
   if (cm.restart === 'fresh') return;                                                     // starting over already (cmRetry): it reads the new ticks
