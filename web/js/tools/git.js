@@ -20,7 +20,7 @@ addEventListener('message', async e => {
   }
 });
 
-// ---- current branch under the GIT mark: from the event "repo"; the question every few seconds is for changes made outside the editor (the server answers it and tells a change as the event) ----
+// ---- current branch under the GIT mark: from the event "repo"; the question every few seconds is only for a server that does not hear of changes made outside the editor (repo.watch: Windows, a network volume, a very large project) ----
 const GITMARK = { '=': 'есть конфликты слияния', '$': 'есть спрятанное в stash', '✘': 'есть удалённые файлы', '»': 'есть переименованные файлы', '!': 'есть изменённые файлы', '+': 'есть подготовленное к коммиту (stage)', '?': 'есть новые неотслеживаемые файлы' };
 let gitOp = '', gitOpDir = null;                                                          // the operation the repository is in: merge, rebase, cherry or '' (tools/conflict.js names the sides by it), and the folder it was read for
 function paintBranch(r) {                                                                   // the same marks as in a shell prompt: [$+] ⇡2 ⇣1
@@ -40,7 +40,9 @@ function paintBranch(r) {                                                       
 }
 let branchSeq = 0;                                                                          // only the latest branch request paints (answers can come out of order)
 function readBranch() { if (online && !document.hidden) { const my = ++branchSeq; call('branch').then(r => { if (my === branchSeq) paintBranch(r); }).catch(() => {}); } }
-setInterval(readBranch, 4000); paintBranch(null);
+let branchT = 0;
+function pollBranch(on) { clearInterval(branchT); branchT = on ? setInterval(readBranch, 4000) : 0; }
+pollBranch(true); on('repo:watch', w => pollBranch(!w)); paintBranch(null);
 on('repo', r => { branchSeq++; paintBranch(r); });                                         // newer than any answer still on its way
 
 $('rootBtn').addEventListener('click', () => palette('dirs'));

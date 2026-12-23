@@ -1,7 +1,7 @@
 # Р56: the window in front again asks the server hello (and the strip its meets), and the server looks at the repository once; what changed outside comes as
 # the event "repo". A radar or a HEAD that could not be read is read at the next focus. Counts git processes of the server and the messages of the socket.
-# The branch poll of 4 s is taken out of the page: a commit made outside is told by the server, which watches .git (watch.go), before any focus; an edit of a
-# file that is not open is told by the focus alone.
+# What is changed outside is told by the server, which watches .git and the work tree (watch.go, watch_tree.go), before any focus. The branch poll of 4 s, there
+# until the server has said that it watches, is taken out of the page.
 from beacon_test import *
 import json
 BIN = os.path.join(TMP, 'shim'); os.makedirs(BIN); LOG = os.path.join(BIN, 'log'); open(LOG, 'w').close(); real = shutil.which('git')
@@ -43,9 +43,9 @@ with browser() as br:
     check('a commit outside: HEAD of the open tab only', r['out'].count('githead') == 1 and ev(pg, "docs.get('b.ts').headStale === true"), r)
     r = focus(pg); check('and the focus after it reads nothing again', quiet(r) if zle else 'githead' not in r['out'], r); check('the tab out of sight still waits to be shown', ev(pg, "docs.get('b.ts').headStale === true"))
     # a failed reading is made again
-    put('c.ts', 'c3\n'); ev(pg, "void __fail.add('gitchanges')"); focus(pg); check('the radar could not be read: said so', ev(pg, 'rd.msg') == 'изменения не получены', ev(pg, 'rd.msg'))
+    FAILED = "rd.msg === 'изменения не получены'"; ev(pg, "void __fail.add('gitchanges')"); put('c.ts', 'c3\n'); check('the radar could not be read: said so', waits(pg, FAILED, 'the failure'), ev(pg, 'rd.msg'))
     r = focus(pg); check('and is read at the next focus', ev(pg, CHG) == 'Mc.ts', [ev(pg, 'rd.msg'), r]); r = focus(pg); check('and only once', quiet(r) if zle else 'gitchanges' not in r['out'], r)
-    put('c.ts', 'c4\n'); ev(pg, "void __fail.add('gitchanges')"); focus(pg); put('d.ts', 'd\n'); g('add', 'd.ts'); ev(pg, 'readBranch()'); check('or at the next event', waits(pg, CHG + " === 'Ad.ts Mc.ts'", 'radar'), ev(pg, CHG))
+    ev(pg, "void __fail.add('gitchanges')"); put('c.ts', 'c4\n'); waits(pg, FAILED, 'the failure'); put('d.ts', 'd\n'); g('add', 'd.ts'); ev(pg, 'readBranch()'); check('or at the next event', waits(pg, CHG + " === 'Ad.ts Mc.ts'", 'radar'), ev(pg, CHG))
     put('a.ts', BIG); wait(pg, "!ta.value.endsWith('more\\n')", 'the file read again', 10); OLD = MARKED + ' && cur.headStale === true'; NEW = '!(' + MARKED + ') && !cur.headStale'
     check('the marks before the commit', waits(pg, MARKED, 'marks')); ev(pg, "void __fail.add('githead')"); r = outside(pg, 'commit', '-qam', 'three'); check('HEAD could not be read: the marks are old', r['out'].count('githead') == 1 and ev(pg, OLD), r)
     r = focus(pg); check('and is read at the next focus', ev(pg, NEW) and r['out'].count('githead') == 1, r); r = focus(pg); check('HEAD only once', quiet(r) if zle else 'githead' not in r['out'], r)

@@ -32,7 +32,7 @@ async function onDiskChange(path, mtime, gone) {
   } catch (e) {}
 }
 // the page and the server have to be the same build: an old tab on a new server (or the other way round) is the usual reason for "it stopped working"
-const PAGE = '__BEACON_PAGE__', NEED_SERVER = 50;
+const PAGE = '__BEACON_PAGE__', NEED_SERVER = 51;
 if (PAGE === '__BEACON_PAGE__') $('buildTag').hidden = true;                                 // opened as a file: the stamp was never written, so the placeholder stays hidden
 function stale(h) {
   if ((h.v || 0) < NEED_SERVER) { online = false; flashMsg = ['сервер старой версии · остановите его и запустите заново', true]; clearTimeout(flashT); paintTag(); return true; }
@@ -46,12 +46,13 @@ function stale(h) {
 // the window in front again: hello alone. The server looks at the repository once and tells a change as the event "repo". away: is the folder back
 addEventListener('focus', () => { if (online) { if (away) enter(false); else call('hello').then(h => { if (!stale(h) && h.rev) repoTake(h); }).catch(() => {}); } });
 // ---- the repository: the server says when it is another one (repo.go), the page never asks after its own actions ----
-// rev and frev: the last state taken and the last one with other changed files; head: the folder and the commit of HEAD
-const repo = { rev: 0, frev: 0, head: '' };
+// rev and frev: the last state taken and the last one with other changed files; head: the folder and the commit of HEAD; watch: the server hears of every change from the system
+const repo = { rev: 0, frev: 0, head: '', watch: false };
 function repoTake(o) {   // the event "repo", or the answer of hello, which carries the same fields
   if (away || (myDir && o.dir !== myDir) || o.rev < repo.rev) return;                       // the state of another tab's folder, or an answer older than an event
   const files = o.frev !== repo.frev, head = o.dir + '\n' + o.oid, moved = head !== repo.head;
   repo.rev = o.rev; repo.frev = o.frev; repo.head = head;
+  if (!!o.watch !== repo.watch) { repo.watch = !!o.watch; emit('repo:watch', repo.watch); }
   emit('repo', o.branch); if (files) emit('repo:files'); if (moved) emit('repo:head');
 }
 on('ws:session', () => sessLost()); on('ws:live', o => onLive(o)); on('ws:term', o => onTerm(o)); on('ws:commit', o => onCommit(o)); on('ws:repo', repoTake);

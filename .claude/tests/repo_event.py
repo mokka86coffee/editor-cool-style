@@ -1,5 +1,6 @@
 # Р54: the server keeps the state of the repository and tells it as the event "repo" only when it is another one; the page asks nothing by itself.
-# Counts git processes of the server (a counting git first in PATH) and the messages of the socket. The branch poll of 4 s is taken out of the page.
+# Counts git processes of the server (a counting git first in PATH) and the messages of the socket. The branch poll of 4 s, there until the server
+# has said that it watches the work tree, is taken out of the page.
 from beacon_test import *
 import json
 BIN = os.path.join(TMP, 'shim'); os.makedirs(BIN); LOG = os.path.join(BIN, 'log'); open(LOG, 'w').close(); real = shutil.which('git')

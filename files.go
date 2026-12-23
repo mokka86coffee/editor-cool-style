@@ -279,6 +279,7 @@ func (s *server) save(c *conn, r *request, root string) map[string]any {
 	if strings.IndexByte(text, 0) >= 0 || !utf8.ValidString(text) {
 		return fail("not a text file")
 	}
+	defer s.watchHold()()
 	for _, d := range missing {
 		if os.Mkdir(d, 0o755) != nil {
 			return fail("cannot write here")

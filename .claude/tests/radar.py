@@ -122,12 +122,17 @@ with browser() as br:
     end(srv, pg, 'D135 20 changes')
 
     # ---- 30 changes: labels do not overlap each other, the captions or the buttons ----
-    srv, pg = fresh(br, repo(90, list(range(0, 90, 3)), deleted=[1]))
+    #      one time for all the files: the 3 labels go to the first of the list. Left to the millisecond each was written in, they now and then
+    #      stood all around the hovered light, and its own label had no free place left
+    d = repo(90, list(range(0, 90, 3)), deleted=[1]); now = time.time()
+    for r, _, fs in os.walk(d):
+        if '.git' not in r.split(os.sep): [os.utime(os.path.join(r, f), (now, now)) for f in fs]
+    srv, pg = fresh(br, d)
     loaded(pg, 31); labs, bad = labels_clean(pg)
     check('30 changes: flat view; some labels, the rest lights; none overlapping another, a caption or a button', ev(pg, "rd.lay.flat") and 3 <= len(labs) < 31 and not bad, (len(labs), bad[:2]))
-    f = ev(pg, "rd.lay.list[12]"); pg.mouse.move(f['x'], f['y']); time.sleep(.3)
+    f = ev(pg, "rd.lay.list[12]"); own = ev(pg, "rd.labs.has(rd.lay.list[12].path)"); pg.mouse.move(f['x'], f['y']); time.sleep(.3)
     labs, bad = labels_clean(pg)
-    check('hover on a light: its label shown, still no overlaps', ev(pg, "!!rd.hov && rd.hov.f === rd.lay.list[12]")
+    check('hover on a light without a label: its label shown, still no overlaps', not own and ev(pg, "!!rd.hov && rd.hov.f === rd.lay.list[12]")
           and any(f['path'].split('/')[-1].upper() in t.upper() for t in ev(pg, "[...document.querySelectorAll('.rd-lab.on b')].map(b => b.textContent)")) and not bad, (bad[:2], ev(pg, "[rd.hov && rd.hov.f && rd.hov.f.path, rd.lay.list[12].path, [...document.querySelectorAll('.rd-lab.on b')].map(b => b.textContent)]")))
     if SHOTS: pg.screenshot(path=os.path.join(SHOTS, 'radar-30.png'))
     end(srv, pg, '30 changes')

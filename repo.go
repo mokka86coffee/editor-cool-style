@@ -36,6 +36,7 @@ type repoInfo struct {
 	root   string
 	oid    string // the commit of HEAD, "(initial)" before the first one, "" without a repository
 	files  int
+	watch  bool           // the system tells of every change (watchWhole); without it the page asks for the branch every few seconds
 	branch map[string]any // the answer of the command "branch"; never changed once made
 }
 
@@ -87,7 +88,7 @@ func (s *server) repoForget() {
 
 // repoCheck asks git once and, when the state is another one, sends the event "repo" to the sockets of the session. Without force it does
 // nothing if a check that began after the last touch has already answered it. The answer is the state of dir; it is remembered only while
-// dir is the opened folder and the page is seen. Never call it under c.mu: it waits for git and writes to the sockets.
+// dir is the opened folder and the page is seen. Never call it under c.mu: it waits for git.
 func (s *server) repoCheck(dir string, force bool) repoInfo {
 	r := &s.repo
 	r.run.Lock()
@@ -102,6 +103,9 @@ func (s *server) repoCheck(dir string, force bool) repoInfo {
 	r.mu.Unlock()
 
 	now := repoRead(dir)
+	if now.watch = s.watchWhole(dir); now.watch {
+		now.sig += " watch"
+	}
 
 	r.mu.Lock()
 	if !r.seen || dir != s.rootDir() {
@@ -122,11 +126,41 @@ func (s *server) repoCheck(dir string, force bool) repoInfo {
 	r.info = now
 	r.mu.Unlock()
 	for _, c := range s.sessionConns() {
-		ev := map[string]any{"ev": "repo", "dir": s.display(dir)}
-		now.tell(ev)
-		_ = c.push(ev)
+		s.repoPush(c)
 	}
 	return now
+}
+
+// repoPush sends the event "repo" to one socket beside the check, so a page that has stopped reading holds up only itself: when it reads
+// again it hears the last state, not every one it missed.
+func (s *server) repoPush(c *conn) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.repoMiss = c.repoBusy; c.repoBusy {
+		return
+	}
+	c.repoBusy = true
+	go func() {
+		for {
+			s.repo.mu.Lock()
+			now := s.repo.info
+			s.repo.mu.Unlock()
+			var err error
+			if now.root != "" { // forgotten meanwhile: the check of the new folder sends its own
+				ev := map[string]any{"ev": "repo", "dir": s.display(now.root)}
+				now.tell(ev)
+				err = c.push(ev)
+			}
+			c.mu.Lock()
+			if err != nil || !c.repoMiss {
+				c.repoBusy, c.repoMiss = false, false
+				c.mu.Unlock()
+				return
+			}
+			c.repoMiss = false
+			c.mu.Unlock()
+		}
+	}()
 }
 
 // repoTell adds the remembered state of dir to the answer of hello; nothing when there is none yet.
@@ -140,7 +174,7 @@ func (s *server) repoTell(dir string, m map[string]any) {
 }
 
 func (i repoInfo) tell(m map[string]any) {
-	m["rev"], m["frev"], m["branch"], m["oid"], m["files"] = i.rev, i.frev, i.branch, i.oid, i.files
+	m["rev"], m["frev"], m["branch"], m["oid"], m["files"], m["watch"] = i.rev, i.frev, i.branch, i.oid, i.files, i.watch
 }
 
 // repoRead looks at the repository of dir: one git process and a few stats.

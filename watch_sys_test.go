@@ -198,8 +198,12 @@ func TestWatchGivesDescriptorsBack(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		do("open", "a.txt")
 		do("open", "d/e/f.txt")
-		if p := settle(); p != places+4 { // two files, d, d/e
-			t.Errorf("two files open: %d places, want %d", p, places+4)
+		want := places // the work tree is watched whole
+		if !watchFiles {
+			want += 2
+		}
+		if p := settle(); p != want {
+			t.Errorf("two files open: %d places, want %d", p, want)
 		}
 		sh("echo 1 > t && mv t a.txt; rm d/e/f.txt; echo 1 > d/e/f.txt")
 		do("close", "a.txt")

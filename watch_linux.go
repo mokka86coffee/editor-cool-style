@@ -2,9 +2,16 @@ package main
 
 import (
 	"encoding/binary"
+	"io/fs"
 	"os"
 	"syscall"
 )
+
+// watchFiles: a folder tells what is written into its files too.
+const watchFiles = false
+
+// onlyRead: a reading is not told here, and a write into a file does not show on its folder.
+func onlyRead(was, now fs.FileInfo) bool { return false }
 
 // sysWatch is an inotify queue; the id of a place is its watch descriptor, the same for two paths to one thing.
 type sysWatch struct{ f *os.File }
@@ -29,7 +36,7 @@ func (w *sysWatch) ctl(do func(fd int)) error {
 	return rc.Control(func(fd uintptr) { do(int(fd)) })
 }
 
-func (w *sysWatch) add(path string, dir bool) (id int, err error) {
+func (w *sysWatch) add(path string, dir, git bool) (id int, err error) {
 	var vol syscall.Statfs_t
 	if err := syscall.Statfs(path, &vol); err != nil {
 		return 0, err
@@ -38,8 +45,11 @@ func (w *sysWatch) add(path string, dir bool) (id int, err error) {
 		return 0, errNoEvents
 	}
 	mask := uint32(syscall.IN_MODIFY | syscall.IN_ATTRIB | syscall.IN_DELETE_SELF | syscall.IN_MOVE_SELF)
-	if dir { // what is written into its files is told by the files
+	if dir {
 		mask = syscall.IN_CREATE | syscall.IN_DELETE | syscall.IN_MOVED_FROM | syscall.IN_MOVED_TO | syscall.IN_DELETE_SELF | syscall.IN_MOVE_SELF
+		if !git { // in the folders of git a new name is enough: it writes a lock file first
+			mask |= syscall.IN_MODIFY | syscall.IN_ATTRIB
+		}
 	}
 	if e := w.ctl(func(fd int) { id, err = syscall.InotifyAddWatch(fd, path, mask) }); e != nil {
 		err = e

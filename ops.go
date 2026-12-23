@@ -90,8 +90,8 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 	if repoOps[r.Op] {
 		defer s.repoTouch() // repo.go
 	}
-	if watchOps[r.Op] {
-		defer s.watchKick(0) // watch.go
+	if d, ok := watchOps[r.Op]; ok {
+		defer s.watchKick(d) // watch.go
 	}
 	switch r.Op {
 	case "hello":

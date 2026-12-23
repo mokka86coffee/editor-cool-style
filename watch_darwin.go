@@ -1,11 +1,24 @@
 package main
 
-import "syscall"
+import (
+	"io/fs"
+	"syscall"
+)
 
 const (
 	oEvtOnly = 0x8000 // O_EVTONLY: the descriptor is for events only and does not hold a volume; not in syscall
 	mntLocal = 0x1000 // MNT_LOCAL: other machines do not write here past this kernel; not in syscall
 )
+
+// watchFiles: a folder tells only what appears in it and disappears, a write is told by the file itself.
+const watchFiles = true
+
+// onlyRead: nothing but the time of the last reading differs. A large file read through a mapping, as git does, is told as NOTE_ATTRIB.
+func onlyRead(was, now fs.FileInfo) bool {
+	a, ok := was.Sys().(*syscall.Stat_t)
+	b, ok2 := now.Sys().(*syscall.Stat_t)
+	return ok && ok2 && a.Ino == b.Ino && a.Dev == b.Dev && a.Size == b.Size && a.Mode == b.Mode && a.Mtimespec == b.Mtimespec && a.Ctimespec == b.Ctimespec
+}
 
 // sysWatch is a kqueue; the id of a place is the descriptor open on it.
 type sysWatch struct{ kq int }
@@ -19,7 +32,7 @@ func sysWatchOpen() (*sysWatch, error) {
 	return &sysWatch{kq}, nil
 }
 
-func (w *sysWatch) add(path string, dir bool) (int, error) {
+func (w *sysWatch) add(path string, dir, git bool) (int, error) {
 	fd, err := syscall.Open(path, oEvtOnly|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0) // a pipe in the place of a file is not waited for
 	if err != nil {
 		return 0, err

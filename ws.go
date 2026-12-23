@@ -32,6 +32,8 @@ type conn struct {
 
 	watchBusy bool // events about the open files are on their way out (watch.go); under mu
 	watchMiss bool // a check passed this socket over meanwhile
+	repoBusy  bool // the same two for the event "repo" (repo.go)
+	repoMiss  bool
 
 	liveStop func() // stops the live run in progress, if any
 	liveSeq  int64
