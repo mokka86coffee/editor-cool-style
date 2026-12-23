@@ -101,14 +101,14 @@ with browser() as br:
     # meetings: by the clock of the page
     pg = page(br, srv.url, init=PROBE + CLOCK); ready(pg); wait(pg, 'mt.loaded', 'the list'); btn = "$('meetBtn')"
     def meet(at):
-        pg.evaluate("at => { meets = [{ at, title: 'созвон', day: dayKey() }]; meetTick(); }", at); return pg.evaluate("$('meetBtn').textContent")
+        pg.evaluate("at => { meets = [{ at, title: 'созвон', day: dayKey() }]; meetSave(); meetTick(); }", at); wait(pg, '!mt.saving && !mt.dirty', 'the save'); return pg.evaluate("$('meetBtn').textContent")
     pg.evaluate('__at(13, 54, 55)'); s = meet('14:00')
     check('6 minutes before: only the count', s == 'встречи · 1', s); check('5 minutes before: the reminder', waits(pg, btn + ".textContent === 'встреча через 5 мин'", 'soon', 8), pg.evaluate("$('meetBtn').textContent"))
     pg.evaluate('__at(13, 55, 56)'); meet('14:00'); check('a minute later: 4 minutes', waits(pg, btn + ".textContent === 'встреча через 4 мин'", '4', 8))
     pg.evaluate('__at(13, 59, 56)'); meet('14:00'); check('the start: «встреча сейчас»', waits(pg, btn + ".textContent === 'встреча сейчас'", 'now', 8))
-    pg.evaluate("document.title = 'x'"); check('the mark in the title comes back during a meeting', waits(pg, "document.title[0] === '◉'", 'title', 17))
-    pg.evaluate('__at(14, 4, 56)'); meet('14:00'); check('5 minutes after the start: the count again', waits(pg, btn + ".textContent === 'встречи · 1'", 'count', 8))
-    pg.evaluate('__at(14, 29, 56)'); meet('14:00'); check('half an hour after: done', waits(pg, btn + ".textContent === 'встречи'", 'done', 8))
+    pg.evaluate("document.title = 'x'; __at(14, 0, 56); meetArm()"); check('the mark in the title comes back with the next minute', waits(pg, "document.title[0] === '◉'", 'title', 8))
+    pg.evaluate('__at(14, 9, 56)'); meet('14:00'); check('10 minutes after the start: the count again', waits(pg, btn + ".textContent === 'встречи · 1'", 'count', 8))
+    pg.evaluate('__at(14, 29, 56)'); meet('14:00'); check('half an hour after: it waits to be removed', waits(pg, "new Date().getMinutes() === 30 && " + btn + ".textContent === 'встречи · 1' && " + btn + ".classList.contains('soon')", 'the call', 8))
     pg.evaluate('__at(13, 29, 56)'); meet('15:00'); check('90 minutes before: the button blinks', waits(pg, btn + ".classList.contains('ping')", 'ping', 8))
     pg.evaluate('__at(23, 59, 56)'); meet('23:58'); check('midnight: the meetings of yesterday are gone', waits(pg, btn + ".textContent === 'встречи'", 'midnight', 8), pg.evaluate("$('meetBtn').textContent"))
     pg.evaluate('__at(14, 9, 56)'); pg.evaluate("meets = []; meetTick(); wOpen('meet')"); q = "document.querySelector('#wPop .slots button')"

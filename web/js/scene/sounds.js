@@ -5,8 +5,13 @@ function tone(f, at, dur, type, vol, f2) {
   const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, at); if (f2) o.frequency.exponentialRampToValueAtTime(f2, at + dur);
   g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + .006); g.gain.exponentialRampToValueAtTime(.0001, at + dur); o.connect(g).connect(ac.destination); o.start(at); o.stop(at + dur + .02);
 }
+const SND_CODE = ['save', 'err', 'tick'];                                                        // «звук» silences these; meetings, the focus and the break always sound
+// can a sound come out now: the browser holds the sound of a page back until the first click in it, and resume() waits for that click
+async function sndReady() {
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') await Promise.race([ac.resume(), new Promise(r => setTimeout(r, 500))]); return ac.state === 'running'; } catch (e) { return false; }
+}
 function snd(kind) {
-  if (!sndOn) return;
+  if (!sndOn && SND_CODE.includes(kind)) return;
   try {
     ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); const t = ac.currentTime + .01;
     if (kind === 'save') { tone(190, t, .1, 'sine', .14, 85); tone(2600, t, .02, 'square', .012); }

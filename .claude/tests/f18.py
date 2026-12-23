@@ -1,8 +1,8 @@
 # F18: meeting reminders (js/scene/strip.js meetRemind, css/scene/strip.css). 90 minutes before the next meeting: one quiet sound and
 # ~20 s of a soft blink of the strip's «встречи» button; 60 minutes: a different sound and the same blink; from 30 minutes to the start:
-# the button breathes like a beacon. «звук» off: no sound, the blink stays. A page opened inside a threshold plays nothing; a reload
+# the button breathes like a beacon. «звук» off silences only the sounds of the code (save, err, tick). A page opened inside a threshold plays nothing; a reload
 # does not ring a threshold again (localStorage `beacon-meets-rung`). In the list the next meeting is marked and nothing moves.
-# A removed meeting recomputes the button at once; after the start the button is calm. Editor keys typed in the meetings' field do nothing.
+# A removed meeting recomputes the button at once; after the start it only blinks (the call every minute: meets.py). Editor keys typed in the meetings' field do nothing.
 # D129: the list is kept by the server in HOME/.beacon/meets.json (the test's own HOME; folder 0700, file 0600), one for the machine:
 # a list from before in localStorage `beacon-meets` moves there once (yesterday's one-offs dropped) and is not read again; another server
 # on another port with another project, in a clean browser context, shows the same list; a failed save says «не сохранено» and goes
@@ -22,7 +22,7 @@ CLOCK = """(() => { try {
   window.Date = D; window.__osc = 0;
   const AC = window.AudioContext; if (AC) { const c = AC.prototype.createOscillator; AC.prototype.createOscillator = function () { window.__osc++; return c.call(this); }; }
 } catch (e) {} })()"""
-WRAP = "(() => { window.__k = []; const o = snd; window.snd = k => { if (sndOn) __k.push(k); o(k); }; })()"
+WRAP = "(() => { window.__k = []; const o = snd; window.snd = k => { const n = __osc; o(k); if (__osc > n) __k.push(k); }; })()"
 def at(pg, h, m, tick=True):                                                  # the page's clock: today at h:m:30
     pg.evaluate("([h, m, t]) => { const R = Object.getPrototypeOf(Date), d = new R(); d.setHours(h, m, 30, 0); sessionStorage.setItem('__off', String(d - R.now())); if (t) meetTick(); }", [h, m, tick])
 def cls(pg): return pg.evaluate("document.getElementById('meetBtn').className")
@@ -47,9 +47,9 @@ with browser() as br:
     srv = start(binary, A, cwd=REPO, home=TMP)
     pg = page(br, srv.url, CLOCK); ready(pg); open_file(pg, 'app.ts'); pg.evaluate(WRAP)
     check('no meetings file before the first meeting', mfile() is None and ev(pg, 'mt.loaded'), ev(pg, 'mt'))
-    ev(pg, "localStorage.setItem('beacon-meets', JSON.stringify([{ at: '09:15', title: 'старая', wd: 1 }, { at: '07:00', title: 'вчерашняя', day: '2000-1-1' }]))"); reload(pg)
+    ev(pg, "localStorage.setItem('beacon-meets', JSON.stringify([{ at: '09:15', title: 'старая', day: dayKey() }, { at: '07:00', title: 'вчерашняя', day: '2000-1-1' }]))"); reload(pg)
     check('a list from before moves to the server once, without yesterday', titles(mfile(lambda v: len(v) > 0)) == ['старая'] and ev(pg, "meets.map(m => m.title).join()") == 'старая', (mfile(), ev(pg, 'meets')))
-    ev(pg, "localStorage.setItem('beacon-meets', JSON.stringify([{ at: '08:00', title: 'лишняя', wd: 1 }]))"); reload(pg)
+    ev(pg, "localStorage.setItem('beacon-meets', JSON.stringify([{ at: '08:00', title: 'лишняя', day: dayKey() }]))"); reload(pg)
     check('with the file there localStorage is not read again', ev(pg, "mt.loaded && meets.map(m => m.title).join()") == 'старая' and titles(mfile()) == ['старая'], ev(pg, 'meets'))
     check('folder 0700, file 0600', stat.S_IMODE(os.stat(MF).st_mode) == 0o600 and stat.S_IMODE(os.stat(os.path.dirname(MF)).st_mode) == 0o700)
     at(pg, 10, 0, False); setm(pg, [['11:35', 'демо A'], ['14:00', 'демо B']])
@@ -86,9 +86,11 @@ with browser() as br:
     pg.click('#meetBtn'); time.sleep(.3); pg.click('#wPop .row button[data-i]'); time.sleep(.3)
     check('the meeting removed: the button recomputed at once', not has(pg, 'ping') and not has(pg, 'beacon') and len(lst(pg)) == 1, cls(pg))
     key(pg, 'Escape', .3)
-    # «звук» off: no sound, the blink stays
+    # «звук» off silences the sounds of the code only (Н4)
     ev(pg, 'sndToggle()'); at(pg, 12, 25); at(pg, 12, 30)
-    check('sound off: no sound, the blink is there', snds(pg) == [] and has(pg, 'ping'), (snds(pg), cls(pg)))
+    check('«звук» off: the reminder still sounds, the blink is there', snds(pg) == ['meet90'] and has(pg, 'ping'), (snds(pg), cls(pg)))
+    ev(pg, "(__k.length = 0, ['save', 'err', 'tick', 'meet', 'meet90', 'meet60', 'pomo', 'rest'].forEach(k => snd(k)))")
+    check('«звук» off: save, err and tick are silent, meetings, focus and break are not', snds(pg) == ['meet', 'meet90', 'meet60', 'pomo', 'rest'], snds(pg))
     ev(pg, 'sndToggle()')
     at(pg, 13, 10, False); reload(pg)
     check('opened at 50 minutes: no sound, no blink', ev(pg, 'window.__osc') == 0 and not has(pg, 'ping') and not has(pg, 'beacon'), (ev(pg, 'window.__osc'), cls(pg)))

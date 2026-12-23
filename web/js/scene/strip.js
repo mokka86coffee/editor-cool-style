@@ -2,7 +2,7 @@
 // ---- coins and meetings: the strip at the bottom ----
 const COIN_EVERY = 5 * 60e3, DIG = '0123456789';
 let coins = lsGet('beacon-coins', null); if (!Array.isArray(coins)) coins = ['BTC', 'AT', 'STRK', 'RIVER']; coins = coins.filter(t => typeof t === 'string' && /^[A-Z0-9]{1,10}$/.test(t)).slice(0, 8);
-const quotes = new Map();                                                                  // ticker -> { v, pct, i, src, at }
+const quotes = new Map();                                                                  // ticker -> { v, pct, i, src, at, bad }; at: the last success (0: none), bad: «не работает» is shown
 const bn = j => ({ v: +j.lastPrice, pct: +j.priceChangePercent }), bb = j => { const o = j.result && j.result.list && j.result.list[0]; return o ? { v: +o.lastPrice, pct: +o.price24hPcnt * 100 } : {}; };
 const bnK = j => j.map(k => +k[4]), bbK = j => j.result.list.map(k => +k[4]).reverse();      // hourly closes, oldest first
 const SRC = [                                                                              // public market data, no key; tried in this order. Each: name, price and day change, the last 24 hours
@@ -11,6 +11,8 @@ const SRC = [                                                                   
   ['Binance Futures', t => `https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${t}USDT`, bn, t => `https://fapi.binance.com/fapi/v1/klines?symbol=${t}USDT&interval=1h&limit=24`, bnK],
   ['Bybit', t => `https://api.bybit.com/v5/market/tickers?category=spot&symbol=${t}USDT`, bb, t => `https://api.bybit.com/v5/market/kline?category=spot&symbol=${t}USDT&interval=60&limit=24`, bbK],
   ['Bybit Futures', t => `https://api.bybit.com/v5/market/tickers?category=linear&symbol=${t}USDT`, bb, t => `https://api.bybit.com/v5/market/kline?category=linear&symbol=${t}USDT&interval=60&limit=24`, bbK]];
+// a failed attempt this long after the last success is shown as «не работает»: the second in a row, two periods (a minute less: the success came a moment after its tick)
+const netStale = (at, every) => Date.now() - at > 2 * every - 60e3;
 const netOpt = () => ({ cache: 'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
 async function quote(t) {
   const q0 = quotes.get(t), first = q0 ? q0.i : 0;
@@ -47,7 +49,8 @@ function coinNext() {
 }
 function paintCoin(t, fx) {
   const el = $('coins').querySelector(`.cs[data-t="${t}"]`), q = quotes.get(t); if (!el || !q) return;
-  const v = el.querySelector('.v'), em = el.querySelector('em'), txt = fmtPrice(q.v), same = v.textContent === txt;
+  const v = el.querySelector('.v'), em = el.querySelector('em'), txt = q.bad ? '' : fmtPrice(q.v), same = v.textContent === txt;
+  el.classList.toggle('bad', !!q.bad); if (q.bad) { v.textContent = 'не работает'; em.textContent = ''; el.classList.remove('live'); el.title = `${t}/USDT · цена не обновляется · нажмите, чтобы изменить список`; return; }
   v.textContent = txt; if (fx && !same && el.classList.contains('is-on')) tmFx(v, txt, DIG);
   em.textContent = q.pct == null ? '' : fmtPct(q.pct); em.className = q.pct > 0 ? 'up' : q.pct < 0 ? 'dn' : ''; el.classList.add('live');
   el.title = `${t}/USDT · ${q.src} · ${new Date(q.at).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' })} · процент за сутки · нажмите, чтобы изменить список`;
@@ -55,13 +58,13 @@ function paintCoin(t, fx) {
 let coinsBusy = false;
 async function updateCoins() {
   if (coinsBusy || document.hidden) return; coinsBusy = true;
-  await Promise.all(coins.map(async t => { const q = await quote(t); if (q) { quotes.set(t, q); paintCoin(t, true); if ($('wPop').dataset.m === 'coin' && !$('wPop').hidden) wPaint(); } }));
+  await Promise.all(coins.map(async t => { const q0 = quotes.get(t), q = await quote(t) || (netStale(q0 ? q0.at : 0, COIN_EVERY) ? { i: 0, at: 0, ...q0, bad: true } : null); if (q) { quotes.set(t, q); paintCoin(t, true); if ($('wPop').dataset.m === 'coin' && !$('wPop').hidden) wPaint(); } }));
   coinsBusy = false;
 }
 setInterval(updateCoins, COIN_EVERY);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && coins.some(t => !quotes.get(t) || Date.now() - quotes.get(t).at > COIN_EVERY)) updateCoins(); });
 
-// meetings: weekdays' regulars and one-offs for today; nothing but a time is ever shown outside the list. One list for the machine beacon was
+// meetings: only for today; nothing but a time is ever shown outside the list. One list for the machine beacon was
 // started on, the same for every project and port, kept in ~/.beacon/meets.json (meets.go), never in the browser; over SSH the far server keeps
 // none and the page asks the local beacon ssh process at its own address (POST /meets, keptCall in tasks.js). Read when the tab enters its
 // folder (net.js enter: every connection, meetSync) and when the window gets the focus back (another project's tab may have changed it); every
@@ -69,29 +72,33 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && co
 // in the window and goes again with the next change or connection. A list from before in localStorage `beacon-meets` is sent once, when the
 // server has no file yet; after the server took it localStorage is not read (the key stays).
 const dayKey = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
-let meets = [], meetOnce = true, meetKey = '';
+let meets = [], meetKey = 0;                                                               // meetKey: the minute the call was last made in, 0: no call
 const mt = { loaded: false, seq: 0, dirty: false, saving: false, err: false };
 // loaded: the list came from the server; seq: the last load asked, an older answer is dropped; dirty: a change not yet taken by the server;
 // saving: a save is on its way; err: the last save failed
 const meetOk = m => m && typeof m === 'object' && /^\d\d:\d\d$/.test(m.at) && typeof m.title === 'string';
-const meetFresh = list => list.filter(m => meetOk(m) && (m.wd || m.day === dayKey()));       // yesterday's one-offs are gone
+const meetFresh = list => list.filter(m => meetOk(m) && m.day === dayKey());                   // yesterday's are gone, and the weekday ones (`wd`) of the versions before
 function meetSync() { if (!mt.loaded) meetLoad(); else meetFlush(); }
 // the list from the server; before the first answer, meetings added here and a list from before (when the server has no file) are added to it
 function meetLoad() {
   const my = ++mt.seq;
-  keptCall('/meets', 'meets').then(r => {
+  return keptCall('/meets', 'meets').then(r => {
     if (my !== mt.seq || mt.loaded && (mt.dirty || mt.saving)) return;                   // a newer load or a change on its way: not this list
-    let list = Array.isArray(r.items) ? r.items.filter(meetOk) : [], more = false;
+    let list = Array.isArray(r.items) ? r.items.filter(meetOk) : [], more = list.some(m => m.wd);   // weekday ones leave the file too
     if (!mt.loaded) {
       const was = r.has ? null : lsGet('beacon-meets', null);
       if (Array.isArray(was) && was.some(meetOk)) { list = list.concat(was.filter(meetOk)); more = true; }
       if (meets.length) { list = list.concat(meets); more = true; }
     }
     meets = meetFresh(list); mt.loaded = true; meetTick();
-    if (more) meetSave();
+    if (more) meetSave(); else meetTell();
   }).catch(() => {});                                                                          // stays as it is: the next connection asks again
 }
-function meetSave() { mt.dirty = true; meetFlush(); }
+function meetSave() { mt.dirty = true; meetTell(); meetFlush(); }
+// the other tabs of this address have no connection (the server works with one tab): they get the list from the one that has it
+const meetTabs = window.BroadcastChannel ? new BroadcastChannel('beacon-meets') : null;
+function meetTell() { if (meetTabs) meetTabs.postMessage(meets); }
+if (meetTabs) meetTabs.onmessage = e => { if (mt.loaded && !mt.dirty && !mt.saving) { meets = meetFresh(e.data); meetTick(); } };
 // sends the whole list, one save at a time; nothing before the list is loaded: it would wipe the stored one
 function meetFlush() {
   if (!mt.loaded || !mt.dirty || mt.saving) return;
@@ -102,34 +109,48 @@ function meetFlush() {
 }
 addEventListener('focus', () => { if (mt.loaded && !mt.dirty && !mt.saving) meetLoad(); });
 function meetToday() {
-  const d = new Date(), wd = d.getDay(), now = d.getHours() * 60 + d.getMinutes();
-  return meets.map((m, i) => ({ m, i })).filter(o => o.m.wd ? wd >= 1 && wd <= 5 : o.m.day === dayKey()).sort((a, b) => a.m.at < b.m.at ? -1 : a.m.at > b.m.at ? 1 : 0)
+  const d = new Date(), now = d.getHours() * 60 + d.getMinutes();
+  return meets.map((m, i) => ({ m, i })).filter(o => o.m.day === dayKey()).sort((a, b) => a.m.at < b.m.at ? -1 : a.m.at > b.m.at ? 1 : 0)
     .map(o => { const st = +o.m.at.slice(0, 2) * 60 + +o.m.at.slice(3); return { ...o, in: st - now, state: now >= st + 30 ? 'done' : now >= st ? 'now' : 'next' }; });
 }
+// the call: from 5 minutes before the start, every minute, until the meeting is removed from the list (or the day ends); «встреча сейчас» for 10 minutes
 function meetTick() {
-  const list = meetToday(), left = list.filter(o => o.state !== 'done').length, soon = list.find(o => o.state === 'next' && o.in <= 5), now = list.find(o => o.state === 'now' && o.in > -5), b = $('meetBtn');
-  b.classList.toggle('now', !!now); b.classList.toggle('soon', !now && !!soon); meetRemind(list, b); b.textContent = now ? 'встреча сейчас' : soon ? `встреча через ${soon.in} мин` : left ? `встречи · ${left}` : 'встречи';
-  const key = now ? 'n' + now.m.at : soon ? 's' + soon.m.at : '';
-  if (key && key !== meetKey) { ringEl.classList.remove('call'); void ringEl.offsetWidth; ringEl.classList.add('call'); setTimeout(() => ringEl.classList.remove('call'), 2900); energy = 1; kick(); snd('meet'); }   // the beacon calls: three rings, no words
+  const list = meetToday(), ring = list.some(o => o.in <= 5), soon = list.find(o => o.state === 'next' && o.in <= 5), now = list.find(o => o.state === 'now' && o.in > -10), b = $('meetBtn');
+  b.classList.toggle('now', !!now); b.classList.toggle('soon', !now && ring); meetRemind(list, b); b.textContent = now ? 'встреча сейчас' : soon ? `встреча через ${soon.in} мин` : list.length ? `встречи · ${list.length}` : 'встречи';
+  const key = ring ? Math.floor(Date.now() / 60e3) : 0;
+  if (key && key !== meetKey) { ringEl.classList.remove('call'); void ringEl.offsetWidth; ringEl.classList.add('call'); setTimeout(() => ringEl.classList.remove('call'), 2900); energy = 1; kick(); meetCall(key); }   // the beacon calls: three rings, no words
   meetKey = key; document.title = (key ? '◉ ' : '') + document.title.replace(/^◉ /, '');
   if ($('wPop').dataset.m === 'meet' && !$('wPop').hidden) wPaint(true);
   meetArm();
 }
-// the next look: the nearest minute at which something of the above or of a reminder changes, not a tick. MEET_AT: minutes from a meeting's start.
-// During a call (`meetKey`) also in 15 s: the title is written anew by others (net.js, palette.js) and gets its ◉ back. The open window follows every minute.
-const MEET_AT = [-90, -60, -30, -5, -4, -3, -2, -1, 0, 5, 30], meetNext = alarm(meetTick);
+// the alarm's look: while something rings the list is read again first, once a minute (it may have been removed on another port); no answer in 3 s: the list as it is
+function meetLook() {
+  if (!mt.loaded || mt.dirty || mt.saving || !meetToday().some(o => o.in <= 5)) return meetTick();
+  Promise.race([meetLoad(), new Promise(r => setTimeout(r, 3000))]).then(meetTick);
+}
+// one sound a minute for all tabs of the address: the first one writes the minute down. The tabs come here in the same millisecond and see each other's
+// localStorage a little later, so they go one by one (Web Locks), the first one holding the lock until its write has reached the others.
+// A tab that cannot sound leaves the minute to another one.
+async function meetCall(min) {
+  if (!await sndReady()) return;
+  const one = () => { const rung = meetRung(), k = dayKey() + ' call'; if (rung[k] === min) return; rung[k] = min; lsSet('beacon-meets-rung', rung); snd('meet'); return new Promise(r => setTimeout(r, 200)); };
+  if (navigator.locks) navigator.locks.request('beacon-meets-rung', one).catch(() => {}); else one();
+}
+// the next look: the nearest minute at which a reminder or the call begins, not a tick. MEET_AT: minutes from a meeting's start.
+// During a call (`meetKey`) and with the window open: the next minute (the title, written anew by others, gets its ◉ back then too).
+const MEET_AT = [-90, -60, -30, -5], meetNext = alarm(meetLook);
 function meetArm() {
   const d = new Date(), now = d.getTime(), min = n => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, n).getTime(), at = [];
-  if (wp.dataset.m === 'meet' && !wp.hidden) at.push(min(d.getHours() * 60 + d.getMinutes() + 1));
-  if (meetKey) at.push(now + 15e3);
-  if (meets.length) { at.push(min(1440)); for (const { m } of meetToday()) for (const k of MEET_AT) at.push(min(+m.at.slice(0, 2) * 60 + +m.at.slice(3) + k)); }   // 1440: the day changes
+  if (meetKey || wp.dataset.m === 'meet' && !wp.hidden) at.push(min(d.getHours() * 60 + d.getMinutes() + 1));
+  const today = meetToday(); if (today.length) { at.push(min(1440)); for (const { m } of today) for (const k of MEET_AT) at.push(min(+m.at.slice(0, 2) * 60 + +m.at.slice(3) + k)); }   // 1440: the day changes
   const next = at.filter(t => t > now); meetNext(next.length ? Math.min(...next) : 0);
 }
 // reminders, in the same look: at 90 and at 60 minutes before the next meeting a quiet sound (two different ones) and ~20 s of a soft blink
 // of the button; from 30 minutes to the start it breathes like a beacon. Only the strip's button moves; the list just marks the next one.
 // A threshold rings once per meeting: only a crossing seen by this page rings (a page opened inside it is silent), and what has rung is
-// kept in localStorage `beacon-meets-rung` (two tabs, a reload). The blink and the beacon are CSS classes, the sound obeys «звук».
+// kept in localStorage `beacon-meets-rung` (two tabs, a reload), only today's. The blink and the beacon are CSS classes; «звук» does not silence the sound.
 let meetSeen = { id: '', st: -1 }, meetPingT = 0, meetPingK = '';
+function meetRung() { let r = lsGet('beacon-meets-rung', {}); if (!r || typeof r !== 'object') r = {}; for (const k in r) if (!k.startsWith(dayKey() + ' ')) delete r[k]; return r; }
 function meetPingOff(b) { clearTimeout(meetPingT); meetPingT = 0; meetPingK = ''; b.classList.remove('ping'); }
 function meetRemind(list, b) {
   const nx = list.find(o => o.state === 'next' && o.in > 0), id = nx ? dayKey() + ' ' + nx.m.at + ' ' + nx.m.title : '';
@@ -138,9 +159,7 @@ function meetRemind(list, b) {
   if (meetPingK !== id + st) meetPingOff(b);                                                        // passed, gone, edited or one threshold nearer: the blink stops
   if (!id || st === was || was === -1) return;                                                     // nothing new, or the first look: no missed sound is played
   if (st === 90 || st === 60) {
-    let rung = lsGet('beacon-meets-rung', {}); if (!rung || typeof rung !== 'object') rung = {};
-    if (rung[id] && rung[id] <= st) return;
-    for (const k in rung) if (!k.startsWith(dayKey() + ' ')) delete rung[k];
+    const rung = meetRung(); if (rung[id] && rung[id] <= st) return;
     rung[id] = st; lsSet('beacon-meets-rung', rung); snd(st === 90 ? 'meet90' : 'meet60');
     meetPingOff(b); void b.offsetWidth; b.classList.add('ping'); meetPingK = id + st; meetPingT = setTimeout(() => meetPingOff(b), 20000);
   }
@@ -173,13 +192,13 @@ function wPaint(keep) {
       + `<button type="button" class="geo" id="wxGeo">${wx && wx.auto ? 'обновить по геопозиции' : 'определить по геопозиции'}</button><div class="msg${wMsg[0] === '·' ? ' dim' : ''}">${esc(wMsg)}</div>`;
   } else if (wp.dataset.m === 'coin') {
     wp.innerHTML = `<h3><span>монеты</span><span>обновление раз в 5 минут</span></h3><form><input type="text" maxlength="10" spellcheck="false" autocomplete="off" placeholder="тикер, например ETH" aria-label="Тикер"><button type="submit">добавить</button></form>`
-      + coins.map(t => { const q = quotes.get(t); return `<div class="row"><span class="k">${t}</span><span class="t">${q ? fmtPrice(q.v) + ' $' : 'нет цены'}</span><span class="st">${q ? esc(q.src) : ''}</span><button type="button" data-x="${t}" aria-label="Убрать ${t}">×</button></div>`; }).join('')
+      + coins.map(t => { const q = quotes.get(t); return `<div class="row"><span class="k">${t}</span><span class="t">${!q ? 'нет цены' : q.bad ? 'не работает' : fmtPrice(q.v) + ' $'}</span><span class="st">${q && !q.bad ? esc(q.src) : ''}</span><button type="button" data-x="${t}" aria-label="Убрать ${t}">×</button></div>`; }).join('')
       + `<div class="msg${wMsg[0] === '·' ? ' dim' : ''}">${esc(wMsg)}</div>`;
   } else {
     const d = new Date(), list = meetToday(); meetArm();
-    wp.innerHTML = `<h3><span>встречи</span><span>${d.toLocaleDateString('ru', { day: 'numeric', month: 'long' })}</span></h3><form><input type="text" maxlength="80" spellcheck="false" autocomplete="off" placeholder="10:30 название" aria-label="Время и название"><button type="button" id="wKind" title="Переключить: только сегодня или каждый будний день">${meetOnce ? 'сегодня' : 'по будням'}</button></form>`
+    wp.innerHTML = `<h3><span>встречи</span><span>${d.toLocaleDateString('ru', { day: 'numeric', month: 'long' })}</span></h3><form><input type="text" maxlength="80" spellcheck="false" autocomplete="off" placeholder="10:30 название" aria-label="Время и название"></form>`
       + meetSlots(list)
-      + (list.length ? list.map(o => `<div class="row ${o.state}${o === list.find(n => n.state === 'next' && n.in > 0) ? ' near' : ''}"><time>${o.m.at}</time><span class="t">${esc(o.m.title)}</span><span class="st">${o.state === 'now' ? 'сейчас' : o.state === 'done' ? '' : o.m.wd ? 'будни' : 'сегодня'}</span><button type="button" data-i="${o.i}" aria-label="Убрать">×</button></div>`).join('') : `<div class="row"><span class="st">${d.getDay() % 6 ? 'на сегодня ничего' : 'выходной, встреч нет'}</span></div>`)
+      + (list.length ? list.map(o => `<div class="row ${o.state}${o === list.find(n => n.state === 'next' && n.in > 0) ? ' near' : ''}"><time>${o.m.at}</time><span class="t">${esc(o.m.title)}</span><span class="st">${o.state === 'now' ? 'сейчас' : o.state === 'done' ? '' : 'сегодня'}</span><button type="button" data-i="${o.i}" aria-label="Убрать">×</button></div>`).join('') : `<div class="row"><span class="st">${d.getDay() % 6 ? 'на сегодня ничего' : 'выходной, встреч нет'}</span></div>`)
       + `<div class="msg${!wMsg && mt.err ? ' dim' : ''}">${esc(wMsg || (mt.err ? 'не сохранено' : ''))}</div>`;
   }
   const n = wp.querySelector('input'); if (n && keep) { n.value = val; if (foc) n.focus(); }
@@ -204,13 +223,12 @@ wp.addEventListener('submit', async e => {
   } else {
     const m = /^(\d{1,2})[:.\s](\d{2})\s+(.+)$/.exec(raw);
     if (!m || +m[1] > 23 || +m[2] > 59) { wMsg = 'формат: 10:30 название'; return wPaint(true); }
-    meets.push(meetOnce ? { at: m[1].padStart(2, '0') + ':' + m[2], title: m[3], day: dayKey() } : { at: m[1].padStart(2, '0') + ':' + m[2], title: m[3], wd: 1 });
+    meets.push({ at: m[1].padStart(2, '0') + ':' + m[2], title: m[3], day: dayKey() });
     meetSave(); wMsg = ''; wPaint(); wp.querySelector('input').focus(); meetTick();
   }
 });
 wp.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.id === 'wKind') { meetOnce = !meetOnce; wPaint(true); const i = wp.querySelector('input'); if (i) i.focus(); return; }   // the click moved the focus onto the button; the field keeps it
   if (b.dataset.at) { const i = wp.querySelector('input'); i.value = b.dataset.at + ' ' + i.value.replace(/^\s*\d{1,2}[:.\s]\d{2}(\s+|$)/, '').trimStart(); i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
   if (b.id === 'wxGeo') { wMsg = '· спрашиваю у браузера, где вы…'; wPaint(true); return wxLocate(true); }
   if (b.dataset.x) { coins = coins.filter(t => t !== b.dataset.x); lsSet('beacon-coins', coins); paintCoins(); wPaint(true); }
