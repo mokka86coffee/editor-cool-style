@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-# Selecting, copying and pasting in the terminal (steps 1–4 of "Шаг 5" of the plan): a selection holds while output comes, what is copied is the text
-# of the model, a reader who went up is not pulled down, a big paste arrives whole.
+# Selecting, copying, pasting and the mouse of programs in the terminal ("Шаг 5" of the plan): a selection holds while output comes, what is copied is the text
+# of the model, a reader who went up is not pulled down, a big paste arrives whole; a program that asked for the mouse gets its bytes, vim and less too.
 #   python3 .claude/tests/term_mouse.py [binary]
 # The clipboard of the system is never touched: the event "copy" is sent by the test and its data read from the event.
-import json, os, sys, time
+import json, os, signal, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
 from term_zle import RC, STILL, SENT, BUSY, LOG, TERM, fresh, put, run, idle, sees, part, log, paste, sent, ru
+from term_orphan import tree, alive
 
 ACK = "window.__ack = 0; { const f = WebSocket.prototype.send; WebSocket.prototype.send = function (d) { if (String(d).includes('\"termack\"')) __ack++; return f.call(this, d); }; }"
 LINUX = "Object.defineProperty(navigator, 'platform', { get: () => 'Linux x86_64' });"
@@ -32,9 +33,79 @@ def start_page(br, s, init=''):
     if ev(pg, "$('term').hidden"): key(pg, 'Alt+t', .4)
     return pg
 
+FRAMES = 'async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); }'
+MOUSE = "[tm.m.mouse, tm.m.sgr]"
+ALT = "tm.m.alt && $('term').classList.contains('alt')"
+WHERE = """(([x, y]) => { const r = tm.v.root.getBoundingClientRect(), w = document.querySelector('#term .tp').getBoundingClientRect().width / 100, h = document.querySelector('#tmLog .v-on').getBoundingClientRect().height, n = document.querySelectorAll('#tmLog .v-on').length;
+  return [r.left + (x - .5) * w, r.bottom - (n - y + .5) * h]; })(%s)"""
+def cell(pg, x, y): return ev(pg, WHERE % json.dumps([x, y]))          # the middle of a cell, counted from 1 as programs do
+def prog(pg, modes, alt=True):
+    """A program that asked for the mouse and only reads."""
+    fresh(pg); put(pg, "stty -echo; printf '%s'; cat >/dev/null" % (('\\e[?1049h\\e[H' if alt else '') + 'программа\\r\\n' + modes)); key(pg, 'Enter'); waits(pg, BUSY, 'busy'); waits(pg, ALT if alt else "tm.busy", 'the program', 4); time.sleep(.5); pg.evaluate(FRAMES); sent(pg)
+def leave(pg): key(pg, 'Control+c', .2); idle(pg); time.sleep(.3)
+def told(pg): time.sleep(.12); return sent(pg)
+def wheel(pg, dy, **o): pg.evaluate("([dy, o]) => document.querySelector('#tmLog .v-on').dispatchEvent(new WheelEvent('wheel', { deltaY: dy, bubbles: true, cancelable: true, clientX: innerWidth - 200, clientY: 60, ...o }))", [dy, o])
+def drawing(pg, word): pg.evaluate("s => tm.v.feed('\\x1b[4;1H' + s)", word); pg.evaluate(FRAMES); return ev(pg, "$('tmLog').textContent.includes('%s')" % word)
+
+def notes(pg, br, s):
+    """What the review of selecting has found."""
+    fresh(pg); run(pg, 'echo gamma')
+    down = "o => document.querySelector('#tmLog .tl').dispatchEvent(new MouseEvent('mousedown', { button: 0, buttons: 1, bubbles: true, cancelable: true, ...o }))"
+    pg.evaluate(down, {'ctrlKey': True}); pg.evaluate("document.querySelector('#tmLog .tl').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))"); check('7 Ctrl+click with a menu that ate mouseup: drawing goes on', drawing(pg, 'menu'))
+    pg.evaluate("dispatchEvent(new MouseEvent('mouseup'))"); pg.evaluate(down, {}); b = line(pg, 'gamma') or [900, 40]; pg.mouse.move(b[0] + 5, b[1] + 3); pg.mouse.move(b[0] + 9, b[1] + 3); check('7 mouseup lost: the next move without a button ends the wait', drawing(pg, 'lost')); pg.evaluate("dispatchEvent(new MouseEvent('mouseup'))")
+    run(pg, 'echo gamma'); pick(pg, 'gamma'); a = line(pg, 'gamma'); pg.mouse.click(a[0] + 12, a[1]); time.sleep(.1); check('7 a click inside the selection: the field has the focus', ev(pg, TERM) and ev(pg, "String(getSelection()) === ''"), ev(pg, 'document.activeElement.id'))
+    pg.focus('#ta'); key(pg, 'Alt+a', .5); n = ev(pg, 'pocket.cards.length'); time.sleep(1.5); run(pg, 'echo gamma'); pick(pg, 'gamma'); c = ev(pg, "(r => [r.left + r.width / 2, r.bottom - 8])(pocket.cards[0].el.getBoundingClientRect())"); pg.mouse.move(*c); time.sleep(.2); sent(pg); on = ev(pg, 'tm.v.picked() && pocket.hov === pocket.cards[0]'); key(pg, 'Backspace', .4)
+    a = (on, n, ev(pg, 'pocket.cards.length'), sent(pg)); check('7 Backspace over a card of the pocket, text selected in the terminal: the card goes, zsh gets nothing', a == (True, 1, 0, []), a); clear_pick(pg)
+    LOOK = """() => { const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), rgb = (...l) => { c.fillStyle = '#0b110d'; c.fillRect(0, 0, 1, 1); for (const x of l) { c.fillStyle = x; c.fillRect(0, 0, 1, 1); } return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+      const lum = p => p.map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+      return [...document.querySelectorAll('#tmLog .tl')].filter(e => /^sel-/.test(e.textContent)).map(e => { const t = e.querySelector('.v-r > span') || e.querySelector('.v-r'), k = getComputedStyle(t, '::selection'), own = getComputedStyle(t), b = rgb(own.backgroundColor, k.backgroundColor), f = lum(rgb(own.backgroundColor, k.backgroundColor, k.color)), g = lum(b); return [e.textContent.trim(), +((Math.max(f, g) + .05) / (Math.min(f, g) + .05)).toFixed(1), k.color]; }); }"""
+    run(pg, "for c in 0 90 2 34 31 32 '30;42' 7 '37;41'; do printf \"\\e[${c}msel-$c\\e[0m\\n\"; done"); a = pg.evaluate(LOOK); check('7 a selected character is readable in any colour (contrast 4.5)', len(a) == 9 and all(x[1] >= 4.5 for x in a), a)
+
+def programs(pg, s):
+    R = '\x1b[<%d;%d;%d%s'
+    # a press, a release, a drag, the wheel: SGR
+    prog(pg, '\\e[?1002h\\e[?1006h'); check('8 the model knows the modes', ev(pg, MOUSE) == [1002, True], ev(pg, MOUSE)); pg.focus('#ta')
+    pg.mouse.move(*cell(pg, 7, 3)); a = told(pg); pg.mouse.down(); b = told(pg); c = drawing(pg, 'живое'); pg.mouse.up(); d = told(pg)
+    check('8 SGR: moving sends nothing, a press and a release do, in cells', (a, b, d) == ([], [R % (0, 7, 3, 'M')], [R % (0, 7, 3, 'm')]), (a, b, d)); check('8 the button is down: drawing does not wait', c); check('8 the field has the focus', ev(pg, TERM))
+    x, y = cell(pg, 5, 5); pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x + 1, y); pg.mouse.move(x + 1.5, y + 1); pg.mouse.move(*cell(pg, 6, 5)); pg.mouse.move(*cell(pg, 6, 6)); pg.mouse.move(5, 890); pg.mouse.up(); a = told(pg); n = ev(pg, 'tm.m.rows.length')
+    check('8 a drag: once a cell, out of the panel the edge', a == [R % (0, 5, 5, 'M'), R % (32, 6, 5, 'M'), R % (32, 6, 6, 'M'), R % (32, 1, n, 'M'), R % (0, 1, n, 'm')], a); check('8 and nothing is selected', ev(pg, "String(getSelection()) === '' && !tm.v.picked()"))
+    pg.mouse.move(*cell(pg, 7, 3)); pg.mouse.click(*cell(pg, 7, 3), button='right'); a = told(pg); pg.keyboard.down('Shift'); pg.keyboard.down('Control'); pg.mouse.down(button='middle'); pg.mouse.up(button='middle'); pg.keyboard.up('Control'); pg.keyboard.up('Shift'); b = [x for x in told(pg) if '<' in x]
+    check('8 the right button; the middle one with Shift and Ctrl', a == [R % (2, 7, 3, 'M'), R % (2, 7, 3, 'm')] and b == [R % (21, 7, 3, 'M'), R % (21, 7, 3, 'm')], (a, b))
+    pg.mouse.wheel(0, 120); a = told(pg); pg.mouse.wheel(0, -120); b = told(pg); check('8 the wheel: one report a click', (a, b) == ([R % (65, 7, 3, 'M')], [R % (64, 7, 3, 'M')]), (a, b))
+    # a menu that eats mouseup
+    pg.mouse.down(); told(pg); pg.evaluate("document.querySelector('#tmLog .tl').dispatchEvent(new MouseEvent('mousemove', { buttons: 0, bubbles: true, clientX: 1, clientY: 1 }))"); a = told(pg); pg.mouse.up(); b = told(pg); check('8 mouseup lost: released at the next move, once', len(a) == 1 and a[0].endswith('m') and b == [], (a, b))
+    # Option: the browser selects
+    pg.evaluate("tm.v.feed('\\x1b[2;1Hвыделить меня')"); pg.evaluate(FRAMES); pg.keyboard.down('Alt'); a = line(pg, 'выделить меня'); drag(pg, a, a); pg.mouse.wheel(0, 120); pg.keyboard.up('Alt'); b = ev(pg, COPY); a = told(pg); check('8 with Option the mouse is not for the program: selected and copied', a == [] and b == 'выделить меня', (a, b))
+    pg.mouse.click(*cell(pg, 7, 3)); a = told(pg); check('8 a click after it goes to the program, the selection is gone', a == [R % (0, 7, 3, 'M'), R % (0, 7, 3, 'm')] and drawing(pg, 'снова') and not ev(pg, 'tm.v.picked()'), a)
+    leave(pg); a = ev(pg, MOUSE); run(pg, 'echo gamma'); b = pick(pg, 'gamma'); check('8 the program has ended and left the modes on: the mouse is ours', a == [0, False] and b == 'gamma', (a, b)); clear_pick(pg)
+    # ?1000 only, ?1003, the prior coding
+    prog(pg, '\\e[?1000h'); pg.mouse.move(*cell(pg, 7, 3)); pg.mouse.down(); pg.mouse.move(*cell(pg, 9, 3)); pg.mouse.up(); a = told(pg); check('8 ?1000 without ?1006: three bytes, no drag, a release is 3', a == ['\x1b[M' + chr(32) + chr(39) + chr(35), '\x1b[M' + chr(35) + chr(41) + chr(35)], a)
+    n = ev(pg, 'tm.m.cols'); pg.mouse.click(*cell(pg, n, 3)); a = told(pg); check('8 a column these bytes cannot say: nothing goes', n < 96 or a == [], (n, a)); leave(pg)
+    prog(pg, '\\e[?1003h\\e[?1006h'); pg.mouse.move(*cell(pg, 7, 3)); told(pg); pg.mouse.move(*cell(pg, 8, 3)); a = told(pg); pg.mouse.move(100, 500); b = told(pg); check('8 ?1003: any move over the panel, none outside it', a == [R % (35, 8, 3, 'M')] and b == [], (a, b)); leave(pg)
+    # the main screen (fzf --height): rows are counted from the bottom, the past above is ours
+    run(pg, 'seq 1 60'); fresh(pg); prog(pg, '\\e[?1000h\\e[?1006h', alt=False); y = ev(pg, 'tm.m.cursor().y'); pg.mouse.click(*cell(pg, 4, y)); a = told(pg); check('8 the main screen: the same cells', a == [R % (0, 4, y, 'M'), R % (0, 4, y, 'm')], (a, y)); leave(pg)
+
+def scrolling(pg, s):
+    run(pg, 'seq 1 200'); r = ev(pg, "(t => t.getBoundingClientRect().left + 40)($('term'))"); pg.mouse.move(r, 60); sent(pg); pg.mouse.wheel(0, -200); time.sleep(.5); a = ev(pg, "(t => t.scrollHeight - t.scrollTop - t.clientHeight)($('term'))"); b = sent(pg); check('9 the main screen: the wheel scrolls the past, zsh gets nothing', a > 100 and b == [], (a, b)); ev(pg, 'tm.v.bottom()')
+    top = lambda: ev(pg, 'tm.m.text(tm.m.rows[0])')
+    fresh(pg); put(pg, 'less lines.txt'); key(pg, 'Enter'); waits(pg, ALT, 'less', 5); time.sleep(.5); pg.mouse.move(*cell(pg, 5, 5)); a = top(); sent(pg); pg.mouse.wheel(0, 120); time.sleep(.4); b, k = top(), sent(pg); pg.mouse.wheel(0, -120); time.sleep(.4); c = top()
+    check('9 less: a click of the wheel is three lines, down and up', (a, b, c) == ('line 1', 'line 4', 'line 1') and k == ['\x1bOB' * 3], (a, b, c, k)); sent(pg)
+    for i in range(20): wheel(pg, 4)
+    time.sleep(.3); a, k = top(), ''.join(sent(pg)); h = ev(pg, "document.querySelector('#tmLog .v-on').getBoundingClientRect().height"); check('9 a trackpad: 80 pixels by 4 are as many lines as fit in them', k.count('\x1bOB') == int(80 / h) and a == 'line %d' % (1 + int(80 / h)), (a, k, h))
+    wheel(pg, 9000); time.sleep(.1); k = ''.join(sent(pg)); check('9 a wild jump: a screen at most', 0 < k.count('\x1bOB') <= ev(pg, 'tm.m.rows.length'), k.count('\x1bOB')); wheel(pg, 100, ctrlKey=True); check('9 a pinch (Ctrl) is for the browser', told(pg) == [])
+    key(pg, 'q'); idle(pg); prog(pg, ''); pg.mouse.move(*cell(pg, 5, 5)); pg.mouse.wheel(0, -120); a = told(pg); check('9 without ?1 the arrows are ESC [ A', a == ['\x1b[A' * 3], a); leave(pg)
+    # vim: with the mouse, then without
+    fresh(pg); put(pg, "vim -u NONE -N -i NONE -c 'set mouse=a' lines.txt"); key(pg, 'Enter'); waits(pg, ALT, 'vim', 6); time.sleep(.9); a = ev(pg, MOUSE); check('9 vim has asked for the mouse, in SGR', a[0] in (1000, 1002, 1003) and a[1], a)
+    pg.mouse.click(*cell(pg, 4, 6)); time.sleep(.4); a = ev(pg, '(c => [c.x, c.y])(tm.m.cursor())'); check('9 vim: a click puts the cursor there', a == [3, 5], a)
+    pg.mouse.wheel(0, 120); time.sleep(.4); a = top(); check('9 vim: the wheel scrolls', a == 'line 4', a)
+    v = [p for p, c in alive(tree(s.p.pid)).items() if 'vim' in c]; 
+    for p in v: os.kill(p, signal.SIGKILL)
+    idle(pg); time.sleep(.4); a = ev(pg, MOUSE); run(pg, 'echo gamma'); b = pick(pg, 'gamma'); check('9 vim killed with -9: the mouse is ours again', len(v) >= 1 and a == [0, False] and b == 'gamma', (v, a, b)); clear_pick(pg)
+    fresh(pg); put(pg, "vim -u NONE -N -i NONE -c 'set mouse=' lines.txt"); key(pg, 'Enter'); waits(pg, ALT, 'vim', 6); time.sleep(.9); pg.mouse.move(*cell(pg, 5, 5)); pg.mouse.wheel(0, 120); time.sleep(.4); a = ev(pg, 'tm.m.cursor().y'); check('9 vim without the mouse: the wheel moves by arrows', a == 3, a); key(pg, 'Escape'); pg.keyboard.type(':q!\r'); idle(pg)
+
 def main(binary):
     home = project({'.zshrc': RC}); os.environ.update(ZDOTDIR=home, BEACON_TERM='zle'); os.environ.pop('HISTFILE', None)
-    d = project({'app.ts': 'const a = 1\n'}); s = start(binary, d, cwd=REPO, home=home)
+    d = project({'app.ts': 'const a = 1\n', 'lines.txt': ''.join('line %d\n' % i for i in range(1, 301))}); s = start(binary, d, cwd=REPO, home=home)
     with browser() as br:
         pg = start_page(br, s)
         if not check('0 the prompt', idle(pg, 15), log(pg)): return
@@ -75,15 +146,27 @@ def main(binary):
         key(pg, 'Control+d'); idle(pg); got = open(f, 'rb').read(); check('4 200 KB pasted into cat: every byte is there', got == want and len(want) > 200000, (len(got), len(want)))
         fresh(pg); paste(pg, 'echo p1\necho p2\x1b[201~\n'); part(pg, 'echo p2', 3); time.sleep(.4); l = [x.strip() for x in log(pg)]; a = ''.join(sent(pg))
         check('4 two lines wait in the line; the closing bracket inside the text is cut out', 'p1' not in l and 'p2' not in l and not ev(pg, BUSY) and a == '\x1b[200~echo p1\recho p2\r\x1b[201~', (l, repr(a)))
-        key(pg, 'Control+c'); pg.close()
+        key(pg, 'Control+c'); idle(pg)
+        for f in (lambda: notes(pg, br, s), lambda: programs(pg, s), lambda: scrolling(pg, s)):
+            try: f()
+            except Exception as e:
+                check('the scenario went to its end', False, repr(e)[:400]); pg.keyboard.up('Alt'); pg.mouse.up(); pg.focus('#tmIn')
+                if ev(pg, 'tm.m.alt'): key(pg, 'Escape'); pg.keyboard.type(':q!\r'); key(pg, 'q')
+                leave(pg)
+        check('no errors on the page', not pg.errs, pg.errs); pg.close()
         # off a Mac: Ctrl+Shift+C
         pg = start_page(br, s, LINUX); idle(pg, 15); run(pg, 'echo delta'); pick(pg, 'delta')
-        pg.evaluate("() => { document.execCommand = c => { window.__cmd = c; return true; }; }"); a = ru(pg, 'С', 'KeyC', ctrlKey=True, shiftKey=True); check('5 Linux: Ctrl+Shift+C copies, on a Russian layout too', a and ev(pg, 'window.__cmd') == 'copy', a); pg.close()
+        pg.evaluate("() => { document.execCommand = c => { window.__cmd = c; return true; }; }"); a = ru(pg, 'С', 'KeyC', ctrlKey=True, shiftKey=True); check('5 Linux: Ctrl+Shift+C copies, on a Russian layout too', a and ev(pg, 'window.__cmd') == 'copy', a)
+        run(pg, 'echo delta'); pick(pg, 'delta'); a = ru(pg, 'Insert', 'Insert', shiftKey=True); check('5 Linux: Shift+Insert with a selection there: the field takes the paste', not a and ev(pg, TERM), a)
+        prog(pg, '\\e[?1002h\\e[?1006h'); pg.evaluate("tm.v.feed('\\x1b[2;1Hвыделить меня')"); pg.evaluate(FRAMES); a = line(pg, 'выделить меня'); sent(pg); pg.keyboard.down('Shift'); drag(pg, a, a); pg.keyboard.up('Shift'); b = ev(pg, COPY); a = told(pg)
+        check('5 Linux: Shift keeps the mouse from the program', a == [] and b == 'выделить меня', (a, b)); pg.keyboard.down('Alt'); pg.mouse.click(*cell(pg, 7, 3)); pg.keyboard.up('Alt'); a = [x for x in told(pg) if '<' in x]; check('5 Linux: Alt goes with the button', a == ['\x1b[<8;7;3M', '\x1b[<8;7;3m'], a); leave(pg); pg.close()
     stop(s)
     # the line of Beacon over a live zsh: the same view
     os.environ['BEACON_TERM'] = 'shell'; s = start(binary, d, cwd=REPO, home=home)
     with browser() as br:
         pg = start_page(br, s); term_ready(pg); term_run(pg, 'printf "%s  \\n" ' + long); a = pick(pg, long); check('6 BEACON_TERM=shell: the text of the model', a == long, repr(a))
+        clear_pick(pg); n = ev(pg, 'tm.v.m.cols'); t = ('0123456789' * 30)[:n - 2]; term_run(pg, 'clear; echo ' + t + '; echo next'); ev(pg, 'tm.v.resize(tm.v.m.cols - 10, tm.v.m.rows.length)'); pg.evaluate(FRAMES); drag(pg, line(pg, t[:n - 10]), line(pg, 'next')); a = ev(pg, COPY); check('6 the panel became narrower: the copy has no characters cut off on the right', a == t[:n - 10] + '\nnext', (a, n)); clear_pick(pg); ev(pg, 'tm.v.resize(tm.v.m.cols + 10, tm.v.m.rows.length)')
+        term_run(pg, "printf '\\e[?1000h\\e[?1006h'; sleep .5", end=False); time.sleep(.3); a = ev(pg, 'typeof tm.zle + !!tm.zle'); term_run(pg, 'echo gamma'); a = pick(pg, 'gamma'); check('6 no mouse of programs here', a == 'gamma', a)
         clear_pick(pg); pg.focus('#tmIn'); pg.keyboard.type('echo alpha one; sleep 1.5; seq 1 300'); key(pg, 'Enter'); drawn(pg, 'alpha one'); time.sleep(.3); a = line(pg, 'alpha one')
         pg.evaluate("() => { window.__n = [...document.querySelectorAll('#tmLog .tl')].filter(e => /^alpha one/.test(e.textContent)); }"); drag(pg, a, a); was = ev(pg, SEL); waits(pg, "tm.v.m.hist.concat(tm.v.m.rows).some(r => tm.v.m.text(r) === '300')", '300'); time.sleep(.3); now = ev(pg, SEL)
         check('6 and the selection holds', 'alpha one' in was[0] and was == now, (was, now)); clear_pick(pg); check('6 and then all is drawn', drawn(pg, '300')); pg.close()

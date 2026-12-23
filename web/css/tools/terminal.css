@@ -6,7 +6,8 @@
   font: 400 calc(clamp(8.5px, .6vw, 10px) * var(--cs, 1))/var(--tl) var(--cf, var(--mono)); letter-spacing: var(--cl, .1em); color: #6f9272; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; cursor: var(--mct);
   text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(170,255,190,.13); --top: 0px; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--top)); mask-image: linear-gradient(180deg, transparent 0, #000 var(--top)); }
 #term[hidden] { display: none; } #term::-webkit-scrollbar { display: none; }
-#term.alt { --tl: 1.35; --cl: 0em !important; overflow: hidden; padding-bottom: 0; }   /* setFont puts --cl on the element itself */
+#term.alt { --tl: 1.35; --cl: 0em !important; overflow: hidden; padding-bottom: 0;   /* setFont puts --cl on the element itself */
+  color: #8fb894; background: linear-gradient(0deg, rgba(5,8,13,.72) 1.5em, transparent 5em) rgba(5,8,13,.6); box-shadow: 0 0 20px 6px rgba(5,8,13,.6), 0 12px 14px -4px rgba(5,8,13,.6); -webkit-mask-image: none; mask-image: none; }   /* a veil under a full-screen program, denser at the bottom, and plain text a little lighter: the last line, where vim takes commands, falls on the ring of the beacon. The scene lives behind it. One still layer, no blur; no mask here (nothing fades), or it would cut the soft edge */
 .hero.term-on .ed { right: calc(clamp(16px, 3vw, 48px) + var(--tmw) + 30px); }
 #term .tl { min-height: calc(var(--tl) * 1em); } #term .tl.new { animation: tmnew 1.5s ease-out; }
 @keyframes tmnew { 0% { color: #eafff0; text-shadow: 0 0 9px rgba(125,255,154,.85); } 100% { color: #6f9272; } }
@@ -19,7 +20,8 @@
 #term .v-c { color: var(--c); } #term .v-g { background: color-mix(in srgb, var(--b) 65%, transparent); text-shadow: none; } #term .v-ib { --b: #6f9272; } #term .v-iv { --c: #05080d; color: #05080d; }
 #term .v-di { color: color-mix(in srgb, var(--c, #6f9272) 60%, transparent); } #term .v-bo { font-weight: 700; } #term .v-it { font-style: italic; } #term .v-un { text-decoration: underline; } #term .v-st { text-decoration: line-through; } #term .v-un.v-st { text-decoration: underline line-through; } #term .v-hi { color: transparent; text-shadow: none; }
 #term .tc { position: absolute; left: 0; bottom: 0; height: calc(var(--tl) * 1em); white-space: pre; pointer-events: none; user-select: none; -webkit-user-select: none; color: #d6ffdc; }
-#term .tv ::selection { background: rgba(125,255,154,.24); }   /* the letters keep their colours */
+/* selected: a dark green plate, the letters keep a hint of their colour (--c) but are light in any; on a cell with a background just light */
+#term .tv ::selection { background: rgba(22,84,48,.9); color: color-mix(in srgb, var(--c, #b4e8b4) 40%, #eafff0); text-shadow: none; } #term .tv .v-g::selection { color: #eafff0; } #term .tv .v-hi::selection { color: transparent; }
 #term .tl.cmd { color: #b4e8b4; } #term .tl.cmd b, #tmRow b { font-weight: 400; color: #4fd1a0; } #term .tl.err { color: #ff8a5c; } #term .tl.note { color: #4f6b56; }
 #tmRow { position: relative; color: #d6ffdc; min-height: 1.85em; text-shadow: 0 0 7px rgba(125,255,154,.35); }
 #tmGh, #tmCur.gh { color: rgba(125,255,154,.3); text-shadow: none; } #term.focus #tmCur.gh { color: #05080d; }
@@ -45,4 +47,4 @@
 #term.focus .tc.c-still span { animation: none; }
 #termBtn { background: none; border: 0; padding: 6px 0; color: var(--mute); cursor: var(--mcp); } #termBtn:hover { color: var(--ink); } #termBtn.on { color: #7dff9a; }
 @media (max-width: 860px) { #term, #termBtn { display: none; } .hero.term-on .ed { right: 12px; } }
-@media (prefers-reduced-motion: reduce) { #term .tl.new, #term.focus #tmCur, #term.focus .tc span { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #term .tl.new, #term.focus #tmCur, #term.focus .tc span, #term.focus .tc:is(.c-un, .c-bar) span { animation: none; } }

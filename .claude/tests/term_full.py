@@ -36,6 +36,8 @@ def place(pg, s):
     term_run(pg, 'echo прошлый; seq 1 60; echo вывод'); was, text = box(pg), log(pg)
     check('vim opens', vim(pg, 'note.txt')); b = box(pg); print('      before', was, '\n      in vim', b)
     check('the panel has grown to about 100 characters, no more than 46vw', b['w'] > was['w'] + 40 and 95 <= b['cols'] <= 104 and b['w'] <= 1440 * .46 + .5, (was, b))
+    veil = "(c => [c.backgroundColor, c.backdropFilter])(getComputedStyle($('term')))"; r = ev(pg, veil); alpha = float(r[0].split(',')[3].rstrip(')')) if r[0].count(',') == 3 else 1
+    check('a dark veil under the program, the scene is seen through it, no blur', .3 < alpha < .9 and r[1] == 'none', r)
     check('more rows, all of them inside the panel', b['rows'] > was['rows'] + 5 and b['drawn'] == b['rows'] and b['over'] < 1, b)
     check('the code is not covered and still in sight', b['ed'] <= b['left'] and b['edw'] > 400, b)
     check('vim draws for that very size', row(pg, -2) == '~' and row(pg, -1) != '~', [row(pg, -2), row(pg, -1)])
@@ -48,6 +50,7 @@ def place(pg, s):
     keys(pg, ':wq\r'); check('vim ends', ended(pg)); time.sleep(.5); f = os.path.join(s.dir, 'note.txt')
     check('the file is written', os.path.exists(f) and open(f).read() == 'hello\n')
     b = box(pg); check('the width, the rows and the code are back', all(b[k] == was[k] for k in ('w', 'cols', 'rows', 'ed')) and not b['wide'], (was, b))
+    r = ev(pg, veil); check('no veil on the main screen', r[0] == 'rgba(0, 0, 0, 0)', r)
     now = log(pg); n = len([l for l in text if l]); check('the past output is in its place', [l for l in now if l][:n - 1] == [l for l in text if l][:n - 1], (text[-4:], now[-6:]))
     r = [l for l in now if l][n - 1:]; check('after it only the command and the prompt', len(r) == 2 and r[0].endswith('note.txt') and r[1].endswith('❯'), r)
     r = ev(pg, "(b => b.scrollHeight - b.scrollTop - b.clientHeight)($('term'))"); check('the end is in sight', r < 8, r)
@@ -82,6 +85,8 @@ def looks(pg):
     check('the bar and the underline are thin, each its own', all(got[n][0] == clear and 'inset' in got[n][1] for n in (3, 4, 5, 6)) and got[4][1] != got[6][1], got)
     check('a block for 1 and 2, ours again for 0', got[2][0] == 'rgb(125, 255, 154)' and got[0][2] == own[2], got)
     check('the odd ones blink, the even ones do not', all(got[n][2] != 'none' for n in (1, 3, 5)) and all(got[n][2] == 'none' for n in (2, 4, 6)), got)
+    pg.emulate_media(reduced_motion='reduce'); got = {n: shape(n)[2] for n in (0, 1, 3, 5)}; pg.emulate_media(reduced_motion='no-preference'); shape(0)
+    check('reduced motion: no shape of the caret blinks', set(got.values()) == {'none'}, got)
     # half a frame: the clock stands, or a slow machine would let the limit of 150 ms pass
     pg.evaluate('window.__w = tmWiden, tmWiden = () => {}')   # no program here: zsh, told of a new size, would draw its prompt over the picture
     half = pg.evaluate("""async () => { const f = %s, P = Performance.prototype.now, t = performance.now(); const c = document.querySelector('#term .tc'), was = c.style.transform; performance.now = () => t;

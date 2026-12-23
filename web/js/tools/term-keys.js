@@ -31,7 +31,7 @@ function tmOpen(force) {
 function tmPlain() {
   tm.ahead = null; tmFirst(); if (!tm.zle) { tm.zle = false; return tmPaint(); }
   const had = document.activeElement === tmIn; tmState(false); tm.zle = tm.dead = false; tm.pasting = tm.grid = null;
-  tm.v.stop(); tm.v = tm.m = null; tmWiden(); tmIn.remove(); tmIn = tm.field; $('tmRow').insertBefore(tmIn, tmMenuEl); tmEl.classList.remove('zle', 'hide');
+  tm.v.stop(); tm.v = tm.m = null; tmMouse(false); tmWiden(); tmIn.remove(); tmIn = tm.field; $('tmRow').insertBefore(tmIn, tmMenuEl); tmEl.classList.remove('zle', 'hide');
   if (had) tmIn.focus({ preventScroll: true }); tm.cwd = ''; tmCwd();
 }
 
@@ -47,7 +47,7 @@ function tmZle(g) {
   tmMenu(null); old.remove(); tmIn = f; tmLog.textContent = ''; tm.line = null; tm.carry = '';
   tm.zle = true; tm.grid = g; tmEl.classList.add('zle');
   tm.m = termScreen(g.cols, g.rows, { limit: 1500 });
-  tm.v = termView(tmLog, tm.m, { cell: () => tmRefit(), parsed: tmTaken, answer: s => tmKeys(s), wide: tmWide, field: f });
+  tm.v = termView(tmLog, tm.m, { cell: () => tmRefit(), parsed: tmTaken, answer: s => tmKeys(s), wide: tmWide, mouse: tmMouse, field: f });
   tm.v.root.appendChild(f); tm.v.show(tm.on); tmEl.classList.remove('busy');
   f.addEventListener('input', e => { if (!e.isComposing) tmTyped(); });
   f.addEventListener('compositionend', tmTyped);
@@ -121,7 +121,8 @@ function tmBytes(e) {
 function tmBack(e) {
   if (e.defaultPrevented || tm.dead || !tm.on || document.activeElement !== document.body || !tm.v.picked()) return false;
   if (e.ctrlKey && !ED_MAC && e.code === 'KeyC') return false;            // off a Mac it copies
-  const put = !e.altKey && (e.metaKey || e.ctrlKey ? e.code === 'KeyV' && (ED_MAC ? e.metaKey : e.shiftKey) : e.key.length === 1);
+  if (typeof pocketUnder === 'function' && pocketUnder(e)) return false;  // Backspace over a card of the pocket throws the card away
+  const put = !ED_MAC && e.key === 'Insert' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey || !e.altKey && (e.metaKey || e.ctrlKey ? e.code === 'KeyV' && (ED_MAC ? e.metaKey : e.shiftKey) : e.key.length === 1);
   if (!put && tmBytes(e) === null) return false;
   tmIn.focus({ preventScroll: true }); return true;
 }
@@ -132,6 +133,51 @@ function tmKey(e) {
   if (!tm.dead || tm.hold) tmType(s); else if (s === '\r' && !e.repeat) tmOpen(true);
   return true;
 }
+
+// ---- the mouse, for a program that asked for it (m.mouse): presses, releases, drags and the wheel go as bytes, in cells. With Option held (off a Mac
+// Shift) it is not the program's: the browser selects as ever. What we take is cancelled at mousedown, so neither the browser nor grab() of
+// term-view.js begins a selection. A program on the second screen that did not ask gets the wheel as arrows; on the main one the wheel is the browser's
+let tmDown = 0, tmCell = '', tmRoll = 0;                                   // the buttons pressed for the program, as bits; the last cell told; lines of the wheel not sent yet
+const tmTakes = e => tm.zle && !tm.dead && tm.m.mouse > 0 && !(ED_MAC ? e.altKey : e.shiftKey);
+function tmMouse(on) { tmDown = tmRoll = 0; tmCell = ''; tmEl.removeEventListener('wheel', tmWheel); tmEl.addEventListener('wheel', tmWheel, { passive: !on }); }   // only while a program has the mouse is the wheel held: else the scene and the scrolling would wait for us
+function tmReport(b, e, p, up) {                                          // b: 0 left, 1 middle, 2 right, 3 none; +32 a move, 64 65 the wheel. up: a release
+  const x = p.x, y = Math.max(0, p.y), c = b + (e.shiftKey ? 4 : 0) + (e.altKey ? 8 : 0) + (e.ctrlKey ? 16 : 0); tmCell = x + ',' + y;
+  if (tm.m.sgr) tmKeys('\x1b[<' + c + ';' + (x + 1) + ';' + (y + 1) + (up ? 'm' : 'M'));
+  else tmKeys('\x1b[M' + String.fromCharCode(32 + (up ? c | 3 : c), 33 + Math.min(x, 94), 33 + Math.min(y, 94)));   // a number is one byte; from 128 on it would be two in UTF-8
+}
+const tmFar = p => !tm.m.sgr && (p.x > 94 || p.y > 94);                    // a cell those bytes cannot say: rather nothing than another cell
+function tmPress(e) {
+  if (e.button > 2) return;
+  if (!tmTakes(e)) {                                                      // Shift+press extends a selection, and with the field in focus there is none to extend: it begins here
+    if (tm.zle && !ED_MAC && e.shiftKey && !e.button && tm.m.mouse && !tm.v.picked()) { const r = document.caretRangeFromPoint && document.caretRangeFromPoint(e.clientX, e.clientY); if (r) { tmIn.blur(); getSelection().collapse(r.startContainer, r.startOffset); } }
+    return;
+  }
+  const p = tm.v.point(e); if (p.y < 0) return;                           // the past above the main screen (fzf --height)
+  e.preventDefault(); if (tm.v.picked()) getSelection().removeAllRanges();
+  tmIn.focus({ preventScroll: true }); if (tmFar(p)) return;
+  tmDown |= 1 << e.button; tmReport(e.button, e, p);
+}
+function tmLift(e, b) { if (!(tmDown & 1 << b)) return; tmDown &= ~(1 << b); if (!tm.dead && tm.m && tm.m.mouse) tmReport(b, e, tm.v.point(e), true); }
+function tmMove(e) {
+  if (!tm.zle || !tm.m.mouse) return;
+  if (tmDown && !e.buttons) for (const b of [0, 1, 2]) tmLift(e, b);      // mouseup was lost: eaten by a menu, or outside the window
+  if (tm.m.mouse < (tmDown ? 1002 : 1003) || !tmDown && (e.buttons || !tmTakes(e) || !tmEl.contains(e.target))) return;
+  const p = tm.v.point(e); if (tmCell === p.x + ',' + Math.max(0, p.y) || !tmDown && p.y < 0) return;
+  tmReport(32 + (tmDown ? 31 - Math.clz32(tmDown & -tmDown) : 3), e, p);
+}
+// a click of a wheel is three lines, one report to a program that has the mouse. A trackpad gives pixels: they add up to the height of a row. Not more than a screen at a time
+function tmWheel(e) {
+  if (!tm.zle || tm.dead || !tm.m || !e.deltaY || e.ctrlKey || e.metaKey) return;   // Ctrl: a pinch
+  const own = tm.m.mouse > 0; if (own ? !tmTakes(e) : !tm.m.alt) return;
+  const p = tm.v.point(e), rows = tm.m.rows.length; if (own) { if (p.y < 0) return; e.preventDefault(); }
+  const d = e.deltaMode === 1 ? e.deltaY : e.deltaMode === 2 ? e.deltaY * rows : e.wheelDeltaY && e.wheelDeltaY % 120 === 0 ? Math.sign(e.deltaY) * Math.abs(e.wheelDeltaY) / 40 : e.deltaY / p.row;
+  if (tmRoll * d < 0) tmRoll = 0; tmRoll += Math.max(-rows, Math.min(rows, d));
+  const step = own ? 3 : 1, n = Math.trunc((tmRoll + Math.sign(d) * 1e-6) / step); if (!n) return; tmRoll -= n * step;
+  if (own) { if (!tmFar(p)) for (let i = Math.abs(n); i; i--) tmReport(n < 0 ? 64 : 65, e, p); }
+  else tmKeys(((tm.v.app() ? '\x1bO' : '\x1b[') + (n < 0 ? 'A' : 'B')).repeat(Math.abs(n)));
+}
+tmEl.addEventListener('mousedown', tmPress, true); addEventListener('mouseup', e => tmLift(e, e.button), true); addEventListener('mousemove', tmMove, { capture: true, passive: true }); tmMouse(false);
+tmEl.addEventListener('contextmenu', e => { if (tmTakes(e) && tm.v.point(e).y >= 0) e.preventDefault(); });   // the right button is the program's too
 
 // ---- from the shell: the events of termzle.go. "busy" is only for the look, the screensaver, the branch and Esc: keys go to the shell always
 function tmState(busy) { tm.busy = busy; tm.fg = tm.hide = tm.full = false; }

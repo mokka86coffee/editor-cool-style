@@ -9,7 +9,8 @@
 // narrower, and the end is kept until the row is written again.
 // A style: { fg, bg, at }. fg, bg: -1 default, 0–255 the palette, 0x1000000 | rgb a colour of its own. at: the bits of termScreen.AT.
 // What programs ask for and others read: m.app (?1, the arrows as ESC O A), m.keypad (ESC=), m.focus (?1004), m.shape (the cursor, 0–6 of ESC[n q:
-// 0–2 a block, 3 4 an underline, 5 6 a bar; the odd ones blink, 0 is ours). m.held(): a program is half-way through a frame (?2026), take() gives nothing.
+// 0–2 a block, 3 4 an underline, 5 6 a bar; the odd ones blink, 0 is ours), m.mouse (0: not asked for, 1000 the buttons, 1002 and dragging, 1003 any
+// move), m.sgr (?1006, how the mouse is written). m.held(): a program is half-way through a frame (?2026), take() gives nothing.
 // Numbers of styles no longer on any row are given out again, so a cache must hang on the style object, not on its number.
 
 // the width of a character in cells, as zsh counts it: 2 for East Asian and emoji, 0 for combining and invisible, 1 for the rest
@@ -37,7 +38,7 @@ const TERM_HOLD = 150;                         // ms: a frame that has not ended
 
 function termScreen(cols, rows, opt) {
   const AT = termScreen.AT, limit = opt && opt.limit || 1500, colors = { 10: opt && opt.fg || '#6f9272', 11: opt && opt.bg || '#0b110d' };
-  const m = { cols: Math.max(2, cols), rows: null, hist: [], base: 0, alt: false, full: false, wipes: 0, app: false, keypad: false, focus: false, shape: 0, paste: false, styles: [{ fg: -1, bg: -1, at: 0 }] };   // base: how many rows were dropped from the top of hist; full: the screen was cleared by ESC[2J; wipes: how many times. Both until ESC[!p or ESC c
+  const m = { cols: Math.max(2, cols), rows: null, hist: [], base: 0, alt: false, full: false, wipes: 0, app: false, keypad: false, focus: false, shape: 0, mouse: 0, sgr: false, paste: false, styles: [{ fg: -1, bg: -1, at: 0 }] };   // base: how many rows were dropped from the top of hist; full: the screen was cleared by ESC[2J; wipes: how many times. Both until ESC[!p or ESC c
   let x = 0, y = 0, wrap = true, curOn = true;                  // x === cols: the row is full, the wrap waits for the next character
   let fg = -1, bg = -1, at = 0, cur = 0, bce = 0;               // the pen; cur: its style; bce: the style of what is erased (only the background)
   let top = 0, bot = Math.max(1, rows) - 1, origin = false;     // the region that scrolls (DECSTBM), its first and last row; origin: rows are counted from it (?6)
@@ -246,6 +247,8 @@ function termScreen(cols, rows, opt) {
     if (n === 7) { wrap = on; if (!on) x = Math.min(x, m.cols - 1); }
     else if (n === 25) curOn = on;
     else if (n === 6) { origin = on; x = 0; y = on ? top : 0; }
+    else if (n === 1000 || n === 1002 || n === 1003) m.mouse = on ? n : 0;   // one at a time, the last one; any of them off is off, as in xterm
+    else if (n === 1006) m.sgr = on;
     else if (n === 1004) m.focus = on;
     else if (n === 2026) { sync = on; if (on && !since) since = performance.now(); }   // not moved by the next frame: a program that draws without a pause is seen too
     else if (n === 1) m.app = on;                               // the arrows of an application: ESC O A
@@ -262,7 +265,7 @@ function termScreen(cols, rows, opt) {
     const p = s.split(';').map(q => q.split(':').map(v => Math.min(+v, 65535))), n = p[0][0], k = n || 1;
     if (pre) {
       if (pre === '?' && (fin === 'h' || fin === 'l')) for (const q of p) mode(q[0], fin === 'h');
-      else if (pre === '>' && fin === 'c' && !n) answer += '\x1b[>0;276;0c';
+      else if (pre === '>' && fin === 'c' && !n) answer += '\x1b[>0;277;0c';   // the version of xterm: from 277 on vim writes the mouse by ?1006, the prior coding ends at column 95 here
       return;
     }
     const last = m.rows.length - 1, edge = m.cols - 1, cx = Math.min(x, edge), r = m.rows[y], inside = y >= top && y <= bot;
@@ -310,7 +313,7 @@ function termScreen(cols, rows, opt) {
     const c = colors[q[1]]; answer += '\x1b]' + q[1] + ';rgb:' + [1, 3, 5].map(i => c.slice(i, i + 2) + c.slice(i, i + 2)).join('/') + end;
   }
   function soft() {                                             // DECSTR: the modes as at the start, the text stays
-    fg = bg = -1; at = 0; pen(); wrap = curOn = true; here().save = second.save = null; m.full = m.app = m.keypad = m.focus = sync = origin = lines = false; m.wipes = m.shape = gl = 0;   // not m.paste: a line of the page may be put in while the shell waits for a paste
+    fg = bg = -1; at = 0; pen(); wrap = curOn = true; here().save = second.save = null; m.full = m.app = m.keypad = m.focus = m.sgr = sync = origin = lines = false; m.wipes = m.shape = m.mouse = gl = 0;   // not m.paste: a line of the page may be put in while the shell waits for a paste
     sets = [false, false]; region(0, m.rows.length - 1);          // the tab stops stay: tabs(1) sets them for the commands after it
   }
   function reset() {                                            // ESC c

@@ -12,7 +12,7 @@ window.show = m => m.rows.map(r => m.text(r));
 window.pos = m => { const c = m.cursor(); return [c.x, c.y]; };
 window.sty = (m, y, x) => { const s = m.styles[m.rows[y].st[x]]; return [s.fg, s.bg, s.at]; };
 // everything a reader can see, with the styles by value: their numbers may differ between two models
-window.dump = m => { const row = r => [r.ch.join('|'), [...r.st].map(i => Object.values(m.styles[i]).join()).join(' '), r.cont, r.over]; return JSON.stringify([m.hist.map(row), m.rows.map(row), m.cursor(), m.alt, m.base, m.full, m.app, m.keypad, m.focus, m.shape]); };
+window.dump = m => { const row = r => [r.ch.join('|'), [...r.st].map(i => Object.values(m.styles[i]).join()).join(' '), r.cont, r.over]; return JSON.stringify([m.hist.map(row), m.rows.map(row), m.cursor(), m.alt, m.base, m.full, m.app, m.keypad, m.focus, m.shape, m.mouse, m.sgr]); };
 window.b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 """
 E = '\x1b'
@@ -165,7 +165,7 @@ with browser() as br:
     eq('?1049 twice in and out: no harm', j(pg, f"(() => {{ const m = mk('one{E}[?1049h{E}[Hx{E}[?1049hy{E}[?1049l{E}[?1049l!'); return [m.alt, show(m)]; }})()"), [False, ['one!', '', '', '']])
     eq('?25', j(pg, f"(() => {{ const m = mk('a'), r = [m.cursor().on]; m.feed('{E}[?25l'); r.push(m.cursor().on); m.feed('{E}[?25h'); r.push(m.cursor().on); return r; }})()"), [True, False, True])
     for name, s, want in [
-        ('6n', f'ab\r\nc{E}[6n', f'{E}[2;2R'), ('6n on a full row', f'0123456789{E}[6n', f'{E}[1;10R'), ('5n', f'{E}[5n', f'{E}[0n'), ('c', f'{E}[c{E}[0c', f'{E}[?1;2c' * 2), ('>c', f'{E}[>c', f'{E}[>0;276;0c'),
+        ('6n', f'ab\r\nc{E}[6n', f'{E}[2;2R'), ('6n on a full row', f'0123456789{E}[6n', f'{E}[1;10R'), ('5n', f'{E}[5n', f'{E}[0n'), ('c', f'{E}[c{E}[0c', f'{E}[?1;2c' * 2), ('>c', f'{E}[>c', f'{E}[>0;277;0c'),
         ('OSC 10', f'{E}]10;?\x07', f'{E}]10;rgb:6f6f/9292/7272\x07'), ('OSC 11 ends as it was asked', f'{E}]11;?{E}\\', f'{E}]11;rgb:0b0b/1111/0d0d{E}\\'), ('OSC 10 that sets says nothing', f'{E}]10;#fff\x07', ''), ('plain output says nothing', 'abc\r\n', ''),
     ]: eq('answer: ' + name, j(pg, "s => mk(s).out", s), want)
 
@@ -238,6 +238,12 @@ with browser() as br:
     eq('old lines wrap again: the cursor kept by DECSC stays on its text', j(pg, KEEP), [['01234', '56789', 'abX', '$'], ['56789', 'abX', '$'], ['01234', '567X9', '$', ''], ['01234', '56789', '$ X', '']])
     eq('lower only: a full row still waits to wrap', j(pg, "(() => { const m = mk('0123456789'); m.resize(10, 3); m.feed('X'); return show(m); })()"), ['0123456789', 'X', ''])
     eq('a wide one that wraps does not mark the rows as rewritten', j(pg, "mk('012345678漢').rows.map(r => r.over)"), [False] * 4)
+
+    # ---- the mouse: the last mode set is the one, any of them off is off (as xterm); ?1006 is only the coding
+    MOUSE = "s => { const m = mk(s); return [m.mouse, m.sgr]; }"
+    for name, s, want in [('nobody asked', 'a', [0, False]), ('?1000', f'{E}[?1000h', [1000, False]), ('?1002 and ?1006 in one', f'{E}[?1002;1006h', [1002, True]), ('?1003 after ?1000', f'{E}[?1000h{E}[?1003h', [1003, False]),
+        ('off', f'{E}[?1000h{E}[?1002h{E}[?1006h{E}[?1000l', [0, True]), ('?1006 off', f'{E}[?1002;1006h{E}[?1006l', [1002, False]), ('the second screen does not matter', f'{E}[?1049h{E}[?1002h{E}[?1049l', [1002, False]),
+        ('ESC[!p', f'{E}[?1003;1006h{E}[!p', [0, False]), ('ESC c', f'{E}[?1003;1006h{E}c', [0, False])]: eq(f'the mouse: {name}', j(pg, MOUSE, s), want)
 
     # ---- the main property
     CUTS = """([s, c, r]) => { const b = enc(s), whole = termScreen(c, r), a = whole.feed(b), want = dump(whole) + a, bad = [];

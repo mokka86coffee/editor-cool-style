@@ -248,7 +248,7 @@ function termToggle(on, quiet) {
 }
 $('termBtn').addEventListener('click', () => termToggle(!tm.on));
 { let was = '1'; try { was = localStorage.getItem('beacon-term') || '1'; } catch (e) {} if (was !== '0' && innerWidth > 860) termToggle(true, true); }      // it is there from the start, unless it was closed last time
-tmEl.addEventListener('mouseup', () => { if (String(getSelection()) === '') tmIn.focus({ preventScroll: true }); });
+{ const back = () => { if (String(getSelection()) === '') tmIn.focus({ preventScroll: true }); }; tmEl.addEventListener('mouseup', back); tmEl.addEventListener('click', () => setTimeout(back)); }   // after a click inside a selection the browser drops it later than both events
 tmEl.addEventListener('scroll', () => tmEl.style.setProperty('--top', tmEl.scrollTop > 2 ? '34px' : '0px'), { passive: true });
 for (const ev of ['input', 'keyup', 'click', 'select', 'focus', 'blur']) tmIn.addEventListener(ev, tmPaint);
 document.addEventListener('selectionchange', () => { if (document.activeElement === tmIn) tmPaint(); });

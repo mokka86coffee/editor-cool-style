@@ -1,12 +1,13 @@
 'use strict';
 // ---- the screen of a terminal on the page: draws the model of term-screen.js as engraved lines. Does nothing until termView() is called ----
 //   const v = termView($('tmLog'), termScreen(cols, rows), { answer: s => ..., parsed: n => ... });
-//   v.feed(data);  v.resize(cols, rows);  v.show(on);  v.caret(on);  v.fx(on);  v.clear();  v.line(s, end);  v.over();  v.quiet(on);  v.bottom();  v.font();  v.cell();  v.size();  v.back();  v.picked();  v.copied();  v.stop()
+//   v.feed(data);  v.resize(cols, rows);  v.show(on);  v.caret(on);  v.fx(on);  v.clear();  v.line(s, end);  v.over();  v.quiet(on);  v.bottom();  v.font();  v.cell();  v.size();  v.back();  v.picked();  v.copied();  v.point(e);  v.stop()
 // A line is <div class="tl">, in it one <span class="v-r"> for each row of the model (a soft wrap: several). A row of the screen (.v-on) is a block
 // of the exact height with rigid columns; gone up into the past it is inline, the same node, and the browser wraps the whole line again.
 // The page is touched once a frame: only changed rows are drawn, no geometry is read. The width of a cell comes from a ResizeObserver on a hidden
 // probe, so a new font, a loaded one or another window size is noticed by itself; characters are measured on a canvas, each once per font.
 // The height of a row is --tl of terminal.css, in em. opt.wide(): the program went to the second screen or left it (tmWide in terminal.js).
+// opt.mouse(on): the program has asked for the mouse or gave it back (term-keys.js).
 
 // the 16 colours as --t0…--t15 on #term: setTheme calls it, what is already drawn follows without redrawing. Red, green and yellow mean the same in
 // any theme; blue, magenta and cyan are the palette of the theme (t[6]) with a little of its accent (t[1])
@@ -26,7 +27,7 @@ function termView(host, m, opt) {
   let shown = true, wantCaret = true, wantFx = true, dead = false;
 
   // ---- the cell and the odd characters: whose width is not the cell's
-  const pen = document.createElement('canvas').getContext('2d'); let cw = 0, em = 10, base = '', zero = 0, odd = new Map();
+  const pen = document.createElement('canvas').getContext('2d'); let cw = 0, rh = 0, em = 10, base = '', zero = 0, odd = new Map();
   function font() {                                               // the font may be another one: what is not plain ASCII is drawn again, in portions
     const c = getComputedStyle(probe); em = parseFloat(c.fontSize) || 10; base = c.fontSize + ' ' + c.fontFamily; odd = new Map();
     pen.font = c.fontWeight + ' ' + base; zero = pen.measureText('0').width;
@@ -71,8 +72,8 @@ function termView(host, m, opt) {
     return n;
   }
   function draw(s) {
-    const r = s.row, n = length(r, s.on ? Math.min(r.ch.length, m.cols) : r.ch.length), out = [];
-    let l = PLAIN, d = 0, text = ''; s.no = no; s.blank = !n; s.odd = false; s.ch = r.ch.slice(0, Math.max(n, r.end)); stale.delete(r); fx.delete(s);
+    const r = s.row, edge = s.on ? Math.min(r.ch.length, m.cols) : r.ch.length, n = length(r, edge), out = [];
+    let l = PLAIN, d = 0, text = ''; s.no = no; s.blank = !n; s.odd = false; s.ch = r.ch.slice(0, Math.max(n, Math.min(r.end, edge))); stale.delete(r); fx.delete(s);
     const span = (cls, l, text) => { const e = mk('span', cls); if (l.css) e.style.cssText = l.css; e.textContent = text; out.push(e); return e; };
     const flush = () => { if (text) { if (l === PLAIN && !d) out.push(text); else { const e = span(l.cls, l, text); if (d) e.style.letterSpacing = 'calc(var(--cl, .1em) + ' + d + 'em)'; } } text = ''; };
     for (let i = 0; i < n; i++) {
@@ -167,9 +168,11 @@ function termView(host, m, opt) {
     chosen = !!s && !s.isCollapsed && (root.contains(s.anchorNode) || root.contains(s.focusNode));
     if (chosen && !was) settle(); else if (was && !chosen && !press) over();
   }
-  function grab(e) { if (e.button === 0) { if (!chosen) end = follow ? top : null; press = true; settle(); } }   // what is being decoded ends before the browser looks where the text is
+  // the click taken by a program (tmPress in term-keys.js, it hears it first) is not for selecting. mouseup may never come (a menu on Ctrl+click has eaten
+  // it): the menu itself, or a move with no button down, ends the wait too
+  function grab(e) { if (e.button === 0 && !e.defaultPrevented) { if (!chosen) end = follow ? top : null; press = true; settle(); } }   // what is being decoded ends before the browser looks where the text is
   function drop() { if (press) { press = false; pick(); if (!chosen) over(); } }
-  const heard = [[box, 'mousedown', grab], [window, 'mouseup', drop], [window, 'dragend', drop], [window, 'blur', e => { if (e.target === window) drop(); }], [document, 'selectionchange', pick]];
+  const heard = [[box, 'mousedown', grab], [window, 'mouseup', drop], [window, 'dragend', drop], [window, 'contextmenu', drop], [window, 'mousemove', e => { if (press && !e.buttons) drop(); }], [window, 'blur', e => { if (e.target === window) drop(); }], [document, 'selectionchange', pick]];
   for (const [t, name, f] of heard) t.addEventListener(name, f, true);
   function cellAt(s, node, at, up) {                              // the cell of a row at a point of its nodes; up: a character cut in half counts whole
     const r = document.createRange(); r.setStart(s.el, 0); r.setEnd(node, at); let left = r.toString().length, i = 0;
@@ -189,7 +192,7 @@ function termView(host, m, opt) {
   }
 
   // ---- the queue and the frame
-  const queue = []; let wide = false, spent = 0, raf = 0, timer = 0, skip = false;
+  const queue = []; let wide = false, mouse = false, spent = 0, raf = 0, timer = 0, skip = false;
   const seen = () => shown && !document.hidden;
   function own({ line, end, stay }) {                                   // a line of the page itself, on a row of its own below all the text; end: the program is over, the modes it left are put right
     const full = m.full; m.feed(end ? '\x18\x1b[?1049l\x1b[!p' : '\x18'); if (stay) { m.full = full; return; }   // a cleared screen stays cleared
@@ -212,6 +215,7 @@ function termView(host, m, opt) {
       n += part.length; spent += performance.now() - t; if (a && opt.answer) opt.answer(a);
     }
     if (wide !== m.alt) { wide = m.alt; if (opt.wide) opt.wide(); }
+    if (mouse !== m.mouse > 0) { mouse = !mouse; if (opt.mouse) opt.mouse(mouse); }
     if (n && opt.parsed) opt.parsed(n);
   }
   function plan() { if (dead) return; if (seen()) { if (!raf) raf = requestAnimationFrame(frame); } else if (queue.length && !timer) timer = setTimeout(() => { timer = 0; spent = 0; pump(); plan(); }, 16); }
@@ -242,7 +246,7 @@ function termView(host, m, opt) {
     resize(cols, rows) { m.resize(cols, rows, opt.field ? first : undefined); for (const r of m.rows) if (segs.has(r)) stale.add(r); if (follow) box.scrollTop = 1e9; scrolled(); plan(); },
     cell() { gauge(); return cw; },                                // measured now: the look of the panel has just changed
     size() {                                                      // the grid that fits the panel; null: it is closed. Reads geometry: call it when the size changes, not per frame
-      gauge(); const row = parseFloat(getComputedStyle(root).lineHeight) || em * 1.85, w = root.getBoundingClientRect().width, h = parseFloat(getComputedStyle(box).maxHeight) || box.clientHeight; if (!cw || !w) return null;
+      gauge(); const row = rh = parseFloat(getComputedStyle(root).lineHeight) || em * 1.85, w = root.getBoundingClientRect().width, h = parseFloat(getComputedStyle(box).maxHeight) || box.clientHeight; if (!cw || !w) return null;
       return { cols: Math.max(20, Math.min(400, Math.floor(w / cw + .01))), rows: Math.max(4, Math.floor(h / row + .01)) };
     },
     back() { if (goal !== null) { box.scrollTop = goal; goal = null; scrolled(); } },   // the panel has its width again after the second screen
@@ -251,6 +255,12 @@ function termView(host, m, opt) {
     fx(on) { wantFx = on; if (!on) settle(); },
     clear() { pump(true); m.wipe(); follow = true; away = null; plan(); },
     picked: () => chosen, copied,
+    // the cell of the screen under the mouse, from 0; above the screen, in the past, y < 0. Rows are counted from the bottom, as the caret hangs. One
+    // rectangle is read, on the event; the size of a cell is known. row: the height of one
+    point(e) {
+      const r = root.getBoundingClientRect(), row = rh || em * 1.85, y = count - 1 - Math.floor((r.bottom - e.clientY) / row);
+      return { x: Math.max(0, Math.min(m.cols - 1, Math.floor((e.clientX - r.left) / cw))), y: Math.min(m.rows.length - 1, y), row };
+    },
     bottom(soft) { if (soft && !follow) return; if (!soft) away = goal = null; follow = true; box.scrollTop = 1e9; plan(); },   // soft: not if the reader is up
     font,
     stop() { dead = true; cancelAnimationFrame(raf); clearTimeout(timer); watch.disconnect(); for (const [t, name, f] of heard) t.removeEventListener(name, f, true); box.removeEventListener('scroll', scrolled); document.removeEventListener('visibilitychange', wake); document.fonts.removeEventListener('loadingdone', font); root.remove(); hold.remove(); },

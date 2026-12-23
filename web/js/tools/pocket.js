@@ -204,13 +204,14 @@ function pocketLayout() {
 }
 addEventListener('resize', () => pocketLayout());
 // Backspace or Delete with the mouse over a card throws the card away and goes nowhere else: not with text selected in it, not while an input field has the focus
-function pocketKey(e) {
+function pocketUnder(e) {   // the card this key is for; term-keys.js asks too
   const c = pocket.hov; if (!c || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || (e.key !== 'Backspace' && e.key !== 'Delete')) return;
   if (!c.el || !c.el.isConnected || !c.el.matches(':hover')) return;
   const f = document.activeElement, sel = getSelection(); if (f && (f.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName))) return;
   if (sel && !sel.isCollapsed && c.el.contains(sel.anchorNode)) return;
-  e.preventDefault(); e.stopImmediatePropagation(); pocketDrop(c);
+  return c;
 }
+function pocketKey(e) { const c = pocketUnder(e); if (c) { e.preventDefault(); e.stopImmediatePropagation(); pocketDrop(c); } }
 addEventListener('keydown', pocketKey, true);
 
 const pocketBtn = document.createElement('button'); pocketBtn.id = 'pocketBtn'; pocketBtn.type = 'button';
