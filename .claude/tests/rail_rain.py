@@ -29,6 +29,13 @@ INK = ";window.INK = c => { const d = c.getContext('2d').getImageData(0, 0, c.wi
 # the largest alpha on the outer border of a canvas: 0…255
 RIM = "(c => { const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data; let m = 0; for (let x = 0; x < w; x++) m = Math.max(m, d[x * 4 + 3], d[((h - 1) * w + x) * 4 + 3]); for (let y = 0; y < h; y++) m = Math.max(m, d[y * w * 4 + 3], d[(y * w + w - 1) * 4 + 3]); return m; })"
 
+# the alpha of the shade (0…255) along the middle of each whole row: the least one under a name, the largest one 100px and more right of its end and of its neighbours', the largest step per css px
+SHADE = """(() => { const c = $('railShade'); if (!c) return null; const w = c.width, d = c.getContext('2d').getImageData(0, 0, w, c.height).data, k = w / c.offsetWidth, b = c.getBoundingClientRect(), L = $('railList').getBoundingClientRect();
+  let name = 255, free = 0, step = 0; const end = Math.max(...RP.ends);
+  for (const r of RP.rows) { const q = r.getBoundingClientRect(); if (q.top < L.top || q.bottom > L.bottom) continue; const y = Math.round((q.top + 9 - b.top) * k), at = x => d[(y * w + Math.round((x - b.left) * k)) * 4 + 3];
+    const a = r.firstChild.getBoundingClientRect().left, e = L.left + end; for (let x = a; x < L.left + RP.ends[+r.dataset.i]; x += 2) name = Math.min(name, at(x)); for (let x = e + 100; x < b.right - 2; x += 2) free = Math.max(free, at(x)); for (let x = b.left + 2; x < b.right - 4; x += 2) step = Math.max(step, Math.abs(at(x + 2) - at(x)) / 2); }
+  return { name, free, step, rim: """ + RIM + """(c) }; })()"""
+
 with browser() as br:
     srv = start(build(), project({'f3.ts': src(3), 'f11.ts': src(11), 'f80.ts': src(80), 'notes.md': '# n\n'}, git=True), cwd=REPO)
     pg = page(br, srv.url, init=PROBE + COUNT + INK); ready(pg); ev(pg, "setEdH(0)")
@@ -41,7 +48,11 @@ with browser() as br:
             check(f'{name}, {n}: the dark stands, no frames of our own', f['veils'] == 0 and f['own'] == 0, f)
             check(f'{name}, {n}: the dark has no edge', ev(pg, RIM + "($('railVeil'))") <= 5 and ev(pg, "INK($('railVeil'))") > 200, ev(pg, RIM + "($('railVeil'))"))
             check(f'{name}, {n}: the rain has no edge', ev(pg, RIM + "($('railRain'))") <= 8, ev(pg, RIM + "($('railRain'))"))
-    check('the rain is behind the names and over the dark; both let the mouse through', ev(pg, "[...$('rail').children].map(e => e.id).join() === 'railVeil,railRain,railList' && ['railVeil', 'railRain'].every(i => getComputedStyle($(i)).pointerEvents === 'none')"))
+    # the shade: over the rain, under the names; the rain is quiet at the names and the same as before right of them
+    ev(pg, "setEdH(0)"); open_file(pg, 'f11.ts'); wait(pg, "RP.rows.length === 11", 'rows'); rest(pg)
+    sh = ev(pg, SHADE); check('the shade: about half and more at every name, nothing on the free space on the right, soft between, no edge', sh and sh['name'] >= 120 and sh['free'] <= 8 and sh['step'] <= 12 and sh['rim'] <= 5, sh)
+    open_file(pg, 'f80.ts'); wait(pg, "RP.rows.length === 80", 'rows'); rest(pg)
+    check('the rain is behind the names and over the dark; the canvases let the mouse through', ev(pg, "[...$('rail').children].map(e => e.id).join() === 'railVeil,railRain,railShade,railList' && ['railVeil', 'railRain', 'railShade'].every(i => getComputedStyle($(i)).pointerEvents === 'none')"))
     # the mouse
     ev(pg, "setEdH(0)"); rest(pg); ev(pg, "$('railList').scrollTop = 0"); rest(pg)
     check('a point of a row is the row', ev(pg, "(r => !!document.elementFromPoint(r.left + 60, r.top + 10).closest('.rp-it'))(RP.rows[2].getBoundingClientRect())"))

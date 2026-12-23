@@ -9,11 +9,13 @@
 // drawFrame, stage.js) or, while the scene's loop is stopped, in one frame asked for here. Nothing on the key's path reads the layout for it.
 // Between the dark and the names falls the golden rain (#railRain): threads of light with a spark at the end, some with a star. It is painted from
 // the same rpTick and only while rpRainOn() holds; three sprites are drawn once, a frame is one clearRect and drawImage calls, no gradients.
+// Over the rain, under the names, lies a second still canvas (#railShade), a narrower shape of the same silhouette: it quiets the rain at the names
+// and leaves it as it is on the free space right of them. It is painted together with the dark, by the same mark, never by the rain.
 const RP = { list: null, key: '', builds: 0, cur: -2, shown: false, rows: [], paths: [], lit: [], h: 0, ROW: 34,
   w: 0, TOP: 35, LEFT: 11, due: false, raf: 0, ends: [], endsOf: -1, veils: 0, rain: false, rainDraws: 0 };   // TOP, LEFT: where the list starts in the box (the padding in the css); ends: the right end of each name, of build number endsOf
 RAIL.mm = lsGet('beacon-rail', 1) ? 1 : 0;   // shown by default; Alt+E (typing.js) hides and shows it, the choice is kept
 const rpEl = document.createElement('nav'); rpEl.id = 'rail'; rpEl.hidden = true; rpEl.setAttribute('aria-label', 'Функции файла');
-rpEl.innerHTML = '<canvas id="railVeil" aria-hidden="true"></canvas><div id="railList"><svg id="railWire" aria-hidden="true"></svg><div id="railRows"></div></div>';
+rpEl.innerHTML = '<canvas id="railVeil" aria-hidden="true"></canvas><canvas id="railShade" aria-hidden="true"></canvas><div id="railList"><svg id="railWire" aria-hidden="true"></svg><div id="railRows"></div></div>';
 $('top').appendChild(rpEl);
 const rpList = $('railList'), rpWire = $('railWire'), rpRows = $('railRows');
 function rpHash(s, i) { let h = (2166136261 ^ (i * 2654435761)) >>> 0; for (let k = 0; k < s.length; k++) h = Math.imul(h ^ s.charCodeAt(k), 16777619); return (h >>> 0) / 4294967296; }
@@ -75,38 +77,42 @@ function rpSync() {                                                             
 new ResizeObserver(() => { const h = rpList.clientHeight; if (h !== RP.h) { RP.h = h; rpVeilDue(); } rpReveal(); }).observe(rpList);
 rpList.addEventListener('scroll', rpVeilDue, { passive: true });
 // ---- the soft dark under the names ----
-const rpVeil = $('railVeil'), RP_VM = 120, rpR = document.createRange();                       // RP_VM: how far the canvas goes out of the box on each side, room for the blur (as in the css)
+const rpVeil = $('railVeil'), rpShade = $('railShade'), RP_VM = 120, rpR = document.createRange();                       // RP_VM: how far the canvas goes out of the box on each side, room for the blur (as in the css)
 const rpSeen = () => RP.shown && W > 860;                                                     // in a narrow window the css hides the panel
 function rpVeilDue() {                                                                        // only a mark; a frame of our own only when the scene's loop will not come
   RP.due = true;
   if (!RP.raf && !running && rpSeen()) RP.raf = requestAnimationFrame(() => { RP.raf = 0; if (RP.due) rpVeilPaint(); });
 }
-function rpOutline(h, st) {                                                                   // the silhouette of the rows in view: down the right side by the end of each name, back up a wavy left side
+function rpOutline(h, st, m) {                                                                  // the silhouette of the rows in view: down the right side m px past the end of each name, back up a wavy left side
   const R = RP.ROW, X = RP.LEFT, Y = RP.TOP, n = RP.ends.length, a = Math.max(0, Math.min(n - 1, Math.floor(st / R))), b = Math.max(a, Math.min(n - 1, Math.ceil((st + h) / R) - 1)), e = RP.ends;
   const out = [[X + 40, Y - 26]];
-  for (let i = a; i <= b; i++) { const p = e[i], q = e[Math.max(a, i - 1)], s = e[Math.min(b, i + 1)]; out.push([X + 44 + Math.max(p, (p * 2 + q + s) / 4), Y + Math.max(0, Math.min(h, i * R - st + 14))]); }
+  for (let i = a; i <= b; i++) { const p = e[i], q = e[Math.max(a, i - 1)], s = e[Math.min(b, i + 1)]; out.push([X + m + Math.max(p, (p * 2 + q + s) / 4), Y + Math.max(0, Math.min(h, i * R - st + 14))]); }
   out.push([X + 70, Y + h + 22]); for (let k = 10; k >= 0; k--) out.push([X - 24 + Math.sin(k * 1.3) * 6, Y + h * k / 10]);
   return out;
 }
-function rpVeilPaint() {                                                                      // in a frame: the sizes, the ends of the names once per new list, then one blurred shape, at half the resolution
+function rpShape(c, w, ht, p, color, blur, times) {                                            // one blurred shape by the points p, at half the resolution; more times: denser, the edge still soft
+  const cw = Math.ceil(w / 2), ch = Math.ceil(ht / 2), g = c.getContext('2d'), n = p.length, mx = (a, b) => (a[0] + b[0]) / 2, my = (a, b) => (a[1] + b[1]) / 2;
+  if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; c.style.width = cw * 2 + 'px'; c.style.height = ch * 2 + 'px'; } else { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch); }
+  g.setTransform(.5, 0, 0, .5, RP_VM / 2 - 2000, RP_VM / 2);                                  // the shape itself is drawn off the canvas, only its shadow falls on it
+  g.shadowColor = color; g.shadowBlur = blur; g.shadowOffsetX = 2000; g.fillStyle = '#fff';
+  g.beginPath(); g.moveTo(mx(p[n - 1], p[0]), my(p[n - 1], p[0])); for (let i = 0; i < n; i++) { const q = p[(i + 1) % n]; g.quadraticCurveTo(p[i][0], p[i][1], mx(p[i], q), my(p[i], q)); } g.closePath();
+  for (let i = 0; i < times; i++) g.fill();
+}
+function rpVeilPaint() {                                                                      // in a frame: the sizes, the ends of the names once per new list, then the dark and the shade over the rain
   if (!rpSeen()) return;                                                                     // the mark stays until the panel is seen
   RP.due = false; const h = RP.h = rpList.clientHeight, st = rpList.scrollTop; RP.w = rpEl.offsetWidth; if (!h || !RP.rows.length) return;
   if (RP.endsOf !== RP.builds) { RP.endsOf = RP.builds; const x0 = rpRows.getBoundingClientRect();      // .nm is as wide as its row: the text is measured by a Range
     RP.ends = RP.rows.map(r => { rpR.selectNodeContents(r.firstChild); return Math.min(x0.width - 6, rpR.getBoundingClientRect().right - x0.left); }); }
-  const c = rpVeil, w = RP.w + 2 * RP_VM, ht = rpEl.offsetHeight + 2 * RP_VM, cw = Math.ceil(w / 2), ch = Math.ceil(ht / 2), g = c.getContext('2d');
-  if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; c.style.width = cw * 2 + 'px'; c.style.height = ch * 2 + 'px'; } else { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch); }
-  const p = rpOutline(h, st), n = p.length, mx = (a, b) => (a[0] + b[0]) / 2, my = (a, b) => (a[1] + b[1]) / 2;
-  g.setTransform(.5, 0, 0, .5, RP_VM / 2 - 2000, RP_VM / 2);                                  // the shape itself is drawn off the canvas, only its shadow falls on it
-  g.shadowColor = 'rgba(5,8,13,.93)'; g.shadowBlur = 30; g.shadowOffsetX = 2000; g.fillStyle = '#fff';
-  g.beginPath(); g.moveTo(mx(p[n - 1], p[0]), my(p[n - 1], p[0])); for (let i = 0; i < n; i++) { const q = p[(i + 1) % n]; g.quadraticCurveTo(p[i][0], p[i][1], mx(p[i], q), my(p[i], q)); } g.closePath();
-  g.fill(); g.fill(); RP.veils++;
+  const w = RP.w + 2 * RP_VM, ht = rpEl.offsetHeight + 2 * RP_VM;
+  rpShape(rpVeil, w, ht, rpOutline(h, st, 44), 'rgba(5,8,13,.93)', 30, 3);
+  rpShape(rpShade, w, ht, rpOutline(h, st, 26), 'rgba(5,8,13,.68)', 20, 1); RP.veils++;
 }
 // ---- the golden rain ----
 const RR = { N: 64, UP: 230, DOWN: 60, SIDE: 40, cv: null, g: null, sp: null, D: 0, w: 0, h: 0, L: [] };   // threads; how far the canvas goes out of the list up (the longest tail), down and to the sides
 const rpRainOn = () => rpSeen() && !edFull && !gitOpen && fxOn();                              // the only place that decides; a hidden tab and a scene off the screen stop the loop itself
 function rpSprite(w, h, k, paint) { const c = document.createElement('canvas'); c.width = Math.ceil(w * k); c.height = Math.ceil(h * k); const g = c.getContext('2d'); g.scale(c.width / w, c.height / h); paint(g); return c; }
 function rpRainMake() {                                                                       // on the first frame of the rain: the canvas, the threads (the same ones every time)
-  const c = RR.cv = document.createElement('canvas'), r = mulberry(5); c.id = 'railRain'; c.setAttribute('aria-hidden', 'true'); rpEl.insertBefore(c, rpList); RR.g = c.getContext('2d');
+  const c = RR.cv = document.createElement('canvas'), r = mulberry(5); c.id = 'railRain'; c.setAttribute('aria-hidden', 'true'); rpEl.insertBefore(c, rpShade); RR.g = c.getContext('2d');
   for (let i = 0; i < RR.N; i++) { const s = r(); RR.L.push({ u: (i + r() * .8) / RR.N, at: r(), len: 60 + r() * 110, p: r() * 6.28, v: 26 + s * 40, star: s > .85, x: 0, e: 0 }); }
 }
 function rpRainSize() {                                                                       // a new size of the box or another pixel ratio: the canvas, the places of the threads, the sprites

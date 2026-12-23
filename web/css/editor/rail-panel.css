@@ -1,7 +1,7 @@
 /* «минимап» (js/editor/rail-panel.js): the tree of the file's blocks. The two smaller views of the code area: at the bottom, over the radar, from the
    left edge of the code, above the strip of meetings and tasks (the menu and the tabs stay free); the whole window: on the left, the code moved right by its width.
    No plate: no ground, frame or corners, only the tree on a soft dark along its silhouette (#railVeil, a still canvas) and,
-   between the dark and the names, the golden rain (#railRain); both are painted by rail-panel.js, neither takes the mouse.
+   between the dark and the names, the golden rain (#railRain), quieter at the names (#railShade, a still canvas over it); all painted by rail-panel.js, none takes the mouse.
    The box is as tall as its tree (--rph from rail-panel.js); the lit path is a brighter, thicker stroke with a faint wide one over it, and a glow on the current dot, set at once. */
 #rail { --railw: 284px; --row: 34px; --cap: max(130px, calc(48vh - 122px));   /* the same place at 52% and at 70%: at 70% it lies over the bottom of the code */ position: absolute; z-index: 5; left: 19%; bottom: 40px; width: var(--railw);
   height: min(var(--rph, 200px), var(--cap));
@@ -11,6 +11,8 @@
 html.ed70 #railVeil, html.edfull #railVeil { opacity: 1; }
 #railRain { position: absolute; left: -40px; top: -195px; pointer-events: none; }   /* 230px above the list, 40px to the sides: RR.UP, RR.SIDE */
 #railRain[hidden], html.edfull #railRain { display: none; }
+#railShade { position: absolute; left: -120px; top: -120px; pointer-events: none; }   /* over the rain, under the names: quiets the rain at the names; the size of the dark (RP_VM) */
+html.edfull #railShade { display: none; }
 #rail[hidden] { display: none; }
 #railList { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain;
   -webkit-mask: linear-gradient(transparent, #000 6px, #000 calc(100% - 10px), transparent); mask: linear-gradient(transparent, #000 6px, #000 calc(100% - 10px), transparent); }
