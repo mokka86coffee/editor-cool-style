@@ -1,5 +1,6 @@
 // F15 · what TypeScript and ESLint say about the file, asked only after a save (op `diag`, diag.go; ESLint through live/eslint-host.js).
-// Each document keeps its own set (d.dg): {text: the saved text asked about, ts, lint: the answers, by: line → items, edit: the first line
+// The request names the saved file by its mtime and the server reads it from the disk; the text goes only when the file there is another by then (Р68).
+// Each document keeps its own set (d.dg): {text: the saved text asked about, mtime: of that save, ts, lint: the answers, by: line → items, edit: the first line
 // changed since, -1 when none, at: when the answers came}. Р2 (owner, 2026-12-18): no message text in the line and no dot on the edge (D158,
 // D163 cancelled): the place itself is marked through the shared spotPaint (spots.js, `SPOT_SRC.dg.list`), an error red, a warning yellow;
 // no column — the whole line; a message over several lines marks each of them (`dgIndex` puts it on every line, the rest whole). The text
@@ -11,14 +12,15 @@ const DG_EXT = /\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/i, DG_SRC = ['ts', 'lint'], D
 function dgSaved(d, text) {                                                               // save() (docs.js), when the server has the text
   if (!DG_EXT.test(d.path)) return;
   const o = d.dg, keep = src => (o && o[src] || []).filter(m => o.edit < 0 || m.line - 1 < o.edit);   // what was in view stays until its answer comes
-  d.dg = { text, ts: keep('ts'), lint: keep('lint'), edit: -1, at: o ? o.at : 0, by: null, pins: d === cur };   // pins: a bubble at every place till a key; not for a file in the background
+  d.dg = { text, mtime: d.mtime, ts: keep('ts'), lint: keep('lint'), edit: -1, at: o ? o.at : 0, by: null, pins: d === cur };   // pins: a bubble at every place till a key; not for a file in the background
   dgIndex(d.dg); if (d === cur) queueDraw();
   for (const src of DG_SRC) dgAsk(d, d.dg, src, 0);
 }
-function dgAsk(d, dg, src, tries) {
-  call('diag', { path: d.path, text: dg.text, src }).then(r => {
+function dgAsk(d, dg, src, tries, full) {                                                  // full: with the text, not by the mtime of the save
+  call('diag', full ? { path: d.path, text: dg.text, src } : { path: d.path, mtime: dg.mtime, src }).then(r => {
     if (d.dg !== dg) return;                                                               // a later save asks again
-    if (r.state === 'starting' && tries < 3) { setTimeout(() => d.dg === dg && dgAsk(d, dg, src, tries + 1), 1500); return; }
+    if (!full && r.mtime !== dg.mtime) return dgAsk(d, dg, src, tries, true);              // the answer is not about the saved text: written over since, or a server that does not read the file
+    if (r.state === 'starting' && tries < 3) { setTimeout(() => d.dg === dg && dgAsk(d, dg, src, tries + 1, full), 1500); return; }
     if (r.state === 'busy') return;                                                        // no news: what is shown stays
     dg[src] = r.items || []; dg.at = performance.now(); dgIndex(dg);
     if (d === cur) queueDraw();

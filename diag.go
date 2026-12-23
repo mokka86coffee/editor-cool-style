@@ -8,9 +8,11 @@ import (
 	"encoding/json"
 	"io"
 	"log"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,20 +32,47 @@ type diagItem struct {
 
 var diagWait = 4 * time.Second // a ready service answers in this time, or the page gets "busy"
 
-// diag: {path, text, src: "ts"|"lint"} → {state, items}. text is the file as
-// it was saved; the page asks only after a save.
+// diag: {path, src: "ts"|"lint", mtime} → {state, items, mtime}. The page asks
+// only after a save, and names the file by the mtime the save gave: the text is
+// read from the disk, and mtime in the answer says so. When the file has changed
+// since, the state is "stale", with no mtime, and the page asks again with text
+// (the file as it was saved) in place of mtime.
 func (s *server) diag(r *request, root string) map[string]any {
 	p, err := resolveIn(root, r.Path)
 	if err != nil {
 		return fail(err.Error())
 	}
-	switch r.Src {
-	case "ts":
-		return tsDiag(root, p, r.Text)
-	case "lint":
-		return lintDiag(root, p, r.Text)
+	ask := map[string]func(root, p, text string) map[string]any{"ts": tsDiag, "lint": lintDiag}[r.Src]
+	if ask == nil {
+		return fail("unknown src")
 	}
-	return fail("unknown src")
+	if r.Mtime == 0 {
+		return ask(root, p, r.Text)
+	}
+	text, ok := savedText(p, r.Mtime)
+	if !ok {
+		return map[string]any{"ok": true, "state": "stale", "items": []diagItem{}}
+	}
+	res := ask(root, p, text)
+	res["mtime"] = r.Mtime
+	return res
+}
+
+// savedText reads the file p with LF line ends, as the page has it; false when
+// its mtime is not the given one, before or after the reading.
+func savedText(p string, mtime int64) (string, bool) {
+	same := func() bool {
+		st, err := os.Stat(p)
+		return err == nil && st.Mode().IsRegular() && mtimeMs(st) == mtime
+	}
+	if !same() {
+		return "", false
+	}
+	b, err := os.ReadFile(p)
+	if err != nil || !same() {
+		return "", false
+	}
+	return strings.ReplaceAll(string(b), "\r\n", "\n"), true
 }
 
 func tsDiag(root, p, text string) map[string]any {

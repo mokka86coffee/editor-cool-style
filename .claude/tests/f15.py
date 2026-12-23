@@ -71,8 +71,8 @@ def to_end_of(pg, line):
 binary = build()
 with browser() as br:
     srv = start(binary, d, cwd=REPO)
-    HOOK = """(() => { window.__ops = []; const s0 = WebSocket.prototype.send;
-      WebSocket.prototype.send = function (m) { let op = ''; try { op = JSON.parse(m).op; } catch (e) {} __ops.push(op); return s0.call(this, m); }; })()"""
+    HOOK = """(() => { window.__ops = []; window.__sent = []; const s0 = WebSocket.prototype.send;
+      WebSocket.prototype.send = function (m) { let op = ''; try { const o = JSON.parse(m); op = o.op; __sent.push([op, o.src || '', (o.text || '').length, m.length]); } catch (e) {} __ops.push(op); return s0.call(this, m); }; })()"""
     pg = page(br, srv.url, HOOK); ready(pg)
     open_file(pg, 'app.ts'); time.sleep(.3)
     check('opening a file: no `diag`', ops(pg, 'diag') == 0, ops(pg, 'diag'))
@@ -85,6 +85,8 @@ with browser() as br:
     check('after the save: ESLint on line 3, TypeScript on line 4', [x[0] for x in n] == [3, 4] and 'warn' in n[0][1] and 'Unexpected console' in n[0][2]
           and 'error' in n[1][1] and "not assignable" in n[1][2], n)
     check('two requests, one per source', ops(pg, 'diag') == 2, ops(pg, 'diag'))
+    asked = ev(pg, "__sent.filter(x => x[0] === 'diag')")
+    check('Р68: `diag` goes without the text, the server reads the saved file', asked and all(x[2] == 0 and x[3] < 300 for x in asked), asked)
     b = beacons(pg); check('the minimap: a yellow beacon on line 3, a red one on line 4', b == [[3, 'warn'], [4, 'error']], b)
     check('Р2: the place of each range marked, no message text and no dot in the lines', ev(pg, "document.querySelectorAll('#hl .sp-u').length") == 2
           and ev(pg, "!hl.querySelector('.dg, .dg-dot, .dg-u') && !/Unexpected console|not assignable/.test(hl.textContent)"), ev(pg, "hl.innerHTML.slice(0, 600)"))
@@ -103,6 +105,12 @@ with browser() as br:
     n = lines_with(pg, lambda n: n == [])
     check('fixed and saved: gone', n == [] and ops(pg, 'diag') == sent + 2, [n, ops(pg, 'diag')])
     b = beacons(pg); check('the minimap: no beacons left', b == [], b)
+
+    # Р68: the file on the disk is not the one that was saved (another program wrote it since): asked again with the page's text, never answered for the other one
+    ev(pg, "(() => { __sent.length = 0; const m = cur.mtime; cur.mtime = m - 5; dgSaved(cur, cur.saved + 'const late: number = \\'x\\';\\n'); cur.mtime = m; })()")
+    ln = ev(pg, "cur.saved.split('\\n').length"); wait(pg, "cur.dg.by && cur.dg.by.size", 'an answer for the text of the page', 15)
+    asked = ev(pg, "__sent.filter(x => x[0] === 'diag').map(x => [x[1], x[2] > 0])")
+    check('Р68: another file on the disk: asked by the text, the answer is for it', ev(pg, "[...cur.dg.by.keys()]") == [ln] and asked.count(['ts', True]) == 1 and asked.count(['ts', False]) == 1, [asked, ln, ev(pg, "[...cur.dg.by.keys()]")])
 
     open_file(pg, 'app.go'); sent = ops(pg, 'diag'); to_end_of(pg, 3); pg.keyboard.type('\n\tprintln(1)'); save(pg); time.sleep(.5)
     check('a .go file: no `diag`', ops(pg, 'diag') == sent, ops(pg, 'diag') - sent)

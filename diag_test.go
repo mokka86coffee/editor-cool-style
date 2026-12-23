@@ -212,3 +212,48 @@ func TestDiagLintReal(t *testing.T) {
 		t.Fatalf("%#v", res)
 	}
 }
+
+// TestDiagSaved: asked by the mtime of the save, without the text, diag looks
+// at the file on the disk (its CRLF read as LF, an empty one as empty) and
+// says which file that was; a file changed since is "stale" and not looked at.
+func TestDiagSaved(t *testing.T) {
+	s, root := lintProject(t)
+	servicesOpen(root)
+	lintWaitReady(t, root)
+	p := filepath.Join(root, "a.js")
+	ask := func(mtime int64) map[string]any {
+		return s.diag(&request{Op: "diag", Path: "a.js", Src: "lint", Mtime: mtime}, root)
+	}
+	write := func(text string) int64 {
+		put(t, p, text)
+		st, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return mtimeMs(st)
+	}
+	m := write("let x = 1;\r\n  console.log(x);\r\n")
+	res := ask(m)
+	if items := diagItems(res); res["state"] != "ready" || res["mtime"] != m || len(items) != 1 || items[0].Line != 2 || items[0].Col != 3 {
+		t.Fatalf("saved: %#v", res)
+	}
+	if res := ask(m - 1); res["state"] != "stale" || res["mtime"] != nil || len(diagItems(res)) != 0 {
+		t.Errorf("changed since: %#v", res)
+	}
+	if text, ok := savedText(p, m); !ok || text != "let x = 1;\n  console.log(x);\n" {
+		t.Errorf("the text: %q %v", text, ok)
+	}
+	if res := ask(write("")); res["state"] != "ready" || len(diagItems(res)) != 0 {
+		t.Errorf("an empty file: %#v", res)
+	}
+	if err := os.Remove(p); err != nil {
+		t.Fatal(err)
+	}
+	if res := ask(m); res["state"] != "stale" {
+		t.Errorf("a removed file: %#v", res)
+	}
+	// the text of the page still wins when it is sent
+	if res := s.diag(&request{Op: "diag", Path: "a.js", Text: "console.log(1)\n", Src: "lint"}, root); len(diagItems(res)) != 1 || res["mtime"] != nil {
+		t.Errorf("by the text: %#v", res)
+	}
+}
