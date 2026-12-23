@@ -1,19 +1,17 @@
 /* «минимап» (js/editor/rail-panel.js): the tree of the file's blocks. The two smaller views of the code area: at the bottom, over the radar, from the
-   left edge of the code, above the strip of meetings and tasks (the menu and the tabs stay free); the whole window: on the left, the code moved right by its width. A floating thing, not a column:
-   as tall as its tree (--rph from rail-panel.js), a half-clear gradient ground, corner brackets, no blur; nothing animates: the lit path is a brighter,
-   thicker stroke with a faint wide one over it, and a glow on the current dot, set at once. */
+   left edge of the code, above the strip of meetings and tasks (the menu and the tabs stay free); the whole window: on the left, the code moved right by its width.
+   No plate: no ground, frame or corners, only the tree on a soft dark along its silhouette (#railVeil, a still canvas) and,
+   between the dark and the names, the golden rain (#railRain); both are painted by rail-panel.js, neither takes the mouse.
+   The box is as tall as its tree (--rph from rail-panel.js); the lit path is a brighter, thicker stroke with a faint wide one over it, and a glow on the current dot, set at once. */
 #rail { --railw: 284px; --row: 34px; --cap: max(130px, calc(48vh - 122px));   /* the same place at 52% and at 70%: at 70% it lies over the bottom of the code */ position: absolute; z-index: 5; left: 19%; bottom: 40px; width: var(--railw);
   height: min(var(--rph, 200px), var(--cap));
-  display: flex; flex-direction: column; box-sizing: border-box; padding: 0 8px 10px 10px; border-radius: 3px 16px 3px 16px;
-  background: radial-gradient(120% 70% at 0% 0%, rgba(40,70,86,.22), transparent 60%), radial-gradient(90% 60% at 100% 100%, rgba(30,24,60,.22), transparent 70%),
-    linear-gradient(160deg, rgba(8,13,20,.84), rgba(5,8,13,.66));   /* over the busy radar: denser */
-  border: 1px solid rgba(160,200,210,.05); box-shadow: 0 24px 60px -18px rgba(0,0,0,.6), 0 0 0 1px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.03); }
-/* the corner brackets, as at the frame of the block (rail.css #rlBox::after): top left, bottom right */
-#rail::after { content: ""; position: absolute; inset: -4px; pointer-events: none; --g: linear-gradient(rgba(150,195,205,.38), rgba(150,195,205,.38));
-  background: var(--g) left top / 14px 1px no-repeat, var(--g) left top / 1px 14px no-repeat, var(--g) right bottom / 14px 1px no-repeat, var(--g) right bottom / 1px 14px no-repeat; }
+  display: flex; flex-direction: column; box-sizing: border-box; padding: 35px 9px 11px 11px; }   /* the paddings: RP.TOP, RP.LEFT in rail-panel.js */
+/* the dark goes 120px out of the box on each side (RP_VM); painted dense, a little lighter over the radar, in full over the code */
+#railVeil { position: absolute; left: -120px; top: -120px; pointer-events: none; opacity: .97; }
+html.ed70 #railVeil, html.edfull #railVeil { opacity: 1; }
+#railRain { position: absolute; left: -40px; top: -195px; pointer-events: none; }   /* 230px above the list, 40px to the sides: RR.UP, RR.SIDE */
+#railRain[hidden], html.edfull #railRain { display: none; }
 #rail[hidden] { display: none; }
-#rail .rp-bar { display: flex; align-items: center; gap: 14px; height: 34px; flex: none; padding-left: 4px; }
-#railCap { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 9px var(--caps); letter-spacing: .4em; text-transform: uppercase; color: #5d7482; }
 #railList { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain;
   -webkit-mask: linear-gradient(transparent, #000 6px, #000 calc(100% - 10px), transparent); mask: linear-gradient(transparent, #000 6px, #000 calc(100% - 10px), transparent); }
 #railList::-webkit-scrollbar { display: none; }
@@ -38,9 +36,8 @@
 .rp-it.anc::before { background: color-mix(in srgb, var(--c) 40%, #070c12); opacity: 1; }
 .rp-it.cur::before { background: var(--c); transform: scale(1.4); box-shadow: 0 0 7px var(--c); opacity: 1; }
 .rp-it.cur .nm { color: #fff; text-shadow: 0 0 10px color-mix(in srgb, var(--c) 90%, transparent); } .rp-it.cur .ln { color: var(--c); }
-/* the whole window: on the left under the tabs, on the opaque ground of the code; the code and its sticky headers move right by the panel */
-html.edfull #rail { position: fixed; z-index: 7; left: calc(var(--edpx) + 10px); top: calc(var(--edpt) + 16px); bottom: auto; height: min(var(--rph, 200px), calc(100vh - var(--edpt) - 60px));
-  background: radial-gradient(120% 70% at 0% 0%, rgba(40,70,86,.2), transparent 60%), linear-gradient(160deg, rgba(8,13,20,.6), rgba(5,8,13,.32)); }
+/* the whole window: on the left under the tabs, over the opaque ground of the code; the code and its sticky headers move right by the panel */
+html.edfull #rail { position: fixed; z-index: 7; left: calc(var(--edpx) + 10px); top: calc(var(--edpt) + 16px); bottom: auto; height: min(var(--rph, 200px), calc(100vh - var(--edpt) - 60px)); }
 @media (min-width: 861px) {
   html.edfull.rail-on .ed { padding-left: calc(var(--edpx) + 316px); }
   html.edfull.rail-on #stick { left: calc(var(--edpx) + 316px); }

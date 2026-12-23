@@ -1,18 +1,21 @@
 'use strict';
-// ---- «минимап»: the tree of the blocks of the file in a panel (step 2 of the function rail) ----
+// ---- «минимап»: the tree of the blocks of the file, with no plate round it (step 2 of the function rail) ----
 // It reads only what rail.js keeps (RAIL.list, RAIL.cur) and builds nothing of its own. Two views of the code area that are not the whole window:
-// the panel lies at the bottom over the radar (the menu and the tabs stay free); the whole window (`html.edfull`): on the left, the code moved right
+// the tree lies at the bottom over the radar (the menu and the tabs stay free); the whole window (`html.edfull`): on the left, the code moved right
 // by its width (`html.rail-on`, rail-panel.css; the widths are measured again by relayout()). The rows are built again only when the list changes,
-// the current one only moves classes; the branches are one svg inside the scrolled list, so scrolling the panel costs nothing. Nothing per frame.
-// The panel is as tall as its tree (--rph, capped by the css): a few functions make a low panel, not a column the height of the window.
-const RP = { list: null, key: '', builds: 0, cur: -2, shown: false, rows: [], paths: [], lit: [], h: 0, ROW: 34 };
+// the current one only moves classes; the branches are one svg inside the scrolled list. The box is as tall as its tree (--rph, capped by the css).
+// Under the names lies a soft dark along their silhouette (#railVeil), a still canvas: painted again only when the list, the size or the scroll
+// changes. Those three only leave a mark (rpVeilDue); the measuring and the painting are done in the next frame of the scene (rpTick from
+// drawFrame, stage.js) or, while the scene's loop is stopped, in one frame asked for here. Nothing on the key's path reads the layout for it.
+// Between the dark and the names falls the golden rain (#railRain): threads of light with a spark at the end, some with a star. It is painted from
+// the same rpTick and only while rpRainOn() holds; three sprites are drawn once, a frame is one clearRect and drawImage calls, no gradients.
+const RP = { list: null, key: '', builds: 0, cur: -2, shown: false, rows: [], paths: [], lit: [], h: 0, ROW: 34,
+  w: 0, TOP: 35, LEFT: 11, due: false, raf: 0, ends: [], endsOf: -1, veils: 0, rain: false, rainDraws: 0 };   // TOP, LEFT: where the list starts in the box (the padding in the css); ends: the right end of each name, of build number endsOf
 RAIL.mm = lsGet('beacon-rail', 1) ? 1 : 0;   // shown by default; Alt+E (typing.js) hides and shows it, the choice is kept
 const rpEl = document.createElement('nav'); rpEl.id = 'rail'; rpEl.hidden = true; rpEl.setAttribute('aria-label', 'Функции файла');
-rpEl.innerHTML = '<div class="rp-bar"><span class="dots"><i></i><i></i><i></i></span>'
-  + '<span class="cap" id="railCap"></span></div><div id="railList"><svg id="railWire" aria-hidden="true"></svg><div id="railRows"></div></div>';
+rpEl.innerHTML = '<canvas id="railVeil" aria-hidden="true"></canvas><div id="railList"><svg id="railWire" aria-hidden="true"></svg><div id="railRows"></div></div>';
 $('top').appendChild(rpEl);
 const rpList = $('railList'), rpWire = $('railWire'), rpRows = $('railRows');
-function rpCount(n) { const t = n % 10, h = n % 100; return n + ' ' + (t === 1 && h !== 11 ? 'функция' : t >= 2 && t <= 4 && (h < 12 || h > 14) ? 'функции' : 'функций'); }
 function rpHash(s, i) { let h = (2166136261 ^ (i * 2654435761)) >>> 0; for (let k = 0; k < s.length; k++) h = Math.imul(h ^ s.charCodeAt(k), 16777619); return (h >>> 0) / 4294967296; }
 // the hues of the dots and branches (the names stay one grey): the block-frame palette (rail.js RAIL_COLORS without the grey), 
 // from the name's hash, a neighbour never gets the colour of the row above; the same list, the same colours
@@ -39,8 +42,7 @@ function rpBuild() {                                                            
   rpWire.setAttribute('height', L.length * R); rpWire.style.height = L.length * R + 'px'; rpWire.innerHTML = s;
   rpEl.style.setProperty('--rph', (L.length * R + 34 + 18) + 'px');                          // the panel as tall as its tree (the css caps it)
   RP.paths = []; for (const e of rpWire.querySelectorAll('path.br')) RP.paths[+e.dataset.i] = e;
-  $('railCap').textContent = (cur ? cur.path.split('/').pop() : '') + ' · ' + rpCount(L.length);
-  RP.list = L; RP.cur = -2; RP.lit = []; RP.builds++;
+  RP.list = L; RP.cur = -2; RP.lit = []; RP.builds++; rpVeilDue();
 }
 function rpKey(L) { let k = cur ? cur.path : ''; for (const o of L) k += '\n' + o.d + ',' + o.p + ',' + o.name; return k; }   // what the tree shows, without the line numbers
 function rpNums() {                                                                          // the same tree, other line numbers (Enter, a parse): only the numbers
@@ -63,14 +65,83 @@ function rpReveal() {                                                           
 function rpSync() {                                                                           // after each draw(): is the panel shown, has the list or the current block changed
   const show = !!(RAIL.mm && cur && RAIL.doc === cur && railLangOf(cur.path) && RAIL.list.length);
   if (show !== RP.shown) {
-    RP.shown = show; rpEl.hidden = !show; document.documentElement.classList.toggle('rail-on', show); RP.cur = -2;
+    RP.shown = show; rpEl.hidden = !show; document.documentElement.classList.toggle('rail-on', show); RP.cur = -2; rpVeilDue();
     if (edFull) queueMicrotask(() => { relayout(); try { mapLayout(); } catch (e) {} });  // the code area got narrower or wider: the widths again, before this frame is painted
   }
   if (!show) return;
   if (RAIL.list !== RP.list) { const k = rpKey(RAIL.list); if (k !== RP.key || RP.rows.length !== RAIL.list.length) { RP.key = k; rpBuild(); } else rpNums(); }
   if (RAIL.cur !== RP.cur) rpMark();
 }
-new ResizeObserver(() => { RP.h = rpList.clientHeight; rpReveal(); }).observe(rpList);
+new ResizeObserver(() => { const h = rpList.clientHeight; if (h !== RP.h) { RP.h = h; rpVeilDue(); } rpReveal(); }).observe(rpList);
+rpList.addEventListener('scroll', rpVeilDue, { passive: true });
+// ---- the soft dark under the names ----
+const rpVeil = $('railVeil'), RP_VM = 120, rpR = document.createRange();                       // RP_VM: how far the canvas goes out of the box on each side, room for the blur (as in the css)
+const rpSeen = () => RP.shown && W > 860;                                                     // in a narrow window the css hides the panel
+function rpVeilDue() {                                                                        // only a mark; a frame of our own only when the scene's loop will not come
+  RP.due = true;
+  if (!RP.raf && !running && rpSeen()) RP.raf = requestAnimationFrame(() => { RP.raf = 0; if (RP.due) rpVeilPaint(); });
+}
+function rpOutline(h, st) {                                                                   // the silhouette of the rows in view: down the right side by the end of each name, back up a wavy left side
+  const R = RP.ROW, X = RP.LEFT, Y = RP.TOP, n = RP.ends.length, a = Math.max(0, Math.min(n - 1, Math.floor(st / R))), b = Math.max(a, Math.min(n - 1, Math.ceil((st + h) / R) - 1)), e = RP.ends;
+  const out = [[X + 40, Y - 26]];
+  for (let i = a; i <= b; i++) { const p = e[i], q = e[Math.max(a, i - 1)], s = e[Math.min(b, i + 1)]; out.push([X + 44 + Math.max(p, (p * 2 + q + s) / 4), Y + Math.max(0, Math.min(h, i * R - st + 14))]); }
+  out.push([X + 70, Y + h + 22]); for (let k = 10; k >= 0; k--) out.push([X - 24 + Math.sin(k * 1.3) * 6, Y + h * k / 10]);
+  return out;
+}
+function rpVeilPaint() {                                                                      // in a frame: the sizes, the ends of the names once per new list, then one blurred shape, at half the resolution
+  if (!rpSeen()) return;                                                                     // the mark stays until the panel is seen
+  RP.due = false; const h = RP.h = rpList.clientHeight, st = rpList.scrollTop; RP.w = rpEl.offsetWidth; if (!h || !RP.rows.length) return;
+  if (RP.endsOf !== RP.builds) { RP.endsOf = RP.builds; const x0 = rpRows.getBoundingClientRect();      // .nm is as wide as its row: the text is measured by a Range
+    RP.ends = RP.rows.map(r => { rpR.selectNodeContents(r.firstChild); return Math.min(x0.width - 6, rpR.getBoundingClientRect().right - x0.left); }); }
+  const c = rpVeil, w = RP.w + 2 * RP_VM, ht = rpEl.offsetHeight + 2 * RP_VM, cw = Math.ceil(w / 2), ch = Math.ceil(ht / 2), g = c.getContext('2d');
+  if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; c.style.width = cw * 2 + 'px'; c.style.height = ch * 2 + 'px'; } else { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch); }
+  const p = rpOutline(h, st), n = p.length, mx = (a, b) => (a[0] + b[0]) / 2, my = (a, b) => (a[1] + b[1]) / 2;
+  g.setTransform(.5, 0, 0, .5, RP_VM / 2 - 2000, RP_VM / 2);                                  // the shape itself is drawn off the canvas, only its shadow falls on it
+  g.shadowColor = 'rgba(5,8,13,.93)'; g.shadowBlur = 30; g.shadowOffsetX = 2000; g.fillStyle = '#fff';
+  g.beginPath(); g.moveTo(mx(p[n - 1], p[0]), my(p[n - 1], p[0])); for (let i = 0; i < n; i++) { const q = p[(i + 1) % n]; g.quadraticCurveTo(p[i][0], p[i][1], mx(p[i], q), my(p[i], q)); } g.closePath();
+  g.fill(); g.fill(); RP.veils++;
+}
+// ---- the golden rain ----
+const RR = { N: 64, UP: 230, DOWN: 60, SIDE: 40, cv: null, g: null, sp: null, D: 0, w: 0, h: 0, L: [] };   // threads; how far the canvas goes out of the list up (the longest tail), down and to the sides
+const rpRainOn = () => rpSeen() && !edFull && !gitOpen && fxOn();                              // the only place that decides; a hidden tab and a scene off the screen stop the loop itself
+function rpSprite(w, h, k, paint) { const c = document.createElement('canvas'); c.width = Math.ceil(w * k); c.height = Math.ceil(h * k); const g = c.getContext('2d'); g.scale(c.width / w, c.height / h); paint(g); return c; }
+function rpRainMake() {                                                                       // on the first frame of the rain: the canvas, the threads (the same ones every time)
+  const c = RR.cv = document.createElement('canvas'), r = mulberry(5); c.id = 'railRain'; c.setAttribute('aria-hidden', 'true'); rpEl.insertBefore(c, rpList); RR.g = c.getContext('2d');
+  for (let i = 0; i < RR.N; i++) { const s = r(); RR.L.push({ u: (i + r() * .8) / RR.N, at: r(), len: 60 + r() * 110, p: r() * 6.28, v: 26 + s * 40, star: s > .85, x: 0, e: 0 }); }
+}
+function rpRainSize() {                                                                       // a new size of the box or another pixel ratio: the canvas, the places of the threads, the sprites
+  const D = DPR, w = RP.w + 2 * RR.SIDE, h = RP.h + RR.UP + RR.DOWN, c = RR.cv;
+  c.width = Math.round(w * D); c.height = Math.round(h * D); c.style.width = w + 'px'; c.style.height = h + 'px'; RR.g.setTransform(D, 0, 0, D, 0, 0);
+  for (const n of RR.L) { n.x = RR.SIDE - 34 + n.u * (RP.w + 68); n.e = Math.min(1, n.x / 45) * Math.min(1, Math.max(0, (w - n.x) / 60)); }   // e: it fades to the sides
+  if (RR.D !== D) RR.sp = {
+    line: rpSprite(1, 170, D, g => { const q = g.createLinearGradient(0, 0, 0, 170); q.addColorStop(0, 'rgba(255,190,110,0)'); q.addColorStop(1, 'rgba(255,205,140,.55)'); g.fillStyle = q; g.fillRect(0, 0, 1, 170); }),
+    spark: rpSprite(9, 9, D * 2, g => { const q = g.createRadialGradient(4.5, 4.5, 0, 4.5, 4.5, 4.5); q.addColorStop(0, '#fff'); q.addColorStop(.2, 'rgba(255,190,110,.8)'); q.addColorStop(.5, 'rgba(255,190,110,.18)'); q.addColorStop(1, 'rgba(255,190,110,0)'); g.fillStyle = q; g.fillRect(0, 0, 9, 9); }),
+    star: rpSprite(14, 14, D * 2, g => { g.fillStyle = '#fff'; g.beginPath(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, m = k % 2 ? 7 * .16 : 7; g.lineTo(7 + Math.cos(a) * m, 7 + Math.sin(a) * m); } g.fill(); }) };
+  RR.D = D; RR.w = RP.w; RR.h = RP.h;
+}
+function rpRain(t) {
+  if (!RR.cv) rpRainMake();
+  if (RR.w !== RP.w || RR.h !== RP.h || RR.D !== DPR) rpRainSize();
+  const g = RR.g, H0 = RP.h, Y = RR.UP, S = RR.sp, run = H0 + 160;
+  g.clearRect(0, 0, RP.w + 2 * RR.SIDE, H0 + RR.UP + RR.DOWN);
+  for (const n of RR.L) {
+    const d = (n.at * run + t * n.v) % run, y = d - 60, c = y < 0 ? 0 : y > H0 ? H0 : y;       // y: the head, from the top of the list; it is born 60px above it and is out 60px below
+    const a = .75 * n.e * Math.min(1, (c + 35) / 45) * Math.min(1, (H0 + 30 - c) / 40) * Math.min(1, Math.max(0, (H0 + 60 - y) / 90)) * Math.min(1, d / 30);   // the last factor: it comes up softly, not at once
+    if (a < .004) continue;
+    const k = .6 + .4 * Math.sin(t * 7 + n.p);
+    g.globalAlpha = a; g.drawImage(S.line, n.x - .5, Y + y - n.len, 1, n.len);
+    g.globalAlpha = a * k; g.drawImage(S.spark, n.x - 4.5, Y + y - 4.5, 9, 9);
+    if (n.star) { const r = 7 * k; g.globalAlpha = a; g.drawImage(S.star, n.x - r, Y + y - r, 2 * r, 2 * r); }
+  }
+  RP.rainDraws++;
+}
+function rpTick(t) {                                                                          // every frame of the scene (drawFrame, stage.js): the dark first, it stays with the effects off
+  if (!rpSeen()) return;
+  if (RP.due) rpVeilPaint();
+  const on = rpRainOn() && RP.h > 0;
+  if (on !== RP.rain) { RP.rain = on; if (RR.cv) { RR.cv.hidden = !on; if (!on) RR.g.clearRect(0, 0, RR.w + 2 * RR.SIDE, RR.h + RR.UP + RR.DOWN); } }
+  if (on) rpRain(t);
+}
 rpRows.addEventListener('mousedown', e => {                                                  // a click on a row: to the function, the focus stays in the code
   const r = e.target.closest('.rp-it'); if (!r || e.button !== 0) return; e.preventDefault();
   const o = RP.list && RP.list[+r.dataset.i]; if (o) gotoLine(o.a + 1);

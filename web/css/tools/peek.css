@@ -3,8 +3,8 @@
 #peek[hidden] { display: none; }
 /* the title bar of the little window: three lights (the first one closes), the file being looked at, the count */
 .pk-bar { display: flex; align-items: center; gap: 16px; height: 40px; padding: 0 2px 0 12px; flex: none; }
-.pk-bar .dots, #rail .dots { display: flex; gap: 8px; flex: none; } .pk-bar .dots > *, #rail .dots > * { width: 11px; height: 11px; border-radius: 50%; border: 0; padding: 0; display: block; }
-#pkX, #dfX, #rvX { background: #ff5f57; cursor: var(--mcp); } #rail .dots i:first-child { background: #ff5f57; } #pkX:hover, #dfX:hover, #rvX:hover { box-shadow: 0 0 10px #ff5f57; } .pk-bar .dots i:nth-child(2), #rail .dots i:nth-child(2) { background: #febc2e; } .pk-bar .dots i:nth-child(3), #rail .dots i:nth-child(3) { background: #28c840; }
+.pk-bar .dots { display: flex; gap: 8px; flex: none; } .pk-bar .dots > * { width: 11px; height: 11px; border-radius: 50%; border: 0; padding: 0; display: block; }
+#pkX, #dfX, #rvX { background: #ff5f57; cursor: var(--mcp); } #pkX:hover, #dfX:hover, #rvX:hover { box-shadow: 0 0 10px #ff5f57; } .pk-bar .dots i:nth-child(2) { background: #febc2e; } .pk-bar .dots i:nth-child(3) { background: #28c840; }
 .pk-bar #pkPath, .pk-bar #dfPath, .pk-bar #rvPath { flex: 1; text-align: center; max-width: none; color: #7f96a3; } .pk-bar #pkCount { color: var(--mute); flex: none; }
 .pk-top { display: flex; align-items: baseline; gap: 18px; padding: 4px 4px 12px 16px; flex: none; }
 #pkScope { background: none; border: 0; padding: 0; color: var(--hot); cursor: var(--mcp); flex: none; }
