@@ -3,18 +3,18 @@
 const WAKE = ['wake up', 'you are here', 'you are now'];
 const WAKE_EVERY = [12, 18];                                                               // seconds between phrases. A test pace for now; [600, 900] is once in 10–15 minutes
 const WAKE_LEN = 26, WAKE_G = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄ0123456789:=*+<>';
-const wakeEl = $('wake'); let wakeI = 0, wakeSt = null, wakeT = 0, wakeNextAt = performance.now() + 5000;
+const wakeEl = $('wake'); let wakeI = 0, wakeSt = null, wakeLast = 0, wakeNextAt = performance.now() + 5000;
 wakeEl.innerHTML = '<span> </span>'.repeat(WAKE_LEN); const wakeCells = [...wakeEl.children].map(s => ({ s, cls: '', ch: ' ' }));
 const wakeGlyph = () => WAKE_G[Math.random() * WAKE_G.length | 0];
 function wakeSet(c, ch, cls) { if (c.ch !== ch) { c.s.textContent = c.ch = ch; } if (c.cls !== cls) c.s.className = c.cls = cls; }
+const wakeOver = () => performance.now() - wakeSt.t0 > wakeSt.hold + 2000;                  // a phrase whose time passed while the line was not seen
 function wakeShow(force) {                                                                  // settle into the next phrase now (or into the one given: the focus timer asks for "wake up")
-  if (wakeSt) return;
+  if (wakeSt && !wakeOver()) return;
   const text = (typeof force === 'string' && force ? force : WAKE[wakeI++ % WAKE.length]).toUpperCase(), at = Math.floor(Math.random() * (WAKE_LEN - text.length + 1)), now = performance.now();
   wakeSt = { text, at, t0: now, lock: [...text].map(() => 700 + Math.random() * 1500), out: [...text].map(() => Math.random() * 1100), hold: 2300 + 2600 + text.length * 60 };
 }
 function wakeStep() {
-  const now = performance.now(), off = document.hidden || gitOpen || edHi > 0 || narrow;      // nothing to see: the tab is away, git covers the scene, or the code has been made tall and lies over the line
-  if (wakeEl.hidden !== off) wakeEl.hidden = off; if (off) { if (wakeSt && now - wakeSt.t0 > wakeSt.hold + 2000) wakeSt = null; return; }
+  const now = performance.now(); if (wakeSt && now - wakeLast > 2000 && wakeOver()) wakeSt = null; wakeLast = now;   // back after a while unseen: the old phrase is dropped
   if (!wakeSt && now >= wakeNextAt) wakeShow();
   const st = wakeSt, t = st ? now - st.t0 : 0;
   for (let i = 0; i < WAKE_LEN; i++) {
@@ -27,4 +27,11 @@ function wakeStep() {
   }
   if (st && t > st.hold + 1700) { wakeSt = null; wakeNextAt = now + (WAKE_EVERY[0] + Math.random() * (WAKE_EVERY[1] - WAKE_EVERY[0])) * 1000; }
 }
-if (still) { wakeEl.hidden = true; } else wakeT = setInterval(wakeStep, 85);
+// nothing to see: git covers the scene, the code has been made tall and lies over the line, or the window is narrow (the hidden tab is every's own)
+function wakeSeen() { const off = gitOpen || edHi > 0 || narrow; if (wakeEl.hidden !== off) wakeEl.hidden = off; return !off; }
+if (still) wakeEl.hidden = true;
+else addEventListener('DOMContentLoaded', () => {                                            // after every script: edHi and the scene's size are made later
+  const run = every(85, wakeStep, wakeSeen); let t = 0;
+  new ResizeObserver(run).observe($('gitView')); drawAfter.push(run);                         // back at once: the git screen closed; the code's height changed (setEdH draws)
+  addEventListener('resize', () => { clearTimeout(t); t = setTimeout(run, 250); });           // `narrow` is counted 180 ms after the last resize (boot.js)
+});

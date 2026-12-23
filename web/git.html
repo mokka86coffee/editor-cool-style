@@ -380,10 +380,13 @@ let fetching = false, fetchedAt = 0;
 async function fetchNow(force) {
   if (demo || !online || fetching || (!force && Date.now() - fetchedAt < 60000)) return;
   const b = $('fetchB'); fetching = true; b.className = 'run'; b.textContent = 'fetch…'; b.title = 'идёт git fetch';
-  try { await call('gitfetch'); fetchedAt = Date.now(); b.className = 'ok'; b.textContent = 'fetch · только что'; b.title = 'Обновлено. Клик — обновить ещё раз'; fetching = false; await load(true); }
+  try { await call('gitfetch'); fetchedAt = Date.now(); b.className = 'ok'; b.textContent = 'fetch · только что'; b.title = 'Обновлено. Клик — обновить ещё раз'; fetching = false; agoRun(); await load(true); }
   catch (e) { fetching = false; b.className = 'err'; b.textContent = 'fetch не прошёл'; b.title = e.message === 'unknown command' ? 'сервер старой версии: перезапустите его' : e.message === 'folder changed' ? FOLDER : e.message === 'no parent' ? NOPARENT : e.message; }
 }
-setInterval(() => { if (asleep()) return; const b = $('fetchB'); if (fetchedAt && !fetching && b.className === 'ok') { const m = (Date.now() - fetchedAt) / 60000 | 0; b.textContent = m ? `fetch · ${m} мин назад` : 'fetch · только что'; } }, 20000);
+// «N мин назад» ticks only while the screen is seen: stops itself, wake() puts it back
+let agoT = 0;
+function agoRun() { if (!agoT && fetchedAt && !asleep()) { agoT = setInterval(agoTick, 20000); agoTick(); } }
+function agoTick() { if (asleep()) { clearInterval(agoT); agoT = 0; return; } const b = $('fetchB'); if (fetchedAt && !fetching && b.className === 'ok') { const m = (Date.now() - fetchedAt) / 60000 | 0; b.textContent = m ? `fetch · ${m} мин назад` : 'fetch · только что'; } }
 
 /* ---------- a commit, its files, a diff ---------- */
 async function select(i, quiet) {
@@ -757,7 +760,7 @@ function frame(ms) {
 // the editor hides the frame when the screen closes: then this page rests (no drawing, no re-reading)
 function asleep() { if (document.hidden) return true; try { const f = frameElement; return !!f && !f.offsetParent && !f.getClientRects().length; } catch (e) { return false; } }
 let looping = false;
-function wake() { if (!still && !looping && !asleep()) { looping = true; last = 0; requestAnimationFrame(frame); } }
+function wake() { agoRun(); if (!still && !looping && !asleep()) { looping = true; last = 0; requestAnimationFrame(frame); } }
 document.addEventListener('visibilitychange', wake);
 render(); if (demo) load(); else connect();
 wake();
