@@ -13,7 +13,7 @@
 import atexit, contextlib, glob, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-PW_PY = '/private/tmp/claude-501/s/992392477083/scratchpad/onetab/venv/bin/python'
+PW_PY = os.environ.get('BEACON_PW_PY') or os.path.expanduser('~/.claude/projects/' + REPO.replace('/', '-') + '/pwvenv/bin/python')   # a venv kept outside the repository, next to the session files
 try:
     from playwright.sync_api import sync_playwright
 except ImportError:                                                           # started with a python that has no Playwright: start again with the one that has
