@@ -173,6 +173,7 @@ function tmWheel(e) {
   const d = e.deltaMode === 1 ? e.deltaY : e.deltaMode === 2 ? e.deltaY * rows : e.wheelDeltaY && e.wheelDeltaY % 120 === 0 ? Math.sign(e.deltaY) * Math.abs(e.wheelDeltaY) / 40 : e.deltaY / p.row;
   if (tmRoll * d < 0) tmRoll = 0; tmRoll += Math.max(-rows, Math.min(rows, d));
   const step = own ? 3 : 1, n = Math.trunc((tmRoll + Math.sign(d) * 1e-6) / step); if (!n) return; tmRoll -= n * step;
+  if (tm.v.picked()) getSelection().removeAllRanges();                    // nothing is drawn while something is selected: the program would scroll unseen
   if (own) { if (!tmFar(p)) for (let i = Math.abs(n); i; i--) tmReport(n < 0 ? 64 : 65, e, p); }
   else tmKeys(((tm.v.app() ? '\x1bO' : '\x1b[') + (n < 0 ? 'A' : 'B')).repeat(Math.abs(n)));
 }

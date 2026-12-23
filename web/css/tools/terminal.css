@@ -1,7 +1,8 @@
 /* ---------- peek: a small window under the code with what was found and the place itself in the middle of it; the code and the caret stay where they are ---------- */
 /* the terminal: no window, the lines are cut into the surface on the right like the code is */
-/* --tmw: the width of the panel, the code (.ed) steps aside by the same one. While a full-screen program runs (tmWide in terminal.js) it is --tm100, 100 characters */
-.hero { --tmw: clamp(280px, 31vw, 560px); } .hero.term-alt { --tmw: max(clamp(280px, 31vw, 560px), min(46vw, var(--tm100, 46vw))); }
+/* --tmw: the width of the panel, the code (.ed) steps aside by the same one. While a full-screen program runs (tmWide in terminal.js) it is --tm100, 100 characters,
+   but no more than 46vw and than leaves the code 380px: 81% is .hero less the left of .ed (code.css), 410px the code and the 30px between them. Never less than usual */
+.hero { --tmw: clamp(280px, 31vw, 560px); } .hero.term-alt { --tmw: max(clamp(280px, 31vw, 560px), min(46vw, var(--tm100, 46vw), 81% - clamp(16px, 3vw, 48px) - 410px)); }
 #term { --tl: 1.85; position: absolute; z-index: 4; right: clamp(16px, 3vw, 48px); top: clamp(12px, 1.8vh, 20px); width: var(--tmw); max-height: var(--edh, 45vh); overflow: auto; scrollbar-width: none; padding: 0 0 4px 18px; border-left: 1px solid rgba(125,255,154,.09);
   font: 400 calc(clamp(8.5px, .6vw, 10px) * var(--cs, 1))/var(--tl) var(--cf, var(--mono)); letter-spacing: var(--cl, .1em); color: #6f9272; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; cursor: var(--mct);
   text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(170,255,190,.13); --top: 0px; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--top)); mask-image: linear-gradient(180deg, transparent 0, #000 var(--top)); }
@@ -20,8 +21,16 @@
 #term .v-c { color: var(--c); } #term .v-g { background: color-mix(in srgb, var(--b) 65%, transparent); text-shadow: none; } #term .v-ib { --b: #6f9272; } #term .v-iv { --c: #05080d; color: #05080d; }
 #term .v-di { color: color-mix(in srgb, var(--c, #6f9272) 60%, transparent); } #term .v-bo { font-weight: 700; } #term .v-it { font-style: italic; } #term .v-un { text-decoration: underline; } #term .v-st { text-decoration: line-through; } #term .v-un.v-st { text-decoration: underline line-through; } #term .v-hi { color: transparent; text-shadow: none; }
 #term .tc { position: absolute; left: 0; bottom: 0; height: calc(var(--tl) * 1em); white-space: pre; pointer-events: none; user-select: none; -webkit-user-select: none; color: #d6ffdc; }
-/* selected: a dark green plate, the letters keep a hint of their colour (--c) but are light in any; on a cell with a background just light */
-#term .tv ::selection { background: rgba(22,84,48,.9); color: color-mix(in srgb, var(--c, #b4e8b4) 40%, #eafff0); text-shadow: none; } #term .tv .v-g::selection { color: #eafff0; } #term .tv .v-hi::selection { color: transparent; }
+/* selected: a dark green plate; plain, dim and grey letters are light, coloured ones keep their hue and are only not darker than can be read. A cell with a background
+   keeps that too: darker under light letters, brighter under dark ones (.v-dk, look() in term-view.js). 99%: an opaque one the browser would thin out by itself. Without oklch(from …)
+   a coloured letter only has a hint of its colour and a cell the common plate */
+#term .tv ::selection { background: rgba(16,66,38,.92); color: #d4f6d8; text-shadow: none; } #term .tv .v-c::selection { color: color-mix(in srgb, var(--c) 40%, #eafff0); } #term .tv .v-g::selection { background: rgba(16,66,38,.92); color: #eafff0; }
+@supports (color: oklch(from white l c h)) {
+  #term .tv .v-c:not(.v-f8)::selection { color: oklch(from var(--c) max(l, .75) c h); }
+  #term .tv .v-g::selection { background: color-mix(in srgb, oklch(from var(--b) min(l, .42) c h) 99%, transparent); color: #d4f6d8; } #term .tv .v-g.v-c::selection { color: oklch(from var(--c) max(l, .82) c h); }
+  #term .tv .v-g.v-dk::selection { background: color-mix(in srgb, oklch(from var(--b) max(l, .78) c h) 99%, transparent); color: oklch(from var(--c) min(l, .35) c h); }
+}
+#term .tv .v-hi.v-hi::selection { color: transparent; }   /* twice: over .v-g.v-c and .v-g.v-dk */
 #term .tl.cmd { color: #b4e8b4; } #term .tl.cmd b, #tmRow b { font-weight: 400; color: #4fd1a0; } #term .tl.err { color: #ff8a5c; } #term .tl.note { color: #4f6b56; }
 #tmRow { position: relative; color: #d6ffdc; min-height: 1.85em; text-shadow: 0 0 7px rgba(125,255,154,.35); }
 #tmGh, #tmCur.gh { color: rgba(125,255,154,.3); text-shadow: none; } #term.focus #tmCur.gh { color: #05080d; }

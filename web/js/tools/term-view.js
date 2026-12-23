@@ -51,12 +51,14 @@ function termView(host, m, opt) {
     if (n > 231) return [0, 0, 0].fill(8 + (n - 232) * 10);
     n -= 16; return [n / 36 | 0, (n / 6 | 0) % 6, n % 6].map(v => v && 55 + v * 40);
   }
-  function light(c) { const l = c[0] * .299 + c[1] * .587 + c[2] * .114, k = l < 90 ? (90 - l) / (255 - l) : 0; return c.map(v => Math.round(v + (255 - v) * k)); }   // dark text would drown in the scene
+  const luma = c => c[0] * .299 + c[1] * .587 + c[2] * .114;
+  function light(c) { const l = luma(c), k = l < 90 ? (90 - l) / (255 - l) : 0; return c.map(v => Math.round(v + (255 - v) * k)); }   // dark text would drown in the scene
   function look(id) {
     const s = m.styles[id]; let l = looks.get(s); if (l) return l;
     let { fg, bg, at } = s, css = ''; const cls = [], inv = at & AT.INVERSE; if (inv) [fg, bg] = [bg, fg];
     const back = inv || bg >= 0;
     if (fg < 0) { if (inv) cls.push('v-iv'); } else if (fg < 16) cls.push('v-c', 'v-f' + (!fg && !back ? 8 : fg)); else { cls.push('v-c'); css = '--c:rgb(' + (back ? rgb(fg) : light(rgb(fg))) + ')'; }
+    if (back && (fg < 0 ? inv : fg < 16 ? !fg : luma(rgb(fg)) < (bg > 15 ? luma(rgb(bg)) : 90))) cls.push('v-dk');   // dark letters on a light cell: only for the selection
     if (back) { cls.push('v-g'); if (bg < 0) cls.push('v-ib'); else if (bg < 16) cls.push('v-b' + bg); else css += (css && ';') + '--b:rgb(' + rgb(bg) + ')'; }
     for (const [bit, name] of [[AT.BOLD, 'bo'], [AT.DIM, 'di'], [AT.ITALIC, 'it'], [AT.UNDER, 'un'], [AT.STRIKE, 'st'], [AT.HIDDEN, 'hi']]) if (at & bit) cls.push('v-' + name);
     l = { cls: cls.join(' '), css, box: !!(back || at & (AT.UNDER | AT.STRIKE)), face: (at & AT.ITALIC ? 'italic ' : '') + (at & AT.BOLD ? '700' : at & AT.ITALIC ? '400' : '') };   // box: seen on a blank too

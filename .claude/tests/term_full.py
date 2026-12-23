@@ -78,6 +78,18 @@ def moving(pg):
     pg.set_viewport_size({'width': 1000, 'height': 800}); time.sleep(.7); b = box(pg); check('a window of 1000: not over 46vw, the code is free', b['wide'] and b['w'] <= 460.5 and b['ed'] <= b['left'] and b['over'] < 1, b)
     pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.7); check('vim quits', quit_vim(pg)); time.sleep(.4)
 
+def narrow(pg):
+    """The panel grows only as far as the code keeps 380 px, and is never narrower than without a program."""
+    usual = {}; got = {}; sizes = (1440, 1200, 1000, 900, 861)
+    for w in sizes: pg.set_viewport_size({'width': w, 'height': 900}); time.sleep(.5); usual[w] = box(pg)
+    pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.5); vim(pg, 'code.ts')
+    for w in sizes: pg.set_viewport_size({'width': w, 'height': 900}); time.sleep(.4); waits(pg, 'tm.v.size().cols === tm.m.cols', 'vim to know the size', 4); frames(pg); got[w] = box(pg); print(f"      {w}: the panel {usual[w]['w']} -> {got[w]['w']}, {got[w]['cols']} columns, the code {usual[w]['edw']} -> {got[w]['edw']}")
+    check('1440: the panel is 100 characters as before', got[1440]['cols'] == 100 and abs(got[1440]['w'] - 541) <= 2, got[1440])
+    check('the code is 380 at least, or as wide as without vim', all(got[w]['edw'] >= min(380, usual[w]['edw']) for w in sizes) and got[1000]['edw'] >= 380, {w: got[w]['edw'] for w in sizes})
+    check('the panel is never narrower than usual, and does grow at 1000', all(got[w]['w'] >= usual[w]['w'] for w in sizes) and got[1000]['w'] > usual[1000]['w'], {w: got[w]['w'] for w in sizes})
+    check('vim fits the panel at any width', all(b['wide'] and b['cols'] * b['cell'] <= b['root'] + .5 and b['over'] < 1 and b['ed'] <= b['left'] for b in got.values()), got)
+    pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.7); quit_vim(pg); time.sleep(.4)
+
 def looks(pg):
     st = "(e => { const c = getComputedStyle(e); return [c.backgroundColor, c.boxShadow, c.animationName]; })(document.querySelector('#term .tc span'))"
     def shape(n): pg.evaluate("n => tm.v.feed('\\x1b[' + n + ' q')", n); frames(pg); return pg.evaluate(st)
@@ -135,7 +147,7 @@ if __name__ == '__main__':
     s = start(binary, d, cwd=REPO, home=home)
     with browser() as br:
         pg = page(br, s.url); ready(pg); term_ready(pg); open_file(pg, 'code.ts'); time.sleep(.5)
-        for f in (lambda: place(pg, s), lambda: moving(pg), lambda: looks(pg), lambda: with_git(pg, s)):
+        for f in (lambda: place(pg, s), lambda: moving(pg), lambda: narrow(pg), lambda: looks(pg), lambda: with_git(pg, s)):
             try: f()
             except Exception as e: check('the scenario went to its end', False, repr(e)[:300]); pg.keyboard.press('Control+c'); time.sleep(.5); quit_vim(pg)
         if os.environ.get('SHOT'): shots(pg, os.environ['SHOT'])
