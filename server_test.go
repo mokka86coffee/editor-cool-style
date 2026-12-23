@@ -15,10 +15,14 @@ import (
 )
 
 // TestMain: the guard is this same binary started with "guard"; in a test
-// binary that must be the guard too, not a second run of all the tests.
+// binary that must be the guard too, not a second run of all the tests. The
+// same for the editor git calls during a commit ("git-editor <file>").
 func TestMain(m *testing.M) {
 	if os.Getenv("BEACON_GUARD") == "1" {
 		os.Exit(guardMain())
+	}
+	if len(os.Args) > 2 && os.Args[1] == "git-editor" {
+		os.Exit(beaconEditor(os.Args[2]))
 	}
 	os.Exit(m.Run())
 }

@@ -1039,12 +1039,12 @@ func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
 		}
 		return nil
 	}})
-	stop := make(chan struct{})
+	stop, wake := make(chan struct{}), make(chan struct{}, 1)
 	res := s.runSteps(c, r, steps, top, "commit", func() {
 		close(stop)
 		c.mu.Lock()
 		if c.commitDir == dir {
-			c.commitDir = ""
+			c.commitDir, c.commitWake = "", nil
 		}
 		c.mu.Unlock()
 		_ = os.RemoveAll(dir)
@@ -1055,16 +1055,13 @@ func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
 		return res
 	}
 	c.mu.Lock()
-	c.commitDir = dir
+	c.commitDir, c.commitWake = dir, wake
 	c.mu.Unlock()
 	go func() { // which step git is at (from its trace2 events), and git has called its editor: the hooks are through, the message is wanted
 		var tr traceSteps
 		ready := false
+		gap := 80 * time.Millisecond // trace2 goes to a file read as it grows: git on Windows cannot write it to a pipe (an fd number needs ExtraFiles, af_unix is Unix-only)
 		for {
-			gap := 250 * time.Millisecond // trace2 goes to a file read as it grows: git on Windows cannot write it to a pipe (an fd number needs ExtraFiles, af_unix is Unix-only)
-			if !ready {
-				gap = 80 * time.Millisecond
-			}
 			select {
 			case <-stop:
 				return
@@ -1074,6 +1071,9 @@ func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
 			if !ready {
 				_, err := os.Stat(filepath.Join(dir, "ready"))
 				now = err == nil
+			}
+			if ready {
+				gap = 250 * time.Millisecond
 			}
 			for _, st := range tr.read(trace) { // before "ready": what git did before calling the editor comes first
 				st["ev"], st["run"], st["k"] = "commit", run, "step"
@@ -1089,6 +1089,11 @@ func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
 					}
 				}
 				_ = c.push(map[string]any{"ev": "commit", "run": run, "k": "ready", "msg": strings.TrimRight(strings.TrimLeft(strings.ToValidUTF8(strings.Join(keep, "\n"), "?"), "\n"), "\n")})
+				select { // git stands in its editor and writes nothing: no reading till the message or the cancel; the first read after it comes 80 ms later
+				case <-stop:
+					return
+				case <-wake:
+				}
 			}
 		}
 	}()
@@ -1176,7 +1181,7 @@ func (s *server) gitMsg(c *conn, r *request) map[string]any {
 		return fail("bad message")
 	}
 	c.mu.Lock()
-	dir := c.commitDir
+	dir, wake := c.commitDir, c.commitWake
 	c.mu.Unlock()
 	if dir == "" {
 		return fail("git is not waiting for a message")
@@ -1188,16 +1193,27 @@ func (s *server) gitMsg(c *conn, r *request) map[string]any {
 	if err := os.Rename(tmp, filepath.Join(dir, "message")); err != nil {
 		return fail("cannot hand the message over")
 	}
+	commitGoesOn(wake)
 	return map[string]any{"ok": true}
+}
+
+// commitGoesOn has gitPrep read the trace2 file again. Nothing git wrote in
+// between is lost: the reading goes on from where it stopped.
+func commitGoesOn(wake chan struct{}) {
+	select {
+	case wake <- struct{}{}:
+	default: // told already
+	}
 }
 
 // commitCancel tells the waiting editor to give up, then stops the run.
 func (c *conn) commitCancel() {
 	c.mu.Lock()
-	dir := c.commitDir
+	dir, wake := c.commitDir, c.commitWake
 	c.mu.Unlock()
 	if dir != "" {
 		_ = os.WriteFile(filepath.Join(dir, "cancel"), nil, 0o600)
+		commitGoesOn(wake)
 	}
 	c.stopCommit()
 }

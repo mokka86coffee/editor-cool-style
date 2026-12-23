@@ -36,9 +36,10 @@ type conn struct {
 	fmtStop func() // stops the formatter in progress, if any
 	fmtSeq  int64
 
-	termStop   func() // stops the terminal command in progress, if any
-	commitStop func() // the same for a commit
-	commitDir  string // where the waiting git editor looks for the message
+	termStop   func()        // stops the terminal command in progress, if any
+	commitStop func()        // the same for a commit
+	commitDir  string        // where the waiting git editor looks for the message
+	commitWake chan struct{} // the message or the cancel is given: git goes on, its trace2 file is read again (gitPrep)
 	termSeq    int64
 	termGen    int64 // how many times stopTerm was called
 	commitGen  int64 // the same for stopCommit
