@@ -26,8 +26,9 @@ async function onDiskChange(path, mtime, gone) {
   if (gone) { d.conflict = d.gone = true; if (d === cur) flash('файл удалён на диске', true); return; }
   if (d.dirty) { d.conflict = true; d.gone = false; if (d === cur) paintTag(); return; }   // the edits stay; saving asks on the first press
   try {
-    const r = await call('open', { path }); d.text = d.saved = d.last = r.text; d.hist = []; d.redo = []; d.mtime = r.mtime; d.crlf = r.crlf; d.conflict = d.gone = false; marksNow(d);
+    const r = await call('open', { path }); d.text = d.saved = d.last = r.text; d.hist = []; d.redo = []; d.mtime = r.mtime; d.crlf = r.crlf; d.conflict = d.gone = false;
     if (d === cur) { const s = ta.selectionStart, top = edBody.scrollTop; ta.value = r.text; ta.setSelectionRange(Math.min(s, r.text.length), Math.min(s, r.text.length)); rescan(); edBody.scrollTop = top; draw(); flash('обновлён с диска'); }
+    marksNow(d);   // after the field has the new text: the marks of the open tab are made from it
   } catch (e) {}
 }
 // the page and the server have to be the same build: an old tab on a new server (or the other way round) is the usual reason for "it stopped working"
@@ -35,14 +36,15 @@ const PAGE = '__BEACON_PAGE__', NEED_SERVER = 49;
 if (PAGE === '__BEACON_PAGE__') $('buildTag').hidden = true;                                 // opened as a file: the stamp was never written, so the placeholder stays hidden
 function stale(h) {
   if ((h.v || 0) < NEED_SERVER) { online = false; flashMsg = ['сервер старой версии · остановите его и запустите заново', true]; clearTimeout(flashT); paintTag(); return true; }
-  setTimeout(() => { if (tm.on) tmCwd(); }, 0);
+  setTimeout(() => { if (tm.on && !(tm.zle && !tm.dead && tm.asked === ws)) tmCwd(); }, 0);   // a live shell of this connection stays as it is; another folder asks by itself (enter, chroot in palette.js)
   if (h.page && PAGE.length === 8 && h.page !== PAGE) {
     stash(); if (!order.some(d => d.dirty)) { location.reload(); return true; }
     flashMsg = ['страница обновилась · сохраните файлы и обновите вкладку', true]; clearTimeout(flashT); paintTag();
   }
   return false;
 }
-addEventListener('focus', () => { if (online) { if (away) enter(false); else call('hello').then(stale).catch(() => {}); } readBranch(); });   // away: is the folder back
+// the window in front again: hello alone. The server looks at the repository once and tells a change as the event "repo". away: is the folder back
+addEventListener('focus', () => { if (online) { if (away) enter(false); else call('hello').then(h => { if (!stale(h) && h.rev) repoTake(h); }).catch(() => {}); } });
 // ---- the repository: the server says when it is another one (repo.go), the page never asks after its own actions ----
 // rev and frev: the last state taken and the last one with other changed files; head: the folder and the commit of HEAD
 const repo = { rev: 0, frev: 0, head: '' };

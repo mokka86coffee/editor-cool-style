@@ -87,8 +87,6 @@ function marksNow(d) {                                                          
 }
 function marksSoon() { clearTimeout(marksT); marksT = setTimeout(() => marksNow(), 140); }
 async function headFetch(d) { if (!online) return; d.headStale = false; const my = d.headSeq = (d.headSeq || 0) + 1; try { const r = await call('githead', { path: d.path }); if (my !== d.headSeq) return; const h = r.none ? null : r.text; if (h !== d.head) { d.head = h; marksNow(d); } } catch (e) { if (my === d.headSeq) d.headStale = true; } }   // the server may answer in another order: only the request sent last counts
-let headsAt = 0;
-function headsRefresh(force) { const now = Date.now(); if (!force && now - headsAt < 4000) return; headsAt = now; for (const d of order) headFetch(d); rdSoon(); }   // a commit or a checkout moves what "changed" means
-addEventListener('focus', () => headsRefresh(false));
+on('repo', () => { if (cur && cur.headStale) headFetch(cur); });                              // HEAD that could not be read: again at the next event or focus
 on('repo:head', () => { for (const d of order) d === cur ? headFetch(d) : d.headStale = true; });   // the marks of a tab out of sight are read when it is shown (show in docs.js)
 ta.addEventListener('input', () => { histRecord(); marksSoon(); });
