@@ -5,7 +5,7 @@ const cmEl = $('cm'), cmMsg = $('cmMsg'), cmOut = $('cmOut'); let cmList = [], c
 let cmChgSeq = 0;                                                                           // only the latest gitchanges request paints the ticks (answers can come out of order)
 const cm = { phase: '', run: 0, early: [], armed: false, restart: false, closing: false, shut: 0, opening: false, all: false, took: null };   // phase: hook → ready → save → (push) → done, or bad. opening: Alt+K is already fetching the file list
 $('cmPush').closest('label').insertAdjacentHTML('afterend', '<label class="cm-push cap" title="git commit --no-verify: хуки pre-commit и commit-msg не запускаются. Проверка конфликтов остаётся"><input type="checkbox" id="cmNoHook">без проверок</label>');
-function cmState(st, text) { cmEl.classList.remove('hook', 'rdy', 'save', 'ok', 'bad', 'armed'); if (st) for (const c of st.split(' ')) cmEl.classList.add(c); $('cmState').textContent = text; if (!/armed/.test(st || '')) $('cmStep').textContent = /\b(hook|save)\b/.test(st || '') ? text + '…' : ''; }   // D133d: while git works its step is shown big (arming keeps it); nothing once it is over
+function cmState(st, text) { cmEl.classList.remove('hook', 'rdy', 'save', 'ok', 'bad', 'armed'); if (st) for (const c of st.split(' ')) cmEl.classList.add(c); $('cmState').textContent = text; if (!/armed/.test(st || '')) $('cmStep').textContent = /\b(hook|save)\b/.test(st || '') ? text + '…' : ''; cmWake(); }   // D133d: while git works its step is shown big (arming keeps it); nothing once it is over
 function cmStep(o) {                                                                        // D133d: a hook of git commit started or ended (trace2, term.go traceSteps)
   if (cm.phase !== 'hook' && cm.phase !== 'save') return;                                   // late, after "ready" or the end
   const t = o.on ? 'хук ' + o.hook : o.hook === 'post-commit' ? 'коммит записан · git завершает' : cm.phase === 'save' ? 'запись коммита' : 'идут проверки';
@@ -29,20 +29,37 @@ function cmFilesPaint(r, all) {                                                 
   }).join('');
   box.scrollTop = top;
 }
-// C1: while the window is open and seen, the list follows the disk: every 2 s and when the browser window gets focus back. Not while git
-// runs hooks, saves or pushes, nor while a start over is on its way; an answer is dropped if any other list request or a tick came meanwhile.
-// It repaints only when the set changed, so ticks taken by hand (they are the index) and the scroll stay.
-function cmWatch(on) { clearInterval(cm.watchT); cm.watchT = on ? setInterval(cmPeek, 2000) : 0; }
-async function cmPeek() {
-  const can = () => !cmEl.hidden && !document.hidden && !cm.opening && !cm.restart && /^(ready|bad|done|pushfail)$/.test(cm.phase);
-  if (cm.peeking || !can()) return;
-  const my = cmChgSeq; let r; cm.peeking = true;
-  try { r = await call('gitchanges'); } catch (e) { return; } finally { cm.peeking = false; }
-  if (my !== cmChgSeq || !can() || r.none) return;
-  const all = cm.paintAll && cm.phase === 'bad' && cmAgain(r).all;                          // a list painted "all ticked" (a failed try that took everything) stays so while that holds
-  if (cmSig(r, all) !== cm.sig) { cmFilesPaint(r, all); cmPaint(); }
+// C1: while the window is open the list follows the repository, by the topics of net.js and with no timer of its own. cm.old: the list may be
+// another one. It is not asked for while git runs hooks, saves or pushes, while ticks go to the index (cm.staging: every "git add" of ours is
+// an event too), nor while a start over or another request of the window for the list is on its way (cmAsk): cm.old stays, and cmWake tries again at the next step of git (cmState), at the end of
+// the ticks and at the next 'repo', which every focus of the window tells as well. An answer is dropped, and asked for again, if any other
+// list request or a tick came meanwhile. It repaints only when the set changed, so ticks taken by hand (they are the index) and the scroll stay.
+function cmWake() { clearTimeout(cm.wakeT); if (!cmEl.hidden) cm.wakeT = setTimeout(cmPeek, 0); }   // after the code that called it: the phase is set by then, and one event of several topics asks once
+// every other request for the list. The server answers in any order, so cmPeek never goes out beside one of these, and one of these sent after
+// cmPeek moves cmChgSeq and drops its answer: what is painted always answers the latest request, and a change told meanwhile is asked for after it.
+async function cmAsk() {
+  cm.old = false; cm.asking = (cm.asking || 0) + 1;
+  try { return await call('gitchanges'); } catch (e) { cm.old = true; throw e; } finally { cm.asking--; cmWake(); }
 }
-addEventListener('focus', cmPeek); document.addEventListener('visibilitychange', cmPeek);
+async function cmPeek() {
+  const can = () => !cmEl.hidden && !document.hidden && !cm.opening && !cm.asking && !cm.staging && !cm.restart && /^(ready|bad|done|pushfail)$/.test(cm.phase);
+  if (cm.peeking) return;
+  cm.peeking = true;
+  try {
+    while (cm.old && can()) {
+      const my = cmChgSeq; cm.old = false; const r = await call('gitchanges');
+      if (r.none) return;
+      if (my !== cmChgSeq || !can()) { cm.old = true; continue; }
+      const all = cm.paintAll && cm.phase === 'bad' && cmAgain(r).all;                      // a list painted "all ticked" (a failed try that took everything) stays so while that holds
+      if (cmSig(r, all) !== cm.sig) { cmFilesPaint(r, all); cmPaint(); }
+    }
+  } catch (e) { cm.old = true; } finally { cm.peeking = false; }
+}
+on('repo:files', () => { cm.old = true; cmWake(); });
+on('repo', b => {                                                                           // the name of the branch stands over the list, and it may change with the files the same
+  const line = b ? JSON.stringify([b.branch, b.detached, b.ahead, b.behind, b.upstream]) : ''; if (line !== cm.line) { cm.line = line; cm.old = true; }
+  cmWake();
+});
 function cmAdd(text, cls) { const d = document.createElement('div'); d.className = 'tl new' + (cls ? ' ' + cls : ''); d.textContent = text; cmOut.appendChild(d); while (cmOut.childElementCount > 1500) cmOut.firstChild.remove(); cmOut.scrollTop = cmOut.scrollHeight; return d; }
 function cmWrite(text) {                                                                   // the same care as the terminal: escape codes out, a progress line rewrites itself
   text = cmCarry + text; cmCarry = ''; const cutE = text.match(/\x1b[^a-zA-Z\x07]{0,40}$/); if (cutE) { cmCarry = cutE[0]; text = text.slice(0, cutE.index); }
@@ -127,7 +144,10 @@ function cmAgain(r) {
   if (cm.all && [...took].some(p => here.has(p)) && [...took].every(p => !here.has(p) || here.get(p).staged)) return { all: true, again: [] };
   return { all: false, again: r.files.filter(f => took.has(f.path) && f.partly) };
 }
-async function cmRestage(files) { for (const f of files) { await call('gitstage', { path: f.path, push: true }); f.partly = false; } }
+async function cmRestage(files) {
+  cm.staging = (cm.staging || 0) + 1;
+  try { for (const f of files) { await call('gitstage', { path: f.path, push: true }); f.partly = false; } } finally { cm.staging--; cmWake(); }
+}
 async function cmSaveDirty() {                                                              // D138: unsaved buffers go to disk first, the way Cmd+S saves them (formatter included)
   const ds = order.filter(d => d.dirty), back = cur; if (!ds.length) return true;
   for (const d of ds) { if (!docs.has(d.path)) continue; if (d !== cur) show(d); await save(); }
@@ -139,16 +159,16 @@ function cmNone() { const boxes = [...$('cmFiles').querySelectorAll('input')]; r
 async function cmOpen() {
   if (toolStop()) return;
   if (!cmEl.hidden) return cmMsg.focus();
-  if (cm.phase === 'push' || cm.phase === 'pushfail') { cmEl.hidden = false; cmWatch(true); cmGrow(); return cmMsg.focus(); }   // closed during push: shown as it is; after a failed push the disk pushes again
+  if (cm.phase === 'push' || cm.phase === 'pushfail') { cmEl.hidden = false; cm.old = true; cmWake(); cmGrow(); return cmMsg.focus(); }   // closed during push: shown as it is; after a failed push the disk pushes again
   if (cm.opening) return;                                                                   // a second Alt+K while the list is still loading must not start a second git and call the first one busy
   cm.opening = true;
   try {
     if (!await cmSaveDirty()) return flash('не все файлы сохранены: коммит не запускаю', true);   // a save still formatting returns without a word (docs.js)
-    let r; try { r = await call('gitchanges', { def: true }); } catch (e) { return flash(ERR[e.message] || 'git не ответил', true); }   // D144: opening takes everything ("git add -A" on the server, a merge conflict fixed on disk included); a tick taken off lives only while the window is open
+    let r; cm.old = false; try { r = await call('gitchanges', { def: true }); } catch (e) { return flash(ERR[e.message] || 'git не ответил', true); }   // D144: opening takes everything ("git add -A" on the server, a merge conflict fixed on disk included); a tick taken off lives only while the window is open
     if (r.none) return flash('здесь нет репозитория', true);
     if (!r.files.length) return flash('нечего коммитить: изменений нет');
     cmFilesPaint(r, false); cmMsg.value = lsGet('beacon-commit-msg', '') || ''; $('cmPush').checked = !!lsGet('beacon-commit-push', 1); $('cmNoHook').checked = false; cm.closing = false; cmNote('');
-    cmEl.hidden = false; cmWatch(true); cmGrow(); cmPaint(); cmMsg.focus(); cmMsg.setSelectionRange(cmMsg.value.length, cmMsg.value.length);
+    cmEl.hidden = false; cmGrow(); cmPaint(); cmMsg.focus(); cmMsg.setSelectionRange(cmMsg.value.length, cmMsg.value.length);
     cmPrep(true);
   } finally { cm.opening = false; }
 }
@@ -170,7 +190,7 @@ async function cmPrep(all) {                                                    
 function cmReady(o) {                                                                       // the hooks are through and git is waiting for the message
   cm.phase = 'ready'; cmClock(false); cmAdd(cm.nohook ? '✔ проверки пропущены · git ждёт сообщение' : '✔ проверки пройдены · git ждёт сообщение', 'ok'); cmState('rdy', 'жду сообщение');
   if (o.msg && !cmMsg.value.trim()) { cmMsg.value = o.msg; cmGrow(); }                      // what a prepare-commit-msg hook put there, e.g. a ticket number
-  const my = ++cmChgSeq; call('gitchanges').then(r2 => { if (my === cmChgSeq && !r2.none && cm.phase === 'ready') { cmFilesPaint(r2, false); cmPaint(); } }).catch(() => {});
+  const my = ++cmChgSeq; cmAsk().then(r2 => { if (my === cmChgSeq && !r2.none && cm.phase === 'ready') { cmFilesPaint(r2, false); cmPaint(); } else cm.old = true; }).catch(() => {});
   if (cm.armed) cmSubmit(); else snd('tick');
 }
 async function cmSubmit() {
@@ -205,14 +225,14 @@ async function cmEnd(o) {
     else { cmAdd('✘ проверки не прошли, код ' + o.code + ' · поправьте и нажмите на диск', 'err'); cmState('bad', 'повторить'); flash('проверки не прошли', true); }   // the message stays
     if (!o.killed) cmLinks();
   }
-  const my = ++cmChgSeq; call('gitchanges').then(r2 => { if (my === cmChgSeq && !r2.none) { cmFilesPaint(r2, cm.phase === 'bad' && cm.all && cmAgain(r2).all); cmPaint(); } }).catch(() => {});   // failed: ticks show what the next try takes
+  const my = ++cmChgSeq; cmAsk().then(r2 => { if (my === cmChgSeq && !r2.none) { cmFilesPaint(r2, cm.phase === 'bad' && cm.all && cmAgain(r2).all); cmPaint(); } }).catch(() => {});   // failed: ticks show what the next try takes
 }
 function cmDisk() {                                                                         // the disk, or Enter in the message
   if (cm.phase === 'lost') return call('gitlog').then(r => {                                // the save was cut off (haltRuns): HEAD moved to a commit with this subject = it was made
     const c = r.head && r.head !== cm.head && (r.commits || []).find(x => x.h === r.head);
     if (c && c.s === cm.subj) {
       lsSet('beacon-commit-msg', ''); cmMsg.value = ''; cmGrow(); cm.phase = 'done'; cmNote(''); cmAdd('✔ коммит сделан', 'ok'); cmState('ok', 'готово'); flash('коммит сделан'); snd('save');
-      const my = ++cmChgSeq; return call('gitchanges').then(r2 => { if (my === cmChgSeq && !r2.none) { cmFilesPaint(r2, false); cmPaint(); } }).catch(() => {});
+      const my = ++cmChgSeq; return cmAsk().then(r2 => { if (my === cmChgSeq && !r2.none) { cmFilesPaint(r2, false); cmPaint(); } }).catch(() => {});
     }
     cm.phase = 'bad'; cmDisk();
   }).catch(e => cmNote(ERR[e.message] || 'git не ответил'));
@@ -224,11 +244,11 @@ function cmDisk() {                                                             
 }
 async function cmRetry(arm) {                                                               // done or failed: once more, from the files as they are now (D138); a list asked for earlier no longer paints
   const shut = cm.shut, gone = () => shut !== cm.shut || cmEl.hidden;                       // closed while saving or asking git: start nothing behind the closed window
-  const stop = (note, state) => { if (arm) { cm.armed = false; cm.restart = false; cmBusy = false; cm.phase = 'bad'; cmState('bad', state); } cmNote(note); };
+  const stop = (note, state) => { if (arm) { cm.armed = false; cm.restart = false; cmBusy = false; cm.phase = 'bad'; cmState('bad', state); } cmNote(note); cm.old = true; cmWake(); };
   try {
     if (!await cmSaveDirty()) { if (gone()) return; cm.armed = false; cm.restart = false; cmBusy = false; cm.phase = 'bad'; cmState('bad', 'не сохранено'); return cmNote('не все файлы сохранены: коммит не запускаю'); }
     if (gone()) return;
-    let my, r; do { my = ++cmChgSeq; r = await call('gitchanges'); if (gone()) return; } while (arm && my !== cmChgSeq);   // ticks changed meanwhile: ask again, the start over must go on
+    let my, r; do { my = ++cmChgSeq; r = await cmAsk(); if (gone()) return; } while (arm && my !== cmChgSeq);   // ticks changed meanwhile: ask again, the start over must go on
     if (my !== cmChgSeq) return;
     if (r.none || !r.files.length) return stop('изменений нет: коммитить нечего', 'нечего');
     const a = cmAgain(r); await cmRestage(a.again); if (gone()) return;
@@ -236,7 +256,7 @@ async function cmRetry(arm) {                                                   
   } catch (e) { if (!gone()) stop(ERR[e.message] || 'git не ответил', 'ошибка'); }
 }
 function cmClose() {
-  if (cmEl.hidden) return; cmWatch(false); lsSet('beacon-commit-msg', cmMsg.value); cm.shut++; cm.restart = false; cm.armed = false;   // a start over on its way (cmRetry) stops here
+  if (cmEl.hidden) return; lsSet('beacon-commit-msg', cmMsg.value); cm.shut++; cm.restart = false; cm.armed = false;   // a start over on its way (cmRetry) stops here
   if (cm.phase === 'push') { cmEl.hidden = true; if (cur) ta.focus({ preventScroll: true }); return; }   // the commit is made: push goes on, its result comes as a flash (cmEnd)
   if (cmBusy || cm.phase === 'ready') { cm.closing = true; call('commitkill').catch(() => {}); }   // git is still waiting: let it go, nothing is committed
   cmClock(false); cmBusy = false; cm.phase = ''; cmState('', ''); cmEl.hidden = true; if (cur) ta.focus({ preventScroll: true });
@@ -245,8 +265,10 @@ function cmGrow() { cmMsg.style.height = 'auto'; cmMsg.style.height = Math.min(c
 async function cmToggle(boxes) {                                                            // ticks changed: the index follows, and the hooks start over on the new set
   cmNote('');
   ++cmChgSeq;                                                                               // a file list asked for before these ticks changed must not paint the old ones back
+  cm.staging = (cm.staging || 0) + 1;
   try { for (const b of boxes) if (b.checked || !b.dataset.b) await call('gitstage', { path: cmList[+b.dataset.i].path, push: b.checked }); } catch (e) { cmNote('git не смог изменить набор файлов'); }   // "изменён ещё раз" unticked: nothing to take back
-  if (boxes.some(b => (cmList[+b.dataset.i] || {}).partly)) { const my = ++cmChgSeq; try { const r = await call('gitchanges'); if (my === cmChgSeq && !r.none) cmFilesPaint(r, false); } catch (e) {} }   // C1: the two rows of a file become one
+  if (boxes.some(b => (cmList[+b.dataset.i] || {}).partly)) { const my = ++cmChgSeq; try { const r = await cmAsk(); if (my === cmChgSeq && !r.none) cmFilesPaint(r, false); } catch (e) {} }   // C1: the two rows of a file become one
+  cm.staging--; cmWake();
   cmPaint();
   if (cm.restart === 'fresh') return;                                                     // starting over already (cmRetry): it reads the new ticks
   if (cmBusy || cm.phase === 'ready') { if (cm.phase === 'save' || cm.phase === 'push') return; cm.restart = true; call('commitkill').catch(() => {}); } else cmPrep(false);

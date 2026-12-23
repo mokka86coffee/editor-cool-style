@@ -187,7 +187,7 @@ func workTop(dir string) string {
 
 // gitState is one answer of git status.
 type gitState struct {
-	branch  map[string]any // branch, detached, flags, ahead, behind
+	branch  map[string]any // branch, detached, flags, ahead, behind, upstream
 	oid     string
 	entries []string // the lines of the changed files as git wrote them, the old name of a renamed one after it
 	paths   []string // the changed files, from the top of the work tree
@@ -198,6 +198,7 @@ func parseStatus(out string, stash func() bool) *gitState {
 	st := &gitState{}
 	var branch string
 	var ahead, behind int
+	var upstream bool // git writes branch.ab only when the upstream is set and its ref is there
 	var conflict, deleted, renamed, modified, staged, untracked bool
 	name := func(ln string, fields int) { // the path stands after so many fields and may have spaces
 		if f := strings.SplitN(ln, " ", fields+1); len(f) == fields+1 {
@@ -216,6 +217,7 @@ func parseStatus(out string, stash func() bool) *gitState {
 		case strings.HasPrefix(ln, "# branch.oid "):
 			st.oid = ln[len("# branch.oid "):]
 		case strings.HasPrefix(ln, "# branch.ab "):
+			upstream = true
 			_, _ = fmt.Sscanf(ln[len("# branch.ab "):], "+%d -%d", &ahead, &behind)
 		case strings.HasPrefix(ln, "u "):
 			conflict = true
@@ -261,6 +263,6 @@ func parseStatus(out string, stash func() bool) *gitState {
 			flags += f.c
 		}
 	}
-	st.branch = map[string]any{"branch": branch, "detached": detached, "flags": flags, "ahead": ahead, "behind": behind}
+	st.branch = map[string]any{"branch": branch, "detached": detached, "flags": flags, "ahead": ahead, "behind": behind, "upstream": upstream}
 	return st
 }

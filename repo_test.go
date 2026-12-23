@@ -93,6 +93,9 @@ func TestRepoRevGrowsOnlyOnChange(t *testing.T) {
 		{"git branch other", false, false},
 		{"git mv b.txt c.txt", true, true}, {"echo z >> c.txt", true, true},
 		{"git reset -q --hard HEAD~1", true, true},
+		{"git init -q --bare .git/far.git && git remote add far .git/far.git", false, false},
+		{"git push -q -u far main", true, false}, {"ls", false, false}, // an upstream with nothing ahead or behind
+		{"git branch -q --unset-upstream", true, false},
 	} {
 		was := s.repo.info
 		sh(x.line)
@@ -103,7 +106,7 @@ func TestRepoRevGrowsOnlyOnChange(t *testing.T) {
 		if (now.frev != was.frev) != x.files_ {
 			t.Errorf("%s: frev %d -> %d, want another: %v", x.line, was.frev, now.frev, x.files_)
 		}
-		if x.rev {
+		if x.rev && now.rev != was.rev {
 			if ev := <-events; ev["rev"] != float64(now.rev) || ev["oid"] != now.oid {
 				t.Errorf("%s: event %v", x.line, ev)
 			}

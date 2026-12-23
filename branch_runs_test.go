@@ -72,7 +72,7 @@ func TestBranchRunsGitOnce(t *testing.T) {
 		return string(b), strings.Count(string(l), "\n")
 	}
 	want := func(branch, flags, op string) string {
-		return fmt.Sprintf(`{"ahead":0,"behind":0,"branch":%q,"detached":false,"flags":%q,"gitop":%q,"ok":true}`, branch, flags, op)
+		return fmt.Sprintf(`{"ahead":0,"behind":0,"branch":%q,"detached":false,"flags":%q,"gitop":%q,"ok":true,"upstream":false}`, branch, flags, op)
 	}
 	// check asks twice: the first question may also look up the paths, the second is the steady poll
 	check := func(t *testing.T, dir, answer string, runs int) {
