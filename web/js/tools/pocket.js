@@ -10,7 +10,7 @@
 // came from, if that place is still there (pocketGo). The pin in the head pins the card or unpins it (a dot by the number). The code in a
 // card is plain text: it can be selected and copied, presses on it start nothing. Backspace or Delete throws away the card under the mouse (pocketKey), so does Alt+click on it. Nine cards at most: a new
 // one pushes out the oldest unpinned. The server keeps them in ~/.beacon/pocket (pocket.go): pinned cards for every project, the others per project. The
-// menu item «карман» shows and hides them (`beacon-pocket`). A card is never updated from the code. Nothing runs on its own: the blinking is
+// menu item «карман» shows and hides them (`beacon-pocket`); a new card shows them too. A card is never updated from the code. Nothing runs on its own: the blinking is
 // CSS, the cards are placed when they change and when the window changes size, pointer moves are listened to only while a card is pressed.
 const POCKET_KEEP = [80, 24];   // px of a card's head that stay in the window when it is dragged past an edge (pocketClamp)
 const POCKET_MAX = 9, POCKET_CODE = 32 << 10, POCKET_DRAG = 4, POCKET_POS = 1e4, POCKET_EDGE = 24, POCKET_TOP = 64;   // cards at most; bytes of code in a card at most (pocketCode in pocket.go); px a press moves before it is a drag; pos units in a window; px from the right edge and from the top for new cards
@@ -102,6 +102,7 @@ function pocketAdd(raw, path, line) {
   const skip = /^\s*/.exec(raw)[0]; line += skip.split('\n').length - 1;   // the line the piece starts at, after the blank lines cut off
   const cards = pocket.cards.slice(), c = { code, path, line, first: code.split('\n')[0].trim(), pin: false, root: myDir };
   if (cards.length >= POCKET_MAX) { const old = cards.findIndex(x => !x.pin); if (old < 0) return flash('карман полон: все девять закреплены'); cards.splice(old, 1); }
+  if (!pocket.on) pocketToggle();   // a card put away must be seen: the hidden pocket shows
   cards.push(c); pocket.fresh = c; pocketSet(cards); flash('в кармане · ' + cards.length); return true;
 }
 // pocketFind: the 0-based line of text where the piece starts now: its saved line when that line (trimmed) is still its first line, else the

@@ -63,6 +63,10 @@ with browser() as br:
     # a mouse click on the path in the head opens the definition's file on its line and closes the window
     open_def(pg); pg.click('#dfPath'); time.sleep(.6)
     check('a click on the path opens lib/b.ts at line 2, the window closes', ev(pg, "[cur && cur.path, lineAt(ta.selectionStart) + 1, $('df').hidden]") == ['lib/b.ts', 2, True], ev(pg, "[cur && cur.path, lineAt(ta.selectionStart) + 1, $('df').hidden]"))
+    # the pocket switched off: Alt+A switches it on, the card is seen and the menu button is lit
+    ev(pg, "pocketToggle()"); off = ev(pg, "[pocket.on, pocketEl.hidden, pocketBtn.classList.contains('off')]"); c = put(pg)
+    on = ev(pg, "[pocket.on, pocketEl.hidden, pocketBtn.classList.contains('off')]")
+    check('pocket off, Alt+A: the pocket shows, the button is lit', off == [0, True, True] and c and on == [1, False, False], [off, c, on])
     check('nothing in the console', not pg.errs, pg.errs)
     pg.context.close(); stop(srv)
 done('pocket_def')
