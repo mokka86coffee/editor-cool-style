@@ -380,7 +380,7 @@ let fetching = false, fetchedAt = 0;
 async function fetchNow(force) {
   if (demo || !online || fetching || (!force && Date.now() - fetchedAt < 60000)) return;
   const b = $('fetchB'); fetching = true; b.className = 'run'; b.textContent = 'fetch…'; b.title = 'идёт git fetch';
-  try { await call('gitfetch'); fetchedAt = Date.now(); b.className = 'ok'; b.textContent = 'fetch · только что'; b.title = 'Обновлено. Клик — обновить ещё раз'; fetching = false; agoRun(); await load(true); }
+  try { const r = await call('gitfetch'); fetchedAt = Date.now(); b.className = 'ok'; b.textContent = 'fetch · только что'; b.title = 'Обновлено. Клик — обновить ещё раз'; fetching = false; agoRun(); if (force || r.changed !== false) await load(true); }   // by itself: only when it brought something (an older server does not say: read again)
   catch (e) { fetching = false; b.className = 'err'; b.textContent = 'fetch не прошёл'; b.title = e.message === 'unknown command' ? 'сервер старой версии: перезапустите его' : e.message === 'folder changed' ? FOLDER : e.message === 'no parent' ? NOPARENT : e.message; }
 }
 // «N мин назад» ticks only while the screen is seen: stops itself, wake() puts it back

@@ -381,4 +381,24 @@ with browser() as br:
     key(p3, 'Escape'); key(p3, 'Escape')
     check('G3: нет ошибок в консоли', not p3.errs, p3.errs[:3])
     stop(srv3)
+    # Р62: the opening fetch makes the screen read the repository again only when it brought something; a click on «fetch» always does
+    far = os.path.join(tempfile.mkdtemp(prefix='far-', dir=TMP), 'far.git'); d4 = project({'a.txt': lines50}, git=True); mate = d4 + '-mate'
+    git4 = lambda cwd, *c: subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t'] + list(c), cwd=cwd, check=True, capture_output=True)
+    git4(d4, 'branch', '-M', 'main'); git4(d4, 'init', '-q', '--bare', far); git4(d4, 'remote', 'add', 'origin', far); git4(d4, 'push', '-qu', 'origin', 'main'); git4(d4, 'fetch', '-q'); git4(d4, 'clone', '-q', '-b', 'main', far, mate)   # the first fetch ever adds origin/HEAD: a change of its own
+    COUNT = "window.__sent = []; { const s = WebSocket.prototype.send; WebSocket.prototype.send = function (x) { try { __sent.push(JSON.parse(x).op); } catch (e) {} return s.call(this, x); }; }"
+    srv4 = start(binary, d4); READS = ('gitfetch', 'gitlog', 'gitshow', 'gitsheet')
+    def opened(what):   # a fresh page, the screen opened, its fetch over: the page, its frame's eval and the commands sent
+        p4 = page(br, srv4.url, init=COUNT); ready(p4); F4 = lambda js: next(f for f in p4.frames if '/git' in f.url).evaluate(js)
+        key(p4, 'Alt+g'); ok = waits(p4, lambda s: F4("document.getElementById('fetchB').className === 'ok' && document.querySelectorAll('#diff .fs').length > 0"), what, 12); time.sleep(1.2)
+        return p4, F4, ok, F4("__sent.slice()")
+    p4, F4, ok, sent = opened('nothing new')
+    check('Р62: fetch ничего не принёс → каждая команда чтения ушла один раз', ok and [sent.count(o) for o in READS] == [1, 1, 1, 1], sent)
+    F4("__sent.length = 0"); F4("document.getElementById('fetchB').click()"); ok = waits(p4, lambda s: F4("__sent.includes('gitsheet')"), 'read after the click', 5)
+    check('Р62: щелчок по «fetch» перечитывает, как раньше, и без новостей', ok and F4("__sent.filter(o => o === 'gitlog').length") == 1, F4("__sent.slice()"))
+    check('Р62: нет ошибок в консоли', not p4.errs, p4.errs[:3]); p4.context.close()
+    open(os.path.join(mate, 'a.txt'), 'a').write('more\n'); git4(mate, 'commit', '-qam', 'from the mate'); git4(mate, 'push', '-q', 'origin', 'main')
+    p4, F4, ok, sent = opened('a new commit')
+    got = waits(p4, lambda s: F4("[...document.querySelectorAll('.cm .m')].some(m => m.textContent.endsWith('from the mate'))"), 'the new commit', 5)
+    check('Р62: в удалённом новый коммит → история перечитана, он в списке', ok and got and sent.count('gitlog') == 2, sent)
+    p4.context.close(); stop(srv4)
 done('git_screen')

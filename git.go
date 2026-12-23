@@ -221,7 +221,11 @@ var netWait = 45 * time.Second
 // git command here that touches the network and the repository, and it only
 // moves remote-tracking refs: no merge, no checkout. It never asks anything:
 // if the remote wants a password typed in, it fails instead of hanging.
+// "changed" in the answer: some ref is not what it was before the fetch. If
+// the refs could not be read, it is true: the page then reads everything again.
 func gitFetch(dir string) map[string]any {
+	refs := func() ([]byte, error) { return git(dir, "for-each-ref", "--format=%(objectname) %(refname)") }
+	before, err0 := refs()
 	ctx, cancel := context.WithTimeout(context.Background(), netWait)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", "-C", dir, "fetch", "--quiet")
@@ -246,7 +250,8 @@ func gitFetch(dir string) map[string]any {
 		}
 		return fail(msg)
 	}
-	return map[string]any{"ok": true}
+	after, err := refs()
+	return map[string]any{"ok": true, "changed": err0 != nil || err != nil || !bytes.Equal(before, after)}
 }
 
 // ---------- the two commands that delete ----------
