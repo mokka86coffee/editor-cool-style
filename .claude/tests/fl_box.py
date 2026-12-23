@@ -10,6 +10,11 @@ BOX = """(() => { const c = document.getElementById('fl'), hr = hero.getBounding
   for (const st of strands) for (let i = 0; i <= 500; i++) { const q = strandPt(st, i / 500); top = Math.min(top, q[1] - 1.4);
     if ((q[0] - 1.4 < x0 && x0 > 0) || q[1] - 1.4 < y0 || q[0] + 1.4 > x1 || (q[1] + 1.4 > y1 && y1 < H)) out++; }   // past the scene's own edge nothing shows anyway
   return { shown: getComputedStyle(c).display !== 'none', x0, y0, w: r.width, h: r.height, W, H, bw: c.width, bh: c.height, n: strands.length, out, top }; })()"""
+# left ends of the strands, the top of the coin's name, and how far (px) the strands reach into the code area
+# at its full first height (a short draft leaves it lower), all in the scene's coordinates
+FAN = """(() => { const top = hero.getBoundingClientRect().top, ys = strands.map(s => s.a[1]), ed = document.querySelector('.ed').getBoundingClientRect(); let y = Infinity;
+  for (const st of strands) for (let i = 0; i <= 500; i++) { const q = strandPt(st, i / 500); if (q[0] >= ed.left && q[0] <= ed.right) y = Math.min(y, q[1] + top); }
+  return { high: Math.min(...ys), low: Math.max(...ys), coin: $('coins').getBoundingClientRect().top - top, over: Math.max(0, ed.top + innerHeight * EDH[0] / 100 - y), H, by }; })()"""
 def box_ok(b):
     return (b['shown'] and b['n'] > 0 and b['out'] == 0 and b['w'] * b['h'] < b['W'] * b['H'] * .6 and b['w'] % 4 == 0
             and b['x0'] == 0 and b['y0'] % 4 == 0 and b['y0'] + b['h'] == b['H'] and b['bw'] == b['w'] and b['bh'] == b['h'])
@@ -30,6 +35,12 @@ with browser() as br:
         bb = ev(pg, BOX); bb['margin'] = round(bb['top'] - bb['y0'], 1)
         print(f'  {w}x{h}: canvas top {bb["y0"]}, highest dot {round(bb["top"], 1)}, margin {bb["margin"]}')
         check(f'{w}x{h}: every strand is inside, 4 px below the canvas top', box_ok(bb) and bb['margin'] >= 4, bb)
+    # the fan of strands hangs from under the first height of the code area down to the coin's name
+    for w, h in [(1600, 1200), (1280, 720)]:
+        pg.set_viewport_size({'width': w, 'height': h}); wait(pg, f'W === {w} && H === hero.clientHeight', 'the rebuild after the resize'); time.sleep(.3)
+        f = ev(pg, FAN); print(f'  {w}x{h}: {f}')
+        check(f'{w}x{h}: the lowest strand starts at the top of the coin\'s name', abs(f['low'] - f['coin']) <= 30, f)
+        check(f'{w}x{h}: no strand runs over the code area at its first height', f['over'] == 0, f)
     pg.set_viewport_size({'width': 1440, 'height': 900}); wait(pg, 'W === hero.clientWidth', 'the rebuild after the resize'); time.sleep(.3)
     b4 = ev(pg, BOX)
     check('back to wide: the box is shown again', box_ok(b4), b4)

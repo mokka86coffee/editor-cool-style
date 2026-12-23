@@ -93,10 +93,13 @@ function build() {
   strands = []; flow = [];
   if (narrow) { flC.width = flC.height = 0; flC.style.display = 'none'; }                          // no bundle in a narrow window
   else {
-    const sr = mulberry(5), R2 = (a, b) => a + sr() * (b - a), tx = bx - RAD * 1.42, ty = by;
+    const strip = document.getElementById('strip'), sr = mulberry(5), R2 = (a, b) => a + sr() * (b - a), tx = bx - RAD * 1.42, ty = by;
     hud.globalCompositeOperation = 'lighter'; hud.lineWidth = .8;
-    for (const [fy, cnt] of [[.38, 8], [.45, 9], [.52, 10], [.58, 10], [.63, 10]]) {                 // only strands arriving from above the throat
-      const y0 = H * fy, far = (y0 - ty) / H, x0 = W * R2(0, .1), reach = tx * R2(.3, .75), lift = H * R2(-.02, .14) * far * 2.4;
+    // the left ends: the lowest at the top of the coin's name (#coins), the fan .32 of the height tall, but starting under the first height of the code area (EDH[0]);
+    // a strand strays up to .035 H from the middle of its group
+    const jit = H * .035, low = strip.offsetTop + strip.querySelector('#coins').offsetTop - jit, high = Math.min(low, Math.max(low - H * .25, H * .54 + jit));
+    for (const [k, cnt] of [[0, 8], [.28, 9], [.56, 10], [.8, 10], [1, 10]]) {                      // k: from the highest group to the lowest
+      const y0 = high + (low - high) * k, far = (y0 - ty) / H, x0 = W * R2(0, .1), reach = tx * R2(.3, .75), lift = H * R2(-.02, .14) * far * 2.4;
       for (let i = 0; i < cnt; i++) {
         const sy = y0 + R2(-.035, .035) * H, sx = x0 + R2(-.02, .05) * W, tyy = ty + R2(-.022, .022) * H, j = R2(-.012, .012) * H;
         const a = [sx, sy, sx + reach + R2(-.02, .02) * W, sy + lift + j, tx - W * R2(.035, .06), tyy + (sy - ty) * (.3 + Math.abs(far) * .9) + j, tx, tyy];
@@ -107,7 +110,7 @@ function build() {
     }
     const g = hud.createRadialGradient(tx, ty, 0, tx, ty, RAD * .5); g.addColorStop(0, 'rgba(235,242,255,.5)'); g.addColorStop(.3, 'rgba(190,210,255,.14)'); g.addColorStop(1, 'rgba(190,210,255,0)');
     hud.fillStyle = g; hud.beginPath(); hud.arc(tx, ty, RAD * .5, 0, 6.283); hud.fill(); hud.globalCompositeOperation = 'source-over';
-    flBox = [0, H * .3, bx + 12, H * .7];
+    flBox = [0, H * .3, bx + 12, H * .7];                                                         // from .3 H to the scene's bottom
     // the canvas covers only flBox, down to the bottom, its top on a 4 px grid so that every dot lands on the same pixels as on a full-scene canvas;
     // the top is taken from the highest dot along the strands (radius 1.4) with 4 px to spare, never below flBox's own top
     let minY = Infinity; for (const st of strands) for (let i = 0; i <= 200; i++) minY = Math.min(minY, strandPt(st, i / 200)[1] - 1.4);
