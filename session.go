@@ -30,7 +30,8 @@ type server struct {
 	sesID    string         // the page load that holds the session: one editor tab per server, because the opened folder is shared
 	sesConns map[*conn]bool // its open sockets: the page's own and the one of its git frame
 
-	repo repoState // the state of the opened repository (repo.go)
+	repo  repoState // the state of the opened repository (repo.go)
+	watch watcher   // the open files and the .git folder (watch.go)
 }
 
 // bootStamp names this run of the server: random, made once at start-up and sent in hello. A tab remembers the stamp of its first hello
@@ -85,6 +86,7 @@ func (s *server) leave(c *conn) {
 	s.ses.Lock()
 	delete(s.sesConns, c)
 	s.ses.Unlock()
+	s.watchKick(0) // its files are not watched any more (watch.go)
 }
 
 func (s *server) inSession(c *conn) bool {

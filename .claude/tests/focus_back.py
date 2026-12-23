@@ -1,6 +1,7 @@
 # Р56: the window in front again asks the server hello (and the strip its meets), and the server looks at the repository once; what changed outside comes as
 # the event "repo". A radar or a HEAD that could not be read is read at the next focus. Counts git processes of the server and the messages of the socket.
-# The branch poll of 4 s is taken out of the page, so only the focus can tell of a change.
+# The branch poll of 4 s is taken out of the page: a commit made outside is told by the server, which watches .git (watch.go), before any focus; an edit of a
+# file that is not open is told by the focus alone.
 from beacon_test import *
 import json
 BIN = os.path.join(TMP, 'shim'); os.makedirs(BIN); LOG = os.path.join(BIN, 'log'); open(LOG, 'w').close(); real = shutil.which('git')
@@ -22,6 +23,9 @@ def focus(pg, settle=1.5):
     time.sleep(4.2)                                                            # longer than the pause the page once kept between two readings
     pg.evaluate("__o = []; __i = []; __b = 0"); n = len(runs()); pg.evaluate("dispatchEvent(new Event('blur')); dispatchEvent(new Event('focus'))"); time.sleep(settle)
     r = pg.evaluate("({ out: __o, in: __i, bytes: __b })"); r['git'] = len(runs()) - n; return r
+def outside(pg, *cmd):                                                         # a git command outside, no focus: what the page asks and hears by itself
+    pg.evaluate("__o = []; __i = []; __b = 0"); g(*cmd); told = waits(pg, "__i.includes('repo')", 'the event repo', 3); time.sleep(1)
+    r = pg.evaluate("({ out: __o, in: __i })"); r['told'] = bool(told); return r
 BRANCH = "$('gitBranch').textContent"; CHG = "rd.chg.map(f => f.st + f.path).sort().join(' ')"
 MARKED = "!!cur.marks && cur.marks.some(Boolean)"
 quiet = lambda r: set(r['out']) <= {'hello', 'meets'} and r['out'].count('hello') == 1 and r['git'] == 1 and set(r['in']) == {'reply'} and r['bytes'] < 1024
@@ -34,15 +38,19 @@ with browser() as br:
     # changes made outside
     put('c.ts', 'c2\n'); r = focus(pg); print('focus, a file changed outside:', json.dumps(r)); check('an edit outside: the radar', ev(pg, CHG) == 'Mc.ts', ev(pg, CHG)); check('an edit outside: the branch mark', '[!]' in ev(pg, BRANCH), ev(pg, BRANCH)); check('an edit outside: no HEAD is read', 'githead' not in r['out'], r)
     put('a.ts', BIG + 'more\n'); wait(pg, "cur.path === 'a.ts' && ta.value.endsWith('more\\n')", 'the file read again', 10); check('the marks of the lines', waits(pg, MARKED, 'marks'))
-    g('commit', '-qam', 'two'); r = focus(pg); print('focus, a commit outside:', json.dumps(r))
+    r = outside(pg, 'commit', '-qam', 'two'); print('a commit outside, no focus:', json.dumps(r)); check('a commit outside: told before any focus', r['told'], r)
     check('a commit outside: the marks', not ev(pg, MARKED)); check('a commit outside: the radar', ev(pg, 'rd.chg.length') == 0, ev(pg, CHG)); check('a commit outside: the branch mark', '[' not in ev(pg, BRANCH), ev(pg, BRANCH))
     check('a commit outside: HEAD of the open tab only', r['out'].count('githead') == 1 and ev(pg, "docs.get('b.ts').headStale === true"), r)
+    r = focus(pg); check('and the focus after it reads nothing again', quiet(r) if zle else 'githead' not in r['out'], r); check('the tab out of sight still waits to be shown', ev(pg, "docs.get('b.ts').headStale === true"))
     # a failed reading is made again
     put('c.ts', 'c3\n'); ev(pg, "void __fail.add('gitchanges')"); focus(pg); check('the radar could not be read: said so', ev(pg, 'rd.msg') == 'изменения не получены', ev(pg, 'rd.msg'))
     r = focus(pg); check('and is read at the next focus', ev(pg, CHG) == 'Mc.ts', [ev(pg, 'rd.msg'), r]); r = focus(pg); check('and only once', quiet(r) if zle else 'gitchanges' not in r['out'], r)
     put('c.ts', 'c4\n'); ev(pg, "void __fail.add('gitchanges')"); focus(pg); put('d.ts', 'd\n'); g('add', 'd.ts'); ev(pg, 'readBranch()'); check('or at the next event', waits(pg, CHG + " === 'Ad.ts Mc.ts'", 'radar'), ev(pg, CHG))
-    put('a.ts', BIG); wait(pg, "!ta.value.endsWith('more\\n')", 'the file read again', 10); g('commit', '-qam', 'three'); ev(pg, "void __fail.add('githead')"); focus(pg); check('HEAD could not be read: the marks are old', ev(pg, MARKED + ' || cur.headStale'))
-    r = focus(pg); check('and is read at the next focus', not ev(pg, MARKED) and not ev(pg, '!!cur.headStale') and r['out'].count('githead') == 1, r)
+    put('a.ts', BIG); wait(pg, "!ta.value.endsWith('more\\n')", 'the file read again', 10); OLD = MARKED + ' && cur.headStale === true'; NEW = '!(' + MARKED + ') && !cur.headStale'
+    check('the marks before the commit', waits(pg, MARKED, 'marks')); ev(pg, "void __fail.add('githead')"); r = outside(pg, 'commit', '-qam', 'three'); check('HEAD could not be read: the marks are old', r['out'].count('githead') == 1 and ev(pg, OLD), r)
+    r = focus(pg); check('and is read at the next focus', ev(pg, NEW) and r['out'].count('githead') == 1, r); r = focus(pg); check('HEAD only once', quiet(r) if zle else 'githead' not in r['out'], r)
+    put('a.ts', BIG + 'more\n'); wait(pg, "ta.value.endsWith('more\\n')", 'the file read again', 10); wait(pg, MARKED, 'marks'); ev(pg, "void __fail.add('githead')"); outside(pg, 'commit', '-qam', 'four'); old = ev(pg, OLD)
+    put('e.ts', 'e\n'); r = outside(pg, 'add', 'e.ts'); check('or at the next event, HEAD being the same', old and ev(pg, NEW) and r['out'].count('githead') == 1, [old, r])
     # the terminal: a new connection, a folder opened by another tab, a folder opened here
     PWD = lambda: (term_run(pg, 'pwd > "$HOME/pwd"'), open(os.path.join(HOME, 'pwd')).read().strip())[1]
     same = lambda p, d: os.path.realpath(p) == os.path.realpath(d)

@@ -24,9 +24,8 @@ func TestWatchFollowsFileBackAfterGone(t *testing.T) {
 	c.srv, c.nc = s, srvEnd
 	c.rw = bufio.NewReadWriter(bufio.NewReader(srvEnd), bufio.NewWriter(srvEnd))
 	s.sesConns = map[*conn]bool{c: true}
-	done := make(chan struct{})
-	t.Cleanup(func() { close(done) })
-	go s.watchLoop(c, done)
+	t.Cleanup(func() { watchEnd(t, s, c) })
+	s.watchKick(0)
 	page := &rawWS{nc: pageEnd, br: bufio.NewReader(pageEnd)}
 
 	if err := os.Remove(p); err != nil {

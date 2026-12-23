@@ -90,6 +90,9 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 	if repoOps[r.Op] {
 		defer s.repoTouch() // repo.go
 	}
+	if watchOps[r.Op] {
+		defer s.watchKick(0) // watch.go
+	}
 	switch r.Op {
 	case "hello":
 		_, stamp := page()

@@ -19,7 +19,8 @@
 | `ws.go` | WebSocket (написан вручную): `conn`, `serveWS`, чтение и отправка кадров |
 | `session.go` | `server`, сеанс одной вкладки (`enter`, `leave`, `inSession`, `evict`, `push`), папка: `rootDir`, `display`, `folder` |
 | `ops.go` | `request`, `handle`, `freeOps`, `slowOps` |
-| `files.go` | `skipDirs`, дерево, `open`, `save`, `resolve`, `watchLoop` |
+| `files.go` | `skipDirs`, дерево, `open`, `save`, `resolveIn` |
+| `watch.go`, `watch_darwin.go`, `watch_linux.go`, `watch_other.go` | слежение за открытыми файлами и папкой `.git`: один следящий на сервер, по событиям системы (kqueue на macOS, inotify на Linux), в простое не работает; `watchCheck` — одна проверка после события (`changed`/`gone`, `repoTouch`), `watchKick` просит её. На Windows и сетевом томе — тикер 1 с, пока есть открытые файлы |
 | `search.go` | поиск по папке и `peek` |
 | `git.go` | `git`, `gitBranch`, `gitHead`, `gitStatus`, `gitFetch`, удаление веток |
 | `repo.go` | единый источник состояния репозитория: `repoTouch` («могло измениться»), `repoCheck` (один `git status`, событие `repo` только при другой подписи), `repoSeen`, `repoForget`, разбор `parseStatus` |

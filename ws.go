@@ -30,6 +30,9 @@ type conn struct {
 	mu    sync.Mutex
 	watch map[string]watched // rel path -> the folder it was opened in and the mtime the page knows
 
+	watchBusy bool // events about the open files are on their way out (watch.go); under mu
+	watchMiss bool // a check passed this socket over meanwhile
+
 	liveStop func() // stops the live run in progress, if any
 	liveSeq  int64
 
@@ -86,15 +89,12 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := &conn{srv: s, rw: rw, nc: nc, watch: map[string]watched{}}
-	done := make(chan struct{})
-	defer close(done)
 	defer s.leave(c)
 	defer c.stopLive()
 	defer c.stopFmt()
 	defer c.closeShell()
 	defer c.stopTerm()
 	defer c.commitCancel()
-	go s.watchLoop(c, done)
 	for {
 		msg, err := c.read()
 		if err != nil {
