@@ -150,11 +150,22 @@ func shellZsh() (string, bool) {
 	return sh, filepath.Base(sh) == "zsh"
 }
 
-// shellVars are set before the rc files and again after them. The page draws
-// colours and rewritten lines, but there is no way yet to drive a pager or an editor.
-var shellVars = []string{"TERM=xterm-256color", "COLORTERM=truecolor", "PAGER=cat", "GIT_PAGER=cat", "GIT_EDITOR=true"}
+// shellVars are set before the rc files and again after them; shellNoKeys too, when
+// the lines come from the page: no key reaches a pager or an editor there. With the
+// line editor of zsh they are those of the user, as in any terminal.
+var (
+	shellVars   = []string{"TERM=xterm-256color", "COLORTERM=truecolor"}
+	shellNoKeys = []string{"PAGER=cat", "GIT_PAGER=cat", "GIT_EDITOR=true"}
+)
 
-func shellEnv(rcDir string) []string {
+func shellSet(zle bool) []string {
+	if zle {
+		return shellVars
+	}
+	return append(append([]string{}, shellVars...), shellNoKeys...)
+}
+
+func shellEnv(rcDir string, zle bool) []string {
 	var env []string
 	if os.Getenv("LC_ALL") == "" && os.Getenv("LC_CTYPE") == "" && os.Getenv("LANG") == "" { // started not from a terminal: Cyrillic would be printed as codes
 		utf8 := "LANG=C.UTF-8"
@@ -172,7 +183,7 @@ func shellEnv(rcDir string) []string {
 			env = append(env, v)
 		}
 	}
-	return append(append(env, shellVars...), "ZDOTDIR="+rcDir)
+	return append(append(env, shellSet(zle)...), "ZDOTDIR="+rcDir)
 }
 
 // shellHooks is the .zshenv zsh reads instead of the user's: it gives ZDOTDIR
@@ -268,7 +279,7 @@ func shellRc(tmp, key, hooks string) (string, error) {
 	if old, ok := os.LookupEnv("ZDOTDIR"); ok {
 		back = "export ZDOTDIR=" + shellQuote(old)
 	}
-	text := strings.NewReplacer("@VARS@", strings.Join(shellVars, " "), "@ZDOTDIR@", back, "@KEY@", key, "@DIR@", shellQuote(dir)).Replace(hooks)
+	text := strings.NewReplacer("@VARS@", strings.Join(shellSet(hooks == zleHooks), " "), "@ZDOTDIR@", back, "@KEY@", key, "@DIR@", shellQuote(dir)).Replace(hooks)
 	if err := os.WriteFile(filepath.Join(dir, ".zshenv"), []byte(text), 0o600); err != nil {
 		os.RemoveAll(dir)
 		return "", err
@@ -317,7 +328,7 @@ func shellOpen(zsh, dir, tmp string, zle *zleState, emit func(shellEvent)) (*she
 	if err == nil {
 		sh.cmd = exec.Command(zsh, args...)
 		sh.cmd.Dir = dir
-		sh.cmd.Env = shellEnv(rcDir)
+		sh.cmd.Env = shellEnv(rcDir, zle != nil)
 		sh.cmd.Stdin, sh.cmd.Stdout, sh.cmd.Stderr = slave, slave, slave
 		sh.cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
 		err = startGroup(sh.cmd)

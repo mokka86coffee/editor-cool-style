@@ -44,7 +44,7 @@ func TestPtyZle(t *testing.T) {
 	}
 	defer m.Close()
 	cmd := exec.Command("/bin/zsh", "-il")
-	cmd.Dir, cmd.Env = home, shellEnv(dir)
+	cmd.Dir, cmd.Env = home, shellEnv(dir, true)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = s, s, s
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
 	_ = ptySize(m, 100, 24)

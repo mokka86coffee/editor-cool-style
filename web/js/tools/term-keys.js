@@ -31,7 +31,7 @@ function tmOpen(force) {
 function tmPlain() {
   tm.ahead = null; tmFirst(); if (!tm.zle) { tm.zle = false; return tmPaint(); }
   const had = document.activeElement === tmIn; tmState(false); tm.zle = tm.dead = false; tm.pasting = tm.grid = null;
-  tm.v.stop(); tm.v = tm.m = null; tmIn.remove(); tmIn = tm.field; $('tmRow').insertBefore(tmIn, tmMenuEl); tmEl.classList.remove('zle', 'hide');
+  tm.v.stop(); tm.v = tm.m = null; tmWiden(); tmIn.remove(); tmIn = tm.field; $('tmRow').insertBefore(tmIn, tmMenuEl); tmEl.classList.remove('zle', 'hide');
   if (had) tmIn.focus({ preventScroll: true }); tm.cwd = ''; tmCwd();
 }
 
@@ -47,7 +47,7 @@ function tmZle(g) {
   tmMenu(null); old.remove(); tmIn = f; tmLog.textContent = ''; tm.line = null; tm.carry = '';
   tm.zle = true; tm.grid = g; tmEl.classList.add('zle');
   tm.m = termScreen(g.cols, g.rows, { limit: 1500 });
-  tm.v = termView(tmLog, tm.m, { cell: () => tmRefit(), parsed: tmTaken, answer: s => tmKeys(s), field: f });
+  tm.v = termView(tmLog, tm.m, { cell: () => tmRefit(), parsed: tmTaken, answer: s => tmKeys(s), wide: tmWide, field: f });
   tm.v.root.appendChild(f); tm.v.show(tm.on); tmEl.classList.remove('busy');
   f.addEventListener('input', e => { if (!e.isComposing) tmTyped(); });
   f.addEventListener('compositionend', tmTyped);

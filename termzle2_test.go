@@ -390,3 +390,17 @@ func TestPtyDropInput(t *testing.T) {
 		t.Errorf("printed: %q", b[:n])
 	}
 }
+
+// The pager and the editor are those of the user: of the environment and of the
+// rc files. Where the lines come from the page (TestShellColors) none can be driven.
+func TestZlePager(t *testing.T) {
+	t.Setenv("PAGER", "more")
+	for _, k := range []string{"GIT_PAGER", "GIT_EDITOR"} { // may be set for the one who runs the tests
+		t.Setenv(k, "")
+		os.Unsetenv(k)
+	}
+	g := newZle(t, "export EDITOR=vim\n")
+	if out, _ := g.do(`echo "[$PAGER:${GIT_PAGER-none}:${GIT_EDITOR-none}:$EDITOR:$TERM]"`); !strings.HasPrefix(out, "[more:none:none:vim:xterm-256color]") {
+		t.Errorf("environment: %q", out)
+	}
+}

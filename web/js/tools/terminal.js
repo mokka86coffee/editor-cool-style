@@ -75,9 +75,17 @@ function tmEcho(ps, cmd) {
 function tmWipe() { if (tm.v) tm.v.clear(); else tmLog.textContent = ''; tm.line = null; }
 // the size of the panel in characters goes to the program. One row less than fits: the line below takes it
 function tmFit() {
-  clearTimeout(tm.fitT); const g = tm.v && tm.on && tm.v.size(); if (!g) return;
+  clearTimeout(tm.fitT); if (tm.v && tm.on && tmEl.classList.contains('alt')) hero.style.setProperty('--tm100', Math.ceil(tm.v.cell() * 100) + 20 + 'px');   // and the padding of #term
+  const g = tm.v && tm.on && tm.v.size(); if (!g) return;
   if (!tm.zle) g.rows = Math.max(4, g.rows - 1); if (tm.grid && tm.grid.cols === g.cols && tm.grid.rows === g.rows) return;
   tm.grid = g; tm.v.resize(g.cols, g.rows); if ((tm.busy || tm.zle) && online) call('termsize', { ...g }).catch(() => {});
+}
+// a full-screen program (vim) is on the second screen or has left it: the panel grows to 100 characters and comes back, the code steps aside once. 120 ms
+// later: a flash of the second screen does not jerk the code, and what zsh draws right after vim is still for the width it knew
+function tmWide() { clearTimeout(tm.wideT); tm.wideT = setTimeout(tmWiden, 120); }
+function tmWiden() {
+  const on = !!(tm.zle && tm.m && tm.m.alt); clearTimeout(tm.wideT); if (tmEl.classList.contains('alt') === on) return;
+  tmEl.classList.toggle('alt', on); hero.classList.toggle('term-alt', on); tmFit(); if (!on && tm.v) tm.v.back(); draw();
 }
 function tmRefit() { clearTimeout(tm.fitT); tm.fitT = setTimeout(tmFit, 120); }
 new ResizeObserver(tmRefit).observe($('tmRow')); addEventListener('resize', tmRefit);

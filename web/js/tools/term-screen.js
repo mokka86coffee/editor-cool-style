@@ -107,13 +107,13 @@ function termScreen(cols, rows, opt) {
   function restore() {
     const s = here().save || { x: 0, y: 0, fg: -1, bg: -1, at: 0, origin: false, sets: [false, false], gl: 0 };
     origin = s.origin; sets = [...s.sets]; gl = s.gl; lines = sets[gl];
-    x = Math.min(s.x, m.cols); y = Math.min(s.y, m.rows.length - 1); fg = s.fg; bg = s.bg; at = s.at; pen();
+    x = Math.min(s.x, m.cols); y = origin ? Math.max(top, Math.min(s.y, bot)) : Math.min(s.y, m.rows.length - 1); fg = s.fg; bg = s.bg; at = s.at; pen();
   }
   function swap(on, keep) {                                     // keep: ?1049, the cursor of the main screen waits for the way back
     if (on === m.alt) return;
     if (on && keep) save();
     m.alt = on; moved = true;
-    if (on) second.rows = page(main.rows.length); else second.rows = [];
+    second.save = null; if (on) second.rows = page(main.rows.length); else second.rows = [];   // a cursor kept there by the program before is not for this one
     m.rows = here().rows; region(0, m.rows.length - 1);
     if (!on && keep) restore();
   }
@@ -310,7 +310,7 @@ function termScreen(cols, rows, opt) {
     const c = colors[q[1]]; answer += '\x1b]' + q[1] + ';rgb:' + [1, 3, 5].map(i => c.slice(i, i + 2) + c.slice(i, i + 2)).join('/') + end;
   }
   function soft() {                                             // DECSTR: the modes as at the start, the text stays
-    fg = bg = -1; at = 0; pen(); wrap = curOn = true; here().save = null; m.full = m.app = m.keypad = m.focus = sync = origin = lines = false; m.wipes = m.shape = gl = 0;   // not m.paste: a line of the page may be put in while the shell waits for a paste
+    fg = bg = -1; at = 0; pen(); wrap = curOn = true; here().save = second.save = null; m.full = m.app = m.keypad = m.focus = sync = origin = lines = false; m.wipes = m.shape = gl = 0;   // not m.paste: a line of the page may be put in while the shell waits for a paste
     sets = [false, false]; region(0, m.rows.length - 1);          // the tab stops stay: tabs(1) sets them for the commands after it
   }
   function reset() {                                            // ESC c
