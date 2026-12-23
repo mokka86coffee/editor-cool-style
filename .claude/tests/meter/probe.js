@@ -9,6 +9,8 @@
 //   fn            calls of the page's global functions (function declarations), after __m.wrapAll(); a function handed to a listener
 //                 or a timer before wrapAll() is called directly and is seen in ev / timer, not here
 //   fnT           with __m.time = true: milliseconds inside each of those functions, the functions it calls included (a hint, not a result)
+// __m.bare = [names] before wrapAll(): these are left unwrapped. For a function called tens of thousands of times in one pass (railWord: once per
+// character of the parse) when times are read: the wrapper costs more than the function, and the caller's fnT shows the wrapper, not the code.
 // __m.take() gives the counters and starts them from zero. Nothing of the page is changed but the identity of the wrapped functions.
 (() => {
   if (window.__m) return;
@@ -44,7 +46,7 @@
     .observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
   const ft = window.fetch; if (ft) window.fetch = function (u) { if (M.on) { try { bump(C.fetch, new URL(typeof u === 'string' ? u : u.url, location.href).pathname); } catch (e) { bump(C.fetch, '?'); } } return ft.apply(this, arguments); };
   M.wrapAll = () => { let n = 0;
-    for (const name of Object.getOwnPropertyNames(window)) { if (base.has(name) || name.startsWith('__')) continue;
+    for (const name of Object.getOwnPropertyNames(window)) { if (base.has(name) || name.startsWith('__') || (M.bare && M.bare.includes(name))) continue;
       let f; try { f = window[name]; } catch (e) { continue; }
       if (typeof f !== 'function' || canon.has(f) || /^class\s/.test(Function.prototype.toString.call(f))) continue;
       const w = function () { if (M.on) bump(C.fn, name);

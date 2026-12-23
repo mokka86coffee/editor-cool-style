@@ -47,9 +47,17 @@ def take(pg):
         tot['wsOutB'] += c['wsOutB']; tot['wsInB'] += c['wsInB']
     return tot
 def metrics(cdp): return {m['name']: m['value'] for m in cdp.send('Performance.getMetrics')['metrics']}
-def measure(pg, cdp, name, act, settle=0, n=1, base=None, sys_=False, fresh=False):
-    """act() and then `settle` seconds; n: how many actions act() makes; base: the name of the idle scenario whose rates are taken off; fresh: the counters run since the page's start."""
-    if ONLY and ONLY not in name: return None
+BASES = ('простой: файл открыт', 'простой: открыт терминал')
+def want(*names): return not ONLY or any(ONLY in n for n in names)           # is one of these scenarios asked for
+def measure(pg, cdp, name, act, settle=0, n=1, base=None, sys_=False, fresh=False, keep=False):
+    """act() and then `settle` seconds; n: how many actions act() makes; base: the name of the idle scenario whose rates are taken off; fresh: the counters run since the page's start;
+    keep: later scenarios stand on what act() leaves (an open file, an open panel), so with --only it is still done, only not measured."""
+    if not want(name):
+        if keep: act(); time.sleep(min(settle, 1))
+        if name in BASES:        # an idle scenario that others are counted against: a short one, not shown
+            take(pg); m0 = metrics(cdp); t0 = time.time(); time.sleep(5); sec = time.time() - t0; c = take(pg); m1 = metrics(cdp)
+            rates[name] = {k: {x: v / sec for x, v in c[k].items()} for k in KEYS}; rates[name]['layout'] = (m1['LayoutCount'] - m0['LayoutCount']) / sec; rates[name]['style'] = (m1['RecalcStyleCount'] - m0['RecalcStyleCount']) / sec
+        return None
     try:
         if not fresh: take(pg)
         g0 = G0 if fresh else len(runs()); m0 = {} if fresh else metrics(cdp); s0 = sysbsd(srv.p.pid) if sys_ else None; t0 = time.time()
@@ -95,8 +103,9 @@ with browser() as br:
     def w_event(name): pg.evaluate("n => window.dispatchEvent(new Event(n))", name)
 
     # (и) the project and the first file: the counters run since the page's start; the page's functions are not wrapped yet
-    M('открытие проекта и первого файла', lambda: (ready(pg), time.sleep(1.5), open_file(pg, 'a.ts')), 2, base=None, fresh=True)
-    print('   обёрнуто функций страницы:', pg.evaluate("__m.wrapAll()"), '  слушателей добавлено:', sum(pg.evaluate("__m.listeners").values()))
+    M('открытие проекта и первого файла', lambda: (ready(pg), time.sleep(1.5), open_file(pg, 'a.ts')), 2, base=None, fresh=True, keep=True)
+    wrapped = pg.evaluate("__m.wrapAll()")
+    if want('открытие проекта и первого файла'): print('   обёрнуто функций страницы:', wrapped, '  слушателей добавлено:', sum(pg.evaluate("__m.listeners").values()))
     caret(150); time.sleep(3)
 
     # (а) idle
@@ -116,7 +125,7 @@ with browser() as br:
     caret(150); pg.keyboard.press('y'); time.sleep(1.2)
     M('сохранение Cmd+S', lambda: pg.keyboard.press('Meta+s'), 2.5)
     # (б) the big file, (д) tabs
-    M('открыть второй файл (3000 строк)', lambda: open_file(pg, 'big.ts'), 2)
+    M('открыть второй файл (3000 строк)', lambda: open_file(pg, 'big.ts'), 2, keep=True)
     caret(1500); time.sleep(1)
     M('знак, 3000 строк, по одному с паузой 1 с', each('x', 10, 1), n=10)
     M('знаки подряд, 3000 строк, 30 знаков через 80 мс', lambda: pg.keyboard.type('abcdefghij' * 3, delay=80), 1, n=30)
@@ -131,18 +140,22 @@ with browser() as br:
     M('дерево функций Alt+E: показать и спрятать', lambda: [(pg.keyboard.press('Alt+e'), time.sleep(.8), pg.keyboard.press('Alt+e'), time.sleep(.6)) for _ in range(3)], n=3)
     def commit_open(): pg.click('#cmBtn'); wait(pg, "!$('cm').hidden", 'the commit window', 5); time.sleep(1.5)
     M('окно коммита: открыть и закрыть', lambda: (commit_open(), pg.keyboard.press('Escape'), time.sleep(1)))
-    commit_open(); M('простой: открыто окно коммита', settle=IDLE, base=None, sys_=True); pg.keyboard.press('Escape'); time.sleep(1)
-    M('экран git Alt+G: открыть', lambda: pg.keyboard.press('Alt+g'), 3)
-    M('простой: открыт экран git', settle=IDLE, base=None, sys_=True); pg.keyboard.press('Alt+g'); time.sleep(1.5); pg.focus('#ta')
+    CI = 'простой: открыто окно коммита'
+    if want(CI): commit_open(); M(CI, settle=IDLE, base=None, sys_=True); pg.keyboard.press('Escape'); time.sleep(1)
+    GO, GI = 'экран git Alt+G: открыть', 'простой: открыт экран git'
+    if want(GO, GI):
+        pg.focus('#ta'); M(GO, lambda: pg.keyboard.press('Alt+g'), 3, keep=True)
+        M(GI, settle=IDLE, base=None, sys_=True); pg.keyboard.press('Alt+g'); time.sleep(1.5); pg.focus('#ta')
     # (ж) the terminal
-    T = 'простой: открыт терминал'
-    M('терминал Alt+T: открыть', lambda: (pg.keyboard.press('Alt+t'), term_ready(pg)), 2)
-    print('   режим терминала:', pg.evaluate("tm.zle ? 'строка zsh (zle)' : tm.zle === false ? 'построчный' : '?'"))
-    M(T, settle=IDLE, base=None, sys_=True)
-    for cmd in ('ls', 'echo 1', 'git status', 'seq 500'): M(f'терминал: {cmd}', lambda: term_run(pg, cmd), 2, base=T)
-    open(os.path.join(proj, 'README.md'), 'a').write('more\n'); time.sleep(2.5)
-    M('терминал: git commit -qam x', lambda: term_run(pg, 'git commit -qam x'), 2, base=T)
-    M('терминал Alt+T: закрыть', lambda: pg.keyboard.press('Alt+t'), 1.5)
+    T = 'простой: открыт терминал'; CMDS = ('ls', 'echo 1', 'git status', 'seq 500'); TC = 'терминал: git commit -qam x'
+    if want('терминал Alt+T: открыть', T, TC, 'терминал Alt+T: закрыть', *(f'терминал: {c}' for c in CMDS)):
+        M('терминал Alt+T: открыть', lambda: (pg.keyboard.press('Alt+t'), term_ready(pg)), 2, keep=True)
+        print('   режим терминала:', pg.evaluate("tm.zle ? 'строка zsh (zle)' : tm.zle === false ? 'построчный' : '?'"))
+        M(T, settle=IDLE, base=None, sys_=True)
+        for cmd in CMDS: M(f'терминал: {cmd}', lambda: term_run(pg, cmd), 2, base=T)
+        if want(TC): open(os.path.join(proj, 'README.md'), 'a').write('more\n'); time.sleep(2.5)
+        M(TC, lambda: term_run(pg, 'git commit -qam x'), 2, base=T)
+        M('терминал Alt+T: закрыть', lambda: pg.keyboard.press('Alt+t'), 1.5)
     print('\nошибки страницы:', pg.errs[:5] or 'нет')
 
 # ---- the table ----

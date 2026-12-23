@@ -4,6 +4,8 @@
 #   Р06   draw() for a key: in a run of keys and for a single key with a pause; whether each later draw (marks 140 ms, tree 300 ms) changed the picture
 #   Р07   time inside histRecord for a key at the end of a file of 300 / 3000 / 6000 lines (a hint: flat = no search from the start)
 #   key   where the time of one key goes by function, the same three sizes (inclusive milliseconds, a hint)
+#   (the per-character helpers of the tree's parser are left unwrapped, see probe.js: wrapped, railRun read 15 ms* on 3000 lines instead of 0,4;
+#   the true comparison of two revisions of the parser is parse_ab.py)
 #   idle  system calls of the server in 10 s: no page / a page and no shell (BEACON_TERM=line) / a page and the shell of the terminal
 import os, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
@@ -36,11 +38,15 @@ with browser() as br:
     d = draws(); print(f"Р06  10 знаков с паузой 1 с: draw сразу {d['now'][0]} (изменили {d['now'][1]}), отложенных {d['later'][0]} (изменили {d['later'][1]})")
     for k in range(10): pg.keyboard.press('ArrowDown'); time.sleep(.5)
     d = draws(); print(f"     10 стрелок вниз: draw сразу {d['now'][0]} (изменили {d['now'][1]}), отложенных {d['later'][0]} (изменили {d['later'][1]})")
+    for k in range(10): pg.keyboard.press('Enter'); time.sleep(.7)
+    d = draws(); print(f"     10 Enter с паузой 0,7 с: draw сразу {d['now'][0]} (изменили {d['now'][1]}), отложенных {d['later'][0]} (изменили {d['later'][1]})")
+    for k in range(10): pg.keyboard.press('Backspace'); time.sleep(.7)
+    d = draws(); print(f"     10 Backspace с паузой 0,7 с: draw сразу {d['now'][0]} (изменили {d['now'][1]}), отложенных {d['later'][0]} (изменили {d['later'][1]})")
     pg.context.close()
 
     pg = page(br, srv.url, init=PROBE); ready(pg)
     for name, lines in (('a.ts', 304), ('m.ts', 3000), ('l.ts', 6000)):
-        open_file(pg, name); time.sleep(1.5); pg.evaluate("() => { __m.wrapped || __m.wrapAll(); __m.time = true; }"); caret(pg, 1, end=True); pg.keyboard.press('z'); time.sleep(1.2); pg.evaluate("__m.take()")
+        open_file(pg, name); time.sleep(1.5); pg.evaluate("() => { __m.bare = ['railWord', 'railLetter', 'railIndent']; __m.wrapped || __m.wrapAll(); __m.time = true; }"); caret(pg, 1, end=True); pg.keyboard.press('z'); time.sleep(1.2); pg.evaluate("__m.take()")
         pg.keyboard.type('abcdefghij' * 3, delay=80); c = pg.evaluate("__m.take()"); t = c['fnT']
         want = ['histRecord', 'draw', 'rescan', 'widest', 'cfScan', 'cmpUpdate', 'paintTabs', 'paintTag', 'reveal', 'bmFind', 'mapQueue', 'ringName', 'fxWant']
         print(f"{lines} строк, знак в конце файла, мс на знак*: " + ' '.join(f"{k} {t.get(k, 0) / 30:.2f}" for k in want) + f"   | histRecord вызовов {c['fn'].get('histRecord', 0)}")
