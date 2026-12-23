@@ -90,7 +90,7 @@ function tmTyped() {
 }
 // a paste is text: control characters are dropped, so it can neither close its own brackets nor press the hidden keys of the server (^X^_, ^X^^)
 function tmPaste(s) {
-  s = s.replace(/\r?\n/g, '\r').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, ''); if (!s) return;
+  s = s.replace(/\x1b\[20[01]~/g, '').replace(/\r?\n/g, '\r').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, ''); if (!s) return;
   const open = tm.dead || tm.v.pasting() ? '\x1b[200~' : '', end = open && '\x1b[201~';
   tmKeys(open + s, end); tmBottom();
 }
@@ -117,8 +117,16 @@ function tmBytes(e) {
   if (!ctrl || alt || shift) return null;                                 // Ctrl+Shift+V off a Mac: the browser's paste
   const m = /^Key([A-Z])$/.exec(e.code); return m ? String.fromCharCode(m[1].charCodeAt(0) - 64) : TM_CTRL[e.code] || null;   // by the place of the key: a Russian layout too
 }
+// output selected with the mouse leaves the focus on the page: a key for the shell, a character or Cmd+V takes it back to the field, and the selection is over
+function tmBack(e) {
+  if (e.defaultPrevented || tm.dead || !tm.on || document.activeElement !== document.body || !tm.v.picked()) return false;
+  if (e.ctrlKey && !ED_MAC && e.code === 'KeyC') return false;            // off a Mac it copies
+  const put = !e.altKey && (e.metaKey || e.ctrlKey ? e.code === 'KeyV' && (ED_MAC ? e.metaKey : e.shiftKey) : e.key.length === 1);
+  if (!put && tmBytes(e) === null) return false;
+  tmIn.focus({ preventScroll: true }); return true;
+}
 function tmKey(e) {
-  if (!tm.zle || e.target !== tmIn || e.isComposing || e.keyCode === 229) return false;
+  if (!tm.zle || e.isComposing || e.keyCode === 229 || e.target !== tmIn && !tmBack(e)) return false;
   const s = tmBytes(e); if (s === null || tm.dead && !tm.hold && TM_F[e.key]) return false;   // no shell to take it: F5 reloads the tab, F11 is the browser's
   e.preventDefault(); e.stopImmediatePropagation();
   if (!tm.dead || tm.hold) tmType(s); else if (s === '\r' && !e.repeat) tmOpen(true);

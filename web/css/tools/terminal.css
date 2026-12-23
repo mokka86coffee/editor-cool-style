@@ -18,7 +18,8 @@
 #term .v-b0 { --b: var(--t0); } #term .v-b1 { --b: var(--t1); } #term .v-b2 { --b: var(--t2); } #term .v-b3 { --b: var(--t3); } #term .v-b4 { --b: var(--t4); } #term .v-b5 { --b: var(--t5); } #term .v-b6 { --b: var(--t6); } #term .v-b7 { --b: var(--t7); } #term .v-b8 { --b: color-mix(in srgb, var(--t8) 87%, #05080d); } #term .v-b9 { --b: var(--t9); } #term .v-b10 { --b: var(--t10); } #term .v-b11 { --b: var(--t11); } #term .v-b12 { --b: var(--t12); } #term .v-b13 { --b: var(--t13); } #term .v-b14 { --b: var(--t14); } #term .v-b15 { --b: var(--t15); }
 #term .v-c { color: var(--c); } #term .v-g { background: color-mix(in srgb, var(--b) 65%, transparent); text-shadow: none; } #term .v-ib { --b: #6f9272; } #term .v-iv { --c: #05080d; color: #05080d; }
 #term .v-di { color: color-mix(in srgb, var(--c, #6f9272) 60%, transparent); } #term .v-bo { font-weight: 700; } #term .v-it { font-style: italic; } #term .v-un { text-decoration: underline; } #term .v-st { text-decoration: line-through; } #term .v-un.v-st { text-decoration: underline line-through; } #term .v-hi { color: transparent; text-shadow: none; }
-#term .tc { position: absolute; left: 0; bottom: 0; height: calc(var(--tl) * 1em); white-space: pre; pointer-events: none; color: #d6ffdc; }
+#term .tc { position: absolute; left: 0; bottom: 0; height: calc(var(--tl) * 1em); white-space: pre; pointer-events: none; user-select: none; -webkit-user-select: none; color: #d6ffdc; }
+#term .tv ::selection { background: rgba(125,255,154,.24); }   /* the letters keep their colours */
 #term .tl.cmd { color: #b4e8b4; } #term .tl.cmd b, #tmRow b { font-weight: 400; color: #4fd1a0; } #term .tl.err { color: #ff8a5c; } #term .tl.note { color: #4f6b56; }
 #tmRow { position: relative; color: #d6ffdc; min-height: 1.85em; text-shadow: 0 0 7px rgba(125,255,154,.35); }
 #tmGh, #tmCur.gh { color: rgba(125,255,154,.3); text-shadow: none; } #term.focus #tmCur.gh { color: #05080d; }

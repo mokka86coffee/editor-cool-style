@@ -253,6 +253,10 @@ tmEl.addEventListener('scroll', () => tmEl.style.setProperty('--top', tmEl.scrol
 for (const ev of ['input', 'keyup', 'click', 'select', 'focus', 'blur']) tmIn.addEventListener(ev, tmPaint);
 document.addEventListener('selectionchange', () => { if (document.activeElement === tmIn) tmPaint(); });
 tmIn.addEventListener('input', () => { if (tm.hide) return; energy = Math.min(1, energy + .22); kick(); });
+// what is selected in the output of a live shell is copied from its model, not from the page (copied in term-view.js). Off a Mac the chord is Ctrl+Shift+C,
+// which the browser has for something else
+document.addEventListener('copy', e => { const s = tm.v && e.clipboardData && tm.v.copied(); if (s) { e.preventDefault(); e.clipboardData.setData('text/plain', s); } });
+addEventListener('keydown', e => { if (!ED_MAC && e.code === 'KeyC' && e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && tm.v && tm.v.picked()) { e.preventDefault(); e.stopImmediatePropagation(); document.execCommand('copy'); } }, true);
 // Ctrl+C stops the running command also with the focus out of the line: output text selected with the mouse, after Esc, in the code.
 // Only while the terminal is on screen; off a Mac a selection keeps Ctrl+C for copying. The line itself has its own handler below.
 addEventListener('keydown', e => {

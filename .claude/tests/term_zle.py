@@ -106,7 +106,7 @@ def main(binary):
         # a paste
         fresh(pg); paste(pg, 'echo p1\necho p2\x18\x1f\x18\x1e\x1b[201~\n'); part(pg, 'echo p2', 3); time.sleep(.4); a = ''.join(sent(pg)); l = [x.strip() for x in log(pg)]
         check('6 two lines pasted: wait in the line, do not run', 'p1' not in l and 'p2' not in l and not ev(pg, BUSY), l)
-        check('6 in brackets, no control characters inside', a == '\x1b[200~echo p1\recho p2[201~\r\x1b[201~', repr(a))
+        check('6 in brackets, no control characters inside', a == '\x1b[200~echo p1\recho p2\r\x1b[201~', repr(a))
         fresh(pg); put(pg, 'cat >/dev/null'); key(pg, 'Enter'); waits(pg, BUSY, 'busy'); time.sleep(.2); sent(pg); paste(pg, 'x\r\ny\t1'); a = sent(pg); key(pg, 'Control+c'); idle(pg); check('6 the program has not asked for brackets: none', a == ['x\ry\t1'], a)
         # Esc
         fresh(pg); key(pg, 'Escape'); check('7 Esc at the prompt: back to the code, nothing sent', ev(pg, CODE) and sent(pg) == [])

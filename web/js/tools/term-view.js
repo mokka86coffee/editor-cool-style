@@ -1,7 +1,7 @@
 'use strict';
 // ---- the screen of a terminal on the page: draws the model of term-screen.js as engraved lines. Does nothing until termView() is called ----
 //   const v = termView($('tmLog'), termScreen(cols, rows), { answer: s => ..., parsed: n => ... });
-//   v.feed(data);  v.resize(cols, rows);  v.show(on);  v.caret(on);  v.fx(on);  v.clear();  v.line(s, end);  v.over();  v.quiet(on);  v.bottom();  v.font();  v.cell();  v.size();  v.back();  v.stop()
+//   v.feed(data);  v.resize(cols, rows);  v.show(on);  v.caret(on);  v.fx(on);  v.clear();  v.line(s, end);  v.over();  v.quiet(on);  v.bottom();  v.font();  v.cell();  v.size();  v.back();  v.picked();  v.copied();  v.stop()
 // A line is <div class="tl">, in it one <span class="v-r"> for each row of the model (a soft wrap: several). A row of the screen (.v-on) is a block
 // of the exact height with rigid columns; gone up into the past it is inline, the same node, and the browser wraps the whole line again.
 // The page is touched once a frame: only changed rows are drawn, no geometry is read. The width of a cell comes from a ResizeObserver on a hidden
@@ -63,7 +63,7 @@ function termView(host, m, opt) {
   }
 
   // ---- a row
-  const segs = new WeakMap(), stale = new Set(); let list = [], no = 0;   // segs: row → { row, el, tl, on, cont, odd, no }; stale: rows to draw again when there is time
+  const segs = new WeakMap(), stale = new Set(); let list = [], no = 0;   // segs: row → { row, el, tl, on, cont, odd, no, ch }, ch: the cells it was drawn from, for copying; stale: rows to draw again when there is time
   const LETTER = /^\p{L}/u, PLAIN = { cls: '', css: '', box: false, face: '' };
   function length(r, n) {                                         // the cells worth drawing; a row written to its edge keeps the blanks: the line may go on
     if (r.end >= n) return n;
@@ -72,7 +72,7 @@ function termView(host, m, opt) {
   }
   function draw(s) {
     const r = s.row, n = length(r, s.on ? Math.min(r.ch.length, m.cols) : r.ch.length), out = [];
-    let l = PLAIN, d = 0, text = ''; s.no = no; s.blank = !n; s.odd = false; stale.delete(r); fx.delete(s);
+    let l = PLAIN, d = 0, text = ''; s.no = no; s.blank = !n; s.odd = false; s.ch = r.ch.slice(0, Math.max(n, r.end)); stale.delete(r); fx.delete(s);
     const span = (cls, l, text) => { const e = mk('span', cls); if (l.css) e.style.cssText = l.css; e.textContent = text; out.push(e); return e; };
     const flush = () => { if (text) { if (l === PLAIN && !d) out.push(text); else { const e = span(l.cls, l, text); if (d) e.style.letterSpacing = 'calc(var(--cl, .1em) + ' + d + 'em)'; } } text = ''; };
     for (let i = 0; i < n; i++) {
@@ -155,6 +155,39 @@ function termView(host, m, opt) {
   function settle() { for (const f of fx.values()) { f.at = f.len; noise(f); } fx.clear(); young.clear(); }
   root.addEventListener('animationend', e => { if (e.target.classList.contains('new')) e.target.classList.remove('new'); });   // or it would flash again when the panel is opened
 
+  // ---- selecting with the mouse: while the button is down, and while something here is selected, nothing is drawn, or the browser would lose the selection
+  // with the nodes. Parsing goes on, and the memory is bounded as for a reader up in the past: LIMIT rows here, as many in the model. Then one paint
+  let press = false, chosen = false, end = null;                  // end: the end was followed when the button went down, scrolled to here; null: the reader was up
+  function over() {                                               // the browser scrolls by itself under a mouse near the edge: a few rows of that are not a reader gone up
+    if (end !== null && Math.abs(top - end) < em * 6) { follow = true; box.scrollTop = 1e9; }
+    end = null; plan();
+  }
+  function pick() {                                               // on every selectionchange of the page, the caret in the code too: a field in focus has a selection of its own
+    const a = document.activeElement, was = chosen, s = a && /^(TEXTAREA|INPUT)$/.test(a.tagName) ? null : getSelection();
+    chosen = !!s && !s.isCollapsed && (root.contains(s.anchorNode) || root.contains(s.focusNode));
+    if (chosen && !was) settle(); else if (was && !chosen && !press) over();
+  }
+  function grab(e) { if (e.button === 0) { if (!chosen) end = follow ? top : null; press = true; settle(); } }   // what is being decoded ends before the browser looks where the text is
+  function drop() { if (press) { press = false; pick(); if (!chosen) over(); } }
+  const heard = [[box, 'mousedown', grab], [window, 'mouseup', drop], [window, 'dragend', drop], [window, 'blur', e => { if (e.target === window) drop(); }], [document, 'selectionchange', pick]];
+  for (const [t, name, f] of heard) t.addEventListener(name, f, true);
+  function cellAt(s, node, at, up) {                              // the cell of a row at a point of its nodes; up: a character cut in half counts whole
+    const r = document.createRange(); r.setStart(s.el, 0); r.setEnd(node, at); let left = r.toString().length, i = 0;
+    for (; left > 0 && i < s.ch.length; i++) left -= icon(s.ch[i]).length;
+    return left < 0 && !up ? i - 1 : i;
+  }
+  function copied() {                                             // the selected text as the program printed it: a line wrapped by the width is one, no blanks at the ends, the icons are the original ones. '': nothing of ours
+    const g = getSelection(); if (!chosen || !g.rangeCount) return '';
+    const r = g.getRangeAt(0), out = []; let rest = '';           // rest: what is left of the last row behind the selection
+    for (const row of list) {
+      const s = segs.get(row); if (!r.intersectsNode(s.el)) continue;
+      const head = s.el.contains(r.startContainer), tail = s.el.contains(r.endContainer), a = head ? cellAt(s, r.startContainer, r.startOffset, false) : 0, b = tail ? cellAt(s, r.endContainer, r.endOffset, true) : s.ch.length;
+      if ((head || tail) && a >= b) continue;                     // only touched: a triple click ends at the start of the next line
+      const t = s.ch.slice(a, b).join(''); rest = s.ch.slice(b).join('').trim(); if (s.cont && out.length) out[out.length - 1] += t; else out.push(t);
+    }
+    return out.map((t, i) => rest && i === out.length - 1 ? t : t.replace(/ +$/, '')).join('\n').replace(/\n+$/, '');
+  }
+
   // ---- the queue and the frame
   const queue = []; let wide = false, spent = 0, raf = 0, timer = 0, skip = false;
   const seen = () => shown && !document.hidden;
@@ -184,6 +217,7 @@ function termView(host, m, opt) {
   function plan() { if (dead) return; if (seen()) { if (!raf) raf = requestAnimationFrame(frame); } else if (queue.length && !timer) timer = setTimeout(() => { timer = 0; spent = 0; pump(); plan(); }, 16); }
   function frame() {
     raf = 0; spent = 0; pump(); if (!seen() || m.held()) return plan();   // held: half a frame of the program (?2026), looked at again until it is whole or too late
+    if (press || chosen) { if (queue.length) plan(); return; }     // the end of the selection asks for a frame
     if (skip) { skip = false; return plan(); }
     const t = performance.now(), done = paint(); skip = performance.now() - t > BUDGET;
     if (!done) { if (queue.length) plan(); return; }
@@ -216,8 +250,9 @@ function termView(host, m, opt) {
     caret(on) { wantCaret = on; plan(); },
     fx(on) { wantFx = on; if (!on) settle(); },
     clear() { pump(true); m.wipe(); follow = true; away = null; plan(); },
+    picked: () => chosen, copied,
     bottom(soft) { if (soft && !follow) return; if (!soft) away = goal = null; follow = true; box.scrollTop = 1e9; plan(); },   // soft: not if the reader is up
     font,
-    stop() { dead = true; cancelAnimationFrame(raf); clearTimeout(timer); watch.disconnect(); box.removeEventListener('scroll', scrolled); document.removeEventListener('visibilitychange', wake); document.fonts.removeEventListener('loadingdone', font); root.remove(); hold.remove(); },
+    stop() { dead = true; cancelAnimationFrame(raf); clearTimeout(timer); watch.disconnect(); for (const [t, name, f] of heard) t.removeEventListener(name, f, true); box.removeEventListener('scroll', scrolled); document.removeEventListener('visibilitychange', wake); document.fonts.removeEventListener('loadingdone', font); root.remove(); hold.remove(); },
   };
 }
