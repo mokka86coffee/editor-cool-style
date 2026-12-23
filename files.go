@@ -16,19 +16,27 @@ import (
 var skipDirs = map[string]bool{".git": true, "node_modules": true, ".venv": true, "venv": true, "__pycache__": true,
 	"dist": true, "build": true, ".idea": true, ".next": true, "target": true, ".cache": true, ".DS_Store": true}
 
+// walkFiles calls fn for each regular file under root, by name, folders of
+// skipDirs left out; what cannot be read is passed over. fn may stop the walk
+// with filepath.SkipAll.
+func walkFiles(root string, fn func(p string, d fs.DirEntry) error) {
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return nil
+		case d.IsDir() && p != root && skipDirs[d.Name()]:
+			return filepath.SkipDir
+		case !d.Type().IsRegular():
+			return nil
+		}
+		return fn(p, d)
+	})
+}
+
 func (s *server) tree(root string) ([]string, bool) {
 	files, cut := []string{}, false
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			if p != root && skipDirs[d.Name()] {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !d.Type().IsRegular() || d.Name() == ".DS_Store" {
+	walkFiles(root, func(p string, d fs.DirEntry) error {
+		if d.Name() == ".DS_Store" {
 			return nil
 		}
 		if len(files) >= maxTree {
@@ -74,23 +82,52 @@ func resolveIn(root, rel string) (string, error) {
 	return real, nil
 }
 
-func mtimeMs(st fs.FileInfo) int64 { return st.ModTime().UnixMilli() }
+var (
+	errNotFile  = errors.New("not a file")
+	errTooLarge = errors.New("file is too large")
+	errNoRead   = errors.New("cannot read")
+)
 
-func (s *server) open(c *conn, r *request, root string) map[string]any {
-	p, err := resolveIn(root, r.Path)
-	if err != nil {
-		return fail(err.Error())
-	}
+// readFile reads a regular file of at most limit bytes: errNotFile, errTooLarge or errNoRead when it cannot.
+func readFile(p string, limit int64) ([]byte, fs.FileInfo, error) {
 	st, err := os.Stat(p)
 	if err != nil || !st.Mode().IsRegular() {
-		return fail("not a file")
+		return nil, nil, errNotFile
 	}
-	if st.Size() > maxFile {
-		return fail("file is too large")
+	if st.Size() > limit {
+		return nil, nil, errTooLarge
 	}
 	b, err := os.ReadFile(p)
 	if err != nil {
-		return fail("cannot read")
+		return nil, nil, errNoRead
+	}
+	return b, st, nil
+}
+
+// readText is readFile for a path sent by the page. What counts as text is up to the caller:
+// open is strict, the others show a broken byte as "?" (plainText).
+func readText(root, rel string, limit int64) ([]byte, fs.FileInfo, error) {
+	p, err := resolveIn(root, rel)
+	if err != nil {
+		return nil, nil, err
+	}
+	return readFile(p, limit)
+}
+
+// looksBinary tells by the first 4 KB, for the readers that go through many files.
+func looksBinary(b []byte) bool { return bytes.IndexByte(b[:min(len(b), 4096)], 0) >= 0 }
+
+// plainText is b with LF line ends and "?" for what is not UTF-8.
+func plainText(b []byte) string {
+	return strings.ReplaceAll(strings.ToValidUTF8(string(b), "?"), "\r\n", "\n")
+}
+
+func mtimeMs(st fs.FileInfo) int64 { return st.ModTime().UnixMilli() }
+
+func (s *server) open(c *conn, r *request, root string) map[string]any {
+	b, st, err := readText(root, r.Path, maxFile)
+	if err != nil {
+		return fail(err.Error())
 	}
 	if bytes.IndexByte(b, 0) >= 0 || !utf8.Valid(b) {
 		return fail("not a text file")
@@ -263,7 +300,7 @@ func (s *server) save(c *conn, r *request, root string) map[string]any {
 	// No file on disk → CRLF as the page asks.
 	if r.CRLF {
 		eol := "crlf"
-		if b, err := os.ReadFile(p); exists && err == nil && len(b) <= maxFile {
+		if b, _, err := readFile(p, maxFile); err == nil {
 			if eol = eolOf(b); eol == "mixed" {
 				text = keepEndings(string(b), text)
 			}

@@ -47,19 +47,7 @@ func (s *server) search(root, q string, def bool) map[string]any {
 	whole := defRe != nil
 	fold := q == strings.ToLower(q) && defRe == nil
 	deadline, cut, files := time.Now().Add(4*time.Second), false, 0
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			if p != root && skipDirs[d.Name()] {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !d.Type().IsRegular() {
-			return nil
-		}
+	walkFiles(root, func(p string, d fs.DirEntry) error {
 		if len(hits) >= maxHits || time.Now().After(deadline) {
 			cut = true
 			return filepath.SkipAll
@@ -68,7 +56,7 @@ func (s *server) search(root, q string, def bool) map[string]any {
 			return nil
 		}
 		b, err := os.ReadFile(p)
-		if err != nil || bytes.IndexByte(b[:min(len(b), 4096)], 0) >= 0 {
+		if err != nil || looksBinary(b) {
 			return nil
 		}
 		hay := b
@@ -209,19 +197,17 @@ func lineIndex(line []byte, q string, fold bool) int {
 
 // peek returns a few lines around one place of a file, for a look without opening it.
 func (s *server) peek(root, rel string, line int) map[string]any {
-	p, err := resolveIn(root, rel)
+	b, _, err := readText(root, rel, maxFile)
+	if err == errTooLarge {
+		err = errNotFile
+	}
+	if err == errNoRead || bytes.IndexByte(b, 0) >= 0 {
+		return fail("not a text file")
+	}
 	if err != nil {
 		return fail(err.Error())
 	}
-	st, err := os.Stat(p)
-	if err != nil || !st.Mode().IsRegular() || st.Size() > maxFile {
-		return fail("not a file")
-	}
-	b, err := os.ReadFile(p)
-	if err != nil || bytes.IndexByte(b, 0) >= 0 {
-		return fail("not a text file")
-	}
-	lines := strings.Split(strings.ReplaceAll(strings.ToValidUTF8(string(b), "?"), "\r\n", "\n"), "\n")
+	lines := strings.Split(plainText(b), "\n")
 	line = min(max(line, 1), len(lines)) // the file may have become shorter since it was searched
 	from := max(1, line-120)             // enough around the place to scroll through in the little window
 	to := min(len(lines), line+120)

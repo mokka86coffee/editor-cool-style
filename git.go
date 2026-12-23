@@ -202,18 +202,50 @@ func isHash(s string) bool {
 	return (len(s) == 40 || len(s) == 64) && strings.Trim(s, "0123456789abcdef") == ""
 }
 
+// gitKind is what a git command does; its environment follows from it.
+type gitKind int
+
+const (
+	gitReads  gitKind = iota // only looks: takes no optional index locks
+	gitWrites                // changes the repository, asks nothing
+	gitNets                  // talks to the remote: ssh asks nothing either
+)
+
+// gitProc prepares a git command in dir; the caller starts it.
+func gitProc(ctx context.Context, kind gitKind, dir string, args ...string) *exec.Cmd {
+	pre, env := []string{"-C", dir, "-c", "core.quotepath=false"}, append(os.Environ(), "LC_ALL=C")
+	if kind == gitReads {
+		pre, env = append(pre, "--no-optional-locks"), append(env, "GIT_OPTIONAL_LOCKS=0")
+	} else {
+		env = append(env, "GIT_TERMINAL_PROMPT=0")
+	}
+	if kind == gitNets && os.Getenv("GIT_SSH_COMMAND") == "" {
+		env = append(env, "GIT_SSH_COMMAND=ssh -oBatchMode=yes")
+	}
+	cmd := exec.CommandContext(ctx, "git", append(pre, args...)...)
+	cmd.Env = env
+	return cmd
+}
+
 // git runs a git command in dir and returns its output. Nothing here writes to
 // the repository: no fetch, no checkout, and no optional index locks.
 func git(dir string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "--no-optional-locks", "-c", "core.quotepath=false"}, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C")
-	return cmd.Output()
+	return gitProc(ctx, gitReads, dir, args...).Output()
+}
+
+// gitRun runs a git command that changes something and returns all it printed,
+// errors included. After wait it is stopped with all it started; late says so.
+func gitRun(dir string, kind gitKind, wait time.Duration, args ...string) (out []byte, late bool, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+	out, err = groupOutput(gitProc(ctx, kind, dir, args...), true)
+	return out, ctx.Err() != nil, err
 }
 
 // netWait is how long a git command that talks to the remote (fetch, the
-// delete on the server) may take; then it is stopped with all it started.
+// delete on the server) may take.
 var netWait = 45 * time.Second
 
 // gitFetch updates what is known about the remote (git fetch). It is the one
@@ -225,29 +257,12 @@ var netWait = 45 * time.Second
 func gitFetch(dir string) map[string]any {
 	refs := func() ([]byte, error) { return git(dir, "for-each-ref", "--format=%(objectname) %(refname)") }
 	before, err0 := refs()
-	ctx, cancel := context.WithTimeout(context.Background(), netWait)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "fetch", "--quiet")
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
-	if os.Getenv("GIT_SSH_COMMAND") == "" {
-		cmd.Env = append(cmd.Env, "GIT_SSH_COMMAND=ssh -oBatchMode=yes")
-	}
-	out, err := groupOutput(cmd, true)
-	if ctx.Err() != nil {
+	out, late, err := gitRun(dir, gitNets, netWait, "fetch", "--quiet")
+	if late {
 		return fail("fetch timed out")
 	}
 	if err != nil {
-		msg := strings.TrimSpace(string(out))
-		if i := strings.IndexByte(msg, '\n'); i >= 0 {
-			msg = msg[:i]
-		}
-		if len(msg) > 160 {
-			msg = msg[:160]
-		}
-		if msg == "" {
-			msg = "fetch failed"
-		}
-		return fail(msg)
+		return fail(firstLine(out, "fetch failed"))
 	}
 	after, err := refs()
 	return map[string]any{"ok": true, "changed": err0 != nil || err != nil || !bytes.Equal(before, after)}
@@ -287,11 +302,7 @@ func gitBranchDelete(dir, name string, force bool) map[string]any {
 	if force {
 		flag = "-D"
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "branch", flag, "--", name)
-	cmd.Env = append(os.Environ(), "LC_ALL=C")
-	if out, err := groupOutput(cmd, true); err != nil {
+	if out, _, err := gitRun(dir, gitWrites, 10*time.Second, "branch", flag, "--", name); err != nil {
 		if strings.Contains(string(out), "not fully merged") {
 			return fail("not merged")
 		}
@@ -329,15 +340,8 @@ func gitRemoteDelete(dir, name string) map[string]any {
 	if branch == "main" || branch == "master" {
 		return fail("protected branch")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), netWait)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "push", remote, "--delete", "refs/heads/"+branch)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
-	if os.Getenv("GIT_SSH_COMMAND") == "" {
-		cmd.Env = append(cmd.Env, "GIT_SSH_COMMAND=ssh -oBatchMode=yes")
-	}
-	res, err := groupOutput(cmd, true)
-	if ctx.Err() != nil {
+	res, late, err := gitRun(dir, gitNets, netWait, "push", remote, "--delete", "refs/heads/"+branch)
+	if late {
 		return fail("push timed out")
 	}
 	if err != nil {

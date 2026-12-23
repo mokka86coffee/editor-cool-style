@@ -199,19 +199,11 @@ func (d *defLook) read(rel string) (string, bool) {
 		return *t, true
 	}
 	d.text[rel] = nil
-	p, err := resolveIn(d.root, rel)
-	if err != nil {
+	b, _, err := readText(d.root, rel, maxFile)
+	if err != nil || looksBinary(b) {
 		return "", false
 	}
-	st, err := os.Stat(p)
-	if err != nil || !st.Mode().IsRegular() || st.Size() > maxFile {
-		return "", false
-	}
-	b, err := os.ReadFile(p)
-	if err != nil || strings.IndexByte(string(b[:min(len(b), 4096)]), 0) >= 0 {
-		return "", false
-	}
-	t := strings.ReplaceAll(strings.ToValidUTF8(string(b), "?"), "\r\n", "\n")
+	t := plainText(b)
 	d.text[rel] = &t
 	return t, true
 }
@@ -1265,22 +1257,10 @@ func (d *defLook) folder(name, kind string) (blocks []*defBlock, more bool) {
 		return
 	}
 	root := d.root
-	_ = filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if e.IsDir() {
-			if p != root && skipDirs[e.Name()] {
-				return filepath.SkipDir
-			}
-			return nil
-		}
+	walkFiles(root, func(p string, e fs.DirEntry) error {
 		if time.Now().After(d.stop) {
 			more = true
 			return filepath.SkipAll
-		}
-		if !e.Type().IsRegular() {
-			return nil
 		}
 		rel, err := filepath.Rel(root, p)
 		if rel = filepath.ToSlash(rel); err != nil || rel == d.cur || kind != "" && langKind(rel) != kind {
@@ -1290,10 +1270,10 @@ func (d *defLook) folder(name, kind string) (blocks []*defBlock, more bool) {
 			return nil
 		}
 		b, err := os.ReadFile(p)
-		if err != nil || bytes.IndexByte(b[:min(len(b), 4096)], 0) >= 0 || !bytes.Contains(b, []byte(name)) {
+		if err != nil || looksBinary(b) || !bytes.Contains(b, []byte(name)) {
 			return nil
 		}
-		if !add(rel, strings.ReplaceAll(strings.ToValidUTF8(string(b), "?"), "\r\n", "\n")) {
+		if !add(rel, plainText(b)) {
 			return filepath.SkipAll
 		}
 		return nil

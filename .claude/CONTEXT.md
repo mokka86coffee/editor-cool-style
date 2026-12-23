@@ -19,11 +19,11 @@
 | `ws.go` | WebSocket (написан вручную): `conn`, `serveWS`, чтение и отправка кадров |
 | `session.go` | `server`, сеанс одной вкладки (`enter`, `leave`, `inSession`, `evict`, `push`), папка: `rootDir`, `display`, `folder` |
 | `ops.go` | `request`, `handle`, `freeOps`, `slowOps` |
-| `files.go` | `skipDirs`, дерево, `open`, `save`, `resolveIn` |
+| `files.go` | `skipDirs`, `walkFiles` (обход папки), дерево, `open`, `save`, `resolveIn`, `readText` (чтение файла с пределом) |
 | `watch.go`, `watch_darwin.go`, `watch_linux.go`, `watch_other.go` | слежение за открытыми файлами и папкой `.git`: один следящий на сервер, по событиям системы (kqueue на macOS, inotify на Linux), в простое не работает; `watchCheck` — одна проверка после события (`changed`/`gone`, `repoTouch`), `watchKick` просит её. На Windows и сетевом томе — тикер 1 с, пока есть открытые файлы |
 | `watch_tree.go` | слежение за всей рабочей папкой репозитория (на macOS дескриптор на каждую папку и файл, на Linux — на папку), до `watchMost` = 4096 мест; без `skipDirs` и чужих `git worktree` внутри. Больше предела, есть `.gitmodules`, нет событий системы → `watchWhole` = false, и страница спрашивает ветку раз в 4 с; так же, если папку не удалось прочитать (кончились дескрипторы). Повторная попытка — при первой проверке (`hello`, сохранение, событие git) не раньше чем через минуту (`watchAgain`), своего таймера у неё нет. Файлы меняются, а состояние нет (журнал из `.gitignore`) — не чаще проверки в 4 с (`treeDue`). Не видно до следующего действия: правка внутри папок `skipDirs`, если они в git (закоммиченный `dist`) |
 | `search.go` | поиск по папке и `peek` |
-| `git.go` | `git`, `gitBranch`, `gitHead`, `gitStatus`, `gitFetch`, удаление веток |
+| `git.go` | `gitProc`, `git`, `gitRun` (запуск git: чтение, запись, сеть), `gitBranch`, `gitHead`, `gitStatus`, `gitFetch`, удаление веток |
 | `repo.go` | единый источник состояния репозитория: `repoTouch` («могло измениться»), `repoCheck` (один `git status`, событие `repo` только при другой подписи), `repoSeen`, `repoForget`, разбор `parseStatus` |
 | `gitlog.go` | экран git: `gitLog`, `gitShow`, `gitDiff`, рабочее дерево |
 | `live.go` | Live: встроенные `live/`, `liveDir`, `live`, `stopLive` |
