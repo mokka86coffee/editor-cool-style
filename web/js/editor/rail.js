@@ -14,6 +14,14 @@ function railRun() {                                                            
   try { const r = railParse(v, railLangOf(cur.path)); RAIL.list = r.list; RAIL.ok = r.ok; cur.rail = { text: v, list: r.list }; RAIL.ver++; } catch (e) { RAIL.ok = false; }
   RAIL.parses++;
 }
+const railSame = (a, b) => a === b || a.length === b.length && a.every((o, i) => { const q = b[i]; return o.name === q.name && o.a === q.a && o.b === q.b && o.d === q.d && o.p === q.p && o.k === q.k; });
+const railCurO = () => RAIL.on && RAIL.cur >= 0 ? RAIL.list[RAIL.cur] : null;            // the block to light
+function railLate() {                                                                      // the parse after a pause: a frame of the code only for another list
+  RAIL.t = 0; if (cur !== RAIL.doc) return;
+  const was = RAIL.list; railRun();
+  if (!railSame(was, RAIL.list) || RAIL.lk !== was) return queueDraw();
+  RAIL.list = was; railPaint(railCurO());                                                  // the same blocks: only the frame, its place also depends on the text of the lines it stands at
+}
 function railSync(ln) {
   if (!(RAIL.on || RAIL.mm) || !cur) { railPaint(null); return null; }                   // the list is kept while «подсветка» or «минимап» (rail-panel.js) is on
   if (cur !== RAIL.doc) {                                                                  // another document: its own list at once (kept by its text)
@@ -28,7 +36,7 @@ function railSync(ln) {
       RAIL.ver++; RAIL.list = RAIL.list.map(o => { const a = o.a > e || o.a === e && moved ? o.a + dn : o.a; let b = o.b >= e ? o.b + dn : o.b; if (b < a) b = a; return { name: o.name, a, b, d: o.d, p: o.p, k: o.k }; });
     }
     clearTimeout(RAIL.t);
-    if (railLangOf(cur.path)) RAIL.t = setTimeout(() => { RAIL.t = 0; if (cur === RAIL.doc) { railRun(); queueDraw(); } }, 300);
+    if (railLangOf(cur.path)) RAIL.t = setTimeout(railLate, 300);
   }
   if (ln !== RAIL.ln || RAIL.lk !== RAIL.list) {                                           // the deepest block holding the caret line: once per change of line or list
     RAIL.ln = ln; RAIL.lk = RAIL.list; RAIL.cur = -1;
@@ -36,7 +44,7 @@ function railSync(ln) {
     let t = RAIL.cur >= 0 ? L[RAIL.cur].p : -1; while (t >= 0 && L[t] && L[t].p >= 0) t = L[t].p;   // only the outermost block around it keeps its header bright (view.js), as in the original
     RAIL.hd = new Set(t >= 0 && L[t] ? [L[t].a] : []);
   }
-  const o = RAIL.on && RAIL.cur >= 0 ? RAIL.list[RAIL.cur] : null;
+  const o = railCurO();
   let id = '';   // «the same block» across reparses and shifts: by name, depth, parent and the order among its namesakes, not by lines
   if (o) {
     const pn = o.p >= 0 && RAIL.list[o.p] ? RAIL.list[o.p].name : '', L = RAIL.list; let k = 0;

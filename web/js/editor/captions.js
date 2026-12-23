@@ -22,8 +22,9 @@ function paintTabs() {
   tabCur = cur;
 }
 $('tabs').addEventListener('mousedown', e => { const b = e.target.closest('.tab[data-i]'); if (!b) return; e.preventDefault(); const d = order[+b.dataset.i]; if (e.altKey || e.button === 1) closeDoc(d); else show(d); });
-function paintTag() {
-  const s = $('tagS'); let txt, col = 'var(--hot)';
+let tagWas = '';                                                                           // the caption as last painted
+function tagNow() {                                                                        // what the caption by the beacon says now: [text, colour]
+  let txt, col = 'var(--hot)';
   if (flashMsg) { txt = flashMsg[0]; col = flashMsg[1] ? 'var(--red)' : 'var(--teal)'; }
   else if (sess) { txt = sess === 'ask' ? 'сервер занят другой вкладкой' : sess === 'gone' ? 'сервер перезапущен · несохранённый текст скопируйте · откройте новую ссылку' : 'сессия в другой вкладке'; if (sess === 'gone') col = 'var(--red)'; }
   else if (!online && !demo) { txt = offWhy || 'нет связи'; col = 'var(--red)'; }
@@ -33,7 +34,11 @@ function paintTag() {
   else if ((txt = cfNote())) col = cur.cfDone ? 'var(--teal)' : 'var(--hot)';             // merge conflicts in the text (tools/conflict.js)
   else if (cur.dirty) txt = 'не сохранён';
   else { txt = demo ? 'черновик' : 'сохранён'; col = 'var(--teal)'; }
-  s.textContent = txt; s.style.color = col;
+  return [txt, col];
+}
+function paintTagIf() { if (tagNow().join() !== tagWas) paintTag(); }                      // for every key: the caption changes with saved / unsaved, the conflicts in the text, a file changed on disk
+function paintTag() {
+  const s = $('tagS'), t = tagNow(); tagWas = t.join(); s.textContent = t[0]; s.style.color = t[1];
   $('rootBtn').innerHTML = (sshLabel ? `<span class="ssh">SSH · ${esc(sshLabel)}</span>` : '') + esc(rootName ? rootName + ' ▾' : (online ? 'папка ▾' : ''));
   $('tagM').textContent = cur ? base(cur.path) : (rootName || 'Beacon');
   typeof ringName === 'function' && ringName();                                           // the same name along the beacon ring (scene/ringname.js)

@@ -1,6 +1,6 @@
 // ---- the open folder's name set along the beacon ring, on its upper-left arc (about half past ten), read left to right going up ----
 // An SVG <textPath> inside #ring, so it shares the ring's centre and its hue-rotate (theme / radar colour). It does not move: it is laid out
-// only when the name, the beacon's place or the radar's outer radius changes (stage build, rdLayout / rdGeo, paintTag), never per frame.
+// only when the name, the beacon's place or the radar's outer radius changes (stage build, rdLayout / rdGeo, paintTag) or a box around it is resized, never per frame.
 // A long name first loses letter-spacing, then font size down to a floor, then is cut with an ellipsis at 32 % of the circumference.
 // The baseline sits close outside the outermost drawn circle: a letter's height past the ring, or 8 px past the radar's outer ring.
 // It is never hidden while the ring shows (only with the code over the whole window, css): where letters would cross the code area, the menu,
@@ -90,3 +90,5 @@ function rnSpin() {
 }
 const ringNameBoxes = () => rnSvg.style.display === 'none' || document.documentElement.classList.contains('edfull') ? [] : rnBoxes;
 let rnRz = 0; addEventListener('resize', () => { clearTimeout(rnRz); rnRz = setTimeout(ringName, 250); });   // the window and the boxes around change without a radar layout
+// the git marks (another branch, the commit button) and the side column change their size by themselves: the name looks for its place then, in the same frame
+if (window.ResizeObserver) { const ro = new ResizeObserver(() => ringName()); for (const id of ['gitBtn', 'cmBtn', 'side']) ro.observe(document.getElementById(id), { box: 'border-box' }); }

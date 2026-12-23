@@ -78,7 +78,13 @@ function lineMarks(A, B, hunks) {                                               
   return out;
 }
 let marksT = 0;
-function marksNow(d) { d = d || cur; if (!d) return; const h = d.hunks = []; d.marks = typeof d.head === 'string' ? lineMarks(d.head.split('\n'), (d === cur ? ta.value : d.text).split('\n'), h) : null; if (d === cur) queueDraw(); }
+const sameMarks = (a, b) => { if (!a || !b) return !a && !b; if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+function marksNow(d) {                                                                     // a frame only for other marks; the same ones stay the same array, the minimap compares it by identity
+  d = d || cur; if (!d) return;
+  const h = d.hunks = [], mk = typeof d.head === 'string' ? lineMarks(d.head.split('\n'), (d === cur ? ta.value : d.text).split('\n'), h) : null;
+  if (sameMarks(d.marks, mk)) return;
+  d.marks = mk; if (d === cur) queueDraw();
+}
 function marksSoon() { clearTimeout(marksT); marksT = setTimeout(() => marksNow(), 140); }
 async function headFetch(d) { if (!online) return; const my = d.headSeq = (d.headSeq || 0) + 1; try { const r = await call('githead', { path: d.path }); if (my !== d.headSeq) return; const h = r.none ? null : r.text; if (h !== d.head) { d.head = h; marksNow(d); } } catch (e) {} }   // the server may answer in another order: only the request sent last counts
 let headsAt = 0;
