@@ -18,6 +18,8 @@ FRAMES = "async n => { for (let i = 0; i < n; i++) await new Promise(r => setTim
 SNAP = """() => { const tip = document.getElementById('dgTip'); return { hl: hl.innerHTML, at: hl.style.transform, stick: stick.hidden ? '' : stick.innerHTML, pos: posEl.textContent,
   caret: caret().join(':'), sel: [ta.selectionStart, ta.selectionEnd, ta.selectionDirection].join(), scroll: [edBody.scrollTop, edBody.scrollLeft].join(),
   top: hlTop, on: caret()[0] >= hlTop && caret()[0] < hlTop + hl.children.length, cur: [...hl.children].findIndex(e => e.classList.contains('cur')) + hlTop, tip: dgTipOn ? dgTipOn.line : 0, tipOn: spotTip.shown(), rail: rlBox.hidden ? '' : rlBox.style.cssText.replace(/--c:[^;]*;?/, '') }; }"""
+# a queued draw (the marks 140 ms after a key, the blocks 300 ms) is waited for: until its frame the screen is allowed to be behind. Both pictures are taken in one task: no timer gets between
+ANEW = "async () => { for (let i = 0; drawQ && i < 60; i++) await new Promise(r => requestAnimationFrame(() => r())); const s = " + SNAP + ", a = s(); hlLang = null; draw(); return [a, s()]; }"
 
 binary = build(); srv = start(binary, project({'a.ts': SRC, 'b.ts': 'const b = 1;\n'}, git=True), cwd=REPO)
 with browser() as br:
@@ -48,7 +50,7 @@ with browser() as br:
 
     # ---- the picture: one more draw changes nothing ----
     def same(name):
-        frames(2); a = pg.evaluate(SNAP); pg.evaluate("() => { hlLang = null; draw(); }"); b = pg.evaluate(SNAP)
+        frames(2); a, b = pg.evaluate(ANEW)
         bad = [k for k in a if a[k] != b[k]]; ln = int(a['caret'].split(':')[0]); ok = not bad and (ln == a['cur'] if a['on'] else a['cur'] < a['top'])
         return check('the picture after ' + name, ok, [(k, str(a[k])[:60], str(b[k])[:60]) for k in bad] or [a['caret'], a['cur']])
     def paste(t): pg.evaluate("t => insert(t)", t)
