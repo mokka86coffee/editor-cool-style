@@ -508,11 +508,39 @@ func (s *server) runSteps(c *conn, r *request, steps []termStep, dir string, ev 
 
 // gitTop is the top folder of the repository the folder root belongs to.
 func gitTop(root string) (string, bool) {
-	out, err := git(root, "rev-parse", "--show-toplevel")
+	top, _, ok := gitPlace(root)
+	return top, ok
+}
+
+// gitPlace is gitTop and where root sits under it: "" at the top, "web/" one
+// level down.
+func gitPlace(root string) (top, prefix string, ok bool) {
+	out, err := git(root, "rev-parse", "--show-toplevel", "--show-prefix")
 	if err != nil {
-		return "", false
+		return "", "", false
 	}
-	return strings.TrimSpace(string(out)), true
+	top, prefix, _ = strings.Cut(string(out), "\n")
+	return strings.TrimSpace(top), strings.TrimSpace(prefix), true
+}
+
+// statusHead reads the header of "git status --porcelain -b" (LC_ALL=C):
+//
+//	## main...origin/main [gone]    the branch, its upstream if one is set, "[gone]" if git has no such ref
+//	## No commits yet on main       HEAD points at a branch that has no commits yet
+//	## HEAD (no branch)             a detached HEAD: branch is ""
+//
+// A branch name holds neither a space nor "..", so the cuts are exact. For a
+// branch with no commits git writes "[gone]" even when the upstream is there:
+// then "unsure" is set and only git can tell.
+func statusHead(h string) (branch string, upstream, unsure bool) {
+	h = strings.TrimPrefix(h, "## ")
+	if h == "HEAD (no branch)" {
+		return "", false, false
+	}
+	h, fresh := strings.CutPrefix(h, "No commits yet on ")
+	branch, up, set := strings.Cut(h, "...")
+	gone := strings.HasSuffix(up, " [gone]")
+	return branch, set && !gone, fresh && gone
 }
 
 // What shellPath (term_unix.go) asks the user's shell once and remembers; on
@@ -568,18 +596,27 @@ func badRepoPath(f string) bool {
 // last commit, staged and unstaged together; a new untracked file counts all
 // its lines (a regular file only, never through a symlink; at most 200 files
 // and 8 MB per call), a binary, too big or uncounted file has -1 in both.
+// "branch" is the one HEAD points at, even before its first commit; a detached
+// HEAD has none. The page asks often, so this is four git processes, no more.
 func (s *server) gitChanges(root string) map[string]any {
-	top, ok := gitTop(root)
+	top, prefix, ok := gitPlace(root)
 	if !ok {
 		return map[string]any{"ok": true, "none": true}
 	}
-	out, err := git(top, "status", "--porcelain", "-z", "--untracked-files=all")
+	// the header needs only whether there is an upstream, not how far away it is
+	out, err := git(top, "status", "--porcelain", "-b", "--no-ahead-behind", "-z", "--untracked-files=all")
 	if err != nil {
 		return fail("git status failed")
 	}
 	files := []map[string]any{}
 	some := false
 	parts := strings.Split(string(out), "\x00")
+	branch, upstream, unsure := statusHead(parts[0])
+	if unsure {
+		_, err := git(top, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
+		upstream = err == nil
+	}
+	parts = parts[1:]
 	for i := 0; i < len(parts); i++ {
 		e := parts[i]
 		if len(e) < 4 {
@@ -618,14 +655,7 @@ func (s *server) gitChanges(root string) map[string]any {
 			}
 		}
 	}
-	prefix := ""
-	if out, err := git(root, "rev-parse", "--show-prefix"); err == nil {
-		prefix = strings.TrimSpace(string(out))
-	}
-	// the branch HEAD points at, even before its first commit; a detached HEAD has none
-	br, _ := git(top, "symbolic-ref", "--quiet", "--short", "HEAD")
-	_, upErr := git(top, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
-	return map[string]any{"ok": true, "files": files, "anyStaged": some, "branch": strings.TrimSpace(string(br)), "upstream": upErr == nil, "prefix": prefix}
+	return map[string]any{"ok": true, "files": files, "anyStaged": some, "branch": branch, "upstream": upstream, "prefix": prefix}
 }
 
 // gitChangesAdd is gitChanges after addAll: opening the commit window takes
