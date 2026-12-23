@@ -10,7 +10,7 @@ const SID = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toStrin
 // is not its own folder. Until the tab has a folder it sends nothing but hello; while the tab is away (see docs.js) only AWAY_OPS.
 // The git frame (git.html) asks beaconDir for the same folder before each of its commands
 let myDir = '';
-const AWAY_OPS = new Set(['hello', 'dirs', 'chroot', 'termkill', 'commitkill', 'livestop', 'close', 'termack']);   // the commands with no folder in them, the same list as freeOps in ops.go: the way out, stopping this socket's own processes, and confirming what they print
+const AWAY_OPS = new Set(['hello', 'dirs', 'chroot', 'termkill', 'commitkill', 'livestop', 'close', 'termack', 'seen']);   // the commands with no folder in them, the same list as freeOps in ops.go: the way out, stopping this socket's own processes, and confirming what they print
 window.beaconDir = () => myDir;
 window.beaconBoot = () => boot;   // the git frame sends it in its hello too, so a frame of a tab from an earlier run stays out as well
 // boot: the server's run stamp from this tab's first hello, '' before it. Every hello carries it back; a server started again has another
@@ -31,7 +31,7 @@ async function onDiskChange(path, mtime, gone) {
   } catch (e) {}
 }
 // the page and the server have to be the same build: an old tab on a new server (or the other way round) is the usual reason for "it stopped working"
-const PAGE = '__BEACON_PAGE__', NEED_SERVER = 48;
+const PAGE = '__BEACON_PAGE__', NEED_SERVER = 49;
 if (PAGE === '__BEACON_PAGE__') $('buildTag').hidden = true;                                 // opened as a file: the stamp was never written, so the placeholder stays hidden
 function stale(h) {
   if ((h.v || 0) < NEED_SERVER) { online = false; flashMsg = ['сервер старой версии · остановите его и запустите заново', true]; clearTimeout(flashT); paintTag(); return true; }
@@ -43,6 +43,18 @@ function stale(h) {
   return false;
 }
 addEventListener('focus', () => { if (online) { if (away) enter(false); else call('hello').then(stale).catch(() => {}); } readBranch(); });   // away: is the folder back
+// ---- the repository: the server says when it is another one (repo.go), the page never asks after its own actions ----
+// rev and frev: the last state taken and the last one with other changed files; head: the folder and the commit of HEAD
+const repo = { rev: 0, frev: 0, head: '' };
+function repoTake(o) {   // the event "repo", or the answer of hello, which carries the same fields
+  if (away || (myDir && o.dir !== myDir) || o.rev < repo.rev) return;                       // the state of another tab's folder, or an answer older than an event
+  const files = o.frev !== repo.frev, head = o.dir + '\n' + o.oid, moved = head !== repo.head;
+  repo.rev = o.rev; repo.frev = o.frev; repo.head = head;
+  emit('repo', o.branch); if (files) emit('repo:files'); if (moved) emit('repo:head');
+}
+on('ws:session', () => sessLost()); on('ws:live', o => onLive(o)); on('ws:term', o => onTerm(o)); on('ws:commit', o => onCommit(o)); on('ws:repo', repoTake);
+on('ws:changed', o => onDiskChange(o.path, o.mtime, false)); on('ws:gone', o => onDiskChange(o.path, o.mtime, true));
+document.addEventListener('visibilitychange', () => { if (online) call('seen', { on: !document.hidden }).catch(() => {}); });   // out of sight the server only remembers that something changed
 const SES = {   // caption, headline, what it means, the action, the way out
   ask: ['сервер занят', 'Этот сервер уже открыт в другой вкладке', 'Если продолжить здесь, та вкладка отключится, а всё, что в ней запущено, остановится: команда в терминале, Live, начатый коммит. Несохранённый текст останется в ней на экране, но сохранить его оттуда будет нельзя, пока она не вернёт сессию себе.', 'продолжить здесь <i>Enter</i>', 'не открывать <i>Esc</i>'],
   out: ['сессия перенесена', 'Редактор теперь открыт в другой вкладке', 'Текст здесь остался как был: его можно читать и копировать. Сохранение, терминал, Live и git отсюда не работают. Если вернуть сессию сюда, отключится уже та вкладка.', 'вернуть сессию сюда'],
@@ -150,25 +162,21 @@ async function enter(take) {
       try { const r = await call('chroot', { path: myDir }); rootName = r.root; myDir = r.dir; if (tm.on) tmCwd(); }
       catch (e) { if (e.message !== 'offline' && e.message !== 'not in session') goAway(); return; }   // the server stays in another folder: nothing of it is loaded
     }
-    away = false; tmAck();
+    away = false; tmAck(); if (h.rev && h.dir === myDir) repoTake(h); if (document.hidden) call('seen', { on: false }).catch(() => {});
     const my = ++treeSeq, t = await call('tree'); if (my === treeSeq) setFiles(t.files); document.title = rootName + ' · Beacon'; pocketLoad(); tkRoot(); meetSync();
     const lvd = order.find(x => x.lv && x.lv.on && x.lv.halted);   // Live is on in one file only: its run cut off by haltRuns runs again, open in front or not
     if (lvd && !lvd.lv.busy && !lvd.dirty) runLive(lvd);
     for (const d of order) call('open', { path: d.path }).then(r => { if (r.mtime !== d.mtime) { if (d.dirty) d.conflict = true; else onDiskChange(d.path, r.mtime); } }).catch(() => {});   // after a reconnect: watch the open files again
   } catch (e) {} finally { entering = false; }
-  paintTag(); readBranch(); if (first && !order.length) palette('tree');   // the tree offers itself once, on the tab's first connection
+  paintTag(); if (first && !order.length) palette('tree');   // the tree offers itself once, on the tab's first connection
 }
 function connect() {
   const w = ws = new WebSocket(`ws://${location.host}/ws`);
   ws.onopen = () => { w.opened = true; offWhy = ''; const take = wantTake; wantTake = false; enter(take); };
   ws.onmessage = m => {
     let o; try { o = JSON.parse(m.data); } catch (e) { return; }
-    if (o.ev && typeof fxWake === 'function') fxWake();                                       // a server event wakes the screensaver (scene/fx.js)
-    if (o.ev === 'session') return sessLost();
-    if (o.ev === 'live') return onLive(o);
-    if (o.ev === 'term') return onTerm(o);
-    if (o.ev === 'commit') return onCommit(o);
-    if (o.ev) return onDiskChange(o.path, o.mtime, o.ev === 'gone');
+    if (o.ev && o.ev !== 'repo' && typeof fxWake === 'function') fxWake();                    // a server event wakes the screensaver (scene/fx.js), somebody else's change of the repository does not
+    if (o.ev) return emit('ws:' + o.ev, o);
     const p = pend.get(o.id); if (!p) return; pend.delete(o.id); o.ok ? p[0](o) : p[1](new Error(o.err || 'error'));
   };
   ws.onclose = () => {

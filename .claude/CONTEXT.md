@@ -2,7 +2,7 @@
 
 Этот файл написан для следующего чата с Claude (или человека), который продолжит проект с нуля. Подробности для пользователя лежат в `README.md` и `HOTKEYS.md`; здесь то, чего там нет: как всё устроено внутри, как принято работать и что осталось открытым.
 
-Состояние на 23 декабря 2026: `serverVer = 48` в `main.go`, `NEED_SERVER = 48` в `web/js/net.js`.
+Состояние на 23 декабря 2026: `serverVer = 49` в `main.go`, `NEED_SERVER = 49` в `web/js/net.js`.
 
 ## Что это
 
@@ -22,6 +22,7 @@
 | `files.go` | `skipDirs`, дерево, `open`, `save`, `resolve`, `watchLoop` |
 | `search.go` | поиск по папке и `peek` |
 | `git.go` | `git`, `gitBranch`, `gitHead`, `gitStatus`, `gitFetch`, удаление веток |
+| `repo.go` | единый источник состояния репозитория: `repoTouch` («могло измениться»), `repoCheck` (один `git status`, событие `repo` только при другой подписи), `repoSeen`, `repoForget`, разбор `parseStatus` |
 | `gitlog.go` | экран git: `gitLog`, `gitShow`, `gitDiff`, рабочее дерево |
 | `live.go` | Live: встроенные `live/`, `liveDir`, `live`, `stopLive` |
 | `tsserver.go` | F14: автоподстановка через `node_modules/typescript/lib/tsserver.js` самого проекта (ищется от папки файла вверх до корня). Один процесс на найденный typescript, только для текущего корня; запускается сразу при открытии проекта (`servicesOpen` в `services.go`: из `hello` вошедшей вкладки и из `chroot`; таблица `projectServices` «признак → служба», сейчас одна строка: `node_modules/typescript` в корне или в подпапке первого уровня с `package.json` → служба открывает первый `.ts/.tsx/.js/.jsx` из `src/`, `app/`, корня и грузит проект; Go/Python — ничего) или первым запросом (`launch`, в фоне); живёт, пока открыт проект: гасится при смене корня (`tsStopOther`) и с сервером (группа `startGroup`), остановки по простою нет; после падения поднимается следующим запросом, не чаще раза в 5 с. Текст страницы уходит в службу `updateOpen` (новый файл — `openFiles`, изменённый — `changedFiles` с заменой всего текста; по длине+FNV не шлётся повторно), `close` закрывает файл и в службе. Op `complete` `{path,text,line,col,prefix}` → `{state:"ready"\|"starting"\|"none"\|"busy", items:[{name,kind,sort,source,hasAction,data}]}` (≤50, по началу имени без регистра; при пустом prefix только члены); op `completeApply` `{path,line,col,name,source,data[,text]}` → `{state, edits:[{line,col,endLine,endCol,text}]}` (правки этого файла, строка `import`). Строки и столбцы с 1, столбцы в UTF-16 |
@@ -57,7 +58,7 @@
 | Что | Где |
 |---|---|
 | общие части Live-запуска (Ш0; место ошибки и пузырёк с Ш3 зовут view.js и diag.js): окно ошибки `uiErr(text, {title})`/`uiErrClose()` (`#uiErr`, z 28 под `#ses`, Esc и щелчок закрывают, фокус в `#ta`); три точки ожидания `waitDots(el, on)` (`.wdots`, только CSS transform/opacity); общий слой места ошибки (Ш3): `spotPaint(l, list)`, реестр источников `SPOT_SRC` (`dg` есть; у источника `{list?, note?}`), `spotsFor(n, l, ln, nt)` — его зовёт `draw()` (view.js) для каждой строки, пузырёк `spotTip.show(at, sev, html, place)`/`hide()` (элемент `#dgTip`, вид в `spots.css`), одно наведение мыши `spotHover` (раз в кадр, строка и колонка под мышью); проверка — `.claude/tests/live_steps.py`, состояние Live в тестах — `live_state(pg)` из `cur.lv` | `js/ui/alert.js`, `js/ui/dots.js` (сразу после `core.js`), `js/editor/spots.js` (перед `diag.js`); `css/ui/alert.css`, `css/ui/dots.css`, `css/editor/spots.css` |
-| `$`, `esc`, `span`, ссылки на поле кода (`ta`, `hl`, `edBody`) | `js/core.js` |
+| `$`, `esc`, `span`, ссылки на поле кода (`ta`, `hl`, `edBody`), таймер `every`, шина `on(тема, fn)`/`emit(тема, данные)` | `js/core.js` |
 | `lsGet`, `lsSet` (настройки в браузере) | `js/store.js` |
 | сокет, `call`, сессия, `enter`, `connect`, `NEED_SERVER` | `js/net.js` |
 | порядок запуска: первые вызовы, черновик или `connect()`, `vis`, `resize` | `js/boot.js` |
@@ -106,9 +107,11 @@
 
 Страница шлёт `{id, op, ...}`, сервер отвечает `{id, ok, ...}`; события идут без `id` с полем `ev`.
 
-Команды (`op`): `hello tree open fmt fix save close dirs chroot branch search peek def githead gitlog gitshow gitfind gitdiff gitsheet gitfetch gitbranchdel gitpushdel gitchanges gitprep gitmsg gitstage gitpush pocket pocketsave tasks taskssave commitkill term termkill live livestop`.
+Команды (`op`): `hello tree open fmt fix save close dirs chroot branch search peek def githead gitlog gitshow gitfind gitdiff gitsheet gitfetch gitbranchdel gitpushdel gitchanges gitprep gitmsg gitstage gitpush pocket pocketsave tasks taskssave commitkill term termkill live livestop seen`.
 
-События (`ev`): изменения файлов на диске, `live`, `term`, `commit`, `session`.
+События (`ev`): изменения файлов на диске, `live`, `term`, `commit`, `session`, `repo`. На странице они раздаются шиной: `emit('ws:' + ev)`, событие без подписчика пропускается.
+
+**Состояние репозитория.** Хранит его сервер (`repo.go`), страница после своих действий о нём не спрашивает. `repoTouch` зовут `hello`, `chroot`, `save`, `gitstage`, `gitfetch`, `gitbranchdel`, `gitpushdel`, `gitchanges` с `def`, конец команды терминала (все режимы) и конец `gitprep`/`gitpush`; через 150 мс идёт одна проверка. Подпись (ветка, HEAD, впереди/позади, stash, операция, список файлов с размером и временем) та же — страница не получает ничего; другая — событие `{ev: 'repo', dir, rev, frev, branch, oid, files}`: `rev` растёт при любом изменении, `frev` — номер, при котором последний раз изменился список файлов. Те же поля (кроме `ev`) несёт ответ `hello`, если состояние папки уже известно. Команда `branch` делает ту же проверку сразу и отвечает прежними полями; её опрос раз в 4 с пока ловит изменения извне. `seen {on}` — вкладка видна или скрыта; для скрытой сервер только помнит, что что-то менялось. Темы страницы (`repoTake` в `net.js`): `repo` (метка ветки), `repo:files` (радар; под экраном git и в узком окне ждёт — `rdWake`), `repo:head` (пометки строк текущей вкладки, остальным `headStale` до показа).
 
 Поля запроса общие на все команды (`request` в `ops.go`): `path`, `text`, `hash`, `line`, `def`, `files`, `push`, `qual`, `src`, `col`, `prefix`, `name`, `source`, `data` и другие. Несколько команд переиспользуют поля не по названию: `gitprep` читает `def` как «взять всё», `gitstage` читает `push` как «включить».
 
@@ -120,6 +123,7 @@
 
 При несовпадении версий страница показывает «сервер старой версии». Когда меняется протокол, поднимаются оба числа: `serverVer` и `NEED_SERVER`.
 
+- `serverVer 49` (Р54): событие `repo`, команда `seen {on}`, в ответе `hello` — `rev`, `frev`, `branch`, `oid`, `files`.
 - `serverVer 48`: родная строка zsh по умолчанию (macOS/Linux, zsh). `termopen {cols, rows}` → `live`, `cwd`, `fresh`; `live: false` — страница работает построчно. `termkeys {s}` без `run` — всё набранное; `term` с текстом в этом режиме — `bad command`. События `term`: `prompt`, `begin`, `end`, `cwd`, `hide`, `fg`, `gone` (`why`). Протокол целиком — план «Настоящий zsh», «Что должен знать заход 3.2».
 - `serverVer 47`: вывод живой оболочки — сырой поток терминала (`TERM=xterm-256color`, `\r\n`). `term` принимает `rows`, на пустой текст отвечает `live`; новые `termkeys {run, s}` (ответы терминала программе, в журнал не пишутся), `termack {n}` (сколько вывода разобрано, в UTF-16; без него сервер шлёт не больше 256К и программа ждёт), `termsize {cols, rows}`. Фон `cmd &` завершается вместе с оболочкой (`setopt hup`).
 - `serverVer 46`: живая оболочка терминала. `term` принимает `cols`, отвечает `live`, `fresh`; новая команда `terminput {run, text | eof}`; события `term` с `k`: `hide`, `bg`, `gone`, в `end` — `gone`, `why`.

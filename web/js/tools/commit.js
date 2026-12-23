@@ -205,7 +205,6 @@ async function cmEnd(o) {
     else { cmAdd('✘ проверки не прошли, код ' + o.code + ' · поправьте и нажмите на диск', 'err'); cmState('bad', 'повторить'); flash('проверки не прошли', true); }   // the message stays
     if (!o.killed) cmLinks();
   }
-  readBranch(); headsRefresh(true);
   const my = ++cmChgSeq; call('gitchanges').then(r2 => { if (my === cmChgSeq && !r2.none) { cmFilesPaint(r2, cm.phase === 'bad' && cm.all && cmAgain(r2).all); cmPaint(); } }).catch(() => {});   // failed: ticks show what the next try takes
 }
 function cmDisk() {                                                                         // the disk, or Enter in the message
@@ -213,7 +212,7 @@ function cmDisk() {                                                             
     const c = r.head && r.head !== cm.head && (r.commits || []).find(x => x.h === r.head);
     if (c && c.s === cm.subj) {
       lsSet('beacon-commit-msg', ''); cmMsg.value = ''; cmGrow(); cm.phase = 'done'; cmNote(''); cmAdd('✔ коммит сделан', 'ok'); cmState('ok', 'готово'); flash('коммит сделан'); snd('save');
-      readBranch(); headsRefresh(true); const my = ++cmChgSeq; return call('gitchanges').then(r2 => { if (my === cmChgSeq && !r2.none) { cmFilesPaint(r2, false); cmPaint(); } }).catch(() => {});
+      const my = ++cmChgSeq; return call('gitchanges').then(r2 => { if (my === cmChgSeq && !r2.none) { cmFilesPaint(r2, false); cmPaint(); } }).catch(() => {});
     }
     cm.phase = 'bad'; cmDisk();
   }).catch(e => cmNote(ERR[e.message] || 'git не ответил'));
@@ -240,7 +239,7 @@ function cmClose() {
   if (cmEl.hidden) return; cmWatch(false); lsSet('beacon-commit-msg', cmMsg.value); cm.shut++; cm.restart = false; cm.armed = false;   // a start over on its way (cmRetry) stops here
   if (cm.phase === 'push') { cmEl.hidden = true; if (cur) ta.focus({ preventScroll: true }); return; }   // the commit is made: push goes on, its result comes as a flash (cmEnd)
   if (cmBusy || cm.phase === 'ready') { cm.closing = true; call('commitkill').catch(() => {}); }   // git is still waiting: let it go, nothing is committed
-  cmClock(false); cmBusy = false; cm.phase = ''; cmState('', ''); cmEl.hidden = true; if (cur) ta.focus({ preventScroll: true }); readBranch();
+  cmClock(false); cmBusy = false; cm.phase = ''; cmState('', ''); cmEl.hidden = true; if (cur) ta.focus({ preventScroll: true });
 }
 function cmGrow() { cmMsg.style.height = 'auto'; cmMsg.style.height = Math.min(cmMsg.scrollHeight + 2, innerHeight * .26) + 'px'; }
 async function cmToggle(boxes) {                                                            // ticks changed: the index follows, and the hooks start over on the new set

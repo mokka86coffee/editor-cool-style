@@ -7,7 +7,7 @@ function gitToggle(open) {
   if (open && !$('pal').hidden) palette(false);   // the git screen covers the page: the tree or the folder picker closes
   const v = $('gitView'), f = v.querySelector('iframe'); gitOpen = open; v.hidden = !open; document.documentElement.classList.toggle('git-open', open);   // CSS animations of the scene under the opaque screen are paused (base.css)
   if (open) { if (!f.getAttribute('src')) f.src = demo ? 'git.html' : '/git?s=' + SID; else f.contentWindow.postMessage('beacon-git-open', demo ? '*' : location.origin); f.focus(); }   // every opening re-reads the repository
-  else { if (cur) ta.focus({ preventScroll: true }); kick(); headsRefresh(true); }
+  else { if (cur) ta.focus({ preventScroll: true }); kick(); rdWake(); }
 }
 $('gitBtn').addEventListener('click', () => gitToggle(true));
 function gotoLine(n) { const ln = Math.max(0, Math.min(nLines - 1, n - 1)); ta.setSelectionRange(starts[ln], starts[ln]); edBody.scrollTop = Math.max(0, ln * LH - edBody.clientHeight * .25); edBody.scrollLeft = 0; draw(); ta.focus({ preventScroll: true }); }
@@ -20,7 +20,7 @@ addEventListener('message', async e => {
   }
 });
 
-// ---- current branch under the GIT mark, re-read every few seconds ----
+// ---- current branch under the GIT mark: from the event "repo"; the question every few seconds is for changes made outside the editor (the server answers it and tells a change as the event) ----
 const GITMARK = { '=': 'есть конфликты слияния', '$': 'есть спрятанное в stash', '✘': 'есть удалённые файлы', '»': 'есть переименованные файлы', '!': 'есть изменённые файлы', '+': 'есть подготовленное к коммиту (stage)', '?': 'есть новые неотслеживаемые файлы' };
 let gitOp = '', gitOpDir = null;                                                          // the operation the repository is in: merge, rebase, cherry or '' (tools/conflict.js names the sides by it), and the folder it was read for
 function paintBranch(r) {                                                                   // the same marks as in a shell prompt: [$+] ⇡2 ⇣1
@@ -41,5 +41,6 @@ function paintBranch(r) {                                                       
 let branchSeq = 0;                                                                          // only the latest branch request paints (answers can come out of order)
 function readBranch() { if (online && !document.hidden) { const my = ++branchSeq; call('branch').then(r => { if (my === branchSeq) paintBranch(r); }).catch(() => {}); } }
 setInterval(readBranch, 4000); paintBranch(null);
+on('repo', r => { branchSeq++; paintBranch(r); });                                         // newer than any answer still on its way
 
 $('rootBtn').addEventListener('click', () => palette('dirs'));

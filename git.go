@@ -4,7 +4,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -351,66 +350,24 @@ func gitRemoteDelete(dir, name string) map[string]any {
 	return map[string]any{"ok": true, "deleted": remote + "/" + branch}
 }
 
-// gitStatus asks git itself for the state of the working tree and folds it
+// gitStatusOf asks git itself for the state of the working tree and folds it
 // into the same marks a shell prompt shows: = conflicts, $ stash, ✘ deleted,
 // » renamed, ! modified, + staged, ? untracked, plus commits ahead and behind
 // the upstream as of the last fetch. It only reads: no fetch, no index lock.
 // nil when the folder is not a repository or git is not installed.
-func gitStatus(dir string) map[string]any {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "--no-optional-locks", "status", "--porcelain=v2", "--branch")
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C")
-	out, err := cmd.Output()
+// The parsing is in repo.go (parseStatus).
+func gitStatusOf(dir string) *gitState {
+	out, err := git(dir, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all")
 	if err != nil {
 		return nil
 	}
-	var branch, oid string
-	var ahead, behind int
-	var conflict, deleted, renamed, modified, staged, untracked bool
-	for _, ln := range strings.Split(string(out), "\n") {
-		switch {
-		case strings.HasPrefix(ln, "# branch.head "):
-			branch = ln[len("# branch.head "):]
-		case strings.HasPrefix(ln, "# branch.oid "):
-			oid = ln[len("# branch.oid "):]
-		case strings.HasPrefix(ln, "# branch.ab "):
-			fmt.Sscanf(ln[len("# branch.ab "):], "+%d -%d", &ahead, &behind)
-		case strings.HasPrefix(ln, "u "):
-			conflict = true
-		case strings.HasPrefix(ln, "? "):
-			untracked = true
-		case (strings.HasPrefix(ln, "1 ") || strings.HasPrefix(ln, "2 ")) && len(ln) > 3:
-			x, y := ln[2], ln[3]
-			if ln[0] == '2' {
-				renamed = true
-			}
-			if x != '.' {
-				staged = true
-			}
-			if y == 'M' || y == 'T' {
-				modified = true
-			}
-			if x == 'D' || y == 'D' {
-				deleted = true
-			}
-		}
+	return parseStatus(string(out), func() bool { return gitHasStash(dir) })
+}
+
+// gitStatus is the branch line alone; nil as in gitStatusOf.
+func gitStatus(dir string) map[string]any {
+	if st := gitStatusOf(dir); st != nil {
+		return st.branch
 	}
-	detached := branch == "(detached)"
-	if detached {
-		branch = oid
-		if len(branch) > 7 {
-			branch = branch[:7]
-		}
-	}
-	flags := ""
-	for _, f := range []struct {
-		on bool
-		c  string
-	}{{conflict, "="}, {gitHasStash(dir), "$"}, {deleted, "✘"}, {renamed, "»"}, {modified, "!"}, {staged, "+"}, {untracked, "?"}} {
-		if f.on {
-			flags += f.c
-		}
-	}
-	return map[string]any{"branch": branch, "detached": detached, "flags": flags, "ahead": ahead, "behind": behind}
+	return nil
 }

@@ -192,7 +192,7 @@ function tmEvent(o) {
   else if (o.k === 'prompt') { tmState(false); tm.vi = !!o.vi; tm.v.quiet(true); }
   else if (o.k === 'end') {                                               // the prompt is not drawn yet: here is the place for the code. 130: Ctrl+C, 146 and 148: Ctrl+Z
     tmState(false); tm.vi = !!o.vi; tm.v.over(); if (o.code && ![130, 146, 148].includes(o.code)) tmSay('✘ ' + o.code, 'err');
-    tm.v.quiet(true); readBranch(); headsRefresh(true);
+    tm.v.quiet(true);
   }
   else if (o.k === 'gone') {                                              // no why: exit or Ctrl+D, the panel goes too and the next one opened has a new shell
     tmDead(); if (o.why) tmSay('оболочка завершилась · Enter откроет новую', 'note'); else if (tm.on) termToggle(false, document.activeElement !== tmIn);

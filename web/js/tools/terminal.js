@@ -124,7 +124,7 @@ function onTerm(o) {
   if (tm.v) tm.v.line(null, true);                                         // what comes next, a note or the background, begins a row of its own
   if (o.killed) tmSay('^C', 'note'); else if (o.code) tmSay('✘ ' + o.code, 'err');
   if (o.gone) tmGone(o);
-  tmPaint(); tmBottom(true); readBranch(); headsRefresh(true);
+  tmPaint(); tmBottom(true);
 }
 const tmCols = () => { const w = $('tmCur').getBoundingClientRect().width, all = tmLog.getBoundingClientRect().width; return w > 1 && all > 0 ? Math.max(20, Math.min(400, Math.floor(all / w))) : 80; };   // the width for programs that lay out columns
 async function tmRun(cmd) {

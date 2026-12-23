@@ -21,6 +21,7 @@ function show(d) {
   stash(); cur = d; lang = langOf(d ? d.path : 'x.txt'); ta.value = d ? d.text : ''; ta.readOnly = !d;
   if (d) ta.setSelectionRange(d.sel[0], d.sel[1]);
   rescan(); edBody.scrollTop = d ? d.scroll[0] : 0; edBody.scrollLeft = d ? d.scroll[1] : 0; draw(); paintTabs(); paintTag(); paintLive(); if (d && $('pal').hidden) ta.focus({ preventScroll: true });
+  if (d && d.headStale) headFetch(d);                                                       // HEAD moved while the tab was out of sight (history.js)
 }
 function addDoc(path, text, mtime, crlf) { const d = { path, text, saved: text, mtime, crlf, sel: [0, 0], scroll: [0, 0], dirty: false, conflict: false, unit: unitOf(text), last: text, hist: [], redo: [], marks: null, head: undefined }; docs.set(path, d); order.push(d); return d; }
 const opening = new Set();                                                                  // a second open of the same path before the first answer must not add a second tab
@@ -48,7 +49,6 @@ async function save() {
     typeof dgSaved === 'function' && dgSaved(d, text);                                     // TypeScript and ESLint look at what was saved (editor/diag.js)
     typeof fxSaved === 'function' && fxSaved();                                           // one wave from the caret (scene/fx.js)
     if (d.lv && d.lv.on && !d.dirty) runLive(d);
-    rdSoon();
   } catch (e) {
     if (e.message === 'conflict') warn();
     else flash(ERR[e.message] || e.message, true);

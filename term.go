@@ -404,6 +404,7 @@ func (s *server) runSteps(c *conn, r *request, steps []termStep, dir string, ev 
 					after()
 				}
 				_ = c.push(map[string]any{"ev": ev, "run": run, "k": "end", "code": -1, "cwd": s.display(dir), "killed": false})
+				s.repoTouch()
 			}
 		}()
 		code := 0
@@ -494,6 +495,7 @@ func (s *server) runSteps(c *conn, r *request, steps []termStep, dir string, ev 
 			end[k] = v
 		}
 		_ = c.push(end)
+		s.repoTouch() // the command may have changed the repository (repo.go)
 	}()
 	return map[string]any{"ok": true, "run": run}
 }

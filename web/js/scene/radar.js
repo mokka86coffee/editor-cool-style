@@ -22,9 +22,13 @@ const rdBcEl = $('rdBc'), rdLabs = $('rdLabs'), rdPathEl = $('rdPath'), rdChipEl
 // git's two letters → D, A or M: deleted only when the file is gone from the worktree (worktree D, or a staged removal);
 // new for an untracked, added or copied file; a renamed one is modified
 function rdSt(x, y) { return y === 'D' || (x === 'D' && y === ' ') ? 'D' : x === '?' || x === 'A' || x === 'C' ? 'A' : 'M'; }
-function rdSoon() { clearTimeout(rd.soon); rd.soon = setTimeout(rdLoad, 250); }
+// rdSoon: the changed files are other ones. Under the git screen or in a narrow window nobody sees them (the octopus takes its marks from here
+// too): rd.old stays, and rdWake loads them when the radar or the octopus is on the screen again
+function rdSoon() { rd.old = true; rdWake(); }
+function rdWake() { if (!rd.old || gitOpen || (!rdOn() && !oc.on)) return; clearTimeout(rd.soon); rd.soon = setTimeout(rdLoad, 250); }
+on('repo:files', rdSoon); addEventListener('resize', () => rdWake());
 async function rdLoad() {
-  const my = ++rd.seq; let r;
+  const my = ++rd.seq; let r; rd.old = false; clearTimeout(rd.soon);
   try { r = await call('gitchanges'); } catch (e) { r = { err: true }; }
   if (my !== rd.seq) return;                                                       // a later request is on its way: only the latest paints
   rd.chg = []; rd.msg = r.none ? 'папка не под git' : r.err || !r.ok ? 'изменения не получены' : '';

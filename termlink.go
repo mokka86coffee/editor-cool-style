@@ -211,6 +211,9 @@ func (s *server) shellTell(c *conn, gen int, e shellEvent) {
 	c.live.out = append(c.live.out, m)
 	c.mu.Unlock()
 	c.termFlush()
+	if e.kind == "end" || e.gone {
+		s.repoTouch() // the command may have changed the repository (repo.go)
+	}
 }
 
 // termFlush sends the events of the live shell to the page in the order they

@@ -29,6 +29,8 @@ type server struct {
 	ses      sync.Mutex
 	sesID    string         // the page load that holds the session: one editor tab per server, because the opened folder is shared
 	sesConns map[*conn]bool // its open sockets: the page's own and the one of its git frame
+
+	repo repoState // the state of the opened repository (repo.go)
 }
 
 // bootStamp names this run of the server: random, made once at start-up and sent in hello. A tab remembers the stamp of its first hello
@@ -89,6 +91,17 @@ func (s *server) inSession(c *conn) bool {
 	s.ses.Lock()
 	defer s.ses.Unlock()
 	return s.sesConns[c]
+}
+
+// sessionConns are the open sockets of the session.
+func (s *server) sessionConns() []*conn {
+	s.ses.Lock()
+	defer s.ses.Unlock()
+	l := make([]*conn, 0, len(s.sesConns))
+	for c := range s.sesConns {
+		l = append(l, c)
+	}
+	return l
 }
 
 // evict ends a socket whose session moved to another tab: one last event that

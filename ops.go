@@ -12,13 +12,14 @@ import (
 // freeOps are the commands that do not depend on the opened folder: hello
 // enters the session, dirs and chroot choose a folder by their own path,
 // termkill commitkill livestop stop this socket's own process, close forgets a
-// watched file, termack confirms what this socket's own shell has printed. Every other command must name the folder the page has open
+// watched file, termack confirms what this socket's own shell has printed, seen
+// tells whether the tab is on the screen. Every other command must name the folder the page has open
 // (request.Root, as hello and chroot gave it in "dir"); handle refuses it with
 // errFolder when the root is missing or is not the server's folder, and
 // otherwise the command works in exactly the folder that was compared,
 // whatever chroot does meanwhile. The page keeps the same list as AWAY_OPS
 // (web/js/net.js); .claude/tests/root_check.py compares the two.
-var freeOps = map[string]bool{"hello": true, "dirs": true, "chroot": true, "termkill": true, "commitkill": true, "livestop": true, "close": true, "termack": true}
+var freeOps = map[string]bool{"hello": true, "dirs": true, "chroot": true, "termkill": true, "commitkill": true, "livestop": true, "close": true, "termack": true, "seen": true}
 
 // ---------- commands ----------
 
@@ -69,6 +70,8 @@ type request struct {
 	S    string `json:"s"` // termkeys: raw bytes for the terminal
 	N    int    `json:"n"` // termack: how much output the page has taken in, in UTF-16 units
 
+	On bool `json:"on"` // seen: the tab is on the screen
+
 	NoHook bool `json:"noHook"` // gitprep: "git commit --no-verify", the pre-commit and commit-msg hooks do not run
 
 	gen [2]int64 // termGen and commitGen of the socket when the request was read: see runSteps
@@ -84,6 +87,9 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 	if !freeOps[r.Op] && r.Root != s.display(root) {
 		return fail(errFolder)
 	}
+	if repoOps[r.Op] {
+		defer s.repoTouch() // repo.go
+	}
 	switch r.Op {
 	case "hello":
 		_, stamp := page()
@@ -95,8 +101,17 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		if in {
 			lintServer.Store(s)
 			servicesOpen(root) // the project is open: its services start in the background, at once (services.go)
+			s.repoSeen(true)
+			s.repoTouch()
 		}
-		return map[string]any{"ok": true, "root": filepath.Base(root), "dir": s.display(root), "v": serverVer, "page": stamp, "label": s.label, "far": s.far, "busy": !in, "boot": bootStamp}
+		res := map[string]any{"ok": true, "root": filepath.Base(root), "dir": s.display(root), "v": serverVer, "page": stamp, "label": s.label, "far": s.far, "busy": !in, "boot": bootStamp}
+		if in {
+			s.repoTell(root, res)
+		}
+		return res
+	case "seen": // the tab went out of sight or came back: nothing about the repository is checked for a page nobody looks at
+		s.repoSeen(r.On)
+		return map[string]any{"ok": true}
 	case "tree":
 		files, cut := s.tree(root)
 		return map[string]any{"ok": true, "files": files, "truncated": cut}
@@ -109,13 +124,11 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 	case "save":
 		return s.save(c, r, root)
 	case "branch":
-		if st := gitStatus(root); st != nil {
-			st["ok"] = true
-			st["gitop"] = gitOp(root)
-			return st
+		res := map[string]any{"ok": true}
+		for k, v := range s.repoCheck(root, true).branch { // a copy: the state is shared
+			res[k] = v
 		}
-		name, detached := gitBranch(root) // no git binary, or it failed: at least the branch name
-		return map[string]any{"ok": true, "branch": name, "detached": detached}
+		return res
 	case "search":
 		return s.search(root, r.Text, r.Def)
 	case "githead":
@@ -138,6 +151,7 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		return s.termOpen(c, r, root)
 	case "gitchanges":
 		if r.Def { // opening the commit window: everything goes in first (D144)
+			defer s.repoTouch()
 			return s.gitChangesAdd(root)
 		}
 		return s.gitChanges(root)
@@ -210,6 +224,8 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 		s.root = dir
 		s.roots[dir] = true
 		s.mu.Unlock()
+		s.repoForget()
+		s.repoTouch()
 		lintServer.Store(s)
 		servicesOpen(dir) // the services of the folder left stop, the ones this one needs start in the background (services.go)
 

@@ -168,7 +168,8 @@ func TestZleDeafOpen(t *testing.T) {
 	}
 	var kinds []string
 	for len(kinds) == 0 || kinds[len(kinds)-1] != "prompt" {
-		if k, _ := w.recv(t)["k"].(string); k != "out" {
+		m := w.recv(t)
+		if k, _ := m["k"].(string); k != "out" && m["ev"] != "repo" { // the end of the old shell also has the repository checked (repo.go)
 			kinds = append(kinds, k)
 		}
 	}

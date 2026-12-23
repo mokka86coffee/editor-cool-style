@@ -23,3 +23,10 @@ function alarm(fn) {
   const step = () => { clearTimeout(t); t = at ? setTimeout(() => { if (Date.now() < at) return step(); at = 0; fn(); }, Math.min(60e3, Math.max(0, at - Date.now()))) : 0; };
   return when => { at = when || 0; step(); };
 }
+
+// ---- topics: who wants to know subscribes, who knows tells ----
+// 'ws:<ev>': an event of the socket (net.js), one with no subscriber is passed over. The repository (repoTake in net.js): 'repo' the branch line,
+// 'repo:files' the set of changed files is another one, 'repo:head' HEAD is another commit. A subscriber that fails does not stop the others.
+const topics = new Map();
+function on(topic, fn) { if (!topics.has(topic)) topics.set(topic, []); topics.get(topic).push(fn); }
+function emit(topic, data) { for (const fn of topics.get(topic) || []) try { fn(data); } catch (e) { setTimeout(() => { throw e; }, 0); } }
