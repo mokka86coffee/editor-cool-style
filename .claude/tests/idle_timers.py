@@ -1,5 +1,6 @@
 # Р63: no timer of the page runs idle. The focus timer ticks only while it runs, the green line only while it is seen (not under the git screen, not in a
 # hidden tab, not under tall code, not in a narrow window) and is back at once; meetings wait for their next threshold; «fetch · N мин назад» only on screen.
+# Р64: the coins' turn (5.6 s) and the spin of a letter of the ring's name (4–8 s) wait too while the tab is hidden or git covers the scene, and keep their moment.
 # Counted by meter/probe.js: callbacks of setInterval by delay (85: the line, 1000: the focus timer, 15000: meetings, 20000: the fetch label).
 #   python3 .claude/tests/idle_timers.py        (about 2.5 minutes; IDLE=20 for the numbers of the scenario document)
 import json
@@ -18,6 +19,13 @@ def ticks(fr, sec):
         kind, _, ms = k.split(' ')
         if kind == 'setInterval': o[int(ms[:-2])] = o.get(int(ms[:-2]), 0) + n
     return o
+def turns(fr, sec):
+    """calls of the timers of the coins and of the ring's name in sec seconds, by place; an alarm() is set in core.js, its steps of a minute are not theirs"""
+    fr.evaluate('__m.take()'); time.sleep(sec); o = {}
+    for k, n in fr.evaluate('__m.take()')['timer'].items():
+        _, at, ms = k.split(' ')
+        if 'scene/strip.js' in at or 'scene/ringname.js' in at or at.startswith('core.js') and int(ms[:-2]) <= 8000: o[k] = n
+    return o
 def hidden(pg, on):
     pg.evaluate("""on => { if (on) Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); else delete document.hidden;
       document.dispatchEvent(new Event('visibilitychange')); }""", on)
@@ -26,6 +34,18 @@ def alive(pg, t=1.5):
     """the line is shown and changes"""
     if not waits(pg, f"!{LINE}.hidden", 'the line', t): return False
     s = pg.evaluate(LINE + '.textContent'); return waits(pg, f"{LINE}.textContent !== {json.dumps(s)}", 'another picture', max(t, 9))   # a phrase stands still for up to 8 s
+
+COIN = "[...document.querySelectorAll('#coins .cs')].findIndex(e => e.classList.contains('is-on'))"
+SPIN = "!!document.querySelector('#ringName .rn-spin')"
+def unseen(pg, what, off, on):
+    """off() hides the scene, on() shows it: nothing of the coins and the name runs between, a turn whose time has passed comes at once, one whose time has not waits"""
+    pg.evaluate('paintCoins()'); wait(pg, COIN + ' === coinI', 'the coin'); off(); time.sleep(1); i = pg.evaluate(COIN)
+    t = turns(pg, max(IDLE, 10)); print(f'   {what}, coins and name:', t); check(f'{what}: the coins and the name do not tick', not t, t); check(f'{what}: the same coin', pg.evaluate(COIN) == i)
+    pg.evaluate("window.__spun = 0; new MutationObserver(() => { if (document.querySelector('#ringName .rn-spin')) window.__spun = 1; }).observe($('ringName'), { childList: true })")
+    on(); check(f'{what}, then back: the next coin at once', waits(pg, f'{COIN} === {(i + 1) % 4}', 'the next coin', 1.5)); check(f'{what}, then back: a letter spins at once', waits(pg, 'window.__spun === 1', 'the spin', 1.5))
+    check(f'{what}, then back: the coins go on', waits(pg, f'{COIN} === {(i + 2) % 4}', 'one more', 7)); check(f'{what}, then back: the name goes on', waits(pg, '!' + SPIN, 'the end', 2) and waits(pg, SPIN, 'one more', 10))
+    pg.evaluate('paintCoins()'); t0 = time.time(); i = pg.evaluate('coinI'); time.sleep(1); off(); time.sleep(1); on(); time.sleep(max(0, t0 + 4.5 - time.time()))
+    check(f'{what} for a second: the coin stands its time', pg.evaluate(COIN) == i); check(f'{what} for a second: and changes in its time', waits(pg, f'{COIN} === {(i + 1) % 4}', 'in time', max(.1, t0 + 6.6 - time.time())))
 
 binary = build(); proj = project({'a.ts': 'export const a = 1;\n'}, git=True); far = os.path.join(TMP, 'far.git')
 for a in (['clone', '-q', '--bare', proj, far], ['-C', proj, 'remote', 'add', 'origin', far]): subprocess.run(['git', *a], check=True, capture_output=True)
@@ -44,6 +64,9 @@ with browser() as br:
     hidden(pg, True); time.sleep(.5); t = ticks(pg, IDLE); print('   hidden tab:', t)
     check('hidden tab: the line and the focus timer do not tick', not t.get(85) and not t.get(1000), t)
     hidden(pg, False); check('the tab is back: the line changes', alive(pg))
+
+    unseen(pg, 'hidden tab', lambda: hidden(pg, True), lambda: hidden(pg, False))
+    unseen(pg, 'git screen', lambda: pg.evaluate('gitToggle(true)'), lambda: pg.evaluate('gitToggle(false)'))
 
     pg.focus('#ta')
     for i in (1, 2):                                                          # a short file: the field's own height stays the same, only the setting changes
@@ -64,6 +87,16 @@ with browser() as br:
     check('hidden tab, the focus runs: no ticks every second', not t.get(1000), t)
     check('hidden tab: the focus ends in its time', waits(pg, 'pomo && pomo.rest === 1', 'the break', 14))
     hidden(pg, False); check('back: the label tells the break', waits(pg, "/^перерыв/.test($('pomoBtn').textContent)", 'label', 1)); check('no errors in the console', not pg.errs, pg.errs); pg.context.close()
+
+    # a page loaded in a background tab: no frame comes there (kept back here till the return), and by the return the first coin's time has passed
+    BACK = """;(() => { const raf = window.requestAnimationFrame, q = []; let hid = true; Object.defineProperty(document, 'hidden', { get: () => hid, configurable: true });
+      window.requestAnimationFrame = f => hid ? (q.push(f), 0) : raf.call(window, f); window.__log = [];
+      window.__show = () => { const on = () => [...document.querySelectorAll('#coins .cs')].flatMap((e, i) => e.classList.contains('is-on') ? [i] : []).join('+');
+        new MutationObserver(() => { const s = on(); if (s !== __log[__log.length - 1]) __log.push(s); }).observe(document.getElementById('coins'), { subtree: true, attributes: true, attributeFilter: ['class'] });
+        hid = false; for (const f of q.splice(0)) raf.call(window, f); document.dispatchEvent(new Event('visibilitychange')); }; })()"""
+    pg = page(br, srv.url, init=PROBE + BACK); time.sleep(8); check('loaded in the background: no coin yet', pg.evaluate(COIN) == -1)
+    pg.evaluate('__show()'); time.sleep(13); s = pg.evaluate('__log'); print('   loaded in the background, coins shown after the return:', s)
+    check('loaded in the background, then back: one coin at a time', len(s) >= 3 and all(len(x) == 1 for x in s), s); check('no errors in the console', not pg.errs, pg.errs); pg.context.close()
 
     # meetings: by the clock of the page
     pg = page(br, srv.url, init=PROBE + CLOCK); ready(pg); wait(pg, 'mt.loaded', 'the list'); btn = "$('meetBtn')"

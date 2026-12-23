@@ -28,19 +28,22 @@ async function quote(t) {
 function fmtPrice(v) { const dec = v >= 1000 ? 0 : v >= 1 ? 2 : v >= 0.01 ? 4 : 6, p = v.toFixed(dec).split('.'); return p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (p[1] ? ',' + p[1] : ''); }
 const fmtPct = p => (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p).toFixed(1).replace('.', ',') + '%';
 const COIN_NAMES = { BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', TON: 'Toncoin', BNB: 'BNB', XRP: 'XRP', DOGE: 'Dogecoin', ADA: 'Cardano', TRX: 'TRON', AVAX: 'Avalanche', LINK: 'Chainlink', LTC: 'Litecoin', SUI: 'Sui', STRK: 'Starknet' };
-let coinI = 0, coinT = 0;
+// the next coin has its moment, waited for only while the strip can be seen (not in a hidden tab, not under the git screen): back in view, a moment that has passed is now
+const COIN_TURN = 5600, coinTurn = alarm(coinNext); let coinI = 0, coinAt = 0;
+function coinRun() { coinTurn(coins.length > 1 && !document.hidden && !gitOpen ? coinAt : 0); }
+document.addEventListener('visibilitychange', coinRun); new ResizeObserver(coinRun).observe($('gitView'));
 function paintCoins() {                                                                    // one slide per coin; they take turns
   const box = $('coins');
   box.innerHTML = coins.length ? coins.map(t => `<div class="cs" data-t="${t}"><div class="cb" aria-hidden="true"${t.length > 3 ? ` style="font-size:${Math.round(100 * 3.15 / t.length)}px"` : ''}>${[...t].map(c => `<span>${c}</span>`).join('')}<i class="bar"></i></div><div class="cr"><span class="cnm"><i></i>${COIN_NAMES[t] || t + ' / USDT'}</span><span class="cp"><small>$</small><span class="v">—</span><em></em></span></div></div>`).join('') : '<button type="button" class="add">+ монеты</button>';
   for (const t of coins) paintCoin(t, false);
   coinI = Math.min(coinI, Math.max(0, coins.length - 1)); const sl = box.children[coinI];
-  requestAnimationFrame(() => requestAnimationFrame(() => { if (sl && sl.isConnected && sl.classList.contains('cs')) sl.classList.add('is-on'); }));
-  clearInterval(coinT); if (coins.length > 1) coinT = setInterval(coinNext, 5600);
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (sl && sl === box.children[coinI] && sl.classList.contains('cs')) sl.classList.add('is-on'); }));   // a page loaded in a hidden tab: its first frame may come after the next coin's turn
+  coinAt = Date.now() + COIN_TURN; coinRun();
 }
 function coinNext() {
-  const sl = $('coins').querySelectorAll('.cs'); if (sl.length < 2 || document.hidden) return;
+  const sl = $('coins').querySelectorAll('.cs'); if (sl.length < 2) return;
   const prev = sl[coinI % sl.length]; prev.classList.remove('is-on'); prev.classList.add('is-out'); setTimeout(() => prev.classList.remove('is-out'), 800);
-  coinI = (coinI + 1) % sl.length; sl[coinI].classList.add('is-on');
+  coinI = (coinI + 1) % sl.length; sl[coinI].classList.add('is-on'); coinAt = Date.now() + COIN_TURN; coinRun();
 }
 function paintCoin(t, fx) {
   const el = $('coins').querySelector(`.cs[data-t="${t}"]`), q = quotes.get(t); if (!el || !q) return;

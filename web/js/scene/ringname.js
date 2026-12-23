@@ -6,7 +6,7 @@
 // It is never hidden while the ring shows (only with the code over the whole window, css): where letters would cross the code area, the menu,
 // the strip, the side column, the git marks or the window edge, the arc slides along the ring to the nearest free stretch; with none free,
 // it stays where the fewest letters cross and only those letters are dimmed (D118). Now and then (4–8 s) one or two letters spin through
-// the wake line's glyphs for half a second, drawn over their own cell so nothing shifts (not with reduced motion, a hidden tab or edfull).
+// the wake line's glyphs for half a second, drawn over their own cell so nothing shifts (not with reduced motion, a hidden tab, the git screen or edfull).
 const RN_NS = 'http://www.w3.org/2000/svg', RN_MID = -Math.PI * .73, RN_FS = 12, RN_MIN = 7, RN_SP = .42, RN_SP2 = .16, RN_SPAN = .32, RN_BUSY = ['.ed', '.nav', '#strip', '#side', '#tag', '#gitBtn', '#cmBtn', '#term'];
 const rnSvg = document.createElementNS(RN_NS, 'svg'), rnPath = document.createElementNS(RN_NS, 'path'), rnText = document.createElementNS(RN_NS, 'text'), rnTP = document.createElementNS(RN_NS, 'textPath');
 rnSvg.id = 'ringName'; rnSvg.setAttribute('aria-hidden', 'true'); rnPath.id = 'ringNameArc';
@@ -59,17 +59,23 @@ function ringName() {
   for (const cl of rnCells) cl.t.classList.toggle('rn-dim', !!best.bad[cl.i]);
   rnSpinNext();
 }
-// the spin: one rare timer for the next turn, a short run of frames only while it lasts
+// the spin: one rare timer for the next turn, a short run of frames only while it lasts. The turn has its moment (rnSpinAt, 0: none), waited for only
+// while the ring can be seen (not in a hidden tab, not under the git screen): back in view, a moment that has passed is now
 const RN_GL = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄ0123456789:=*+<>';
-let rnSpinT = 0, rnSpinRaf = 0, rnSpinEls = [];
+let rnSpinT = 0, rnSpinAt = 0, rnSpinRaf = 0, rnSpinEls = [];
 const rnStill = () => (typeof still === 'boolean' ? still : matchMedia('(prefers-reduced-motion: reduce)').matches);
-function rnSpinNext() { if (!rnSpinT && !rnStill()) rnSpinT = setTimeout(rnSpin, 4000 + Math.random() * 4000); }
+const rnSeen = () => !document.hidden && !gitOpen;
+function rnSpinNext() {
+  if (rnSpinT || rnStill()) return; const now = performance.now(); if (!rnSpinAt) rnSpinAt = now + 4000 + Math.random() * 4000;
+  if (rnSeen()) rnSpinT = setTimeout(rnSpin, Math.max(0, rnSpinAt - now));
+}
+function rnSpinRun() { if (!rnSeen()) { clearTimeout(rnSpinT); rnSpinT = 0; } else if (rnSpinAt) rnSpinNext(); }
 function rnSpinEnd() {
   if (rnSpinRaf) cancelAnimationFrame(rnSpinRaf); rnSpinRaf = 0;
   for (const s of rnSpinEls) { s.el.remove(); s.cl.t.classList.remove('rn-off'); } rnSpinEls = [];
 }
 function rnSpin() {
-  rnSpinT = 0; ringName();                                                    // a cheap re-check first: the boxes around may have moved since
+  rnSpinT = rnSpinAt = 0; ringName();                                         // a cheap re-check first: the boxes around may have moved since
   const off = rnStill() || document.hidden || rnSvg.style.display === 'none' || document.documentElement.classList.contains('edfull');
   const pool = rnCells.filter(cl => cl.ch.trim() && cl.ch !== '…');
   if (off || !pool.length || rnSpinEls.length) { rnSpinNext(); return; }
@@ -90,5 +96,6 @@ function rnSpin() {
 }
 const ringNameBoxes = () => rnSvg.style.display === 'none' || document.documentElement.classList.contains('edfull') ? [] : rnBoxes;
 let rnRz = 0; addEventListener('resize', () => { clearTimeout(rnRz); rnRz = setTimeout(ringName, 250); });   // the window and the boxes around change without a radar layout
+document.addEventListener('visibilitychange', rnSpinRun); if (window.ResizeObserver) new ResizeObserver(rnSpinRun).observe(document.getElementById('gitView'));
 // the git marks (another branch, the commit button) and the side column change their size by themselves: the name looks for its place then, in the same frame
 if (window.ResizeObserver) { const ro = new ResizeObserver(() => ringName()); for (const id of ['gitBtn', 'cmBtn', 'side']) ro.observe(document.getElementById(id), { box: 'border-box' }); }
