@@ -45,6 +45,8 @@ type conn struct {
 	commitStop func()        // the same for a commit
 	commitDir  string        // where the waiting git editor looks for the message
 	commitWake chan struct{} // the message or the cancel is given: git goes on, its trace2 file is read again (gitPrep)
+	prepOn     chan struct{} // a gitPrep is at work, closed when it is over (prepHold)
+	prepGen    int64         // commitGen when the last gitPrep began: another value now means it was cancelled
 	termSeq    int64
 	termGen    int64 // how many times stopTerm was called
 	commitGen  int64 // the same for stopCommit

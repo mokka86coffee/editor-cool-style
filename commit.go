@@ -521,6 +521,38 @@ func gitIndex(top string, in io.Reader, args ...string) error {
 // page would take it for the message prepared by a hook.
 var commitArgs = []string{"commit", "--cleanup=whitespace", "--no-verbose"}
 
+// prepHold lets one gitPrep of the socket at a time call git: two "git add"
+// would meet at index.lock. While another prepares, or its commit runs, the
+// answer is "busy". One cancelled meanwhile (the window closed and opened
+// again) is only finishing its git add: it is waited for. seen is commitGen
+// when the request was read, as in runSteps. free is called on every way out.
+func (c *conn) prepHold(seen int64) (free func(), refuse string) {
+	for {
+		c.mu.Lock()
+		on, cancelled := c.prepOn, c.prepGen != c.commitGen
+		switch {
+		case c.commitGen != seen:
+			refuse = "cancelled"
+		case !cancelled && (on != nil || c.commitStop != nil):
+			refuse = "busy"
+		case on == nil:
+			mine := make(chan struct{})
+			c.prepOn, c.prepGen = mine, seen
+			free = func() {
+				c.mu.Lock()
+				c.prepOn = nil
+				c.mu.Unlock()
+				close(mine)
+			}
+		}
+		c.mu.Unlock()
+		if free != nil || refuse != "" {
+			return free, refuse
+		}
+		<-on
+	}
+}
+
 // gitPrep starts "git commit": the hooks run at once, then git waits for the
 // message in beaconEditor. With all set, everything is staged first (addAll).
 // A conflict stops it before git runs: a file git still holds in conflict, a
@@ -533,6 +565,11 @@ func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
 	if !ok {
 		return fail("not a git repository")
 	}
+	free, refuse := c.prepHold(r.gen[1])
+	if refuse != "" {
+		return fail(refuse)
+	}
+	defer free() // by then a started run has the commit slot
 	var left []string
 	if r.Def { // "all"
 		var err error
