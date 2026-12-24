@@ -27,8 +27,10 @@ with browser() as br:
     pts = ev(pg, "[[30, 30], [innerWidth - 30, 30], [30, innerHeight - 30], [innerWidth - 30, innerHeight - 30], [innerWidth / 2, innerHeight / 2]]")
     inside = [ev(pg, IN_ED + f"({p})") for p in pts]
     check('size 3: the code area covers ≥ 96 % of the window on an opaque ground; the four corners (30 px in) and the centre hit it', g[0] >= .96 and inside == [True] * 5 and g[1].startswith('rgb(') , [g, inside])
-    under = [ev(pg, IN_ED + f"({p})") for p in hit0 + [ring0]]
-    check('the menu button, the git mark and the beacon ring are under it, the open terminal hidden, the focus in the code', under == [True] * 3 and ev(pg, "tm.on && !$('term').offsetParent && document.activeElement === ta"), under)
+    # the function tree (#rail, on by default) lies on the left of the whole-window code, above it and outside #ed: it covers the menu button's place
+    COVER = "(([x, y]) => { const e = document.elementFromPoint(x, y), c = e && e.closest('#ed, #rail'); return c ? c.id : e && (e.id || e.tagName); })"
+    over = [ev(pg, COVER + f"({p})") for p in hit0 + [ring0]]; under = [over[0] in ('ed', 'rail'), over[1] == 'ed', over[2] == 'ed']
+    check('the menu button (or the function tree over its place), the git mark and the beacon ring are under it, the open terminal hidden, the focus in the code', under == [True] * 3 and ev(pg, "tm.on && !$('term').offsetParent && document.activeElement === ta"), over)
     check('the scene loop sleeps while the code covers the window', waits(pg, "!running", 'the loop asleep', 3))   # waits for it: under load the last frame lands late
 
     # 2. more rows than size 2; typing at line 380 works and the caret line is in view
@@ -63,7 +65,7 @@ with browser() as br:
     check('Alt+T at size 3 brings the code area back to size 1 and opens the terminal', ev(pg, "!edFull && edHi === 0 && tm.on && !!$('term').offsetParent && document.activeElement === tmIn"))
 
     # 7. D137: an Alt chord Beacon takes types nothing. On a Mac Option+letter is a character. Emulated here: the keydown as Safari sends it, then
-    # the browser inserting the character anyway (beforeinput + input). Option+U and Option+E, which Beacon does not take, keep their accents.
+    # the browser inserting the character anyway (beforeinput + input). Option+U, which Beacon does not take, keeps its accent; Option+E (the function tree) does not.
     ev(pg, """window.__put = (d, type, cancel, comp) => { const b = new InputEvent('beforeinput', { inputType: type, data: d, isComposing: comp, bubbles: true, cancelable: cancel });
       ta.dispatchEvent(b); if (cancel && b.defaultPrevented) return; ta.setRangeText(d, ta.selectionStart, ta.selectionEnd, 'end');
       ta.dispatchEvent(new InputEvent('input', { inputType: type, data: d, isComposing: comp, bubbles: true })); }""")
@@ -83,28 +85,28 @@ with browser() as br:
     check('a plain key after them types as always', text(pg) == 'x' + t0, text(pg)[:12])
     ev(pg, MAC + "(['KeyU', 'Dead', '¨', true])"); ev(pg, "ta.dispatchEvent(new CompositionEvent('compositionend', { data: '¨', bubbles: true }))"); time.sleep(.2)
     check('Option+U, which Beacon does not take, still begins an accent in the text', text(pg) == 'x¨' + t0, text(pg)[:12])
-    h0 = ev(pg, 'edHi'); e_taken = ev(pg, MAC + "(['KeyE', 'Dead', '´', true])"); ev(pg, "ta.dispatchEvent(new CompositionEvent('compositionend', { data: '´', bubbles: true }))"); time.sleep(.4)
-    check('D154: Option+E is no longer a Beacon key: not cancelled, the size stays, its accent goes into the text as on any Mac', not e_taken and ev(pg, 'edHi') == h0 and text(pg) == 'x¨´' + t0, [e_taken, h0, ev(pg, 'edHi'), text(pg)[:12]])
+    h0 = ev(pg, 'edHi'); mm0 = ev(pg, '!!RAIL.mm'); e_taken = ev(pg, MAC + "(['KeyE', 'Dead', '´', true])"); ev(pg, "ta.dispatchEvent(new CompositionEvent('compositionend', { data: '´', bubbles: true }))"); time.sleep(.4)
+    check('D195: Option+E is the function tree: cancelled, the tree switches, the size stays, its accent stays out of the text', e_taken and ev(pg, '!!RAIL.mm') != mm0 and ev(pg, 'edHi') == h0 and text(pg) == 'x¨' + t0, [e_taken, mm0, ev(pg, '!!RAIL.mm'), h0, ev(pg, 'edHi'), text(pg)[:12]])
 
     # 8. D154: the size key is Cmd+E on a Mac, Ctrl+E elsewhere: one key round the three sizes, in the code and outside it, its browser action
-    # (find the selection; the search bar) cancelled. Option+E, a dead key, is no longer taken: Alt+E, Alt+Shift+E, Cmd+Shift+E, Ctrl+E on a Mac do nothing.
-    DISP = "(o => { const k = new KeyboardEvent('keydown', Object.assign({ code: 'KeyE', key: 'e', bubbles: true, cancelable: true }, o)); ta.dispatchEvent(k); return [k.defaultPrevented, edHi]; })"
+    # (find the selection; the search bar) cancelled. Alt+E (D195) is the function tree and leaves the size; Alt+Shift+E, Cmd+Shift+E, Ctrl+E on a Mac do nothing.
+    DISP = "(o => { const k = new KeyboardEvent('keydown', Object.assign({ code: 'KeyE', key: 'e', bubbles: true, cancelable: true }, o)); ta.dispatchEvent(k); return [k.defaultPrevented, edHi, !!RAIL.mm]; })"
     ev(pg, "setEdH(0)"); time.sleep(.3); seq = []
     for where in ('#ta', None, '#ta'):
         if where: pg.focus(where)
         else: ev(pg, "document.activeElement.blur()")
         key(pg, 'Meta+KeyE', .35); seq.append(ev(pg, 'edHi'))
     check('Cmd+E steps round the three sizes, 52 → 70 → the whole window → 52, in the code and outside it', seq == [1, 2, 0], seq)
-    pg.focus('#ta'); t0 = text(pg); a = ev(pg, DISP + "({ metaKey: true })"); time.sleep(.3)
+    pg.focus('#ta'); t0 = text(pg); mm = ev(pg, '!!RAIL.mm'); a = ev(pg, DISP + "({ metaKey: true })"); time.sleep(.3)
     b = [ev(pg, DISP + f"({o})") for o in ("{ altKey: true }", "{ altKey: true, shiftKey: true }", "{ metaKey: true, shiftKey: true }", "{ ctrlKey: true }")]; time.sleep(.3)
-    check('Mac: Cmd+E is cancelled and steps; Alt+E, Alt+Shift+E, Cmd+Shift+E, Ctrl+E (end of line) take nothing', a == [True, 1] and all(x == [False, 1] for x in b) and text(pg) == t0, [a, b])
+    check('Mac: Cmd+E is cancelled and steps; Alt+E switches the function tree, the size stays; Alt+Shift+E, Cmd+Shift+E, Ctrl+E (end of line) take nothing', a == [True, 1, mm] and b == [[True, 1, not mm]] + [[False, 1, not mm]] * 3 and text(pg) == t0, [a, b])
     ev(pg, "setEdH(0)"); time.sleep(.3)
     check('console clean', not pg.errs, pg.errs)
     pg.close(); stop(srv); os.environ['BEACON_TERM'] = 'line'                      # on Windows the line of the terminal is Beacon's own
     srv = start(BIN, d, cwd=REPO, home=tempfile.mkdtemp(prefix='home-', dir=TMP))
     pw = page(br, srv.url, "Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'Win32' })"); ready(pw); time.sleep(.3)
-    w = [ev(pw, DISP + f"({o})") for o in ("{ ctrlKey: true }", "{ metaKey: true }", "{ altKey: true }", "{ ctrlKey: true, shiftKey: true }")]
-    check('Windows: Ctrl+E is cancelled and steps; Win+E, Alt+E, Ctrl+Shift+E take nothing', w[0] == [True, 1] and all(x == [False, 1] for x in w[1:]), w)
+    mm = ev(pw, '!!RAIL.mm'); w = [ev(pw, DISP + f"({o})") for o in ("{ ctrlKey: true }", "{ metaKey: true }", "{ altKey: true }", "{ ctrlKey: true, shiftKey: true }")]
+    check('Windows: Ctrl+E is cancelled and steps; Alt+E switches the function tree, the size stays; Win+E, Ctrl+Shift+E take nothing', w == [[True, 1, mm], [False, 1, mm], [True, 1, not mm], [False, 1, not mm]], w)
     ev(pw, "tm.on || termToggle(true, true)"); time.sleep(.4)
     t = ev(pw, "(() => { tmIn.focus(); const h = edHi, k = new KeyboardEvent('keydown', { code: 'KeyE', key: 'e', ctrlKey: true, bubbles: true, cancelable: true }); tmIn.dispatchEvent(k); return [document.activeElement === tmIn, k.defaultPrevented, edHi === h]; })()")
     check('Windows: Ctrl+E in the terminal stays the shell\'s end of line: not cancelled, the size stays', t == [True, False, True], t)

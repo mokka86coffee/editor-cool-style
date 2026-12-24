@@ -53,10 +53,12 @@ class Server: pass
 def start(binary, folder, cwd=None, home=None):
     """cwd: the repo folder = the page and Live scripts are read from disk (passed to the server as BEACON_DEV; the server never reads
     them from its working folder); anything else or None = the embedded page. home: the server's HOME (and USERPROFILE);
-    None = a temporary folder, one for the run. Never the owner's: the server keeps meetings, tasks and the pocket in HOME/.beacon."""
+    None = a temporary folder, one for the run. Never the owner's: the server keeps meetings, tasks and the pocket in HOME/.beacon.
+    That home has no ~/.gitconfig, so the name and mail for the commits of the server come in its environment (a test's own ones win)."""
     s = Server(); s.dir = folder; s.log = os.path.join(tempfile.mkdtemp(prefix='run-', dir=TMP), 'server.log')
     env = dict(os.environ); env.pop('BEACON_DEV', None)
     env['HOME'] = env['USERPROFILE'] = s.home = home or HOME_TMP
+    for who in ('AUTHOR', 'COMMITTER'): env.setdefault(f'GIT_{who}_NAME', 't'); env.setdefault(f'GIT_{who}_EMAIL', 't@t')
     if cwd and os.path.isfile(os.path.join(cwd, 'go.mod')) and os.path.isfile(os.path.join(cwd, 'web', 'index.html')): env['BEACON_DEV'] = os.path.abspath(cwd)
     s.p = subprocess.Popen([binary, '-no-open', '-port', '0', folder], cwd=cwd or os.path.dirname(s.log), stdout=open(s.log, 'w'), stderr=subprocess.STDOUT, env=env)
     for _ in range(200):
