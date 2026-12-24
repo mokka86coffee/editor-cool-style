@@ -91,8 +91,10 @@ function termView(host, m, opt) {
     flush(); s.el.replaceChildren(...out);
   }
 
-  // ---- the lines: the page holds the end of (past + screen), up to LIMIT rows. After a flood only the last of them, the rest comes back in portions
+  // ---- the lines: the page holds the end of (past + screen), up to LIMIT rows. After a flood (over BATCH new rows in a frame) what
+  // was drawn stays, the last of the new rows go below it, and those between them (gap) come in portions
   let from = 0, total = 0, count = 0, alt = false;                // from, total: the first row in the page and the end of the past, counted with m.base; count: rows of the screen shown
+  let gap = null;                                                 // { a, b }: the rows of the past from a to b, counted with m.base, are not drawn yet; those above a and from b on are
   // cut: rows gone from the top of the page; same: the rows after them, all of the past, nothing about them has changed and they are not walked; next: what
   // the page holds below them; past: where the screen begins, counted in the new list. All anew: cut and same are 0
   function sync(cut, same, next, past, born) {
@@ -101,14 +103,15 @@ function termView(host, m, opt) {
     for (let i = cut + same; i < list.length; i++) if (!keep.has(list[i])) drop(list[i]);
     list.splice(cut + same, Infinity, ...next); list.splice(0, cut);
     let L = root.firstChild, S = null, tl = null, i = 0;          // L, S: the node expected next among the lines, and in the line
+    const hole = gap ? gap.a - from : Infinity, lost = gap ? gap.b - gap.a : 0;   // hole: the first row below the gap, it does not go on the line above
     if (same) {
       if (!segs.get(list[0]).tl) { let n = 1; while (n < same && list[n].cont) n++; lay(n); }   // the line was cut at the top: its rest needs a node of its own
       const e = segs.get(list[same - 1]).el; i = same; tl = e.parentNode; S = e.nextSibling; L = tl.nextSibling;
     }
     lay(list.length);
     function lay(to) { for (; i < to; i++) {
-      const r = list[i], on = i >= past; let s = segs.get(r);
-      if (!s) { s = { row: r, el: mk('span', on ? 'v-r v-on' : 'v-r'), tl: null, on, cont: false, odd: false, no }; segs.set(r, s); draw(s); if (!s.blank) born.push(s); s.late = !on && from + i < total; }
+      const r = list[i], on = i >= past; let s = segs.get(r); if (i === hole) tl = null;
+      if (!s) { s = { row: r, el: mk('span', on ? 'v-r v-on' : 'v-r'), tl: null, on, cont: false, odd: false, no }; segs.set(r, s); draw(s); if (!s.blank) born.push(s); s.late = !on && from + i + (i >= hole ? lost : 0) < total; }
       else if (s.on !== on) { s.on = on; s.el.className = on ? 'v-r v-on' : 'v-r'; if (r.ch.length > m.cols) draw(s); }
       s.cont = r.cont;
       if (r.cont && tl) { if (s.tl) { if (L === s.tl) L = L.nextSibling; s.tl.remove(); s.tl = null; } }
@@ -120,15 +123,31 @@ function termView(host, m, opt) {
   function paint() {                                              // false: nothing is drawn, the reader is up in rows that would have to go; the rows wait in the model till the end is asked for
     const c = m.cursor(), end = m.base + m.hist.length, grown = Math.max(0, end - total), born = [], swap = alt !== m.alt;
     let k = m.rows.length; if (!m.alt && !m.full) while (k && !(wantCaret && k - 1 <= c.y) && !length(m.rows[k - 1], m.cols)) k--;   // blank rows below the cursor are not there
-    if (!follow && !swap && !m.alt && from < floor(end, k)) { settle(); return false; }   // what is being decoded ends here: no frame would finish it
-    no++; const { changed, moved } = m.take(), back = swap && !m.alt && away; let first = from;
+    const low = gap && !follow ? m.base : floor(end, k);          // a gap is closed for a reader gone up too: the rows over LIMIT wait for that
+    if (!follow && !swap && !m.alt && from < low) { settle(); return false; }   // what is being decoded ends here: no frame would finish it
+    no++; const { changed, moved } = m.take(), back = swap && !m.alt && away; let first = from, hole = null;
     if (swap && m.alt) { away = follow ? null : { from, top }; goal = null; follow = true; }
-    if (!m.alt) { first = back ? away.from : swap || grown > BATCH && follow ? end - BATCH : first - Math.max(0, BATCH - grown); first = Math.min(end, Math.max(first, floor(end, k))); }
-    let again = moved || swap || k !== count || first !== from;
+    if (!m.alt) {
+      const more = Math.max(0, BATCH - grown);
+      if (swap) first = back ? away.from : end - BATCH;
+      else if (grown > BATCH && follow) {
+        let a = gap ? gap.a : total, over = 0;                    // over: rows of the old screen written over since. They stay and are drawn again in this frame, so they count in BATCH
+        if (!gap) for (; a < end - BATCH && segs.has(m.hist[a - m.base]); a++) if (changed.includes(m.hist[a - m.base])) over++;
+        hole = { a, b: Math.min(end, end - BATCH + over) };
+      }
+      else if (gap) hole = { a: gap.a, b: gap.b - more };
+      else first -= more;
+      if (hole && Math.max(first, low) >= hole.a) { first = hole.b; hole = null; }   // nothing is left above the gap
+      else if (hole && hole.b <= hole.a) hole = null;
+      first = Math.min(end, Math.max(first, low));
+    }
+    let again = moved || swap || k !== count || first !== from || !!(gap || hole);
     if (!again) for (const r of changed) { const s = segs.get(r); if (s && s.cont !== r.cont) again = true; }
     if (again) {                                                  // the past only grows at its end and goes from its top: what the page has of it stays, unless rows come back above it or the screen is another one
-      const kept = !swap && !m.alt && first >= from, cut = kept ? Math.min(first, total) - from : 0, same = kept ? Math.max(0, total - first) : 0; from = first;
-      sync(cut, same, m.alt ? m.rows.slice() : m.hist.slice(from + same - m.base).concat(m.rows.slice(0, k)), m.alt ? 0 : end - from, born);
+      const kept = !swap && !m.alt && first >= from && !(gap && first >= gap.a), cut = kept ? Math.min(first, total) - from : 0;
+      const same = kept ? Math.max(0, Math.min(total, gap ? gap.a : total) - first) : 0, at = first + same - m.base; from = first; gap = hole;
+      const next = m.alt ? m.rows.slice() : (gap ? m.hist.slice(at, gap.a - m.base).concat(m.hist.slice(gap.b - m.base)) : m.hist.slice(at)).concat(m.rows.slice(0, k));
+      sync(cut, same, next, m.alt ? 0 : end - from - (gap ? gap.b - gap.a : 0), born);
     }
     for (const r of changed) { const s = segs.get(r); if (s && s.no !== no) { const was = s.blank; draw(s); if (was && !s.blank) born.push(s); } }
     if (stale.size) for (let i = list.length - 1, n = 0; i >= 0 && n < BATCH && stale.size; i--) if (stale.has(list[i])) { draw(segs.get(list[i])); n++; }
@@ -196,9 +215,11 @@ function termView(host, m, opt) {
   function copied() {                                             // the selected text as the program printed it: a line wrapped by the width is one, no blanks at the ends, the icons are the original ones. '': nothing of ours
     const g = getSelection(); if (!chosen || !g.rangeCount) return '';
     const r = g.getRangeAt(0), out = []; let rest = '';           // rest: what is left of the last row behind the selection
-    for (const row of list) {
-      const s = segs.get(row); if (!r.intersectsNode(s.el)) continue;
-      const head = s.el.contains(r.startContainer), tail = s.el.contains(r.endContainer), a = head ? cellAt(s, r.startContainer, r.startOffset, false) : 0, b = tail ? cellAt(s, r.endContainer, r.endOffset, true) : s.ch.length;
+    const h = gap ? gap.a - from : 0, has = i => r.intersectsNode(segs.get(list[i]).el);   // selected across the gap: its rows are in the model
+    const rows = h && has(h - 1) && has(h) ? list.slice(0, h).concat(m.hist.slice(Math.max(0, gap.a - m.base), Math.max(0, gap.b - m.base)), list.slice(h)) : list;
+    for (const row of rows) {
+      const s = segs.get(row) || { ch: row.ch.slice(0, Math.max(length(row, row.ch.length), Math.min(row.end, row.ch.length))), cont: row.cont }; if (s.el && !r.intersectsNode(s.el)) continue;
+      const head = !!s.el && s.el.contains(r.startContainer), tail = !!s.el && s.el.contains(r.endContainer), a = head ? cellAt(s, r.startContainer, r.startOffset, false) : 0, b = tail ? cellAt(s, r.endContainer, r.endOffset, true) : s.ch.length;
       if ((head || tail) && a >= b) continue;                     // only touched: a triple click ends at the start of the next line
       const t = s.ch.slice(a, b).join(''); rest = s.ch.slice(b).join('').trim(); if (s.cont && out.length) out[out.length - 1] += t; else out.push(t);
     }
@@ -239,7 +260,7 @@ function termView(host, m, opt) {
     if (skip) { skip = false; return plan(); }
     const t = performance.now(), done = paint(); skip = performance.now() - t > BUDGET;
     if (!done) { if (queue.length) plan(); return; }
-    if (queue.length || stale.size || fx.size || !m.alt && from > floor(total, count)) plan();
+    if (queue.length || stale.size || fx.size || gap || !m.alt && from > floor(total, count)) plan();
   }
   function wake() { if (document.hidden) pump(true); if (!seen()) { settle(); cancelAnimationFrame(raf); raf = 0; } plan(); }
 
