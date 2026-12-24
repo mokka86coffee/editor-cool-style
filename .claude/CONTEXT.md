@@ -23,7 +23,7 @@
 | `watch.go`, `watch_darwin.go`, `watch_linux.go`, `watch_other.go` | слежение за открытыми файлами и папкой `.git`: один следящий на сервер, по событиям системы (kqueue на macOS, inotify на Linux), в простое не работает; `watchCheck` — одна проверка после события (`changed`/`gone`, `repoTouch`), `watchKick` просит её. На Windows и сетевом томе — тикер 1 с, пока есть открытые файлы |
 | `watch_tree.go` | слежение за всей рабочей папкой репозитория (на macOS дескриптор на каждую папку и файл, на Linux — на папку), до `watchMost` = 4096 мест; без `skipDirs` и чужих `git worktree` внутри. Больше предела, есть `.gitmodules`, нет событий системы → `watchWhole` = false, и страница спрашивает ветку раз в 4 с; так же, если папку не удалось прочитать (кончились дескрипторы). Повторная попытка — при первой проверке (`hello`, сохранение, событие git) не раньше чем через минуту (`watchAgain`), своего таймера у неё нет. Файлы меняются, а состояние нет (журнал из `.gitignore`) — не чаще проверки в 4 с (`treeDue`). Не видно до следующего действия: правка внутри папок `skipDirs`, если они в git (закоммиченный `dist`) |
 | `search.go` | поиск по папке и `peek` |
-| `git.go` | `gitProc`, `git`, `gitRun` (запуск git: чтение, запись, сеть), `gitBranch`, `gitHead`, `gitStatus`, `gitFetch`, удаление веток |
+| `git.go` | `gitProc`, `git`, `gitRun` (запуск git: чтение, запись, сеть, индекс), `gitBranch`, `gitHead`, `gitStatus`, `gitFetch`, удаление веток |
 | `repo.go` | единый источник состояния репозитория: `repoTouch` («могло измениться»), `repoCheck` (один `git status`, событие `repo` только при другой подписи), `repoSeen`, `repoForget`, разбор `parseStatus` |
 | `gitlog.go` | экран git: `gitLog`, `gitShow`, `gitDiff`, рабочее дерево |
 | `live.go` | Live: встроенные `live/`, `liveDir`, `live`, `stopLive` |
@@ -37,7 +37,8 @@
 | `fmt.go` | команда `fmt` (форматирование на сохранении): `prettier` из `node_modules/.bin` проекта (`projectPrettier`) или `gofmt`, срок `fmtWait`, отмена новым `fmt` (`fmtStop`), предел вывода; в режиме SSH отвечает `same` |
 | `fix.go` | команда `fix` (F16, починка на сохранении JS/TS): `fixImports` (служба TS, `organizeImports` с `mode:RemoveUnused`, только TS ≥ 4.9, пропуск при синтаксической ошибке, `fixImportsWait` 2 с; правки — `tsApply`, UTF-16) → `fixLint` (хозяин ESLint, запрос `fix:true` → `output`, `fixLintWait` 4 с) → `fmtText`; ответ `{ok, text\|same, steps:[{step, state}]}`; ошибка форматтера — ошибка всего ответа (страница пишет как набрано) |
 | `def.go` | команда `def`: объявление имени. Разбор импортов TS/JS, `tsconfig` (`paths`, `baseUrl`), реэкспорты, вырезание блока кода (`stmtEnd`, `pyEnd`, `blockAt`) |
-| `term.go` | терминал (`term`, `runSteps`) и весь коммит (`gitChanges`, `gitPrep`, `gitMsg`, `gitStage`, `gitPush`, `beaconEditor`) |
+| `term.go` | терминал (`term`, `runSteps` — им же идут шаги коммита), выход программы (`shutdown`, `atExit`) |
+| `commit.go` | весь коммит: `gitChanges`, `addAll`, `markerFiles`, `gitStage`, `gitIndex` (git add/reset), `gitCmd` (git commit/push для `runSteps`), `gitPrep`, `traceSteps`, `gitMsg`, `gitPush`, `beaconEditor`; место в репозитории — `gitTop`, `gitPlace` |
 | `term_unix.go`, `term_windows.go` | запуск команд под конкретную систему, `shellPath()` |
 | `guard.go`, `guard_unix.go`, `guard_windows.go` | `startGroup`/`endGroup` для всех внешних процессов (терминал, commit/push, Live, `shellPath`), `lateKill`, сторож `beacon guard` (`guardMain`); на Windows заглушка |
 | `web/index.html` | разметка страницы редактора и список её стилей и скриптов |

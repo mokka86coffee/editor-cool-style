@@ -6,7 +6,7 @@ let cmChgSeq = 0;                                                               
 const cm = { phase: '', run: 0, early: [], armed: false, restart: false, closing: false, shut: 0, opening: false, all: false, took: null };   // phase: hook → ready → save → (push) → done, or bad. opening: Alt+K is already fetching the file list
 $('cmPush').closest('label').insertAdjacentHTML('afterend', '<label class="cm-push cap" title="git commit --no-verify: хуки pre-commit и commit-msg не запускаются. Проверка конфликтов остаётся"><input type="checkbox" id="cmNoHook">без проверок</label>');
 function cmState(st, text) { cmEl.classList.remove('hook', 'rdy', 'save', 'ok', 'bad', 'dead', 'armed'); if (st) for (const c of st.split(' ')) cmEl.classList.add(c); $('cmState').textContent = text; if (!/armed/.test(st || '')) $('cmStep').textContent = /\b(hook|save)\b/.test(st || '') ? text + '…' : ''; cmWake(); }   // D133d: while git works its step is shown big (arming keeps it); nothing once it is over
-function cmStep(o) {                                                                        // D133d: a hook of git commit started or ended (trace2, term.go traceSteps)
+function cmStep(o) {                                                                        // D133d: a hook of git commit started or ended (trace2, commit.go traceSteps)
   if (cm.phase !== 'hook' && cm.phase !== 'save') return;                                   // late, after "ready" or the end
   const t = o.on ? 'хук ' + o.hook : o.hook === 'post-commit' ? 'коммит записан · git завершает' : cm.phase === 'save' ? 'запись коммита' : 'идут проверки';
   if (o.on) cmAdd('▸ хук ' + o.hook, 'step');

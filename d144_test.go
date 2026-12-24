@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -56,7 +57,7 @@ func TestD144OpenAddsAllAfterConflict(t *testing.T) {
 	if got["base.txt"] != "M" || got["new.txt"] != "A" {
 		t.Fatalf("files after opening: %v", got)
 	}
-	if out, err := gitWrite(dir, "commit", "--no-edit"); err != nil {
+	if out, err := exec.Command("git", "-C", dir, "commit", "--no-edit").CombinedOutput(); err != nil {
 		t.Fatalf("merge commit refused: %v %s", err, out)
 	}
 }

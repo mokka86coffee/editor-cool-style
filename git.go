@@ -209,11 +209,15 @@ const (
 	gitReads  gitKind = iota // only looks: takes no optional index locks
 	gitWrites                // changes the repository, asks nothing
 	gitNets                  // talks to the remote: ssh asks nothing either
+	gitStages                // changes the index, asks nothing; keeps the user's locale for the clean filters it runs
 )
 
 // gitProc prepares a git command in dir; the caller starts it.
 func gitProc(ctx context.Context, kind gitKind, dir string, args ...string) *exec.Cmd {
-	pre, env := []string{"-C", dir, "-c", "core.quotepath=false"}, append(os.Environ(), "LC_ALL=C")
+	pre, env := []string{"-C", dir, "-c", "core.quotepath=false"}, os.Environ()
+	if kind != gitStages {
+		env = append(env, "LC_ALL=C")
+	}
 	if kind == gitReads {
 		pre, env = append(pre, "--no-optional-locks"), append(env, "GIT_OPTIONAL_LOCKS=0")
 	} else {
