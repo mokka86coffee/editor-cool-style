@@ -78,17 +78,16 @@ with browser() as br:
     pg.evaluate("() => { ta.blur(); ta.focus({ preventScroll: true }); }"); frames()
     pg.evaluate("() => { const p = starts[69]; ta.setSelectionRange(p, p); reveal(); draw(); ta.blur(); ta.focus({ preventScroll: true }); }"); tip('the bubble comes back when the focus left and returned before the selectionchange', 70)
 
-    # ---- Р71: the strip of the line numbers gets wider or narrower (999 lines and fewer, 1000 and more): it moves neither the code nor its width, so nothing is drawn twice ----
-    pg.evaluate("() => { ta.blur(); }"); open_file(pg, 'n99.ts'); time.sleep(1); open_file(pg, 'big.ts'); time.sleep(1); g = pg.evaluate("() => GUT"); pg.focus('#ta')
+    # ---- Р71: another count of lines (999 and fewer, 1000 and more) changes neither the strip of the ruler nor the place of the code, so nothing is drawn twice ----
+    pg.evaluate("() => { ta.blur(); }"); open_file(pg, 'n99.ts'); time.sleep(1); g = pg.evaluate("() => GUT"); open_file(pg, 'big.ts'); time.sleep(1); check('the strip is as wide with 3000 lines as with 99', pg.evaluate("() => GUT") == g, g); pg.focus('#ta')
     seq = pg.evaluate("() => ['n99.ts', 'big.ts'].map(n => order.findIndex(d => d.path.endsWith(n)) + 1)")
     exact('a change of tab, 99 and 3000 lines', lambda i: (K(f'Alt+{seq[i % 2]}'), time.sleep(.3)), 6)
-    exact('a change of tab, 3000 and 99 lines: the strip did change', lambda i: (K(f'Alt+{seq[i % 2]}'), time.sleep(.3)), 1); check('the strip is narrower with 99 lines', pg.evaluate("() => GUT") < g, g)
     open_file(pg, 'n999.ts'); time.sleep(1); put(500); check('999 lines', pg.evaluate("() => nLines") == 999)
     exact('Enter and Backspace, 999 and 1000 lines', lambda i: K(('Enter', 'Backspace')[i % 2]), 6)
-    # the bubble of the caret's line in the file come to: shown by the one draw, not taken away by the new width of the strip, and placed as one more draw places it
+    # the bubble of the caret's line in the file come to: shown by the one draw, and placed as one more draw places it
     K(f'Alt+{seq[1]}'); time.sleep(.5); put(5)
     pg.evaluate(BUBBLE); put(5); check('the bubble is there', pg.evaluate("() => dgTipOn && dgTipOn.line") == 5); K(f'Alt+{seq[0]}'); time.sleep(.5); K(f'Alt+{seq[1]}'); time.sleep(.5)
     t = pg.evaluate("""() => { const el = spotTip.el, s = () => [el.style.left, el.style.top, el.style.getPropertyValue('--tipw')].join(), on = dgTipOn && spotTip.shown() ? dgTipOn.line : 0, a = s(); dgTipHide(); spotTip.reset(); draw(); return [on, a, s()]; }""")
-    check('the bubble stays after a change of tab with another strip', t[0] == 5 and t[1] == t[2], t)
+    check('the bubble stays after a change of tab', t[0] == 5 and t[1] == t[2], t)
     check('nothing in the console', not pg.errs, pg.errs)
 done('draw_count')

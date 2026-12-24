@@ -11,7 +11,7 @@ LAT = ''.join('// proverka stroki %d tut\n' % i for i in range(20500))
 RU = 'const a = 1; // ' + 'длинный русский комментарий ' * 8 + '\nlet b;\n'
 FILES = {'cyr.js': CYR, 'lat.js': LAT, 'ru.js': RU, 'cjkl.txt': CJKL + '\nshort\n', 'cjk.txt': CJK + '\nshort\n', 'tabs.txt': TABS + '\nshort\n', 'big.js': BIG, 'app.ts': 'export function greet(name: string) {\n    return "hi " + name;\n}\n'}
 # ASCII figures taken with the code before the fix (same 1440×900 page)
-WIDTH_BEFORE = {'app.ts': 647, 'big.js': 647}
+WIDTH_BEFORE = {'app.ts': 569, 'big.js': 569}   # 78 less since the ruler: the code area is narrower by it
 INPUT_MS_BEFORE = 657.5
 
 # where the last character of line 0 stands against the visible part of the strip: [its right edge, the strip's left, the strip's right]

@@ -280,7 +280,7 @@ with browser() as br:
     W42 = "(t => { const s = document.createElement('span'), cs = getComputedStyle(t); s.style.cssText = 'position:fixed;white-space:pre;font:' + cs.font + ';letter-spacing:' + cs.letterSpacing; s.textContent = '0'.repeat(42); document.body.append(s); const w = s.getBoundingClientRect().width; s.remove(); return w; })"
     def wide(where, sel, k):
         b = ev(pg, f"(t => {{ const r = t.getBoundingClientRect(), f = spotPins.field(); return {{ w: r.width, h: r.height, l: r.left, r: r.right, lh: parseFloat(getComputedStyle(t).lineHeight), w42: {W42}(t), f: [f.left, f.right] }}; }})(document.querySelector('{sel}'))")
-        check(f'{where}: a long message: wider than 1.6 × the old 42ch, at most twice it', b['w'] > b['w42'] * 1.6 and b['w'] <= b['w42'] * 2 + 30, b)
+        check(f'{where}: a long message: wider than 1.6 × the old 42ch or as wide as the field, at most twice it', b['w'] > min(b['w42'] * 1.6, b['f'][1] - b['f'][0] - 14) and b['w'] <= b['w42'] * 2 + 30, b)
         check(f'{where}: ... about half the lines (≤ {k})', b['h'] <= b['lh'] * k + 20, b)
         check(f'{where}: ... inside the field, left and right', b['l'] >= b['f'][0] - .5 and b['r'] <= b['f'][1] + .5, b)
     ev(pg, f"(() => {{ const dg = cur.dg; edBody.scrollTop = 0; window.__ts = dg.ts; dg.lint = []; dg.ts = [{{ line: 12, col: 0, sev: 'error', msg: {json.dumps(LONG)} }}, {{ line: 20, col: 0, sev: 'warn', msg: 'short one, 20 chars' }}]; dgIndex(dg); queueDraw(); }})()")
@@ -303,8 +303,9 @@ with browser() as br:
         f = ev(pg, "spotPins.field()")
         check(f'{where}: ни одного пересечения', ps and not any(CUT(a['box'], b['box']) for i, a in enumerate(ps) for b in ps[i + 1:]), [[p['line'], [round(x) for x in p['box']]] for p in ps])
         check(f'{where}: все в пределах поля', ps and all(p['box'][0] >= f['left'] - .5 and p['box'][2] <= f['right'] + .5 and p['box'][1] >= f['top'] - .5 and p['box'][3] <= f['bottom'] + .5 for p in ps), [f, [p['box'] for p in ps]])
-    open_file(pg, 'pins.ts'); time.sleep(.3); M = LONG[:170]
+    open_file(pg, 'pins.ts'); time.sleep(.3)
     for w in (1440, 760):
+        M = LONG[:140 if w == 1440 else 170]   # the field is narrower beside the ruler: as many lines in a bubble in both
         pg.set_viewport_size({'width': w, 'height': 900}); wait(pg, f"innerWidth === {w}", 'the width'); time.sleep(.4)
         fake([(10, 'error', M), (11, 'error', M + ' 11'), (13, 'warn', M + ' 13'), (15, 'error', M + ' 15'), (16, 'error', M + ' 16')]); time.sleep(.3)
         in_field(f'Г, {w} px: три группы цепочкой (10,11 / 13 / 15,16)', pins(pg))

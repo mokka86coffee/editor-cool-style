@@ -28,7 +28,7 @@ stick.addEventListener('mousedown', e => { const sl = e.target.closest('.sl'); i
 stick.addEventListener('wheel', e => { edBody.scrollTop += e.deltaY; }, { passive: true });
 function measure() {
   // a whole number of pixels per line: fractional line heights are snapped differently by the two layers, and over thousands of lines the caret drifts off its text
-  LH = Math.max(10, Math.round(parseFloat(getComputedStyle(hl).fontSize) * 1.85)); $('ed').style.setProperty('--lh', LH + 'px');
+  LH = Math.max(10, Math.round(parseFloat(getComputedStyle(hl).fontSize) * 1.85)); $('ed').style.setProperty('--lh', LH + 'px'); $('ed').style.setProperty('--lhm', (LH >> 1) + 'px');   // --lhm: where the tick of a line is, on a whole pixel
   { const cs = getComputedStyle(hl); stick.style.fontFamily = cs.fontFamily; stick.style.fontSize = cs.fontSize; stick.style.fontWeight = cs.fontWeight; stick.style.letterSpacing = cs.letterSpacing; stick.style.tabSize = cs.tabSize; stick.style.textTransform = cs.textTransform; stickKey = '~';
     // the same face for the code shown outside the editor (a pocket card, the definition window): on the root, so a change of font or size in the menu
     // (scene/looks.js sets them on #ed only, relayout brings it here) reaches the cards and windows already open
@@ -41,20 +41,21 @@ function measure() {
     const fw = +cs.fontWeight || 400, d = w(fw) - w(fw + 100), ls = parseFloat(cs.letterSpacing) || 0;
     document.documentElement.style.setProperty('--code-bls', (ls + (Math.abs(d) < 0.003 ? 0 : d)).toFixed(3) + 'px'); }
   { const cs = getComputedStyle(hl); TAB = +cs.tabSize || 4; wideW.clear(); lineW = new Map(); plainC.clear(); wideCtx.font = cs.font;
-    wideCtx.letterSpacing = '0px'; NW = wideCtx.measureText('0').width || 5; wideCtx.font = `${cs.fontWeight} ${cs.fontSize} ${getComputedStyle($('nums')).fontFamily}`;
-    for (const d of '0123456789') NW = Math.max(NW, wideCtx.measureText(d).width); wideCtx.font = cs.font; wideCtx.letterSpacing = cs.letterSpacing; gutPut();   // NW: the widest digit of the code's font and of the numbers' own
+    wideCtx.letterSpacing = cs.letterSpacing; gutPut();
     // Latin, Greek and Cyrillic letters are as wide as ASCII in a monospaced font: then only the other characters make a line wider than its length
     const same = ch => Math.abs(wideCtx.measureText(ch).width - CHW) < CHW * .02;
     WIDE = same('é') && same('ω') && same('ж') ? '[^\\x00-\\x7f\\u00a0-\\u04ff]' : '[^\\x00-\\x7f]'; }
 }
-// GUT: the strip of the field left of the code, where the line numbers are (--gut in the styles); edWidth: the visible code without it. The strip is as wide as
-// the last number of the file (3 digits at least), so it changes only with the count of digits, the font or its size; the code does not move with it
-let GUT = 22, NW = 5, numNd = 3;
+// GUT: the strip of the field left of the code, where the ruler is (--gut in the styles; the code area stands right of it by --gsh, code.css); edWidth: the
+// visible code without it. The strip depends on the line height alone (room for the bend and five digits), so the code never moves with the length of the
+// file. In a narrow window the ruler is hidden, and the strip is the plain margin. The window's resize comes here too, by relayout()
+let GUT = 22; const slim = matchMedia('(max-width: 860px)');
 const edWidth = () => edBody.clientWidth - GUT;
 function gutPut() {
-  const g = Math.ceil(numNd * NW + 3.4); if (g === GUT) return;
-  GUT = g; document.documentElement.style.setProperty('--gut', g + 'px'); if (typeof sideFitSoon === 'function') sideFitSoon();
+  const g = slim.matches ? 22 : Math.ceil(6.25 * LH); if (g === GUT) return;
+  GUT = g; document.documentElement.style.setProperty('--gut', g + 'px');
 }
+slim.addEventListener('change', gutPut);   // at once with the styles of that width: relayout() comes later, and the bubbles would stand at the old strip
 function rescan() {
   const r = scan(ta.value, lang); starts = r.starts; states = r.states; nLines = starts.length;
   edIn.style.height = nLines * LH + Math.round((parseFloat(getComputedStyle(edBody).maxHeight) || edBody.clientHeight) * .6) + 'px';      // room below the last line, so the end of the file scrolls up out of the dissolving zone
@@ -118,16 +119,31 @@ function hlPut(rows) {
   }
   hlRows = rows;
 }
-// Line numbers. They depend on the place in the file only, never on the text, so typing writes nothing here: one text for whole blocks of 32 lines, written
-// when the view enters another block (or the file ends inside one), and the number of the caret's line over it, moved when the caret changes its line
-const nums = $('nums'), numCur = nums.querySelector('b'), numTxt = nums.insertBefore(document.createTextNode(''), numCur); let numKey = '', numAt = '';
+// The ruler (code.css). It depends on the place in the file only, never on the text, so typing writes nothing here. The still part, .rs: ticks by its background
+// and two texts, the fives and the tens, for whole blocks of 32 lines, written when the view enters another block (or the file ends inside one). The bend: one node
+// for each of the 15 lines around the caret, line r is always pool[r % 15], so a step of the caret moves one node to the other end and gives all their new shape.
+// The arc #rim goes after the caret by a transition; there is no loop of frames
+const rimShape = q => { const b = Math.exp(-q * q / 14); return [Math.exp(-q * q / 22), b, -Math.atan(34 * b * q / 7 / 24) * 180 / Math.PI]; };   // q lines from the caret: closeness, bend, the turn of the tick across the arc
+const RIM = Array.from({ length: 15 }, (_, k) => { const [n, b, a] = rimShape(k - 7); return `--n:${n.toFixed(3)};--b:${b.toFixed(3)};--a:${a.toFixed(2)}deg`; });
+const nums = $('nums'); let numKey = '', numAt = '';
+{ let d = ''; for (let y = 0; y <= 340; y += 4) d += (y ? 'L' : 'M') + (142 - 34 * rimShape((y - 170) / 24)[1]).toFixed(2) + ' ' + y;
+  nums.innerHTML = '<div class="rs"><span class="t5"></span><span class="t10"></span></div><svg id="rim" viewBox="0 0 150 340"><defs><linearGradient id="rimG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-opacity="0"/><stop offset=".5"/><stop offset="1" stop-opacity="0"/></linearGradient></defs>'
+    + `<path d="${d}" fill="none" stroke="url(#rimG)" stroke-width="2"/></svg>` + '<span class="n"><b></b></span>'.repeat(15); }
+const rs = nums.querySelector('.rs'), [t5, t10] = rs.children, rim = $('rim'), pool = [...nums.querySelectorAll('.n')].map(el => ({ el, b: el.firstChild, cls: 'n', txt: '' }));
 function numsPut(a, b, ln) {
-  const a0 = a & ~31, b0 = Math.min(nLines, (b + 31) & ~31), nd = Math.max(3, String(nLines).length), key = cur ? `${a0}:${b0}:${LH}:${nd}` : '', at = cur ? `${ln}:${a0}:${LH}` : '';
+  if (nums.hidden === !!cur) nums.hidden = !cur; if (!cur) return;
+  const a0 = a & ~31, b0 = Math.min(nLines, (b + 31) & ~31), key = `${a0}:${b0}:${LH}`, at = `${ln}:${LH}:${Math.min(nLines, ln + 8)}`;
   if (key !== numKey) {
-    numKey = key; let s = ''; if (cur) for (let i = a0; i < b0; i++) s += i + 1 + '\n';
-    numTxt.data = s; nums.style.transform = `translateY(${a0 * LH}px)`; if (nd !== numNd) { numNd = nd; nums.style.setProperty('--nd', nd); gutPut(); }   // the digits of the last line: one size for the whole file
+    numKey = key; let s5 = '', s10 = ''; for (let k = a0 + 1; k <= b0; k++) { s5 += (k % 10 === 5 ? k : '') + '\n'; s10 += (k % 10 ? '' : k) + '\n'; }
+    t5.textContent = s5; t10.textContent = s10; rs.style.setProperty('--a0', a0); rs.style.height = (b0 - a0) * LH + 'px';
   }
-  if (at !== numAt) { numAt = at; numCur.textContent = cur ? ln + 1 : ''; numCur.style.transform = `translateY(${(ln - a0) * LH}px)`; }
+  if (at === numAt) return;
+  numAt = at; rs.style.setProperty('--c', ln); rim.style.transform = `translateY(${((ln + .5) * LH - 170 * LH / 24).toFixed(1)}px)`;
+  for (let r = ln - 7; r <= ln + 7; r++) {
+    const e = pool[(r + 15) % 15], k = r + 1, on = r >= 0 && r < nLines, cls = 'n' + (k % 10 ? k % 5 ? '' : ' m5' : ' m10') + (r === ln ? ' cur' : ''), txt = on && (r === ln || k % 5 === 0) ? String(k) : '';
+    e.el.style.cssText = on ? `translate:0 ${r * LH}px;${RIM[r - ln + 7]}` : 'display:none';
+    if (cls !== e.cls) e.el.className = e.cls = cls; if (txt !== e.txt) e.b.textContent = e.txt = txt;
+  }
 }
 function draw() {
   drawQ = 0; drawnFor = drawState();
@@ -157,7 +173,7 @@ let railHook = null;                                                            
 const drawAfter = [];                                                                      // functions run after each `draw()`, added by files loaded later
 // What the last draw() was made for. A key draws at once (typing.js, `input`), and the selectionchange and the scroll it causes come after that: they
 // ask `drawnNow()` and queue no second draw of the same picture. Marks, messages, Live and the rest are not in it: who changes them calls queueDraw().
-// The width is that of the code, without the strip of the line numbers: a draw may itself change the strip (gutPut), and the code stays as it was.
+// The width is that of the code, without the strip of the line numbers: the strip is no part of the picture of the code.
 // A draw without the focus in the code does not count: the bubble of a message (diag.js) is shown only with it.
 let drawnFor = null;
 const drawState = () => document.activeElement !== ta ? null : [cur, starts, ta.selectionStart, ta.selectionEnd, ta.selectionDirection, edBody.scrollTop, edBody.scrollLeft, edWidth(), edBody.clientHeight, ta.value];

@@ -41,8 +41,8 @@ html.edfull #railShade { display: none; }
 /* the whole window: on the left under the tabs, over the opaque ground of the code; the code and its sticky headers move right by the panel */
 html.edfull #rail { position: fixed; z-index: 7; left: calc(var(--edpx) + 10px); top: calc(var(--edpt) + 16px); bottom: auto; height: min(var(--rph, 200px), calc(100vh - var(--edpt) - 60px)); }
 @media (min-width: 861px) {
-  html.edfull.rail-on .ed { padding-left: calc(var(--edpx) + 316px); }
-  html.edfull.rail-on #stick { left: calc(var(--edpx) + 316px); }
-  html.edfull #railVeil { -webkit-mask: linear-gradient(90deg, #000 calc(100% - 159px), transparent calc(100% - 129px)); mask: linear-gradient(90deg, #000 calc(100% - 159px), transparent calc(100% - 129px)); }   /* the dark ends with the box: right of it are the line numbers */
+  html.edfull.rail-on .ed { padding-left: calc(var(--edpx) + 316px + var(--gut, 22px)); }
+  html.edfull.rail-on #stick { left: calc(var(--edpx) + 316px + var(--gut, 22px)); }
+  html.edfull #railVeil { -webkit-mask: linear-gradient(90deg, #000 calc(100% - 159px), transparent calc(100% - 129px)); mask: linear-gradient(90deg, #000 calc(100% - 159px), transparent calc(100% - 129px)); }   /* the dark ends with the box: right of it is the ruler */
 }
 @media (max-width: 860px) { #rail { display: none !important; } }

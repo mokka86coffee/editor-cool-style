@@ -141,7 +141,7 @@ with browser() as br:
     dot = "(() => { const i = hl.querySelector('.l.cur i'); return i ? i.getBoundingClientRect().left - hl.getBoundingClientRect().left : null; })()"
     ev(pg, "setEdH(EDH.length)")
     wait(pg, "!$('rail').hidden && document.documentElement.classList.contains('rail-on')", 'full on')
-    d0 = ev(pg, dot); ev(pg, "RAIL.mm = 0; RAIL.doc = null; RAIL.ln = -1; draw()"); wait(pg, "!document.documentElement.classList.contains('rail-on') && hl.getBoundingClientRect().left < 100", 'full off'); d_off, x_off = ev(pg, dot), ev(pg, RECT + "(hl)")[0]
+    d0 = ev(pg, dot); ev(pg, "RAIL.mm = 0; RAIL.doc = null; RAIL.ln = -1; draw()"); wait(pg, "!document.documentElement.classList.contains('rail-on') && hl.getBoundingClientRect().left < GUT + 40", 'full off'); d_off, x_off = ev(pg, dot), ev(pg, RECT + "(hl)")[0]
     ev(pg, "RAIL.mm = 1; RAIL.doc = null; RAIL.ln = -1; draw()"); wait(pg, "!$('rail').hidden && hl.getBoundingClientRect().left > $('rail').getBoundingClientRect().right", 'full on 2')
     pr, hr, tr = ev(pg, RECT + "($('rail'))"), ev(pg, RECT + "(hl)"), ev(pg, RECT + "(ta)")
     check('full window: the panel on the left, the code to the right of it', pr[0] < 80 and hr[0] >= pr[2] and abs(hr[0] - tr[0]) < 1 and hr[0] - x_off > 200, [pr, hr, tr, x_off])
@@ -156,7 +156,7 @@ with browser() as br:
     pr = ev(pg, RECT + "($('rail'))")
     check('full window, 120 functions: the panel within the window, the list scrolls', pr[3] <= ev(pg, "innerHeight") - 30 and ev(pg, "$('railList').scrollHeight > $('railList').clientHeight + 100"), pr)
     open_file(pg, 'notes.md')
-    check('full window, a .md file: no panel, the code back on the left', waits(pg, "$('rail').hidden && !document.documentElement.classList.contains('rail-on') && hl.getBoundingClientRect().left < 100", 'md full'))
+    check('full window, a .md file: no panel, the code back on the left', waits(pg, "$('rail').hidden && !document.documentElement.classList.contains('rail-on') && hl.getBoundingClientRect().left < GUT + 40", 'md full'))
     open_file(pg, 'orders.ts'); at(pg, 11); wait(pg, SHOWN, 'ts full')
     ev(pg, "setEdH(0)"); wait(pg, "!document.documentElement.classList.contains('edfull')", 'normal')
     pr, sr = ev(pg, RECT + "($('rail'))"), ev(pg, RECT + "($('side'))")

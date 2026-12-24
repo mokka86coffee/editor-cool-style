@@ -141,7 +141,7 @@ function mapSync() {
   mapFrame();
 }
 function mapLayout() {                                                                     // shown when switched on and the code area is wide enough
-  const show = !!mmap.on && $('ed').clientWidth >= MAP_MIN;
+  const show = !!mmap.on && $('ed').clientWidth + GUT - 22 >= MAP_MIN;   // what the ruler took (--gsh, code.css) does not count: the strip is there in the same windows as before it
   if (show !== mmap.shown) { mmap.shown = show; mapEl.hidden = !show; $('ed').classList.toggle('map-on', show); rescan(); draw(); }
   if (show && mapSize()) mapQueue(false);
 }

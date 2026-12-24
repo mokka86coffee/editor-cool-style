@@ -1,5 +1,6 @@
 /* ---------- a few editable lines of code, straight on the scene ---------- */
-.ed { position: absolute; z-index: 4; left: 19%; right: clamp(16px, 3vw, 48px); top: clamp(12px, 1.8vh, 20px); }
+:root { --gsh: calc(var(--gut, 22px) - 22px); }   /* how far the code area gives way to the ruler left of it (GUT, view.js) */
+.ed { position: absolute; z-index: 4; left: calc(19% + var(--gsh)); right: clamp(16px, 3vw, 48px); top: clamp(12px, 1.8vh, 20px); }
 .ed-cap { display: flex; justify-content: space-between; margin: 0 0 18px 46px; color: var(--mute); text-shadow: 0 0 8px #05080d; }
 .ed-cap .f { color: #fff; display: flex; align-items: center; gap: 9px; }
 .ed-cap .f i { width: 4px; height: 4px; border-radius: 50%; background: var(--hot); box-shadow: 0 0 9px 2px var(--hot); }
@@ -7,31 +8,48 @@
 /* the last step of Cmd+E (Ctrl+E on Windows): the code area over the whole window, on the opaque ground of the page, above the scene, the menu, the strip and the terminal;
    the open files run in a row along its top, the beacon's caption (saved, errors) sits small in its lower right corner; cards, the palette and the commit window stay above it */
 html.edfull { --edpx: clamp(16px, 2.4vw, 36px); --edpt: 58px; }
-html.edfull .ed { position: fixed; z-index: 6; inset: 0 !important; padding: var(--edpt) var(--edpx) 30px; background: radial-gradient(120% 100% at 50% 50%, rgba(0,0,0,0) 55%, rgba(0,0,0,.55) 100%), radial-gradient(60% 70% at 42% 45%, #0b1420 0%, rgba(11,20,32,0) 70%), radial-gradient(40% 50% at 90% 85%, #0b1f22 0%, rgba(11,31,34,0) 70%), #05080d; }
+html.edfull .ed { position: fixed; z-index: 6; inset: 0 !important; padding: var(--edpt) var(--edpx) 30px calc(var(--edpx) + var(--gut, 22px)); background: radial-gradient(120% 100% at 50% 50%, rgba(0,0,0,0) 55%, rgba(0,0,0,.55) 100%), radial-gradient(60% 70% at 42% 45%, #0b1420 0%, rgba(11,20,32,0) 70%), radial-gradient(40% 50% at 90% 85%, #0b1f22 0%, rgba(11,31,34,0) 70%), #05080d; }
 html.edfull #stick .sl { background: rgba(6,10,15,.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 html.edfull #stick .sl:hover { background: rgba(14,24,32,.7); }
 html.edfull .ed-body { max-height: none; height: 100%; -webkit-mask-image: none; mask-image: none; --edfade: 100%; }
-html.edfull #stick { top: var(--edpt); left: var(--edpx); right: var(--edpx); } html.edfull .ed.map-on #stick { right: calc(var(--edpx) + 66px); }
+html.edfull #stick { top: var(--edpt); left: calc(var(--edpx) + var(--gut, 22px)); right: var(--edpx); } html.edfull .ed.map-on #stick { right: calc(var(--edpx) + 66px); }
 html.edfull #map { top: var(--edpt); right: var(--edpx); } html.edfull #term { display: none; }
 html.edfull #side { z-index: 7; top: 14px; left: calc(var(--edpx) + 30px); right: var(--edpx); } html.edfull #side > button, html.edfull #side > .srow { display: none; }
 html.edfull #tabs { flex-direction: row; max-height: none; overflow: hidden; margin: 0; }
 html.edfull #tag { position: fixed; z-index: 7; left: auto !important; top: auto !important; right: var(--edpx); bottom: 7px; transform: none; text-align: right; } html.edfull #tag .m, html.edfull #tag .c { display: none; }
-@media (max-width: 860px) { html.edfull { --edpt: 16px; --edpx: 10px; } }
+@media (max-width: 860px) { html.edfull { --edpt: 16px; --edpx: 10px; } html.edfull .ed { padding-left: var(--edpx); } html.edfull #stick { left: var(--edpx); } }   /* no ruler there: the strip stays in the margin */
 .ed-in { position: relative; }   /* room below the last line, so the end of the file can be scrolled up out of the dissolving zone */
 .ed-body { --top: 0px; --edfade: 78%; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--top), #000 52%, rgba(0,0,0,.45) var(--edfade), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 var(--top), #000 52%, rgba(0,0,0,.45) var(--edfade), transparent 100%); }   /* the code dissolves towards the bottom of the strip, and at the top once scrolled; --edfade, where it turns faint, is also the minimap's height (js/scene/minimap.js) */
 .ed::before { display: none; content: ""; position: absolute; z-index: -1; inset: -30px -40px -40px -40px; opacity: .5; pointer-events: none; background: radial-gradient(closest-side, rgba(5,8,13,.8), rgba(5,8,13,.62) 55%, rgba(5,8,13,0)); }   /* a soft shadow under the code, so it reads over bright matter */
-/* line numbers: blue, in Papyrus (the owner's choice; --num is their colour, the caret's one is whitish), left of the code, no column of their own. The field reaches --gut to the left of the code (GUT in view.js, which sets it)
-   and the code stays where it was; the numbers lie in that strip, in the scrolled layer, so they move and dissolve together with the lines.
-   Their right end is 2px left of the outermost mark of the margin (the red dash of deleted lines, marks.css) */
-.ed-body { margin-left: calc(-1 * var(--gut, 22px)); padding-left: var(--gut, 22px); }   /* as wide as the longest number of the file: gutPut in view.js */
-#nums { position: absolute; left: -83px; top: 0; width: 80px; text-align: right; white-space: pre; pointer-events: none; user-select: none; -webkit-user-select: none;
-  letter-spacing: 0; --fit: 999px; --num: #276ea1c4;
-  font: var(--cw, 400) min(calc(var(--fit) / var(--nd, 3) / .7), calc(clamp(8.5px, .6vw, 10px) * var(--cs, 1) * var(--cz, 1)))/var(--lh, 1.85) Papyrus, fantasy; color: var(--num); }
-html.edfull #nums { --fit: calc(var(--edpx) - 3.4px); } html.edfull.rail-on #nums { --fit: 27.6px; }   /* there the edge of the window, or the names of the tree (its last 9px are empty), can be nearer than the strip is wide.
-   The size is that of the code, unless the longest number of the file (--nd digits, numsPut) would not fit in --fit; .7: a digit of this font in em, the widest (0) is .663 */
-#nums b { position: absolute; right: 0; top: 0; font-weight: inherit; color: color-mix(in srgb, var(--ink) 40%, transparent); }   /* the caret's line: whitish, over its blue number */
-html.edfull #stick::before { content: ""; position: absolute; left: calc(-1 * var(--gut, 22px)); width: var(--gut, 22px); top: 0; bottom: 0; background: rgba(6,10,15,.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }   /* the numbers of the lines under the pinned headers, hidden as those lines are */
-@media (max-width: 860px) { #nums { display: none; } }   /* no room left of the code */
+/* the ruler left of the code: a tick for each line, longer at every fifth and tenth, numbers at those only; around the caret's line it bends to the left like the rim of
+   a dial, and that line has a large white number and a pointer. It lies in a strip of the field --gut wide (GUT in view.js), in the scrolled layer, so it moves and
+   dissolves with the lines; its right end is left of all marks of the margin (marks.css). Every size is in --u, 1/24 of the line height; the shape is rimShape (view.js) */
+.ed-body { margin-left: calc(-1 * var(--gut, 22px)); padding-left: var(--gut, 22px); }
+#nums { --u: calc(var(--lh, 18px) / 24); --tk: 1px; position: absolute; left: calc(-1 * var(--gut, 22px)); top: 0; width: var(--gut, 22px); pointer-events: none; user-select: none; -webkit-user-select: none;
+  font: 400 10px/var(--lh, 18px) var(--mono); font-variant-numeric: tabular-nums; letter-spacing: .04em; white-space: pre; text-align: right; }
+/* the still part, only as high as the blocks of lines in view (from line --a0): the ticks are its background; the 15 lines around the caret (--c) are cut out, .n stand there */
+#nums .rs { --t: calc(var(--a0) * var(--lh)); --on: color-mix(in srgb, var(--hot) 45%, transparent); --y: calc((var(--c) - var(--a0) - 7) * var(--lh)); --y2: calc(var(--y) + 15 * var(--lh));
+  position: absolute; left: 0; right: calc(var(--u) * 8); top: var(--t);
+  background: linear-gradient(transparent calc(9 * var(--lh) + var(--lhm)), var(--hot) 0 calc(9 * var(--lh) + var(--lhm) + var(--tk)), transparent 0) right 0 top calc(-1 * var(--t)) / calc(var(--u) * 20) calc(10 * var(--lh)) repeat-y,
+    linear-gradient(transparent calc(4 * var(--lh) + var(--lhm)), var(--on) 0 calc(4 * var(--lh) + var(--lhm) + var(--tk)), transparent 0) right calc(var(--u) * 6) top calc(-1 * var(--t)) / calc(var(--u) * 6) calc(5 * var(--lh)) repeat-y,
+    linear-gradient(transparent var(--lhm), var(--on) 0 calc(var(--lhm) + var(--tk)), transparent 0) right 0 top 0 / calc(var(--u) * 6) var(--lh) repeat-y;
+  clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 0 var(--y), 100% var(--y), 100% var(--y2), 0 var(--y2), 0 var(--y)); }
+#nums .rs span { position: absolute; top: 0; right: calc(var(--u) * 30); }
+#nums .t5 { font-size: calc(var(--u) * 11.5); color: rgba(150,190,210,.5); } #nums .t10 { font-size: calc(var(--u) * 13); color: rgba(200,228,240,.75); }
+/* the bend. Only transforms move (.28s), so a step of the caret lays nothing out: `translate` puts a node on its line at once, `transform` bends it; the lengths and the sizes are scales */
+#rim { position: absolute; top: 0; right: 0; width: calc(var(--u) * 150); height: calc(var(--u) * 340); overflow: visible; will-change: transform; filter: drop-shadow(0 0 4px var(--hot)); } #rim stop { stop-color: var(--hot); }
+#nums .n { --k: calc((6 + var(--n) * 6) / 33); --s: 1; --x: 0px; position: absolute; top: 0; right: calc(var(--u) * 8); width: 0; height: var(--lh); transform: translateX(calc(var(--b) * var(--u) * -34)); }
+#nums .n::after { content: ""; position: absolute; right: 0; top: var(--lhm); width: calc(var(--u) * 33); height: 1px; background: color-mix(in srgb, var(--hot) calc(45% + var(--n) * 50%), transparent); transform-origin: 100% 50%; transform: rotate(var(--a)) scaleX(var(--k)); }
+#nums .n b { position: absolute; top: 0; right: calc(var(--u) * 30); font-weight: 400; font-size: calc(var(--u) * 20); transform-origin: 100% 50%; transform: translateX(var(--x)) scale(var(--s)); }
+#nums .m5 { --k: calc((12 + var(--n) * 5) / 33); --s: calc((11.5 + var(--n) * 2) / 20); color: rgba(150,190,210,calc(.5 + var(--n) * .4)); }
+#nums .m10 { --k: calc(20 / 33); --s: calc((13 + var(--n) * 2) / 20); color: rgba(200,228,240,calc(.75 + var(--n) * .25)); } #nums .m10::after { background: var(--hot); }
+#nums .cur { --k: 1; --s: 1; --x: calc(var(--u) * -12); color: #fff; text-shadow: 0 0 8px var(--hot), 0 0 3px var(--hot); }
+#nums .cur::after { height: 2px; margin-top: -1px; background: linear-gradient(90deg, #fff, var(--hot)); box-shadow: 0 0 8px var(--hot); }
+#rim, #nums .n, #nums .n b, #nums .n::after { transition: transform .28s cubic-bezier(.2,.8,.2,1); }
+@media (prefers-reduced-motion: reduce) { #rim, #nums .n, #nums .n b, #nums .n::after { transition: none; } }
+#stick::before { content: ""; position: absolute; left: calc(-1 * var(--gut, 22px)); width: var(--gut, 22px); top: 0; bottom: 0; background: rgba(6,10,15,.93); }   /* the ruler under the pinned headers, hidden as the lines there are */
+html.edfull #stick::before { background: rgba(6,10,15,.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+@media (max-width: 860px) { #nums, #stick::before { display: none; } }   /* no room left of the code */
 #hl { overflow: visible !important; }
 #hl, #ta { margin: 0; padding: 0 24px 0 16px; border: 0; font: var(--cw, 400) calc(clamp(8.5px, .6vw, 10px) * var(--cs, 1) * var(--cz, 1))/var(--lh, 1.85) var(--cf, var(--mono)); letter-spacing: calc(var(--cl, .1em) + .4px); text-transform: var(--ct, none); tab-size: 4; white-space: pre; overflow: hidden; }
 #hl { position: absolute; left: 0; top: 0; right: 0; will-change: transform; pointer-events: none; color: #7f96a3; min-height: 2em; text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(190,230,235,.16), 0 0 10px rgba(5,8,13,.9); }   /* cut into the surface: dark upper edge, a thin light lip below */
