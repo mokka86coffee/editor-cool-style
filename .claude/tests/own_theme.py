@@ -90,4 +90,11 @@ with browser() as br:
     pg.reload(); ready(pg)
     check('a broken shader: the clouds, no mark, the old places', ev(pg, "themeI === 9 && scene === 'matter' && !(" + OWN + ") && Math.abs(parseFloat($('gitBtn').style.left) - bx) < .01 && $('own').width === 0"), ev(pg, 'scene'))
     stop(srv)
+
+    # nothing is changed: the quiet line would lie on the object
+    srv = start(BIN, project({'a.ts': 'export const a = 1;\n'}, git=True)); pg = page(br, srv.url); ready(pg); wait(pg, "rd.msg === 'изменений нет'", 'the radar')
+    LINE = "getComputedStyle($('rdPath')).display !== 'none'"; a = ev(pg, LINE); ev(pg, 'setTheme(9)'); time.sleep(.4); b = ev(pg, "[scene, " + LINE + "]"); ev(pg, "rd.msg = 'изменения не получены'; rdPathPaint()"); e = ev(pg, LINE)
+    ev(pg, "rd.msg = 'изменений нет'; rdPathPaint(); setTheme(0)"); time.sleep(.4); c = ev(pg, LINE)
+    check('no changes: «изменений нет» in an old theme, not over the planet, back again; an error is said in both', a and b == ['planet', False] and e and c, (a, b, e, c))
+    stop(srv)
 done('own_theme')

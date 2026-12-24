@@ -17,6 +17,7 @@ rdC.id = 'rdC'; rdC.className = 'off'; rdC.setAttribute('aria-hidden', 'true'); 
 const rdHC = document.createElement('canvas'), rdHG = rdHC.getContext('2d'), rdHit = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
 rdHC.id = 'rdH'; rdHC.className = 'off'; rdHC.setAttribute('aria-hidden', 'true'); rdHit.id = 'rdHit'; rdHit.setAttribute('aria-hidden', 'true'); rdC.after(rdHC, rdHit);
 rdBox.id = 'rd'; rdBox.innerHTML = '<div id="rdBc" aria-hidden="true"></div><div id="rdLabs" aria-hidden="true"></div><div id="rdPath" class="cap"></div><div id="rdChip" hidden></div>'; hero.appendChild(rdBox);
+const RD_CALM = 'изменений нет';                                                    // a theme with its own object does not show it (own.css)
 const rdBcEl = $('rdBc'), rdLabs = $('rdLabs'), rdPathEl = $('rdPath'), rdChipEl = $('rdChip');
 
 // ---- data: gitchanges, kept to the opened folder, paths relative to it ----
@@ -48,7 +49,7 @@ async function rdLoad() {
       if (!o || seen.has(o) || !o.startsWith(pre) || o.length === pre.length) continue;
       seen.add(o); rd.chg.push({ path: o.slice(pre.length), st: 'D', add: -1, del: -1, mt: 0 });
     }
-    if (!rd.chg.length) rd.msg = 'изменений нет';
+    if (!rd.chg.length) rd.msg = RD_CALM;
   }
   rdLayout();
 }
@@ -310,7 +311,7 @@ function rdLabels() {
 }
 
 // ---- the quiet line under the beacon (not a git folder, no changes) ----
-function rdPathPaint() { rdPathEl.textContent = rd.msg; rdPathEl.hidden = !rd.msg; rdPathEl.style.left = bx + 'px'; rdPathEl.style.top = by + 26 + 'px'; }
+function rdPathPaint() { rdPathEl.textContent = rd.msg; rdPathEl.hidden = !rd.msg; rdPathEl.classList.toggle('calm', rd.msg === RD_CALM); rdPathEl.style.left = bx + 'px'; rdPathEl.style.top = by + 26 + 'px'; }
 
 // ---- the folder chip: an arc under the pointer shows its path beside it with a spark; it stays 5 s after the pointer leaves, a click on it opens the palette there ----
 function rdChipHide() { clearTimeout(rd.chipT); rd.chipT = 0; rd.chip = null; rdChipEl.hidden = true; }
