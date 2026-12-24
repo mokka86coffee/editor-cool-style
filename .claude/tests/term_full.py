@@ -2,7 +2,7 @@
 # the second screen and comes back, the code stays in sight, Esc stays in vim, half a frame (?2026) is not shown, the caret has the shape the
 # program asked for, and no vim outlives the tab or the server.
 #   python3 .claude/tests/term_full.py        SHOT=<folder>: the pictures vim-before.png and vim.png
-import json, os, subprocess, sys, time
+import json, os, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # neither the owner's git settings nor a pager of the one who runs the test
 for k in ('PAGER', 'GIT_PAGER', 'GIT_EDITOR', 'EDITOR', 'VISUAL', 'LESS', 'BEACON_TERM'): os.environ.pop(k, None)
@@ -22,13 +22,22 @@ def frames(pg, n=3): pg.evaluate(FRAMES, n)
 def log(pg): frames(pg); return pg.evaluate(LOG)
 def row(pg, n): return pg.evaluate('n => tm.m.text(tm.m.rows.at(n))', n)
 def at(pg): return pg.evaluate('(c => [c.x, c.y])(tm.m.cursor())')
+def caret(pg, cond): return waits(pg, f'(c => {cond})(tm.m.cursor())', 'the caret of vim')
+def turned(pg, was): return waits(pg, f'tm.m.text(tm.m.rows[0]) !== {json.dumps(was)}', 'another page', 4)
 def field(pg): return pg.evaluate("document.activeElement === document.getElementById('tmIn')")
 def keys(pg, s): pg.keyboard.type(s)
+# No fixed pauses for what the page or vim does by itself: under load the page may stand for a second or two, and a pause ends before the panel is
+# fitted. The size: a frame (resize and ResizeObserver come with it), 200 ms of the page's own timers (tmRefit and tmWide wait 120), a frame again,
+# until two looks in a row are the same, the grid of the model is the one that fits, and every row is drawn
+SETTLED = """async () => { const f = %s, look = () => { const g = tm.v.size(), t = document.getElementById('term').classList; return g && g.cols === tm.m.cols && g.rows === tm.m.rows.length && t.contains('alt') === tm.m.alt &&
+    (!tm.m.alt || document.querySelectorAll('#tmLog .v-r').length === g.rows) && JSON.stringify(%s); };
+  const end = performance.now() + 15000; let was = false; while (performance.now() < end) { await f(2); await new Promise(r => setTimeout(r, 200)); await f(2); const now = look(); if (now && now === was) return true; was = now; } return false; }""" % (FRAMES, BOX)
+def settled(pg): return pg.evaluate(SETTLED)
 def ended(pg, t=8): return waits(pg, '!tm.busy && !tm.m.alt', 'the prompt', t)
 def vim(pg, args):
     """vim is up, the panel has grown and vim has drawn itself for the new size."""
     term_run(pg, VIM + ' ' + args, end=False); ok = waits(pg, 'tm.m.alt', 'the second screen')
-    waits(pg, "$('term').classList.contains('alt') && tm.m.cols > 80", 'the panel to grow', 3); time.sleep(.5); return ok
+    waits(pg, "$('term').classList.contains('alt') && tm.m.cols > 80", 'the panel to grow', 3); settled(pg); waits(pg, "tm.m.text(tm.m.rows.at(-2)) !== ''", 'vim to draw itself', 4); return ok
 def quit_vim(pg): key(pg, 'Escape'); keys(pg, ':q!\r'); return ended(pg)
 def git(d, *a): return subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *a], cwd=d, capture_output=True, text=True).stdout
 
@@ -44,10 +53,13 @@ def place(pg, s):
     now = log(pg); check('the past is not seen under vim, nothing to scroll', not any('вывод' in l for l in now), now[:3])
     pg.mouse.move(b['left'] + 60, 200); pg.mouse.wheel(0, -400); time.sleep(.2)
     r = ev(pg, "[$('term').scrollTop, getComputedStyle($('term')).getPropertyValue('--top').trim()]"); check('the wheel does not move the panel, no fade at its top', r[0] < 2 and r[1] in ('', '0px'), r)
-    keys(pg, 'ihello'); time.sleep(.2); r = ev(pg, "[document.querySelectorAll('#tmLog .new').length, [...document.querySelectorAll('#tmLog .v-r')].every((e, i) => e.textContent.trimEnd() === tm.m.text(tm.m.rows[i]))]")
-    check('no flash and no decoding on the second screen', r == [0, True], r)
+    # looked at after every drawing: a flash or noise that has passed by the time of the question counts too
+    pg.evaluate('''() => { const log = document.getElementById('tmLog'); window.__fx = [0, 0, 0]; window.__fxo = new MutationObserver(() => { __fx[0]++; if (log.querySelector('.new')) __fx[1]++;
+      if (![...log.querySelectorAll('.v-r')].every((e, i) => e.textContent.trimEnd() === tm.m.text(tm.m.rows[i]))) __fx[2]++; }); __fxo.observe(log, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] }); }''')
+    keys(pg, 'ihello'); ok = waits(pg, "document.querySelector('#tmLog .v-r').textContent.trimEnd() === 'hello'", 'hello on the screen'); frames(pg); r = pg.evaluate('(__fxo.disconnect(), __fx)')
+    check('no flash and no decoding on the second screen', ok and r[0] > 0 and r[1:] == [0, 0], (ok, r))
     key(pg, 'Escape'); check('Esc stays in vim', field(pg) and ev(pg, 'tm.m.alt'))
-    keys(pg, ':wq\r'); check('vim ends', ended(pg)); time.sleep(.5); f = os.path.join(s.dir, 'note.txt')
+    keys(pg, ':wq\r'); check('vim ends', ended(pg)); settled(pg); f = os.path.join(s.dir, 'note.txt')
     check('the file is written', os.path.exists(f) and open(f).read() == 'hello\n')
     b = box(pg); check('the width, the rows and the code are back', all(b[k] == was[k] for k in ('w', 'cols', 'rows', 'ed')) and not b['wide'], (was, b))
     r = ev(pg, veil); check('no veil on the main screen', r[0] == 'rgba(0, 0, 0, 0)', r)
@@ -59,36 +71,39 @@ def place(pg, s):
     # a flash of the second screen, and a reader who was up in the past
     pg.evaluate("() => { window.__wide = 0; new MutationObserver(() => { if (document.getElementById('term').classList.contains('alt')) __wide++; }).observe(document.getElementById('term'), { attributes: true, attributeFilter: ['class'] }); }")
     term_run(pg, r"printf '\e[?1049h'; sleep .03; printf '\e[?1049l'"); time.sleep(.3); check('a flash of the second screen does not move the code', ev(pg, '__wide') == 0)
-    term_run(pg, r"sleep .6; printf '\e[?1049hx'; sleep .8; printf '\e[?1049l'; sleep .5", end=False); ev(pg, "$('term').scrollTop = 300"); time.sleep(1); mid = box(pg)['wide']; ended(pg); time.sleep(.4)
+    # the program waits for the test (files, not keys: a key leads the reader down), not the test for the program
+    go = os.path.join(tempfile.mkdtemp(dir=TMP), 'go'); step = lambda n: f"until [ -e {go}{n} ]; do sleep .05; done"
+    term_run(pg, step(1) + r"; printf '\e[?1049hx'; " + step(2) + r"; printf '\e[?1049l'; sleep .5", end=False); ev(pg, "$('term').scrollTop = 300"); frames(pg); open(go + '1', 'w').close()
+    mid = waits(pg, "tm.m.alt && $('term').classList.contains('alt')", 'the panel to grow') and settled(pg); open(go + '2', 'w').close(); ended(pg); settled(pg)
     r = ev(pg, "$('term').scrollTop"); check('the reader is back where they were', mid and abs(r - 300) < 2, (mid, r)); ev(pg, 'tm.v.bottom()')
 
 def moving(pg):
-    vim(pg, 'code.ts'); a = at(pg); key(pg, 'ArrowDown'); key(pg, 'ArrowDown'); key(pg, 'ArrowRight'); b = at(pg)
+    vim(pg, 'code.ts'); a = at(pg); key(pg, 'ArrowDown'); key(pg, 'ArrowDown'); key(pg, 'ArrowRight'); caret(pg, 'c.x === 1 && c.y === 2'); b = at(pg)
     check('the arrows move the caret of vim', a == [0, 0] and b == [1, 2], (a, b))
-    key(pg, 'End'); c = at(pg); key(pg, 'Home'); d = at(pg); check('End and Home', c[0] > 30 and d == [0, 2], (c, d))
-    keys(pg, ':set nowrap\r'); a = row(pg, 0); key(pg, 'PageDown', .3); b = row(pg, 0); key(pg, 'PageUp', .3); c = row(pg, 0)
+    key(pg, 'End'); caret(pg, 'c.x > 30'); c = at(pg); key(pg, 'Home'); caret(pg, 'c.x === 0'); d = at(pg); check('End and Home', c[0] > 30 and d == [0, 2], (c, d))
+    keys(pg, ':set nowrap\r'); a = row(pg, 0); key(pg, 'PageDown'); turned(pg, a); settled(pg); b = row(pg, 0); key(pg, 'PageUp'); turned(pg, b); settled(pg); c = row(pg, 0)
     check('PgDn and PgUp', a == c != b and 'step' in b, (a, b, c))
     key(pg, 'Alt+t', .4); check('Alt+T leads from vim to the code', ev(pg, "document.activeElement === $('ta') && $('term').hidden"))
     key(pg, 'Alt+t', .4); check('and back: vim is as it was', field(pg) and ev(pg, "!$('term').hidden && tm.m.alt") and row(pg, 0) == c, row(pg, 0))
     # fonts: the shortest and the longest name; in each the panel fits its characters
     order = pg.evaluate("[...FONTS.keys()].sort((a, b) => FONTS[a][0].length - FONTS[b][0].length)"); was = ev(pg, 'fi')
     for i in (order[0], order[-1], was):
-        pg.evaluate('i => setFont(i)', i); time.sleep(.7); b = box(pg)
+        pg.evaluate('i => setFont(i)', i); settled(pg); b = box(pg)
         check(f'font {pg.evaluate("i => FONTS[i][0]", i)}: about 100 characters or 46vw, vim fits, the code is free', (95 <= b['cols'] or abs(b['w'] - 1440 * .46) < 1) and b['cols'] * b['cell'] <= b['root'] + .5 and b['over'] < 1 and b['ed'] <= b['left'] and row(pg, -2) != '', b)
-    pg.set_viewport_size({'width': 1000, 'height': 800}); time.sleep(.7); b = box(pg); check('a window of 1000: not over 46vw, the code is free', b['wide'] and b['w'] <= 460.5 and b['ed'] <= b['left'] and b['over'] < 1, b)
-    pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.7); check('vim quits', quit_vim(pg)); time.sleep(.4)
+    pg.set_viewport_size({'width': 1000, 'height': 800}); settled(pg); b = box(pg); check('a window of 1000: not over 46vw, the code is free', b['wide'] and b['w'] <= 460.5 and b['ed'] <= b['left'] and b['over'] < 1, b)
+    pg.set_viewport_size({'width': 1440, 'height': 900}); settled(pg); check('vim quits', quit_vim(pg)); settled(pg)
 
 def narrow(pg):
     """The panel grows only as far as the code keeps 380 px, and is never narrower than without a program."""
     usual = {}; got = {}; sizes = (1440, 1200, 1000, 900, 861)
-    for w in sizes: pg.set_viewport_size({'width': w, 'height': 900}); time.sleep(.5); usual[w] = box(pg)
-    pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.5); vim(pg, 'code.ts')
-    for w in sizes: pg.set_viewport_size({'width': w, 'height': 900}); time.sleep(.4); waits(pg, 'tm.v.size().cols === tm.m.cols', 'vim to know the size', 4); frames(pg); got[w] = box(pg); print(f"      {w}: the panel {usual[w]['w']} -> {got[w]['w']}, {got[w]['cols']} columns, the code {usual[w]['edw']} -> {got[w]['edw']}")
+    for w in sizes: pg.set_viewport_size({'width': w, 'height': 900}); settled(pg); usual[w] = box(pg)
+    pg.set_viewport_size({'width': 1440, 'height': 900}); settled(pg); vim(pg, 'code.ts')
+    for w in sizes: pg.set_viewport_size({'width': w, 'height': 900}); settled(pg); got[w] = box(pg); print(f"      {w}: the panel {usual[w]['w']} -> {got[w]['w']}, {got[w]['cols']} columns, the code {usual[w]['edw']} -> {got[w]['edw']}")
     check('1440: the panel is 100 characters as before', got[1440]['cols'] == 100 and abs(got[1440]['w'] - 541) <= 2, got[1440])
     check('the code is 380 at least, or as wide as without vim', all(got[w]['edw'] >= min(380, usual[w]['edw']) for w in sizes) and got[1000]['edw'] >= 380, {w: got[w]['edw'] for w in sizes})
     check('the panel is never narrower than usual, and does grow at 1000', all(got[w]['w'] >= usual[w]['w'] for w in sizes) and got[1000]['w'] > usual[1000]['w'], {w: got[w]['w'] for w in sizes})
     check('vim fits the panel at any width', all(b['wide'] and b['cols'] * b['cell'] <= b['root'] + .5 and b['over'] < 1 and b['ed'] <= b['left'] for b in got.values()), got)
-    pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.7); quit_vim(pg); time.sleep(.4)
+    pg.set_viewport_size({'width': 1440, 'height': 900}); settled(pg); quit_vim(pg); settled(pg)
 
 def looks(pg):
     st = "(e => { const c = getComputedStyle(e); return [c.backgroundColor, c.boxShadow, c.animationName]; })(document.querySelector('#term .tc span'))"
@@ -116,14 +131,14 @@ def looks(pg):
 def with_git(pg, s):
     open(os.path.join(s.dir, 'code.ts'), 'a').write('// ещё\n'); n = len(git(s.dir, 'log', '--format=%h').split())
     term_run(pg, 'git commit -a', end=False); ok = waits(pg, "tm.m.alt && $('term').classList.contains('alt')", 'the editor', 6); check('git commit without -m opens the editor', ok)
-    if ok: time.sleep(.4); keys(pg, 'ifrom vim'); key(pg, 'Escape'); keys(pg, ':wq\r')
+    if ok: settled(pg); keys(pg, 'ifrom vim'); key(pg, 'Escape'); keys(pg, ':wq\r')
     ended(pg); r = git(s.dir, 'log', '--format=%s').splitlines(); check('after :wq the commit is there', len(r) == n + 1 and r[0] == 'from vim', r[:2])
-    time.sleep(.4); term_run(pg, 'clear'); was = box(pg); ev(pg, '__wide = 0'); term_run(pg, 'git log', end=False)
-    ok = waits(pg, "tm.busy && tm.m.text(tm.m.rows.at(-1)) === ':'", 'less', 5); check('git log waits in less', ok); a = row(pg, 0); key(pg, 'Space', .4); b = row(pg, 0); mid = box(pg)
+    settled(pg); term_run(pg, 'clear'); was = box(pg); ev(pg, '__wide = 0'); term_run(pg, 'git log', end=False)
+    ok = waits(pg, "tm.busy && tm.m.text(tm.m.rows.at(-1)) === ':'", 'less', 5); check('git log waits in less', ok); a = row(pg, 0); key(pg, 'Space'); turned(pg, a); b = row(pg, 0); mid = box(pg)
     check('a space turns the page', ok and a != b, (a, b)); check('the code has not moved for it', ev(pg, '__wide') == 0 and mid['ed'] == was['ed'] and mid['w'] == was['w'], (was, mid))
     keys(pg, 'q'); check('q leaves it', ended(pg, 4))
-    term_run(pg, 'less code.ts', end=False); ok = waits(pg, "tm.m.alt && $('term').classList.contains('alt')", 'less', 4); time.sleep(.4); a = row(pg, 0); key(pg, 'Space', .4); b = row(pg, 0); keys(pg, 'q')
-    check('less of a file: the second screen, a page, q', ok and a.startswith('function step1(') and a != b and ended(pg, 4), (a, b)); time.sleep(.4)
+    term_run(pg, 'less code.ts', end=False); ok = waits(pg, "tm.m.alt && $('term').classList.contains('alt')", 'less', 4); settled(pg); a = row(pg, 0); key(pg, 'Space'); turned(pg, a); b = row(pg, 0); keys(pg, 'q')
+    check('less of a file: the second screen, a page, q', ok and a.startswith('function step1(') and a != b and ended(pg, 4), (a, b)); settled(pg)
     term_run(pg, 'echo $?:$PAGER:$GIT_PAGER:$GIT_EDITOR.'); check('no pager and no editor forced on the shell', log(pg)[-2] == '0:::.', log(pg)[-3:])
 
 def vims(pids): return [p for p, v in alive(pids).items() if 'vim' in v]
