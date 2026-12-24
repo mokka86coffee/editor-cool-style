@@ -63,21 +63,24 @@ function cardPlace(el, code, line, col, foot) {
   el.style.left = Math.max(12, Math.min(x - 50, hr.width - el.offsetWidth - 16)) + 'px'; el.style.top = Math.max(8, down ? y1 + 8 : y0 - 8 - el.offsetHeight) + 'px';
   el.focus({ preventScroll: true });
 }
+// a key in a card window: Esc closes it, Enter does its job (go), the arrows and PageUp/PageDown scroll the code, ← → and Tab turn to the next one (turn).
+// Without go or turn those keys are not the card's: they go on to the page
+function cardKey(e, code, close, go, turn) {
+  const k = e.key;
+  if (k === 'Escape') close(true);
+  else if (go && k === 'Enter') go();
+  else if (k === 'ArrowDown' || k === 'ArrowUp') code.scrollTop += (k === 'ArrowDown' ? 3 : -3) * 19;
+  else if (k === 'PageDown' || k === 'PageUp') code.scrollTop += (k === 'PageDown' ? 1 : -1) * code.clientHeight * .8;
+  else if (turn && (k === 'ArrowRight' || k === 'ArrowLeft' || k === 'Tab')) turn(k === 'ArrowLeft' || (k === 'Tab' && e.shiftKey) ? -1 : 1);
+  else return;
+  e.preventDefault(); e.stopPropagation();
+}
 function dfClose(back) { if ($('df').hidden) return; $('df').hidden = true; df.seq++; if (back && cur) ta.focus({ preventScroll: true }); }
 async function dfGo() {
   const b = df.defs[df.i]; if (!b) return; dfClose(); await openFile(b.path);
   if (cur && cur.path === b.path) { gotoLine(b.line); const c = lineText(Math.min(b.line, nLines) - 1, ta.value).search(new RegExp('(?<![\\p{L}\\p{N}_$])' + df.name.replace(/\$/g, '\\$') + '(?![\\p{L}\\p{N}_$])', 'u')); if (c >= 0) { const s = starts[Math.min(b.line, nLines) - 1] + c; ta.setSelectionRange(s, s + df.name.length); draw(); } }
 }
-$('df').addEventListener('keydown', e => {
-  const code = $('dfCode'), many = df.defs.length > 1; let hit = true;
-  if (e.key === 'Escape') dfClose(true);
-  else if (e.key === 'Enter') dfGo();
-  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') code.scrollTop += (e.key === 'ArrowDown' ? 3 : -3) * 19;
-  else if (e.key === 'PageDown' || e.key === 'PageUp') code.scrollTop += (e.key === 'PageDown' ? 1 : -1) * code.clientHeight * .8;
-  else if (many && (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Tab')) { df.i = (df.i + (e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey) ? -1 : 1) + df.defs.length) % df.defs.length; dfPaint(); }
-  else hit = false;
-  if (hit) { e.preventDefault(); e.stopPropagation(); }
-});
+$('df').addEventListener('keydown', e => cardKey(e, $('dfCode'), dfClose, dfGo, df.defs.length > 1 && (by => { df.i = (df.i + by + df.defs.length) % df.defs.length; dfPaint(); })));
 $('df').addEventListener('focusout', e => { if (!$('df').contains(e.relatedTarget) && document.hasFocus()) dfClose(); });   // anything else taking the keyboard closes it
 // a key or a press anywhere while the answer is on its way (typing, Esc, a click in the tree, the search window) cancels it:
 // the card opens only on a page left as it was at the click. A modifier alone does not count, nor the key or click that asked

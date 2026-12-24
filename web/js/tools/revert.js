@@ -56,16 +56,7 @@ ta.addEventListener('mousedown', e => {
   e.preventDefault(); marksNow(); const h = rvMarkAt(e); if (h) rvOpen(h);   // the marks are counted afresh: the last keystroke may not be in them yet
 });
 spotHover.push(at => ta.classList.toggle('on-mark', !!at && rvStrip(at.left) && at.line >= 0 && at.line < nLines && !!rvHunkAt(at.line)));   // the hand over a mark (revert.css), once per frame
-$('rv').addEventListener('keydown', e => {
-  if (sess) return;                                        // the session card has the keyboard (net.js)
-  const code = $('rvCode'), mod = e.metaKey || e.ctrlKey || e.altKey; let hit = true;
-  if (e.key === 'Escape') rvClose(true);
-  else if (e.key === 'Enter' && !mod) rvGo();
-  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') code.scrollTop += (e.key === 'ArrowDown' ? 3 : -3) * 19;
-  else if (e.key === 'PageDown' || e.key === 'PageUp') code.scrollTop += (e.key === 'PageDown' ? 1 : -1) * code.clientHeight * .8;
-  else hit = false;
-  if (hit) { e.preventDefault(); e.stopPropagation(); }
-});
+$('rv').addEventListener('keydown', e => { if (!sess) cardKey(e, $('rvCode'), rvClose, !(e.metaKey || e.ctrlKey || e.altKey) && rvGo); });   // sess: the session card has the keyboard (net.js)
 $('rv').addEventListener('focusout', e => { if (!rv.busy && !$('rv').contains(e.relatedTarget) && document.hasFocus()) rvClose(); });   // anything else taking the keyboard closes it
 $('rvX').addEventListener('click', () => rvClose(true)); $('rvGo').addEventListener('click', rvGo);
 addEventListener('resize', () => rvClose());
