@@ -1,4 +1,4 @@
-# The faint line numbers left of the code (#nums, view.js): each stands at its own line after a scroll, Enter, a deleted line, another tab; typing writes
+# The line numbers left of the code (#nums, view.js): each stands at its own line after a scroll, Enter, a deleted line, another tab; typing writes
 # nothing there; the code has not moved; they are neither selected nor copied.
 #   python3 .claude/tests/line_nums.py
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -39,9 +39,9 @@ with browser() as br:
     check('the strip is as wide as the script takes it', ev(pg, "parseFloat(getComputedStyle(edBody).paddingLeft) === GUT"))
     for k in range(4):
         p = ev(pg, PLACE); check(f'step {k} of Cmd+E: the code at the left edge of its field, no side scroll', abs(p[0]) < .6 and p[1] <= 0, p); right(f'step {k} of Cmd+E'); key(pg, 'Meta+e', .8)
-    # ---- large and bright enough to read: as large as the code, whatever its size; and beside the tree of functions in the whole window ----
-    SIZE = "(() => { const n = getComputedStyle($('nums')); return [parseFloat(n.fontSize) / parseFloat(getComputedStyle(hl).fontSize), +(n.color.match(/[/,] *([.0-9]+)\\)$/) || [0, 1])[1]]; })()".replace("$(", G + "(")
-    for z in (0, 99): ev(pg, f"(setSize({z}), 0)"); time.sleep(.3); q = ev(pg, SIZE); check(f'size {z}: the numbers are as large as the code', .99 <= q[0] <= 1.01 and .3 <= q[1] <= .4, q)
+    # ---- the colour and the font the owner chose; as large as the code, whatever its size; and beside the tree of functions in the whole window ----
+    SIZE = "(() => { const n = getComputedStyle($('nums')); return [parseFloat(n.fontSize) / parseFloat(getComputedStyle(hl).fontSize), n.color, n.fontFamily, getComputedStyle($('nums').querySelector('b')).color.endsWith(' / 0.4)')]; })()".replace("$(", G + "(")
+    for z in (0, 99): ev(pg, f"(setSize({z}), 0)"); time.sleep(.3); q = ev(pg, SIZE); check(f'size {z}: the numbers are as large as the code, in their own colour and font, that of the caret whitish', .99 <= q[0] <= 1.01 and q[1:] == ['rgba(39, 110, 161, 0.77)', 'Papyrus, fantasy', True], q)
     ev(pg, "(setSize(0), 0)"); open_file(pg, 'big.ts')
     for k in range(4):
         if ev(pg, "document.documentElement.classList.contains('edfull')"): break
@@ -73,7 +73,7 @@ with browser() as br:
     g = pg.evaluate(GAP); seen = {k for _, k, _ in g}; check('no mark of the margin touches a number', {'::before', '::after', 'dot', 'dl'} <= seen and all(v >= 1.5 for *_, v in g), g)
     open_file(pg, 'big.ts')
     WIDE = "() => { const b = document.getElementById('nums'), r = document.createRange(); r.selectNodeContents(b); return +(r.getBoundingClientRect().left - edBody.getBoundingClientRect().left).toFixed(1); }"
-    for n in (5000, 11000):
+    for n in (4000, 11000, 10000):   # 0 and 4: the widest digits of Papyrus
         put(n); fit = []
         for z in (0, 99):
             for f in range(10): pg.evaluate("([f, z]) => { setFont(f); setSize(z); }", [f, z]); time.sleep(.35); put(n); fit.append(pg.evaluate(WIDE))

@@ -41,7 +41,8 @@ function measure() {
     const fw = +cs.fontWeight || 400, d = w(fw) - w(fw + 100), ls = parseFloat(cs.letterSpacing) || 0;
     document.documentElement.style.setProperty('--code-bls', (ls + (Math.abs(d) < 0.003 ? 0 : d)).toFixed(3) + 'px'); }
   { const cs = getComputedStyle(hl); TAB = +cs.tabSize || 4; wideW.clear(); lineW = new Map(); plainC.clear(); wideCtx.font = cs.font;
-    wideCtx.letterSpacing = '0px'; NW = wideCtx.measureText('0').width || 5; $('nums').style.setProperty('--nw', (NW / parseFloat(cs.fontSize) || .6).toFixed(3)); wideCtx.letterSpacing = cs.letterSpacing; gutPut();
+    wideCtx.letterSpacing = '0px'; NW = wideCtx.measureText('0').width || 5; wideCtx.font = `${cs.fontWeight} ${cs.fontSize} ${getComputedStyle($('nums')).fontFamily}`;
+    for (const d of '0123456789') NW = Math.max(NW, wideCtx.measureText(d).width); wideCtx.font = cs.font; wideCtx.letterSpacing = cs.letterSpacing; gutPut();   // NW: the widest digit of the code's font and of the numbers' own
     // Latin, Greek and Cyrillic letters are as wide as ASCII in a monospaced font: then only the other characters make a line wider than its length
     const same = ch => Math.abs(wideCtx.measureText(ch).width - CHW) < CHW * .02;
     WIDE = same('é') && same('ω') && same('ж') ? '[^\\x00-\\x7f\\u00a0-\\u04ff]' : '[^\\x00-\\x7f]'; }
