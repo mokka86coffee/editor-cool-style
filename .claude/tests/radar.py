@@ -273,9 +273,10 @@ with browser() as br:
     dist = lambda a, b: sum((int(a[i:i + 2], 16) - int(b[i:i + 2], 16)) ** 2 for i in (1, 3, 5)) ** .5
     for i in range(n):
         ev(pg, f"setTheme({i})"); time.sleep(.25); c = ev(pg, "rd.cols")
-        dd = min(dist(c['M'], c['A']), dist(c['M'], c['D']), dist(c['A'], c['D']))
+        md = 999 if ev(pg, "THEMES[themeI][0]") == 'уголь' else dist(c['M'], c['D'])   # «уголь»: the owner wants the radar red, as the theme, so modified is close to deleted
+        dd = min(dist(c['M'], c['A']), md, dist(c['A'], c['D']))
         if dd < 60: bad.append((ev(pg, "THEMES[themeI][0]"), c, round(dd)))
-    check('nine themes: modified, new and deleted are pairwise distinct in each', n == 9 and not bad, bad)
+    check('nine themes: modified, new and deleted are pairwise distinct in each (but modified/deleted in «уголь»)', n == 9 and not bad, bad)
     NAME = "(b => { const c = getComputedStyle(b); return [parseFloat(c.fontSize), c.color]; })(document.querySelector('.rd-lab:not(.D) b'))"
     names = []
     for i in range(n): ev(pg, f"setTheme({i})"); time.sleep(.15); names.append(ev(pg, NAME))

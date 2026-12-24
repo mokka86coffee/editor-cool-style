@@ -8,7 +8,7 @@
 #rdHit[hidden] { display: none; }
 #rdHit .rd-hit { pointer-events: auto; cursor: var(--mcp); }
 #rdHit path.rd-hit { pointer-events: stroke; }
-.hero.rd-on #ring:not(.err) { filter: hue-rotate(var(--rdh, 0deg)); }   /* the ring takes the radar colour: the theme's own, orange where it has none; the error look (#ring.err) wins */
+.hero.rd-on #ring:not(.err) { filter: hue-rotate(var(--rdh, 0deg)) var(--rds, ); }   /* the ring takes the radar colour: the theme's own, orange where it has none; the error look (#ring.err) wins */
 #rd { position: absolute; inset: 0; pointer-events: none; }
 #rd[hidden] { display: none; }
 #rdLabs { position: absolute; inset: 0; }
