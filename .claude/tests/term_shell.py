@@ -15,7 +15,6 @@ ROW = "$('tmPs').textContent + $('tmA').textContent + $('tmCur').textContent + $
 HID = "$('tmPs').textContent.includes('скрытый ввод')"
 NEW = 'оболочка завершилась · следующая команда откроет новую'
 FRESH = 'новая оболочка: переменные сброшены'
-STILL = "matchMedia = (m => q => q.includes('reduced-motion') ? Object.assign(new EventTarget(), {matches: true, media: q}) : m(q))(matchMedia.bind(window));"   # no decoding effect: the text is there at once
 
 def log(pg): return pg.evaluate('async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); return ' + LOG + '; }')   # the view draws once a frame
 def enter(pg, text): pg.focus('#tmIn'); pg.keyboard.insert_text(text); key(pg, 'Enter', .05)

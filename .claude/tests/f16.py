@@ -3,13 +3,9 @@
 # messages after the save are those of the fixed text. «формат» off: saved as typed, no `fix`. An edit while `fix` is on its way: the answer
 # is thrown away, the buffer is saved as it is. A .go file: no `fix`.
 #   python3 .claude/tests/f16.py
-import shutil
 from beacon_test import *
 
-TS = os.environ.get('BEACON_TEST_TS') or '/Users/evgenijminko/sandbox/saga-playground/node_modules/typescript'
-if not os.path.isfile(os.path.join(TS, 'lib', 'tsserver.js')) or not shutil.which('node'):
-    print('f16: 0 passed, 0 failed (skipped: no typescript)'); raise SystemExit(0)
-
+need_ts('f16')
 STUB = r"""class ESLint {
   constructor(o) { this.cwd = o.cwd; this.fix = !!o.fix; }
   async lintText(text, o) {
@@ -24,22 +20,19 @@ module.exports = { ESLint };
 """
 A = "import { c } from './c';\nimport { useless } from './b';\nimport { b } from './b';\nvar x = b + c;\nconsole.log(x);\nexport { x };\n"
 FIXED = "import { c } from './c';\nimport { b } from './b';\nlet x = b + c;\nconsole.log(x);\nexport { x };\n"
-d = project({'tsconfig.json': '{"compilerOptions":{"strict":true,"module":"esnext","moduleResolution":"bundler","target":"es2020","noEmit":true}}',
+d = project({'tsconfig.json': TSCONFIG,
              'package.json': '{"name":"p"}', 'node_modules/eslint/package.json': '{"name":"eslint","main":"index.js"}', 'node_modules/eslint/index.js': STUB,
              'a.ts': A, 'off.ts': A, 'slow.ts': '// SLOW\n' + A, 'b.ts': 'export const b = 1, useless = 2;\n', 'c.ts': 'export const c = 3;\n',
              'app.go': 'package main\n\nfunc main() {\n}\n'})
-os.symlink(TS, os.path.join(d, 'node_modules', 'typescript'))
+link_ts(d)
 disk = lambda n: open(os.path.join(d, n)).read()
 
-def ops(pg, op): return ev(pg, f"__ops.filter(x => x === '{op}').length")
 def at_end(pg, s): ev(pg, "(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); })()"); pg.keyboard.type(s)
 
 binary = build()
 with browser() as br:
     srv = start(binary, d, cwd=REPO)
-    HOOK = """(() => { window.__ops = []; const s0 = WebSocket.prototype.send;
-      WebSocket.prototype.send = function (m) { let op = ''; try { op = JSON.parse(m).op; } catch (e) {} __ops.push(op); return s0.call(this, m); }; })()"""
-    pg = page(br, srv.url, HOOK); ready(pg)
+    pg = page(br, srv.url, OPS); ready(pg)
     t0 = time.time()                                                     # the services start with the project: wait until both answer
     while time.time() - t0 < 60:
         r = pg.evaluate("call('fix', { path: 'warm.ts', text: \"import { c } from './c';\\nvar q = 1;\\nexport { q };\\n\" })")

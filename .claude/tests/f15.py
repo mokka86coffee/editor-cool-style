@@ -3,13 +3,10 @@
 # an edited line loses its mark; a .go file asks nothing; a Live value and a mark share a line; typing 30 keys in 5000 lines with 50 messages within +25 % of typing without them.
 # ESLint here is a stub module in node_modules/eslint (the real one is not on this machine).
 #   python3 .claude/tests/f15.py        (F15_SHOT=<dir>: f15-a.png «лёд» + Martian Mono + one size up, f15-b.png the lines ×2, f15-c.png default theme)
-import json, shutil, subprocess
+import json, subprocess
 from beacon_test import *
 
-TS = os.environ.get('BEACON_TEST_TS') or '/Users/evgenijminko/sandbox/saga-playground/node_modules/typescript'
-if not os.path.isfile(os.path.join(TS, 'lib', 'tsserver.js')) or not shutil.which('node'):
-    print('f15: 0 passed, 0 failed (skipped: no typescript)'); raise SystemExit(0)
-
+need_ts('f15')
 STUB = r"""class ESLint {
   constructor(o) { this.cwd = o.cwd; }
   async lintText(text, o) {
@@ -44,14 +41,13 @@ REACT = ("export function useState<T>(v: T): [T, (v: T) => void] { return [v, ()
 def tsl(n, errs, warns=()):                                                                   # n lines: a TypeScript error on each of errs, an ESLint warning on each of warns
     return ''.join(f"export const error_on_line_{i}: number = 'line {i}';\n" if i in errs else f'console.log({i});\n' if i in warns else f'export const v{i} = {i};\n' for i in range(1, n + 1))
 BIG = ''.join((f'console.log({i});\n' if 2440 <= i < 2540 and i % 2 == 0 else f'export const v{i} = {i};\n') for i in range(5000))
-d = project({'tsconfig.json': '{"compilerOptions":{"strict":true,"module":"esnext","moduleResolution":"bundler","target":"es2020","jsx":"preserve","noEmit":true}}',
+d = project({'tsconfig.json': TSCONFIG,
              'package.json': '{"name":"p"}', 'node_modules/eslint/package.json': '{"name":"eslint","main":"index.js"}', 'node_modules/eslint/index.js': STUB,
              'app.ts': APP, 'live.js': 'const a = 2;\nconsole.log(a * 3);\n', 'screen.tsx': SCREEN, 'react.ts': REACT, 'big.ts': BIG, 'pins.ts': tsl(40, {8, 28}, {18}), 'two.ts': tsl(40, {15, 16, 25}), 'five.ts': tsl(40, {24, 25, 26, 27, 28}), 'top.ts': tsl(30, {1, 2}),
              'app.go': 'package main\n\nfunc main() {\n}\n'})
-os.symlink(TS, os.path.join(d, 'node_modules', 'typescript'))
+link_ts(d)
 SHOT = os.environ.get('F15_SHOT')
 
-def ops(pg, op): return ev(pg, f"__ops.filter(x => x === '{op}').length")
 def frame(pg): pg.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r())))")
 NOTES = """(() => { const out = new Map(); for (const u of hl.querySelectorAll('.sp-u, .sp-line')) { const L = [...hl.children].indexOf(u.closest('.l')) + hlTop + 1;
   const sev = u.classList.contains('error') ? 'error' : 'warn', o = out.get(L) || [L, '', cur.dg && cur.dg.by && cur.dg.by.has(L) ? [...new Set(cur.dg.by.get(L).map(dgText))].join(' | ') : ''];
@@ -71,9 +67,7 @@ def to_end_of(pg, line):
 binary = build()
 with browser() as br:
     srv = start(binary, d, cwd=REPO)
-    HOOK = """(() => { window.__ops = []; window.__sent = []; const s0 = WebSocket.prototype.send;
-      WebSocket.prototype.send = function (m) { let op = ''; try { const o = JSON.parse(m); op = o.op; __sent.push([op, o.src || '', (o.text || '').length, m.length]); } catch (e) {} __ops.push(op); return s0.call(this, m); }; })()"""
-    pg = page(br, srv.url, HOOK); ready(pg)
+    pg = page(br, srv.url, OPS); ready(pg)
     open_file(pg, 'app.ts'); time.sleep(.3)
     check('opening a file: no `diag`', ops(pg, 'diag') == 0, ops(pg, 'diag'))
 
@@ -253,7 +247,6 @@ with browser() as br:
     ev(pg, "(() => { ta.setSelectionRange(0, 0); queueDraw(); })()")
     # Подсказки после сохранения, правка 2: bubbles that would overlap stand in a column, in line order, off the group's lines; the lowest keeps the
     # comic tail, the rest a line number and a thin lead to their place; at the top edge the column goes under the group; all inside the field
-    TSHOT = os.environ.get('TIPS_SHOT')
     def stack(where, ps, lines):
         pl = {q['line']: q for q in places(pg)}; f = ev(pg, "spotPins.field()")
         check(f'{where}: a bubble for each of {lines}', sorted(p['line'] for p in ps) == lines, ps)
@@ -272,9 +265,9 @@ with browser() as br:
     pg.mouse.move(5, 5); save_at(pg, 'two.ts'); ps = pins_n(pg, 3)
     stack('две соседние строки (15, 16)', [p for p in ps if p['line'] in (15, 16)], [15, 16])
     check('... отдельная строка 25: свой пузырёк с хвостиком', [p['tx'] is not None and not p['stk'] for p in ps if p['line'] == 25] == [True], ps)
-    if TSHOT: time.sleep(.3); pg.screenshot(path=os.path.join(TSHOT, 'two.png'))
+    shot(pg, 'TIPS_SHOT', 'two.png')
     key(pg, 'Escape'); save_at(pg, 'five.ts'); ps = pins_n(pg, 5); stack('пять подряд (24–28)', ps, [24, 25, 26, 27, 28])
-    if TSHOT: time.sleep(.3); pg.screenshot(path=os.path.join(TSHOT, 'five.png'))
+    shot(pg, 'TIPS_SHOT', 'five.png')
     pg.set_viewport_size({'width': 760, 'height': 900}); wait(pg, "innerWidth === 760", 'the window to narrow'); time.sleep(.4); ps = pins_n(pg, 5)
     stack('760 px: пять подряд', ps, [24, 25, 26, 27, 28])
     pg.set_viewport_size({'width': 1440, 'height': 900}); wait(pg, "innerWidth === 1440", 'the window to widen')
@@ -298,7 +291,7 @@ with browser() as br:
     if [p for p in ps if p['line'] == 12]: wide('после сохранения', '#dgPins .dg-pin[data-line="12"]', 6)
     sh = [p for p in ps if p['line'] == 20]
     check('a short message (20 chars): as narrow as its text', sh and sh[0]['box'][2] - sh[0]['box'][0] < ev(pg, f"{W42}(document.querySelector('#dgPins .dg-pin'))"), sh)
-    if TSHOT: time.sleep(.3); pg.screenshot(path=os.path.join(TSHOT, 'wide.png'))
+    shot(pg, 'TIPS_SHOT', 'wide.png')
     key(pg, 'Escape'); ev(pg, "(() => { const dg = cur.dg; dg.ts = window.__ts; dgIndex(dg); ta.setSelectionRange(0, 0); queueDraw(); })()")
     # Доработка по ревью 19.12: А — не поверх git-экрана и окон над редактором; Б — не возвращаются с вкладкой, не взводятся у фонового файла;
     # В — идут за полем при смене его высоты и «коде на весь экран»; Г — три группы цепочкой: ни одного пересечения, всё в поле

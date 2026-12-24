@@ -7,7 +7,6 @@ from beacon_test import *
 URL = pathlib.Path(REPO, 'web', 'index.html').as_uri()
 # counts requestAnimationFrame calls made from meter.js
 RAF = "(() => { const r = window.requestAnimationFrame.bind(window); window.__mr = 0; window.requestAnimationFrame = f => { if (/meter\\.js/.test(new Error().stack || '')) __mr++; return r(f); }; })()"
-STILL = ";(mm => { window.matchMedia = q => /reduced-motion/.test(q) ? { matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : mm(q); })(window.matchMedia.bind(window))"
 LINE = "(document.getElementById('fpsMeter') || {}).textContent || ''"
 with browser() as br:
     pg = page(br, URL, init=RAF)

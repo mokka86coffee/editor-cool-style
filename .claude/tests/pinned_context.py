@@ -1,20 +1,25 @@
-import asyncio,re
-from playwright.async_api import async_playwright
-url=re.search(r'open:\s+(\S+)',open('/tmp/beacon.log').read()).group(1)
-async def main():
-    async with async_playwright() as p:
-        b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
-        ctx=await b.new_context(viewport={'width':1440,'height':810}); await ctx.route(re.compile(r'binance|bybit|open-meteo|bigdatacloud'),lambda r:r.fulfill(status=400,body='{}'))
-        pg=await ctx.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e))); await pg.goto(url); await pg.wait_for_timeout(1500); ev=pg.evaluate; K=pg.keyboard
-        await K.type('ctx.ts'); await pg.wait_for_timeout(300); await K.press('Enter'); await pg.wait_for_timeout(700)
-        st="stick.hidden?'none':[...stick.children].map(s=>s.dataset.l+': '+s.textContent.replace(/^\\d+/,'').trim().slice(0,46))"
-        lh=await ev("parseFloat(getComputedStyle(ed).getPropertyValue('--lh'))")
-        for top in (0,1,4,9,17,20,33,45,48,52,60):
-            await ev(f"document.querySelector('.ed-body').scrollTop={top}*{lh}"); await pg.wait_for_timeout(120); print(f'top line {top+1}:',await ev(st))
-            if top==20: await pg.screenshot(path='/home/claude/stick.png',clip={'x':250,'y':30,'width':800,'height':230})
-        await ev(f"document.querySelector('.ed-body').scrollTop=20*{lh}"); await pg.wait_for_timeout(150)
-        fm=await ev("[getComputedStyle(stick.children[0]).fontSize===getComputedStyle(hl).fontSize, Math.round(stick.children[0].getBoundingClientRect().left)===Math.round(hl.getBoundingClientRect().left), stick.children[0].getBoundingClientRect().height]"); print('same font, same left edge, row height:',fm,lh)
-        await pg.click('#stick .sl:nth-child(2)'); await pg.wait_for_timeout(300); print('click on 2nd pinned line ->',await ev("pos.textContent"),'| focus',await ev("document.activeElement.id"))
-        await K.press('Control+p'); await K.type('ctx.py'); await pg.wait_for_timeout(300); await K.press('Enter'); await pg.wait_for_timeout(600); await ev(f"document.querySelector('.ed-body').scrollTop=20*{lh}"); await pg.wait_for_timeout(150); print('python:',await ev(st))
-        print('errors',errs); await b.close()
-asyncio.run(main())
+# The pinned lines over the code (#stick, web/js/editor/view.js): the lines that open the blocks the top row sits in, outermost first, by
+# indentation, so for Python too; «} else {» stands for its if; a statement carried over is not a block; the text lies on the code's own
+# column with its font; a click goes to the line and keeps the keys in the code.
+#   python3 .claude/tests/pinned_context.py
+from beacon_test import *
+
+pad = lambda s, n: ''.join(f'{s}step({i});\n' for i in range(n))
+TS_ = ('function outer() {\n  if (ready) {\n' + pad('    ', 20) + '  } else {\n' + pad('    ', 20) + '  }\n  const long = first +\n    second;\n' + pad('  ', 20) + '}\n' + pad('', 60))
+PY = 'class Box:\n    def run(self):\n        for x in y:\n' + pad('            ', 40) + pad('', 60)
+STICK = "$('stick').hidden ? [] : [...$('stick').children].map(s => [+s.dataset.l, s.textContent.replace(/^\\d+/, '').trim()])"
+def top(pg, n):                                                               # line n is the first one at the top of the code; what is pinned then
+    ev(pg, f"edBody.scrollTop = {n - 1} * LH"); pg.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r())))"); return ev(pg, STICK)
+F, IF, ELSE = [1, 'function outer() {'], [2, 'if (ready) {'], [23, '} else {']
+with browser() as br:
+    srv = start(build(), project({'ctx.ts': TS_, 'ctx.py': PY})); pg = page(br, srv.url); ready(pg); open_file(pg, 'ctx.ts')
+    for n, want, what in ((1, [], 'the very top: nothing'), (10, [F, IF], 'inside if: the function and the if'), (30, [F, ELSE], 'inside else: the else, not the if'),
+                          (50, [F], 'after the block and a carried-over statement: the function only'), (75, [], 'outside the function: nothing')):
+        got = top(pg, n); check(what, got == want, got)
+    top(pg, 10); same = ev(pg, "(s => { const a = getComputedStyle(s), b = getComputedStyle(hl); return [a.fontSize === b.fontSize, a.fontFamily === b.fontFamily, Math.abs(s.getBoundingClientRect().left - hl.getBoundingClientRect().left) < 1, Math.abs(s.getBoundingClientRect().height - LH) < 1]; })($('stick').children[0])")
+    check('the font, the left edge and the row height are those of the code', all(same), same)
+    pg.click('#stick .sl:nth-child(2)'); at = ev(pg, "[ta.value.slice(0, ta.selectionStart).split('\\n').length, document.activeElement.id]")
+    check('a click on the second pinned line: the caret on line 2, the focus in the code', at == [2, 'ta'], at)
+    open_file(pg, 'ctx.py'); got = top(pg, 20); check('Python', got == [[1, 'class Box:'], [2, 'def run(self):'], [3, 'for x in y:']], got)
+    check('no page errors', not pg.errs, pg.errs)
+done('pinned_context')

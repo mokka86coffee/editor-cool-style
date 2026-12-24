@@ -1,32 +1,27 @@
-import asyncio,re,subprocess
-from playwright.async_api import async_playwright
-url=re.search(r'open:\s+(\S+)',open('/tmp/beacon.log').read()).group(1)
-sh=lambda c: subprocess.run(c,shell=True,capture_output=True,text=True,cwd='/tmp/crepo').stdout.strip()
-async def main():
-    async with async_playwright() as p:
-        b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
-        ctx=await b.new_context(viewport={'width':1440,'height':810}); await ctx.route(re.compile(r'binance|bybit|open-meteo|bigdatacloud'),lambda r:r.fulfill(status=400,body='{}'))
-        pg=await ctx.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e))); await pg.goto(url); await pg.wait_for_timeout(1500); ev=pg.evaluate; K=pg.keyboard; await K.press('Escape')
-        await ev("localStorage.setItem('beacon-commit-push','0'); localStorage.removeItem('beacon-commit-msg')")
-        st="[cm.className, cmState.textContent]"; out="cmOut.innerText.split('\\n')"; files="[...cmFiles.querySelectorAll('label')].map(l=>(l.querySelector('input').checked?'[x] ':'[ ] ')+l.innerText.replace(/\\s+/g,' '))"
-        print('A. open: hooks start by themselves')
-        await pg.click('#cmBtn'); await pg.wait_for_timeout(450); print('  0.45s:',await ev(st),await ev(out)); await pg.screenshot(path='/home/claude/cmA1.png')
-        await K.type('ранний Enter'); await K.press('Enter'); await pg.wait_for_timeout(150); print('  Enter while checks run:',await ev(st))
-        await pg.wait_for_timeout(3000); print('  later:',await ev(st)); print('  console:',await ev(out)); print('  HEAD:',sh("git log --format='%s' -1"),'| status:',sh('git status --short') or 'clean')
-        await K.press('Escape')
-        print('B. failing check, fix, retry, prefill, push')
-        sh("echo FAIL >> a.txt; echo 2 >> b.txt"); await K.press('Alt+k'); await pg.wait_for_timeout(2200); print('  failed:',await ev(st),await ev(out+".slice(-2)"))
-        sh("git checkout -q a.txt 2>/dev/null; git reset -q; sed -i '/FAIL/d' a.txt; echo ok >> a.txt"); await pg.click('#cmGo'); await pg.wait_for_timeout(2600); print('  retried → ready:',await ev(st),'| prefilled message:',repr(await ev("cmMsg.value")),'| files:',await ev(files)); await pg.screenshot(path='/home/claude/cmB.png')
-        await pg.check('#cmPush'); await pg.click('#cmMsg'); await K.press('End'); await K.type('вторая'); await pg.click('#cmGo'); await pg.wait_for_timeout(2200); print('  saved+pushed:',await ev(st),await ev(out+".slice(-4)")); print('  HEAD:',sh("git log --format='%s' -1"),'| ahead of origin:',sh('git rev-list --count origin/main..HEAD'))
-        await K.press('Escape')
-        print('C. untick a file while git waits → checks restart → commit without it')
-        sh("echo 3 >> a.txt; echo 3 >> b.txt"); await pg.uncheck('#cmPush') if False else None; await ev("localStorage.setItem('beacon-commit-push','0')"); await K.press('Alt+k'); await pg.wait_for_timeout(2400); print('  ready:',await ev(st),await ev(files))
-        await pg.click('#cmFiles label:has-text("a.txt")'); await pg.wait_for_timeout(600); print('  right after untick:',await ev(st)); await pg.wait_for_timeout(2400); print('  ready again:',await ev(st),await ev(files),'| index:',sh('git status --short'))
-        await pg.click('#cmMsg'); await K.press('Control+a'); await K.type('только b'); await K.press('Enter'); await pg.wait_for_timeout(1500); print('  done:',await ev(st),'| HEAD:',sh("git log --format='%s' -1"),'| in commit:',sh("git show --stat --format= HEAD | head -1"),'| left:',sh('git status --short'))
-        await K.press('Escape')
-        print('D. close while git waits → nothing committed, git gone')
-        await K.press('Alt+k'); await pg.wait_for_timeout(2400); await K.type('не будет'); await K.press('Escape'); await pg.wait_for_timeout(900); print('  closed:',await ev("cm.hidden"),'| HEAD:',sh("git log --format='%s' -1"),'| git/editor processes left:',sh("pgrep -f 'git-editor|git .*commit' | wc -l"),'| temp dirs left:',sh("ls -d /tmp/beacon-commit-* 2>/dev/null | wc -l"))
-        print('E. opening takes everything (D144): b.txt staged by hand, a.txt too, all ticked')
-        sh("git reset -q; echo 5 >> b.txt; git add b.txt"); await K.press('Alt+k'); await pg.wait_for_timeout(2400); print('  ',await ev(files),'| message draft kept:',repr(await ev("cmMsg.value"))); await K.press('Escape'); await pg.wait_for_timeout(500)
-        print('errors',errs); await b.close()
-asyncio.run(main())
+# The commit window around its checks: the hooks start at the opening; Enter while they run is kept and the commit follows by itself; the message
+# of a commit that failed, or of a window closed by Esc, is there at the next opening; a tick taken off while git waits starts the hooks again.
+# The rest of the window is in commit_all.py (ticks), commit_term.py (push, failures, a second try), commit_race.py (a cancelled run).
+#   python3 .claude/tests/commit_flow.py
+from beacon_test import *
+
+d = project({'a.txt': 'one\n', 'b.txt': 'one\n'}, git=True); ran = os.path.join(TMP, 'ran'); hook = os.path.join(d, '.git', 'hooks', 'pre-commit')
+os.makedirs(os.path.dirname(hook), exist_ok=True); open(hook, 'w').write(f"#!/bin/sh\necho x >> '{ran}'\nsleep 1.5\n! git diff --cached | grep -q '^+FAIL'\n"); os.chmod(hook, 0o755)
+git = lambda *c: subprocess.run(['git'] + list(c), cwd=d, capture_output=True, text=True, env=git_env()).stdout.strip()
+def put(**f): [open(os.path.join(d, n + '.txt'), 'a').write(t + '\n') for n, t in f.items()]
+runs = lambda: len(open(ran).read().split()) if os.path.exists(ran) else 0
+def phase(pg, p): return waits(pg, f"!$('cm').hidden && cm.phase === '{p}'", p, 15)
+def message(pg, t): pg.focus('#cmMsg'); key(pg, 'Meta+a', .05); pg.keyboard.type(t)
+with browser() as br:
+    srv = start(build(), d); pg = page(br, srv.url, init="localStorage.setItem('beacon-commit-push', '0')"); ready(pg)
+    put(a='two'); key(pg, 'Alt+k'); ok = phase(pg, 'hook') and waits(pg, lambda s: runs() == 1, 'the hook'); check('opening starts the hooks', ok, runs())
+    message(pg, 'early'); key(pg, 'Meta+Enter'); check('Enter while they run: kept', ev(pg, "cm.phase === 'hook' && cm.armed"), ev(pg, "[cm.phase, cm.armed]"))
+    ok = phase(pg, 'done'); check('the commit follows by itself', ok and git('log', '-1', '--format=%s') == 'early' and runs() == 1, (git('log', '-1', '--format=%s'), runs())); key(pg, 'Escape')
+    put(a='FAIL'); key(pg, 'Alt+k'); message(pg, 'kept'); key(pg, 'Meta+Enter'); ok = phase(pg, 'bad'); key(pg, 'Escape')
+    check('a failed check: no commit', ok and git('log', '-1', '--format=%s') == 'early', git('log', '-1', '--format=%s'))
+    git('checkout', '-q', 'HEAD', '--', 'a.txt'); put(a='three', b='two'); n = runs(); key(pg, 'Alt+k'); ok = phase(pg, 'ready')
+    check('opened again: the message is there', ok and ev(pg, "$('cmMsg').value") == 'kept', ev(pg, "$('cmMsg').value"))
+    ev(pg, "[...$('cmFiles').querySelectorAll('input')].find(b => cmList[+b.dataset.i].path === 'a.txt').click()"); ok = waits(pg, lambda s: runs() == n + 2, 'the hooks again') and phase(pg, 'ready')
+    check('a tick taken off while git waits: the hooks run again', ok, (n, runs()))
+    key(pg, 'Escape'); time.sleep(1); check('Esc while git waits: nothing is committed', git('log', '-1', '--format=%s') == 'early', git('log', '-1', '--format=%s'))
+    check('no page errors', not pg.errs, pg.errs)
+done('commit_flow')

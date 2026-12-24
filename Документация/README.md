@@ -27,3 +27,22 @@
 Описания написаны по коду и сверены с ним 2026-12-17; места, которые не удалось подтвердить, помечены «(не проверено)».
 
 В общем файле модуля: назначение; что видит и делает пользователь; правила поведения; данные; подмодули.
+
+## Какие проверки у модуля
+
+Сценарии страницы лежат в `.claude/tests/`. Все по очереди: `python3 .claude/tests/run_all.py`; часть: те же имена через пробел после команды, можно с `*`.
+
+| Модуль | Сценарии |
+|---|---|
+| Окно редактора | `smoke` `d34` `d41` `d42` `d60` `d99` `d134` `draw_count` `esc_default` `f1` `f2` `f3` `f6` `f10` `f13` `f14` `f15` `f16` `f20` `conflict_click` `hist_record` `key_pause` `line_nums` `pinned_context` `row_paint` `tabs` |
+| Дерево функций | `rail_block` `rail_panel` `rail_parse` `rail_rain` |
+| Окно коммита | `commit_all` `commit_flow` `commit_race` `commit_term` `commit_watch` |
+| Окно терминала | `d51` `f21` `term_full` `term_mouse` `term_orphan` `term_screen` `term_shell` `term_stop` `term_view` `term_zle` `terminal` |
+| Окно git | `d58` `git_conflicts` `git_screen` `git_screen_slow_fetch` `head_order` |
+| Палитра и поиск | `d22` `d36` `d46` `d50` `d67` `d68` `d70` `d73` `d83` `d87` `d88` `d89` `d91` `def_page` `f9` `octo` `octo_cost` `pocket_def` `pocket_peek` |
+| Live-запуск | `d38` `d116` `live_close` `live_one` `live_steps` `live_ts_go` |
+| Радар | `d107` `radar` `p1` |
+| Настройки | `d64` `d101` `no_title` `prefs` |
+| Нижняя полоса | `f17` `f18` `idle_timers` `meets` `strip_net` |
+| Сцена | `beam_swing` `d40` `d56` `dg_box` `f7` `f12` `fl_box` `meter`; картинки «до/после» — `scene_px`, запускается отдельно |
+| Сервер и связь | `disconnect_reset` `focus_back` `own_home` `repo_event` `repo_watch` `restart` `root_check` `session_folder` `session_keys` |

@@ -7,7 +7,6 @@ from beacon_test import *
 from term_orphan import sleeps, reap
 
 os.environ['BEACON_TERM'] = 'line'
-STILL = "matchMedia = (m => q => q.includes('reduced-motion') ? Object.assign(new EventTarget(), {matches: true, media: q}) : m(q))(matchMedia.bind(window));"
 def log(pg): return ev(pg, "[...tmLog.querySelectorAll('.tl')].map(e => e.textContent.trimEnd())")
 def run(pg, cmd):                                                             # what is printed under the line of cmd
     n = ev(pg, "tmLog.childElementCount"); term_run(pg, cmd); return log(pg)[n + 1:]

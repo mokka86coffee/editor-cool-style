@@ -89,7 +89,7 @@ with browser() as br:
     seen, back, same = spins(pg, 12)
     check('letters spin: 1-2 at a time, then back to the name; boxes and length unchanged', 1 <= seen <= 2 and back and same, [seen, back, same])
     check('a clean console (D118)', not pg.errs, pg.errs); pg.context.close()
-    pg = page(br, srv.url, init="(mm => { window.matchMedia = q => /reduced-motion/.test(q) ? { matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : mm(q); })(window.matchMedia.bind(window))"); ready(pg)
+    pg = page(br, srv.url, init=STILL); ready(pg)
     if not ev(pg, "$('pal').hidden"): key(pg, 'Escape')
     wait(pg, "rd.lay && rd.chg.length === 4", 'four changes', 15); time.sleep(.5)
     seen, back, same = spins(pg, 9)

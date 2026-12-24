@@ -10,11 +10,7 @@ FILES = {'a.ts': 'const editorLine = 1;\nconst other = 2;\n',
          'lib/b.ts': 'function outer() {\n    if (ok) {\n        callTarget();\n        more();\n    }\n}\n'}
 LONG = 'const s = "' + ''.join(chr(97 + i % 26) for i in range(886)) + '";'        # 900 characters: the preview cuts it at 600 with '…'
 FILES['long.ts'] = LONG + '\nconst t = 1;\n\nconst u = 2;\n'
-SHOT = os.environ.get('POCKET_PEEK_SHOT', '/private/tmp/claude-501/s/908123214627/scratchpad/pocket-peek.png')
 def cards(pg): return ev(pg, "pocket.cards.map(c => [c.code, c.path, c.line])")
-def select_lines(pg, a, b):                                                    # lines a..b of the preview, from the start of a to the end of b
-    return ev(pg, f"""(() => {{ const p = $('pkPrev'), q1 = p.querySelector('.q[data-n="{a}"]'), q2 = p.querySelector('.q[data-n="{b}"]'); if (!q1 || !q2) return '';
-      const r = document.createRange(); r.setStart(q1, 0); r.setEnd(q2, q2.childNodes.length); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return s.toString(); }})()""")
 def select_at(pg, a, oa, b, ob):                                               # from character oa of line a to character ob of line b (as shown; None: its end)
     return ev(pg, f"""(() => {{ const p = $('pkPrev');
       const pt = (n, o) => {{ const q = p.querySelector('.q[data-n="' + n + '"]'), w = document.createTreeWalker(q, NodeFilter.SHOW_TEXT); let t, last = null;
@@ -32,7 +28,7 @@ with browser() as br:
     shown = waits(pg, "!!$('pkPrev').querySelector('.q.hit[data-n=\"3\"]') && $('pkPath').textContent.includes('lib/b.ts')", 'the preview of lib/b.ts:3')
     check('the search shows lib/b.ts:3 in the preview', shown, ev(pg, "$('pkPath').textContent"))
     n0 = len(cards(pg)); q0 = ev(pg, "$('pkIn').value")
-    picked = select_lines(pg, 2, 4)
+    picked = select_lines(pg, 'pkPrev', 2, 4)
     check('three lines are selected in the preview', picked.count('callTarget') == 1, picked)
     key(pg, 'Alt+a', .4)
     cs = cards(pg)
@@ -44,7 +40,7 @@ with browser() as br:
     check('the query got no extra letter', ev(pg, "$('pkIn').value") == q0, ev(pg, "$('pkIn').value"))
     check('the card lies over the peek window', ev(pg, "(() => { const c = pocket.cards[pocket.cards.length - 1].el.getBoundingClientRect(); const e = document.elementFromPoint(c.left + c.width / 2, c.top + 8); return !!(e && e.closest('#pocket')); })()"), '')
     ev(pg, "pocket.cards[pocket.cards.length - 1].el.getAnimations().forEach(a => { if (a.animationName === 'pk-in') a.finish(); })")   # the appear animation does not tick in the test browser
-    time.sleep(.3); pg.screenshot(path=SHOT)
+    shot(pg, 'POCKET_PEEK_SHOT')
     ev(pg, "getSelection().removeAllRanges()"); pg.focus('#pkIn'); key(pg, 'Alt+a', .4)
     check('nothing selected in the preview: no card', len(cards(pg)) == n0 + 1, cards(pg))
     check('and still no extra letter in the query', ev(pg, "$('pkIn').value") == q0, ev(pg, "$('pkIn').value"))
@@ -53,13 +49,13 @@ with browser() as br:
     shown = waits(pg, "!!$('pkPrev').querySelector('.q.hit[data-n=\"2\"]') && $('pkPath').textContent.includes('long.ts')", 'the preview of long.ts:2')
     check('the search shows long.ts:2, the line above it cut with …', shown and ev(pg, "$('pkPrev').querySelector('.q[data-n=\"1\"]').textContent.endsWith('…')"), '')
     def put(): n = len(cards(pg)); key(pg, 'Alt+a', .4); cs = cards(pg); return cs[-1] if len(cs) == n + 1 else None
-    select_lines(pg, 1, 1); c = put()
+    select_lines(pg, 'pkPrev', 1, 1); c = put()
     check('a long line selected whole: all 900 characters, no …', c and c[0] == LONG and c[2] == 1, c and [len(c[0]), c[0][-20:], c[2]])
     select_at(pg, 1, 10, 1, None); c = put()
     check('from character 10 to the shown end: the real tail', c and c[0] == LONG[10:], c and [len(c[0]), c[0][-20:]])
     select_at(pg, 1, 10, 1, 20); c = put()
     check('inside the shown part: the same characters', c and c[0] == LONG[10:20], c)
-    select_lines(pg, 2, 4); c = put()
+    select_lines(pg, 'pkPrev', 2, 4); c = put()
     check('three lines, the middle one blank: no stray space', c and c[0] == 'const t = 1;\n\nconst u = 2;' and c[2] == 2, c)
     select_at(pg, 2, 6, 2, 9); c = put()
     check('a piece inside a painted line: its characters', c and c[0] == 't =' and c[2] == 2, c)

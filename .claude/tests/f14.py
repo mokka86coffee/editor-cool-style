@@ -3,13 +3,10 @@
 # line, one undo takes both back; while the service is on its way the file's words show at once and the service's join them; a .go file sends
 # no `complete` at all; a late answer for another place does not repaint the box; a closed box leaves Tab alone.
 #   python3 .claude/tests/f14.py        (F14_SHOT=<dir>: f14-a.png «лёд» + Martian Mono + one size up, f14-b.png the box ×2, f14-c.png auto-import)
-import shutil, subprocess
+import subprocess
 from beacon_test import *
 
-TS = os.environ.get('BEACON_TEST_TS') or '/Users/evgenijminko/sandbox/saga-playground/node_modules/typescript'
-if not os.path.isfile(os.path.join(TS, 'lib', 'tsserver.js')) or not shutil.which('node'):
-    print('f14: 0 passed, 0 failed (skipped: no typescript)'); raise SystemExit(0)
-
+need_ts('f14')
 HOOKS = ("export function useForceUpdate() { const updater = 1; const forceUpdate = () => {}; return { updater, forceUpdate }; }\n"
          "export function makeWidget(name: string) { return name; }\n")
 VIEW = ("import { useForceUpdate } from './hooks';\n"
@@ -30,15 +27,14 @@ export function SignalList({ title, items, onSelect, highlighted = false }: Prop
 }
 """
 REACT = "export function useState<T>(v: T): [T, (v: T) => void] { return [v, () => {}]; }\nexport function useEffect(f: () => void, deps: unknown[]) {}\n"
-d = project({'tsconfig.json': '{"compilerOptions":{"strict":true,"module":"esnext","moduleResolution":"bundler","target":"es2020","jsx":"preserve","noEmit":true}}',
+d = project({'tsconfig.json': TSCONFIG,
              'hooks.ts': HOOKS, 'view.tsx': VIEW, 'screen.tsx': SCREEN, 'react.ts': REACT, 'app.go': 'package main\n\nfunc main() {\n}\n'})
-os.makedirs(os.path.join(d, 'node_modules')); os.symlink(TS, os.path.join(d, 'node_modules', 'typescript'))
+link_ts(d)
 SHOT = os.environ.get('F14_SHOT')
 
 def names(pg): pg.evaluate("new Promise(r => requestAnimationFrame(() => r()))"); return ev(pg, "CMP.open ? CMP.items.map(x => x.w) : null")
 def caret_to(pg, at): pg.focus('#ta'); ev(pg, f"(() => {{ ta.focus(); const i = {at}; ta.setSelectionRange(i, i); ta.dispatchEvent(new Event('keyup')); }})()"); time.sleep(.05)
 def put_line(pg, s): key(pg, 'Escape'); caret_to(pg, 'ta.value.length'); pg.keyboard.insert_text('\n' + s); time.sleep(.02)
-def ops(pg, op): return ev(pg, f"__ops.filter(x => x === '{op}').length")
 def wait_names(pg, cond, t=20):
     end = time.time() + t
     while time.time() < end:
@@ -50,10 +46,7 @@ def wait_names(pg, cond, t=20):
 binary = build()
 with browser() as br:
     srv = start(binary, d, cwd=REPO)
-    HOOK = """(() => { window.__ops = []; window.__delay = 0; const s0 = WebSocket.prototype.send;   // every op sent, and `complete` held back __delay ms
-      WebSocket.prototype.send = function (m) { let op = ''; try { op = JSON.parse(m).op; } catch (e) {} __ops.push(op);
-        if (op === 'complete' && __delay) { setTimeout(() => s0.call(this, m), __delay); return; } return s0.call(this, m); }; })()"""
-    pg = page(br, srv.url, HOOK); ready(pg)
+    pg = page(br, srv.url, OPS); ready(pg)
     open_file(pg, 'view.tsx')
 
     # the file's words at once, the service's join them first, the picked row stays

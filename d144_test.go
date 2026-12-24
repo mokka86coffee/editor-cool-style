@@ -33,14 +33,7 @@ func d144Write(t *testing.T, dir, name, text string) {
 // D144: opening the commit window takes everything, a file left in conflict
 // (UU) after a merge included, so git can make the merge commit.
 func TestD144OpenAddsAllAfterConflict(t *testing.T) {
-	dir := d144Repo(t)
-	run(t, dir, "git", "checkout", "-q", "-b", "side")
-	d144Write(t, dir, "base.txt", "side\n")
-	run(t, dir, "git", "commit", "-qam", "side")
-	run(t, dir, "git", "checkout", "-q", "main")
-	d144Write(t, dir, "base.txt", "main\n")
-	run(t, dir, "git", "commit", "-qam", "main")
-	_, _ = git(dir, "merge", "side") // stops with a conflict in base.txt
+	dir := d144Merge(t)
 	d144Write(t, dir, "base.txt", "both\n")
 	d144Write(t, dir, "new.txt", "new\n")
 	r := (&server{}).gitChangesAdd(dir)

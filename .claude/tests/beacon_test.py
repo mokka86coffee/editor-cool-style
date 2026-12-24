@@ -42,12 +42,16 @@ def build(src=REPO, name='beacon'):
     subprocess.run(['go', 'build', '-o', out, '.'], cwd=src, check=True)
     for k in ('GOCACHE', 'GOMODCACHE'): os.environ[k] = subprocess.check_output(['go', 'env', k], text=True).strip()   # Live of Go builds in the server's temporary HOME: the caches stay the machine's
     return out
+def git_env():
+    """The environment for the git a scenario runs itself: neither the owner's ~/.gitconfig nor the machine's, a name and mail of the tests."""
+    who = {f'GIT_{w}_{k}': v for w in ('AUTHOR', 'COMMITTER') for k, v in (('NAME', 't'), ('EMAIL', 't@t'))}
+    return dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', **who)
 def project(files=None, git=False):
     d = tempfile.mkdtemp(prefix='proj-', dir=TMP)
     for f, text in (files or {'app.ts': 'const a = 1;\n'}).items():
         p = os.path.join(d, f); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, 'w', encoding='utf-8').write(text)
     if git:
-        for c in (['init', '-q'], ['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'first']): subprocess.run(['git'] + c, cwd=d, check=True)
+        for c in (['init', '-q', '-b', 'main'], ['add', '-A'], ['commit', '-qm', 'first']): subprocess.run(['git'] + c, cwd=d, check=True, env=git_env())
     return d
 class Server: pass
 def start(binary, folder, cwd=None, home=None):
@@ -170,6 +174,31 @@ def term_run(pg, cmd, end=True, t=15):
 def term_prompt(pg):
     """The prompt on the screen: that of zsh itself or the page's own."""
     return pg.evaluate("tm.zle ? ([...document.querySelectorAll('#tmLog .tl')].map(e => e.textContent.trimEnd()).filter(Boolean).pop() || '') : $('tmPs').textContent.trimEnd()".replace("$('tmPs')", "document.getElementById('tmPs')"))
+# ---- shared by several scenarios
+# init for page(): the page sees «reduce motion» from its first script on (pg.emulate_media switches a page that is already open)
+STILL = "matchMedia = (m => q => q.includes('reduced-motion') ? Object.assign(new EventTarget(), {matches: true, media: q}) : m(q))(matchMedia.bind(window));"
+# init for page(): __ops = the op of every message sent, __sent = [op, src, length of text, length of the message]; `complete` is held back __delay ms
+OPS = """(() => { window.__ops = []; window.__sent = []; window.__delay = 0; const s0 = WebSocket.prototype.send;
+  WebSocket.prototype.send = function (m) { let op = ''; try { const o = JSON.parse(m); op = o.op; __sent.push([op, o.src || '', (o.text || '').length, m.length]); } catch (e) {} __ops.push(op);
+    if (op === 'complete' && __delay) { setTimeout(() => s0.call(this, m), __delay); return; } return s0.call(this, m); }; })()"""
+def ops(pg, op): return ev(pg, f"__ops.filter(x => x === '{op}').length")     # how many went (a page opened with OPS)
+TS = os.environ.get('BEACON_TEST_TS') or '/Users/evgenijminko/sandbox/saga-playground/node_modules/typescript'
+TSCONFIG = '{"compilerOptions":{"strict":true,"module":"esnext","moduleResolution":"bundler","target":"es2020","jsx":"preserve","noEmit":true}}'
+def need_ts(label):
+    """No TypeScript or no node on this machine: the scenario ends here, skipped, not failed."""
+    if not os.path.isfile(os.path.join(TS, 'lib', 'tsserver.js')) or not shutil.which('node'): print(f'{label}: 0 passed, 0 failed (skipped: no typescript)'); sys.exit(0)
+def link_ts(d): os.makedirs(os.path.join(d, 'node_modules'), exist_ok=True); os.symlink(TS, os.path.join(d, 'node_modules', 'typescript'))
+def resize(pg, w, h):
+    """The window becomes w×h and the scene is built anew for it."""
+    pg.set_viewport_size({'width': w, 'height': h}); wait(pg, f'innerWidth === {w} && innerHeight === {h} && W === hero.clientWidth && H === hero.clientHeight', 'the rebuild after the resize'); time.sleep(.3)
+def select_lines(pg, box, a, b):
+    """Selects lines a..b of the code shown in the window box (an id), from the start of a to the end of b; gives the selected text."""
+    return ev(pg, f"""(() => {{ const p = $('{box}'), q1 = p.querySelector('.q[data-n="{a}"]'), q2 = p.querySelector('.q[data-n="{b}"]'); if (!q1 || !q2) return '';
+      const r = document.createRange(); r.setStart(q1, 0); r.setEnd(q2, q2.childNodes.length); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return s.toString(); }})()""")
+def shot(pg, var, name='', **kw):
+    """A picture, only when the environment variable var says where: a file, or a folder for name."""
+    to = os.environ.get(var)
+    if to: time.sleep(.3); pg.screenshot(path=os.path.join(to, name) if name else to, **kw)
 LIVE = "(l => l ? {on: !!l.on, busy: !!l.busy, jestBusy: !!l.jestBusy, halted: !!l.halted, items: l.items ? l.items.size : 0} : {on: false, busy: false, jestBusy: false, halted: false, items: 0})(cur && cur.lv)"
 def live_state(pg):
     """Live of the open file from cur.lv, not from the button's text: {on, busy, jestBusy, halted, items (lines with notes)}."""
