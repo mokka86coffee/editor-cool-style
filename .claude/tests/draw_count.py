@@ -20,8 +20,9 @@ SNAP = """() => { const tip = document.getElementById('dgTip'); return { hl: hl.
   top: hlTop, on: caret()[0] >= hlTop && caret()[0] < hlTop + hl.children.length, cur: [...hl.children].findIndex(e => e.classList.contains('cur')) + hlTop, tip: dgTipOn ? dgTipOn.line : 0, tipOn: spotTip.shown(), rail: rlBox.hidden ? '' : rlBox.style.cssText.replace(/--c:[^;]*;?/, '') }; }"""
 # a queued draw (the marks 140 ms after a key, the blocks 300 ms) is waited for: until its frame the screen is allowed to be behind. Both pictures are taken in one task: no timer gets between
 ANEW = "async () => { for (let i = 0; drawQ && i < 60; i++) await new Promise(r => requestAnimationFrame(() => r())); const s = " + SNAP + ", a = s(); hlLang = null; draw(); return [a, s()]; }"
+BUBBLE = """() => { const dg = cur.dg = {}; Object.assign(dg, { text: ta.value, edit: -1, lint: [], ts: [{ line: 5, col: 1, endLine: 5, endCol: 5, sev: 'error', msg: 'here 5', code: 1 }] }); dgIndex(dg); }"""
 
-binary = build(); srv = start(binary, project({'a.ts': SRC, 'b.ts': 'const b = 1;\n'}, git=True), cwd=REPO)
+binary = build(); srv = start(binary, project({'a.ts': SRC, 'b.ts': 'const b = 1;\n', **{n: ''.join(f'const v{i} = {i};\n' for i in range(1, k + 1)) for n, k in (('n99.ts', 99), ('n999.ts', 998), ('big.ts', 3000))}}, git=True), cwd=REPO)
 with browser() as br:
     pg = page(br, srv.url); ready(pg); open_file(pg, 'a.ts'); pg.focus('#ta'); time.sleep(1.2); pg.evaluate(WRAP)
     frames = lambda n=3: pg.evaluate(FRAMES, n)
@@ -76,5 +77,18 @@ with browser() as br:
     K('ArrowDown'); tip('the bubble follows the caret', 71)
     pg.evaluate("() => { ta.blur(); ta.focus({ preventScroll: true }); }"); frames()
     pg.evaluate("() => { const p = starts[69]; ta.setSelectionRange(p, p); reveal(); draw(); ta.blur(); ta.focus({ preventScroll: true }); }"); tip('the bubble comes back when the focus left and returned before the selectionchange', 70)
+
+    # ---- Р71: the strip of the line numbers gets wider or narrower (999 lines and fewer, 1000 and more): it moves neither the code nor its width, so nothing is drawn twice ----
+    pg.evaluate("() => { ta.blur(); }"); open_file(pg, 'n99.ts'); time.sleep(1); open_file(pg, 'big.ts'); time.sleep(1); g = pg.evaluate("() => GUT"); pg.focus('#ta')
+    seq = pg.evaluate("() => ['n99.ts', 'big.ts'].map(n => order.findIndex(d => d.path.endsWith(n)) + 1)")
+    exact('a change of tab, 99 and 3000 lines', lambda i: (K(f'Alt+{seq[i % 2]}'), time.sleep(.3)), 6)
+    exact('a change of tab, 3000 and 99 lines: the strip did change', lambda i: (K(f'Alt+{seq[i % 2]}'), time.sleep(.3)), 1); check('the strip is narrower with 99 lines', pg.evaluate("() => GUT") < g, g)
+    open_file(pg, 'n999.ts'); time.sleep(1); put(500); check('999 lines', pg.evaluate("() => nLines") == 999)
+    exact('Enter and Backspace, 999 and 1000 lines', lambda i: K(('Enter', 'Backspace')[i % 2]), 6)
+    # the bubble of the caret's line in the file come to: shown by the one draw, not taken away by the new width of the strip, and placed as one more draw places it
+    K(f'Alt+{seq[1]}'); time.sleep(.5); put(5)
+    pg.evaluate(BUBBLE); put(5); check('the bubble is there', pg.evaluate("() => dgTipOn && dgTipOn.line") == 5); K(f'Alt+{seq[0]}'); time.sleep(.5); K(f'Alt+{seq[1]}'); time.sleep(.5)
+    t = pg.evaluate("""() => { const el = spotTip.el, s = () => [el.style.left, el.style.top, el.style.getPropertyValue('--tipw')].join(), on = dgTipOn && spotTip.shown() ? dgTipOn.line : 0, a = s(); dgTipHide(); spotTip.reset(); draw(); return [on, a, s()]; }""")
+    check('the bubble stays after a change of tab with another strip', t[0] == 5 and t[1] == t[2], t)
     check('nothing in the console', not pg.errs, pg.errs)
 done('draw_count')

@@ -28,7 +28,7 @@ let sideFitRuns = 0, sideRO = null;
 function sideFit() {
   sideFitQ = 0; sideFitRuns++;
   const side = document.getElementById('side'), ed = document.getElementById('ed'); if (!side || !ed) return;
-  const lim = ed.getBoundingClientRect().left - Math.max(12, parseFloat(getComputedStyle(ed).getPropertyValue('--gut')) || 0);   // --gut: the strip of the line numbers (view.js)
+  const lim = ed.getBoundingClientRect().left - Math.max(12, GUT);   // GUT: the strip of the line numbers (view.js)
   side.querySelectorAll(':scope > button, :scope > .srow').forEach(row => {
     if (sideRO) sideRO.observe(row);
     const b = row.classList.contains('srow') ? row.querySelector('button') : row; if (!b || !row.offsetParent) return;

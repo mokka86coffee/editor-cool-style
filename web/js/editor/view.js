@@ -156,9 +156,10 @@ let railHook = null;                                                            
 const drawAfter = [];                                                                      // functions run after each `draw()`, added by files loaded later
 // What the last draw() was made for. A key draws at once (typing.js, `input`), and the selectionchange and the scroll it causes come after that: they
 // ask `drawnNow()` and queue no second draw of the same picture. Marks, messages, Live and the rest are not in it: who changes them calls queueDraw().
+// The width is that of the code, without the strip of the line numbers: a draw may itself change the strip (gutPut), and the code stays as it was.
 // A draw without the focus in the code does not count: the bubble of a message (diag.js) is shown only with it.
 let drawnFor = null;
-const drawState = () => document.activeElement !== ta ? null : [cur, starts, ta.selectionStart, ta.selectionEnd, ta.selectionDirection, edBody.scrollTop, edBody.scrollLeft, edBody.clientWidth, edBody.clientHeight, ta.value];
+const drawState = () => document.activeElement !== ta ? null : [cur, starts, ta.selectionStart, ta.selectionEnd, ta.selectionDirection, edBody.scrollTop, edBody.scrollLeft, edWidth(), edBody.clientHeight, ta.value];
 function drawnNow() { const was = drawnFor, now = was && drawState(); return !!now && now.every((x, i) => x === was[i]); }
 const queueDraw = () => { if (!drawQ) drawQ = requestAnimationFrame(draw); };
 function reveal() {                                                                        // keep the caret line in the clear part of the strip

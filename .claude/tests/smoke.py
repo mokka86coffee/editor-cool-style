@@ -63,6 +63,13 @@ def as_file(br):
     for b in ('themeBtn', 'synBtn'): pg.click('#' + b)
     c('theme and syntax palette switch', not pg.errs, pg.errs); pg.context.close()
 
+# one name, one function: of two top-level functions with the same name the later script silently wins (a repeated const or let is an error in the console by itself)
+decl = {}
+for f in sorted(glob.glob(SRC + '/web/js/**/*.js', recursive=True)):
+    for m in set(re.findall(r'^(?:(?:async )?function\*?|var|let|const|class) +([\w$]+)', open(f, encoding='utf-8').read(), re.M)): decl.setdefault(m, []).append(os.path.relpath(f, SRC + '/web/js'))
+twice = {n: fs for n, fs in decl.items() if len(fs) > 1}
+check('no top-level name is declared in two scripts', not twice, twice)
+
 BIN = build(SRC)
 with browser() as br:
     served(br, 'disk', SRC)
