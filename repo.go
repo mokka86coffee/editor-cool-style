@@ -287,6 +287,13 @@ type gitState struct {
 	paths   []string // the changed files, from the top of the work tree
 }
 
+// nestedRepo tells whether an untracked entry of "git status
+// --untracked-files=all" or "git ls-files -o" is a repository or a work tree
+// inside this one ("git worktree add .claude/worktrees/x"): git does not look
+// into it and names the folder, with a slash at the end; any other new folder
+// comes as its files. It is not a changed file of the project.
+func nestedRepo(entry string) bool { return strings.HasSuffix(entry, "/") }
+
 // parseStatus reads "git status --porcelain=v2 --branch -z" into the marks of gitStatus (git.go).
 func parseStatus(out string, stash func() bool) *gitState {
 	st := &gitState{}
@@ -302,6 +309,9 @@ func parseStatus(out string, stash func() bool) *gitState {
 	toks := strings.Split(out, "\x00")
 	for i := 0; i < len(toks); i++ {
 		ln := toks[i]
+		if strings.HasPrefix(ln, "? ") && nestedRepo(ln) {
+			continue
+		}
 		if ln != "" && ln[0] != '#' {
 			st.entries = append(st.entries, ln)
 		}

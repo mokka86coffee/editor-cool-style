@@ -342,9 +342,9 @@ func gitShowWorkTree(dir string) map[string]any {
 			if end < 0 {
 				end = len(out)
 			}
-			if end > 0 && !listed[string(out[:end])] {
+			if p := string(out[:end]); p != "" && !listed[p] && !nestedRepo(p) {
 				if total++; len(files) < maxFiles {
-					files = append(files, map[string]any{"k": "A", "path": string(out[:end]), "add": -1, "del": -1, "new": true})
+					files = append(files, map[string]any{"k": "A", "path": p, "add": -1, "del": -1, "new": true})
 				}
 			}
 			out = out[min(end+1, len(out)):]

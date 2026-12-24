@@ -157,6 +157,9 @@ func (s *server) gitChanges(root string) map[string]any {
 			continue
 		}
 		x, y, path := e[0:1], e[1:2], e[3:]
+		if x == "?" && nestedRepo(path) {
+			continue
+		}
 		staged := x != " " && x != "?"
 		some = some || staged
 		f := map[string]any{"x": x, "y": y, "path": path, "staged": staged, "partly": staged && y != " ", "add": -1, "del": -1}
@@ -239,13 +242,15 @@ func conflictStop(top string, left []string) map[string]any {
 // back. Git takes a file in conflict even when an exclude pathspec names it,
 // so with a file to leave out the others are named one by one, through stdin
 // (no limit on the command line). When git cannot tell which files hold a
-// block, nothing is added.
+// block, nothing is added. A repository inside this one (nestedRepo) is left out
+// by an exclude pathspec: git would take it as a gitlink, or fail as a whole on
+// one without commits.
 func addAll(top string) ([]string, error) {
-	left, rest, err := markerFiles(top)
+	left, rest, nested, err := markerFiles(top)
 	if err != nil {
 		return nil, err
 	}
-	if len(left) == 0 {
+	if len(left) == 0 && len(nested) == 0 {
 		return nil, gitIndex(top, nil, "add", "-A")
 	}
 	if len(rest) == 0 {
@@ -254,6 +259,9 @@ func addAll(top string) ([]string, error) {
 	var in strings.Builder
 	for _, p := range rest {
 		in.WriteString(":(top,literal)" + p + "\x00")
+	}
+	for _, p := range nested {
+		in.WriteString(":(exclude,top,literal)" + strings.TrimSuffix(p, "/") + "\x00")
 	}
 	if err := gitIndex(top, strings.NewReader(in.String()), "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
 		return nil, err
@@ -264,11 +272,11 @@ func addAll(top string) ([]string, error) {
 // markerFiles are the files "git add -A" would take with a conflict block in
 // their new lines (left): a tracked one in the lines it adds to the index, a
 // file in conflict or a new one in all its lines. rest are the other files
-// "git add -A" would take.
-func markerFiles(top string) (left, rest []string, err error) {
+// "git add -A" would take, nested the repositories inside this one (nestedRepo).
+func markerFiles(top string) (left, rest, nested []string, err error) {
 	out, err := git(top, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--no-prefix", "--diff-filter=u")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	in := map[string]bool{}
 	for _, p := range diffMarkers(out) {
@@ -276,15 +284,15 @@ func markerFiles(top string) (left, rest []string, err error) {
 	}
 	set, err := unmergedSet(top)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	news, err := git(top, "ls-files", "-o", "--exclude-standard", "-z")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	changed, err := git(top, "diff", "--name-only", "--no-renames", "-z")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	isNew := map[string]bool{}
 	for _, p := range strings.Split(string(news), "\x00") {
@@ -292,6 +300,10 @@ func markerFiles(top string) (left, rest []string, err error) {
 	}
 	for _, p := range strings.Split(string(changed)+string(news), "\x00") {
 		if p == "" {
+			continue
+		}
+		if isNew[p] && nestedRepo(p) {
+			nested = append(nested, p)
 			continue
 		}
 		if (set[p] || isNew[p]) && !badRepoPath(p) && fileMarkers(filepath.Join(top, filepath.FromSlash(p))) {
@@ -304,7 +316,7 @@ func markerFiles(top string) (left, rest []string, err error) {
 		}
 	}
 	sort.Strings(left)
-	return slices.Compact(left), rest, nil
+	return slices.Compact(left), rest, nested, nil
 }
 
 // fileMarkers tells whether a file on disk holds a conflict block, by the
