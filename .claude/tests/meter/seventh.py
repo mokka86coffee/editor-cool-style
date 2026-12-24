@@ -2,8 +2,9 @@
 #   idle7   2 seconds of nobody doing anything by theme (the first one, «лёд», «гроза») with the radar on: frames, timers, changes of the DOM, layouts*,
 #           the filter of #ring, its running animations, layers and paints of layers (CDP LayerTree; a hint)
 #   caret   a file of 3000 lines: a step of the caret down, a jump to a far line, a turn of the wheel by a screen, PageDown: records in #nums, numsPut, draw
+#   ring    #ring after `seq 400` in the terminal, «гроза», three windows of --sec seconds: records of the place of the name (when, who called, what of the key differs), of the spin, others
 #   syn     the palette of syntax: old -> old, old -> new, new -> new, new -> old: draw, paint, lines put into #hl, changes of the DOM
-#   S=<scratchpad>; BEACON_PW=1 BEACON_QUIET=1 $S/pwvenv/bin/python .claude/tests/meter/seventh.py [--only term,commit,tab,key,live,idle7,caret,syn] [--sec 10] [--hook 1]
+#   S=<scratchpad>; BEACON_PW=1 BEACON_QUIET=1 $S/pwvenv/bin/python .claude/tests/meter/seventh.py [--only term,commit,tab,key,live,idle7,ring,caret,syn] [--sec 10] [--hook 1]
 #   METER_SRC=<another copy of the sources>: the same counters «before» (what an older revision lacks reads as 0 or «нет»)
 #   term    the terminal: opening, --sec seconds of it standing open, `echo 1`, `seq 200` twice: messages and bytes of the socket by command and event,
 #           git of the server and of the shell (a counting `git` first in PATH), changes of the DOM in the panel, the page's functions, layouts*
@@ -224,6 +225,29 @@ with browser() as br:
                 + f' · холсты {top(x["cv"], 6)} · раскладок* {m1["LayoutCount"] - m0["LayoutCount"]:.0f}, пересчётов стиля* {m1["RecalcStyleCount"] - m0["RecalcStyleCount"]:.0f} · слоёв {lay["n"]}, перерисовок слоёв {lay["paint"]}')
         s.close()
     section('idle7', idle7_)
+
+    # ---------------- the ring after an output of the terminal: who writes into #ring while nobody does anything (Р80) ----------------
+    def ring_():
+        s = Sect(br, {'a.ts': src(38), 'b.ts': 'export const b = 1;\n'}, 'a.ts'); pg = s.pg
+        open(os.path.join(s.proj, 'b.ts'), 'a').write('export const c = 2;\n'); pg.evaluate("() => window.dispatchEvent(new Event('focus'))"); time.sleep(2.5); s.settle()
+        pg.evaluate("n => setTheme(THEMES.findIndex(t => t[0] === n))", 'гроза'); pg.wait_for_timeout(1500)
+        pg.evaluate(r"""() => { const R = window.__ring = { t0: 0, log: [], spin: 0, other: {}, calls: 0 }, box = document.getElementById('ring');
+          const sort = rs => { for (const r of rs) { const e = r.target, n = e.nodeType === 1 ? e : e.parentElement, k = [...r.addedNodes, ...r.removedNodes, n].filter(Boolean);
+            if (k.some(q => q.nodeType === 1 && (q.classList.contains('rn-spin') || (q === n && r.attributeName === 'class' && n.localName === 'tspan'))) || !n) R.spin++;
+            else { const w = (e.id || (e.className && e.className.baseVal === undefined && '.' + e.className) || e.localName || e.nodeName) + ' ' + (r.attributeName || r.type); R.other[w] = (R.other[w] || 0) + 1; R.last = +((performance.now() - R.t0) / 1000).toFixed(1); } } };
+          const o = new MutationObserver(sort); o.observe(box, { subtree: true, childList: true, attributes: true, characterData: true }); R.flush = () => sort(o.takeRecords());
+          const f = window.ringName; window.ringName = function () { R.flush(); R.calls++; const a = rnKey.split('|'), by = (new Error().stack || '').split('\n').slice(2, 4).map(l => l.trim().replace(/https?:\/\/[^/]*\//, '')).join(' < ');
+            f(); const n = o.takeRecords().length, b = rnKey.split('|'); if (n) R.log.push({ t: +((performance.now() - R.t0) / 1000).toFixed(1), n, by, was: a.filter((v, i) => v !== b[i]).join(), now: b.filter((v, i) => v !== a[i]).join() }); };
+          window.__ringTake = () => { R.flush(); const r = { log: R.log, spin: R.spin, other: R.other, last: R.last, calls: R.calls }; R.log = []; R.spin = 0; R.other = {}; R.last = 0; R.calls = 0; R.t0 = performance.now(); return r; }; }""")
+        def show(label):
+            pg.evaluate("() => { __ringTake(); }"); pg.wait_for_timeout(int(SEC * 1000)); r = pg.evaluate("() => __ringTake()")
+            out(f'{label}, {SEC:g} с', f'записей места {sum(l["n"] for l in r["log"])} за {len(r["log"])} раз · вращение буквы {r["spin"]} · прочие {r["other"] or 0} (последняя на {r["last"] or 0} с) · вызовов ringName {r["calls"]}')
+            for l in r['log']: out('  ', f'{l["t"]} с: {l["n"]} записей · {l["by"]} · было {l["was"]} · стало {l["now"]}')
+        show('без терминала'); s.put(3); pg.keyboard.type('seq 400'); show('без терминала, сразу после 7 букв в редакторе (.glow: energy, scene/stage.js drawFrame)'); pg.keyboard.press('Alt+t'); term_ready(pg); s.settle(1.0); show('терминал открыт'); show('терминал открыт, ещё')
+        term_run(pg, 'seq 400'); show('сразу после вывода 400 строк'); show('после вывода, второе окно'); show('после вывода, третье окно')
+        term_run(pg, 'seq 400'); pg.evaluate('() => { energy = 0; }'); pg.wait_for_timeout(300); show('ещё один вывод, energy обнулена')
+        s.close()
+    section('ring', ring_)
 
     # ---------------- the seventh review: the caret and the scroll against the ruler ----------------
     def caret_():
