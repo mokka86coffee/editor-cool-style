@@ -20,7 +20,7 @@ from beacon_test import *
 from term_orphan import WS, ways
 
 binary = sys.argv[1] if len(sys.argv) > 1 else build()
-def git(d, *a): return subprocess.run(['git', '-C', d] + list(a), capture_output=True, text=True).stdout
+def git(d, *a): return subprocess.run(['git', '-C', d] + list(a), capture_output=True, text=True, env=git_env()).stdout
 
 # ---- D33, over the socket: what the server sends is what the command printed
 for way in ways():
@@ -36,9 +36,8 @@ for way in ways():
 # ---- the commit window
 d = project({'a.txt': 'one\n'}, git=True)
 for c in (['config', 'user.name', 't'], ['config', 'user.email', 't@t'], ['config', 'commit.verbose', 'true']): git(d, *c)
-bare = d + '-remote.git'; subprocess.run(['git', 'init', '-q', '--bare', bare], check=True)
+bare = bare_remote(d)
 hook = os.path.join(bare, 'hooks', 'pre-receive'); open(hook, 'w').write('#!/bin/sh\nsleep 4\n'); os.chmod(hook, 0o755)
-git(d, 'remote', 'add', 'origin', bare)
 open(os.path.join(d, 'a.txt'), 'a').write('two\n'); open(os.path.join(d, '-x.txt'), 'w').write('x\n')
 LOG = "cmOut.textContent"
 def box(path): return ev(pg, "(() => { const i = cmList.findIndex(f => f.path === %r); $('cmFiles').querySelector('input[data-i=\"' + i + '\"]').click(); })()" % path)
@@ -116,7 +115,7 @@ with browser() as br:
 # ---- D133: push waits for the whole commit: post-commit and what it left in the background; a failed post-commit stops the push
 d = project({'a.txt': 'one\n'}, git=True)
 for c in (['config', 'user.name', 't'], ['config', 'user.email', 't@t']): git(d, *c)
-bare = d + '-remote.git'; subprocess.run(['git', 'init', '-q', '--bare', bare], check=True); git(d, 'remote', 'add', 'origin', bare)
+bare = bare_remote(d)
 seen = d + '-pre-receive.txt'; pr = os.path.join(bare, 'hooks', 'pre-receive')
 open(pr, 'w').write('#!/bin/sh\ntest -f %s/marker && echo yes >> %s || echo no >> %s\n' % (d, seen, seen)); os.chmod(pr, 0o755)
 ph = os.path.join(d, '.git', 'hooks', 'post-commit'); mk = os.path.join(d, 'marker')
@@ -175,7 +174,7 @@ with browser() as br:
 # post-commit makes a second commit (as the owner's update-version does): both reach the remote
 d = project({'a.txt': 'one\n'}, git=True)
 for c in (['config', 'user.name', 't'], ['config', 'user.email', 't@t']): git(d, *c)
-bare = d + '-remote.git'; subprocess.run(['git', 'init', '-q', '--bare', bare], check=True); git(d, 'remote', 'add', 'origin', bare)
+bare = bare_remote(d)
 hk = os.path.join(d, '.git', 'hooks')
 open(os.path.join(hk, 'pre-commit'), 'w').write('#!/bin/sh\nsleep 2\n')
 open(os.path.join(hk, 'post-commit'), 'w').write('#!/bin/sh\n[ -n "$INNER" ] && exit 0\nsleep 2\necho "Теги уйдут на сервер вместе с обычным git push."\necho v >> ver.txt\ngit add ver.txt\nINNER=1 git commit -q --no-verify -m bump\n')

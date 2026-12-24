@@ -53,6 +53,12 @@ def project(files=None, git=False):
     if git:
         for c in (['init', '-q', '-b', 'main'], ['add', '-A'], ['commit', '-qm', 'first']): subprocess.run(['git'] + c, cwd=d, check=True, env=git_env())
     return d
+def bare_remote(d):
+    """A bare repository next to project d, added to it as origin. Its HEAD is main, the branch of project(git=True): git's own default may be
+    another name, and then HEAD of the remote is a branch without commits after a good push."""
+    r = d + '-remote.git'
+    for c in (['init', '-q', '--bare', '-b', 'main', r], ['-C', d, 'remote', 'add', 'origin', r]): subprocess.run(['git'] + c, check=True, env=git_env())
+    return r
 class Server: pass
 def start(binary, folder, cwd=None, home=None):
     """cwd: the repo folder = the page and Live scripts are read from disk (passed to the server as BEACON_DEV; the server never reads

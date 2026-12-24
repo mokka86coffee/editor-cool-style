@@ -6,7 +6,7 @@
 # The server is driven over its WebSocket directly; no browser is needed.
 import json, os, struct, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from beacon_test import check, done, build, project, start, stop
+from beacon_test import bare_remote, build, check, done, git_env, project, start, stop
 from term_orphan import WS
 
 def frame(o):                                                                 # one masked text frame, as WS.send builds it
@@ -25,7 +25,7 @@ def together(w, *ops):                                                        # 
         else: w.evs.append(r)
     return [got[i] for i in ids]
 
-def git(d, *a): return subprocess.run(['git', '-C', d] + list(a), capture_output=True, text=True).stdout
+def git(d, *a): return subprocess.run(['git', '-C', d] + list(a), capture_output=True, text=True, env=git_env()).stdout
 def commits(d): return int(git(d, 'rev-list', '--count', 'HEAD').strip() or 0)
 
 def left(pid):                                                                # git processes below the server (the guard aside)
@@ -41,7 +41,7 @@ d = project({'app.js': 'a\n'}, git=True); log = d + '.hook.log'
 git(d, 'config', 'user.name', 't'); git(d, 'config', 'user.email', 't@t')
 hook = os.path.join(d, '.git', 'hooks', 'pre-commit')
 open(hook, 'w').write(f'#!/bin/sh\nsleep 2\necho hook-ran >> "{log}"\n'); os.chmod(hook, 0o755)
-bare = d + '.remote.git'; subprocess.run(['git', 'init', '-q', '--bare', bare], check=True); git(d, 'remote', 'add', 'origin', bare)
+bare = bare_remote(d)
 s = start(binary, d); w = WS(s.url); root = w.call('hello', sid='D04')['dir']
 def change(): open(os.path.join(d, 'app.js'), 'a').write('b\n')
 def hooked(): return os.path.exists(log) and 'hook-ran' in open(log).read()
