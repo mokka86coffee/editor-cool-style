@@ -218,9 +218,11 @@ var commands = map[string]command{
 	"gitchanges": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
 		if r.Def { // opening the commit window: everything goes in first (D144)
 			defer s.repoTouch()
-			return s.gitChangesAdd(root)
+			rev := s.repoRev(root)
+			return withRev(s.gitChangesAdd(root), rev)
 		}
-		return s.gitChanges(root)
+		rev := s.repoSettle(root) // before the list is read: it has seen at least this state
+		return withRev(s.gitChanges(root), rev)
 	}},
 	// def, noHook; it stages, then git commit begins with a lock of the index: one check after both
 	"gitprep": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {

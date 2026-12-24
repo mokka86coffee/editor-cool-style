@@ -161,6 +161,36 @@ func (s *server) repoCheck(dir string, force bool) repoInfo {
 	return now
 }
 
+// repoRev is the rev of the remembered state of dir, 0 when there is none.
+func (s *server) repoRev(dir string) uint64 {
+	s.repo.mu.Lock()
+	defer s.repo.mu.Unlock()
+	if s.repo.info.root != dir {
+		return 0
+	}
+	return s.repo.info.rev
+}
+
+// repoSettle makes the check that is due now instead of after its pause and
+// names the state: what is read next is no older than this rev, so the event
+// of it has nothing new for the reader. While a command holds the checks off
+// (repoHold) none is made, and the rev is the last one known.
+func (s *server) repoSettle(dir string) uint64 {
+	s.repo.mu.Lock()
+	held := s.repo.hold > 0
+	s.repo.mu.Unlock()
+	if !held {
+		s.repoCheck(dir, false)
+	}
+	return s.repoRev(dir)
+}
+
+// withRev puts the rev into the answer of gitchanges.
+func withRev(m map[string]any, rev uint64) map[string]any {
+	m["rev"] = rev
+	return m
+}
+
 // repoPush sends the event "repo" to one socket beside the check, so a page that has stopped reading holds up only itself: when it reads
 // again it hears the last state, not every one it missed.
 func (s *server) repoPush(c *conn) {

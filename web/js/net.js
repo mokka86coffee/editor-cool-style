@@ -32,7 +32,7 @@ async function onDiskChange(path, mtime, gone) {
   } catch (e) {}
 }
 // the page and the server have to be the same build: an old tab on a new server (or the other way round) is the usual reason for "it stopped working"
-const PAGE = '__BEACON_PAGE__', NEED_SERVER = 52;
+const PAGE = '__BEACON_PAGE__', NEED_SERVER = 53;
 if (PAGE === '__BEACON_PAGE__') $('buildTag').hidden = true;                                 // opened as a file: the stamp was never written, so the placeholder stays hidden
 function stale(h) {
   if ((h.v || 0) < NEED_SERVER) { online = false; flashMsg = ['сервер старой версии · остановите его и запустите заново', true]; clearTimeout(flashT); paintTag(); return true; }
@@ -48,11 +48,12 @@ addEventListener('focus', () => { if (online) { if (away) enter(false); else cal
 // ---- the repository: the server says when it is another one (repo.go), the page never asks after its own actions ----
 // rev and frev: the last state taken and the last one with other changed files; head: the folder and the commit of HEAD; watch: the server hears of every change from the system
 // list: the answer (a promise) with the changed files of this state, asked for once however many want it: repoList
-const repo = { rev: 0, frev: 0, head: '', watch: false, list: null, listDir: '' };
+// listRev: the state that answer has seen (its rev; the list may be newer), -1 while it is on its way; askRev: rev when it was asked for
+const repo = { rev: 0, frev: 0, head: '', watch: false, list: null, listDir: '', listRev: 0, askRev: 0 };
 function repoTake(o) {   // the event "repo", or the answer of hello, which carries the same fields
   if (away || (myDir && o.dir !== myDir) || o.rev < repo.rev) return;                       // the state of another tab's folder, or an answer older than an event
   const files = o.frev !== repo.frev, head = o.dir + '\n' + o.oid, moved = head !== repo.head;
-  if (o.rev !== repo.rev) repo.list = null;
+  if (repo.listRev >= 0 && o.rev > repo.listRev) repo.list = null;                         // the event of a state the list has seen (one's own "git add") leaves it; one on its way is judged by its answer
   repo.rev = o.rev; repo.frev = o.frev; repo.head = head;
   if (!!o.watch !== repo.watch) { repo.watch = !!o.watch; emit('repo:watch', repo.watch); }
   emit('repo', o.branch); if (files) emit('repo:files'); if (moved) emit('repo:head');
@@ -60,9 +61,12 @@ function repoTake(o) {   // the event "repo", or the answer of hello, which carr
 // the changed files (gitchanges) for the radar and the commit window: one request after a change, the later askers get the same answer. fresh: ask
 // git now, after an action of one's own whose event is still on its way. add: the server takes everything into the index first (the window opens)
 function repoList(fresh, add) {
-  if (!fresh && repo.list && repo.listDir === myDir) return repo.list;
-  const p = repo.list = add ? call('gitchanges', { def: true }) : call('gitchanges'); repo.listDir = myDir;
-  p.catch(() => { if (repo.list === p) repo.list = null; });
+  if (!fresh && repo.list && repo.listDir === myDir) {
+    if (repo.listRev >= 0 || repo.askRev === repo.rev) return repo.list;
+    return repo.list.then(r => (r.rev || 0) >= repo.rev ? r : repoList(), () => repoList());   // told of a change since it was asked for: good only if it has seen that one
+  }
+  const p = repo.list = add ? call('gitchanges', { def: true }) : call('gitchanges'); repo.listDir = myDir; repo.listRev = -1; repo.askRev = repo.rev;
+  p.then(r => { if (repo.list === p && (repo.listRev = r.rev || 0) < repo.rev) repo.list = null; }, () => { if (repo.list === p) repo.list = null; });
   return p;
 }
 on('ws:session', () => sessLost()); on('ws:live', o => onLive(o)); on('ws:term', o => onTerm(o)); on('ws:commit', o => onCommit(o)); on('ws:repo', repoTake);

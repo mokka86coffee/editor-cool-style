@@ -197,3 +197,42 @@ func TestRepoHelloAndForget(t *testing.T) {
 		t.Errorf("after another folder: %v", ev)
 	}
 }
+
+// The list of changed files names a state it has seen: the check that is due is made before the list is read, and once.
+func TestGitChangesSettlesFirst(t *testing.T) {
+	s, c, page, dir, sh := repoEnv(t)
+	go func() { _, _ = io.Copy(io.Discard, page.nc) }()
+	s.repoSeen(true)
+	s.repoCheck(dir, true)
+	ask := func(def bool) uint64 {
+		t.Helper()
+		m := s.handle(c, &request{Op: "gitchanges", Def: def, Root: s.display(dir)})
+		if m["ok"] != true {
+			t.Fatalf("gitchanges: %v", m)
+		}
+		return m["rev"].(uint64)
+	}
+	if rev := ask(false); rev != 1 {
+		t.Errorf("nothing changed: rev %d, want 1", rev)
+	}
+	if rev := ask(true); rev != 1 { // it stages after the last check: the list promises only the state before
+		t.Errorf("with git add: rev %d, want 1", rev)
+	}
+	if rev := ask(false); rev != 2 {
+		t.Errorf("after git add: rev %d, want 2", rev)
+	}
+	time.Sleep(2 * repoPause) // the timer of the same touch finds nothing to do
+	if rev := s.repoRev(dir); rev != 2 {
+		t.Errorf("after the pause: rev %d, want 2", rev)
+	}
+	sh("echo 3 >> b.txt")
+	release := s.repoHold()
+	s.repoTouch()
+	if rev := ask(false); rev != 2 {
+		t.Errorf("held off: rev %d, want 2", rev)
+	}
+	release()
+	if rev := ask(false); rev != 3 {
+		t.Errorf("let go: rev %d, want 3", rev)
+	}
+}

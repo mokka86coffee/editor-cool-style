@@ -11,7 +11,7 @@
 #   W9 an upstream set in the terminal (git push -u) takes "ещё не на сервере" away
 #   W10 an answer older than the last change that comes late does not leave an old list
 #   W8 "выбрать все" over many files: the events of its own git add do not paint the old ticks back, every file is staged
-#   W11 opening asks for the list three times at most (taking everything, when the hooks are through, after the event), the radar included, and not for the log; after the window is stopped and the disk pressed again
+#   W11 opening asks for the list twice (taking everything, when the hooks are through; the event of its own git add asks for nothing, Р73), the radar included, and not for the log; after the window is stopped and the disk pressed again
 #      the ticks stay while git takes the new edits
 #   W12 a file the pre-commit hook wrote into in place, not added: shown as changed again when git is ready, without an event
 #   python3 .claude/tests/commit_watch.py [binary]      (no binary: build this tree)
@@ -109,7 +109,7 @@ with browser() as br:
     key(pg, 'Escape'); wait(pg, "$('cm').hidden", 'the window to close', 5); open(os.path.join(d, 'a.txt'), 'a').write('five\n'); time.sleep(2.5)
     ev(pg, "(() => { window.__log = 0; const c0 = call; call = (op, a) => { if (op === 'gitlog') __log++; return c0(op, a); }; })()"); n0 = ev(pg, '__chg')
     key(pg, 'Alt+k'); wait(pg, "!$('cm').hidden && cm.phase === 'ready'", 'ready', 10); time.sleep(2.5); n = ev(pg, '__chg') - n0; head = ev(pg, 'cm.head')
-    check('W11a opening: 3 gitchanges at most, no gitlog, HEAD is known', n <= 3 and ev(pg, '__log') == 0 and head == git(d, 'rev-parse', 'HEAD').strip(), (n, ev(pg, '__log'), head))
+    check('W11a opening: 2 gitchanges, no gitlog, HEAD is known', n == 2 and ev(pg, '__log') == 0 and head == git(d, 'rev-parse', 'HEAD').strip(), (n, ev(pg, '__log'), head))
     pg.click('#cmStop'); wait(pg, "cm.phase === 'bad'", 'stopped', 5); time.sleep(1); open(os.path.join(d, 'a.txt'), 'a').write('six\n'); open(os.path.join(d, 'last.txt'), 'w').write('l\n'); time.sleep(1.5)
     ev(pg, "(() => { window.__off = 0; const p0 = cmFilesPaint; cmFilesPaint = (r, all) => { p0(r, all); if (/^(hook|ready)$/.test(cm.phase) && $('cmFiles').querySelector('input:not(:checked)')) __off++; }; })()")
     ev(pg, "void (window.__repo = topics.get('ws:repo'), topics.set('ws:repo', []))")          # the event of the add is late: git is ready before it
