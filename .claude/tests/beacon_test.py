@@ -19,7 +19,7 @@ try:
 except ImportError:                                                           # started with a python that has no Playwright: start again with the one that has
     if os.path.exists(PW_PY) and not os.environ.get('BEACON_PW'): os.execve(PW_PY, [PW_PY] + sys.argv, dict(os.environ, BEACON_PW='1'))
     raise
-ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+ARGS = ['--mute-audio', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 TMP = tempfile.mkdtemp(prefix='beacon-test-')
 HOME_TMP = os.path.join(TMP, 'server-home'); os.makedirs(HOME_TMP)
 _n = [0, 0]; _servers = []
