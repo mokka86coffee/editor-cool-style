@@ -120,6 +120,28 @@ def main():
         r = j("""(async () => { const b = document.getElementById('term'), out = []; for (const how of ['bottom', 'clear', '']) { await mk(40, 12); for (let i = 0; i < 400; i++) v.feed('строка ' + i + '\\r\\n'); await frames(12); b.scrollTop = 300; await frames();
           v.feed('\\x1b[?1049hvim'); await frames(4); if (how) v[how](); await frames(); v.feed('\\x1b[?1049l'); await frames(6); out.push(b.scrollHeight - b.scrollTop - b.clientHeight < 8); } return out; })()""")
         check('bottom() or clear() on the second screen: after it the end is in sight, not the old place; without them the old place', r == [True, True, False], r)
+        # ---- Р41: the fade of the top edge is written when it changes, not on every scroll; Р44: a new line does not walk the whole past
+        r = j("""(async () => { const b = document.getElementById('term'); await mk(40, 12); for (let i = 0; i < 400; i++) v.feed('строка ' + i + '\\r\\n'); await frames(12); b.scrollTop = 300; await frames(4);
+          let n = 0; const P = CSSStyleDeclaration.prototype, D = DOMTokenList.prototype, set = P.setProperty, tog = D.toggle; P.setProperty = function (k, ...a) { if (k === '--top') n++; return set.call(this, k, ...a); }; D.toggle = function (k, ...a) { if (this === b.classList) n++; return tog.call(this, k, ...a); };
+          const mask = () => [getComputedStyle(b).maskImage !== 'none', getComputedStyle(b).getPropertyValue('--top').trim()]; let ev = 0; const on = () => ev++; b.addEventListener('scroll', on);
+          for (let i = 0; i < 10; i++) { b.scrollTop = 310 + i * 5; await frames(2); } const still = n, mid = mask(); b.scrollTop = 0; await frames(3); const up = mask(), there = n; b.scrollTop = 200; await frames(3); const back = mask();
+          b.removeEventListener('scroll', on); P.setProperty = set; D.toggle = tog; return { ev, still, there, mid, up, back }; })()""")
+        check('ten scrolls in the middle write nothing; the mask is on only when something is above', r['ev'] >= 10 and r['still'] == 0 and r['there'] == 1 and r['mid'] == r['back'] == [True, '34px'] and r['up'] == [False, '0px'], r)
+        r = j("""(async () => { await mk(60, 20); for (let i = 0; i < 1700; i++) v.feed('строка ' + i + '\\r\\n'); await frames(60); const W = WeakMap.prototype, S = Set.prototype, get = W.get, has = S.has, R = window.requestAnimationFrame; let n = 0, ms = [];
+          W.get = function (k) { n++; return get.call(this, k); }; S.has = function (k) { n++; return has.call(this, k); }; v.feed('одна\\r\\n'); await frames(4); W.get = get; S.has = has; const walked = n;
+          window.requestAnimationFrame = f => R.call(window, f.name === 'frame' && f !== window.frame ? t => { const a = performance.now(); f(t); ms.push(performance.now() - a); } : f);
+          for (let i = 0; i < 60; i++) { v.feed('ещё ' + i + '\\r\\n'); await frames(2); } window.requestAnimationFrame = R; ms.sort((a, b) => a - b); return { walked, rows: $$t('#tmLog .v-r').length, ms: +ms[ms.length >> 1].toFixed(2), last: texts().at(-2) }; })()""")
+        check('one line with 1500 rows of the past: the screen is walked, not the past', r['walked'] <= 80 and r['rows'] == 1500 and r['last'] == 'ещё 59', r)
+        print('      rows walked for one line', r['walked'], 'the frame', r['ms'], 'ms')
+        # any mix of what a program and the panel do: the nodes are always the end of (past + screen) of the model, a soft wrap is one line
+        r = j("""(async () => { let seed = 7; const rnd = n => (seed = seed * 48271 % 2147483647) % n, bad = [], b = document.getElementById('term'); await mk(20, 6, { limit: 40, field: document.createElement('i') }); let n = 0, cut = 0;
+          const want = () => { const all = v.m.alt ? v.m.rows : v.m.hist.concat(v.m.rows), els = $$t('#tmLog .v-r'); let k = v.m.rows.length; if (!v.m.alt && !v.m.full) while (k && k - 1 > v.m.cursor().y && !v.m.text(v.m.rows[k - 1])) k--;
+            const end = all.length - v.m.rows.length + k, l = all.slice(Math.max(0, end - els.length), end), out = []; if (l[0] && l[0].cont) cut++; for (const x of l) { const t = (v.m.rows.includes(x) ? x.ch.slice(0, v.m.cols) : x.ch).join(''); if (x.cont && out.length) out[out.length - 1] += t; else out.push(t); } return out.map(t => t.trimEnd()); };
+          const ops = [() => 'строка ' + n + '\\r\\n', () => 'длинная ' + 'абвгд'.repeat(3 + rnd(30)) + n + '\\r\\n', () => ('много ' + n + '\\r\\n').repeat(1 + rnd(60)), () => '\\x1b[2;4r\\x1b[4;1H\\n\\n\\x1b[r\\x1b[6;1H', () => '\\x1b[H\\x1b[2J', () => '\\x1b[3J', () => '\\x1b[2A\\x1b[2L', () => '\\x1b[H\\x1bM\\x1b[6;1H', () => '\\x1b[A\\x1b[J', () => (v.m.alt ? '\\x1b[?1049l' : '\\x1b[?1049h\\x1b[Hокно')];
+          for (let i = 0; i < 150; i++) { n++; const k = rnd(13); if (k < 10) v.feed(ops[k]()); else if (k === 10) v.resize(14 + rnd(12), 4 + rnd(5)); else if (k === 11) v.clear(); else v.feed('хвост без конца ' + 'ы'.repeat(rnd(50)));
+            v.bottom(); await frames(rnd(2) ? 2 : 5); const a = JSON.stringify(texts().map(t => t.trimEnd())), w = JSON.stringify(want()); if (a !== w) { bad.push([i, k, a, w]); break; } }
+          return { bad, cut }; })()""")
+        check('150 random steps: the page is the end of the model, line by line', r['bad'] == [] and r['cut'] > 0, r)
         if os.environ.get('SHOT'): shots(pg, j, os.environ['SHOT'])
         j("v.stop()"); check('stop() leaves nothing', j("$$t('.tv, .tp').length") == 0)
         check('no errors on the page', pg.errs == [], pg.errs)

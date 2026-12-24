@@ -43,7 +43,7 @@ def place(pg, s):
     check('vim draws for that very size', row(pg, -2) == '~' and row(pg, -1) != '~', [row(pg, -2), row(pg, -1)])
     now = log(pg); check('the past is not seen under vim, nothing to scroll', not any('вывод' in l for l in now), now[:3])
     pg.mouse.move(b['left'] + 60, 200); pg.mouse.wheel(0, -400); time.sleep(.2)
-    r = ev(pg, "[$('term').scrollTop, $('term').style.getPropertyValue('--top')]"); check('the wheel does not move the panel, no fade at its top', r[0] < 2 and r[1] in ('', '0px'), r)
+    r = ev(pg, "[$('term').scrollTop, getComputedStyle($('term')).getPropertyValue('--top').trim()]"); check('the wheel does not move the panel, no fade at its top', r[0] < 2 and r[1] in ('', '0px'), r)
     keys(pg, 'ihello'); time.sleep(.2); r = ev(pg, "[document.querySelectorAll('#tmLog .new').length, [...document.querySelectorAll('#tmLog .v-r')].every((e, i) => e.textContent.trimEnd() === tm.m.text(tm.m.rows[i]))]")
     check('no flash and no decoding on the second screen', r == [0, True], r)
     key(pg, 'Escape'); check('Esc stays in vim', field(pg) and ev(pg, 'tm.m.alt'))

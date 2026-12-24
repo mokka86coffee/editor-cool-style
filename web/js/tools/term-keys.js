@@ -15,28 +15,29 @@ function tmOpen(force) {
   if (tm.zle && g) { tm.grid = g; tm.v.resize(g.cols, g.rows); }          // before zsh draws for it
   const n = tm.asks = (tm.asks || 0) + 1;                                 // only the last question counts: another folder may be on its way
   tm.asked = ws; tm.hold = tm.hold || [];                                 // its first events may come before the answer
+  if (tm.sh !== 'live') tmSet(tm.kind, 'opening');
   call('termopen', { ...g }).then(r => {
     if (r.fresh && tm.hold) { const i = tm.hold.findIndex(o => o.k === 'gone'); if (i >= 0) tm.hold.splice(i, 1); }   // the end of the shell before, told just ahead of this answer: the new one lives
     tm.fresh = tm.fresh || r.fresh; if (n !== tm.asks) return;            // the new shell may be the answer to the question before
     if (!r.live) return tmPlain();
     if (!tm.zle) tmZle(g || { cols: 80, rows: 24 });
-    if (tm.fresh || tm.dead) { tm.fresh = false; tmState(false); tm.vi = tm.dead = false; tm.v.over(); tm.v.line(null); tm.v.quiet(true); }
+    if (tm.fresh || tm.dead) { tm.fresh = false; tmState(false); tmSet('zle', 'live'); tm.vi = false; tm.v.over(); tm.v.line(null); tm.v.quiet(true); }
     tm.cwd = r.cwd || tm.cwd; const s = tm.ahead || []; tm.ahead = null; if (!tm.dead) for (const [k, end] of s) tmKeys(k, end); tmPaint(); tmRefit();
   }).catch(e => {
-    if (n !== tm.asks) return; tm.asked = tm.ahead = null; if (!online) return;
-    if (tm.zle) { tm.dead = true; tmSay('оболочка не запустилась · Enter — ещё раз', 'err'); } else tmFirst();
+    if (n !== tm.asks) return; tm.asked = tm.ahead = null; if (online || tm.sh === 'opening') tmSet(tm.kind, tm.zle ? 'dead' : 'none'); if (!online) return;
+    if (tm.zle) { tmSay('оболочка не запустилась · Enter — ещё раз', 'err'); } else tmFirst();
   }).then(() => { if (n !== tm.asks) return; const w = tm.hold || []; tm.hold = null; for (const o of w) onTerm(o); });
 }
 // no shell with a line of its own here: the line of the page, back in its place if it was put away
 function tmPlain() {
-  tm.ahead = null; tmFirst(); if (!tm.zle) { tm.zle = false; return tmPaint(); }
-  const had = document.activeElement === tmIn; tmState(false); tm.zle = tm.dead = false; tm.pasting = tm.grid = null;
-  tm.v.stop(); tm.v = tm.m = null; tmMouse(false); tmWiden(); tmIn.remove(); tmIn = tm.field; $('tmRow').insertBefore(tmIn, tmMenuEl); tmEl.classList.remove('zle', 'hide');
+  tm.ahead = null; tmFirst(); if (!tm.zle) { tmSet(tm.v ? 'shell' : 'line', 'none'); return tmPaint(); }
+  const had = document.activeElement === tmIn; tmState(false); tmSet('line', 'none'); tm.pasting = tm.grid = null;
+  tm.v.stop(); tmView(null); tm.m = null; tmMouse(false); tmWiden(); tmIn.remove(); tmIn = tm.field; $('tmRow').insertBefore(tmIn, tmMenuEl); tmEl.classList.remove('zle', 'hide');
   if (had) tmIn.focus({ preventScroll: true }); tm.cwd = ''; tmCwd();
 }
 
 // the command entered before the first answer was refused, and there is no zsh to type it into
-function tmFirst() { if (tm.first && tm.refused && tm.busy) { tm.busy = tm.wait = false; tmSay('не запустилось: команда не принята', 'err'); tmPaint(); } tm.first = null; tm.refused = false; }
+function tmFirst() { if (tm.first && tm.first.refused && tm.busy) { tm.busy = tm.wait = false; tmSay('не запустилось: команда не принята', 'err'); tmPaint(); } tm.first = null; }
 
 // from the line of the page to the field at the caret. The old field goes away with its handlers; what was typed into it is not lost
 function tmZle(g) {
@@ -45,9 +46,9 @@ function tmZle(g) {
   for (const a of ['autocomplete', 'autocapitalize', 'autocorrect']) f.setAttribute(a, 'off');
   if (tm.v) tmLive(false); tm.field = old; old.value = ''; tm.busy = tm.wait = false;
   tmMenu(null); old.remove(); tmIn = f; tmLog.textContent = ''; tm.line = null; tm.carry = '';
-  tm.zle = true; tm.grid = g; tmEl.classList.add('zle');
+  tmSet('zle', 'live'); tm.grid = g; tmEl.classList.add('zle');
   tm.m = termScreen(g.cols, g.rows, { limit: 1500 });
-  tm.v = termView(tmLog, tm.m, { cell: () => tmRefit(), parsed: tmTaken, answer: s => tmKeys(s), wide: tmWide, mouse: tmMouse, field: f });
+  tmView(termView(tmLog, tm.m, { cell: () => tmRefit(), parsed: tmTaken, answer: s => tmKeys(s), wide: tmWide, mouse: tmMouse, field: f }));
   tm.v.root.appendChild(f); tm.v.show(tm.on); tmEl.classList.remove('busy');
   f.addEventListener('input', e => { if (!e.isComposing) tmTyped(); });
   f.addEventListener('compositionend', tmTyped);
@@ -55,7 +56,7 @@ function tmZle(g) {
   f.addEventListener('focus', () => { tmPaint(); tmLook('\x1b[I'); }); f.addEventListener('blur', () => { tmPaint(); tmLook('\x1b[O'); });
   f.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); if (cur) ta.focus({ preventScroll: true }); else f.blur(); } });   // only Esc at the prompt gets here
   if (had) f.focus({ preventScroll: true });
-  if (tm.first) tmKeys(tm.first + '\r'); tm.first = null;               // entered before this answer came
+  if (tm.first) tmKeys(tm.first.cmd + '\r'); tm.first = null;               // entered before this answer came
   if (draft) tmKeys(draft);
 }
 
@@ -64,7 +65,7 @@ function tmZle(g) {
 // closing bracket goes before it, on its own: a program that takes keys as they are (vim) would have the \x03 for text of the paste and wait on.
 // end: the closing bracket of a paste, not to be lost when s is cut into pieces
 function tmKeys(s, end = '') {
-  if (tm.dead) { if (tm.hold) (tm.ahead = tm.ahead || []).push([s, end]); return; }
+  if (tm.dead) { if (tm.sh === 'opening') (tm.ahead = tm.ahead || []).push([s, end]); return; }
   if (tm.pasting) { if (s !== '\x03') return void tm.pasting.push([s, end]); const e = tm.pasting.end; tm.pasting = null; if (e) tmKeys(e); }
   if (s.length > 60000) return void tmPieces(s, end);                     // termkeys takes up to 256K bytes at a time
   call('termkeys', { s: s + end }).catch(e => { if (e && e.message === 'input full') tmFull(); });
@@ -128,9 +129,9 @@ function tmBack(e) {
 }
 function tmKey(e) {
   if (!tm.zle || e.isComposing || e.keyCode === 229 || e.target !== tmIn && !tmBack(e)) return false;
-  const s = tmBytes(e); if (s === null || tm.dead && !tm.hold && TM_F[e.key]) return false;   // no shell to take it: F5 reloads the tab, F11 is the browser's
+  const s = tmBytes(e); if (s === null || tm.sh === 'dead' && TM_F[e.key]) return false;   // no shell to take it: F5 reloads the tab, F11 is the browser's
   e.preventDefault(); e.stopImmediatePropagation();
-  if (!tm.dead || tm.hold) tmType(s); else if (s === '\r' && !e.repeat) tmOpen(true);
+  if (tm.sh !== 'dead') tmType(s); else if (s === '\r' && !e.repeat) tmOpen(true);
   return true;
 }
 
@@ -199,10 +200,10 @@ function tmEvent(o) {
   }
   tmPaint();
 }
-function tmDead() { tmState(false); tm.dead = true; tm.vi = false; tm.pasting = null; tm.v.over(); }
+function tmDead() { tmState(false); tmSet('zle', 'dead'); tm.vi = false; tm.pasting = null; tm.v.over(); }
 // the socket has closed, the session went to another tab or the folder is away (haltRuns in net.js): the shell of the tab has ended with it. Said once, a
 // socket that cannot get through closes again and again. The next one opens a new shell, a panel out of sight does it when shown
 function tmHalt(why) {
-  clearTimeout(tm.fitT); tm.asks++; tm.hold = tm.ahead = tm.asked = null; tm.fresh = false; if (tm.dead) return;
+  clearTimeout(tm.fitT); tm.asks++; tm.hold = tm.ahead = tm.asked = null; tm.fresh = false; if (tm.dead) return tmSet('zle', 'dead');
   const busy = tm.busy; tmDead(); tmSay(why + (busy ? ' · команда остановлена' : ' · оболочка закрыта'), busy ? 'err' : 'note'); tmPaint(); tmBottom(true);
 }

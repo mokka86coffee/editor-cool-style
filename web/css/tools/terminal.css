@@ -5,7 +5,8 @@
 .hero { --tmw: clamp(280px, 31vw, 560px); } .hero.term-alt { --tmw: max(clamp(280px, 31vw, 560px), min(46vw, var(--tm100, 46vw), 81% - clamp(16px, 3vw, 48px) - 410px)); }
 #term { --tl: 1.85; position: absolute; z-index: 4; right: clamp(16px, 3vw, 48px); top: clamp(12px, 1.8vh, 20px); width: var(--tmw); max-height: var(--edh, 45vh); overflow: auto; scrollbar-width: none; padding: 0 0 4px 18px; border-left: 1px solid rgba(125,255,154,.09);
   font: 400 calc(clamp(8.5px, .6vw, 10px) * var(--cs, 1))/var(--tl) var(--cf, var(--mono)); letter-spacing: var(--cl, .1em); color: #6f9272; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; cursor: var(--mct);
-  text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(170,255,190,.13); --top: 0px; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--top)); mask-image: linear-gradient(180deg, transparent 0, #000 var(--top)); }
+  text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(170,255,190,.13); --top: 0px; }
+#term.fade { --top: 34px; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--top)); mask-image: linear-gradient(180deg, transparent 0, #000 var(--top)); }   /* tmFade in terminal.js: something is above the edge */
 #term[hidden] { display: none; } #term::-webkit-scrollbar { display: none; }
 #term.alt { --tl: 1.35; --cl: 0em !important; overflow: hidden; padding-bottom: 0;   /* setFont puts --cl on the element itself */
   color: #8fb894; background: linear-gradient(0deg, rgba(5,8,13,.72) 1.5em, transparent 5em) rgba(5,8,13,.6); box-shadow: 0 0 20px 6px rgba(5,8,13,.6), 0 12px 14px -4px rgba(5,8,13,.6); -webkit-mask-image: none; mask-image: none; }   /* a veil under a full-screen program, denser at the bottom, and plain text a little lighter: the last line, where vim takes commands, falls on the ring of the beacon. The scene lives behind it. One still layer, no blur; no mask here (nothing fades), or it would cut the soft edge */

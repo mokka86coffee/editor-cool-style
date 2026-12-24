@@ -93,19 +93,28 @@ function termView(host, m, opt) {
 
   // ---- the lines: the page holds the end of (past + screen), up to LIMIT rows. After a flood only the last of them, the rest comes back in portions
   let from = 0, total = 0, count = 0, alt = false;                // from, total: the first row in the page and the end of the past, counted with m.base; count: rows of the screen shown
-  function sync(next, past, born) {
-    const keep = new Set(next);
-    for (const r of list) if (!keep.has(r)) { const s = segs.get(r); s.el.remove(); if (s.tl) s.tl.remove(); segs.delete(r); stale.delete(r); fx.delete(s); young.delete(s); }
-    list = next; let L = root.firstChild, S = null, tl = null;    // L, S: the node expected next among the lines, and in the line
-    for (let i = 0; i < next.length; i++) {
-      const r = next[i], on = i >= past; let s = segs.get(r);
+  // cut: rows gone from the top of the page; same: the rows after them, all of the past, nothing about them has changed and they are not walked; next: what
+  // the page holds below them; past: where the screen begins, counted in the new list. All anew: cut and same are 0
+  function sync(cut, same, next, past, born) {
+    const keep = new Set(next), drop = r => { const s = segs.get(r); s.el.remove(); if (s.tl) s.tl.remove(); segs.delete(r); stale.delete(r); fx.delete(s); young.delete(s); };
+    for (let i = 0; i < cut; i++) drop(list[i]);
+    for (let i = cut + same; i < list.length; i++) if (!keep.has(list[i])) drop(list[i]);
+    list.splice(cut + same, Infinity, ...next); list.splice(0, cut);
+    let L = root.firstChild, S = null, tl = null, i = 0;          // L, S: the node expected next among the lines, and in the line
+    if (same) {
+      if (!segs.get(list[0]).tl) { let n = 1; while (n < same && list[n].cont) n++; lay(n); }   // the line was cut at the top: its rest needs a node of its own
+      const e = segs.get(list[same - 1]).el; i = same; tl = e.parentNode; S = e.nextSibling; L = tl.nextSibling;
+    }
+    lay(list.length);
+    function lay(to) { for (; i < to; i++) {
+      const r = list[i], on = i >= past; let s = segs.get(r);
       if (!s) { s = { row: r, el: mk('span', on ? 'v-r v-on' : 'v-r'), tl: null, on, cont: false, odd: false, no }; segs.set(r, s); draw(s); if (!s.blank) born.push(s); s.late = !on && from + i < total; }
       else if (s.on !== on) { s.on = on; s.el.className = on ? 'v-r v-on' : 'v-r'; if (r.ch.length > m.cols) draw(s); }
       s.cont = r.cont;
       if (r.cont && tl) { if (s.tl) { if (L === s.tl) L = L.nextSibling; s.tl.remove(); s.tl = null; } }
       else { tl = s.tl || (s.tl = mk('div', 'tl')); if (tl === L) L = L.nextSibling; else root.insertBefore(tl, L); S = tl.firstChild; }
       if (s.el === S) S = S.nextSibling; else tl.insertBefore(s.el, S);
-    }
+    } }
   }
   let away = null, wipes = 0;                                     // away: where the reader was before the second screen, null: at the end, or the end was asked for since; wipes: m.wipes seen
   function paint() {                                              // false: nothing is drawn, the reader is up in rows that would have to go; the rows wait in the model till the end is asked for
@@ -117,7 +126,10 @@ function termView(host, m, opt) {
     if (!m.alt) { first = back ? away.from : swap || grown > BATCH && follow ? end - BATCH : first - Math.max(0, BATCH - grown); first = Math.min(end, Math.max(first, floor(end, k))); }
     let again = moved || swap || k !== count || first !== from;
     if (!again) for (const r of changed) { const s = segs.get(r); if (s && s.cont !== r.cont) again = true; }
-    if (again) { from = first; sync(m.alt ? m.rows.slice() : m.hist.slice(from - m.base).concat(m.rows.slice(0, k)), m.alt ? 0 : end - from, born); }
+    if (again) {                                                  // the past only grows at its end and goes from its top: what the page has of it stays, unless rows come back above it or the screen is another one
+      const kept = !swap && !m.alt && first >= from, cut = kept ? Math.min(first, total) - from : 0, same = kept ? Math.max(0, total - first) : 0; from = first;
+      sync(cut, same, m.alt ? m.rows.slice() : m.hist.slice(from + same - m.base).concat(m.rows.slice(0, k)), m.alt ? 0 : end - from, born);
+    }
     for (const r of changed) { const s = segs.get(r); if (s && s.no !== no) { const was = s.blank; draw(s); if (was && !s.blank) born.push(s); } }
     if (stale.size) for (let i = list.length - 1, n = 0; i >= 0 && n < BATCH && stale.size; i--) if (stale.has(list[i])) { draw(segs.get(list[i])); n++; }
     total = end; count = k; alt = m.alt;
@@ -233,7 +245,7 @@ function termView(host, m, opt) {
 
   // ---- scrolling back: the end is followed until the reader goes up. Geometry is read here, on the event, not in the frame that draws
   let follow = true, top = 0, goal = null;                       // goal: where the reader was, till the panel is back to its width (back)
-  function scrolled() { const t = top = box.scrollTop, was = follow; follow = box.scrollHeight - box.clientHeight - t < 8; if (follow && !was) plan(); box.style.setProperty('--top', t > 2 && !(opt.field && follow && m.full) ? '34px' : '0px'); }   // a screen cleared by zsh: its prompt is the first row, no fading there
+  function scrolled() { const t = top = box.scrollTop, was = follow; follow = box.scrollHeight - box.clientHeight - t < 8; if (follow && !was) plan(); tmFade(box, t > 2 && !(opt.field && follow && m.full)); }   // a screen cleared by zsh: its prompt is the first row, no fading there
   box.addEventListener('scroll', scrolled, { passive: true }); document.addEventListener('visibilitychange', wake); document.fonts.addEventListener('loadingdone', font);
   const watch = new ResizeObserver(e => cell(e[0].contentRect.width / 100)); watch.observe(probe);
   gauge(); plan();

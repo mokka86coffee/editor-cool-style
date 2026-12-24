@@ -83,7 +83,7 @@ def main(binary):
         run(pg, 'echo first'); run(pg, 'echo second'); fresh(pg); key(pg, 'ArrowUp'); a = part(pg, '> echo second', 3); key(pg, 'ArrowUp'); check('4 ↑ brings the last commands back', a and part(pg, '> echo first', 3), log(pg))
         top = "(() => { const t = document.getElementById('term').getBoundingClientRect(), r = document.querySelector('#tmLog .v-on').getBoundingClientRect(); return Math.round(r.top - t.top); })()"
         run(pg, 'ls; ls'); run(pg, 'echo after'); log(pg); time.sleep(.1); a = ev(pg, top); run(pg, 'clear'); log(pg); time.sleep(.1); b = (ev(pg, top), log(pg), ev(pg, "(t => [t.clientHeight, t.scrollHeight - t.scrollTop, getComputedStyle(t).maxHeight, tm.grid.rows, tm.v.size().rows, document.querySelector('#tmLog .tv').getBoundingClientRect().height])($('term'))")); check('4 Ctrl+L and clear: the past stays out of sight, also after the next command', abs(a) < 6 and abs(b[0]) < 6 and len(b[1]) == 1, (a, b))
-        a = ev(pg, "$('term').style.getPropertyValue('--top')"); check('4 the first row of a cleared screen is not faded at the edge of the panel', a == '0px', a)
+        a = ev(pg, "getComputedStyle($('term')).getPropertyValue('--top').trim()"); check('4 the first row of a cleared screen is not faded at the edge of the panel', a == '0px', a)
         # keys as sequences
         fresh(pg)
         for k in ('ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'Alt+ArrowLeft', 'Alt+ArrowRight', 'Alt+Backspace', 'Backspace', 'Delete', 'Home', 'End', 'Shift+Tab', 'Control+ArrowRight', 'PageUp'): key(pg, k, .02)
@@ -236,7 +236,7 @@ def life(binary):
             pg.evaluate("why => { tmOpen(true); onTerm({ ev: 'term', k: 'gone', code: 0, gone: true, ...(why ? { why } : {}) }); }", why); time.sleep(.5); ev(pg, '__fake = null'); a = ev(pg, "[!!tm.dead, $('term').hidden]")
             l = log(pg); check('22 the end of the old shell is not taken for the end of the new one' + (', ' + why if why else ''), a == [False, False] and not any('завершилась' in x for x in l), (a, l))
             if a[1]: pg.focus('#ta'); show(pg)
-            if a[0]: ev(pg, 'tm.dead = false')
+            if a[0]: ev(pg, "tmSet('zle', 'live')")
             pg.focus('#tmIn')
         # a server in another mode
         cut_socket(pg); ev(pg, "__fake = o => o.op === 'termopen' ? { ok: true, live: false } : 0, 0"); ev(pg, "tm.ahead = [['echo stale', '']], 0"); restore_socket(pg); ready(pg); time.sleep(.5); ev(pg, "tmIn.focus()"); pg.keyboard.type('echo plain'); time.sleep(.2)
