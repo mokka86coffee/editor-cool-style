@@ -22,7 +22,8 @@ PIX = """([a, b]) => { const c = document.querySelector('#map canvas'), x = c.ge
   let lit = 0, sum = 0, hot = 0, white = 0, red = 0, amb = 0, grn = 0;
   for (let i = 0; i < p.length; i += 4) { const A = p[i + 3]; if (A > 20) lit++; sum += A; if (A > 150 && Math.abs(p[i] - H[0]) + Math.abs(p[i + 1] - H[1]) + Math.abs(p[i + 2] - H[2]) < 45) hot++; if (A > 200 && p[i] > 235 && p[i + 1] > 235 && p[i + 2] > 235) white++; if (A > 150 && p[i] > p[i + 1] + 90 && p[i] > p[i + 2] + 90 && near(i, D)) red++; if (A > 150 && near(i, M)) amb++; if (A > 150 && near(i, N)) grn++; }
   return { lit, sum, hot, white, red, amb, grn }; }"""
-def pix(pg, a, b): return pg.evaluate(PIX, [a, b])
+def painted(pg): wait(pg, "mmap.col && !mmap.q && !mmap.t && mmap.s === starts && mmap.d === cur && mmap.mk === (cur && cur.marks) && mmap.hits === mapHits()", 'the strip painted anew', 20)   # a new theme drops the colours (mmap.col = null) until the next frame paints, however late that frame is
+def pix(pg, a, b): painted(pg); return pg.evaluate(PIX, [a, b])
 def redraws(pg): return ev(pg, "mmap.redraws")
 def settle(pg, t=.35): time.sleep(t)
 def caret_to(pg, line, col=0): pg.evaluate("([l, c]) => { ta.focus(); const i = starts[l] + c; ta.setSelectionRange(i, i); reveal(); draw(); }", [line, col])
@@ -86,7 +87,7 @@ with browser() as br:
 
     # 5. the frame: top and height by scrollTop and clientHeight, it follows scrolling without a repaint
     FR = "(() => { const b = $('map').querySelector('i'), m = $('map').getBoundingClientRect(), r = b.getBoundingClientRect(), p = mmap.pitch; return [r.top - m.top, r.height, 6 + edBody.scrollTop / LH * p, edBody.clientHeight / LH * p]; })()"
-    settle(pg); r0 = redraws(pg); out = []
+    wait(pg, "$('peek').hidden", 'the search window closed'); painted(pg); r0 = redraws(pg); out = []      # its match goes from the strip in a repaint of its own, not to be counted here
     for st in (0, 1500, 3200):
         ev(pg, f"edBody.scrollTop = {st}"); waits(pg, f"(f => Math.abs(f[0] - f[2]) <= 2)({FR})", 'the frame at the new scrollTop', 2); f = ev(pg, FR); out.append([round(v, 1) for v in f])
     check('the frame matches scrollTop/clientHeight (±2 px) and follows scrolling without a repaint', all(abs(f[0] - f[2]) <= 2 and abs(f[1] - f[3]) <= 2 for f in out) and out[0][0] < out[1][0] < out[2][0] and redraws(pg) == r0, [out, r0, redraws(pg)])
@@ -165,7 +166,7 @@ with browser() as br:
     # 9b. TypeScript and ESLint messages (js/editor/diag.js, `cur.dg`, set here as the server's answer would set it) are beacons on the strip: an
     # error blinks red, a warning yellow (a still red dot is a deletion); only the beacons change, the dots are not repainted; a click on a beacon
     # puts the caret on its line; a message gone (fixed and saved, or its line edited) takes its beacon with it
-    open_file(pg, 'big.ts'); caret_to(pg, 0); r0 = -1
+    open_file(pg, 'big.ts'); caret_to(pg, 0); wait(pg, "!!cur.marks", 'the marks from git', 20); painted(pg); r0 = -1
     while redraws(pg) != r0: r0 = redraws(pg); settle(pg, .5)                          # the marks come from git a moment later
     dg_set(pg, 60, 120); bs = beacons(pg)
     check('an error and a warning: two beacons, on their lines, red and yellow, both blinking', [b[:2] for b in bs] == [[60, 'error'], [120, 'warn']]

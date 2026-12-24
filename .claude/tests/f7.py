@@ -32,8 +32,8 @@ CHX = """((row, col) => { const w = document.createTreeWalker(document.querySele
   return null; })"""
 AT = "(() => { const h = hero.getBoundingClientRect(); return fx.at ? [fx.at[0] + h.left, fx.at[1] + h.top] : null; })()"
 def spark_at(pg, what):
-    pg.focus('#ta'); pg.keyboard.type('zzz', delay=15); waits(pg, "!fx.pend.n && !fx.pend.puff", 'sparks made', 3)
-    ev(pg, "fx.at = null; fx.pend.n = 3; fxWant()"); waits(pg, "!!fx.at", 'sparks', 3); a, c = ev(pg, AT), ev(pg, CARET)
+    pg.focus('#ta'); pg.keyboard.type('zzz', delay=15); waits(pg, "!fx.pend.n && !fx.pend.puff", 'sparks made', 20)
+    ev(pg, "fx.at = null; fx.pend.n = 3; fxWant()"); waits(pg, "!!fx.at", 'sparks', 20); a, c = ev(pg, AT), ev(pg, CARET)
     for _ in range(3): key(pg, 'Backspace', .05)
     ok = bool(a and c) and abs(a[0] - c[0]) <= 6 and abs(a[1] - c[1]) <= 6
     return check('sparks start at the caret: ' + what, ok, [a, c])
@@ -45,12 +45,12 @@ BL = "({hid: document.hidden, cur: !!cur, vis, gitOpen, busy: tm.busy, cmBusy, w
 def saver(pg):                                                                     # start the screensaver now and let it begin to dissolve
     ok = try_leave(pg)
     if not ok: print('      the screensaver did not start:', ev(pg, BL))
-    wait(pg, "fx.away && fx.away.t > .5", 'the screensaver under way', 4)
+    wait(pg, "fx.away && fx.away.t > .5", 'the screensaver under way', 20)
     return ok
 def nudge(pg, t=1.2):                                                              # move the mouse about until the code is back (the page looks at the mouse once in 500 ms)
     t0 = time.time(); i = 0
     while time.time() - t0 < t and ev(pg, "!!fx.away"): i += 1; pg.mouse.move(400 + 60 * (i % 2), 300 + 40 * (i % 2)); time.sleep(.1)
-def woke(pg, t=2): return waits(pg, "!fx.away", 'the code back', t)
+def woke(pg, t=10): return waits(pg, "!fx.away", 'the code back', t)
 
 BIN = build()
 with browser() as br:
@@ -64,14 +64,20 @@ with browser() as br:
     # 1. slow typing: at most one particle per character; fast typing: a trail; a held key never passes the cap
     c0 = counts(pg); pg.focus('#ta')
     for ch in 'slowtyping': key(pg, ch, .32)
-    c1 = counts(pg); check('slow typing: at most one spark per character', c1['s'] - c0['s'] <= 10 and c1['p'] == c0['p'], [c0, c1])
+    wait(pg, "!!$('fx') && !fx.pend.n", 'the sparks made', 20); c1 = counts(pg); check('slow typing: at most one spark per character', c1['s'] - c0['s'] <= 10 and c1['p'] == c0['p'], [c0, c1])
     check('the canvas is inside the editor, pointer-events none', ev(pg, "$('fx').parentElement === $('ed') && getComputedStyle($('fx')).pointerEvents === 'none'"))
-    pg.keyboard.type('fasttypingmakesatrail', delay=35); c2 = counts(pg)
-    check('fast typing: a trail (≥ 3 sparks per character on average)', c2['s'] - c1['s'] >= 3 * 21 and c2['n'] > 20, [c1, c2])
+    # the density follows the real time between the keys (3 and more a key under 140 ms): a loaded machine may type slower than asked, such a round is not
+    # fast typing and is typed again; the sparks of the last keys are made in the next frame
+    ev(pg, "(() => { let t = 0; window.__gaps = []; ta.addEventListener('input', () => { const n = performance.now(); __gaps.push(Math.round(n - t)); t = n; }); })()")
+    for _ in range(12):
+        wait(pg, "!fx.P.length && !fx.pend.n", 'no sparks', 20); c1 = counts(pg); ev(pg, "__gaps.length = 0")
+        pg.keyboard.type('fasttypingmakesatrail', delay=35); wait(pg, "!fx.pend.n", 'the sparks made', 20); c2 = counts(pg); gaps = ev(pg, "__gaps")[1:]
+        if max(gaps) < 140: break
+    check('fast typing: a trail (≥ 3 sparks per character on average)', max(gaps) < 140 and c2['s'] - c1['s'] >= 3 * 21 and c2['n'] > 20, [c1, c2, gaps])
     if SHOTS: pg.keyboard.type('xxxxxxxxxx', delay=30); pg.screenshot(path=os.path.join(SHOTS, 'f7-sparks.png'))
-    ev(pg, "fx.max = 0"); pg.keyboard.type('h' * 160, delay=8); c3 = counts(pg)
+    ev(pg, "fx.max = 0"); pg.keyboard.type('h' * 160, delay=8); wait(pg, "!fx.pend.n", 'the sparks made', 20); c3 = counts(pg)
     check('a held key: the particles never pass the cap of 180', 0 < c3['max'] <= 180, c3)
-    wait(pg, "fx.P.length === 0 && !fx.live", 'the particles gone', 3)
+    wait(pg, "fx.P.length === 0 && !fx.live", 'the particles gone', 20)
     check('the particles fade in less than a second', ev(pg, "fx.P.every(p => p.max < 1)"))
 
     # 2. no particles: the frame call returns at once, no drawing for 1 s
@@ -80,11 +86,11 @@ with browser() as br:
     # 3. one puff for paste, undo, redo, Cmd+D, comment toggle; dust for Backspace
     for name, act in [('paste of 200 lines', lambda: pg.keyboard.insert_text('\n'.join(f'pasted{i}();' for i in range(200)))), ('undo', lambda: key(pg, 'Meta+z', .05)),
                       ('redo', lambda: key(pg, 'Meta+Shift+z', .05)), ('Cmd+D', lambda: key(pg, 'Meta+d', .05)), ('comment toggle', lambda: key(pg, 'Meta+/', .05))]:
-        pg.focus('#ta'); a = counts(pg); act(); wait(pg, "!fx.pend.puff && !fx.pend.n", 'the puff made', 3); b = counts(pg)
+        pg.focus('#ta'); a = counts(pg); act(); wait(pg, "!fx.pend.puff && !fx.pend.n", 'the puff made', 20); b = counts(pg)
         check(f'{name}: one puff, no sparks, a bounded count', b['p'] - a['p'] == 1 and b['s'] == a['s'] and b['n'] <= 14 + a['n'], [a, b])
-    a = counts(pg); pg.keyboard.type('abcdefgh', delay=40); wait(pg, "!fx.pend.n", 'sparks made', 3); b0 = counts(pg)
+    a = counts(pg); pg.keyboard.type('abcdefgh', delay=40); wait(pg, "!fx.pend.n", 'sparks made', 20); b0 = counts(pg)
     for _ in range(8): key(pg, 'Backspace', .04)
-    wait(pg, "!fx.pend.dust", 'dust made', 3); b = counts(pg); check('Backspace: pale dust, no sparks, no puff', b['d'] - b0['d'] >= 4 and b['s'] == b0['s'] and b['p'] == b0['p'], [b0, b])
+    wait(pg, "!fx.pend.dust", 'dust made', 20); b = counts(pg); check('Backspace: pale dust, no sparks, no puff', b['d'] - b0['d'] >= 4 and b['s'] == b0['s'] and b['p'] == b0['p'], [b0, b])
     dust = ev(pg, "fx.P.filter(p => p.vy > 0).length"); check('the dust falls', dust > 0, dust)
 
     # 4. the start point: a long line mid-way, a scrolled file, three code sizes, three heights, terminal open and closed
@@ -109,14 +115,14 @@ with browser() as br:
             ev(pg, f"setFont({f}); setSize({s})"); pg.evaluate("document.fonts.ready.then(() => 1)"); time.sleep(.5)
             for ln, col, what in ((0, 90, 'plain'), (1, 90, 'tabs'), (2, 90, 'wide'), (0, 250, 'scrolled sideways')):
                 ev(pg, f"(() => {{ const i = starts[{ln}] + {col}; ta.focus(); ta.setSelectionRange(i, i); edBody.scrollLeft = 0; reveal(); draw(); }})()"); time.sleep(.15)
-                ev(pg, "fx.at = null; fx.pend.n = 3; fxWant()"); waits(pg, "!!fx.at", 'sparks', 3); a, c, sl = ev(pg, AT), ev(pg, CARET), ev(pg, "edBody.scrollLeft"); n += 1
+                ev(pg, "fx.at = null; fx.pend.n = 3; fxWant()"); waits(pg, "!!fx.at", 'sparks', 20); a, c, sl = ev(pg, AT), ev(pg, CARET), ev(pg, "edBody.scrollLeft"); n += 1
                 if not (a and c and abs(a[0] - c[0]) <= 3 and abs(a[1] - c[1]) <= 3) or (what == 'scrolled sideways' and sl <= 0): bad.append([f + 1, s, what, a, c, sl])
     check(f'sparks at the painted caret ± 3 px: 3 fonts × 2 sizes × plain, tabs, wide, scrolled sideways, column ≥ 90 ({n} places)', not bad, bad)
     ev(pg, "setFont(1); setSize(1)"); pg.evaluate("document.fonts.ready.then(() => 1)"); time.sleep(.4)
     ev(pg, "(() => { const i = starts[2] + 120; ta.focus(); ta.setSelectionRange(i, i); edBody.scrollLeft = 0; reveal(); draw(); })()"); time.sleep(.3)
-    wait(pg, "!fx.wave", 'no wave', 4); ev(pg, "fxSaved()"); waits(pg, "!!fx.wave", 'a wave', 3); w, c = ev(pg, "fx.wave && [fx.wave.x + hero.getBoundingClientRect().left, fx.wave.y + hero.getBoundingClientRect().top]"), ev(pg, CARET)
+    wait(pg, "!fx.wave", 'no wave', 20); ev(pg, "fxSaved()"); waits(pg, "!!fx.wave", 'a wave', 20); w, c = ev(pg, "fx.wave && [fx.wave.x + hero.getBoundingClientRect().left, fx.wave.y + hero.getBoundingClientRect().top]"), ev(pg, CARET)
     check('Martian Mono: the save wave starts at the painted caret ± 3 px', bool(w and c) and abs(w[0] - c[0]) <= 3 and abs(w[1] - c[1]) <= 3, [w, c])
-    wait(pg, "!fx.wave", 'the wave gone', 4)
+    wait(pg, "!fx.wave", 'the wave gone', 20)
     ev(pg, "(() => { const i = starts[0] + 5; ta.focus(); ta.setSelectionRange(i, i); edBody.scrollLeft = 0; edBody.scrollTop = 0; draw(); })()"); time.sleep(.3)
     want = ev(pg, f"[{CHX}(0, 0), {CHX}(0, 79)]"); saver(pg)
     got = ev(pg, "(() => { const h = hero.getBoundingClientRect(), r = fx.away.ch.filter(c => c.hy === fx.away.ch[0].hy); return [r[0] && r[0].hx + h.left, r[76] && r[76].hx + h.left]; })()")
@@ -125,7 +131,7 @@ with browser() as br:
     ev(pg, "setFont(0); setSize(1)"); time.sleep(.3)
 
     # 5. a save: exactly one wave; three in a row: still one
-    open_file(pg, 'app.ts'); pg.focus('#ta'); wait(pg, "!fx.wave && !fx.live", 'quiet', 3)
+    open_file(pg, 'app.ts'); pg.focus('#ta'); wait(pg, "!fx.wave && !fx.live", 'quiet', 20)
     w0 = ev(pg, "fx.waves"); pg.keyboard.type('q', delay=0); key(pg, 'Meta+s', .9)
     check('a save: one wave, and the code brightens', ev(pg, "fx.waves") - w0 == 1, ev(pg, "fx.waves") - w0)
     wait(pg, "!fx.wave", 'the first wave gone', 4); w0 = ev(pg, "fx.waves"); s0 = ev(pg, "__saves")
@@ -182,7 +188,10 @@ with browser() as br:
     for k_ in ('x', 'Meta+s', 'Meta+z', 'Escape'):
         s0 = ev(pg, "__saves"); saver(pg); key(pg, k_, .1); ok = woke(pg); time.sleep(.2); after = ev(pg, SNAP)
         check(f'the key {k_} wakes the code, reaches nothing (no text, no save, no undo), all as before', ok and after == before and ev(pg, "__saves") == s0, [k_, ok, ev(pg, "__saves") - s0, {x: (before[x], after[x]) for x in before if before[x] != after[x]}])
-    saver(pg); nudge(pg); check('a mouse move wakes the code within 1 s', woke(pg, .3))
+    # the way back takes frames, and a frame longer than 50 ms counts as 50 in the page (fxPump, stage.js): the time is taken by the same clock, which is the real one unless
+    # the machine drops frames. 1.5 s: the page looks at the mouse once in 500 ms, then the code is back within 1 s
+    saver(pg); ev(pg, "(() => { let l = performance.now(); window.__back = 0; const f = () => { const n = performance.now(); if (!fx.away) return; __back += Math.min(50, n - l); l = n; requestAnimationFrame(f); }; requestAnimationFrame(f); })()")
+    nudge(pg, 20); ok = woke(pg, .3); ms = ev(pg, "__back"); check('a mouse move wakes the code within 1 s', ok and 0 < ms <= 1500, [ok, ms])
     ev(pg, "window.__mv = 0; fxMoveStop(); const f = fxMove; window.fxMove = function (e) { __mv++; return f(e); }; fxMoveSync()")   # count the handler runs
     time.sleep(.7); ev(pg, "__mv = 0")
     t0 = time.time(); ev(pg, "for (let i = 0; i < 100; i++) document.body.dispatchEvent(new PointerEvent('pointermove', { clientX: 200 + 4 * i, clientY: 300, bubbles: true }))"); dt = time.time() - t0   # a real mouse is too slow here: 100 events in one go
@@ -201,11 +210,13 @@ with browser() as br:
     RGB = "(v => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = v; const s = c.fillStyle; return [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)).join(','); })"
     for th in (0, 1):
         for sy in (0, 2):
-            ev(pg, f"setTheme({th}); setSyn({sy})"); time.sleep(.3); pg.focus('#ta'); ev(pg, "fx.P.length = 0"); pg.keyboard.type('ww', delay=20); wait(pg, "fx.P.length > 0", 'sparks', 3)
+            ev(pg, f"setTheme({th}); setSyn({sy})"); time.sleep(.3); pg.focus('#ta'); cs = set()
             hot = ev(pg, RGB + "(getComputedStyle(document.documentElement).getPropertyValue('--hot').trim())")
-            cs = ev(pg, "[...new Set(fx.P.map(p => p.c))]")
-            ok1 = hot in cs and set(cs) <= {hot, '255,255,255'}
-            key(pg, 'Backspace', .05); key(pg, 'Backspace', .05); saver(pg)
+            for _ in range(8):                                                        # a quarter of the sparks is white by chance, and slow keys give one or none: more are typed until a coloured one is there
+                wait(pg, "!fx.P.length && !fx.pend.n && !fx.pend.dust", 'no particles', 20); pg.keyboard.type('ww', delay=20); waits(pg, "!fx.pend.n && fx.P.length > 0", 'sparks', 3)
+                cs |= set(ev(pg, "fx.P.map(p => p.c)")); key(pg, 'Backspace', .05); key(pg, 'Backspace', .05)
+                if hot in cs: break
+            ok1 = hot in cs and cs <= {hot, '255,255,255'}; cs = sorted(cs); saver(pg)
             kc = ev(pg, "(() => { const s = [...hl.querySelectorAll('.k')][0]; return s ? getComputedStyle(s).color : null; })()")
             gc = ev(pg, "[...new Set(fx.away.ch.map(c => c.col))]")
             check(f'theme {th} · look {sy}: sparks in --hot (and white), glyphs in the highlighting colours', ok1 and kc in gc and len(gc) >= 3, [hot, cs, kc, gc[:5]])
@@ -270,15 +281,20 @@ with browser() as br:
     check('right after the page loads: a real click 6 px off a radar light opens the file', waits(pg3, f"cur && cur.path === {TWO!r}", 'opened', 4), t0)
     for pre in ('mouse movement', 'typing'):
         def before():
-            if pre == 'typing': pg3.focus('#ta'); pg3.keyboard.type('xyz', delay=25); return ev(pg3, "fx.P.length > 0 && !fx.away")
+            if pre == 'typing':                                                    # the sparks are made in the next frame; keys that came slowly may give none: typed again
+                pg3.focus('#ta')
+                for _ in range(5):
+                    pg3.keyboard.type('xyz', delay=25)
+                    if waits(pg3, "fx.P.length > 0 && !fx.away", 'sparks alive', 2): return True
+                return False
             for i in range(4): pg3.mouse.move(300 + i * 15, 300 + i * 9)
             return ev(pg3, "!fx.away")
         open_file(pg3, 'app.ts'); time.sleep(.3); ev(pg3, "ta.focus(); ta.setSelectionRange(0, 0)")
         row = ev(pg3, "(r => [r.left + 40, r.top + r.height / 2])(document.querySelector('#hl').children[4].getBoundingClientRect())")
-        ok = before(); pg3.mouse.click(*row); time.sleep(.15)
-        check(f'right after {pre}: a click in the code places the caret on that line', ok and ev(pg3, "caret()[0]") == 4, [ok, ev(pg3, "caret()")])
-        i0 = ev(pg3, "fx.idle"); ok = before(); pg3.mouse.click(*ev(pg3, "(r => [r.left + r.width / 2, r.top + r.height / 2])($('fxIdleBtn').getBoundingClientRect())")); time.sleep(.15)
-        check(f'right after {pre}: a click on a left-menu item works', ok and ev(pg3, "fx.idle") != i0, [ok, i0, ev(pg3, "fx.idle")])
+        ok = before(); pg3.mouse.click(*row); at = waits(pg3, "caret()[0] === 4", 'the caret on the line')
+        check(f'right after {pre}: a click in the code places the caret on that line', ok and at, [ok, ev(pg3, "caret()")])
+        i0 = ev(pg3, "fx.idle"); ok = before(); pg3.mouse.click(*ev(pg3, "(r => [r.left + r.width / 2, r.top + r.height / 2])($('fxIdleBtn').getBoundingClientRect())")); went = waits(pg3, f"fx.idle !== {i0}", 'the idle time switched')
+        check(f'right after {pre}: a click on a left-menu item works', ok and went, [ok, i0, ev(pg3, "fx.idle")])
         ok = before(); pg3.mouse.click(*ev(pg3, LIGHT))
         check(f'right after {pre}: a real click 6 px off a radar light opens the file', ok and waits(pg3, f"cur && cur.path === {TWO!r}", 'opened', 4), ok)
     errs += pg3.errs; pg3.context.close(); stop(srv2)

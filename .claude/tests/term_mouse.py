@@ -3,7 +3,7 @@
 # of the model, a reader who went up is not pulled down, a big paste arrives whole; a program that asked for the mouse gets its bytes, vim and less too.
 #   python3 .claude/tests/term_mouse.py [binary]
 # The clipboard of the system is never touched: the event "copy" is sent by the test and its data read from the event.
-import json, os, signal, sys, time
+import json, os, signal, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
 from term_zle import RC, STILL, SENT, BUSY, LOG, TERM, fresh, put, run, idle, sees, part, log, paste, sent, ru
@@ -27,6 +27,11 @@ def clear_pick(pg):
     b = pg.evaluate("(r => [r.right - 6, r.top + 6])(document.getElementById('term').getBoundingClientRect())"); pg.mouse.click(*b); time.sleep(.15)
 SEL = "[String(getSelection()), __n.every(e => e.isConnected), __n.map(e => e.textContent.trimEnd()).join()]"
 def drawn(pg, text, t=6): return waits(pg, "[...document.querySelectorAll('#tmLog .tl')].some(e => e.textContent.trimEnd() === %s)" % json.dumps(text), text, t)
+
+# The output waits for the test, not for a time: until_go(n) in a command holds it, go(n) lets it on. A slow machine may take any time to find and select a line.
+GO = tempfile.mkdtemp(prefix='go-', dir=TMP)
+def until_go(n): return f'until [ -e $GO/{n} ]; do sleep .05; done'
+def go(n): open(os.path.join(GO, n), 'w').close()
 
 def start_page(br, s, init=''):
     pg = page(br, s.url, STILL + SENT + ACK + init); ready(pg); open_file(pg, 'app.ts')
@@ -127,22 +132,22 @@ def scrolling(pg, s):
     fresh(pg); put(pg, "vim -u NONE -N -i NONE -c 'set mouse=' lines.txt"); key(pg, 'Enter'); waits(pg, ALT, 'vim', 6); time.sleep(.9); pg.mouse.move(*cell(pg, 5, 5)); pg.mouse.wheel(0, 120); time.sleep(.4); a = ev(pg, 'tm.m.cursor().y'); check('9 vim without the mouse: the wheel moves by arrows', a == 3, a); key(pg, 'Escape'); pg.keyboard.type(':q!\r'); idle(pg)
 
 def main(binary):
-    home = project({'.zshrc': RC}); os.environ.update(ZDOTDIR=home, BEACON_TERM='zle'); os.environ.pop('HISTFILE', None)
+    home = project({'.zshrc': RC}); os.environ.update(ZDOTDIR=home, BEACON_TERM='zle', GO=GO); os.environ.pop('HISTFILE', None)
     d = project({'app.ts': 'const a = 1\n', 'lines.txt': ''.join('line %d\n' % i for i in range(1, 301))}); s = start(binary, d, cwd=REPO, home=home)
     with browser() as br:
         pg = start_page(br, s)
         if not check('0 the prompt', idle(pg, 15), log(pg)): return
         # 1 the selection holds: with the button down, then with it up
-        fresh(pg); put(pg, "clear; seq 1 5; echo alpha one; echo beta two; sleep 1.5; seq 1 300; sleep 1.5; seq 1 9000"); key(pg, 'Enter'); sees(pg, 'beta two'); time.sleep(.3)
+        fresh(pg); put(pg, f"clear; seq 1 5; echo alpha one; echo beta two; {until_go('a')}; seq 1 300; {until_go('b')}; seq 1 9000"); key(pg, 'Enter'); sees(pg, 'beta two')
         a, b = line(pg, 'alpha one'), line(pg, 'beta two'); pg.evaluate("() => { window.__n = [...document.querySelectorAll('#tmLog .tl')].filter(e => /^(alpha one|beta two)/.test(e.textContent)); __ack = 0; }")
-        drag(pg, a, b, up=False); was = ev(pg, SEL); ok = model(pg, '300'); time.sleep(.2); now = ev(pg, SEL)
+        drag(pg, a, b, up=False); was = ev(pg, SEL); go('a'); ok = model(pg, '300'); time.sleep(.2); now = ev(pg, SEL)
         check('1 two lines selected, the button is down: output does not touch them', 'alpha one' in was[0] and 'beta two' in was[0] and now == was and now[1] and ok, (was, now, ok))
         check('1 and nothing is drawn meanwhile', not ev(pg, "document.getElementById('tmLog').textContent.includes('299')"))
-        pg.mouse.up(); ok = model(pg, '9000', 12); time.sleep(.3); now = ev(pg, SEL); check('1 the button is up, the selection is there: a flood does not touch it either', now == was and now[1] and ok, (was, now, ok))
+        pg.mouse.up(); go('b'); ok = model(pg, '9000', 12); time.sleep(.3); now = ev(pg, SEL); check('1 the button is up, the selection is there: a flood does not touch it either', now == was and now[1] and ok, (was, now, ok))
         check('1 the output is confirmed all the same', ev(pg, '__ack') > 0, ev(pg, '__ack')); check('1 the rows kept are not more than the limit', ev(pg, "tm.m.hist.length <= 1500 && document.querySelectorAll('#tmLog .v-r').length < 1600"))
         a = ev(pg, COPY); check('1 what is copied is what was selected', a == 'alpha one\nbeta two', repr(a))
         clear_pick(pg); ok = drawn(pg, '9000') and idle(pg); check('1 the selection is gone: the screen is drawn, at its end', ok and ev(pg, "(t => t.scrollHeight - t.scrollTop - t.clientHeight < 8)(document.getElementById('term'))"), log(pg)[-3:])
-        fresh(pg); put(pg, "clear; echo top row; sleep 1.5; seq 1 300"); key(pg, 'Enter'); sees(pg, 'top row'); time.sleep(.3); a = line(pg, 'top row'); drag(pg, a, a); model(pg, '300'); clear_pick(pg)
+        fresh(pg); put(pg, f"clear; echo top row; {until_go('c')}; seq 1 300"); key(pg, 'Enter'); sees(pg, 'top row'); a = line(pg, 'top row'); drag(pg, a, a); go('c'); model(pg, '300'); clear_pick(pg)
         ok = drawn(pg, '300') and idle(pg); time.sleep(.2); check('1 a line at the very edge, where the browser scrolls a little by itself: the end is followed again', ok and ev(pg, "(t => t.scrollHeight - t.scrollTop - t.clientHeight < 8)(document.getElementById('term'))"), log(pg)[-3:])
         # typing with a selection: a click on a selection leaves the focus on the page
         run(pg, 'echo gamma'); pick(pg, 'gamma'); put_at = ev(pg, "document.activeElement === document.body"); pg.keyboard.type('echo typed'); ok = part(pg, '> echo typed', 3)
@@ -159,8 +164,8 @@ def main(binary):
         run(pg, "printf '\\e[32mgreen\\e[0m and \\e[1;31mred\\e[0m\\n'"); a = line(pg, 'green and red'); pg.mouse.dblclick(a[0] + 12, a[1]); time.sleep(.1); a = ev(pg, COPY).strip(); check('2 a part of a line: a word', a == 'green', repr(a))
         clear_pick(pg); a = ev(pg, COPY); check('2 nothing is selected: the browser does it as before', a.startswith('NATIVE'), repr(a))
         # 3 up in the past
-        run(pg, 'seq 1 200'); fresh(pg); time.sleep(1); put(pg, 'sleep 1; seq 1 40; sleep 30'); key(pg, 'Enter'); waits(pg, BUSY, 'busy'); pg.evaluate("document.getElementById('term').scrollTop = 300"); time.sleep(.2)
-        a = ev(pg, "document.getElementById('term').scrollTop"); model(pg, '40'); time.sleep(.3); b = ev(pg, "document.getElementById('term').scrollTop"); check('3 scrolled back: output does not move the reader', a == b == 300, (a, b))
+        run(pg, 'seq 1 200'); fresh(pg); time.sleep(1); put(pg, until_go('d') + '; seq 1 40; sleep 30'); key(pg, 'Enter'); waits(pg, BUSY, 'busy'); pg.evaluate("document.getElementById('term').scrollTop = 300"); time.sleep(.2)
+        a = ev(pg, "document.getElementById('term').scrollTop"); go('d'); model(pg, '40'); time.sleep(.3); b = ev(pg, "document.getElementById('term').scrollTop"); check('3 scrolled back: output does not move the reader', a == b == 300, (a, b))
         key(pg, 'x', .4); check('3 a key: the end again', ev(pg, "(t => t.scrollTop > 300 && t.scrollHeight - t.scrollTop - t.clientHeight < 8)(document.getElementById('term'))")); key(pg, 'Control+c'); idle(pg)
         # 4 a paste
         body = ''.join('%05d строка вставки, ещё немного текста\n' % i for i in range(4000)); body = body[:200000]; body = body[:body.rindex('\n') + 1]; f = os.path.join(d, 'pasted.txt')
@@ -190,8 +195,8 @@ def main(binary):
         pg = start_page(br, s); term_ready(pg); term_run(pg, 'printf "%s  \\n" ' + long); a = pick(pg, long); check('6 BEACON_TERM=shell: the text of the model', a == long, repr(a))
         clear_pick(pg); n = ev(pg, 'tm.v.m.cols'); t = ('0123456789' * 30)[:n - 2]; term_run(pg, 'clear; echo ' + t + '; echo next'); ev(pg, 'tm.v.resize(tm.v.m.cols - 10, tm.v.m.rows.length)'); pg.evaluate(FRAMES); drag(pg, line(pg, t[:n - 10]), line(pg, 'next')); a = ev(pg, COPY); check('6 the panel became narrower: the copy has no characters cut off on the right', a == t[:n - 10] + '\nnext', (a, n)); clear_pick(pg); ev(pg, 'tm.v.resize(tm.v.m.cols + 10, tm.v.m.rows.length)')
         term_run(pg, "printf '\\e[?1000h\\e[?1006h'; sleep .5", end=False); time.sleep(.3); a = ev(pg, 'typeof tm.zle + !!tm.zle'); term_run(pg, 'echo gamma'); a = pick(pg, 'gamma'); check('6 no mouse of programs here', a == 'gamma', a)
-        clear_pick(pg); pg.focus('#tmIn'); pg.keyboard.type('echo alpha one; sleep 1.5; seq 1 300'); key(pg, 'Enter'); drawn(pg, 'alpha one'); time.sleep(.3); a = line(pg, 'alpha one')
-        pg.evaluate("() => { window.__n = [...document.querySelectorAll('#tmLog .tl')].filter(e => /^alpha one/.test(e.textContent)); }"); drag(pg, a, a); was = ev(pg, SEL); waits(pg, "tm.v.m.hist.concat(tm.v.m.rows).some(r => tm.v.m.text(r) === '300')", '300'); time.sleep(.3); now = ev(pg, SEL)
+        clear_pick(pg); pg.focus('#tmIn'); pg.keyboard.type(f"echo alpha one; {until_go('e')}; seq 1 300"); key(pg, 'Enter'); drawn(pg, 'alpha one'); a = line(pg, 'alpha one')
+        pg.evaluate("() => { window.__n = [...document.querySelectorAll('#tmLog .tl')].filter(e => /^alpha one/.test(e.textContent)); }"); drag(pg, a, a); was = ev(pg, SEL); go('e'); waits(pg, "tm.v.m.hist.concat(tm.v.m.rows).some(r => tm.v.m.text(r) === '300')", '300'); time.sleep(.3); now = ev(pg, SEL)
         check('6 and the selection holds', 'alpha one' in was[0] and was == now, (was, now)); clear_pick(pg); check('6 and then all is drawn', drawn(pg, '300')); pg.close()
     stop(s)
 
