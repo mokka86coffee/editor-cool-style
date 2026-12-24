@@ -84,12 +84,7 @@ func tsDiag(root, p, text string) map[string]any {
 	items := []diagItem{}
 	end := time.Now().Add(diagWait)
 	for _, command := range []string{"syntacticDiagnosticsSync", "semanticDiagnosticsSync"} {
-		state, seq, ch := sv.ask(p, text, true, command, map[string]any{"file": p})
-		if ch == nil {
-			res["state"] = state
-			return res
-		}
-		resp, state := sv.waitFor(seq, ch, time.Until(end))
+		resp, state := sv.query(p, text, true, command, map[string]any{"file": p}, end)
 		res["state"] = state
 		if resp == nil {
 			if state == "ready" { // the service refused: nothing to say about this file
