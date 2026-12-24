@@ -2,21 +2,23 @@
 // ---- a theme with an object of its own in place of the beacon's ring (SC().own, scenes.js): the object's canvas, its answer to a save, the name and the buttons beside it ----
 // Nothing here runs by itself: ownFit and ownPlace come from build(), ownTick from drawFrame in the frames of the shader, ownSaved from save() in docs.js.
 const ownC = $('own'), ownG = ownC.getContext('2d');
-let ownNow = null, ownAt = -1e9, ownT = 0, ownBox = [0, 0, 0];               // the description the canvas was made for; the time of the save, s; the last drawn frame, s; left, top, side
+let ownNow = null, ownAt = -1e9, ownT = 0, ownBox = [0, 0, 0, 0];               // the description the canvas was made for; the time of the save, s; the last drawn frame, s; left, top, width, height
 // seconds since the save, -1 when it is over
 function ownSv(t) { const a = t - ownAt; return a >= 0 && a < 20 ? a : -1; }
 function ownFit() {                                                          // a box round the beacon's point; 0 × 0 where there is no object
   const S = SC(); if (ownNow && ownNow.drop) ownNow.drop(); if (ownNow !== S) ownAt = -1e9;
   ownNow = S; ownT = 0;
   if (!S.own || !S.box) { ownC.width = ownC.height = 0; return; }
-  const s = Math.ceil(S.box * RAD / 4) * 4, x = Math.round(bx - s / 2), y = Math.round(by - s / 2); ownBox = [x, y, s];
-  Object.assign(ownC.style, { left: x + 'px', top: y + 'px', width: s + 'px', height: s + 'px' });
-  ownC.width = ownC.height = Math.round(s * DPR); ownG.setTransform(DPR, 0, 0, DPR, -x * DPR, -y * DPR);
+  const s = Math.ceil(S.box * RAD / 4) * 4, b = S.box; let x = Math.round(bx - s / 2), y = Math.round(by - s / 2), w = s, h = s;
+  if (Array.isArray(b)) { x = Math.max(0, Math.floor(bx - b[0] * RAD)); y = Math.max(0, Math.floor(by - b[1] * RAD)); w = Math.min(W, Math.ceil(bx + b[2] * RAD)) - x; h = Math.min(H, Math.ceil(by + b[3] * RAD)) - y; }
+  const k = Math.min(DPR, Math.sqrt((S.px || Infinity) / (w * h))); ownBox = [x, y, w, h];
+  Object.assign(ownC.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+  ownC.width = Math.round(w * k); ownC.height = Math.round(h * k); ownG.setTransform(k, 0, 0, k, -x * k, -y * k);
 }
 function ownTick(t) {
   const S = SC(); if (!S.draw || !ownC.width) return;
   const dt = ownT ? Math.min(.1, Math.max(0, t - ownT)) : 0; ownT = t;
-  ownG.clearRect(ownBox[0], ownBox[1], ownBox[2], ownBox[2]); S.draw(ownG, t, dt, ownSv(t));
+  ownG.clearRect(ownBox[0], ownBox[1], ownBox[2], ownBox[3]); S.draw(ownG, t, dt, ownSv(t));
 }
 function ownSaved() { if (!SC().own) return; ownAt = performance.now() / 1000; if (still) drawFrame(performance.now()); else kick(); }
 // the name to the right of the object and GIT, COMMIT in one row under it. GIT gives way when the row is too wide; where there is no room

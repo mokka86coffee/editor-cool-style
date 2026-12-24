@@ -100,16 +100,19 @@ const SCENE_FS = {
 //   fs      its shader (or a line in SCENE_FS)          own     an object of its own in place of the beacon's ring (own.js, own.css)
 //   realT   the shader gets the real time, not the one typing speeds up
 //   rdIn    the inner radius of the radar's lights, in RAD          rdCol   the radar's colour          tagX    the left edge of the name and the buttons, in RAD
-//   box     the side of the object's 2D canvas, in RAD          draw(g, t, dt, sv)   its frame, sv: seconds since a save or -1          drop()   lets its arrays go
-const SCENES = { planet: PLANET }, SC_NONE = {};
+//   flat    its shader does not move: drawn only after a layout or a change of theme          gov     false: a slow frame is not the shader's fault, the governor leaves its size alone
+//   box     the object's 2D canvas in RAD: the side of a square, or [left, top, right, bottom] from the centre, cut at the window          px      the most pixels it may have
+//                   draw(g, t, dt, sv)   its frame, sv: seconds since a save or -1          drop()   lets its arrays go
+const SCENES = { planet: PLANET, ring: RING }, SC_NONE = {};
 function SC() { return SCENES[scene] || SC_NONE; }
-let prog = null, uR, uT, uB, uS, uE, uC, uM, uQ, uF, uL, uV, glScale = 1, scene = '', glAttr = 0;
+let prog = null, uR, uT, uB, uS, uE, uC, uM, uQ, uF, uL, uV, glScale = 1, glDirty = true, scene = '', glAttr = 0;   // glDirty: a flat shader has to be drawn again
 const progs = {}; let glSized = false;
 const bolt = { at: 4, seed: .37 }; let boltF = 0;
 // scene themes: the accent of the interface, the light of the beacon, the tint of the matter, and how far to turn the hue of the ring
 const THEMES = [['маяк', '#ff9a3c', [1, .48, .14], [1, 1, 1], 0], ['лёд', '#6fd6ff', [.2, .62, 1], [.82, 1, 1.18], 172], ['кислота', '#9dff5a', [.42, 1, .18], [.8, 1.12, .84], 72],
   ['янтарь', '#ffc94a', [1, .7, .16], [1.12, 1.02, .82], 16], ['пурпур', '#d58cff', [.72, .32, 1], [1.06, .92, 1.2], 248], ['уголь', '#ff5a5f', [1, .16, .12], [1.1, .92, .9], -28],
-  ['космос', '#9fc4ff', [.3, .55, 1], [1, 1, 1], 190, 'space'], ['океан', '#ffd58a', [1, .84, .55], [1, 1, 1], 12, 'ocean'], ['гроза', '#bcd4ff', [1, .6, .28], [1, 1, 1], 0, 'storm'], ['планета', '#f3b46a', [1, .6, .24], [1, 1, 1], 0, 'planet']];
+  ['космос', '#9fc4ff', [.3, .55, 1], [1, 1, 1], 190, 'space'], ['океан', '#ffd58a', [1, .84, .55], [1, 1, 1], 12, 'ocean'], ['гроза', '#bcd4ff', [1, .6, .28], [1, 1, 1], 0, 'storm'], ['планета', '#f3b46a', [1, .6, .24], [1, 1, 1], 0, 'planet'],
+  ['кольцо', '#e9eefb', [.9, .93, 1], [1, 1, 1], 0, 'ring']];
 // the 7th item: the colours of the levels of «подсветка» (rail.js), outermost first; a theme without its own takes the palette of the mock-up
 for (const t of THEMES) if (!t[6]) t[6] = ['#4fd1c5', '#6aa8ff', '#b48cff', '#ffa04a'];
 function slot(raw, len) { const n = Math.trunc(+raw); return Number.isInteger(n) && n >= 0 && n < len ? n : 0; }   // a stored index outside the list (-1, 1.5, junk) is the first item, so it cannot index off the array
@@ -133,7 +136,7 @@ function glScene(name) {
   const u = k => gl.getUniformLocation(p, k); uR = u('R'); uT = u('T'); uB = u('B'); uS = u('S'); uE = u('E'); uC = u('C'); uM = u('M'); uQ = u('Q'); uF = u('F'); uL = u('L'); uV = u('V');
   if (glSized) glUniforms();
 }
-function glUniforms() { gl.uniform2f(uR, glC.width, glC.height); gl.uniform1f(uS, glC.width / W); gl.uniform2f(uB, bx / W, 1 - by / H); gl.uniform1f(uQ, RAD / H); }
+function glUniforms() { glDirty = true; gl.uniform2f(uR, glC.width, glC.height); gl.uniform1f(uS, glC.width / W); gl.uniform2f(uB, bx / W, 1 - by / H); gl.uniform1f(uQ, RAD / H); }
 function glTheme() { if (gl && prog) { const t = THEMES[themeI] || THEMES[0]; glScene(t[5] || 'matter'); gl.uniform3f(uC, t[2][0], t[2][1], t[2][2]); gl.uniform3f(uM, t[3][0], t[3][1], t[3][2]); } }
 try { glScale = Math.min(1, Math.max(.5, +sessionStorage.getItem('beacon-q') || 1)); } catch (e) {}
 function sizeGL() {                                                                         // the matter is soft, it does not need every pixel
@@ -152,7 +155,7 @@ if (gl) {
   // sleep or a monitor change can take the context away; without preventDefault the browser never gives it back and the scene stays black
   glC.addEventListener('webglcontextlost', e => e.preventDefault());
   glC.addEventListener('webglcontextrestored', () => {
-    const own = SC().own; for (const k in progs) delete progs[k]; prog = null; scene = ''; glSetup(); if (SC().own !== own) build();
+    const own = SC(); for (const k in progs) delete progs[k]; prog = null; scene = ''; glSetup(); if (SC() !== own) build();
     if (still) drawFrame(performance.now()); else kick();
   });
 }
