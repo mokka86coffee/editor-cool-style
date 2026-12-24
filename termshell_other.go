@@ -6,7 +6,7 @@ package main
 
 type shellSlot struct{}
 
-func shellOn() (string, bool) { return "", false }
+func termMode() (mode, zsh string) { return "line", "" }
 
 func shellClean(string) {}
 

@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -170,11 +169,6 @@ func zleReads(t *syscall.Termios) bool {
 	return t.Lflag&(syscall.ICANON|syscall.ECHO) == 0 && t.Iflag&syscall.INLCR != 0
 }
 
-// zleOn tells whether the live shell is to have its line editor. It has one
-// unless BEACON_TERM=shell asks for the shell of step 1, whose line is the
-// page's own. Whether there is a live shell at all is up to shellOn.
-func zleOn() bool { return os.Getenv("BEACON_TERM") != "shell" }
-
 func zleStart(zsh, dir, tmp string, cols, rows int, emit func(shellEvent)) (*shell, error) {
 	return shellOpen(zsh, dir, tmp, &zleState{cols: cols, rows: rows}, emit)
 }
@@ -214,21 +208,18 @@ func (sh *shell) zleWhy() string {
 
 // zleMarked is marked for the marks of zleHooks; under mu.
 func (sh *shell) zleMarked() ([]byte, bool) {
-	held, z := sh.sc.held, sh.zle
-	if len(held) <= len(sh.mark) {
+	what, folder, rest, ok := sh.takeMark()
+	if !ok {
 		return nil, false
 	}
-	if held[len(sh.mark)] == 'B' {
-		sh.sc, z.bare = sh.scanner(), false
+	z := sh.zle
+	if what == "B" {
+		z.bare = false
 		sh.zleBegin()
-		return held[len(sh.mark)+1:], true
+		return rest, true
 	}
-	p := bytes.SplitN(held, sh.mark, 4) // "", code, folder, the rest
-	if len(p) < 4 {
-		return nil, false
-	}
-	sh.sc, sh.cwd = sh.scanner(), string(p[2])
-	switch what := string(p[1]); what {
+	sh.cwd = folder
+	switch what {
 	case "C", "X", "N":
 		z.asks = max(z.asks-1, 0)
 		if what == "N" && (!z.sent || z.asks > 0) { // the one before has taken the folder, or the one after will
@@ -250,7 +241,7 @@ func (sh *shell) zleMarked() ([]byte, bool) {
 			z.enter = time.Now()
 		}
 	}
-	return p[3], true
+	return rest, true
 }
 
 func (sh *shell) zleBegin() {
@@ -575,18 +566,7 @@ func (sh *shell) zleStop(s string, now time.Time) {
 	// An Esc nobody has read would make one key with the first letter of the next line.
 	w := shellWrite{b: []byte(s), drop: true, done: make(chan struct{})}
 	sh.write(w)
-	go func() {
-		select {
-		case <-w.done:
-		case <-sh.done:
-		case <-time.After(200 * time.Millisecond): // the program does not read and its input is full
-			sh.mu.Lock()
-			defer sh.mu.Unlock()
-			if sh.runID == id && !sh.closing {
-				sh.signal(ptyFg(sh.master), syscall.SIGINT)
-			}
-		}
-	}()
+	go sh.pressed(w, func() bool { return sh.runID == id && !sh.closing })
 	for range s {
 		z.stops = append(z.stops, now)
 	}

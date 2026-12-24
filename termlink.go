@@ -26,23 +26,30 @@ type shellSlot struct {
 	gen  int    // which shell it is: an event of an earlier one may come late (shell.close)
 	root string // the opened folder and the folder of the terminal when the command started
 	dir  string
-	zle  bool // it has its line editor: other events (termzle.go)
 
 	out  []map[string]any // events for the page, in order; termFlush sends them
 	send sync.Mutex       // held by termFlush, taken before conn.mu
 }
 
-// shellOn tells whether a line goes to the live shell, and to which zsh.
-func shellOn() (string, bool) {
-	if os.Getenv("BEACON_TERM") == "line" {
-		return "", false
+// termMode is the one place that says which way the terminal goes: "zle", the
+// live zsh with its line editor; "shell", the live zsh with the line of the page
+// (BEACON_TERM=shell); "line", a shell for each line (BEACON_TERM=line, or a
+// shell that is not zsh). It is asked before a shell is opened; one that is open
+// stays what it is (shell.zle).
+func termMode() (mode, zsh string) {
+	zsh, on := shellZsh()
+	switch env := os.Getenv("BEACON_TERM"); {
+	case !on || env == "line":
+		return "line", ""
+	case env == "shell":
+		return "shell", zsh
 	}
-	return shellZsh()
+	return "zle", zsh
 }
 
 // shellClean is called when the server starts.
 func shellClean(tmp string) {
-	if _, on := shellOn(); on {
+	if mode, _ := termMode(); mode != "line" {
 		shellSweep(tmp)
 	}
 }
@@ -51,7 +58,7 @@ func shellClean(tmp string) {
 // there is none ("fresh" in the answer; "live": the run takes terminput). c.mu is held throughout, so an event
 // of the run, a stop and closeShell all find the slot filled in.
 func (s *server) termShell(c *conn, r *request, zsh, line, dir string) map[string]any {
-	if zleOn() || !shellText(line) || !shellText(dir) { // zle: a line is typed, see termOpen
+	if !shellText(line) || !shellText(dir) {
 		return fail("bad command")
 	}
 	c.mu.Lock()
@@ -78,7 +85,7 @@ func (s *server) termShell(c *conn, r *request, zsh, line, dir string) map[strin
 			l.sh = nil
 			return fail("cannot start")
 		}
-		l.sh, l.zle, fresh = sh, false, true
+		l.sh, fresh = sh, true
 		why = sh.run(int(run), line, dir, r.Cols, r.Rows)
 	}
 	if why != "" {
@@ -100,8 +107,8 @@ func (s *server) termShell(c *conn, r *request, zsh, line, dir string) map[strin
 // folder opened since and to the new grid. "live" false: there is no such shell
 // here, the page sends lines ("term").
 func (s *server) termOpen(c *conn, r *request, root string) map[string]any {
-	zsh, on := shellOn()
-	if !on || !zleOn() {
+	mode, zsh := termMode()
+	if mode != "zle" {
 		return map[string]any{"ok": true, "live": false}
 	}
 	dir := s.termDir(c, root)
@@ -145,7 +152,7 @@ func (s *server) termOpen(c *conn, r *request, root string) map[string]any {
 		l.sh = nil
 		return fail("cannot start")
 	}
-	l.sh, l.zle, l.root, l.dir = sh, true, c.termRoot, dir
+	l.sh, l.root, l.dir = sh, c.termRoot, dir
 	res["fresh"] = true
 	return res
 }
@@ -153,12 +160,17 @@ func (s *server) termOpen(c *conn, r *request, root string) map[string]any {
 // shellTell passes an event of the shell number gen to the page.
 func (s *server) shellTell(c *conn, gen int, e shellEvent) {
 	m := map[string]any{"ev": "term", "k": e.kind}
+	there := false
+	switch e.kind {
+	case "end", "prompt", "cwd":
+		there = termIsDir(e.cwd)
+	}
 	c.mu.Lock()
 	if c.live.gen != gen {
 		c.mu.Unlock()
 		return
 	}
-	zle := c.live.zle
+	zle := c.live.sh.zle != nil // there is one: the number would be another without it
 	switch e.kind {
 	case "out":
 		m["s"] = e.s
@@ -177,7 +189,7 @@ func (s *server) shellTell(c *conn, gen int, e shellEvent) {
 	case "begin":
 	case "end", "prompt", "cwd":
 		cwd := e.cwd
-		if st, err := os.Stat(cwd); err != nil || !st.IsDir() {
+		if !there {
 			cwd = c.live.dir
 		}
 		c.termStop = nil
@@ -257,14 +269,13 @@ func (c *conn) termInput(r *request) map[string]any {
 // the running program (where the cursor is, which colours there are). With the
 // line editor on it is everything that is typed.
 func (c *conn) termKeys(r *request) map[string]any {
-	why := "no run"
-	if sh := c.liveShell(); zleOn() {
-		why = "no shell"
-		if sh != nil {
-			why = sh.zleKeys(r.S)
-		}
+	why := "no shell"
+	if sh := c.liveShell(); sh != nil && sh.zle != nil {
+		why = sh.zleKeys(r.S)
 	} else if sh != nil {
 		why = sh.keys(int(r.Run), r.S)
+	} else if mode, _ := termMode(); mode == "shell" {
+		why = "no run"
 	}
 	if why != "" {
 		return fail(why)

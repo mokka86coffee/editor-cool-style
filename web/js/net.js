@@ -122,7 +122,7 @@ function haltRuns(why, shut) {
   if ((!cmEl.hidden || cm.phase === 'push') && (cmBusy || cm.phase === 'ready')) {   // push goes on with the window closed
     if (online) call('commitkill').catch(() => {});
     const was = cm.phase;
-    cmClock(false); cmBusy = false; cm.armed = false; cm.restart = false; cmLine = null; cmCarry = '';
+    cmClock(false); cmBusy = false; cm.armed = false; cm.restart = false; cmLog.line = null; cmLog.carry = '';
     if (cmOut.querySelector('.idle')) cmOut.textContent = '';
     const what = was === 'push' ? 'коммит сделан, push остановлен' : was === 'save' ? 'коммит мог состояться · диск проверит' : 'git остановлен, коммита нет';
     cm.phase = was === 'push' ? 'pushfail' : was === 'save' ? 'lost' : 'bad'; cmAdd('✘ ' + why + ' · ' + what, 'err'); cmState('bad', 'остановлено'); cmNote(why + ' · ' + what);

@@ -676,3 +676,90 @@ func TestShellAckFolder(t *testing.T) {
 		t.Errorf("another tab: %v", r)
 	}
 }
+
+// A folder whose disk does not answer (a network one) holds up the event of the
+// terminal alone: the page goes on being answered, for conn.mu is free.
+func TestShellLinkSlowDisk(t *testing.T) {
+	g := newLink(t, "")
+	g.do("echo one", "one\n", 0)
+	asked, answer := make(chan bool, 16), make(chan bool)
+	was := termIsDir
+	first := true // the folder of the command is asked for before it starts
+	termIsDir = func(dir string) bool {
+		if first {
+			first = false
+			return was(dir)
+		}
+		asked <- true
+		<-answer
+		return was(dir)
+	}
+	defer func() { termIsDir = was }()
+	g.start("echo two")
+	select {
+	case <-asked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the folder is not asked for")
+	}
+	late := time.AfterFunc(2*time.Second, func() { close(answer) })
+	t0 := time.Now()
+	if r := g.call("termsize", map[string]any{"cols": 90, "rows": 20}); r["ok"] != true {
+		t.Error(r)
+	}
+	if d := time.Since(t0); d > time.Second {
+		t.Errorf("the page waited %v for the disk", d)
+	}
+	if late.Stop() {
+		close(answer)
+	}
+	if _, e := g.end(); e["code"] != float64(0) || !strings.HasSuffix(e["cwd"].(string), "project") {
+		t.Errorf("the end: %v", e)
+	}
+	shellCloseAll()
+}
+
+// The shell of a socket stays what it was opened as, whatever BEACON_TERM says
+// later: the keys go to its line editor, its events are those of one.
+func TestShellLinkMode(t *testing.T) {
+	g := newLink(t, "PROMPT='<%~> '\n")
+	defer shellCloseAll()
+	t.Setenv("BEACON_TERM", "zle")
+	if r := g.call("termopen", map[string]any{"cols": 80, "rows": 20}); r["live"] != true {
+		t.Fatal(r)
+	}
+	g.kind("prompt")
+	t.Setenv("BEACON_TERM", "shell")
+	if r := g.call("termkeys", map[string]any{"s": "echo o''ne\r"}); r["ok"] != true {
+		t.Fatalf("termkeys: %v", r)
+	}
+	if e := g.kind("end"); e["code"] != float64(0) || e["run"] != nil {
+		t.Errorf("end: %v", e)
+	}
+}
+
+// What bash says when it has no terminal does not reach the page, from the live
+// shell either, whichever line it has.
+func TestShellLinkNoise(t *testing.T) {
+	g := newLink(t, "PROMPT='<%~> '\n")
+	defer shellCloseAll()
+	const line = `printf 'one\nba''sh: no job control in this shell\nba''sh: cannot set terminal process group (12): x\ntwo\n'`
+	g.do(line, "one\ntwo\n", 0)
+	shellCloseAll()
+	z := openLink(t, g.s, g.url, "two", true)
+	t.Setenv("BEACON_TERM", "zle")
+	if r := z.call("termopen", map[string]any{"cols": 200, "rows": 20}); r["live"] != true {
+		t.Fatal(r)
+	}
+	z.kind("prompt")
+	z.call("termkeys", map[string]any{"s": line + "\r"})
+	out := "" // its events have no run
+	z.until(func(_ string, e map[string]any) bool {
+		if e["k"] == "out" {
+			out += e["s"].(string)
+		}
+		return e["k"] == "end"
+	})
+	if strings.Contains(out, "bash: ") || !strings.Contains(out, "one\r\ntwo\r\n") {
+		t.Errorf("zle: %q", out)
+	}
+}

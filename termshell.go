@@ -54,6 +54,7 @@ type shellEvent struct {
 	kind             string
 	run, code        int
 	s, cwd, why      string
+	b                []byte // s while the event is in the queue (show): sendLoop makes the string
 	on, killed, gone bool
 	vi               bool // termzle.go
 }
@@ -566,28 +567,36 @@ func (sh *shell) interrupt() {
 	sh.write(w)
 	epoch := sh.epoch
 	go func() {
-		select {
-		case <-w.done:
-			// A key pressed while zsh is still forking the program reaches
-			// only zsh, and the program starts all the same: once more.
-			if !young {
-				return
-			}
-			time.Sleep(100 * time.Millisecond)
-			sh.mu.Lock()
-			defer sh.mu.Unlock()
-			if fg := ptyFg(sh.master); sh.epoch == epoch && fg > 0 && fg != pid {
-				sh.write(shellWrite{b: []byte{3}})
-			}
-		case <-sh.done:
-		case <-time.After(200 * time.Millisecond): // the program does not read and its input is full
-			sh.mu.Lock()
-			defer sh.mu.Unlock()
-			if sh.epoch == epoch {
-				sh.signal(ptyFg(sh.master), syscall.SIGINT)
-			}
+		// A key pressed while zsh is still forking the program reaches
+		// only zsh, and the program starts all the same: once more.
+		if !sh.pressed(w, func() bool { return sh.epoch == epoch }) || !young {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+		sh.mu.Lock()
+		defer sh.mu.Unlock()
+		if fg := ptyFg(sh.master); sh.epoch == epoch && fg > 0 && fg != pid {
+			sh.write(shellWrite{b: []byte{3}})
 		}
 	}()
+}
+
+// pressed waits until Ctrl+C (w) has gone to the terminal. When it has not in
+// 200 ms the program does not read and its input is full: the group in front gets
+// the signal itself, if the command is still the same (same is asked under mu).
+func (sh *shell) pressed(w shellWrite, same func() bool) bool {
+	select {
+	case <-w.done:
+		return true
+	case <-sh.done:
+	case <-time.After(200 * time.Millisecond):
+		sh.mu.Lock()
+		defer sh.mu.Unlock()
+		if same() {
+			sh.signal(ptyFg(sh.master), syscall.SIGINT)
+		}
+	}
+	return false
 }
 
 func (sh *shell) stopHard(epoch int) {
@@ -742,24 +751,43 @@ func (sh *shell) show(b []byte, kind string) {
 		return
 	}
 	if kind == "out" && sh.zle == nil { // the terminal echoes Ctrl+C and Ctrl+D as they are
-		b = bytes.ReplaceAll(bytes.ReplaceAll(b, []byte("\x04\b\b"), nil), []byte{3}, nil)
-		b = bytes.ReplaceAll(b, []byte{4}, nil)
+		b = shellNoKeysEcho(b)
 	}
 	if len(b) == 0 {
 		return
 	}
-	e := shellEvent{kind: kind, s: string(bytes.ToValidUTF8(b, []byte("�")))}
-	if kind == "out" {
-		e.run = sh.runID
+	if !utf8.Valid(b) {
+		b = bytes.ToValidUTF8(b, []byte("�"))
 	}
-	if n := len(sh.q); n > 0 && sh.q[n-1].kind == kind && sh.q[n-1].run == e.run && len(sh.q[n-1].s)+len(e.s) <= shellPiece {
+	run := 0
+	if kind == "out" {
+		run = sh.runID
+	}
+	if n := len(sh.q); n > 0 && sh.q[n-1].kind == kind && sh.q[n-1].run == run && len(sh.q[n-1].b)+len(b) <= shellPiece {
 		if !sh.mute {
-			sh.q[n-1].s += e.s
-			sh.qBytes += len(e.s)
+			sh.q[n-1].b = append(sh.q[n-1].b, b...)
+			sh.qBytes += len(b)
 		}
 		return
 	}
-	sh.tell(e)
+	sh.tell(shellEvent{kind: kind, run: run, b: append([]byte(nil), b...)}) // a copy: b is the buffer of readLoop
+}
+
+// shellNoKeysEcho takes out "^D" with its two steps back, Ctrl+C and Ctrl+D.
+func shellNoKeysEcho(b []byte) []byte {
+	if bytes.IndexByte(b, 3) < 0 && bytes.IndexByte(b, 4) < 0 {
+		return b
+	}
+	out := make([]byte, 0, len(b))
+	for i := 0; i < len(b); i++ {
+		switch {
+		case b[i] == 4 && bytes.HasPrefix(b[i+1:], []byte("\b\b")):
+			i += 2
+		case b[i] != 3 && b[i] != 4:
+			out = append(out, b[i])
+		}
+	}
+	return out
 }
 
 // tell queues an event; under mu.
@@ -768,7 +796,7 @@ func (sh *shell) tell(e shellEvent) {
 		return
 	}
 	sh.q = append(sh.q, e)
-	sh.qBytes += len(e.s)
+	sh.qBytes += len(e.b)
 	select {
 	case sh.wake <- struct{}{}:
 	default:
@@ -810,6 +838,7 @@ func (sh *shell) sendLoop() {
 		sh.room.Broadcast()
 		sh.mu.Unlock()
 		for _, e := range q {
+			e.s, e.b = string(e.b), nil
 			if sh.pass(e) {
 				sh.emit(e)
 			}
@@ -922,13 +951,33 @@ func (sh *shell) feed(b []byte) {
 	}
 }
 
-// marked acts on a whole mark the scanner holds and gives back what follows it.
-func (sh *shell) marked() ([]byte, bool) {
+// takeMark takes a whole mark out of the scanner, if it holds one: "B", a command
+// begins, or what the hook has printed (the exit code) and the folder. rest is
+// what follows it. Under mu.
+func (sh *shell) takeMark() (what, folder string, rest []byte, ok bool) {
 	held := sh.sc.held
 	if len(held) <= len(sh.mark) {
-		return nil, false
+		return "", "", nil, false
 	}
 	if held[len(sh.mark)] == 'B' {
+		sh.sc = sh.scanner()
+		return "B", "", held[len(sh.mark)+1:], true
+	}
+	p := bytes.SplitN(held, sh.mark, 4) // "", what, folder, the rest
+	if len(p) < 4 {
+		return "", "", nil, false
+	}
+	sh.sc = sh.scanner()
+	return string(p[1]), string(p[2]), p[3], true
+}
+
+// marked acts on a whole mark the scanner holds and gives back what follows it.
+func (sh *shell) marked() ([]byte, bool) {
+	what, folder, rest, ok := sh.takeMark()
+	if !ok {
+		return nil, false
+	}
+	if what == "B" {
 		if sh.state == shArmed {
 			sh.state, sh.began = shRunning, time.Now()
 			_ = ptySize(sh.master, sh.cols, sh.rows) // it may have changed since arm
@@ -936,18 +985,13 @@ func (sh *shell) marked() ([]byte, bool) {
 				sh.interrupt()
 			}
 		}
-		sh.sc = sh.scanner()
-		return held[len(sh.mark)+1:], true
+		return rest, true
 	}
-	p := bytes.SplitN(held, sh.mark, 4) // "", code, folder, the rest
-	if len(p) < 4 {
-		return nil, false
-	}
-	code, _ := strconv.Atoi(string(p[1]))
-	sh.cwd = string(p[2])
+	code, _ := strconv.Atoi(what)
+	sh.cwd = folder
 	starting := sh.state == shStarting
 	sh.epoch++
-	sh.state, sh.sc, sh.hidden = shIdle, sh.scanner(), false
+	sh.state, sh.hidden = shIdle, false
 	sh.track(0)
 	if starting {
 		sh.early = nil
@@ -959,7 +1003,7 @@ func (sh *shell) marked() ([]byte, bool) {
 		sh.tell(shellEvent{kind: "end", run: sh.runID, code: code, cwd: sh.cwd, killed: sh.killed})
 		sh.runID = 0
 	}
-	return p[3], true
+	return rest, true
 }
 
 // waitLoop reaps the shell and tells its end.

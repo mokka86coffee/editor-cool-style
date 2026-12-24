@@ -55,23 +55,25 @@ function tmFxStep() {
   }
   if (!tm.fx.size) { clearInterval(tm.fxT); tm.fxT = 0; }
 }
-function tmWrite(text) {
-  text = tm.carry + text; tm.carry = '';
-  const cut = text.match(/\x1b[^a-zA-Z\x07]{0,40}$/); if (cut) { tm.carry = cut[0]; text = text.slice(0, cut.index); }
+// the one writer of a journal made of lines: this terminal and the window of the commit (commit.js). at: { line, carry }, the line that is open and
+// what waits for its rest. o: add() → a new line, put(el) after its text has changed, end(el) → true: the line is over and gone; cr: see below
+function tmLines(at, text, o) {
+  text = at.carry + text; at.carry = '';
+  const cut = text.match(/\x1b[^a-zA-Z\x07]{0,40}$/); if (cut) { at.carry = cut[0]; text = text.slice(0, cut.index); }
   text = text.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]|[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
-  if (text.endsWith('\r')) { tm.carry = '\r' + tm.carry; text = text.slice(0, -1); }   // "50%\r": the line stays until what rewrites it comes
+  if (o.cr && text.endsWith('\r')) { at.carry = '\r' + at.carry; text = text.slice(0, -1); }   // "50%\r": the line stays until what rewrites it comes
   const parts = text.split('\n'), many = parts.length > 30;
   for (let i = 0; i < parts.length; i++) {
     let s = parts[i]; const last = i === parts.length - 1;
     if (!last && s.endsWith('\r')) s = s.slice(0, -1);
     const r = s.lastIndexOf('\r'); let over = false; if (r >= 0) { s = s.slice(r + 1); over = true; }      // a progress line rewrites itself
     if (last && s === '' && !over) break;
-    if (!tm.line) { tm.line = tmAdd('', ''); tm.line._t = ''; }
-    tm.line._t = (over ? '' : tm.line._t) + s; tm.fx.delete(tm.line); tm.line.textContent = tm.line._t;
-    if (!last) { if (!many && !over) tmFx(tm.line, tm.line._t); tm.line = null; }
+    if (!at.line) { at.line = o.add(); at.line._t = ''; }
+    const el = at.line; el._t = (over ? '' : el._t) + s; tm.fx.delete(el); el.textContent = el._t; if (o.put) o.put(el);
+    if (!last) { if (!(o.end && o.end(el)) && !many && !over) tmFx(el, el._t); at.line = null; }
   }
-  tmBottom();
 }
+function tmWrite(text) { tmLines(tm, text, { cr: true, add: () => tmAdd('', '') }); tmBottom(); }
 // ---- a live shell: its output is drawn by a terminal of our own (term-view.js)
 function tmLive(on) {
   if (!!tm.v === !!on) return;

@@ -1,7 +1,8 @@
 'use strict';
 // ---- commit: as in a terminal, git runs the hooks first and then wants the message. The console of the hooks is on the left,
 // the message on the right, the disk between them saves. Opening the window starts git at once. ----
-const cmEl = $('cm'), cmMsg = $('cmMsg'), cmOut = $('cmOut'); let cmList = [], cmBusy = false, cmLine = null, cmCarry = '', cmT0 = 0, cmTick = 0;
+const cmEl = $('cm'), cmMsg = $('cmMsg'), cmOut = $('cmOut'); let cmList = [], cmBusy = false, cmT0 = 0, cmTick = 0;
+const cmLog = { line: null, carry: '' };                                                    // the open line of the journal: tmLines in terminal.js
 let cmChgSeq = 0;                                                                           // only the latest gitchanges request paints the ticks (answers can come out of order)
 const cm = { phase: '', run: 0, early: [], armed: false, restart: false, closing: false, shut: 0, opening: false, all: false, took: null };   // phase: hook → ready → save → (push) → done, or bad. opening: Alt+K is already fetching the file list
 $('cmPush').closest('label').insertAdjacentHTML('afterend', '<label class="cm-push cap" title="git commit --no-verify: хуки pre-commit и commit-msg не запускаются. Проверка конфликтов остаётся"><input type="checkbox" id="cmNoHook">без проверок</label>');
@@ -61,18 +62,11 @@ on('repo', b => {                                                               
   cmWake();
 });
 function cmAdd(text, cls) { const d = document.createElement('div'); d.className = 'tl new' + (cls ? ' ' + cls : ''); d.textContent = text; cmOut.appendChild(d); while (cmOut.childElementCount > 1500) cmOut.firstChild.remove(); cmOut.scrollTop = cmOut.scrollHeight; return d; }
-function cmWrite(text) {                                                                   // the same care as the terminal: escape codes out, a progress line rewrites itself
-  text = cmCarry + text; cmCarry = ''; const cutE = text.match(/\x1b[^a-zA-Z\x07]{0,40}$/); if (cutE) { cmCarry = cutE[0]; text = text.slice(0, cutE.index); }
-  text = text.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]|[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
-  const parts = text.split('\n'), many = parts.length > 30;
-  for (let i = 0; i < parts.length; i++) {
-    let p = parts[i]; const last = i === parts.length - 1; if (!last && p.endsWith('\r')) p = p.slice(0, -1);
-    const r = p.lastIndexOf('\r'); let over = false; if (r >= 0) { p = p.slice(r + 1); over = true; }
-    if (last && p === '' && !over) break;
-    if (!cmLine) { cmLine = cmAdd('', ''); cmLine._t = ''; }
-    cmLine._t = (over ? '' : cmLine._t) + p; tm.fx.delete(cmLine); cmLine.textContent = cmLine._t; if (cmLine._t.startsWith('$ ')) cmLine.classList.add('cmd');
-    if (!last) { if (/There was a problem with the editor|Please supply the message using/.test(cmLine._t)) cmLine.remove(); else if (!many && !over) tmFx(cmLine, cmLine._t); cmLine = null; }   // git's complaint about a cancelled editor is ours to word
-  }
+function cmWrite(text) {                                                                   // the same care as the terminal (tmLines)
+  tmLines(cmLog, text, {
+    add: () => cmAdd('', ''), put: d => { if (d._t.startsWith('$ ')) d.classList.add('cmd'); },
+    end: d => { const own = /There was a problem with the editor|Please supply the message using/.test(d._t); if (own) d.remove(); return own; },   // git's complaint about a cancelled editor is ours to word
+  });
   cmOut.scrollTop = cmOut.scrollHeight;
 }
 // a failed commit: the files named in the log, and in the note under the list ("есть конфликты — a.ts, b.ts"), become links (path, path:line[:col], path(line,col), or ESLint's path with "line:col" rows
@@ -173,16 +167,16 @@ async function cmOpen() {
   } finally { cm.opening = false; }
 }
 async function cmPrep(all) {                                                                // start git: the hooks run now, while the message is being written
-  if (!all && cmNone()) { cmBusy = false; cm.restart = false; cm.phase = 'bad'; cmClock(false); cmOut.textContent = ''; cmLine = null; cmCarry = ''; $('cmRun').textContent = ''; cmAdd('✘ не выбрано ни одного файла', 'err'); cmState('bad', 'не выбрано'); cmNote('не выбрано ни одного файла'); return; }   // the log of the last run no longer applies
+  if (!all && cmNone()) { cmBusy = false; cm.restart = false; cm.phase = 'bad'; cmClock(false); cmOut.textContent = ''; cmLog.line = null; cmLog.carry = ''; $('cmRun').textContent = ''; cmAdd('✘ не выбрано ни одного файла', 'err'); cmState('bad', 'не выбрано'); cmNote('не выбрано ни одного файла'); return; }   // the log of the last run no longer applies
   cm.all = !!all; cm.took = new Set([...$('cmFiles').querySelectorAll('input')].filter(b => b.checked).map(b => cmList[+b.dataset.i]).filter(f => f && (all || !f.partly)).map(f => f.path));   // what this try takes (cmAgain)
-  cm.phase = 'hook'; cm.armed = false; cm.restart = false; cmBusy = true; cmOut.textContent = ''; cmLine = null; cmCarry = ''; $('cmRun').textContent = '';
+  cm.phase = 'hook'; cm.armed = false; cm.restart = false; cmBusy = true; cmOut.textContent = ''; cmLog.line = null; cmLog.carry = ''; $('cmRun').textContent = '';
   cmAdd('запускаю git…', 'idle'); cmState('hook', 'идут проверки'); cmClock(true);
   cm.head = null; const prep = cm.prep = (cm.prep || 0) + 1; if (repo.watch && repo.head) cm.head = repo.head.slice(repo.head.lastIndexOf('\n') + 1); else call('gitlog').then(r => { if (cm.prep === prep) cm.head = r.head || ''; }).catch(() => {});   // HEAD before this commit: a save cut off half-way is checked against it (cmDisk)
   cm.nohook = $('cmNoHook').checked; let r; try { r = await call('gitprep', { def: !!all, noHook: cm.nohook }); }
   catch (e) { const why = e && e.message || 'ошибка'; if (cm.phase !== 'hook') return; if (why === 'cancelled' && cm.restart === true) return cmPrep(false); return cmFail(why === 'busy' ? 'прошлый запуск git ещё не закончился: попробуйте через пару секунд' : why === 'offline' ? offMsg() : 'сервер ответил: ' + (ERR[why] || why)); }   // not hook: haltRuns already said why
   if (r.markers || r.markErr) {                                                             // D144: a file is still in conflict (unresolved, or a conflict block in it), or git could not tell: git is not started
     if (cm.phase !== 'hook') return; const t = r.markers ? 'нельзя закоммитить: есть конфликты — ' + r.markers.join(', ') : 'не удалось проверить маркеры конфликта: ' + r.markErr;
-    cmBusy = false; cm.armed = false; cm.restart = false; cm.phase = 'bad'; cmClock(false); cmOut.textContent = ''; cmLine = null;
+    cmBusy = false; cm.armed = false; cm.restart = false; cm.phase = 'bad'; cmClock(false); cmOut.textContent = ''; cmLog.line = null;
     cmAdd('✘ ' + t + (r.markers ? ' · исправьте конфликт, сохраните и нажмите на диск' : ''), 'err'); cmState('bad', r.markers ? 'есть конфликты' : 'не запустилось'); cmNote(t); if (r.markers) cmLinks(); return flash(r.markers ? 'нельзя закоммитить: есть конфликты' : 'не удалось проверить маркеры конфликта', true);
   }
   cmOut.textContent = ''; if (cm.nohook) cmAdd('▸ без проверок: хуки pre-commit и commit-msg не запускаются', 'step'); cmAdopt(r.run);
@@ -206,7 +200,7 @@ async function cmSubmit() {
   try { await call('gitmsg', { text: msg }); } catch (e) { if (cm.phase !== 'save') return; cm.phase = 'ready'; cmClock(false); cmState('rdy', 'жду сообщение'); cmNote('не удалось передать сообщение: ' + (e && e.message || 'ошибка')); }
 }
 async function cmEnd(o) {
-  const was = cm.phase; cmClock(false); cmBusy = false; cmLine = null;
+  const was = cm.phase; cmClock(false); cmBusy = false; cmLog.line = null;
   if (cm.closing) return;
   if (cm.restart === 'fresh') { cm.phase = 'hook'; cmBusy = true; cmState('hook armed', 'сохраняю файлы'); return cmRetry(true); }   // busy till git runs again: Enter must not go to the git just killed
   if (cm.restart) return cmPrep(false);

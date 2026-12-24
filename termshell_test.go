@@ -633,3 +633,110 @@ func TestShellHooksRewritten(t *testing.T) {
 		t.Errorf("history written: %q", b)
 	}
 }
+
+// feedShell is a shell without a process, for what goes through feed and show.
+func feedShell(zle bool) *shell {
+	sh := &shell{mark: []byte(string(rune(termMark)) + "0123456789abcdef"), state: shRunning, runID: 1, wake: make(chan struct{}, 1)}
+	if zle {
+		sh.zle = &zleState{}
+	}
+	sh.sc = sh.scanner()
+	return sh
+}
+
+func feedPiece() []byte {
+	return []byte(strings.Repeat("\x1b[32mok\x1b[0m строка вывода 1234567890\r\n", shellPiece/52))
+}
+
+// A piece of output without a mark is copied into the queue and nowhere else
+// under the lock. The string for the page is made by sendLoop.
+func TestShellFeedAllocs(t *testing.T) {
+	b := feedPiece()
+	for _, zle := range []bool{true, false} {
+		sh := feedShell(zle)
+		if n := testing.AllocsPerRun(100, func() { sh.q, sh.qBytes = nil, 0; sh.feed(b) }); n > 3 {
+			t.Errorf("zle %v: %v allocations for one piece", zle, n)
+		}
+	}
+}
+
+func BenchmarkShellFeed(b *testing.B) {
+	p := feedPiece()
+	for _, n := range []int{len(p), 1 << 10} { // one big piece; small ones that are joined in the queue
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			sh := feedShell(true)
+			b.SetBytes(int64(len(p)))
+			b.ReportAllocs()
+			for n0 := 0; n0 < b.N; n0++ {
+				sh.q, sh.qBytes = nil, 0
+				for i := 0; i < len(p); i += n {
+					sh.feed(p[i:min(i+n, len(p))])
+				}
+			}
+		})
+	}
+}
+
+// However the output is cut, the page is given the same: a letter in halves, a
+// byte that is no letter, the start of a mark, the echo of Ctrl+C and Ctrl+D.
+func TestShellFeedCut(t *testing.T) {
+	for _, zle := range []bool{true, false} {
+		sh := feedShell(zle)
+		in := "ё€😀 a\x1eb \x1e0123x\r\nbash: no such thing\r\n" + string(sh.mark[:9]) + "- end\r\n" + string(sh.mark[:4])
+		for step := 1; step <= len(in); step++ {
+			sh := feedShell(zle)
+			got, buf := "", make([]byte, step)
+			for i := 0; i < len(in); i += step { // one buffer for all, as in readLoop
+				sh.feed(buf[:copy(buf, in[i:])])
+			}
+			sh.show(sh.sc.rest(), "out")
+			for _, e := range shellTake(sh) {
+				got += e.s
+			}
+			if got != in {
+				t.Fatalf("zle %v by %d: %q", zle, step, got)
+			}
+		}
+		sh.show([]byte("\x04\b\ba\x03b\x04c\x04\bd\xffe\x04\x04\b\b"), "out")
+		want := "abc\bd\ufffde"
+		if zle {
+			want = "\x04\b\ba\x03b\x04c\x04\bd\ufffde\x04\x04\b\b"
+		}
+		if q := shellTake(sh); len(q) != 1 || q[0].s != want || sh.qBytes != 0 {
+			t.Errorf("zle %v: %+v", zle, q)
+		}
+	}
+}
+
+// The two lines of bash without a terminal are taken out in both modes, and no others.
+func TestShellFeedNoise(t *testing.T) {
+	for in, want := range map[string]string{
+		"a\r\nbash: no job control in this shell\r\nb":                             "a\r\nb",
+		"bash: cannot set terminal process group (-1): Inappropriate ioctl\r\nb\n": "b\n",
+		"bash: no job control in this shell\nbash: x: command not found\r\n":       "bash: x: command not found\r\n",
+		"say bash: no job control in this shell\r\n":                               "say bash: no job control in this shell\r\n",
+		"bash: no job control in this shell, is it\r\n":                            "bash: no job control in this shell, is it\r\n",
+		"bash: no job control in this shell":                                       "bash: no job control in this shell",
+	} {
+		for _, zle := range []bool{true, false} {
+			sh := feedShell(zle)
+			got := ""
+			sh.feed([]byte(in))
+			for _, e := range shellTake(sh) {
+				got += e.s
+			}
+			if got != want {
+				t.Errorf("zle %v, %q: %q, want %q", zle, in, got, want)
+			}
+		}
+	}
+}
+
+func shellTake(sh *shell) []shellEvent {
+	q := sh.q
+	sh.q, sh.qBytes = nil, 0
+	for i := range q {
+		q[i].s = string(q[i].b)
+	}
+	return q
+}

@@ -51,56 +51,60 @@ type termScanner struct {
 
 // feed takes the next bytes and gives back those ready to show. It keeps back
 // a character that arrived in halves and a piece that may be the start of the
-// mark.
+// mark. The bytes given back are those of b where they can be: they are to be
+// used before b is filled again.
 func (t *termScanner) feed(b []byte) []byte {
 	if t.held != nil {
 		t.held = append(t.held, b...)
 		return nil
 	}
-	t.pend = append(t.pend, b...)
-	t.pend = termNoise.ReplaceAll(t.pend, nil)
-	cut := len(t.pend)
+	if len(t.pend) > 0 {
+		b = append(t.pend, b...)
+	}
+	if bytes.Contains(b, termNoJob) || bytes.Contains(b, termNoGroup) { // hardly ever: other output is neither copied nor matched
+		b = termNoise.ReplaceAll(b, nil)
+	}
+	cut := len(b)
 	if len(t.mark) > 0 {
-		if i := bytes.Index(t.pend, t.mark); i >= 0 {
-			t.held = append([]byte{}, t.pend[i:]...)
+		if i := bytes.Index(b, t.mark); i >= 0 {
+			t.held = append([]byte{}, b[i:]...)
 			cut = i
-			if len(t.lead) > 0 && bytes.HasSuffix(t.pend[:i], t.lead) {
+			if len(t.lead) > 0 && bytes.HasSuffix(b[:i], t.lead) {
 				cut -= len(t.lead)
-			} else if len(t.lead) > 2 && bytes.HasSuffix(t.pend[:i], t.lead[2:]) {
+			} else if len(t.lead) > 2 && bytes.HasSuffix(b[:i], t.lead[2:]) {
 				cut -= len(t.lead) - 2
 			}
 		} else {
-			cut -= t.maybeMark()
+			cut -= t.maybeMark(b)
 		}
 	}
 	if t.held == nil {
 		for k := 1; k <= 3 && k <= cut; k++ {
-			if utf8.RuneStart(t.pend[cut-k]) {
-				if !utf8.FullRune(t.pend[cut-k : cut]) {
+			if utf8.RuneStart(b[cut-k]) {
+				if !utf8.FullRune(b[cut-k : cut]) {
 					cut -= k
 				}
 				break
 			}
 		}
 	}
-	out := append([]byte{}, t.pend[:cut]...)
-	t.pend = append(t.pend[:0], t.pend[cut:]...)
-	if t.held != nil {
-		t.pend = nil
+	t.pend = nil
+	if t.held == nil {
+		t.pend = append(t.pend, b[cut:]...) // a new array: the one before is given back
 	}
-	return out
+	return b[:cut]
 }
 
-// maybeMark is the length of the longest end of pend that may grow into the
+// maybeMark is the length of the longest end of b that may grow into the
 // mark, the lead and the mark, or the lead without its "\r\n" and the mark.
-func (t *termScanner) maybeMark() int {
+func (t *termScanner) maybeMark(b []byte) int {
 	whole := [][]byte{t.mark}
 	if len(t.lead) > 2 {
 		whole = append(whole, append(append([]byte{}, t.lead...), t.mark...), append(append([]byte{}, t.lead[2:]...), t.mark...))
 	}
-	for k := min(len(t.pend), len(t.lead)+len(t.mark)-1); k > 0; k-- {
+	for k := min(len(b), len(t.lead)+len(t.mark)-1); k > 0; k-- {
 		for _, w := range whole {
-			if k < len(w) && bytes.HasPrefix(w, t.pend[len(t.pend)-k:]) {
+			if k < len(w) && bytes.HasPrefix(w, b[len(b)-k:]) {
 				return k
 			}
 		}
@@ -133,6 +137,13 @@ func (t *termScanner) end() (code int, cwd string, ok bool) {
 	}
 	return n, string(p[2]), true
 }
+
+// termNoise is what bash says without a terminal; no line of it is without one
+// of the two pieces below.
+var (
+	termNoJob   = []byte("bash: no job control in this shell")
+	termNoGroup = []byte("bash: cannot set terminal process group")
+)
 
 var termNoise = regexp.MustCompile(`(?m)^bash: (cannot set terminal process group[^\n]*|no job control in this shell)\r?\n`)
 
@@ -229,14 +240,26 @@ func (c *conn) stopCommit() {
 
 func (s *server) termDir(c *conn, root string) string {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if c.termRoot != root { // another folder was opened: start there
 		c.termRoot, c.termCwd = root, root
 	}
-	if st, err := os.Stat(c.termCwd); err != nil || !st.IsDir() {
+	cwd := c.termCwd
+	c.mu.Unlock()
+	there := termIsDir(cwd)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !there && c.termCwd == cwd { // otherwise a command that has ended meanwhile has set another one
 		c.termCwd = root
 	}
 	return c.termCwd
+}
+
+// termIsDir asks the disk whether dir is a folder. A network folder may answer
+// late or never, so it is not to be called with conn.mu held: every message of
+// the page takes it (serveWS). A variable for the test of that.
+var termIsDir = func(dir string) bool {
+	st, err := os.Stat(dir)
+	return err == nil && st.IsDir()
 }
 
 // termStep is one command of a run; echo, if set, is printed before it starts.
@@ -257,14 +280,17 @@ type termStep struct {
 func (s *server) term(c *conn, r *request, root string) map[string]any {
 	line := strings.TrimSpace(r.Text)
 	dir := s.termDir(c, root)
-	if line == "" {
-		_, on := shellOn() // live: the page draws the output as a terminal
-		return map[string]any{"ok": true, "cwd": s.display(dir), "live": on}
+	mode, zsh := termMode()
+	if line == "" { // live: the page draws the output as a terminal
+		return map[string]any{"ok": true, "cwd": s.display(dir), "live": mode != "line"}
 	}
 	if strings.ContainsRune(line, termMark) || len(line) > 16<<10 {
 		return fail("bad command")
 	}
-	if zsh, on := shellOn(); on {
+	switch mode {
+	case "zle": // there a line is typed, see termOpen
+		return fail("bad command")
+	case "shell":
 		return s.termShell(c, r, zsh, line, dir)
 	}
 	mark, err := termEndMark()
@@ -464,7 +490,7 @@ func (s *server) runSteps(c *conn, r *request, steps []termStep, dir string, ev 
 		cwd := dir
 		if n, p, ok := sc.end(); ok {
 			code = n
-			if st, err := os.Stat(p); err == nil && st.IsDir() {
+			if termIsDir(p) {
 				cwd = p
 			}
 		}
