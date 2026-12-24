@@ -1,12 +1,12 @@
-# The weight of the code's face. Martian Mono and the two JetBrains fonts are one step (100) heavier than they were first chosen with, in the field and in the painted layer alike, in the
-# pinned headers and in the windows that show code; the other seven have no face of the next weight and stay as they were, brackets included, with no faked bold. The
+# The weight of the code's face. Martian Mono, DM Mono and the two JetBrains fonts are one step (100) heavier than they were first chosen with, in the field and in the painted layer alike, in the
+# pinned headers and in the windows that show code; the other six have no face of the next weight and stay as they were, brackets included, with no faked bold. The
 # glyphs keep their width (the caret stands on its letter); the terminal keeps its face. INK=1 prints how much each font darkens from its old weight to the next.
 #   python3 .claude/tests/font_weight.py
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
 
 WAS = {'SF Mono': 400, 'Martian Mono': 300, 'Share Tech Mono': 400, 'IBM Plex Mono': 300, 'Azeret Mono': 300, 'DM Mono': 300, 'Space Mono': 400, 'JetBrains тонкий': 200, 'JetBrains капитель': 300, 'Major Mono': 400}
-UP = ('Martian Mono', 'JetBrains тонкий', 'JetBrains капитель')
+UP = ('Martian Mono', 'DM Mono', 'JetBrains тонкий', 'JetBrains капитель')
 LINE = 'const v = call(alpha, [1, 2]).map(b) + zz'                             # 41 characters: brackets, a called name, operators; the 41st starts where 40 end
 # the 40 characters in #hl (their real place) and in the face of the field (a plain span with its computed style: a textarea gives no boxes of its text)
 WIDTH = """() => { const l = hl.children[1], w = document.createTreeWalker(l, NodeFilter.SHOW_TEXT), at = k => { w.currentNode = l; let n, p = 0; while ((n = w.nextNode())) { if (p + n.length > k) { const r = document.createRange(); r.setStart(n, k - p); r.setEnd(n, k - p + 1); return r.getBoundingClientRect().left; } p += n.length; } };
