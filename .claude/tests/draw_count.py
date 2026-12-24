@@ -3,7 +3,7 @@
 #   counts  — draw() is wrapped, every call is put down to the event that queued it ('now': called at once); the marks against the last
 #             commit (history.js, 140 ms after the last key) and the blocks (rail.js, 300 ms) bring a new picture and a draw of their own: off while counting;
 #   picture — after each of many different actions one more draw(), of all the lines anew (`hlLang = null`, Р59), changes nothing: neither the painted lines, nor the caret, the scroll,
-#             the pinned lines, the bubble of a message. That one more draw is what the page did itself before Р06.
+#             the pinned lines, the count of errors. That one more draw is what the page did itself before Р06.
 #   python3 .claude/tests/draw_count.py
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
@@ -15,12 +15,12 @@ WRAP = """() => { const real = draw, raf = window.requestAnimationFrame; window.
     return raf.call(window, t => { window.__by = by; try { cb(t); } finally { window.__by = ''; } }); };
   window.draw = function () { window.__d.push(window.__by || 'now'); return real(); }; }"""
 FRAMES = "async n => { for (let i = 0; i < n; i++) await new Promise(r => setTimeout(() => requestAnimationFrame(() => r()), 0)); }"
-SNAP = """() => { const tip = document.getElementById('dgTip'); return { hl: hl.innerHTML, at: hl.style.transform, stick: stick.hidden ? '' : stick.innerHTML, pos: posEl.textContent,
+SNAP = """() => { return { hl: hl.innerHTML, at: hl.style.transform, stick: stick.hidden ? '' : stick.innerHTML, pos: posEl.textContent,
   caret: caret().join(':'), sel: [ta.selectionStart, ta.selectionEnd, ta.selectionDirection].join(), scroll: [edBody.scrollTop, edBody.scrollLeft].join(),
-  top: hlTop, on: caret()[0] >= hlTop && caret()[0] < hlTop + hl.children.length, cur: [...hl.children].findIndex(e => e.classList.contains('cur')) + hlTop, tip: dgTipOn ? dgTipOn.line : 0, tipOn: spotTip.shown(), rail: rlBox.hidden ? '' : rlBox.style.cssText.replace(/--c:[^;]*;?/, '') }; }"""
+  top: hlTop, on: caret()[0] >= hlTop && caret()[0] < hlTop + hl.children.length, cur: [...hl.children].findIndex(e => e.classList.contains('cur')) + hlTop, dot: $('dgDot') ? $('dgDot').textContent : '', rail: rlBox.hidden ? '' : rlBox.style.cssText.replace(/--c:[^;]*;?/, '') }; }"""
 # a queued draw (the marks 140 ms after a key, the blocks 300 ms) is waited for: until its frame the screen is allowed to be behind. Both pictures are taken in one task: no timer gets between
 ANEW = "async () => { for (let i = 0; drawQ && i < 60; i++) await new Promise(r => requestAnimationFrame(() => r())); const s = " + SNAP + ", a = s(); hlLang = null; draw(); return [a, s()]; }"
-BUBBLE = """() => { const dg = cur.dg = {}; Object.assign(dg, { text: ta.value, edit: -1, lint: [], ts: [{ line: 5, col: 1, endLine: 5, endCol: 5, sev: 'error', msg: 'here 5', code: 1 }] }); dgIndex(dg); }"""
+ERRORS = """() => { const dg = cur.dg = {}; Object.assign(dg, { text: ta.value, edit: -1, lint: [], ts: [{ line: 5, col: 1, endLine: 5, endCol: 5, sev: 'error', msg: 'here 5', code: 1 }] }); dgIndex(dg); }"""
 
 binary = build(); srv = start(binary, project({'a.ts': SRC, 'b.ts': 'const b = 1;\n', **{n: ''.join(f'const v{i} = {i};\n' for i in range(1, k + 1)) for n, k in (('n99.ts', 99), ('n999.ts', 998), ('big.ts', 3000))}}, git=True), cwd=REPO)
 with browser() as br:
@@ -69,14 +69,9 @@ with browser() as br:
             act(); same(name + w)
     pg.evaluate("() => { RAIL.on = 0; draw(); }")
 
-    # ---- the bubble of a message on the caret's line: hidden by a scroll or a blur, given back by the draw after it ----
-    pg.evaluate("""() => { const dg = cur.dg = cur.dg || {}; Object.assign(dg, { text: ta.value, edit: -1, lint: [], ts: [70, 71, 150].map(l => ({ line: l, col: 1, endLine: l, endCol: 5, sev: 'error', msg: 'here ' + l, code: 1 })) }); dgIndex(dg); }""")
-    put(150); check('the bubble is on the line of the caret', pg.evaluate("() => dgTipOn && dgTipOn.line") == 150)
-    def tip(name, line): frames(); time.sleep(.3); t = pg.evaluate("() => dgTipOn && spotTip.shown() ? dgTipOn.line : 0"); check(name, t == line, t); same(name)
-    pg.evaluate("() => { const p = starts[69]; ta.setSelectionRange(p, p); reveal(); draw(); }"); tip('the bubble stays after a move that draws at once and scrolls', 70)
-    K('ArrowDown'); tip('the bubble follows the caret', 71)
-    pg.evaluate("() => { ta.blur(); ta.focus({ preventScroll: true }); }"); frames()
-    pg.evaluate("() => { const p = starts[69]; ta.setSelectionRange(p, p); reveal(); draw(); ta.blur(); ta.focus({ preventScroll: true }); }"); tip('the bubble comes back when the focus left and returned before the selectionchange', 70)
+    # ---- the caret on a line with an error shows nothing by itself; the count stands ----
+    pg.evaluate(ERRORS); put(5); same('the caret on a line with an error'); check('the count of errors is there', pg.evaluate("() => dgDot && dgDot.textContent") == '1'); check('the caret alone opens no picture', pg.evaluate("() => !document.documentElement.classList.contains('dg-peek')"))
+    exact('ArrowDown on lines with an error', P('ArrowDown'), 3)
 
     # ---- Р71: another count of lines (999 and fewer, 1000 and more) changes neither the strip of the ruler nor the place of the code, so nothing is drawn twice ----
     pg.evaluate("() => { ta.blur(); }"); open_file(pg, 'n99.ts'); time.sleep(1); g = pg.evaluate("() => GUT"); open_file(pg, 'big.ts'); time.sleep(1); check('the strip is as wide with 3000 lines as with 99', pg.evaluate("() => GUT") == g, g); pg.focus('#ta')
@@ -84,10 +79,5 @@ with browser() as br:
     exact('a change of tab, 99 and 3000 lines', lambda i: (K(f'Alt+{seq[i % 2]}'), time.sleep(.3)), 6)
     open_file(pg, 'n999.ts'); time.sleep(1); put(500); check('999 lines', pg.evaluate("() => nLines") == 999)
     exact('Enter and Backspace, 999 and 1000 lines', lambda i: K(('Enter', 'Backspace')[i % 2]), 6)
-    # the bubble of the caret's line in the file come to: shown by the one draw, and placed as one more draw places it
-    K(f'Alt+{seq[1]}'); time.sleep(.5); put(5)
-    pg.evaluate(BUBBLE); put(5); check('the bubble is there', pg.evaluate("() => dgTipOn && dgTipOn.line") == 5); K(f'Alt+{seq[0]}'); time.sleep(.5); K(f'Alt+{seq[1]}'); time.sleep(.5)
-    t = pg.evaluate("""() => { const el = spotTip.el, s = () => [el.style.left, el.style.top, el.style.getPropertyValue('--tipw')].join(), on = dgTipOn && spotTip.shown() ? dgTipOn.line : 0, a = s(); dgTipHide(); spotTip.reset(); draw(); return [on, a, s()]; }""")
-    check('the bubble stays after a change of tab', t[0] == 5 and t[1] == t[2], t)
     check('nothing in the console', not pg.errs, pg.errs)
 done('draw_count')

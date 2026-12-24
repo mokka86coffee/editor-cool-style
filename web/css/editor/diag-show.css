@@ -1,0 +1,37 @@
+/* the errors at rest and the picture of one under the mouse (js/editor/diag-show.js). Only opacity, transform and rotate move; every glow is still */
+:is(#dgShow, #dgDot).error { --c: 255, 118, 92; } :is(#dgShow, #dgDot).warn { --c: 255, 206, 84; }
+/* the small ring: under the lower left corner of the code, never on it; the box of the tree ends with the code, so they never meet */
+#dgDot { position: absolute; left: -34px; top: calc(100% + 6px); width: 22px; height: 22px; border-radius: 50%; opacity: .5; transition: opacity .12s; cursor: default; user-select: none; }
+#dgDot:hover { opacity: 1; } html.dg-peek #dgDot { opacity: 0; }
+@media (max-width: 860px) { #dgDot { left: 0; } }   /* no strip left of the code there */
+html.edfull #dgDot { left: var(--edpx); top: auto; bottom: 4px; }
+:is(#dgDot, #dgRing) i { position: absolute; inset: -15.4%; background: center / 100% 100% no-repeat; pointer-events: none; }   /* the art is 136 px for a ring of 104 */
+:is(#dgDot, #dgRing) i.plain { inset: 0; border: 1px solid rgba(var(--c), .85); border-radius: 48% 52% 50% 50%; } :is(#dgDot, #dgRing) i.plain + i { inset: 3%; border-color: rgba(var(--c), .4); border-radius: 52% 48% 51% 49%; }
+:is(#dgDot, #dgRing) b { position: absolute; inset: 0; display: grid; place-items: center; font: 500 10px/1 var(--caps); color: #fff; font-variant-numeric: tabular-nums; }
+
+/* the layer: over the code, the menu and the tree; under the cards, the palette, git */
+#dgShow { position: fixed; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity .12s; }
+html.edfull #dgShow { z-index: 7; } html.dg-peek #dgShow { opacity: 1; }
+#dgWay { position: absolute; inset: 0; animation: dgWires .12s ease-out; }
+@keyframes dgWires { from { opacity: 0; transform: scaleX(.7); } }
+.dg-ov { position: absolute; border-radius: 50%; border: 1px solid rgba(var(--c), .3); background: radial-gradient(closest-side, rgba(var(--c), .14), rgba(var(--c), .03)); box-shadow: 0 0 14px rgba(var(--c), .3), inset 0 0 9px rgba(var(--c), .18); animation: dgOv .12s ease-out; }
+@keyframes dgOv { from { opacity: 0; transform: scale(1.15); } }
+.dg-ov u { position: absolute; inset: -2px; border-radius: 50%; padding: 2px; overflow: hidden; -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }   /* only the rim is left of what turns inside */
+.dg-ov u i { position: absolute; left: 50%; top: 50%; width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
+  background: conic-gradient(transparent 0 6%, rgba(var(--c), .9) 18%, #ffe0cc 27%, rgba(var(--c), .9) 36%, transparent 46% 56%, rgba(var(--c), .75) 68%, transparent 80%); animation: dgTurn 9s linear infinite; }
+@keyframes dgTurn { to { rotate: 360deg; } }
+#dgRing { position: absolute; width: 104px; height: 104px; animation: dgFly .12s ease-out; } @keyframes dgFly { from { opacity: .4; transform: translate(var(--fx), var(--fy)) scale(.21); } }
+#dgRing em { position: absolute; left: -13px; top: 23px; width: 130px; height: 130px; }   /* the light under the ring: still */
+#dgRing i { animation: dgTurn 26s linear infinite; } #dgRing i + i { animation-duration: 38s; animation-direction: reverse; } #dgRing b { font-size: 30px; font-weight: 400; }
+.dg-end { position: absolute; width: 30px; height: 30px; margin: -15px; background: radial-gradient(closest-side, rgb(var(--c)) 22%, rgba(var(--c), .4) 27%, transparent); }
+.dg-sp { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; opacity: 0; background: radial-gradient(closest-side, #fff2e6, rgba(var(--c), .5) 40%, transparent); }
+#dgBack { position: absolute; left: 0; top: 0; bottom: 0; width: 420px; background: linear-gradient(90deg, rgba(4,7,11,.94) 82%, transparent); }   /* no column of its own beside the code */
+/* the text: an upright quiet face, the name alone in colour, code inside in the face of code */
+#dgFull { position: absolute; left: 50px; overflow: hidden; background: rgba(5,8,13,.93); box-shadow: 0 0 16px 14px rgba(5,8,13,.93);   /* a still ground: the letters of the scene run there */
+  font: 400 15px/21px var(--caps); color: #fff; overflow-wrap: anywhere; } #dgFull b { font-weight: 500; color: rgb(var(--c)); }
+#dgFull .nm { display: flex; flex-wrap: wrap; gap: 0 16px; padding-top: 5px; font: 13px/20px var(--mono); color: #f3dcd3; } #dgFull .nm u { text-decoration: none; color: #82949c; }
+#dgFull .raw { padding-top: 6px; font-size: 12.5px; line-height: 18px; color: #8fa2aa; } #dgFull q { quotes: none; font: .92em/1 var(--mono); color: #c3cfd3; } #dgFull .hd q { color: rgb(var(--c)); }
+
+/* the left side steps back while an error speaks; the tabs of the whole-window code stay */
+#side, #rail { transition: opacity .12s; } html.dg-peek:not(.edfull) #side, html.dg-peek #rail { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { #dgDot, #dgShow, #dgShow * { animation: none !important; transition: none; } }

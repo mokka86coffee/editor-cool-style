@@ -3,8 +3,8 @@
 // Each document keeps its own set (d.dg): {text: the saved text asked about, mtime: of that save, ts, lint: the answers, by: line → items, edit: the first line
 // changed since, -1 when none, at: when the answers came}. Р2 (owner, 2026-12-18): no message text in the line and no dot on the edge (D158,
 // D163 cancelled): the place itself is marked through the shared spotPaint (spots.js, `SPOT_SRC.dg.list`), an error red, a warning yellow;
-// no column — the whole line; a message over several lines marks each of them (`dgIndex` puts it on every line, the rest whole). The text
-// is in the bubble over the line (Р1, below). Only lines in view, from `draw()` (view.js asks `spotsFor`): nothing is measured per key.
+// no column — the whole line; a message over several lines marks each of them (`dgIndex` puts it on every line, the rest whole). The count
+// and the text on hover are diag-show.js: it asks here (`dgList`, `dgHit`) and collects nothing itself. Only lines in view, from `draw()` (view.js asks `spotsFor`): nothing is measured per key.
 // After an edit the changed line and every line below it lose their marks (Live has no way to move them with their lines) until the next
 // save. Typing costs one `lineAt` in `beforeinput`; the mouse costs a map lookup and one column on its line.
 const DG_EXT = /\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/i, DG_SRC = ['ts', 'lint'], DG_RANK = { error: 2, warn: 1 };
@@ -12,7 +12,7 @@ const DG_EXT = /\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/i, DG_SRC = ['ts', 'lint'], D
 function dgSaved(d, text) {                                                               // save() (docs.js), when the server has the text
   if (!DG_EXT.test(d.path)) return;
   const o = d.dg, keep = src => (o && o[src] || []).filter(m => o.edit < 0 || m.line - 1 < o.edit);   // what was in view stays until its answer comes
-  d.dg = { text, mtime: d.mtime, ts: keep('ts'), lint: keep('lint'), edit: -1, at: o ? o.at : 0, by: null, pins: d === cur };   // pins: a bubble at every place till a key; not for a file in the background
+  d.dg = { text, mtime: d.mtime, ts: keep('ts'), lint: keep('lint'), edit: -1, at: o ? o.at : 0, by: null };
   dgIndex(d.dg); if (d === cur) queueDraw();
   for (const src of DG_SRC) dgAsk(d, d.dg, src, 0);
 }
@@ -26,15 +26,26 @@ function dgAsk(d, dg, src, tries, full) {                                       
     if (d === cur) queueDraw();
   }).catch(() => {});
 }
-function dgIndex(dg) {                                                                     // line → its messages, the heaviest first
-  const by = new Map();
-  const put = (n, m) => { if (!by.has(n)) by.set(n, []); by.get(n).push(m); };
+const dgText = m => m.msg.replace(/\s*\n\s*/g, ' ');
+function dgIndex(dg) {                                                                     // by: line → its messages, the heaviest first; all: each message once, by line, weight, column
+  const by = new Map(), all = [], put = (n, m) => { if (!by.has(n)) by.set(n, []); by.get(n).push(m); };
+  const broken = (dg.ts || []).some(m => /^1\d{3}$/.test(m.code));                         // TypeScript cannot parse the file: the same from ESLint («Parsing error», no rule) is not said twice
   for (const src of DG_SRC) for (const m of dg[src] || []) {
-    put(m.line, m);
+    if (broken && src === 'lint' && !m.code && /^Parsing error:/.test(m.msg)) continue;
+    m.short = typeof dgShort === 'function' ? dgShort(m) : esc(dgText(m));                 // html (diag-short.js)
+    put(m.line, m); all.push(m);
     for (let n = m.line + 1; n <= m.endLine; n++) put(n, Object.assign({}, m, { line: n, col: 0, from: m }));   // over several lines: the rest marked whole
   }
-  for (const list of by.values()) list.sort((a, b) => DG_RANK[b.sev] - DG_RANK[a.sev] || a.col - b.col);
+  const heavy = (a, b) => DG_RANK[b.sev] - DG_RANK[a.sev] || a.col - b.col, seen = new Set();
+  for (const list of by.values()) list.sort(heavy);
+  dg.all = all.sort((a, b) => a.line - b.line || heavy(a, b)).filter(m => { const k = m.line + ' ' + m.col + ' ' + m.short; return !seen.has(k) && seen.add(k); });   // the same phrase twice at one place (TypeScript and ESLint) is one
   dg.by = by.size ? by : null;
+}
+function dgList(dg) {                                                                      // the messages an edit has not taken away; the same array until the answers or the edit change
+  if (!dg || !dg.by) return [];
+  const w = dg.list; if (w && w.by === dg.by && w.edit === dg.edit) return w.items;
+  dg.list = { by: dg.by, edit: dg.edit, items: dg.edit < 0 ? dg.all : dg.all.filter(m => dgShown(dg, m.line)) };
+  return dg.list.items;
 }
 
 ta.addEventListener('beforeinput', e => {                                                  // the cheap mark: the first line this edit touches
@@ -53,94 +64,18 @@ function dgFor(d, ln) {                                                         
   }
   return (dgDraw = dg);
 }
-const dgText = m => m.msg.replace(/\s*\n\s*/g, ' ');
 SPOT_SRC.dg = { list: n => dgDraw && dgShown(dgDraw, n) ? dgDraw.by.get(n) : null };       // the place, through spotPaint (spots.js)
 
-// The bubble over a line (Р1): the mouse over the marked place of a message (`dgHover` through the shared spotHover, once per frame) or the
-// caret on its line (`dgTipSync`, after each draw) — all the line's messages, the tail at the place. It goes with a key, a blur, the mouse
-// leaving, a scroll, a resize, another file or new answers: never stale text over the code. The bubble itself is spotTip (spots.js).
-let dgTipOn = null;                                                                        // dgTipOn: {by, line, mouse, m}
 const dgShown = (dg, line) => dg.by.has(line) && !(dg.edit >= 0 && line - 1 >= dg.edit);   // line from 1: has messages, not hidden by an edit
 const dgLine = i => { const v = ta.value; return v.slice(starts[i], i + 1 < nLines ? starts[i + 1] - 1 : v.length); };
 const dgSpan = (m, l) => { const a = Math.max(0, m.col - 1); return [a, m.endLine > m.line ? l.length : Math.max(a + 1, (m.endCol || m.col + 1) - 1)]; };   // as spotPaint marks it
-function dgTipHide() { spotTip.hide(); dgTipOn = null; }
-function dgTipAt(line, m, list) {                                                         // the bubble for a painted line (from 1): {at, sev, html}, or null
-  const le = line - 1 >= hlTop ? hl.children[line - 1 - hlTop] : null; if (!le) return null;   // m: the message whose place the tail points at
-  const lr = le.getBoundingClientRect(), l = dgLine(line - 1);
-  let x = lr.left + Math.min(colX(l, l.length) / 2, 20 * CHW) + 4;                         // no column: the middle of the line's start
-  if (m.col > 0) { const [a, b] = dgSpan(m, l); x = lr.left + (colX(l, Math.min(a, l.length)) + Math.max(colX(l, a) + CHW, colX(l, Math.min(b, l.length)))) / 2; }
-  const html = [...new Set(list.map(dgText))].map(t => `<b></b>${esc(t)}`).join('<br>');
-  return { at: { x, top: lr.top, bottom: lr.bottom }, sev: list[0].sev, html };
-}
-function dgTipShow(by, line, mouse, m) {                                                   // line from 1; m: the message whose place the tail points at
-  const list = by.get(line); if (!list) return dgTipHide();
-  m = m || list[0];
-  if (dgTipOn && dgTipOn.by === by && dgTipOn.line === line && dgTipOn.mouse === mouse && dgTipOn.m === m && spotTip.shown()) return;
-  const t = dgTipAt(line, m, list); if (!t) return dgTipHide();
-  spotTip.show(t.at, t.sev, t.html, 'above');
-  dgTipOn = { by, line, mouse, m };
-}
-function dgHover(at) {                                                                     // the mouse over a marked place: its line's messages in the bubble
-  if (!at) { spotPins.mark(-1); if (dgTipOn && dgTipOn.mouse) { dgTipHide(); dgTipSync(); } return; }
-  const dg = cur && cur.dg; if (!dg || !dg.by) { if (dgTipOn && dgTipOn.mouse) dgTipHide(); return; }
-  let hit = null;
-  if (dgShown(dg, at.line + 1)) {                                                          // the line under the mouse only: a map lookup and one column
-    const c = at.colAt(), l = dgLine(at.line);
-    for (const m of dg.by.get(at.line + 1)) {
-      if (!(m.col > 0)) { hit = hit || m; continue; }                                      // no column: the whole line is the place
-      const [a, b] = dgSpan(m, l); if (c >= a && c < b) { hit = m; break; }
-    }
+function dgHit(at) {                                                                       // the message under the mouse (at: spotHover, spots.js), or null: a map lookup and one column
+  const dg = cur && cur.dg; if (!at || !dg || !dg.by || !dgShown(dg, at.line + 1)) return null;
+  const c = at.colAt(), l = dgLine(at.line); let hit = null;
+  for (const m of dg.by.get(at.line + 1)) {
+    if (!(m.col > 0)) { hit = hit || m; continue; }                                        // no column: the whole line is the place
+    const [a, b] = dgSpan(m, l); if (c >= a && c < b) return m;
   }
-  const pin = hit && dgPinLines && dgPinLines.has(at.line + 1); spotPins.mark(pin ? at.line + 1 : -1);
-  if (pin) { if (dgTipOn && dgTipOn.mouse) dgTipHide(); }                                  // the place has its own bubble: that one brightens
-  else if (hit) dgTipShow(dg.by, at.line + 1, true, hit);
-  else if (dgTipOn && dgTipOn.mouse) { dgTipHide(); dgTipSync(); }
+  return hit;
 }
-function dgTipSync() {                                                                     // after each draw: a stale bubble goes; the caret on a message's line shows it
-  const dg = cur && cur.dg, by = dg && dg.by;
-  if (dgTipOn && (!by || dgTipOn.by !== by || !dgShown(dg, dgTipOn.line) || dgTipOn.line - 1 < hlTop || dgTipOn.line - 1 >= hlTop + hl.children.length)) dgTipHide();
-  if (dgTipOn && dgTipOn.mouse) return;
-  if (by && document.activeElement === ta && dgShown(dg, dgCurLn + 1) && !(dgPinLines && dgPinLines.has(dgCurLn + 1))) dgTipShow(by, dgCurLn + 1, false); else dgTipHide();
-}
-
-// The bubbles after a save (owner, 2026-12-19, «при сохранении показываем все ошибки и предупреждения»): each place in view gets its own (spotPins),
-// wherever the caret is, until a key (not a lone modifier, not the save itself), a click in the field, another save; a scroll or a resize hides
-// them at once and they come back 150 ms after it stops; a blur keeps them (a commit saves with the focus away). Laid out again only when the
-// answers, the edit line, the painted lines or the font change: on a plain draw (the caret blinking) one comparison.
-let dgPinWas = null, dgPinLines = null, dgPinHold = 0, dgPinDoc = null;                  // dgPinWas: what they were laid out for; dgPinLines: lines with a bubble; dgPinDoc: the file of the last draw
-const DG_MOD = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
-function dgPinsDrop() { if (dgPinLines || spotPins.shown()) spotPins.hide(); dgPinLines = null; dgPinWas = null; }
-function dgPinsOff() { if (cur && cur.dg && cur.dg.pins) { cur.dg.pins = false; dgPinsDrop(); queueDraw(); } }
-function dgPinsSync() {                                                                   // another tab: the bubbles of the one left are gone for good (the git screen: gitToggle)
-  if (dgPinDoc !== cur) { if (dgPinDoc && dgPinDoc.dg) dgPinDoc.dg.pins = false; dgPinDoc = cur; }
-  const dg = cur && cur.dg; if (!dg || !dg.pins || !dg.by || dgPinHold) return dgPinsDrop();
-  const w = dgPinWas, k = hl.children.length;
-  if (w && w.dg === dg && w.by === dg.by && w.edit === dg.edit && w.top === hlTop && w.k === k && w.lh === LH && w.chw === CHW) return;
-  dgPinWas = { dg, by: dg.by, edit: dg.edit, top: hlTop, k, lh: LH, chw: CHW };
-  const f = spotPins.field(), seen = new Set(), items = [];
-  for (let i = hlTop; i < hlTop + k; i++) {
-    if (!dgShown(dg, i + 1)) continue;
-    const list = dg.by.get(i + 1).filter(m => !seen.has(m.from || m)); if (!list.length) continue;   // over several lines: one bubble, at the first in view
-    const t = dgTipAt(i + 1, list[0], list);
-    if (!t || t.at.top < f.top - .5 || t.at.bottom > f.bottom + .5 || t.at.x < f.left || t.at.x > f.right) continue;
-    for (const m of list) seen.add(m.from || m);
-    t.line = i + 1; items.push(t);
-  }
-  const shown = items.length ? spotPins.show(items) : (spotPins.hide(), []);             // a place left out of a full column keeps the #dgTip on hover
-  dgPinLines = shown.length ? new Set(shown) : null;
-}
-function dgPinsPause() {                                                                   // a scroll or a resize: hidden now, back once it stops
-  dgTipHide(); const dg = cur && cur.dg; if (!dg || !dg.pins) return;
-  dgPinsDrop(); clearTimeout(dgPinHold); dgPinHold = setTimeout(() => { dgPinHold = 0; queueDraw(); }, 150);
-}
-drawAfter.push(dgPinsSync, dgTipSync);
-spotHover.push(dgHover);
-ta.addEventListener('keydown', e => {
-  if (dgTipOn && dgTipOn.mouse) dgTipHide();                                               // the caret's tip comes back with the next draw if still on a dot's line
-  if (!DG_MOD.has(e.key) && !((e.metaKey || e.ctrlKey) && /^[sы]$/i.test(e.key))) dgPinsOff();
-});
-ta.addEventListener('mousedown', dgPinsOff);
-ta.addEventListener('blur', dgTipHide);
-edBody.addEventListener('scroll', dgPinsPause, { passive: true });
-addEventListener('resize', dgPinsPause);
-new ResizeObserver(() => { spotTip.reset(); dgPinsPause(); }).observe(edBody);           // the field's height, the whole-window code: as a resize, without the window's event
+const DG_MOD = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);                   // a key that alone changes nothing on the screen
