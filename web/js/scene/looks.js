@@ -21,11 +21,13 @@ function setFont(i) {
   relayout();
 }
 $('fontBtn').addEventListener('click', e => setFont(fi + (e.shiftKey ? -1 : 1)));
-// ---- syntax palette and the size of the code: three of each, kept between visits ----
-const SYN = ['гравировка', 'гравировка+', 'янтарь и лёд'], SIZES = [1, 1.2, 1.4];
+// ---- syntax palette and the size of the code, kept between visits (the palette by its number: new ones go to the end) ----
+// from SYN_DEEP on the colours are in css/editor/syntax.css, before it in css/editor/code.css
+const SYN = ['гравировка', 'гравировка+', 'янтарь и лёд', 'сирень', 'полярное сияние', 'медь и патина', 'полночь и роза', 'мох', 'раскалённый металл'], SYN_DEEP = 3, SIZES = [1, 1.2, 1.4];
 let synI = 0, szI = 0; try { synI = slot(localStorage.getItem('beacon-syn'), SYN.length); szI = clampIx(localStorage.getItem('beacon-size'), SIZES.length); } catch (e) {}
 function setSyn(i) {
   synI = wrap(i, SYN.length); if (synI) document.documentElement.dataset.syn = synI; else delete document.documentElement.dataset.syn;
+  hlDeep = synI >= SYN_DEEP; document.documentElement.classList.toggle('syn-deep', hlDeep);
   $('synBtn').innerHTML = `синтаксис ${synI + 1}/${SYN.length} · <b>${SYN[synI]}</b>`; lsSet('beacon-syn', synI);
 }
 function setSize(i, quiet) {

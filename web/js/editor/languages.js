@@ -1,5 +1,6 @@
 'use strict';
 // ---- languages: just enough to colour words, strings and comments ----
+let hlDeep = false;                                                                       // a palette from SYN_DEEP on is chosen; written by setSyn (scene/looks.js) only
 const KW = {
   js: 'export const let var return if else for while do switch case break continue default function new typeof instanceof import from as async await class extends implements interface type enum namespace declare readonly public private protected static get set of in try catch finally throw yield delete void this super',
   go: 'package import func return if else for range switch case default break continue fallthrough go defer select chan map struct interface type const var goto',

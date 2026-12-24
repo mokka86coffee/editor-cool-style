@@ -1,5 +1,6 @@
 # D99: in TS/TSX every called name gets the "call" class, also name<T>(…); names inside type arguments get the "type" class whatever their case
-#   (TCellCoord, HTMLElement as well as number); names after a dot stay "member", passed names stay plain text. Syntax looks 2 and 3.
+#   (TCellCoord, HTMLElement as well as number); names after a dot stay "member", passed names stay plain text. Syntax looks 2 and 3, and the new ones (from the 4th), where a built-in type
+#   has a colour of its own and a call after a dot is coloured as a call.
 #   python3 .claude/tests/d99.py
 from beacon_test import *
 REF_PY = [['x', 'o', 'x', 'o', 'x'], ['x', 'o', 'f2', 'o br', 'x', 'o br'], ['t2', 'o', 'n']]
@@ -44,21 +45,22 @@ with browser() as br:
     pg = page(br, srv.url); ready(pg)
     for f in ('grid.ts', 'grid.tsx'):
         open_file(pg, f)
-        for syn in (1, 2):
+        for syn in range(1, ev(pg, "SYN.length")):
+            deep = syn >= ev(pg, "SYN_DEEP")
             ev(pg, "(setSyn(%d), draw())" % syn); time.sleep(.2)
             ws = ev(pg, WORDS); at = lambda w: [(c, col) for t, c, col in ws if t == w]
             tag = '%s, look %d: ' % (f, syn + 1)
             call = at('useForceUpdate')[0]
             for w in CALLS:
                 check(tag + w + ' is a call like useForceUpdate', at(w) and all(c == call[0] and col == call[1] for c, col in at(w)), at(w))
-            plain = at('outerRef')[0][1]; typ = at('boolean')[0][1]
+            plain = at('outerRef')[0][1]; typ = at('boolean')[0][1]; typ2 = at('TCellData')[0][1]; check(tag + 'built-in and own types: ' + ('two colours' if deep else 'one colour'), (typ != typ2) == deep, (typ, typ2))
             check(tag + 'a type looks unlike plain text', typ != plain, (typ, plain))
             for w in TYPES:
-                check(tag + w + ' is a type (class t/t2, the colour of boolean)', at(w) and all(c in ('t', 't2') and col == typ for c, col in at(w)), at(w))
+                check(tag + w + ' is a type (class t/t2, the colour of its kind)', at(w) and all(c in ('t', 't2') and col == (typ if c == 't' else typ2) for c, col in at(w)), at(w))
             check(tag + 'null stays a literal', all(c == 'n' for c, _ in at('null')), at('null'))
             check(tag + 'outerContainer.current: member colour, not call', at('current') and 'mb' in at('current')[0][0] and at('current')[0][1] != call[1], at('current'))
             bb = [x for x in ws if x[0] == 'b']
-            check(tag + 'a.b(): b has the member colour, not the call colour', bb and 'mb' in bb[0][1] and bb[0][2] != call[1], bb)
+            check(tag + 'a.b(): b has the ' + ('call' if deep else 'member') + ' colour', bb and 'mb' in bb[0][1] and (bb[0][2] == call[1]) == deep, bb)
             check(tag + 'comparisons and for/if guards: no call', all('f2' not in c for w in ('x1', 'y1', 'z1', 'i', 'n1', 'a2', 'b2', 'c2') for c, _ in at(w)), [(w, at(w)) for w in ('y1', 'i', 'a2', 'b2')])
             if f == 'grid.ts':
                 check(tag + 'generic arrow and cast in .ts: T, Foo, Bar are types', all(at(w) and all(c in ('t', 't2') for c, _ in at(w)) for w in ('T', 'Foo', 'Bar')), [(w, at(w)) for w in ('T', 'Foo', 'Bar')])
