@@ -49,15 +49,14 @@ async function runLive(d) {
 }
 // Live is on in one file only: switching it on in a file switches it off in the former one, as its button would.
 function liveOff(d) { d.lv.on = false; d.lv.busy = false; d.lv.early = null; d.lv.fault = null; d.lv.items = new Map(); d.lv.tests = null; }
+function liveStop(d) { liveOff(d); call('livestop').catch(() => {}); }                     // and its run on the server is cut off: the Live button, a closed tab
 function liveToggle() {
   const d = cur;
   if (d && d.lv && d.lv.on) {   // switching off always works: away, offline or without the session (livestop is one of AWAY_OPS)
-    liveOff(d); call('livestop').catch(() => {}); queueDraw(); paintLive(); return flash('live выключен'); }
+    liveStop(d); queueDraw(); paintLive(); return flash('live выключен'); }
   if (!d || !LIVE_EXT.test(d.path)) return flash('live работает с JS, TS и Go', true);
   if (toolStop()) return;
-  let wasBusy = false;
-  for (const o of order) if (o !== d && o.lv && o.lv.on) { wasBusy = wasBusy || o.lv.busy; liveOff(o); }
-  if (wasBusy && d.dirty) call('livestop').catch(() => {});   // no run of this file now to cut the former one off (op live does that itself)
+  for (const o of order) if (o !== d && o.lv && o.lv.on) (o.lv.busy && d.dirty ? liveStop : liveOff)(o);   // a dirty file has no run now to cut the former one off (op live does that itself)
   d.lv = d.lv || { on: false, items: new Map(), run: 0 };
   d.lv.on = true; paintLive();
   if (d.dirty) flash('live включён · запустится при сохранении'); else runLive(d);

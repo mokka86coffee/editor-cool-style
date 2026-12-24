@@ -52,6 +52,12 @@ with browser() as br:
     ev(pg, "setEdH(0)"); open_file(pg, 'f11.ts'); wait(pg, "RP.rows.length === 11", 'rows'); rest(pg)
     sh = ev(pg, SHADE); check('the shade: about half and more at every name, nothing on the free space on the right, soft between, no edge', sh and sh['name'] >= 120 and sh['free'] <= 8 and sh['step'] <= 12 and sh['rim'] <= 5, sh)
     open_file(pg, 'f80.ts'); wait(pg, "RP.rows.length === 80", 'rows'); rest(pg)
+    # the places of the canvases and of the list have one source, the numbers in rail-panel.js: the css has none, the page follows them
+    css = re.sub(r'/\*.*?\*/', '', open(os.path.join(REPO, 'web/css/editor/rail-panel.css')).read(), flags=re.S)
+    own = [r for r in re.findall(r'(?:#railVeil|#railShade|#railRain)[^{}]*\{[^}]*\}', css) if re.search(r'[{;\s](?:left|top)\s*:', r)]
+    check('the css has no places of the canvases of its own', not own, own)
+    at = ev(pg, "['railVeil', 'railShade', 'railRain', 'railList'].map(i => [$(i).offsetLeft, $(i).offsetTop])")
+    check('the canvases and the list stand where the numbers say', at == ev(pg, "[[-RP_VM, -RP_VM], [-RP_VM, -RP_VM], [-RR.SIDE, RP.TOP - RR.UP], [RP.LEFT, RP.TOP]]") == [[-120, -120], [-120, -120], [-40, -195], [11, 35]], at)
     check('the rain is behind the names and over the dark; the canvases let the mouse through', ev(pg, "[...$('rail').children].map(e => e.id).join() === 'railVeil,railRain,railShade,railList' && ['railVeil', 'railRain', 'railShade'].every(i => getComputedStyle($(i)).pointerEvents === 'none')"))
     # the mouse
     ev(pg, "setEdH(0)"); rest(pg); ev(pg, "$('railList').scrollTop = 0"); rest(pg)

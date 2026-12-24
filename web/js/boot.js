@@ -16,5 +16,6 @@ export const find = (noise: string) =>
 else { show(null); connect(); }
 let vis = true, rt = 0, lw = 0, lh = 0;
 new IntersectionObserver(e => { const v = e[0].isIntersecting; vis = v; kick(); }).observe(hero);   // no work while the hero is off screen
-addEventListener('resize', () => { if (hero.clientWidth === lw && Math.abs(hero.clientHeight - lh) < 120) return; clearTimeout(rt); rt = setTimeout(() => { lw = hero.clientWidth; lh = hero.clientHeight; build(); kick(); }, 180); });
-lw = hero.clientWidth; lh = hero.clientHeight; build(); kick();
+function heroBuild() { lw = hero.clientWidth; lh = hero.clientHeight; build(); kick(); }       // the scene for the present size: at the start and after a resize, nowhere else; build() reads the place of the coins for the fan
+addEventListener('resize', () => { if (hero.clientWidth === lw && Math.abs(hero.clientHeight - lh) < 120) return; clearTimeout(rt); rt = setTimeout(heroBuild, 180); });
+heroBuild();

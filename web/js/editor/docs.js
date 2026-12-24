@@ -58,7 +58,7 @@ async function save() {
 function closeDoc(d) {
   if (!d) return;
   if (d.dirty && !d.closing) { d.closing = true; setTimeout(() => { d.closing = false; }, 3000); return flash('не сохранён · ещё раз, чтобы закрыть', true); }
-  if (d.lv && d.lv.on) { liveOff(d); call('livestop').catch(() => {}); }                  // its run stops with the tab, as by the Live button
+  if (d.lv && d.lv.on) liveStop(d);                                                      // its run stops with the tab, as by the Live button
   if (online) call('close', { path: d.path }).catch(() => {});
   const i = order.indexOf(d); order.splice(i, 1); docs.delete(d.path);
   if (d === cur) { cur = null; show(order[Math.min(i, order.length - 1)] || null); } else paintTabs();

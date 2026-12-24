@@ -12,11 +12,13 @@
 // Over the rain, under the names, lies a second still canvas (#railShade), a narrower shape of the same silhouette: it quiets the rain at the names
 // and leaves it as it is on the free space right of them. It is painted together with the dark, by the same mark, never by the rain.
 const RP = { list: null, key: '', builds: 0, cur: -2, shown: false, rows: [], paths: [], lit: [], h: 0, ROW: 34,
-  w: 0, TOP: 35, LEFT: 11, due: false, raf: 0, ends: [], endsOf: -1, veils: 0, rain: false, rainDraws: 0 };   // TOP, LEFT: where the list starts in the box (the padding in the css); ends: the right end of each name, of build number endsOf
+  w: 0, TOP: 35, LEFT: 11, due: false, raf: 0, ends: [], endsOf: -1, veils: 0, rain: false, rainDraws: 0 };   // TOP, LEFT: where the list starts in the box (its padding, set below); ends: the right end of each name, of build number endsOf
 RAIL.mm = lsGet('beacon-rail', 1) ? 1 : 0;   // shown by default; Alt+E (typing.js) hides and shows it, the choice is kept
 const rpEl = document.createElement('nav'); rpEl.id = 'rail'; rpEl.hidden = true; rpEl.setAttribute('aria-label', 'Функции файла');
 rpEl.innerHTML = '<canvas id="railVeil" aria-hidden="true"></canvas><canvas id="railShade" aria-hidden="true"></canvas><div id="railList"><svg id="railWire" aria-hidden="true"></svg><div id="railRows"></div></div>';
+rpEl.style.paddingTop = RP.TOP + 'px'; rpEl.style.paddingLeft = RP.LEFT + 'px';
 $('top').appendChild(rpEl);
+function rpPlace(c, x, y) { c.style.left = x + 'px'; c.style.top = y + 'px'; }                // where a canvas stands in the box: once, when it is made; the numbers are only here, not in the css
 const rpList = $('railList'), rpWire = $('railWire'), rpRows = $('railRows');
 function rpHash(s, i) { let h = (2166136261 ^ (i * 2654435761)) >>> 0; for (let k = 0; k < s.length; k++) h = Math.imul(h ^ s.charCodeAt(k), 16777619); return (h >>> 0) / 4294967296; }
 // the hues of the dots and branches (the names stay one grey): the block-frame palette (rail.js RAIL_COLORS without the grey), 
@@ -77,7 +79,8 @@ function rpSync() {                                                             
 new ResizeObserver(() => { const h = rpList.clientHeight; if (h !== RP.h) { RP.h = h; rpVeilDue(); } rpReveal(); }).observe(rpList);
 rpList.addEventListener('scroll', rpVeilDue, { passive: true });
 // ---- the soft dark under the names ----
-const rpVeil = $('railVeil'), rpShade = $('railShade'), RP_VM = 120, rpR = document.createRange();                       // RP_VM: how far the canvas goes out of the box on each side, room for the blur (as in the css)
+const rpVeil = $('railVeil'), rpShade = $('railShade'), RP_VM = 120, rpR = document.createRange();                       // RP_VM: how far the canvas goes out of the box on each side, room for the blur
+rpPlace(rpVeil, -RP_VM, -RP_VM); rpPlace(rpShade, -RP_VM, -RP_VM);
 const rpSeen = () => RP.shown && W > 860;                                                     // in a narrow window the css hides the panel
 function rpVeilDue() {                                                                        // only a mark; a frame of our own only when the scene's loop will not come
   RP.due = true;
@@ -112,7 +115,7 @@ const RR = { N: 64, UP: 230, DOWN: 60, SIDE: 40, cv: null, g: null, sp: null, D:
 const rpRainOn = () => rpSeen() && !edFull && !gitOpen && fxOn();                              // the only place that decides; a hidden tab and a scene off the screen stop the loop itself
 function rpSprite(w, h, k, paint) { const c = document.createElement('canvas'); c.width = Math.ceil(w * k); c.height = Math.ceil(h * k); const g = c.getContext('2d'); g.scale(c.width / w, c.height / h); paint(g); return c; }
 function rpRainMake() {                                                                       // on the first frame of the rain: the canvas, the threads (the same ones every time)
-  const c = RR.cv = document.createElement('canvas'), r = mulberry(5); c.id = 'railRain'; c.setAttribute('aria-hidden', 'true'); rpEl.insertBefore(c, rpShade); RR.g = c.getContext('2d');
+  const c = RR.cv = document.createElement('canvas'), r = mulberry(5); c.id = 'railRain'; c.setAttribute('aria-hidden', 'true'); rpPlace(c, -RR.SIDE, RP.TOP - RR.UP); rpEl.insertBefore(c, rpShade); RR.g = c.getContext('2d');
   for (let i = 0; i < RR.N; i++) { const s = r(); RR.L.push({ u: (i + r() * .8) / RR.N, at: r(), len: 60 + r() * 110, p: r() * 6.28, v: 26 + s * 40, star: s > .85, x: 0, e: 0 }); }
 }
 function rpRainSize() {                                                                       // a new size of the box or another pixel ratio: the canvas, the places of the threads, the sprites
