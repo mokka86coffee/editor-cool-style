@@ -1,8 +1,8 @@
 /* ---------- peek: a small window under the code with what was found and the place itself in the middle of it; the code and the caret stay where they are ---------- */
 /* the terminal: no window, the lines are cut into the surface on the right like the code is */
 /* --tmw: the width of the panel, the code (.ed) steps aside by the same one. While a full-screen program runs (tmWide in terminal.js) it is --tm100, 100 characters,
-   but no more than 46vw and than leaves the code 380px: 81% is .hero less the left of .ed (code.css), 410px the code and the 30px between them. Never less than usual */
-.hero { --tmw: clamp(280px, 31vw, 560px); } .hero.term-alt { --tmw: max(clamp(280px, 31vw, 560px), min(46vw, var(--tm100, 46vw), 81% - clamp(16px, 3vw, 48px) - 410px)); }
+   but no more than 46vw and than leaves the code 380px: 81% less --gsh is .hero less the left of .ed (code.css), 410px the code and the 30px between them. Never less than usual */
+.hero { --tmw: clamp(280px, 31vw, 560px); } .hero.term-alt { --tmw: max(clamp(280px, 31vw, 560px), min(46vw, var(--tm100, 46vw), 81% - var(--gsh) - clamp(16px, 3vw, 48px) - 410px)); }
 #term { --tl: 1.85; position: absolute; z-index: 4; right: clamp(16px, 3vw, 48px); top: clamp(12px, 1.8vh, 20px); width: var(--tmw); max-height: var(--edh, 45vh); overflow: auto; scrollbar-width: none; padding: 0 0 4px 18px; border-left: 1px solid rgba(125,255,154,.09);
   font: 400 calc(clamp(8.5px, .6vw, 10px) * var(--cs, 1))/var(--tl) var(--cf, var(--mono)); letter-spacing: var(--cl, .1em); color: #6f9272; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; cursor: var(--mct);
   text-shadow: 0 -1px 0 rgba(0,0,0,.9), 0 1px 0 rgba(170,255,190,.13); --top: 0px; }

@@ -100,8 +100,8 @@ def narrow(pg):
     pg.set_viewport_size({'width': 1440, 'height': 900}); settled(pg); vim(pg, 'code.ts')
     for w in sizes: pg.set_viewport_size({'width': w, 'height': 900}); settled(pg); got[w] = box(pg); print(f"      {w}: the panel {usual[w]['w']} -> {got[w]['w']}, {got[w]['cols']} columns, the code {usual[w]['edw']} -> {got[w]['edw']}")
     check('1440: the panel is 100 characters as before', got[1440]['cols'] == 100 and abs(got[1440]['w'] - 541) <= 2, got[1440])
-    check('the code is 380 at least, or as wide as without vim', all(got[w]['edw'] >= min(380, usual[w]['edw']) for w in sizes) and got[1000]['edw'] >= 380, {w: got[w]['edw'] for w in sizes})
-    check('the panel is never narrower than usual, and does grow at 1000', all(got[w]['w'] >= usual[w]['w'] for w in sizes) and got[1000]['w'] > usual[1000]['w'], {w: got[w]['w'] for w in sizes})
+    check('the code is 380 at least, or as wide as without vim', all(got[w]['edw'] >= min(380, usual[w]['edw']) for w in sizes) and got[1200]['edw'] >= 380, {w: got[w]['edw'] for w in sizes})
+    check('the panel is never narrower than usual, and does grow at 1200', all(got[w]['w'] >= usual[w]['w'] for w in sizes) and got[1200]['w'] > usual[1200]['w'], {w: got[w]['w'] for w in sizes})
     check('vim fits the panel at any width', all(b['wide'] and b['cols'] * b['cell'] <= b['root'] + .5 and b['over'] < 1 and b['ed'] <= b['left'] for b in got.values()), got)
     pg.set_viewport_size({'width': 1440, 'height': 900}); settled(pg); quit_vim(pg); settled(pg)
 
