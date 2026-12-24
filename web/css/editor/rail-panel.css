@@ -1,14 +1,20 @@
-/* «минимап» (js/editor/rail-panel.js): the tree of the file's blocks. The two smaller views of the code area: at the bottom, over the radar, from the
-   left edge of the code, above the strip of meetings and tasks (the menu and the tabs stay free); the whole window: on the left, the code moved right by its width.
-   No plate: no ground, frame or corners, only the tree on a soft dark along its silhouette (#railVeil, a still canvas) and,
-   between the dark and the names, the golden rain (#railRain), quieter at the names (#railShade, a still canvas over it); all painted by rail-panel.js, none takes the mouse.
+/* «минимап» (js/editor/rail-panel.js): the tree of the file's blocks. The two smaller views of the code area: it hangs left of the
+   code, over the menu, the tabs and the noise, and moves nothing; its rows stand at the middle of the code window, so it grows up and down alike, and it is scrolled only when
+   taller than that window. The mouse is taken by the names and the numbers only, all the rest of the box is the menu's. The whole window: on the left, the code moved right by its width.
+   No plate: no ground, frame or corners. Two smaller views: the golden rain (#railRain) behind the names, quieter at them (#railShade, a still canvas over it), and a dark edge of the letters.
+   The whole window: no rain, a soft dark along the silhouette of the tree (#railVeil, a still canvas). All painted by rail-panel.js, none takes the mouse.
    The box is as tall as its tree (--rph from rail-panel.js); the lit path is a brighter, thicker stroke with a faint wide one over it, and a glow on the current dot, set at once. */
-#rail { --railw: 284px; --row: 34px; --cap: max(130px, calc(48vh - 122px));   /* the same place at 52% and at 70%: at 70% it lies over the bottom of the code */ position: absolute; z-index: 5; left: 19%; bottom: 40px; width: var(--railw);
-  height: min(var(--rph, 200px), var(--cap));
+#rail { --railw: 284px; --row: 34px; position: absolute; z-index: 5; width: var(--railw);
   display: flex; flex-direction: column; box-sizing: border-box; padding: 0 9px 11px 0; }   /* the top and left paddings: RP.TOP, RP.LEFT in rail-panel.js */
-/* the places of the three canvases are set by rail-panel.js (rpPlace: RP_VM, RR.UP, RR.SIDE). The dark is painted dense, a little lighter over the radar, in full over the code */
-#railVeil { position: absolute; pointer-events: none; opacity: .97; }
-html.ed70 #railVeil, html.edfull #railVeil { opacity: 1; }
+/* the two smaller views. --edb: the height of the code window as it is (rail-panel.js; a short file has a lower one than --edh); --edt: its top (.ed, code.css). 19% - 22px is where the
+   ruler of the code starts; 6px are left free on both sides. 12px: the list stands 35px from the top of the box and 11px from its bottom, and it is the list that is centred */
+html:not(.edfull) #rail { --railw: min(284px, calc(19% - 34px)); --edt: clamp(12px, 1.8vh, 20px); --h: min(var(--rph, 200px), var(--edb, var(--edh)));
+  --y: calc(var(--edt) + max(0px, (var(--edb, var(--edh)) - var(--h)) / 2 - 12px)); left: 6px; top: var(--y); height: var(--h); pointer-events: none; }
+@supports (top: round(1px, 1px)) { html:not(.edfull) #rail { top: round(var(--y), 1px); } }   /* a whole pixel: the canvases stay sharp */
+html:not(.edfull) #railList, html:not(.edfull) .rp-it { pointer-events: none; }
+/* the places of the three canvases are set by rail-panel.js (rpPlace: RP_VM, RR.UP, RR.SIDE). */
+#railVeil { position: absolute; pointer-events: none; }
+html:not(.edfull) #railVeil { display: none; }
 #railRain { position: absolute; pointer-events: none; }
 #railRain[hidden], html.edfull #railRain { display: none; }
 #railShade { position: absolute; pointer-events: none; }   /* over the rain, under the names: quiets the rain at the names; the size of the dark */
@@ -38,6 +44,10 @@ html.edfull #railShade { display: none; }
 .rp-it.anc::before { background: color-mix(in srgb, var(--c) 40%, #070c12); opacity: 1; }
 .rp-it.cur::before { background: var(--c); transform: scale(1.4); box-shadow: 0 0 7px var(--c); opacity: 1; }
 .rp-it.cur .nm { color: #fff; text-shadow: 0 0 10px color-mix(in srgb, var(--c) 90%, transparent); } .rp-it.cur .ln { color: var(--c); }
+/* the two smaller views: a name is as wide as its text, it takes the mouse and has a dark edge, to be read over the menu */
+html:not(.edfull) .rp-it .nm, html:not(.edfull) .rp-it .ln { pointer-events: auto; align-self: flex-start; max-width: 100%; text-shadow: 0 0 3px #05080d, 0 1px 6px #05080d; }
+html:not(.edfull) .rp-it .ln { flex: 1; }   /* down to the next name: no holes for the wheel between the rows */
+html:not(.edfull) .rp-it.cur .nm { text-shadow: 0 0 3px #05080d, 0 0 10px color-mix(in srgb, var(--c) 90%, transparent); }
 /* the whole window: on the left under the tabs, over the opaque ground of the code; the code and its sticky headers move right by the panel */
 html.edfull #rail { position: fixed; z-index: 7; left: calc(var(--edpx) + 10px); top: calc(var(--edpt) + 16px); bottom: auto; height: min(var(--rph, 200px), calc(100vh - var(--edpt) - 60px)); }
 @media (min-width: 861px) {

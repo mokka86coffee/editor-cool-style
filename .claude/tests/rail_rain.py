@@ -21,9 +21,9 @@ FRAMES = """async n => { const d0 = RP.rainDraws, v0 = RP.veils; __c.grad = 0; _
   const own = Object.entries(__m.take().raf).filter(e => e[0].includes('rail-panel')).reduce((s, e) => s + e[1], 0); return { draws: RP.rainDraws - d0, veils: RP.veils - v0, grad: __c.grad, own, ...__c.rain }; }"""
 def frames(pg, n=60): return pg.evaluate(FRAMES, n)
 def rest(pg): pg.evaluate("async () => { for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame); }")
-def off(pg, what, veil=True):
+def off(pg, what, veil=True, dark='railShade'):                               # dark: the still canvas of this view, #railVeil in the whole window only
     rest(pg); f = frames(pg, 30); check(f'{what}: no rain, nothing painted', f['draws'] == 0 and f.get('drawImage', 0) == 0 and f['veils'] == 0 and f['own'] == 0, f)
-    if veil: check(f'{what}: the dark stays, the rain is not seen', ev(pg, "INK($('railVeil')) > 100 && (!$('railRain') || getComputedStyle($('railRain')).display === 'none')"))
+    if veil: check(f'{what}: the dark stays, the rain is not seen', ev(pg, "INK($('" + dark + "')) > 100 && getComputedStyle($('" + dark + "')).display !== 'none' && (!$('railRain') || getComputedStyle($('railRain')).display === 'none')"))
 def on(pg, what): rest(pg); f = frames(pg, 20); check(f'{what}: the rain goes', f['draws'] >= 18 and ev(pg, "getComputedStyle($('railRain')).display !== 'none'"), f)
 INK = ";window.INK = c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let m = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > m) m = d[i]; return m; };"
 # the largest alpha on the outer border of a canvas: 0…255
@@ -46,7 +46,7 @@ with browser() as br:
             k = max(1, f['draws']); check(f'{name}, {n}: every frame paints the rain', f['draws'] >= 58, f)
             check(f'{name}, {n}: at most 138 drawImage and one clearRect a frame, nothing else, no gradients', 40 * k < f.get('drawImage', 0) <= 138 * k and f.get('clearRect') == k and not (f['grad'] or f.get('fill') or f.get('stroke') or f.get('fillRect')), f)
             check(f'{name}, {n}: the dark stands, no frames of our own', f['veils'] == 0 and f['own'] == 0, f)
-            check(f'{name}, {n}: the dark has no edge', ev(pg, RIM + "($('railVeil'))") <= 5 and ev(pg, "INK($('railVeil'))") > 200, ev(pg, RIM + "($('railVeil'))"))
+            check(f'{name}, {n}: the dark has no edge', ev(pg, RIM + "($('railShade'))") <= 5 and ev(pg, "INK($('railShade'))") > 120, ev(pg, RIM + "($('railShade'))"))
             check(f'{name}, {n}: the rain has no edge', ev(pg, RIM + "($('railRain'))") <= 8, ev(pg, RIM + "($('railRain'))"))
     # the shade: over the rain, under the names; the rain is quiet at the names and the same as before right of them
     ev(pg, "setEdH(0)"); open_file(pg, 'f11.ts'); wait(pg, "RP.rows.length === 11", 'rows'); rest(pg)
@@ -56,17 +56,18 @@ with browser() as br:
     css = re.sub(r'/\*.*?\*/', '', open(os.path.join(REPO, 'web/css/editor/rail-panel.css')).read(), flags=re.S)
     own = [r for r in re.findall(r'(?:#railVeil|#railShade|#railRain)[^{}]*\{[^}]*\}', css) if re.search(r'[{;\s](?:left|top)\s*:', r)]
     check('the css has no places of the canvases of its own', not own, own)
-    at = ev(pg, "['railVeil', 'railShade', 'railRain', 'railList'].map(i => [$(i).offsetLeft, $(i).offsetTop])")
+    at = ev(pg, "['railVeil', 'railShade', 'railRain', 'railList'].map(i => i === 'railList' ? [$(i).offsetLeft, $(i).offsetTop] : [parseFloat($(i).style.left), parseFloat($(i).style.top)])")   # by the style: #railVeil is not laid out in this view
     check('the canvases and the list stand where the numbers say', at == ev(pg, "[[-RP_VM, -RP_VM], [-RP_VM, -RP_VM], [-RR.SIDE, RP.TOP - RR.UP], [RP.LEFT, RP.TOP]]") == [[-120, -120], [-120, -120], [-40, -195], [11, 35]], at)
     check('the rain is behind the names and over the dark; the canvases let the mouse through', ev(pg, "[...$('rail').children].map(e => e.id).join() === 'railVeil,railRain,railShade,railList' && ['railVeil', 'railRain', 'railShade'].every(i => getComputedStyle($(i)).pointerEvents === 'none')"))
     # the mouse
     ev(pg, "setEdH(0)"); rest(pg); ev(pg, "$('railList').scrollTop = 0"); rest(pg)
-    check('a point of a row is the row', ev(pg, "(r => !!document.elementFromPoint(r.left + 60, r.top + 10).closest('.rp-it'))(RP.rows[2].getBoundingClientRect())"))
-    pg.click('#railRows .rp-it:nth-child(4)'); check('a click goes to the function', waits(pg, "lineAt(ta.selectionStart) === RAIL.list[3].a", 'goto'))
-    box = ev(pg, "(r => [r.left + 60, r.top + 60])($('railList').getBoundingClientRect())"); pg.mouse.move(*box)
+    check('a point of a row is the row', ev(pg, "(r => !!document.elementFromPoint(r.left + 6, r.top + 6).closest('.rp-it'))(RP.rows[2].firstChild.getBoundingClientRect())"))
+    pg.click('#railRows .rp-it:nth-child(4) .nm'); check('a click goes to the function', waits(pg, "lineAt(ta.selectionStart) === RAIL.list[3].a", 'goto'))
+    box = ev(pg, "(r => [r.left + 6, r.top + 6])(RP.rows[1].firstChild.getBoundingClientRect())"); pg.mouse.move(*box)
     check('a hover lights the name', waits(pg, "getComputedStyle(document.querySelector('.rp-it:hover .nm')).color === 'rgb(232, 244, 242)'", 'hover', 3), ev(pg, "(e => e ? [e.className, e.dataset.i, getComputedStyle(e.firstChild).color] : 'none')(document.querySelector('.rp-it:hover'))"))
     v0, r0 = ev(pg, "RP.veils"), ev(pg, "$('railRain').getBoundingClientRect().top"); n0 = pg.evaluate("() => { window.__n = 0; const f = () => { __n++; window.__r = requestAnimationFrame(f); }; f(); }")
-    for _ in range(5): pg.mouse.wheel(0, 60); time.sleep(.05)
+    AIM = "(() => { const l = $('railList').getBoundingClientRect(), r = RP.rows.find(q => q.getBoundingClientRect().top > l.top + 60).firstChild.getBoundingClientRect(); return [r.left + 6, r.top + 6]; })()"
+    for _ in range(5): pg.mouse.move(*ev(pg, AIM)); pg.mouse.wheel(0, 60); time.sleep(.05)                  # onto a name each time: the wheel is taken by the names only
     rest(pg); dv, nf = ev(pg, "RP.veils") - v0, pg.evaluate("() => { cancelAnimationFrame(__r); return __n; }")
     check('the wheel scrolls the list: the dark follows, at most once a frame; the rain stays', ev(pg, "$('railList').scrollTop") > 100 and 1 <= dv <= nf and ev(pg, "$('railRain').getBoundingClientRect().top") == r0, [dv, nf])
     # the key: nothing read, the dark not painted; the name of a function: read in a frame only
@@ -79,7 +80,7 @@ with browser() as br:
     # every state without the rain
     pg.keyboard.press('Alt+e'); wait(pg, "$('rail').hidden", 'hidden'); off(pg, 'Alt+E', False); pg.keyboard.press('Alt+e'); on(pg, 'Alt+E again')
     ev(pg, "gitToggle(true)"); off(pg, 'git', False); ev(pg, "gitToggle(false)"); on(pg, 'git closed')
-    ev(pg, "setEdH(2)"); off(pg, 'the whole window')
+    ev(pg, "setEdH(2)"); off(pg, 'the whole window', dark='railVeil')
     pg.evaluate("__m.take()"); v0 = ev(pg, "RP.veils"); open_file(pg, 'f11.ts'); wait(pg, "RP.rows.length === 11", 'rows'); time.sleep(.4)
     own = sum(n for k, n in pg.evaluate("__m.take()")['raf'].items() if 'rail-panel' in k); check('the whole window, another list: one frame of our own at most, the dark once', own <= 1 and ev(pg, "RP.veils") - v0 == 1, [own, ev(pg, "RP.veils") - v0])
     ev(pg, "setEdH(0)"); on(pg, 'back from the whole window')

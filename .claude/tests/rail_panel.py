@@ -1,8 +1,9 @@
 # «минимап», step 2 of the function rail: the panel with the tree of the file's blocks. The menu item shows and hides it and is kept after a reload;
 # Cmd+B (Ctrl+B on Windows) does the same and types nothing; the red button hides only the panel (the dimming stays); the rows are the blocks with
 # their line numbers, nested ones further in; the block of the caret is marked and kept in view; a click goes to the function and back to the code;
-# a function typed in appears; below the code in the two smaller views (not over the menu), on the left in the full-window view with the code moved
-# right (the caret stays on its column); no panel for a .md file; it works with «подсветка» off.
+# a function typed in appears; in the two smaller views it hangs left of the code, the rows centred on the code window, growing up and down alike, scrolled
+# only when taller than that window, over the menu, the mouse taken by the names and numbers only; in the full-window view on the left with the code moved
+# right (the caret stays on its column), at the same place as before the move; no panel for a .md file; it works with «подсветка» off.
 #   python3 .claude/tests/rail_panel.py [shots-folder]
 from beacon_test import *
 import beacon_test; beacon_test.HL_OFF = False                               # the red button must leave the dimming on: «подсветка» on (the page's default)
@@ -49,17 +50,22 @@ export function createApi(base: string) {
 '''
 LONG = ORDERS + ''.join(f'\nexport function step{i}(x: number) {{\n  return x + {i};\n}}\n' for i in range(60))
 FEW = ''.join(f'function f{i}(x) {{\n  return x + {i};\n}}\n' for i in range(5))
+def fns(n): return ''.join(f'function n{i}(x) {{\n  return x + {i};\n}}\n' for i in range(n))
 MANY = ''.join(f'function g{i}(x) {{\n  return x + {i};\n}}\n' for i in range(120))
-FILES = {'orders.ts': LONG, 'few.ts': FEW, 'many.ts': MANY, 'notes.md': '# notes\nfunction a() {\n  x\n}\n'}
+FILES = {'orders.ts': LONG, 'few.ts': FEW, 'many.ts': MANY, **{f'n{n}.ts': fns(n) for n in (3, 8, 20, 40)}, 'arrows.ts': ''.join(f'const a{i} = (x) => {{ return x + {i}; }};\n' for i in range(3)), 'notes.md': '# notes\nfunction a() {\n  x\n}\n'}
 ROWS = "Array.from(document.querySelectorAll('#railRows .rp-it')).map(e => [e.querySelector('.nm').textContent, +e.querySelector('.ln').textContent, +e.dataset.d])"
 LIST = "RAIL.list.map(o => [o.name, o.a + 1, o.d])"
 SHOWN = "(e => !e.hidden && e.getBoundingClientRect().height > 0)($('rail'))"
 CURROW = "(document.querySelector('#railRows .rp-it.cur .nm') || {}).textContent || ''"
 INVIEW = "(() => { const r = document.querySelector('#railRows .rp-it.cur'), l = $('railList'); if (!r) return false; const a = r.getBoundingClientRect(), b = l.getBoundingClientRect(); return a.top >= b.top - 1 && a.bottom <= b.bottom + 1; })()"
 RECT = "(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })"
-CAP = "(d => { d.style.cssText = 'position:absolute;height:var(--cap)'; $('rail').appendChild(d); const h = d.getBoundingClientRect().height; d.remove(); return h; })(document.createElement('div'))"   # the old limit
+BOX = "(() => { const r = e => (q => [q.left, q.top, q.right, q.bottom])(e.getBoundingClientRect()), l = $('railList'); return { rail: r($('rail')), list: r(l), code: r(edBody), sh: l.scrollHeight, ch: l.clientHeight }; })()"
+def tree(pg, n, v=None):                                                     # the file of n functions, laid out
+    if v is not None: ev(pg, f"setEdH({v})")
+    open_file(pg, f'n{n}.ts'); wait(pg, f"{SHOWN} && RP.rows.length === {n}", f'{n} rows'); pg.evaluate("async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); }"); return ev(pg, BOX)
+def mid(b): return (b[1] + b[3]) / 2
+def left_of_code(pg, b, w): return b['rail'][0] >= 0 and b['rail'][2] <= ev(pg, "innerWidth") * .19 - 22 and abs(b['rail'][2] - b['rail'][0] - w) <= 1 and abs(b['rail'][1] - round(b['rail'][1])) < .01
 def at(pg, line, col=6): ev(pg, f"ta.focus(); ta.setSelectionRange(starts[{line}] + {col}, starts[{line}] + {col}); draw()")
-def apart(a, b): return a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1]
 
 BIN = build()
 with browser() as br:
@@ -77,9 +83,8 @@ with browser() as br:
     check('caret in parseDate: its row is the current one', waits(pg, f"{CURROW} === 'parseDate'", 'cur row'), ev(pg, CURROW))
     check('the path up to it is lit', ev(pg, "Array.from(document.querySelectorAll('#railRows .rp-it.anc .nm')).map(e => e.textContent).join(',')") == 'OrderStore,load,normalize'
           and ev(pg, "$('railWire').querySelectorAll('path.hot').length") == 3)
-    # the normal view: below the code, over the radar, the menu and the tabs free
-    pr, sr = ev(pg, RECT + "($('rail'))"), ev(pg, RECT + "($('side'))")
-    check('normal view: the panel in the lower part, apart from the left menu', pr[1] > ev(pg, "innerHeight") * .45 and apart(pr, sr), [pr, sr])
+    # the normal view: left of the code, over the menu; a long tree is as tall as the code window
+    pg.evaluate("async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); }"); b = ev(pg, BOX); check('normal view: the panel left of the code, as tall as the code window at most', left_of_code(pg, b, 240) and abs(b['rail'][1] - b['code'][1]) <= 2 and abs(b['rail'][3] - b['code'][3]) <= 2, b)
     wsvg = ev(pg, "window.__svg = $('railWire'); 1")
     if SHOTS: time.sleep(.3); pg.screenshot(path=SHOTS + '/mm-1.png')
     # a long file: the caret in the last function, its row in view
@@ -116,7 +121,7 @@ with browser() as br:
     check('no browser tooltips on the rows; the buttons keep theirs', ev(pg, "!document.querySelector('#railRows [title]') && !!$('hlBtn').title"))
     # a click on a row: the caret at the function, the focus in the code
     ev(pg, "document.querySelector('#railRows .rp-it .nm').closest('.rp-it').parentElement.scrollTop = 0; $('railList').scrollTop = 0")
-    pg.click("#railRows .rp-it:nth-child(5)")
+    pg.click("#railRows .rp-it:nth-child(5) .nm")
     a5 = ev(pg, "RAIL.list[4].a")
     check('a click on a row: the caret on its line, the focus in the code', waits(pg, f"lineAt(ta.selectionStart) === {a5} && document.activeElement === ta", 'goto'), [ev(pg, "lineAt(ta.selectionStart)"), a5])
     # a function typed in appears
@@ -159,13 +164,44 @@ with browser() as br:
     check('full window, a .md file: no panel, the code back on the left', waits(pg, "$('rail').hidden && !document.documentElement.classList.contains('rail-on') && hl.getBoundingClientRect().left < GUT + 40", 'md full'))
     open_file(pg, 'orders.ts'); at(pg, 11); wait(pg, SHOWN, 'ts full')
     ev(pg, "setEdH(0)"); wait(pg, "!document.documentElement.classList.contains('edfull')", 'normal')
-    pr, sr = ev(pg, RECT + "($('rail'))"), ev(pg, RECT + "($('side'))")
-    check('back to the normal view: below again, apart from the menu', pr[1] > ev(pg, "innerHeight") * .45 and apart(pr, sr) and not ev(pg, "document.documentElement.classList.contains('edfull')"), [pr, sr])
-    open_file(pg, 'many.ts'); wait(pg, f"{SHOWN} && RAIL.list.length === 120", 'many normal'); pm = ev(pg, RECT + "($('rail'))")
-    check('normal view, 120 functions: no taller than before, the same bottom, scrolled', pm[3] - pm[1] <= ev(pg, CAP) + 1 and pm[1] > ev(pg, "innerHeight") * .45
-          and ev(pg, "$('railList').scrollHeight > $('railList').clientHeight"), pm)
-    open_file(pg, 'few.ts'); wait(pg, f"{SHOWN} && RAIL.list.length === 5", 'few normal'); pf = ev(pg, RECT + "($('rail'))")
-    check('normal view, 5 functions: lower, grows up from the same bottom', pf[3] - pf[1] < pm[3] - pm[1] and abs(pf[3] - pm[3]) < 1, [pf, pm])
+    # the whole window: the place, the width and the mouse are those of before the move of the normal view (D304); the dark is painted there
+    for n, h in ((3, 154), (8, 324), (40, 782)):
+        b = tree(pg, n, 2); check(f'full window, {n} functions: the place of before', all(abs(x - y) < .6 for x, y in zip(b['rail'], (44.55, 74, 328.55, 74 + h))), b['rail'])
+    b = tree(pg, 8); check('full window: the empty end of a row is the row', ev(pg, "(r => !!document.elementFromPoint(r.right - 4, r.top + 12).closest('.rp-it'))(RP.rows[2].getBoundingClientRect())"))
+    INKAT = "(() => { const c = $('railVeil'); if (getComputedStyle(c).display === 'none') return -1; const q = RP.rows[2].firstChild.getBoundingClientRect(), b = c.getBoundingClientRect(), k = c.width / b.width; return c.getContext('2d').getImageData(Math.round((q.left + 5 - b.left) * k), Math.round((q.top + 6 - b.top) * k), 1, 1).data[3]; })()"
+    tree(pg, 8, 0); check('normal view: the wide dark is not shown', ev(pg, INKAT) == -1); e0 = ev(pg, "RP.ends.slice()")
+    ev(pg, "setEdH(2)"); check('full window again, the same file: the dark is painted under the names', waits(pg, INKAT + " > 230", 'the dark', 4), ev(pg, INKAT))
+    # the normal view: centred on the code window (its real height: a short file has a lower one), growing up and down alike; scrolled only when taller
+    for v in (0, 1):
+        b3, b8 = tree(pg, 3, v), tree(pg, 8)
+        for n, b in ((3, b3), (8, b8)):
+            check(f'view {v}, {n} functions: the rows at the middle of the code window, no scroll', abs(mid(b['list']) - mid(b['code'])) <= 2 and b['sh'] <= b['ch'], [mid(b['list']) - mid(b['code']), b])
+            check(f'view {v}, {n} functions: left of the code', left_of_code(pg, b, 240), b['rail'])
+        g = [(b3['list'][1] - mid(b3['code'])) - (b8['list'][1] - mid(b8['code'])), (b8['list'][3] - mid(b8['code'])) - (b3['list'][3] - mid(b3['code']))]
+        check(f'view {v}: from 3 to 8 functions it grows up and down alike', g[0] > 60 and abs(g[0] - g[1]) <= 2, g)
+        for n in (20, 40):
+            b = tree(pg, n); check(f'view {v}, {n} functions: as tall as the code window, scrolled', abs(b['rail'][1] - b['code'][1]) <= 2 and abs(b['rail'][3] - b['code'][3]) <= 2 and b['sh'] > b['ch'], b)
+    open_file(pg, 'arrows.ts'); 
+    if waits(pg, f"{SHOWN} && RP.rows.length === 3", 'arrows', 3): time.sleep(.3); b = ev(pg, BOX); check('a file of three lines: the rows still at the middle of its code window, or as tall as it', abs(mid(b['list']) - mid(b['code'])) <= 2 or abs(b['rail'][3] - b['code'][3]) <= 2, b)
+    # the mouse: only the names and the numbers; the menu under the free part of the box is pressed as ever
+    tree(pg, 8, 1)                                                              # the taller view: here the open files have pushed the menu down
+    P = """(() => { const b = $('rail').getBoundingClientRect(); for (const e of document.querySelectorAll('#side > button')) { const r = e.getBoundingClientRect(); for (let y = r.top + 2; y < r.bottom - 1; y += 2) for (let x = r.right - 3; x > r.left; x -= 4) {
+      if (x < b.left || x > b.right || y < b.top + 40 || y > b.bottom - 12) continue; const row = RP.rows.find(q => { const t = q.getBoundingClientRect(); return y >= t.top && y < t.bottom; }); if (row && x > row.firstChild.getBoundingClientRect().right + 3 && (document.elementFromPoint(x, y) || document.body).closest('#side')) return [x, y, e.id]; } } return null; })()"""
+    p = ev(pg, P); check('normal view: right of a name, inside the box, the point is the menu under it', bool(p), p or ev(pg, "[...document.querySelectorAll('#side > button')].map(e => { const r = e.getBoundingClientRect(), q = document.elementFromPoint(r.right - 3, r.top + 4); return [e.id, r.left | 0, r.top | 0, r.right | 0, q && (q.id || q.className)]; })"))
+    if p:
+        ev(pg, f"document.getElementById('{p[2]}').addEventListener('click', e => {{ window.__hit = e.isTrusted; e.stopImmediatePropagation(); }}, {{ capture: true, once: true }})"); pg.mouse.click(p[0], p[1])
+        check('a click there presses the menu', ev(pg, "window.__hit === true"))
+    q = ev(pg, "(r => [r.left + 6, r.top + 6])(RP.rows[5].firstChild.getBoundingClientRect())")
+    check('a point of a name is the row', ev(pg, f"document.elementFromPoint({q[0]}, {q[1]}).closest('.rp-it') === RP.rows[5]")); pg.mouse.click(*q)
+    check('a click on a name goes to the function', waits(pg, "lineAt(ta.selectionStart) === RAIL.list[5].a && document.activeElement === ta", 'goto name'))
+    # another window size: narrower, the ends of the names measured again; back
+    pg.set_viewport_size({'width': 1280, 'height': 720}); time.sleep(.5); b = ev(pg, BOX)
+    check('1280 x 720: 209px wide, left of the code, at the middle', left_of_code(pg, b, 209) and abs(mid(b['list']) - mid(b['code'])) <= 2, b)
+    pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.5)
+    # the rain on a dense screen: the canvas has a limit and is not made anew each frame
+    tree(pg, 40, 1); ev(pg, "(DPR = 2, 1)"); pg.evaluate("async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); const f = rpSprite; window.__sp = 0; rpSprite = function () { __sp++; return f.apply(this, arguments); }; RR.cv.__w = RR.cv.width; const d = RP.rainDraws; for (let i = 0; i < 300 && RP.rainDraws < d + 3; i++) await new Promise(requestAnimationFrame); }")
+    m = ev(pg, "[RR.cv.width * RR.cv.height, __sp, RR.dpr, RR.cv.width]"); check('the rain at 2 pixels per px: at most 0.81 Mpx, sized once', 600000 < m[0] <= 812000 and m[1] == 0 and m[2] == 2, m)
+    ev(pg, "(DPR = 1, 1)"); ev(pg, "setEdH(0)")
     # another language: no panel
     open_file(pg, 'notes.md'); at(pg, 2, 1)
     check('a .md file: no panel', waits(pg, "$('rail').hidden", 'md'))
