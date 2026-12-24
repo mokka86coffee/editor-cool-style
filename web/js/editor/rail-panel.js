@@ -12,8 +12,7 @@
 // Over the rain, under the names, lies a second still canvas (#railShade), a narrower shape of the same silhouette: it quiets the rain at the names
 // and leaves it as it is on the free space right of them. It is painted together with the dark, by the same mark, never by the rain.
 const RP = { list: null, key: '', builds: 0, cur: -2, shown: false, rows: [], paths: [], lit: [], h: 0, ROW: 34,
-  w: 0, TOP: 35, LEFT: 11, due: false, raf: 0, ends: [], endsOf: -1, veils: 0, rain: false, rainDraws: 0 };   // TOP, LEFT: where the list starts in the box (its padding, set below); ends: the right end of each name, of build number endsOf
-RAIL.mm = lsGet('beacon-rail', 1) ? 1 : 0;   // shown by default; Alt+E (typing.js) hides and shows it, the choice is kept
+  w: 0, TOP: 35, LEFT: 11, due: false, raf: 0, ends: [], veils: 0, rain: false, rainDraws: 0 };   // TOP, LEFT: where the list starts in the box (its padding, set below); ends: the right end of each name, 0 until the row is first in view
 const rpEl = document.createElement('nav'); rpEl.id = 'rail'; rpEl.hidden = true; rpEl.setAttribute('aria-label', 'Функции файла');
 rpEl.innerHTML = '<canvas id="railVeil" aria-hidden="true"></canvas><canvas id="railShade" aria-hidden="true"></canvas><div id="railList"><svg id="railWire" aria-hidden="true"></svg><div id="railRows"></div></div>';
 rpEl.style.paddingTop = RP.TOP + 'px'; rpEl.style.paddingLeft = RP.LEFT + 'px';
@@ -46,7 +45,7 @@ function rpBuild() {                                                            
   rpWire.setAttribute('height', L.length * R); rpWire.style.height = L.length * R + 'px'; rpWire.innerHTML = s;
   rpEl.style.setProperty('--rph', (L.length * R + 34 + 18) + 'px');                          // the panel as tall as its tree (the css caps it)
   RP.paths = []; for (const e of rpWire.querySelectorAll('path.br')) RP.paths[+e.dataset.i] = e;
-  RP.list = L; RP.cur = -2; RP.lit = []; RP.builds++; rpVeilDue();
+  RP.list = L; RP.ends = L.map(() => 0); RP.cur = -2; RP.lit = []; RP.builds++; rpVeilDue();
 }
 function rpKey(L) { let k = cur ? cur.path : ''; for (const o of L) k += '\n' + o.d + ',' + o.p + ',' + o.name; return k; }   // what the tree shows, without the line numbers
 function rpNums() {                                                                          // the same tree, other line numbers (Enter, a parse): only the numbers
@@ -86,8 +85,9 @@ function rpVeilDue() {                                                          
   RP.due = true;
   if (!RP.raf && !running && rpSeen()) RP.raf = requestAnimationFrame(() => { RP.raf = 0; if (RP.due) rpVeilPaint(); });
 }
+function rpInView(h, st) { const R = RP.ROW, n = RP.ends.length, a = Math.max(0, Math.min(n - 1, Math.floor(st / R))); return [a, Math.max(a, Math.min(n - 1, Math.ceil((st + h) / R) - 1))]; }   // the first and the last row in view
 function rpOutline(h, st, m) {                                                                  // the silhouette of the rows in view: down the right side m px past the end of each name, back up a wavy left side
-  const R = RP.ROW, X = RP.LEFT, Y = RP.TOP, n = RP.ends.length, a = Math.max(0, Math.min(n - 1, Math.floor(st / R))), b = Math.max(a, Math.min(n - 1, Math.ceil((st + h) / R) - 1)), e = RP.ends;
+  const R = RP.ROW, X = RP.LEFT, Y = RP.TOP, [a, b] = rpInView(h, st), e = RP.ends;
   const out = [[X + 40, Y - 26]];
   for (let i = a; i <= b; i++) { const p = e[i], q = e[Math.max(a, i - 1)], s = e[Math.min(b, i + 1)]; out.push([X + m + Math.max(p, (p * 2 + q + s) / 4), Y + Math.max(0, Math.min(h, i * R - st + 14))]); }
   out.push([X + 70, Y + h + 22]); for (let k = 10; k >= 0; k--) out.push([X - 24 + Math.sin(k * 1.3) * 6, Y + h * k / 10]);
@@ -101,11 +101,12 @@ function rpShape(c, w, ht, p, color, blur, times) {                             
   g.beginPath(); g.moveTo(mx(p[n - 1], p[0]), my(p[n - 1], p[0])); for (let i = 0; i < n; i++) { const q = p[(i + 1) % n]; g.quadraticCurveTo(p[i][0], p[i][1], mx(p[i], q), my(p[i], q)); } g.closePath();
   for (let i = 0; i < times; i++) g.fill();
 }
-function rpVeilPaint() {                                                                      // in a frame: the sizes, the ends of the names once per new list, then the dark and the shade over the rain
+function rpVeilPaint() {                                                                      // in a frame: the sizes, the ends of the names that came into view for the first time since the list was built, then the dark and the shade over the rain
   if (!rpSeen()) return;                                                                     // the mark stays until the panel is seen
   RP.due = false; const h = RP.h = rpList.clientHeight, st = rpList.scrollTop; RP.w = rpEl.offsetWidth; if (!h || !RP.rows.length) return;
-  if (RP.endsOf !== RP.builds) { RP.endsOf = RP.builds; const x0 = rpRows.getBoundingClientRect();      // .nm is as wide as its row: the text is measured by a Range
-    RP.ends = RP.rows.map(r => { rpR.selectNodeContents(r.firstChild); return Math.min(x0.width - 6, rpR.getBoundingClientRect().right - x0.left); }); }
+  const [a, b] = rpInView(h, st); let x0 = null;
+  for (let i = a; i <= b; i++) if (!RP.ends[i]) { x0 = x0 || rpRows.getBoundingClientRect(); rpR.selectNodeContents(RP.rows[i].firstChild);   // .nm is as wide as its row: the text is measured by a Range
+    RP.ends[i] = Math.min(x0.width - 6, rpR.getBoundingClientRect().right - x0.left); }
   const w = RP.w + 2 * RP_VM, ht = rpEl.offsetHeight + 2 * RP_VM;
   rpShape(rpVeil, w, ht, rpOutline(h, st, 44), 'rgba(5,8,13,.93)', 30, 3);
   rpShape(rpShade, w, ht, rpOutline(h, st, 26), 'rgba(5,8,13,.68)', 20, 1); RP.veils++;
@@ -155,5 +156,5 @@ rpRows.addEventListener('mousedown', e => {                                     
   const r = e.target.closest('.rp-it'); if (!r || e.button !== 0) return; e.preventDefault();
   const o = RP.list && RP.list[+r.dataset.i]; if (o) gotoLine(o.a + 1);
 });
-function railPanelSet(on) { RAIL.mm = on ? 1 : 0; lsSet('beacon-rail', RAIL.mm); RAIL.doc = null; RAIL.ln = -1; draw(); }   // no menu item, no button: only the key
+function railPanelSet(on) { RAIL.mm = on ? 1 : 0; lsSet('beacon-rail', RAIL.mm); railReset(); }   // no menu item, no button: only the key, Alt+E (typing.js); the choice is kept
 drawAfter.push(rpSync);

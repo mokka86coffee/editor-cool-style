@@ -4,7 +4,7 @@
 // draw() (view.js) asks railSync(ln) first: it notices a new text by a new `starts` array (made only by rescan), shifts the line numbers
 // at once when lines were added or removed, and parses again after 300 ms without typing. Nothing here runs per frame or reads the layout.
 function railMode(v) { return v === 2 ? 2 : v ? 1 : 0; }                                // beacon-hlfn: 1 and 0 as before the third state, 2 «тень»
-const RAIL = { list: [], doc: null, starts: null, n: 0, ok: true, cur: -1, hd: new Set(), ln: -1, key: '', ver: 0, t: 0, parses: 0, on: railMode(lsGet('beacon-hlfn', 1)), mm: 0 };   // on: 1 the frame, 2 «тень» (no frame, the rest dims), 0 off; mm: the item «минимап» is on (rail-panel.js)
+const RAIL = { list: [], doc: null, starts: null, n: 0, ok: true, cur: -1, hd: new Set(), ln: -1, key: '', ver: 0, t: 0, parses: 0, on: railMode(lsGet('beacon-hlfn', 1)), mm: lsGet('beacon-rail', 1) ? 1 : 0 };   // on: 1 the frame, 2 «тень» (no frame, the rest dims), 0 off; mm: the tree of functions is shown (the default), changed only by railPanelSet (rail-panel.js)
 const rlBox = document.createElement('div'); rlBox.id = 'rlBox'; rlBox.hidden = true;
 const rlN = document.createElement('b'); rlN.className = 'rl-n'; rlN.innerHTML = '<i></i><em></em>'; rlBox.appendChild(rlN);   // the lines of the block, top right in the frame
 edIn.insertBefore(rlBox, hl);
@@ -82,6 +82,7 @@ $('mapBtn').after(hlBtn);
 // three states by click, shown as the items «тема», «синтаксис»: рамка → тень (the block as plain code, the rest dimmed; owner, 19.12) → выкл
 const RAIL_MODES = ['выкл', 'рамка', 'тень'];
 function railPaintBtn() { hlBtn.innerHTML = `подсветка · <b>${RAIL_MODES[RAIL.on]}</b>`; hlBtn.classList.toggle('off', !RAIL.on); }
-function railToggle() { RAIL.on = [1, 2, 0][RAIL.on]; lsSet('beacon-hlfn', RAIL.on); RAIL.doc = null; RAIL.ln = -1; railPaintBtn(); draw(); }
+function railReset() { RAIL.doc = null; RAIL.ln = -1; draw(); }                          // a switch was turned: the list and the current block anew
+function railToggle() { RAIL.on = [1, 2, 0][RAIL.on]; lsSet('beacon-hlfn', RAIL.on); railPaintBtn(); railReset(); }
 // Live works in every state (owner, 19.12: «в чем проблема лайф сделать во всех режимах?»); its values outside the block dim with their line
 hlBtn.addEventListener('click', railToggle); railPaintBtn(); railHook = railSync;
