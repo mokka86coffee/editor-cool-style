@@ -97,6 +97,8 @@ SCENES = {
     'narrow820':   ((820, 900), 1, 0, None),
     'theme0':      ((1440, 900), 1, 0, theme(0)),
     'theme1':      ((1440, 900), 1, 0, theme(1)),
+    'theme6':      ((1440, 900), 1, 1, theme(6)),
+    'theme7':      ((1440, 900), 1, 1, theme(7)),
     'radar_off':   ((1440, 900), 1, 0, lambda pg: resize(pg, 850)),
     'radar_light': ((1440, 900), 1, 0, lambda pg: hover(pg, ev(pg, LIGHT))),
     'radar_arc':   ((1440, 900), 1, 0, lambda pg: hover(pg, ev(pg, ARC))),

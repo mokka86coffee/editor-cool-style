@@ -99,7 +99,7 @@ function rdLayout() {
 // the rings fit the beacon's own ring and a little past it, never past the edge of the scene
 function rdGeo() {
   const L = rd.lay; if (!L) return;
-  const rIn = RAD * .42, rOut = Math.max(RAD * .9, Math.min(RAD * 1.5, H - by - 16, by - 16, bx - 16, W - bx - 16)), step = (rOut - rIn) / (L.flat ? 1 : L.rings);
+  const S = SC(), rIn = RAD * (S.rdIn || .42), rOut = Math.max(S.rdIn ? rIn + RAD * .3 : RAD * .9, Math.min(RAD * 1.5, H - by - 16, by - 16, bx - 16, W - bx - 16)), step = (rOut - rIn) / (L.flat ? 1 : L.rings);
   Object.assign(L, { rIn, rOut, step }); typeof ringName === 'function' && ringName();   // the folder name on the ring moves outside the outer ring (scene/ringname.js)
   for (const fd of L.folds) fd.r = L.flat ? rIn + step * .12 : rIn + step * (fd.d - .55);
   for (const f of L.files) {
@@ -110,7 +110,7 @@ function rdGeo() {
 
 // ---- colours: the theme's own, else orange; new and deleted stay green and red ----
 function rdColors() {
-  const t = THEMES[themeI] || THEMES[0], own = RD_OWN[t[0]];
+  const t = THEMES[themeI] || THEMES[0], own = SC().rdCol || RD_OWN[t[0]];
   hero.style.setProperty('--rdh', (own ? t[4] : 0) + 'deg'); hero.style.setProperty('--rdc', own || RD_DEF);
   hero.style.setProperty('--rds', RD_TINT[t[0]] || '');
   return { M: own || RD_DEF, A: RD_NEW, D: RD_DEL };
@@ -144,7 +144,7 @@ function rdArc(g, fd, hi, M) {
   g.stroke(); g.shadowBlur = 0;
 }
 function rdPaint() {
-  const t0 = performance.now(), dpr = Math.min(devicePixelRatio || 1, 2), L = rd.lay;
+  const t0 = performance.now(), dpr = Math.min(devicePixelRatio || 1, 2), L = rd.lay, own = SC().own;   // own: an object of the theme in the middle, only the lights stand round it
   for (const cv of [rdC, rdHC]) if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const g = rdG; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   rdLabs.textContent = ''; rd.tmp = null; rd.labs.clear(); rdHit.textContent = ''; rdBox.hidden = rdHit.hidden = !rdOn(); rdC.classList.toggle('off', !rdOn());   // no full-screen layer while nothing is on it (П1)
@@ -154,18 +154,18 @@ function rdPaint() {
   if (L) {
     // folders: thin arcs with end ticks; the name shows only on hover, as the chip
     g.save(); g.globalCompositeOperation = 'lighter';
-    for (const fd of L.folds) rdArc(g, fd, false, M);
+    if (!own) for (const fd of L.folds) rdArc(g, fd, false, M);
     // threads from the beacon: a bundle to the labelled files, a single thread to the rest
     g.lineWidth = .8; g.strokeStyle = 'rgba(210,224,255,.1)'; g.beginPath();
-    for (const f of L.files) if (!shown.has(f)) { g.moveTo(bx, by); g.quadraticCurveTo((bx + f.x) / 2 + (f.y - by) * .08, (by + f.y) / 2 - (f.x - bx) * .08, f.x, f.y); }
+    if (!own) for (const f of L.files) if (!shown.has(f)) { g.moveTo(bx, by); g.quadraticCurveTo((bx + f.x) / 2 + (f.y - by) * .08, (by + f.y) / 2 - (f.x - bx) * .08, f.x, f.y); }
     g.stroke();
-    for (const f of shown) rdThreads(g, f, col(f), 16, .15);
+    if (!own) for (const f of shown) rdThreads(g, f, col(f), 16, .15);
     // lights at the files, one each; a deleted one is a red dot
     for (const f of L.files) { const R = shown.has(f) ? 18 : 11; g.drawImage(rdSprite(col(f)), f.x - R, f.y - R, R * 2, R * 2); }
     g.restore();
     // the pointer targets: an arc is a wide transparent stroke, a light a circle of 13 px over it (lights first under the pointer)
     const NS = 'http://www.w3.org/2000/svg', frag = document.createDocumentFragment(), mk = (tag, at, k, v) => { const e = document.createElementNS(NS, tag); for (const a in at) e.setAttribute(a, at[a]); e.setAttribute('class', 'rd-hit'); e[k] = v; frag.appendChild(e); };
-    for (const fd of L.folds) mk('path', { d: `M${bx + Math.cos(fd.a0) * fd.r} ${by + Math.sin(fd.a0) * fd.r}A${fd.r} ${fd.r} 0 ${fd.a1 - fd.a0 > Math.PI ? 1 : 0} 1 ${bx + Math.cos(fd.a1) * fd.r} ${by + Math.sin(fd.a1) * fd.r}`, fill: 'none', stroke: 'transparent', 'stroke-width': 16 }, 'rdFd', fd);
+    if (!own) for (const fd of L.folds) mk('path', { d: `M${bx + Math.cos(fd.a0) * fd.r} ${by + Math.sin(fd.a0) * fd.r}A${fd.r} ${fd.r} 0 ${fd.a1 - fd.a0 > Math.PI ? 1 : 0} 1 ${bx + Math.cos(fd.a1) * fd.r} ${by + Math.sin(fd.a1) * fd.r}`, fill: 'none', stroke: 'transparent', 'stroke-width': 16 }, 'rdFd', fd);
     for (const f of L.files) mk('circle', { cx: f.x, cy: f.y, r: 13, fill: 'transparent' }, 'rdF', f);
     rdHit.appendChild(frag);
   }
@@ -185,8 +185,8 @@ function rdHoverPaint() {
   if (!L || !hv || !rdOn()) return;
   const C = rd.cols || rdColors(), M = rdRGB(C.M), col = f => rdRGB(C[f.st]);
   g.save(); g.globalCompositeOperation = 'lighter';
-  for (const fd of L.folds) if (hd === fd || (hf && hf.path.startsWith(fd.path + '/'))) rdArc(g, fd, true, M);
-  for (const f of hf ? [hf] : L.files.filter(f => rd.labs.has(f.path) && f.path.startsWith(hd.path + '/'))) rdThreads(g, f, col(f), 26, .34);
+  const own = SC().own; if (!own) for (const fd of L.folds) if (hd === fd || (hf && hf.path.startsWith(fd.path + '/'))) rdArc(g, fd, true, M);
+  if (!own) for (const f of hf ? [hf] : L.files.filter(f => rd.labs.has(f.path) && f.path.startsWith(hd.path + '/'))) rdThreads(g, f, col(f), 26, .34);
   if (hf) g.drawImage(rdSprite(col(hf)), hf.x - 26, hf.y - 26, 52, 52);
   g.restore(); rd.hDrawn = true; rdHC.classList.remove('off');
   if (hf) {

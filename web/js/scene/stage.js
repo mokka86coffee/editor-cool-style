@@ -54,18 +54,24 @@ function runDigits(t, dt, h) {
     dg.fillStyle = f.hot ? 'rgba(255,180,100,.95)' : 'rgba(235,248,250,.95)'; dg.fillText(s2, w.x, w.y);
   }
 }
+// the name of the file, GIT and COMMIT: beside the object of the theme where there is room (ownPlace, scene/own.js), else inside the ring
+function placeTag() {
+  if (ownPlace()) return;
+  const tag = document.getElementById('tag'); tag.style.left = bx + 16 + 'px'; tag.style.top = by + 'px';
+  const gm = document.getElementById('gitBtn'), cb = document.getElementById('cmBtn'); gm.style.left = cb.style.left = bx + 'px'; gm.style.top = by + RAD * .46 + 'px'; cb.style.top = by + RAD * .46 + 42 + 'px';
+}
 function build() {
   W = hero.clientWidth; H = hero.clientHeight; DPR = Math.min(devicePixelRatio || 1, 1.5); narrow = W < 860;
   hudC.width = Math.round(W * DPR); hudC.height = Math.round(H * DPR); hud.setTransform(DPR, 0, 0, DPR, 0, 0);
   bx = W * (narrow ? .5 : .58); by = H * (narrow ? .74 : .71); RAD = Math.min(W * (narrow ? .28 : .12), H * .23);
   sizeGL();
-  const tag = document.getElementById('tag'); tag.style.left = bx + 16 + 'px'; tag.style.top = by + 'px';
-  { const gm = document.getElementById('gitBtn'), cb = document.getElementById('cmBtn'); gm.style.left = cb.style.left = bx + 'px'; gm.style.top = by + RAD * .46 + 'px'; cb.style.top = by + RAD * .46 + 42 + 'px'; }
+  placeTag();
   [['g1', .2, .6], ['g2', .23, .86], ['g3', .66, .4]].forEach(([id, x, y]) => { document.getElementById(id).style.cssText = `left:${W * x}px;top:${H * y}px`; });
 
   // ---- things that never change, drawn once: sample frames, wire volumes, columns of readouts ----
   statics = document.createElement('canvas'); statics.width = hudC.width; statics.height = hudC.height;
-  const g = statics.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0); const r = mulberry(31);
+  const g = statics.getContext('2d'), own = SC().own, off = c => { c.beginPath(); c.rect(0, 0, W, H); c.arc(bx, by, RAD * 1.03, 0, 6.2832); c.clip('evenodd'); };   // off: nothing is drawn over the object of the theme
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); if (own) off(g); const r = mulberry(31);
   tiles = []; for (let i = 0; i < (narrow ? 5 : 9); i++) { const s = RAD * (.2 + r() * .34); tiles.push({ x: bx + (r() * 2 - 1) * RAD * 3 - s / 2, y: by + (r() * 2 - 1) * RAD * 1.5 - s / 2, s }); }
   if (!narrow) {
     // small wire volumes scattered in the depth, tied together with hairlines
@@ -87,13 +93,14 @@ function build() {
   }
   paintTag(); relayout();
   // static layer, painted once
-  hud.clearRect(0, 0, W, H); hud.drawImage(statics, 0, 0, W, H);
+  hud.clearRect(0, 0, W, H); hud.save(); if (own) off(hud);
+  hud.drawImage(statics, 0, 0, W, H);
   tiles.forEach(q => { hud.fillStyle = 'rgba(150,180,195,.1)'; hud.fillRect(q.x, q.y, q.s, q.s); hud.strokeStyle = 'rgba(200,220,230,.16)'; hud.lineWidth = 1; hud.strokeRect(q.x + .5, q.y + .5, q.s, q.s); });
   // the bundle, painted once on the static layer
   strands = []; flow = [];
   if (narrow) { flC.width = flC.height = 0; flC.style.display = 'none'; }                          // no bundle in a narrow window
   else {
-    const strip = document.getElementById('strip'), sr = mulberry(5), R2 = (a, b) => a + sr() * (b - a), tx = bx - RAD * 1.42, ty = by;
+    const strip = document.getElementById('strip'), sr = mulberry(5), R2 = (a, b) => a + sr() * (b - a), tx = bx - RAD * 1.42, ty = by, ex = own ? x => tx + (x - tx) * .39 / 1.38 : x => x;   // ex: the second half of a strand ends at the object's edge, not at the centre
     hud.globalCompositeOperation = 'lighter'; hud.lineWidth = .8;
     // the left ends: the lowest at the top of the coin's name (#coins), the fan .32 of the height tall, but starting under the first height of the code area (EDH[0]);
     // a strand strays up to .035 H from the middle of its group
@@ -103,7 +110,7 @@ function build() {
       for (let i = 0; i < cnt; i++) {
         const sy = y0 + R2(-.035, .035) * H, sx = x0 + R2(-.02, .05) * W, tyy = ty + R2(-.022, .022) * H, j = R2(-.012, .012) * H;
         const a = [sx, sy, sx + reach + R2(-.02, .02) * W, sy + lift + j, tx - W * R2(.035, .06), tyy + (sy - ty) * (.3 + Math.abs(far) * .9) + j, tx, tyy];
-        const b = [tx, tyy, tx + RAD * .5, tyy - (a[5] - tyy) * .25, bx - RAD * .5, by + R2(-.3, .3) * RAD, bx - RAD * .04, by + R2(-.06, .06) * RAD];
+        const b = [tx, tyy, ex(tx + RAD * .5), tyy - (a[5] - tyy) * .25, ex(bx - RAD * .5), by + R2(-.3, .3) * RAD, ex(bx - RAD * .04), by + R2(-.06, .06) * RAD];
         strands.push({ a, b }); hud.strokeStyle = `rgba(210,224,255,${R2(.14, .38)})`;
         hud.beginPath(); hud.moveTo(a[0], a[1]); hud.bezierCurveTo(a[2], a[3], a[4], a[5], a[6], a[7]); hud.bezierCurveTo(b[2], b[3], b[4], b[5], b[6], b[7]); hud.stroke();
       }
@@ -118,6 +125,7 @@ function build() {
     Object.assign(flC.style, { display: '', left: '0px', top: top + 'px', width: bw + 'px', height: bh + 'px' });
     flC.width = bw; flC.height = bh; fl.setTransform(1, 0, 0, 1, 0, -top);
   }
+  hud.restore(); ownFit();
   // ring sprites: arcs on one, tick marks on the other, each drawn once and rotated by CSS
   const ringEl = document.getElementById('ring'), S = Math.ceil(RAD * 1.2 + 34) * 2, cs = ringEl.querySelectorAll('canvas'), pulse = ringEl.querySelector('.pulse');
   ringEl.style.left = bx + 'px'; ringEl.style.top = by + 'px';
@@ -144,7 +152,7 @@ function drawFrame(ms) {                                   // per frame: only th
   const t = ms / 1000, dt = Math.min(.05, lastT ? t - lastT : 0); lastT = t; odd = !odd;
   energy = Math.max(0, energy - dt * .5); clock += dt * (1 + energy * 2.4);                 // the matter flows faster while you type and settles when you stop
   const zap = scene === 'storm' && !still ? boltFlash(t) : 0; if (zap !== boltF) { boltF = zap; document.getElementById('hl').style.filter = zap > .02 ? `brightness(${(1 + zap * .2).toFixed(2)})` : ''; }
-  if (gl && prog && (odd || still || zap > 0)) { gl.uniform1f(uT, still ? 40 : clock); gl.uniform1f(uE, energy); gl.uniform1f(uF, zap); gl.uniform1f(uL, bolt.seed); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  if (gl && prog && (odd || still || zap > 0)) { const S = SC(); if (S.own) { gl.uniform1f(uV, ownSv(t)); ownTick(t); } gl.uniform1f(uT, still ? 40 : S.realT ? t : clock); gl.uniform1f(uE, energy); gl.uniform1f(uF, zap); gl.uniform1f(uL, bolt.seed); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
   if (Math.abs(energy - glowE) > .02) { glowE = energy; const g = ringEl.querySelector('.glow'); if (g) { g.style.transform = `scale(${1 + energy * .55})`; g.style.filter = energy > .02 ? `brightness(${1 + energy * .6})` : ''; } }
   // governor: if the page cannot hold its frame rate, render the matter a step smaller (it is stretched back, only a little softer)
   fpsN++; if (t - fpsT > 2.5) { const fps = fpsN / (t - fpsT); fpsN = 0; fpsT = t; if (!still && dt > 0 && fps < 44 && glScale > .5 && ++slow >= 2) { slow = 0; glScale = Math.max(.5, glScale - .13); try { sessionStorage.setItem('beacon-q', glScale); } catch (e) {} sizeGL(); } else if (fps >= 44) slow = 0; }

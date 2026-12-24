@@ -3,7 +3,7 @@
 # not a git folder; a file 10 levels deep (at most 4 rings, squeezed chains, no group up to 15 changes); opening by a real mouse click
 # near a light and on a label; no list, no menu button, Alt+R untouched; small tinted labels; no folder names on arcs, the folder
 # chip on hover (stays 5 s, opens the palette); a deleted file does not open; the scene's captions stay where they were;
-# a narrow window; reduced motion; the nine themes.
+# a narrow window; reduced motion; the ten themes.
 #   python3 .claude/tests/radar.py        (RADAR_SHOTS=<folder>: also the three screenshots for the owner)
 from beacon_test import *
 import json, subprocess
@@ -267,7 +267,7 @@ with browser() as br:
     check('reduced motion: nothing in the radar moves, the chip shows without a spark', ev(pg, "!$('rdChip').hidden && getComputedStyle($('rdChip')).animationName === 'none' && !document.getAnimations().some(a => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('#rd'))"))
     end(srv, pg, 'reduced motion')
 
-    # ---- the nine themes: three status colours told apart; the screenshots ----
+    # ---- the ten themes: three status colours told apart; the screenshots ----
     srv, pg = fresh(br, repo(40, list(range(0, 30, 3)), deleted=[1], extra={'src/fresh.ts': 'x\n'}))
     loaded(pg, 12); n = ev(pg, "THEMES.length"); bad = []
     dist = lambda a, b: sum((int(a[i:i + 2], 16) - int(b[i:i + 2], 16)) ** 2 for i in (1, 3, 5)) ** .5
@@ -276,7 +276,7 @@ with browser() as br:
         md = 999 if ev(pg, "THEMES[themeI][0]") == 'уголь' else dist(c['M'], c['D'])   # «уголь»: the owner wants the radar red, as the theme, so modified is close to deleted
         dd = min(dist(c['M'], c['A']), md, dist(c['A'], c['D']))
         if dd < 60: bad.append((ev(pg, "THEMES[themeI][0]"), c, round(dd)))
-    check('nine themes: modified, new and deleted are pairwise distinct in each (but modified/deleted in «уголь»)', n == 9 and not bad, bad)
+    check('ten themes: modified, new and deleted are pairwise distinct in each (but modified/deleted in «уголь»)', n == 10 and not bad, bad)
     NAME = "(b => { const c = getComputedStyle(b); return [parseFloat(c.fontSize), c.color]; })(document.querySelector('.rd-lab:not(.D) b'))"
     names = []
     for i in range(n): ev(pg, f"setTheme({i})"); time.sleep(.15); names.append(ev(pg, NAME))

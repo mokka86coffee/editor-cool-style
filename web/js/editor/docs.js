@@ -48,6 +48,7 @@ async function save() {
     ringEl.classList.remove('ping'); void ringEl.offsetWidth; ringEl.classList.add('ping'); clearTimeout(save.t); save.t = setTimeout(() => ringEl.classList.remove('ping'), 760); if (fmtErr) flash('записан без форматирования · ' + fmtErr, true); else { flash(fmtNote ? 'записан · ' + fmtNote : 'записан на диск'); snd('save'); }
     typeof dgSaved === 'function' && dgSaved(d, text);                                     // TypeScript and ESLint look at what was saved (editor/diag.js)
     typeof fxSaved === 'function' && fxSaved();                                           // one wave from the caret (scene/fx.js)
+    typeof ownSaved === 'function' && ownSaved();                                         // the object of the theme answers (scene/own.js)
     if (d.lv && d.lv.on && !d.dirty) runLive(d);
   } catch (e) {
     if (e.message === 'conflict') warn();

@@ -32,12 +32,14 @@
 <link rel="stylesheet" href="css/tools/conflict.css">
 <link rel="stylesheet" href="css/ui/alert.css">
 <link rel="stylesheet" href="css/ui/dots.css">
+<link rel="stylesheet" href="css/scene/own.css">
 <style>html.boot body { opacity: 0; }</style>   <!-- nothing is painted until every script has run -->
 </head>
 <body>
 
 <header class="hero" id="top">
   <canvas id="gl" aria-hidden="true"></canvas>
+  <canvas id="own" aria-hidden="true"></canvas>
   <canvas id="dg" aria-hidden="true"></canvas>
   <canvas id="hud" aria-hidden="true"></canvas>
   <canvas id="fl" aria-hidden="true"></canvas>
@@ -89,10 +91,12 @@
 </header>
 
 <script src="js/scene/matter.js"></script>
+<script src="js/scene/planet.js"></script>
 <script src="js/scene/scenes.js"></script>
 <script src="js/scene/stage.js"></script>
 <script src="js/scene/meter.js"></script>
 <script src="js/core.js"></script>
+<script src="js/scene/own.js"></script>
 <script src="js/ui/alert.js"></script>
 <script src="js/ui/dots.js"></script>
 <script src="js/editor/languages.js"></script>

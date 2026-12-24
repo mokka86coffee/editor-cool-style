@@ -96,13 +96,20 @@ const SCENE_FS = {
   c+=C*exp(-r*r*(26.-E*12.))*(.1+.45*cl)*(1.+E*1.6);
   gl_FragColor=vec4(fin(c),1.);}`,
 };
-let prog = null, uR, uT, uB, uS, uE, uC, uM, uQ, uF, uL, glScale = 1, scene = '', glAttr = 0;
+// what a scene has of its own, by its name; the code asks SC().field, never the name. The answer goes by the scene on the screen: after a fallback to the matter it is empty
+//   fs      its shader (or a line in SCENE_FS)          own     an object of its own in place of the beacon's ring (own.js, own.css)
+//   realT   the shader gets the real time, not the one typing speeds up
+//   rdIn    the inner radius of the radar's lights, in RAD          rdCol   the radar's colour          tagX    the left edge of the name and the buttons, in RAD
+//   box     the side of the object's 2D canvas, in RAD          draw(g, t, dt, sv)   its frame, sv: seconds since a save or -1          drop()   lets its arrays go
+const SCENES = { planet: PLANET }, SC_NONE = {};
+function SC() { return SCENES[scene] || SC_NONE; }
+let prog = null, uR, uT, uB, uS, uE, uC, uM, uQ, uF, uL, uV, glScale = 1, scene = '', glAttr = 0;
 const progs = {}; let glSized = false;
 const bolt = { at: 4, seed: .37 }; let boltF = 0;
 // scene themes: the accent of the interface, the light of the beacon, the tint of the matter, and how far to turn the hue of the ring
 const THEMES = [['маяк', '#ff9a3c', [1, .48, .14], [1, 1, 1], 0], ['лёд', '#6fd6ff', [.2, .62, 1], [.82, 1, 1.18], 172], ['кислота', '#9dff5a', [.42, 1, .18], [.8, 1.12, .84], 72],
   ['янтарь', '#ffc94a', [1, .7, .16], [1.12, 1.02, .82], 16], ['пурпур', '#d58cff', [.72, .32, 1], [1.06, .92, 1.2], 248], ['уголь', '#ff5a5f', [1, .16, .12], [1.1, .92, .9], -28],
-  ['космос', '#9fc4ff', [.3, .55, 1], [1, 1, 1], 190, 'space'], ['океан', '#ffd58a', [1, .84, .55], [1, 1, 1], 12, 'ocean'], ['гроза', '#bcd4ff', [1, .6, .28], [1, 1, 1], 0, 'storm']];
+  ['космос', '#9fc4ff', [.3, .55, 1], [1, 1, 1], 190, 'space'], ['океан', '#ffd58a', [1, .84, .55], [1, 1, 1], 12, 'ocean'], ['гроза', '#bcd4ff', [1, .6, .28], [1, 1, 1], 0, 'storm'], ['планета', '#f3b46a', [1, .6, .24], [1, 1, 1], 0, 'planet']];
 // the 7th item: the colours of the levels of «подсветка» (rail.js), outermost first; a theme without its own takes the palette of the mock-up
 for (const t of THEMES) if (!t[6]) t[6] = ['#4fd1c5', '#6aa8ff', '#b48cff', '#ffa04a'];
 function slot(raw, len) { const n = Math.trunc(+raw); return Number.isInteger(n) && n >= 0 && n < len ? n : 0; }   // a stored index outside the list (-1, 1.5, junk) is the first item, so it cannot index off the array
@@ -115,15 +122,15 @@ function glProgram(name) {                                                      
 }
 function glBuild(name) {
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
-  const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, name === 'matter' ? '#extension GL_OES_standard_derivatives : enable\n' + FS : SC_HEAD + SCENE_FS[name]));
+  const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, name === 'matter' ? '#extension GL_OES_standard_derivatives : enable\n' + FS : SC_HEAD + (SCENE_FS[name] || SCENES[name].fs)));
   gl.bindAttribLocation(p, glAttr, 'p'); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
   return p;
 }
 function glScene(name) {
   if (name === scene) return;
   const p = glProgram(name); if (!p) return name === 'matter' ? undefined : glScene('matter');
-  prog = p; scene = name; gl.useProgram(p); document.documentElement.dataset.scene = name;
-  const u = k => gl.getUniformLocation(p, k); uR = u('R'); uT = u('T'); uB = u('B'); uS = u('S'); uE = u('E'); uC = u('C'); uM = u('M'); uQ = u('Q'); uF = u('F'); uL = u('L');
+  prog = p; scene = name; gl.useProgram(p); document.documentElement.dataset.scene = name; if (SC().own) document.documentElement.dataset.own = ''; else delete document.documentElement.dataset.own;
+  const u = k => gl.getUniformLocation(p, k); uR = u('R'); uT = u('T'); uB = u('B'); uS = u('S'); uE = u('E'); uC = u('C'); uM = u('M'); uQ = u('Q'); uF = u('F'); uL = u('L'); uV = u('V');
   if (glSized) glUniforms();
 }
 function glUniforms() { gl.uniform2f(uR, glC.width, glC.height); gl.uniform1f(uS, glC.width / W); gl.uniform2f(uB, bx / W, 1 - by / H); gl.uniform1f(uQ, RAD / H); }
@@ -145,7 +152,7 @@ if (gl) {
   // sleep or a monitor change can take the context away; without preventDefault the browser never gives it back and the scene stays black
   glC.addEventListener('webglcontextlost', e => e.preventDefault());
   glC.addEventListener('webglcontextrestored', () => {
-    for (const k in progs) delete progs[k]; prog = null; scene = ''; glSetup();
+    const own = SC().own; for (const k in progs) delete progs[k]; prog = null; scene = ''; glSetup(); if (SC().own !== own) build();
     if (still) drawFrame(performance.now()); else kick();
   });
 }

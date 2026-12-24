@@ -1,0 +1,11 @@
+/* ---------- themes with an object of their own in place of the beacon's ring (js/scene/own.js): html[data-own]; [data-own-row]: the name and the buttons stand beside the object ---------- */
+#own { pointer-events: none; } html:not([data-own]) #own { display: none; }
+html[data-own] #ring canvas, html[data-own] #ring .pulse, html[data-own] #ring .glow, html[data-own] #pomo { display: none; }
+html[data-own] .hero::after { display: none; }   /* the dark round the edges is in the theme's own shader */
+html[data-own-row]:not(.edfull) #tag { transform: translateY(-100%); }
+html[data-own-row]:not(.edfull) #tag > * { overflow: hidden; text-overflow: ellipsis; }
+html[data-own-row] #tag .s { font-size: 10px; line-height: 14px; letter-spacing: .3em; margin: 0; }
+html[data-own-row] #tag .m { font-size: 13px; line-height: 20px; letter-spacing: .3em; color: #f0f5f4; }
+html[data-own-row] #tag .c { font-size: 10px; line-height: 15px; letter-spacing: 0; text-transform: none; font-style: normal; color: #a9bab8; margin: 0; }
+html[data-own-row] .gitmark { transform: translateY(-50%); }
+html[data-own-row] .gitmark:not(:hover):not(:focus-visible) { border-color: color-mix(in srgb, var(--hot) 45%, transparent); background: rgba(13,19,21,.72); }
