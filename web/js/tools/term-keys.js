@@ -11,7 +11,7 @@ function tmOpen(force) {
   if (!online || tm.zle === false && tm.asked === ws) return;             // this server has said no
   if (tm.dead && tm.asked === ws && !force || !tm.on && (!tm.zle || tm.dead)) return;
   let g = tm.v && tm.v.size() || tm.zle && tm.grid;
-  if (!tm.v) { const v = termView(tmLog, termScreen(80, 24)); g = v.size(); v.stop(); }   // only to measure: zsh must begin with the right width
+  if (!tm.v) g = termSize(tmLog);                                         // zsh must begin with the right width
   if (tm.zle && g) { tm.grid = g; tm.v.resize(g.cols, g.rows); }          // before zsh draws for it
   const n = tm.asks = (tm.asks || 0) + 1;                                 // only the last question counts: another folder may be on its way
   tm.asked = ws; tm.hold = tm.hold || [];                                 // its first events may come before the answer
@@ -159,6 +159,10 @@ function tmPress(e) {
   tmDown |= 1 << e.button; tmReport(e.button, e, p);
 }
 function tmLift(e, b) { if (!(tmDown & 1 << b)) return; tmDown &= ~(1 << b); if (!tm.dead && tm.m && tm.m.mouse) tmReport(b, e, tm.v.point(e), true); }
+function tmLetGo() {                                                       // the panel closes with a button down: its mouseup will not be heard, the program is told now, in the last cell
+  const [x, y] = tmCell.split(',').map(Number), held = tmDown; tmDown = 0;
+  if (held && !tm.dead && tm.m && tm.m.mouse) for (const b of [0, 1, 2]) if (held & 1 << b) tmReport(b, {}, { x, y }, true);
+}
 function tmMove(e) {
   if (!tm.zle || !tm.m.mouse) return;
   if (tmDown && !e.buttons) for (const b of [0, 1, 2]) tmLift(e, b);      // mouseup was lost: eaten by a menu, or outside the window
@@ -178,7 +182,7 @@ function tmWheel(e) {
   if (own) { if (!tmFar(p)) for (let i = Math.abs(n); i; i--) tmReport(n < 0 ? 64 : 65, e, p); }
   else tmKeys(((tm.v.app() ? '\x1bO' : '\x1b[') + (n < 0 ? 'A' : 'B')).repeat(Math.abs(n)));
 }
-tmEl.addEventListener('mousedown', tmPress, true); addEventListener('mouseup', e => tmLift(e, e.button), true); addEventListener('mousemove', tmMove, { capture: true, passive: true }); tmMouse(false);
+tmEl.addEventListener('mousedown', tmPress, true); tmEar(window, 'mouseup', e => tmLift(e, e.button), true); tmEar(window, 'mousemove', tmMove, { capture: true, passive: true }); tmMouse(false);
 tmEl.addEventListener('contextmenu', e => { if (tmTakes(e) && tm.v.point(e).y >= 0) e.preventDefault(); });   // the right button is the program's too
 
 // ---- from the shell: the events of termzle.go. "busy" is only for the look, the screensaver, the branch and Esc: keys go to the shell always

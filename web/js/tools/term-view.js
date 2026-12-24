@@ -19,11 +19,28 @@ function termPalette(t) {
   c.push('#d6ffdc'); c.forEach((v, i) => $('term').style.setProperty('--t' + i, v));
 }
 
+// the elements of a view and the grid that fits them: shared by the view and by termSize, which only measures (no screen yet, but zsh must begin with the right width)
+function termFrame(host, box) {
+  const mk = (at, tag, cls) => { const e = document.createElement(tag); e.className = cls; return at.appendChild(e); };
+  const root = mk(host, 'div', 'tv'), hold = mk(box, 'div', 'tpb'), probe = mk(hold, 'span', 'tp'); probe.textContent = '0'.repeat(100);
+  return { root, hold, probe };
+}
+const termCell = probe => probe.getBoundingClientRect().width / 100;
+const termRow = (root, em) => parseFloat(getComputedStyle(root).lineHeight) || em * 1.85;
+function termGrid(root, box, cw, row) {                          // null: the panel is closed
+  const w = root.getBoundingClientRect().width, h = parseFloat(getComputedStyle(box).maxHeight) || box.clientHeight; if (!cw || !w) return null;
+  return { cols: Math.max(20, Math.min(400, Math.floor(w / cw + .01))), rows: Math.max(4, Math.floor(h / row + .01)) };
+}
+function termSize(host) {
+  const box = host.closest('#term') || host, { root, hold, probe } = termFrame(host, box);
+  const g = termGrid(root, box, termCell(probe), termRow(root, parseFloat(getComputedStyle(probe).fontSize) || 10)); root.remove(); hold.remove(); return g;
+}
+
 function termView(host, m, opt) {
   opt = opt || {};
   const AT = termScreen.AT, LIMIT = opt.limit || 1500, BATCH = 100, BUDGET = 6;   // rows in the page; new rows drawn in one frame, besides the screen; ms a frame for parsing, and for drawing before the next frame is skipped
   const box = opt.box || host.closest('#term') || host, mk = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
-  const root = host.appendChild(mk('div', 'tv')), caret = root.appendChild(mk('div', 'tc')), mark = caret.appendChild(mk('span', '')), hold = box.appendChild(mk('div', 'tpb')), probe = hold.appendChild(mk('span', 'tp')); probe.textContent = '0'.repeat(100);
+  const { root, hold, probe } = termFrame(host, box), caret = root.appendChild(mk('div', 'tc')), mark = caret.appendChild(mk('span', ''));
   let shown = true, wantCaret = true, wantFx = true, dead = false;
 
   // ---- the cell and the odd characters: whose width is not the cell's
@@ -34,7 +51,7 @@ function termView(host, m, opt) {
     for (const r of list) { const s = segs.get(r); if (s && s.odd) stale.add(r); }
     plan();
   }
-  const gauge = () => cell(probe.getBoundingClientRect().width / 100);
+  const gauge = () => cell(termCell(probe));
   function cell(w) { if (!w || w === cw) return; cw = w; root.style.setProperty('--tw', w + 'px'); font(); if (opt.cell) opt.cell(w); }
   function off(ch, face) {                                        // how much the character lacks to the cell, in em
     const k = face + ch; let d = odd.get(k); if (d !== undefined) return d;
@@ -205,8 +222,9 @@ function termView(host, m, opt) {
   // it): the menu itself, or a move with no button down, ends the wait too
   function grab(e) { if (e.button === 0 && !e.defaultPrevented) { if (!chosen) end = follow ? top : null; press = true; settle(); } }   // what is being decoded ends before the browser looks where the text is
   function drop() { if (press) { press = false; pick(); if (!chosen) over(); } }
-  const heard = [[box, 'mousedown', grab], [window, 'mouseup', drop], [window, 'dragend', drop], [window, 'contextmenu', drop], [window, 'mousemove', e => { if (press && !e.buttons) drop(); }], [window, 'blur', e => { if (e.target === window) drop(); }], [document, 'selectionchange', pick]];
-  for (const [t, name, f] of heard) t.addEventListener(name, f, true);
+  // heard only while the panel is shown (show): what the mouse has begun ends when it closes, and what became of the selection meanwhile is asked on opening
+  const ears = [[box, 'mousedown', grab, true], [window, 'mouseup', drop, true], [window, 'dragend', drop, true], [window, 'contextmenu', drop, true], [window, 'mousemove', e => { if (press && !e.buttons) drop(); }, true], [window, 'blur', e => { if (e.target === window) drop(); }, true], [document, 'selectionchange', pick, true], [document, 'visibilitychange', wake]];
+  tmHear(ears, true);
   function cellAt(s, node, at, up) {                              // the cell of a row at a point of its nodes; up: a character cut in half counts whole
     const r = document.createRange(); r.setStart(s.el, 0); r.setEnd(node, at); let left = r.toString().length, i = 0;
     for (; left > 0 && i < s.ch.length; i++) left -= icon(s.ch[i]).length;
@@ -253,7 +271,7 @@ function termView(host, m, opt) {
     if (mouse !== m.mouse > 0) { mouse = !mouse; if (opt.mouse) opt.mouse(mouse); }
     if (n && opt.parsed) opt.parsed(n);
   }
-  function plan() { if (dead) return; if (seen()) { if (!raf) raf = requestAnimationFrame(frame); } else if (queue.length && !timer) timer = setTimeout(() => { timer = 0; spent = 0; pump(); plan(); }, 16); }
+  function plan() { if (dead) return; if (seen()) { if (!raf) raf = requestAnimationFrame(frame); } else if (queue.length && !timer) timer = setTimeout(() => { timer = 0; spent = 0; pump(document.hidden); plan(); }, 16); }
   function frame() {
     raf = 0; spent = 0; pump(); if (!seen() || m.held()) return plan();   // held: half a frame of the program (?2026), looked at again until it is whole or too late
     if (press || chosen) { if (queue.length) plan(); return; }     // the end of the selection asks for a frame
@@ -267,7 +285,7 @@ function termView(host, m, opt) {
   // ---- scrolling back: the end is followed until the reader goes up. Geometry is read here, on the event, not in the frame that draws
   let follow = true, top = 0, goal = null;                       // goal: where the reader was, till the panel is back to its width (back)
   function scrolled() { const t = top = box.scrollTop, was = follow; follow = box.scrollHeight - box.clientHeight - t < 8; if (follow && !was) plan(); tmFade(box, t > 2 && !(opt.field && follow && m.full)); }   // a screen cleared by zsh: its prompt is the first row, no fading there
-  box.addEventListener('scroll', scrolled, { passive: true }); document.addEventListener('visibilitychange', wake); document.fonts.addEventListener('loadingdone', font);
+  box.addEventListener('scroll', scrolled, { passive: true }); document.fonts.addEventListener('loadingdone', font);
   const watch = new ResizeObserver(e => cell(e[0].contentRect.width / 100)); watch.observe(probe);
   gauge(); plan();
 
@@ -281,11 +299,10 @@ function termView(host, m, opt) {
     resize(cols, rows) { m.resize(cols, rows, opt.field ? first : undefined); for (const r of m.rows) if (segs.has(r)) stale.add(r); if (follow) box.scrollTop = 1e9; scrolled(); plan(); },
     cell() { gauge(); return cw; },                                // measured now: the look of the panel has just changed
     size() {                                                      // the grid that fits the panel; null: it is closed. Reads geometry: call it when the size changes, not per frame
-      gauge(); const row = rh = parseFloat(getComputedStyle(root).lineHeight) || em * 1.85, w = root.getBoundingClientRect().width, h = parseFloat(getComputedStyle(box).maxHeight) || box.clientHeight; if (!cw || !w) return null;
-      return { cols: Math.max(20, Math.min(400, Math.floor(w / cw + .01))), rows: Math.max(4, Math.floor(h / row + .01)) };
+      gauge(); rh = termRow(root, em); return termGrid(root, box, cw, rh);
     },
     back() { if (goal !== null) { box.scrollTop = goal; goal = null; scrolled(); } },   // the panel has its width again after the second screen
-    show(on) { shown = on; wake(); },
+    show(on) { shown = on; tmHear(ears, on); if (on) pick(); else drop(); wake(); },
     caret(on) { wantCaret = on; plan(); },
     fx(on) { wantFx = on; if (!on) settle(); },
     clear() { pump(true); m.wipe(); follow = true; away = null; plan(); },
@@ -298,6 +315,6 @@ function termView(host, m, opt) {
     },
     bottom(soft) { if (soft && !follow) return; if (!soft) away = goal = null; follow = true; box.scrollTop = 1e9; plan(); },   // soft: not if the reader is up
     font,
-    stop() { dead = true; cancelAnimationFrame(raf); clearTimeout(timer); watch.disconnect(); for (const [t, name, f] of heard) t.removeEventListener(name, f, true); box.removeEventListener('scroll', scrolled); document.removeEventListener('visibilitychange', wake); document.fonts.removeEventListener('loadingdone', font); root.remove(); hold.remove(); },
+    stop() { dead = true; cancelAnimationFrame(raf); clearTimeout(timer); watch.disconnect(); tmHear(ears, false); box.removeEventListener('scroll', scrolled); document.fonts.removeEventListener('loadingdone', font); root.remove(); hold.remove(); },
   };
 }

@@ -7,6 +7,10 @@
 const tm = { on: false, busy: false, run: 0, cwd: '', line: null, carry: '', hist: [], hi: -1, draft: '', fx: new Map(), fxT: 0, kind: 'ask', sh: 'none', v: null, out: null,
   get zle() { return this.kind === 'ask' ? undefined : this.kind === 'zle'; }, get dead() { return this.kind === 'zle' && this.sh !== 'live'; } };   // the same, as the rest of the page asks it
 function tmSet(kind, sh) { tm.kind = kind; tm.sh = sh; }
+// what the terminal hears on window and document, it hears only while the panel is open: [target, event, handler, options], put on and taken off by termToggle
+const tmEars = [];
+const tmHear = (ears, on) => { for (const [t, name, f, o] of ears) if (on) t.addEventListener(name, f, o); else t.removeEventListener(name, f, o); };   // twice the same is once
+function tmEar(...ear) { tmEars.push(ear); if (tm.on) tmHear([ear], true); }
 const tmEl = $('term'), tmLog = $('tmLog'); let tmIn = $('tmIn');   // another field when the line is that of zsh itself (term-keys.js, tm.zle)
 const tmGh = document.createElement('span'), tmMenuEl = document.createElement('div');
 tmGh.id = 'tmGh'; $('tmB').after(tmGh); tmMenuEl.id = 'tmMenu'; tmMenuEl.hidden = true; $('tmRow').appendChild(tmMenuEl);
@@ -108,7 +112,7 @@ function tmWiden() {
   tmEl.classList.toggle('alt', on); hero.classList.toggle('term-alt', on); tmFit(); if (!on && tm.v) tm.v.back(); draw();
 }
 function tmRefit() { clearTimeout(tm.fitT); tm.fitT = setTimeout(tmFit, 120); }
-new ResizeObserver(tmRefit).observe($('tmRow')); addEventListener('resize', tmRefit);
+new ResizeObserver(tmRefit).observe($('tmRow')); tmEar(window, 'resize', tmRefit);
 function tmAdopt(run) { tm.run = run; const early = tm.early || []; tm.early = null; for (const o of early) if (o.run === run) onTerm(o); else if (o.k === 'out') tmTaken(o.s.length); }   // what the run printed before its number reached the page is not lost
 // the program asks for a password (event hide): the line goes blind. tm.secret: it has asked during this command, so whatever was typed into the
 // line meanwhile, before the question too, may be a part of the password: it is dropped, not kept as a draft one Enter away from the history
@@ -260,7 +264,7 @@ function termToggle(on, quiet) {
   if (on === undefined) on = !(tm.on && document.activeElement === tmIn);      // open → focus → close
   if (on && !quiet && toolStop(false, true)) return;   // quiet: the terminal of the last visit, opened while the page loads, before the socket
   if (on && edFull) setEdH(0);                                         // the code area over the whole window steps back to its first height
-  tm.on = on; tmEl.hidden = !on; if (on && (!tm.cwd || tm.zle !== false && (tm.dead || tm.asked !== ws))) tmCwd(true);   // the shell with its own line starts when the panel is shown
+  tm.on = on; tmHear(tmEars, on); if (!on) tmLetGo(); tmEl.hidden = !on; if (on && (!tm.cwd || tm.zle !== false && (tm.dead || tm.asked !== ws))) tmCwd(true);   // the shell with its own line starts when the panel is shown
   if (tm.v) { tm.v.show(on); tmFit(); } hero.classList.toggle('term-on', on); $('termBtn').classList.toggle('on', on);
   try { localStorage.setItem('beacon-term', on ? '1' : '0'); } catch (e) {}
   if (on) { if (!quiet) tmIn.focus({ preventScroll: true }); tmPaint(); tmBottom(); } else if (cur && !quiet) ta.focus({ preventScroll: true });   // quiet: the shell ended while the keyboard was elsewhere
@@ -271,16 +275,16 @@ $('termBtn').addEventListener('click', () => termToggle(!tm.on));
 { const back = () => { if (String(getSelection()) === '') tmIn.focus({ preventScroll: true }); }; tmEl.addEventListener('mouseup', back); tmEl.addEventListener('click', () => setTimeout(back)); }   // after a click inside a selection the browser drops it later than both events
 tmEl.addEventListener('scroll', () => { if (!tm.v) tmFade(tmEl, tmEl.scrollTop > 2); }, { passive: true });
 for (const ev of ['input', 'keyup', 'click', 'select', 'focus', 'blur']) tmIn.addEventListener(ev, tmPaint);
-document.addEventListener('selectionchange', () => { if (document.activeElement === tmIn) tmPaint(); });
+tmEar(document, 'selectionchange', () => { if (document.activeElement === tmIn) tmPaint(); });
 tmIn.addEventListener('input', () => { if (tm.hide) return; energy = Math.min(1, energy + .22); kick(); });
 // what is selected in the output of a live shell is copied from its model, not from the page (copied in term-view.js). Off a Mac the chord is Ctrl+Shift+C,
 // which the browser has for something else
-document.addEventListener('copy', e => { const s = tm.v && e.clipboardData && tm.v.copied(); if (s) { e.preventDefault(); e.clipboardData.setData('text/plain', s); } });
-addEventListener('keydown', e => { if (!ED_MAC && e.code === 'KeyC' && e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && tm.v && tm.v.picked()) { e.preventDefault(); e.stopImmediatePropagation(); document.execCommand('copy'); } }, true);
+tmEar(document, 'copy', e => { const s = tm.v && e.clipboardData && tm.v.copied(); if (s) { e.preventDefault(); e.clipboardData.setData('text/plain', s); } });
+tmEar(window, 'keydown', e => { if (!ED_MAC && e.code === 'KeyC' && e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && tm.v && tm.v.picked()) { e.preventDefault(); e.stopImmediatePropagation(); document.execCommand('copy'); } }, true);
 // Ctrl+C stops the running command also with the focus out of the line: output text selected with the mouse, after Esc, in the code.
 // Only while the terminal is on screen; off a Mac a selection keeps Ctrl+C for copying. The line itself has its own handler below.
-addEventListener('keydown', e => {
-  if (!tm.busy || !tm.on || e.target === tmIn || e.isComposing || e.code !== 'KeyC' || !e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+tmEar(window, 'keydown', e => {
+  if (!tm.busy || e.target === tmIn || e.isComposing || e.code !== 'KeyC' || !e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
   const a = document.activeElement, picked = String(getSelection()) !== '' || !!(a && a.value != null && a.selectionStart !== a.selectionEnd);
   if (picked && !ED_MAC) return;
   e.preventDefault(); if (tm.zle) tmType('\x03'); else call('termkill').catch(() => {});

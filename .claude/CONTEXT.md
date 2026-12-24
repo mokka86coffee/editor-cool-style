@@ -81,7 +81,7 @@
 | Cmd/Ctrl+клик, F12 (`defOpen`) | `js/tools/def.js` |
 | фрейм экрана git, текущая ветка под GIT | `js/tools/git.js` |
 | терминал | `js/tools/terminal.js` |
-| экран терминала: модель без DOM (`termScreen`) и её отрисовка (`termView`, палитра `termPalette` из `setTheme`); живой терминал рисует ими (`tm.v`), построчный путь — `tmWrite` | `js/tools/term-screen.js`, `js/tools/term-view.js` |
+| экран терминала: модель без DOM (`termScreen`) и её отрисовка (`termView`, палитра `termPalette` из `setTheme`); живой терминал рисует ими (`tm.v`), размер до первого экрана — `termSize`; слушатели `window`/`document` терминала вешаются только через `tmEar`/`tmHear` и живут, пока панель открыта; построчный путь — `tmWrite` | `js/tools/term-screen.js`, `js/tools/term-view.js` |
 | клавиши терминала со строкой самой zsh (по умолчанию у zsh; `tm.zle` ставит ответ на `termopen`): поле у курсора, `tmKey` (первым из `typing.js`), вставка, мышь для программ (`tmPress`, `tmMove`, `tmWheel`), события оболочки | `js/tools/term-keys.js` |
 | окно коммита | `js/tools/commit.js` |
 | форматирование на сохранении (`fmtBuf`, выключатель `fmtBtn`; для JS/TS — op `fix`, `FIX_EXT`, старый сервер без `fix` → `fmt`); правка всего текста одним шагом истории — `swapText` в `history.js` | `js/tools/format.js` |
