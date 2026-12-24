@@ -50,6 +50,16 @@ async function runLive(d) {
 // Live is on in one file only: switching it on in a file switches it off in the former one, as its button would.
 function liveOff(d) { d.lv.on = false; d.lv.busy = false; d.lv.early = null; d.lv.fault = null; d.lv.items = new Map(); d.lv.tests = null; }
 function liveStop(d) { liveOff(d); call('livestop').catch(() => {}); }                     // and its run on the server is cut off: the Live button, a closed tab
+// lvHalt: the runs are over (haltRuns in net.js). Live stays on: a cut-off run is marked halted and its values stale, and enter (net.js) runs it
+// again once the tab is back at work
+function lvHalt() {
+  let lvRan = false;
+  for (const d of order) if (d.lv) {
+    d.lv.run = 0; d.lv.early = null;
+    if (d.lv.on && d.lv.busy) { d.lv.busy = false; d.lv.jestBusy = false; d.lv.halted = true; if (d.lv.items.size) d.lv.stale = true; lvRan = true; }
+  }
+  if (lvRan) { if (online) call('livestop').catch(() => {}); queueDraw(); paintLive(); }
+}
 function liveToggle() {
   const d = cur;
   if (d && d.lv && d.lv.on) {   // switching off always works: away, offline or without the session (livestop is one of AWAY_OPS)

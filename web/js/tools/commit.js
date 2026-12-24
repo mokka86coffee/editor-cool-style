@@ -128,6 +128,21 @@ function onCommit(o) {
   cmEnd(o);
 }
 function cmFail(text) { cmBusy = false; cm.phase = 'bad'; cmClock(false); if (cmOut.querySelector('.idle')) cmOut.textContent = ''; cmAdd('✘ ' + text, 'err'); cmState('bad', 'не запустилось'); cmNote(text); }
+// cmHalt: the run of git is over (haltRuns in net.js). The window stops its clock, says what became of the commit and stays open with the message
+// as typed; cut off while git was saving, the commit may have been made, so the phase is 'lost' and the next press of the disk looks at HEAD
+// first (cmDisk)
+function cmHalt(why) {
+  if ((!cmEl.hidden || cm.phase === 'push') && (cmBusy || cm.phase === 'ready')) {   // push goes on with the window closed
+    if (online) call('commitkill').catch(() => {});
+    const was = cm.phase;
+    cmClock(false); cmBusy = false; cm.armed = false; cm.restart = false; cmLog.line = null; cmLog.carry = '';
+    if (cmOut.querySelector('.idle')) cmOut.textContent = '';
+    const what = was === 'push' ? 'коммит сделан, push остановлен' : was === 'save' ? 'коммит мог состояться · диск проверит' : 'git остановлен, коммита нет';
+    cm.phase = was === 'push' ? 'pushfail' : was === 'save' ? 'lost' : 'bad'; cmAdd('✘ ' + why + ' · ' + what, 'err'); cmState('bad', 'остановлено'); cmNote(why + ' · ' + what);
+    if (cmEl.hidden) flash(why + ' · ' + what, true);                                         // push went on with the window closed: say it here
+  }
+  cm.run = 0; cm.early = [];
+}
 // D138: a new try takes the working tree as it is now. A try that took everything ("git add -A": every opening of the window, D144) and failed
 // is followed by one that takes everything again: what the hook or the user changed since, new files included; unless the index was
 // changed meanwhile (a file that try took is no longer staged). Files picked by hand: those the try took whole are staged again as they

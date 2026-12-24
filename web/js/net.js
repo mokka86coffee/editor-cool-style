@@ -109,36 +109,13 @@ function oldRun() {
 }
 function sessStay() { if (sess !== 'ask') return; sessShow('idle'); try { ws.close(); } catch (e) {} }
 // haltRuns: what this tab ran on the server is over (the socket closed, the session went to another tab, the folder is away), so nothing on the
-// page waits for it any longer. The terminal takes input again and its log says why the command stopped. The commit window stops its clock,
-// says what became of the commit and stays open with the message as typed; cut off while git was saving, the commit may have been made, so the
-// phase is 'lost' and the next press of the disk looks at HEAD first (cmDisk). Live stays on: a cut-off run is marked halted and its values
-// stale, and enter runs it again once the tab is back at work. While the socket still holds the session (away) the server is told to stop them.
+// page waits for it any longer. Each tool drops its own: tmHalt (term-keys.js), cmHalt (commit.js), lvHalt (live.js). While the socket still
+// holds the session (away) they tell the server to stop the runs.
 // The run numbers of all three always go to 0 and what waited for a number is dropped: the server counts runs per socket from 1, so a new run
 // numbered below an old one is still taken; an event of an old run that comes late waits for its number and is dropped when the next run starts.
 // shut: the git screen closes too
 function haltRuns(why, shut) {
-  if (tm.zle) tmHalt(why); else if (tm.busy) {
-    if (online) call('termkill').catch(() => {});
-    tm.busy = false; tm.line = null; tm.carry = ''; tmHideEnd();
-    tmSay(why + ' · команда остановлена', 'err'); tmPaint(); tmBottom(true);
-  }
-  tm.run = 0; tm.first = null; tmLate();
-  if ((!cmEl.hidden || cm.phase === 'push') && (cmBusy || cm.phase === 'ready')) {   // push goes on with the window closed
-    if (online) call('commitkill').catch(() => {});
-    const was = cm.phase;
-    cmClock(false); cmBusy = false; cm.armed = false; cm.restart = false; cmLog.line = null; cmLog.carry = '';
-    if (cmOut.querySelector('.idle')) cmOut.textContent = '';
-    const what = was === 'push' ? 'коммит сделан, push остановлен' : was === 'save' ? 'коммит мог состояться · диск проверит' : 'git остановлен, коммита нет';
-    cm.phase = was === 'push' ? 'pushfail' : was === 'save' ? 'lost' : 'bad'; cmAdd('✘ ' + why + ' · ' + what, 'err'); cmState('bad', 'остановлено'); cmNote(why + ' · ' + what);
-    if (cmEl.hidden) flash(why + ' · ' + what, true);                                         // push went on with the window closed: say it here
-  }
-  cm.run = 0; cm.early = [];
-  let lvRan = false;
-  for (const d of order) if (d.lv) {
-    d.lv.run = 0; d.lv.early = null;
-    if (d.lv.on && d.lv.busy) { d.lv.busy = false; d.lv.jestBusy = false; d.lv.halted = true; if (d.lv.items.size) d.lv.stale = true; lvRan = true; }
-  }
-  if (lvRan) { if (online) call('livestop').catch(() => {}); queueDraw(); paintLive(); }
+  tmHalt(why); cmHalt(why); lvHalt();
   if (shut && gitOpen) gitToggle(false);
 }
 function sessLost() {   // the server says another tab took the session: whatever ran here was stopped there, the text stays on screen

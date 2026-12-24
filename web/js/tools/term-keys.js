@@ -207,7 +207,16 @@ function tmEvent(o) {
 function tmDead() { tmState(false); tmSet('zle', 'dead'); tm.vi = false; tm.pasting = null; tm.v.over(); }
 // the socket has closed, the session went to another tab or the folder is away (haltRuns in net.js): the shell of the tab has ended with it. Said once, a
 // socket that cannot get through closes again and again. The next one opens a new shell, a panel out of sight does it when shown
-function tmHalt(why) {
+function tmShellHalt(why) {
   clearTimeout(tm.fitT); tm.asks++; tm.hold = tm.ahead = tm.asked = null; tm.fresh = false; if (tm.dead) return tmSet('zle', 'dead');
   const busy = tm.busy; tmDead(); tmSay(why + (busy ? ' · команда остановлена' : ' · оболочка закрыта'), busy ? 'err' : 'note'); tmPaint(); tmBottom(true);
+}
+// tmHalt: what the terminal ran is over (haltRuns in net.js). The line of the page takes input again and its log says why the command stopped
+function tmHalt(why) {
+  if (tm.zle) tmShellHalt(why); else if (tm.busy) {
+    if (online) call('termkill').catch(() => {});
+    tm.busy = false; tm.line = null; tm.carry = ''; tmHideEnd();
+    tmSay(why + ' · команда остановлена', 'err'); tmPaint(); tmBottom(true);
+  }
+  tm.run = 0; tm.first = null; tmLate();
 }
