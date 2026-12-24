@@ -23,11 +23,7 @@ func TestBranchRunsGitOnce(t *testing.T) {
 		"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"} {
 		t.Setenv(k, v)
 	}
-	bin := t.TempDir()
-	log := filepath.Join(bin, "log")
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\necho \"$*\" >> '"+log+"'\nexec '"+real+"' \"$@\"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	bin, log := countingGit(t)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	g := func(t *testing.T, dir string, args ...string) string {

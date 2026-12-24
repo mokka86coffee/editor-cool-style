@@ -122,12 +122,7 @@ func TestRepoRevGrowsOnlyOnChange(t *testing.T) {
 // A burst of touches is one git process; nothing runs for a hidden page, and one check answers for all of it when the page is back.
 func TestRepoTouchGathers(t *testing.T) {
 	s, c, page, dir, sh := repoEnv(t)
-	real, _ := exec.LookPath("git")
-	bin := t.TempDir()
-	log := filepath.Join(bin, "log")
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\necho \"$*\" >> '"+log+"'\nexec '"+real+"' \"$@\"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	bin, log := countingGit(t)
 	s.repoSeen(true)
 	go s.repoCheck(dir, true)
 	page.recv(t)
@@ -137,7 +132,9 @@ func TestRepoTouchGathers(t *testing.T) {
 		_ = os.Remove(log)
 		t.Setenv("PATH", bin+string(os.PathListSeparator)+path)
 		act()
-		time.Sleep(4 * repoPause)
+		watchCalm(t, s)           // the check that is due has ended, however late it began
+		time.Sleep(4 * repoPause) // and no other follows
+		watchCalm(t, s)
 		t.Setenv("PATH", path)
 		b, _ := os.ReadFile(log)
 		return strings.Count(string(b), "\n")
@@ -169,7 +166,7 @@ func TestRepoTouchGathers(t *testing.T) {
 		if ev["ev"] != "repo" || ev["rev"] != 2.0 {
 			t.Errorf("the page is back: %v", ev)
 		}
-	default:
+	case <-time.After(5 * time.Second):
 		t.Error("the page is back: no event")
 	}
 }

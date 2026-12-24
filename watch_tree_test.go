@@ -14,15 +14,29 @@ import (
 	"time"
 )
 
+// countingGit makes a git that writes the arguments of each run to log, one line a run; it is found by whoever has bin first in PATH.
+// It has run once already: macOS examines a new script at its first start, one at a time for the whole machine, and on a loaded one that
+// takes seconds, up to the limit of 6 s in git (git.go).
+func countingGit(t *testing.T) (bin, log string) {
+	t.Helper()
+	real, _ := exec.LookPath("git")
+	bin = t.TempDir()
+	log = filepath.Join(bin, "log")
+	git := filepath.Join(bin, "git")
+	if err := os.WriteFile(git, []byte("#!/bin/sh\necho \"$*\" >> '"+log+"'\nexec '"+real+"' \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(git, "--version").CombinedOutput(); err != nil {
+		t.Fatalf("the counting git: %v %s", err, out)
+	}
+	_ = os.Remove(log)
+	return bin, log
+}
+
 // statusRuns puts a counting git first in PATH; the returned function says how many "git status" ran since the last call.
 func statusRuns(t *testing.T) func() int {
 	t.Helper()
-	real, _ := exec.LookPath("git")
-	bin := t.TempDir()
-	log := filepath.Join(bin, "log")
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\necho \"$*\" >> '"+log+"'\nexec '"+real+"' \"$@\"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	bin, log := countingGit(t)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return func() int {
 		b, _ := os.ReadFile(log)
