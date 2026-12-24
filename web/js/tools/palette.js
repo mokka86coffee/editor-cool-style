@@ -1,7 +1,8 @@
 'use strict';
 // ---- palette: Ctrl+P shows the folder as a tree and finds a file by name, Alt+O (or "~/" or "/" in the box) picks another folder; Ctrl+B is the octopus (tools/octo.js) ----
-// treeSeq: only the latest tree request paints the file list (the server answers tree off its read loop, out of order)
-let sshLabel = '', palSel = 0, palHits = [], palMode = 'tree', palSeq = 0, treeSeq = 0, tree = null; const expanded = new Set(['']), dirCache = new Map();
+// treeLoad: the one place that asks the server for the file list. Only the latest request sets it (treeSeq: the server answers tree off its read loop,
+// out of order); an earlier one waits for the latest (treeAsk), so whoever asked goes on with the list that is set
+let sshLabel = '', palSel = 0, palHits = [], palMode = 'tree', palSeq = 0, treeSeq = 0, treeAsk = null, tree = null; const expanded = new Set(['']), dirCache = new Map();
 function rank(q, p) {
   const lp = p.toLowerCase(), b = lp.slice(lp.lastIndexOf('/') + 1); let i = b.indexOf(q);
   if (i >= 0) return 3000 - i * 10 - p.length; i = lp.indexOf(q); if (i >= 0) return 2000 - i - p.length;
@@ -13,6 +14,7 @@ function setFiles(list) {                                                       
   fileList = list; tree = { dirs: new Map(), files: [] };
   for (const p of list) { const parts = p.split('/'); let n = tree, at = ''; for (let i = 0; i < parts.length - 1; i++) { at += (at ? '/' : '') + parts[i]; if (!n.dirs.has(parts[i])) n.dirs.set(parts[i], { path: at, dirs: new Map(), files: [] }); n = n.dirs.get(parts[i]); } n.files.push(p); }
 }
+function treeLoad() { const my = ++treeSeq; return treeAsk = call('tree').then(t => { if (my !== treeSeq) return treeAsk; setFiles(t.files); return t.files; }); }
 function treeRows() {
   const rows = [], walk = (n, depth) => {
     for (const [name, d] of [...n.dirs].sort((a, b) => a[0].toLowerCase() < b[0].toLowerCase() ? -1 : 1)) { const open = expanded.has(d.path); rows.push({ t: 'dir', path: d.path, name, depth, open }); if (open) walk(d, depth + 1); }
@@ -66,7 +68,7 @@ async function chroot(path) {
     if (order.some(d => d.lv && d.lv.on)) call('livestop').catch(() => {});   // the files close with the folder: their Live run stops on the server too
     tm.cwd = ''; tmCwd(); if (tm.busy && !tm.zle) tm.recwd = true;                       // the terminal starts in the new folder (termDir in term.go): the prompt names it, after a running command ends
     docs.clear(); order = []; cur = null; show(null); expanded.clear(); expanded.add(''); dirCache.clear();
-    const my = ++treeSeq, t = await call('tree'); if (my === treeSeq) setFiles(t.files); flash('открыта папка ' + r.dir); readBranch(); palette('tree'); pocketLoad(); tkRoot();
+    await treeLoad(); flash('открыта папка ' + r.dir); readBranch(); palette('tree'); pocketLoad(); tkRoot();
   } catch (e) { palError(ERR[e.message] || e.message); pocketLoad(); }   // the folder stays: its cards again
 }
 function palAct(r, how) {                                                                   // how: 'enter' | 'right' | 'left'
@@ -88,7 +90,7 @@ function palette(mode) {
   $('palIn').value = mode === 'dirs' ? (myDir.startsWith('~/') ? myDir.slice(0, myDir.lastIndexOf('/') + 1) : '~/') : '';                      // the picker starts next to the folder that is open now
   if (cur) for (let d = dirOf(cur.path); d; d = dirOf(d)) expanded.add(d);
   palRender(); $('palIn').focus();
-  if (online && !away) { const my = ++treeSeq; call('tree').then(r => { if (my !== treeSeq) return; setFiles(r.files); if (!el.hidden) palRender(true); }).catch(() => {}); }
+  if (online && !away) treeLoad().then(() => { if (!el.hidden) palRender(true); }).catch(() => {});
 }
 $('palIn').addEventListener('input', () => palRender());
 $('palIn').addEventListener('keydown', e => {

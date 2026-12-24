@@ -94,7 +94,7 @@ function cmLinkText(text, set, byName) {                                        
 }
 async function cmLinks() {
   const prep = cm.prep; let list = fileList;
-  try { const t = await call('tree'); if (t && t.files) list = t.files; } catch (e) {}       // files the hook names may be newer than the list the page has
+  try { list = await treeLoad(); } catch (e) {}                                             // files the hook names may be newer than the list the page has
   if (cm.prep !== prep || cm.phase !== 'bad' || cmEl.hidden) return;
   const set = new Set(list), byName = new Map(); let head = '';                             // head: the file of an ESLint block ("path", then "  3:5  error …")
   for (const p of list) { const b = p.slice(p.lastIndexOf('/') + 1), l = byName.get(b); if (l) l.push(p); else byName.set(b, [p]); }

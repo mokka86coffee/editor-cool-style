@@ -68,6 +68,15 @@ with browser() as br:
     r = js(pg, f"call('chroot', {{path: {L!r}}}).then(r => r.dir, e => 'ERR:' + e.message)")
     check('символьная ссылка на запомненную папку принимается', not r.startswith('ERR') and os.path.realpath(r) == os.path.realpath(O), r)
     check('папка с тем же именем, но другая — отказ', js(pg, f"call('chroot', {{path: {os.path.join(S, os.path.basename(O))!r}}}).then(r => r.dir, e => e.message)") == 'outside the home folder')
+    # Р19: one place asks for the file list; of two requests the later one sets it, whatever the order of the answers, and both go on with that list
+    web = os.path.join(REPO, 'web', 'js'); asks = [f for r_, _, fs in os.walk(web) for f in fs for _ in re.findall(r"call\('tree'", open(os.path.join(r_, f), encoding='utf-8').read())]
+    check("Р19: call('tree') в одном месте страницы", asks == ['palette.js'], asks)
+    for name, order_ in (('по порядку', (0, 1)), ('наоборот', (1, 0))):
+        r = js(pg, """(async () => { const real = call, res = []; call = (op, a) => op === 'tree' ? new Promise(r => res.push(r)) : real(op, a);
+          try { palette('tree'); const b = treeLoad(); for (const i of %s) { res[i]({ files: [['old.ts'], ['new.ts']][i] }); await new Promise(r => setTimeout(r, 20)); }
+            const l = await b; return [res.length, l, fileList, palHits.filter(x => x.t === 'file').map(x => x.path)]; }
+          finally { call = real; palette(false); } })()""" % list(order_))
+        check(f'Р19: два запроса дерева, ответы {name}: в списке и в открытой палитре — поздний', r == [2, ['new.ts'], ['new.ts'], ['new.ts']], r)
     check('нет ошибок в консоли', not errs and not pg.errs, errs + pg.errs)
     pg.close(); stop(srv)
 done('session_folder')
