@@ -112,6 +112,19 @@ func TestGitPrepOneAtATime(t *testing.T) {
 		runs(t, prep())
 		stop(t, c)
 	})
+	t.Run("after the opening of the window", func(t *testing.T) { // gitchanges with def has staged: gitprep without def runs no "git add"
+		c, dir, _ := open(t)
+		d144Write(t, dir, "base.txt", "two\n")
+		if r := c.srv.gitChangesAdd(dir); r["ok"] != true || r["markers"] != nil {
+			t.Fatalf("opening: %v", r)
+		}
+		d144Write(t, dir, "late.txt", "late\n")
+		runs(t, c.srv.gitPrep(c, &request{gen: [2]int64{0, c.commitGen}}, dir))
+		if out, err := git(dir, "status", "--porcelain"); err != nil || string(out) != "M  base.txt\n?? late.txt\n" {
+			t.Errorf("the index after gitprep: %q %v", out, err)
+		}
+		stop(t, c)
+	})
 	t.Run("cancelled during git add", func(t *testing.T) { // the window closed and opened again: the new one waits, it is not "busy"
 		c, dir, prep := open(t)
 		locked := slow(t, dir)

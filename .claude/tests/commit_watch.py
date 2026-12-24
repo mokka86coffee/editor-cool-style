@@ -123,5 +123,17 @@ with browser() as br:
     key(pg, 'Alt+k'); wait(pg, "!$('cm').hidden && cm.phase === 'ready'", 'ready after the hook', 10)
     check('W12 a hook rewrote a file in place: "изменён ещё раз" at once', waits(pg, "%s.length === 2" % rows('a.txt'), 'a.txt twice', 3), ev(pg, 'cmList'))
     ev(pg, "void topics.set('ws:repo', __repo)"); os.remove(hook)
+
+    # W13: the opening stages once (Р74): its own "git add" is no news under a long hook, and a conflict it has named starts no gitprep
+    key(pg, 'Escape'); wait(pg, "$('cm').hidden", 'the window to close', 5); open(hook, 'w').write('#!/bin/sh\nsleep 1\n'); os.chmod(hook, 0o755); open(os.path.join(d, 'long.txt'), 'w').write('l\n'); time.sleep(2.5)
+    ev(pg, "(() => { window.__prep = []; const c0 = call; call = (op, a) => { if (op === 'gitprep') __prep.push(!!a.def); return c0(op, a); }; })()"); n0 = ev(pg, '__chg')
+    key(pg, 'Alt+k'); wait(pg, "!$('cm').hidden && cm.phase === 'ready'", 'ready after a long hook', 10); time.sleep(1.5); got = (ev(pg, '__chg') - n0, ev(pg, '__prep'), ev(pg, 'cm.all'))
+    check('W13a a hook of 1 s: 2 gitchanges, gitprep takes nothing itself, the try counts as "all"', got == (2, [False], True), got)
+    key(pg, 'Escape'); wait(pg, "$('cm').hidden", 'the window to close', 5); open(os.path.join(d, 'bad.txt'), 'w').write('<<<<<<< a\n1\n=======\n2\n>>>>>>> b\n'); time.sleep(2.5); ev(pg, 'void (__prep.length = 0)')
+    key(pg, 'Alt+k'); ok = waits(pg, "cm.phase === 'bad' && /есть конфликты — bad.txt/.test($('cmNote').textContent)", 'the refusal', 5)
+    check('W13b a conflict block: refused by the opening, no gitprep', ok and ev(pg, '__prep') == [], (ok, ev(pg, '__prep')))
+    open(os.path.join(d, 'bad.txt'), 'w').write('fixed\n'); time.sleep(1); ev(pg, 'cmDisk()'); ok = waits(pg, "cm.phase === 'ready'", 'ready after the fix', 10)
+    check('W13c fixed on disk, the disk: everything is taken again', ok and ev(pg, '__prep') == [True] and 'bad.txt' in git(d, 'diff', '--cached', '--name-only').split(), (ok, ev(pg, '__prep')))
+    os.remove(hook)
     check('no page errors', not pg.errs, pg.errs[:3])
 done('commit_watch')

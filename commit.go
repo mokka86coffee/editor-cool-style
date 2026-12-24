@@ -195,14 +195,42 @@ func (s *server) gitChanges(root string) map[string]any {
 // gitChangesAdd is gitChanges after addAll: opening the commit window takes
 // everything (D144), a file resolved after a merge conflict included, so the
 // ticks show what git really has. A file that still holds a conflict block is
-// left out: a merge conflict stays unresolved until it is fixed on disk.
+// left out: a merge conflict stays unresolved until it is fixed on disk. The
+// answer then says so as gitPrep would (conflictStop), and the page does not
+// call it. "rev" is the state after the git add: its event has nothing new for
+// the page.
 func (s *server) gitChangesAdd(root string) map[string]any {
+	var stop map[string]any
 	if top, ok := gitTop(root); ok {
-		if _, err := addAll(top); err != nil && !gitRefuses(top) {
+		left, err := addAll(top)
+		s.repoTouch()
+		if err != nil && !gitRefuses(top) {
 			return fail("git could not change the index")
 		}
+		if len(left) > 0 { // else gitPrep looks for the conflicts in the index
+			stop = conflictStop(top, left)
+		}
 	}
-	return s.gitChanges(root)
+	rev := s.repoSettle(root)
+	res := s.gitChanges(root)
+	for k, v := range stop {
+		res[k] = v
+	}
+	return withRev(res, rev)
+}
+
+// conflictStop is the answer to a commit that must not start: "markers" are the
+// files in conflict (commitConflicts) with those addAll left out, "markErr"
+// says that git could not tell. nil: nothing stops it.
+func conflictStop(top string, left []string) map[string]any {
+	m, err := commitConflicts(top)
+	if err != nil {
+		return map[string]any{"ok": true, "markErr": err.Error()}
+	}
+	if m = mergeSorted(m, left); len(m) > 0 {
+		return map[string]any{"ok": true, "markers": m}
+	}
+	return nil
 }
 
 // addAll is "git add -A" without the files that still hold a conflict block
@@ -554,7 +582,8 @@ func (c *conn) prepHold(seen int64) (free func(), refuse string) {
 }
 
 // gitPrep starts "git commit": the hooks run at once, then git waits for the
-// message in beaconEditor. With all set, everything is staged first (addAll).
+// message in beaconEditor. With all set, everything is staged first (addAll):
+// a new try after a failed one; at the opening gitChangesAdd has done it.
 // A conflict stops it before git runs: a file git still holds in conflict, a
 // staged one with a conflict block in its new lines, or, with all set, one
 // addAll left out for its block. The answer names the files (markers) and has
@@ -577,10 +606,8 @@ func (s *server) gitPrep(c *conn, r *request, root string) map[string]any {
 			return fail("git could not change the index")
 		}
 	}
-	if m, err := commitConflicts(top); err != nil {
-		return map[string]any{"ok": true, "markErr": err.Error()}
-	} else if m = mergeSorted(m, left); len(m) > 0 {
-		return map[string]any{"ok": true, "markers": m}
+	if stop := conflictStop(top, left); stop != nil {
+		return stop
 	}
 	self, err := os.Executable()
 	if err != nil {

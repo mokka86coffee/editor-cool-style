@@ -167,3 +167,27 @@ func TestD144ConflictsStopCommit(t *testing.T) {
 		t.Fatalf("conflicts after the fix %v %v", c, err)
 	}
 }
+
+// Opening the commit window stages once: gitchanges with def names every file
+// that stops the commit, the same ones gitprep with def names.
+func TestD144OpenNamesConflicts(t *testing.T) {
+	dir := d144Merge(t)
+	block := "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> side\n"
+	d144Write(t, dir, "staged.txt", block)
+	run(t, dir, "git", "add", "staged.txt") // in the index already: git add leaves nothing out for it
+	d144Write(t, dir, "new.txt", block)
+	s := &server{tmp: t.TempDir()}
+	want := []string{"base.txt", "new.txt", "staged.txt"}
+	if r := s.gitChangesAdd(dir); !reflect.DeepEqual(r["markers"], want) || r["files"] == nil {
+		t.Fatalf("opening: markers %v, want %v", r["markers"], want)
+	}
+	if r := s.gitPrep(&conn{srv: s}, &request{Def: true}, dir); !reflect.DeepEqual(r["markers"], want) {
+		t.Fatalf("gitprep: %v, want the same markers %v", r, want)
+	}
+	for _, f := range want {
+		d144Write(t, dir, f, "fixed\n")
+	}
+	if r := s.gitChangesAdd(dir); r["markers"] != nil || r["markErr"] != nil {
+		t.Fatalf("after the fix: %v", r)
+	}
+}

@@ -163,16 +163,16 @@ async function cmOpen() {
     if (!r.files.length) return flash('нечего коммитить: изменений нет');
     cmFilesPaint(r, false); cmMsg.value = lsGet('beacon-commit-msg', '') || ''; $('cmPush').checked = !!lsGet('beacon-commit-push', 1); $('cmNoHook').checked = false; cm.closing = false; cmNote('');
     cmEl.hidden = false; cmGrow(); cmPaint(); cmMsg.focus(); cmMsg.setSelectionRange(cmMsg.value.length, cmMsg.value.length);
-    cmPrep(true);
+    cmPrep(true, r);
   } finally { cm.opening = false; }
 }
-async function cmPrep(all) {                                                                // start git: the hooks run now, while the message is being written
+async function cmPrep(all, taken) {                                                         // start git: the hooks run now, while the message is being written. taken: the answer of the opening, which has taken everything already and names the conflicts
   if (!all && cmNone()) { cmBusy = false; cm.restart = false; cm.phase = 'bad'; cmClock(false); cmOut.textContent = ''; cmLog.line = null; cmLog.carry = ''; $('cmRun').textContent = ''; cmAdd('✘ не выбрано ни одного файла', 'err'); cmState('bad', 'не выбрано'); cmNote('не выбрано ни одного файла'); return; }   // the log of the last run no longer applies
   cm.all = !!all; cm.took = new Set([...$('cmFiles').querySelectorAll('input')].filter(b => b.checked).map(b => cmList[+b.dataset.i]).filter(f => f && (all || !f.partly)).map(f => f.path));   // what this try takes (cmAgain)
   cm.phase = 'hook'; cm.armed = false; cm.restart = false; cmBusy = true; cmOut.textContent = ''; cmLog.line = null; cmLog.carry = ''; $('cmRun').textContent = '';
   cmAdd('запускаю git…', 'idle'); cmState('hook', 'идут проверки'); cmClock(true);
   cm.head = null; const prep = cm.prep = (cm.prep || 0) + 1; if (repo.watch && repo.head) cm.head = repo.head.slice(repo.head.lastIndexOf('\n') + 1); else call('gitlog').then(r => { if (cm.prep === prep) cm.head = r.head || ''; }).catch(() => {});   // HEAD before this commit: a save cut off half-way is checked against it (cmDisk)
-  cm.nohook = $('cmNoHook').checked; let r; try { r = await call('gitprep', { def: !!all, noHook: cm.nohook }); }
+  cm.nohook = $('cmNoHook').checked; let r; try { r = await (taken && (taken.markers || taken.markErr) ? taken : call('gitprep', { def: !!all && !taken, noHook: cm.nohook })); }
   catch (e) { const why = e && e.message || 'ошибка'; if (cm.phase !== 'hook') return; if (why === 'cancelled' && cm.restart === true) return cmPrep(false); return cmFail(why === 'busy' ? 'прошлый запуск git ещё не закончился: попробуйте через пару секунд' : why === 'offline' ? offMsg() : 'сервер ответил: ' + (ERR[why] || why)); }   // not hook: haltRuns already said why
   if (r.markers || r.markErr) {                                                             // D144: a file is still in conflict (unresolved, or a conflict block in it), or git could not tell: git is not started
     if (cm.phase !== 'hook') return; const t = r.markers ? 'нельзя закоммитить: есть конфликты — ' + r.markers.join(', ') : 'не удалось проверить маркеры конфликта: ' + r.markErr;

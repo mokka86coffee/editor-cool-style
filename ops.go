@@ -217,9 +217,7 @@ var commands = map[string]command{
 	// def
 	"gitchanges": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
 		if r.Def { // opening the commit window: everything goes in first (D144)
-			defer s.repoTouch()
-			rev := s.repoRev(root)
-			return withRev(s.gitChangesAdd(root), rev)
+			return s.gitChangesAdd(root)
 		}
 		rev := s.repoSettle(root) // before the list is read: it has seen at least this state
 		return withRev(s.gitChanges(root), rev)

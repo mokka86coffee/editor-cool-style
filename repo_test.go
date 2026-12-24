@@ -215,8 +215,8 @@ func TestGitChangesSettlesFirst(t *testing.T) {
 	if rev := ask(false); rev != 1 {
 		t.Errorf("nothing changed: rev %d, want 1", rev)
 	}
-	if rev := ask(true); rev != 1 { // it stages after the last check: the list promises only the state before
-		t.Errorf("with git add: rev %d, want 1", rev)
+	if rev := ask(true); rev != 2 { // it stages, then checks: the event of its own git add has nothing new for the page
+		t.Errorf("with git add: rev %d, want 2", rev)
 	}
 	if rev := ask(false); rev != 2 {
 		t.Errorf("after git add: rev %d, want 2", rev)

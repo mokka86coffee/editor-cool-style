@@ -1,9 +1,10 @@
 # The sixth review (after D273-D283), made on fifth.py: the same Sect and counters, other scenarios. Not a pass/fail test: lines for the table of the review.
-#   S=<scratchpad>; BEACON_PW=1 BEACON_QUIET=1 $S/pwvenv/bin/python .claude/tests/meter/sixth.py [--only term,commit,tab,key,live] [--sec 10]
+#   S=<scratchpad>; BEACON_PW=1 BEACON_QUIET=1 $S/pwvenv/bin/python .claude/tests/meter/sixth.py [--only term,commit,tab,key,live] [--sec 10] [--hook 1]
 #   METER_SRC=<another copy of the sources>: the same counters «before» (what an older revision lacks reads as 0 or «нет»)
 #   term    the terminal: opening, --sec seconds of it standing open, `echo 1`, `seq 200` twice: messages and bytes of the socket by command and event,
 #           git of the server and of the shell (a counting `git` first in PATH), changes of the DOM in the panel, the page's functions, layouts*
-#   commit  the commit window: opening, closing, Alt+K twice at once, opening-Esc-opening at once: git processes of the server by arguments, commands of the page
+#   commit  the commit window: opening, closing, Alt+K twice at once, opening-Esc-opening at once: git processes of the server by arguments, commands of the page;
+#           --hook N: with a pre-commit hook of N seconds
 #   tab     a change of tab between files of 304 / 99 / 3000 lines: draw, gutPut, sideFit and who asked for it (the observers of scene/sidenoise.js by
 #           place; the sizes that changed, by element: the ResizeObserver of the side menu is put again with the same work and a count)
 #   key     a character, Enter, Backspace in files of 304 and 3000 lines: lines put into #hl, records in #nums, measureText and sizes read by file:line
@@ -12,7 +13,7 @@
 import json, os, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
 def arg(name, d=None): return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else d
-ONLY = arg('--only', ''); SEC = float(arg('--sec', 10))
+ONLY = arg('--only', ''); SEC = float(arg('--sec', 10)); HOOK = float(arg('--hook', 0))
 import beacon_test; beacon_test.HL_OFF = False                                # the owner's default: «подсветка» (the tree of functions) is on
 from beacon_test import *
 
@@ -122,6 +123,7 @@ with browser() as br:
     def commit_():
         files = {'a.ts': src(38), 'big.ts': src(375), 'b.ts': 'export const b = 1;\n', 'README.md': '# demo\n\ntext\n'}; files.update({f'src/m{i}.ts': src(6) for i in range(8)})
         s = Sect(br, files, 'a.ts'); pg = s.pg; open(os.path.join(s.proj, 'b.ts'), 'a').write('export const c = 2;\n'); time.sleep(2); s.settle()
+        if HOOK: h = os.path.join(s.proj, '.git', 'hooks', 'pre-commit'); os.makedirs(os.path.dirname(h), exist_ok=True); open(h, 'w').write(f'#!/bin/sh\nsleep {HOOK:g}\n'); os.chmod(h, 0o755); time.sleep(1); s.settle()
         def show(label, x):
             gs, gh = s.git(); out(label, line(x, 'cmOpen', 'cmPrep', 'cmPeek', 'cmClose', 'draw') + f' · git сервером {len(gs)}: {short(gs)}')
         def opened(): wait(pg, "!$('cm').hidden", 'the commit window', 5)
