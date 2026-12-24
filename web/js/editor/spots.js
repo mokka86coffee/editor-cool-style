@@ -88,7 +88,7 @@ function pinLay(g, f) {                                                         
     p.l = l; p.t = up ? y - p.h : y; p.down = !up; p.stk = i > 0;
     y = up ? p.t - PIN_GAP : p.t + p.h + PIN_GAP; used += p.h + PIN_GAP;
   }
-  if (n) g.more = { n, l, t: y, up };
+  if (n) g.more = { n, l, t: y, up, w: mw, items: g };
   const st = g.filter(p => p.stk && !p.off), side = l - 5 * st.length - 3 >= f.left;    // the leads: left of the column, or right with no room there
   st.forEach((p, j) => { p.lx = side ? l - 5 * (j + 1) : l + mw + 5 * (j + 1); });
   const on = g.filter(p => !p.off);
@@ -97,12 +97,24 @@ function pinLay(g, f) {                                                         
 const spotPins = (() => {
   const wrap = document.createElement('div'); wrap.id = 'dgPins'; document.body.appendChild(wrap);
   const moreEl = wrap.appendChild(document.createElement('div')); moreEl.className = 'dg-more'; moreEl.hidden = true;
+  let full = null;                                                                         // the full column: {more (pinLay), f}; its note «ещё N» opens under the mouse
+  const shut = () => {                                                                     // the note alone, at its place in the column
+    const { n, l, t, up } = full.more; moreEl.textContent = `ещё ${n}`; moreEl.classList.remove('open'); moreEl.classList.toggle('up', up);
+    moreEl.style.cssText = `left:${l.toFixed(0)}px;top:${t.toFixed(0)}px`;
+  };
+  moreEl.addEventListener('mouseenter', () => {                                            // the whole group's messages, from the field's edge the note stands at: the note's place stays inside
+    const { more, f } = full;
+    moreEl.innerHTML = more.items.map(p => `<div class="dg-item ${p.sev}" data-line="${p.line}">${p.html}</div>`).join(''); moreEl.classList.add('open');
+    moreEl.style.cssText = `left:${more.l.toFixed(0)}px;width:${more.w}px;max-height:${(f.bottom - f.top - 8).toFixed(0)}px;` + (more.up ? `top:${f.top + 4}px` : `bottom:${innerHeight - f.bottom + 4}px`);
+  });
+  moreEl.addEventListener('mouseleave', shut);
+  moreEl.addEventListener('mousedown', e => e.preventDefault());                           // the focus stays in the code
   let by = new Map(), on = -1; const free = [];                                            // by: line → its bubble now; free: hidden ones to reuse
   const hide = el => { el.hidden = true; el.classList.remove('on'); free.push(el); };
   return {
     field: spotTip.field,
     shown: () => by.size > 0,
-    hide() { for (const el of by.values()) hide(el); by = new Map(); moreEl.hidden = true; },   // `on` stays: the mouse is still where it was
+    hide() { for (const el of by.values()) hide(el); by = new Map(); moreEl.hidden = true; moreEl.classList.remove('open'); },   // `on` stays: the mouse is still where it was
     mark(line) { if (line === on) return; on = line; for (const [n, el] of by) el.classList.toggle('on', n === line); },
     show(items) {
       const f = spotTip.field(), next = new Map(), els = [];
@@ -117,7 +129,7 @@ const spotPins = (() => {
       for (const el of by.values()) hide(el);
       by = next;
       const sz = els.map(el => [el.offsetWidth, el.offsetHeight]);                         // 2. read: one layout for all
-      const ps = items.map((it, i) => ({ line: it.line, at: it.at, el: els[i], w: sz[i][0], h: sz[i][1] }));
+      const ps = items.map((it, i) => ({ line: it.line, at: it.at, sev: it.sev, html: it.html, el: els[i], w: sz[i][0], h: sz[i][1] }));
       const groups = [];                                                                   // 3. the bubbles that would overlap, top down, make a group
       for (const p of ps) { const g = groups[groups.length - 1], d = pinOne(p, f); if (g && g.some(q => pinCut(pinOne(q, f), d))) g.push(p); else groups.push([p]); }
       for (;;) {                                                                           // 4. a column that runs into another group: one group, till none does (each merge one group less)
@@ -141,7 +153,7 @@ const spotPins = (() => {
           + `border-${X <= px ? 'left' : 'right'}-width:1px;border-${y1 >= y0 ? 'bottom' : 'top'}-width:1px`;
       }
       for (const g of groups) if (g.more) more = g.more;
-      if (more) { moreEl.textContent = `ещё ${more.n} — наведите на место`; moreEl.style.left = more.l.toFixed(0) + 'px'; moreEl.style.top = more.t.toFixed(0) + 'px'; moreEl.classList.toggle('up', more.up); moreEl.hidden = false; }
+      if (more) { full = { more, f }; shut(); moreEl.hidden = false; }
       else moreEl.hidden = true;
       return shown;
     },

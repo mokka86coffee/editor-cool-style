@@ -313,6 +313,36 @@ with browser() as br:
         in_field(f'Г, {w} px: семь групп цепочкой (6,7 / 9 / 11,12 / 14 / 16,17 / 19 / 21,22)', pins(pg))
     pg.set_viewport_size({'width': 760, 'height': 420}); wait(pg, "innerHeight === 420", 'the height'); time.sleep(.4)
     fake([(5, 'error', LONG + ' ' + LONG)]); time.sleep(.3); in_field('Г: одному пузырьку нет места ни сверху, ни снизу', pins(pg))
+    # «ещё N» (owner, 24.12: «при наведении пусть раскрывается, и все»): the mouse on the note of a full column opens the whole group's messages, away: the note again
+    pg.set_viewport_size({'width': 1440, 'height': 760}); wait(pg, "innerWidth === 1440 && innerHeight === 760", 'the low window'); time.sleep(.4)
+    MORE = """(m => { const r = m.getBoundingClientRect(), it = [...m.querySelectorAll('.dg-item')]; return { hidden: m.hidden, open: m.classList.contains('open'), text: m.textContent, box: [r.left, r.top, r.right, r.bottom],
+      lines: it.map(e => +e.dataset.line), msgs: it.map(e => e.textContent), scroll: m.scrollHeight > m.clientHeight }; })(document.querySelector('#dgPins .dg-more'))"""
+    ev(pg, """(() => { const c = window.__more = { rec: 0, swap: 0, draw: 0 }, d0 = draw; window.draw = function () { c.draw++; return d0.apply(this, arguments); };
+      const m = document.querySelector('#dgPins .dg-more');
+      const put = l => { for (const r of l) { c.rec++; if (r.target === m && r.type === 'childList' || r.type === 'characterData') c.swap++; } };
+      const o = new MutationObserver(put); o.observe(document.getElementById('dgPins'), { childList: true, subtree: true, attributes: true, characterData: true });
+      c.zero = () => { put(o.takeRecords()); c.rec = c.swap = c.draw = 0; }; c.get = () => { put(o.takeRecords()); return [c.rec, c.swap, c.draw]; };
+      c.end = () => { o.disconnect(); window.draw = d0; }; })()""")
+    def counted(act, t): ev(pg, "__more.zero()"); act(); time.sleep(t); return ev(pg, "__more.get()")   # [records, content swaps, draws]
+    ML = [10, 11, 12, 13, 14]; ev(pg, "ta.focus()"); fake([(L, 'warn' if L == 12 else 'error', LONG + f' {L}') for L in ML]); time.sleep(.4)
+    k = len(pins(pg)); m = ev(pg, MORE); note = f'ещё {5 - k}'
+    check('ещё N: низкое окно, пять подряд: надпись видна, ровно «ещё N»', 0 < k < 5 and not m['hidden'] and m['text'] == note, [k, m, ev(pg, 'spotPins.field()')])
+    shot(pg, 'MORE_SHOT', 'more-a.png')
+    if not m['hidden']:
+        mid = ((m['box'][0] + m['box'][2]) / 2, (m['box'][1] + m['box'][3]) / 2)
+        idle0 = counted(lambda: None, 2); over = counted(lambda: pg.mouse.move(*mid), .3); m = ev(pg, MORE); f = ev(pg, "spotPins.field()")
+        check('... мышь на надпись: раскрыта вся группа по порядку строк', m['open'] and m['lines'] == ML and all(t == ev(pg, f"{FULL}({L})") for L, t in zip(ML, m['msgs'])), m)
+        check('... список внутри поля, пузырьки на месте, фокус в коде', m['box'][0] >= f['left'] - .5 and m['box'][1] >= f['top'] - .5 and m['box'][2] <= f['right'] + .5 and m['box'][3] <= f['bottom'] + .5
+              and ev(pg, NPINS) == k and ev(pg, "document.activeElement === ta"), [m['box'], f, ev(pg, NPINS)])
+        shot(pg, 'MORE_SHOT', 'more-b.png')
+        pg.mouse.down(); pg.mouse.up(); m = ev(pg, MORE); check('... щелчок по списку: он открыт, фокус в коде', m['open'] and ev(pg, "document.activeElement === ta"), m)
+        idle1 = counted(lambda: None, 2); away = counted(lambda: pg.mouse.move(5, 5), .3); m = ev(pg, MORE)
+        check('... мышь прочь: снова надпись', not m['open'] and not m['hidden'] and m['text'] == note and not m['lines'], m)
+        check('... счётчик [записи, замены, draw]: простой 0, наведение 1 замена, уход ≤ 1, draw 0', idle0 == [0, 0, 0] and idle1 == [0, 0, 0] and over[1:] == [1, 0] and away[1] <= 1 and away[2] == 0, [idle0, over, idle1, away])
+        print('      ещё N, счётчик [записи, замены, draw]: простой', idle0, 'наведение', over, 'простой раскрыт', idle1, 'уход', away)
+        pg.mouse.move(*mid); time.sleep(.2); o1 = ev(pg, MORE)['open']; key(pg, 'ArrowDown'); waits(pg, f"{NPINS} === 0", 'the bubbles to go'); m = ev(pg, MORE)
+        check('... раскрыто и клавиша: ушло всё', o1 and ev(pg, NPINS) == 0 and m['hidden'] and not m['open'], [o1, m]); pg.mouse.move(5, 5)
+    ev(pg, "__more.end()")
     pg.set_viewport_size({'width': 1440, 'height': 900}); wait(pg, "innerWidth === 1440 && innerHeight === 900", 'the window back'); time.sleep(.4)
     h0 = ev(pg, "edHi"); unfake()
     for i in (1, 2, 0):

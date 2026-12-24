@@ -17,8 +17,8 @@
 @media (prefers-reduced-motion: reduce) { :is(#dgTip, .dg-pin) { animation: none; } }
 :is(#dgTip, .dg-pin).error { --dgc: var(--dge); } :is(#dgTip, .dg-pin).warn { --dgc: var(--dgw); }
 :is(#dgTip, .dg-pin)[hidden] { display: none; }
-:is(#dgTip, .dg-pin) b { display: inline-block; width: .62em; height: .62em; margin: 0 .55em .05em 0; background: rgb(var(--dgc)); clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); }
-:is(#dgTip, .dg-pin) em { font-style: normal; margin-left: .8ch; padding: 0 .5ch; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(var(--dgc), .28); }
+:is(#dgTip, .dg-pin, .dg-item) b { display: inline-block; width: .62em; height: .62em; margin: 0 .55em .05em 0; background: rgb(var(--dgc)); clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); }
+:is(#dgTip, .dg-pin, .dg-item) em { font-style: normal; margin-left: .8ch; padding: 0 .5ch; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(var(--dgc), .28); }
 /* the bubbles left after a save (spotPins, diag.js dgPinsSync): the same bubble, one per marked line, under #dgTip; bounded by the field (--pinw) */
 #dgPins { position: fixed; left: 0; top: 0; z-index: 6; }   /* the bubbles' layer: over the code (.ed 4, 6 in the whole window), under every window over it (peek 7, #pal/#oc 8, git 20…) */
 #dgPins .dg-pin { z-index: 59; }
@@ -32,7 +32,14 @@
 #dgPins .dg-pin > .lead { position: absolute; border: 0 solid rgba(var(--dgc), .45); pointer-events: none; }
 #dgPins .dg-pin.on > .lead { border-color: rgba(var(--dgc), .9); }
 #dgPins .dg-more { position: fixed; z-index: 59; padding: 2px 9px; border-radius: 8px; font: italic .72rem/1.4 var(--mono); color: rgba(255,255,255,.75); background: rgb(6,9,14);
-  border: 1px solid rgba(255,255,255,.25); pointer-events: none; }
+  border: 1px solid rgba(255,255,255,.25); pointer-events: auto; cursor: default; }
 #dgPins .dg-more.up { transform: translateY(-100%); }
 #dgPins .dg-more[hidden] { display: none; }
+/* the mouse on «ещё N»: the whole group's messages in one box, each with its line number, over the column; taller than the field: it scrolls */
+#dgPins .dg-more.open { --dge: 255, 110, 92; --dgw: 255, 214, 74; z-index: 62; transform: none; box-sizing: border-box; padding: 7px 11px 8px; border-radius: 10px;
+  overflow-y: auto; overscroll-behavior: contain; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+.dg-item { font: italic .78rem/1.45 var(--mono); letter-spacing: .02em; color: rgba(var(--dgc), .92); overflow-wrap: anywhere; text-wrap: pretty; }
+.dg-item + .dg-item { margin-top: 8px; }
+.dg-item.error { --dgc: var(--dge); } .dg-item.warn { --dgc: var(--dgw); }
+.dg-item::before { content: attr(data-line); margin-right: .8ch; padding: 0 .55ch; font: normal .66rem/1.2 var(--mono); border-radius: 5px; box-shadow: inset 0 0 0 1px rgba(var(--dgc), .45); }
 
