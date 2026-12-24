@@ -25,26 +25,31 @@ new MutationObserver(sideNoiseAll).observe(document.getElementById('side'), { ch
 const SIDE_FIT = ['', 'sn-t', 'sn-t sn-o', 'sn-t sn-o sn-n'];
 let sideFitQ = 0;
 let sideFitRuns = 0, sideRO = null;
+const sideW = new WeakMap();   // row -> its width after the last fit (0: not shown), so that the fit's own change of classes does not ask for another
 function sideFit() {
   sideFitQ = 0; sideFitRuns++;
   const side = document.getElementById('side'), ed = document.getElementById('ed'); if (!side || !ed) return;
   const lim = ed.getBoundingClientRect().left - Math.max(12, GUT);   // GUT: the strip of the line numbers (view.js)
   side.querySelectorAll(':scope > button, :scope > .srow').forEach(row => {
     if (sideRO) sideRO.observe(row);
-    const b = row.classList.contains('srow') ? row.querySelector('button') : row; if (!b || !row.offsetParent) return;
+    const b = row.classList.contains('srow') ? row.querySelector('button') : row; if (!b || !row.offsetParent) { sideW.set(row, 0); return; }
+    let w = 0;
     for (let i = 0; i < SIDE_FIT.length; i++) {
       b.classList.remove('sn-t', 'sn-o', 'sn-n'); if (SIDE_FIT[i]) b.classList.add(...SIDE_FIT[i].split(' '));
-      if (row.getBoundingClientRect().right <= lim) break;
+      const q = row.getBoundingClientRect(); w = q.width; if (q.right <= lim) break;
     }
+    sideW.set(row, w);
   });
 }
 function sideFitSoon() { if (!sideFitQ) sideFitQ = requestAnimationFrame(sideFit); }
+// a size changed: the code area's always asks for a fit, a row's only when its width is not the one the last fit left it with
+function sideResized(es) { if (es.some(e => !sideW.has(e.target) || Math.abs(e.borderBoxSize[0].inlineSize - sideW.get(e.target)) > .05)) sideFitSoon(); }
 {
   const side = document.getElementById('side'), ed = document.getElementById('ed');
   // the file tabs (#tabs) live inside #side and are redrawn on every switch and unsaved mark; they are not menu rows, so their records are skipped
   const inTabs = n => { const e = n.closest ? n : n.parentElement; return !!(e && e.closest('#tabs')); };
   new MutationObserver(ms => { if (ms.some(m => !inTabs(m.target))) sideFitSoon(); }).observe(side, { childList: true, characterData: true, subtree: true });
-  if (window.ResizeObserver) { sideRO = new ResizeObserver(sideFitSoon); if (ed) sideRO.observe(ed); }
+  if (window.ResizeObserver) { sideRO = new ResizeObserver(sideResized); if (ed) sideRO.observe(ed); }
   addEventListener('resize', sideFitSoon);
   if (document.fonts && document.fonts.ready) { document.fonts.ready.then(sideFitSoon); document.fonts.addEventListener('loadingdone', sideFitSoon); }
   sideFitSoon();
