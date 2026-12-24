@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -285,5 +286,26 @@ func TestTsWarm(t *testing.T) {
 	tsMu.Unlock()
 	if n != 0 || tsPid(goRoot) != 0 {
 		t.Errorf("a Go project: %d services, pid %d", n, tsPid(goRoot))
+	}
+}
+
+// TestTsEditsOf: the changes of the file asked about, in their order, those of
+// other files left out; none: an empty list, not null, for the page.
+func TestTsEditsOf(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "a.ts")
+	name := func(s string) string { b, _ := json.Marshal(s); return string(b) }
+	text := func(s string) string {
+		return `"textChanges":[{"start":{"line":1,"offset":2},"end":{"line":3,"offset":4},"newText":"` + s + `"}]`
+	}
+	var ch []tsFileChange
+	if err := json.Unmarshal([]byte(`[{"fileName":`+name(p)+`,`+text("x")+`},{"fileName":`+name(p+"x")+`,`+text("other")+`},{"fileName":`+name(p)+`,`+text("y")+`}]`), &ch); err != nil {
+		t.Fatal(err)
+	}
+	got := tsEditsOf(p, ch)
+	if len(got) != 2 || got[0] != (tsEdit{1, 2, 3, 4, "x"}) || got[1] != (tsEdit{1, 2, 3, 4, "y"}) {
+		t.Errorf("edits: %#v", got)
+	}
+	if b, _ := json.Marshal(tsEditsOf(p, ch[1:2])); string(b) != "[]" {
+		t.Errorf("no edits: %s", b)
 	}
 }

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -91,11 +90,7 @@ func fixImports(root, p, text string) (string, string) {
 		return text, "old"
 	}
 	end := time.Now().Add(fixImportsWait)
-	state, seq, ch := sv.ask(p, text, true, "syntacticDiagnosticsSync", map[string]any{"file": p})
-	if ch == nil {
-		return text, state
-	}
-	resp, state := sv.waitFor(seq, ch, time.Until(end))
+	resp, state := sv.query(p, text, true, "syntacticDiagnosticsSync", map[string]any{"file": p}, end)
 	if resp == nil {
 		return text, state
 	}
@@ -103,36 +98,16 @@ func fixImports(root, p, text string) (string, string) {
 	if json.Unmarshal(resp.Body, &diags) != nil || len(diags) > 0 {
 		return text, "syntax"
 	}
-	state, seq, ch = sv.ask(p, text, true, "organizeImports", map[string]any{"scope": map[string]any{"type": "file", "args": map[string]any{"file": p}},
-		"mode": "RemoveUnused"})
-	if ch == nil {
-		return text, state
-	}
-	resp, state = sv.waitFor(seq, ch, time.Until(end))
+	resp, state = sv.query(p, text, true, "organizeImports", map[string]any{"scope": map[string]any{"type": "file", "args": map[string]any{"file": p}},
+		"mode": "RemoveUnused"}, end)
 	if resp == nil {
 		return text, state
 	}
-	var body []struct {
-		FileName    string `json:"fileName"`
-		TextChanges []struct {
-			Start   tsLoc  `json:"start"`
-			End     tsLoc  `json:"end"`
-			NewText string `json:"newText"`
-		} `json:"textChanges"`
-	}
+	var body []tsFileChange
 	if json.Unmarshal(resp.Body, &body) != nil {
 		return text, "error"
 	}
-	edits := []tsEdit{}
-	for _, ch := range body {
-		if f := filepath.Clean(ch.FileName); f != p && (runtime.GOOS != "windows" || !strings.EqualFold(f, p)) {
-			continue
-		}
-		for _, t := range ch.TextChanges {
-			edits = append(edits, tsEdit{t.Start.Line, t.Start.Offset, t.End.Line, t.End.Offset, t.NewText})
-		}
-	}
-	out, ok := tsApply(text, edits)
+	out, ok := tsApply(text, tsEditsOf(p, body))
 	switch {
 	case !ok:
 		return text, "error"

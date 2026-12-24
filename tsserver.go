@@ -94,6 +94,30 @@ type tsLoc struct {
 	Offset int `json:"offset"`
 }
 
+// tsFileChange is what the service wants changed in one file.
+type tsFileChange struct {
+	FileName    string `json:"fileName"`
+	TextChanges []struct {
+		Start   tsLoc  `json:"start"`
+		End     tsLoc  `json:"end"`
+		NewText string `json:"newText"`
+	} `json:"textChanges"`
+}
+
+// tsEditsOf gives the changes of the file p; those of other files are left out.
+func tsEditsOf(p string, changes []tsFileChange) []tsEdit {
+	edits := []tsEdit{}
+	for _, ch := range changes {
+		if f := filepath.Clean(ch.FileName); f != p && (runtime.GOOS != "windows" || !strings.EqualFold(f, p)) {
+			continue
+		}
+		for _, t := range ch.TextChanges {
+			edits = append(edits, tsEdit{t.Start.Line, t.Start.Offset, t.End.Line, t.End.Offset, t.NewText})
+		}
+	}
+	return edits
+}
+
 // tsReadFrame reads one message of tsserver: "Content-Length: N", an empty
 // line, N bytes. Empty lines before the header are skipped.
 func tsReadFrame(br *bufio.Reader) ([]byte, error) {
@@ -437,9 +461,14 @@ func (sv *tsService) launch(file, text string, withText bool, command string, ar
 	}()
 }
 
-// wait waits tsWait for the answer of seq.
-func (sv *tsService) wait(seq int, ch chan *tsResp) (*tsResp, string) {
-	return sv.waitFor(seq, ch, tsWait)
+// query asks and waits for the answer until end; without an answer it gives
+// nil and the state.
+func (sv *tsService) query(file, text string, withText bool, command string, args any, end time.Time) (*tsResp, string) {
+	state, seq, ch := sv.ask(file, text, withText, command, args)
+	if ch == nil {
+		return nil, state
+	}
+	return sv.waitFor(seq, ch, time.Until(end))
 }
 
 // waitFor waits d for the answer of seq.
@@ -479,13 +508,8 @@ func (s *server) complete(r *request, root string) map[string]any {
 	if sv == nil || r.Line < 1 || r.Col < 1 {
 		return res
 	}
-	state, seq, ch := sv.ask(p, r.Text, true, "completionInfo", map[string]any{"file": p, "line": r.Line, "offset": r.Col,
-		"includeExternalModuleExports": true, "includeInsertTextCompletions": false})
-	if ch == nil {
-		res["state"] = state
-		return res
-	}
-	resp, state := sv.wait(seq, ch)
+	resp, state := sv.query(p, r.Text, true, "completionInfo", map[string]any{"file": p, "line": r.Line, "offset": r.Col,
+		"includeExternalModuleExports": true, "includeInsertTextCompletions": false}, time.Now().Add(tsWait))
 	res["state"] = state
 	if resp == nil {
 		return res
@@ -547,27 +571,15 @@ func (s *server) completeApply(r *request, root string) map[string]any {
 	if len(r.Data) > 0 && !bytes.Equal(r.Data, []byte("null")) {
 		id["data"] = r.Data
 	}
-	state, seq, ch := sv.ask(p, r.Text, r.Text != "", "completionEntryDetails", map[string]any{"file": p, "line": r.Line, "offset": r.Col,
-		"entryNames": []any{id}})
-	if ch == nil {
-		res["state"] = state
-		return res
-	}
-	resp, state := sv.wait(seq, ch)
+	resp, state := sv.query(p, r.Text, r.Text != "", "completionEntryDetails", map[string]any{"file": p, "line": r.Line, "offset": r.Col,
+		"entryNames": []any{id}}, time.Now().Add(tsWait))
 	res["state"] = state
 	if resp == nil {
 		return res
 	}
 	var body []struct {
 		CodeActions []struct {
-			Changes []struct {
-				FileName    string `json:"fileName"`
-				TextChanges []struct {
-					Start   tsLoc  `json:"start"`
-					End     tsLoc  `json:"end"`
-					NewText string `json:"newText"`
-				} `json:"textChanges"`
-			} `json:"changes"`
+			Changes []tsFileChange `json:"changes"`
 		} `json:"codeActions"`
 	}
 	if json.Unmarshal(resp.Body, &body) != nil {
@@ -576,14 +588,7 @@ func (s *server) completeApply(r *request, root string) map[string]any {
 	edits := []tsEdit{}
 	for _, d := range body {
 		for _, a := range d.CodeActions {
-			for _, ch := range a.Changes {
-				if f := filepath.Clean(ch.FileName); f != p && (runtime.GOOS != "windows" || !strings.EqualFold(f, p)) {
-					continue
-				}
-				for _, t := range ch.TextChanges {
-					edits = append(edits, tsEdit{t.Start.Line, t.Start.Offset, t.End.Line, t.End.Offset, t.NewText})
-				}
-			}
+			edits = append(edits, tsEditsOf(p, a.Changes)...)
 		}
 	}
 	res["edits"] = edits
