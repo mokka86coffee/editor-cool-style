@@ -69,7 +69,7 @@ const SCENE_FS = {
   c+=C*(.002/(r*r+.0012))*.5;
   c+=C*exp(-length(vec2(p.x-sw*.6,p.y*1.5))*3.)*.09;       // the glow that travels with the light
   gl_FragColor=vec4(fin(c),1.);}`,
-  // rolling clouds and rain; F is the flash of a lightning, L picks where it strikes
+  // rolling clouds and rain; F is the flash of a lightning, L picks where it strikes; at its peak the picture is no brighter than the matter of «маяк»: it lights, it does not blind
   storm: `void main(){
   vec2 p=P();
   vec2 q=p*1.5+vec2(T*.035,0.);
@@ -85,13 +85,13 @@ const SCENE_FS = {
   float bolt=(smoothstep(.0045,0.,d)*2.2+.006/(d+.004))*gate;
   float br=abs(p.x-bx-jag-(fbm(vec2(p.y*7.+L*11.,4.))-.35)*.5*smoothstep(.25,-.25,p.y));
   bolt+=smoothstep(.003,0.,br)*step(p.y,.22)*gate*.9;
-  c+=vec3(.62,.72,1.)*F*(cl*(.5+1.4*exp(-abs(p.x-bx)*2.2))+.06);
-  c+=vec3(.85,.9,1.)*bolt*F;
+  c+=vec3(.065,.076,.105)*F*(cl*(.5+1.4*exp(-abs(p.x-bx)*2.2))+.06);
+  c+=vec3(.204,.216,.24)*bolt*F;
   vec2 rp=vec2(p.x+p.y*.22,p.y);float rain=0.;
   for(int i=0;i<3;i++){float fi=float(i);
     vec2 g=rp*vec2(70.+fi*45.,5.+fi*2.)+vec2(fi*13.,T*(9.+fi*5.));
     rain+=smoothstep(.09,0.,abs(fract(g.x)-.5))*step(.75,h2(floor(g)))*(.5-fi*.12);}
-  c+=vec3(.5,.6,.75)*rain*(.09+F*.5);
+  c+=vec3(.5,.6,.75)*rain*(.09+F*.055);
   float r=length(p);
   c+=C*exp(-r*r*(26.-E*12.))*(.1+.45*cl)*(1.+E*1.6);
   gl_FragColor=vec4(fin(c),1.);}`,

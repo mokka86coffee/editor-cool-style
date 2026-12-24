@@ -7,7 +7,7 @@ const RADAR_FLAT = 15;                     // threshold: up to it every changed 
 const RD_RINGS = 4;                        // at most this many rings; the files deeper than the last ring are lights of their own on it
 const RD_LAB = 3;                          // this many labels, on the freshest files; the others are named on hover
 const RD_OWN = { 'лёд': '#6fd6ff', 'кислота': '#9dff5a', 'уголь': '#ff5a5f', 'гроза': '#bcd4ff', 'янтарь': '#ffc94a', 'пурпур': '#d58cff' }, RD_DEF = '#ff9a3c', RD_NEW = '#7dffb0', RD_DEL = '#ff6b70';   // radar colour by theme, orange where the theme has none of its own
-const RD_TINT = { 'гроза': 'hue-rotate(190deg) saturate(.4) brightness(1.6)' };   // a pale theme colour a hue turn of the orange ring cannot give
+const RD_TINT = { 'гроза': 'hue-rotate(190deg) saturate(.4) brightness(1.15)' };   // a pale theme colour a hue turn of the orange ring cannot give
 const RD_WORD = { M: 'изменён', A: 'новый', D: 'удалён' };
 const rd = { chg: [], msg: '', hov: null, seq: 0, ms: 0, lay: null, th: -1, soon: 0, edRaf: 0, cols: null, pos: new Map(), chip: null, chipT: 0, bc: new Map(), labs: new Map(), tmp: null, hDrawn: false };
 const rdC = document.createElement('canvas'), rdG = rdC.getContext('2d'), rdBox = document.createElement('div');
