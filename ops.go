@@ -9,28 +9,6 @@ import (
 	"strings"
 )
 
-// freeOps are the commands that do not depend on the opened folder: hello
-// enters the session, dirs and chroot choose a folder by their own path,
-// termkill commitkill livestop stop this socket's own process, close forgets a
-// watched file, termack confirms what this socket's own shell has printed, seen
-// tells whether the tab is on the screen. Every other command must name the folder the page has open
-// (request.Root, as hello and chroot gave it in "dir"); handle refuses it with
-// errFolder when the root is missing or is not the server's folder, and
-// otherwise the command works in exactly the folder that was compared,
-// whatever chroot does meanwhile. The page keeps the same list as AWAY_OPS
-// (web/js/net.js); .claude/tests/root_check.py compares the two.
-var freeOps = map[string]bool{"hello": true, "dirs": true, "chroot": true, "termkill": true, "commitkill": true, "livestop": true, "close": true, "termack": true, "seen": true}
-
-// ---------- commands ----------
-
-// slowOps may take seconds (the network, a big tree, git on a big repository,
-// the user's shell starting up); each runs beside the others, so their answers
-// may come in another order than they were asked. Commands that write
-// (gitstage, pocketsave, taskssave) stay out: for them the order matters.
-var slowOps = map[string]bool{"gitfetch": true, "gitpushdel": true, "gitbranchdel": true, "search": true, "gitprep": true, "gitpush": true, "gitlog": true, "def": true,
-	"gitchanges": true, "gitshow": true, "gitdiff": true, "gitsheet": true, "gitfind": true, "branch": true, "tree": true, "fmt": true, "fix": true, "complete": true, "completeApply": true, "diag": true, "tcomplete": true,
-	"githead": true, "peek": true}
-
 type request struct {
 	ID     int64           `json:"id"`
 	Op     string          `json:"op"`
@@ -48,7 +26,7 @@ type request struct {
 	Sid    string          `json:"sid"`    // hello: the id of the page load; the git frame shows its parent's
 	Take   bool            `json:"take"`   // hello: take the session from the tab that holds it
 	Boot   string          `json:"boot"`   // hello: the bootStamp of the tab's first hello, '' before it
-	Root   string          `json:"root"`   // all but freeOps: the folder the page has open, as hello and chroot named it in "dir"
+	Root   string          `json:"root"`   // all but the commands marked anywhere: the folder the page has open, as hello and chroot named it in "dir"
 	Qual   string          `json:"qual"`   // def: what stands before the dot, for a.b
 	From   string          `json:"from"`   // gitdiff: the old name of a renamed file
 	Src    string          `json:"src"`    // def: the text of the file as the page has it, when it is not saved; diag: "ts" or "lint"
@@ -79,12 +57,267 @@ type request struct {
 
 func fail(msg string) map[string]any { return map[string]any{"ok": false, "err": msg} }
 
+// command is one command of the protocol. The rows of commands name no fields, so a row that leaves one of them out does not compile: whoever
+// adds a command has to say whether it may hold up the socket and whether it needs the folder.
+type command struct {
+	turn  opTurn
+	place opPlace
+	run   func(s *server, c *conn, r *request, root string) map[string]any
+}
+
+// opTurn says whether what is asked next on the same socket waits for the command.
+type opTurn bool
+
+const (
+	// inOrder: the next request is read after the answer. Commands that write (save, gitstage, pocketsave, taskssave) are here, slow or
+	// not: for them the order matters.
+	inOrder opTurn = false
+	// beside: may take seconds (the network, a big tree, git on a big repository, the user's shell starting up); each runs beside the
+	// others, so their answers may come in another order than they were asked.
+	beside opTurn = true
+)
+
+// opPlace says whether the command works in the opened folder.
+type opPlace bool
+
+const (
+	// inFolder: the command must name the folder the page has open (request.Root, as hello and chroot gave it in "dir"); handle refuses
+	// it with errFolder when the root is missing or is not the server's folder, and otherwise the command works in exactly the folder
+	// that was compared, whatever chroot does meanwhile.
+	inFolder opPlace = false
+	// anywhere: does not depend on the opened folder: hello enters the session, dirs and chroot choose a folder by their own path,
+	// termkill commitkill livestop stop this socket's own process, close forgets a watched file, termack confirms what this socket's own
+	// shell has printed, seen tells whether the tab is on the screen. The page keeps the same list as AWAY_OPS (web/js/net.js);
+	// .claude/tests/root_check.py compares the two.
+	anywhere opPlace = true
+)
+
+// commands is the protocol: every command the page may send, by its name in "op". The comment over a row names the fields of request it
+// reads, besides id, op and root. After which of them the repository or the watched files are checked is said by repoOps (repo.go) and
+// watchOps (watch.go).
+var commands = map[string]command{
+	// ---------- the session and the folder ----------
+
+	// sid, take, boot
+	"hello": {inOrder, anywhere, (*server).opHello},
+	// on; the tab went out of sight or came back: nothing about the repository is checked for a page nobody looks at
+	"seen": {inOrder, anywhere, func(s *server, c *conn, r *request, root string) map[string]any {
+		s.repoSeen(r.On)
+		return map[string]any{"ok": true}
+	}},
+	// path; subfolders of a folder under home, for the folder picker
+	"dirs": {inOrder, anywhere, (*server).opDirs},
+	// path; open another folder as the project: any folder under home, or one this server has already had open
+	"chroot": {inOrder, anywhere, (*server).opChroot},
+
+	// ---------- files ----------
+
+	// no fields
+	"tree": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		files, cut := s.tree(root)
+		return map[string]any{"ok": true, "files": files, "truncated": cut}
+	}},
+	// path
+	"open": {inOrder, inFolder, (*server).open},
+	// path, text, mtime, force, crlf
+	"save": {inOrder, inFolder, (*server).save},
+	// path; forgets a watched file
+	"close": {inOrder, anywhere, func(s *server, c *conn, r *request, root string) map[string]any {
+		c.mu.Lock()
+		delete(c.watch, r.Path)
+		c.mu.Unlock()
+		if p, err := resolveIn(root, r.Path); err == nil {
+			tsClose(p)
+		}
+		return map[string]any{"ok": true}
+	}},
+	// path, text
+	"fmt": {beside, inFolder, (*server).fmtText},
+	// path, text; fix.go
+	"fix": {beside, inFolder, (*server).fix},
+	// text, def
+	"search": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.search(root, r.Text, r.Def)
+	}},
+	// path, line
+	"peek": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.peek(root, r.Path, r.Line)
+	}},
+
+	// ---------- the code ----------
+
+	// path, text, line, qual, src, buf
+	"def": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.def(r, root)
+	}},
+	// path, text, line, col, prefix; completion from the project's TypeScript service (tsserver.go)
+	"complete": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.complete(r, root)
+	}},
+	// path, text, line, col, name, source, data
+	"completeApply": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.completeApply(r, root)
+	}},
+	// path, text, mtime, src; messages of TypeScript or ESLint about a saved file (diag.go)
+	"diag": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.diag(r, root)
+	}},
+	// path
+	"live": {inOrder, inFolder, (*server).live},
+	// no fields
+	"livestop": {inOrder, anywhere, func(s *server, c *conn, r *request, root string) map[string]any {
+		c.stopLive()
+		return map[string]any{"ok": true}
+	}},
+
+	// ---------- the terminal ----------
+
+	// text, cols, rows
+	"term": {inOrder, inFolder, (*server).term},
+	// cols, rows; the shell with its line editor (termlink.go)
+	"termopen": {inOrder, inFolder, (*server).termOpen},
+	// run, text, eof; an answer to the running program (termlink.go)
+	"terminput": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return c.termInput(r)
+	}},
+	// run, s; what the page's terminal answers to the running program
+	"termkeys": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return c.termKeys(r)
+	}},
+	// n; the page has taken in this much of the output
+	"termack": {inOrder, anywhere, func(s *server, c *conn, r *request, root string) map[string]any {
+		return c.termAck(r)
+	}},
+	// cols, rows; the panel has another size
+	"termsize": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return c.termSize(r)
+	}},
+	// no fields
+	"termkill": {inOrder, anywhere, func(s *server, c *conn, r *request, root string) map[string]any {
+		c.stopTerm()
+		return map[string]any{"ok": true}
+	}},
+	// cwd, word, kind; Tab in the terminal (termcomplete.go)
+	"tcomplete": {beside, inFolder, (*server).tcomplete},
+
+	// ---------- git ----------
+
+	// no fields
+	"branch": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		res := map[string]any{"ok": true}
+		for k, v := range s.repoCheck(root, true).branch { // a copy: the state is shared
+			res[k] = v
+		}
+		return res
+	}},
+	// path
+	"githead": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.gitHead(root, r.Path)
+	}},
+	// def
+	"gitchanges": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		if r.Def { // opening the commit window: everything goes in first (D144)
+			defer s.repoTouch()
+			return s.gitChangesAdd(root)
+		}
+		return s.gitChanges(root)
+	}},
+	// def, noHook; it stages, then git commit begins with a lock of the index: one check after both
+	"gitprep": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		defer s.repoHold()()
+		return s.gitPrep(c, r, root)
+	}},
+	// text
+	"gitmsg": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.gitMsg(c, r)
+	}},
+	// path, push
+	"gitstage": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.gitStage(r, root)
+	}},
+	// no fields
+	"gitpush": {beside, inFolder, (*server).gitPush},
+	// no fields
+	"commitkill": {inOrder, anywhere, func(s *server, c *conn, r *request, root string) map[string]any {
+		c.commitCancel()
+		return map[string]any{"ok": true}
+	}},
+	// path, force
+	"gitbranchdel": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return gitBranchDelete(root, r.Path, r.Force)
+	}},
+	// path
+	"gitpushdel": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return gitRemoteDelete(root, r.Path)
+	}},
+	// no fields
+	"gitfetch": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return gitFetch(root)
+	}},
+	// path
+	"gitlog": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return gitLog(root, r.Path)
+	}},
+	// hash
+	"gitshow": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return gitShow(root, r.Hash)
+	}},
+	// hash, path, from
+	"gitdiff": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return gitDiff(root, r.Hash, r.Path, r.From)
+	}},
+	// hashes; the files of many commits at once, for the history search
+	"gitfind": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return gitFind(root, r.Hashes)
+	}},
+	// hash; the changes of every file of a commit at once
+	"gitsheet": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return gitSheet(root, r.Hash)
+	}},
+
+	// ---------- what the page keeps on the server ----------
+
+	// no fields
+	"pocket": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.pocketGet(root)
+	}},
+	// text
+	"pocketsave": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.pocketSave(r, root)
+	}},
+	// no fields
+	"tasks": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.tasksGet(root)
+	}},
+	// items
+	"taskssave": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.tasksSave(r, root)
+	}},
+	// no fields
+	"meets": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.meetsGet()
+	}},
+	// items
+	"meetssave": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.meetsSave(r)
+	}},
+	// no fields
+	"prefs": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.prefsGet()
+	}},
+	// items
+	"prefssave": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.prefsSave(r)
+	}},
+}
+
 func (s *server) handle(c *conn, r *request) map[string]any {
 	if r.Op != "hello" && !s.inSession(c) {
 		return fail(errNoSession)
 	}
 	root := s.rootDir() // read once: what a command is checked against is what it then works in
-	if !freeOps[r.Op] && r.Root != s.display(root) {
+	cmd := commands[r.Op]
+	if cmd.place == inFolder && r.Root != s.display(root) {
 		return fail(errFolder)
 	}
 	if repoOps[r.Op] {
@@ -93,174 +326,70 @@ func (s *server) handle(c *conn, r *request) map[string]any {
 	if d, ok := watchOps[r.Op]; ok {
 		defer s.watchKick(d) // watch.go
 	}
-	switch r.Op {
-	case "hello":
-		_, stamp := page()
-		if r.Boot != "" && r.Boot != bootStamp { // a tab from an earlier run: stays out and learns only that the run is another, not this run's folder
-			return map[string]any{"ok": true, "v": serverVer, "page": stamp, "boot": bootStamp, "old": true}
-		}
-		in := s.enter(c, r.Sid, r.Take)
-		root := s.rootDir()
-		if in {
-			lintServer.Store(s)
-			servicesOpen(root) // the project is open: its services start in the background, at once (services.go)
-			s.repoSeen(true)
-			s.repoTouch()
-		}
-		res := map[string]any{"ok": true, "root": filepath.Base(root), "dir": s.display(root), "v": serverVer, "page": stamp, "label": s.label, "far": s.far, "busy": !in, "boot": bootStamp}
-		if in {
-			s.repoTell(root, res)
-		}
-		return res
-	case "seen": // the tab went out of sight or came back: nothing about the repository is checked for a page nobody looks at
-		s.repoSeen(r.On)
-		return map[string]any{"ok": true}
-	case "tree":
-		files, cut := s.tree(root)
-		return map[string]any{"ok": true, "files": files, "truncated": cut}
-	case "open":
-		return s.open(c, r, root)
-	case "fmt":
-		return s.fmtText(c, r, root)
-	case "fix":
-		return s.fix(c, r, root) // fix.go
-	case "save":
-		return s.save(c, r, root)
-	case "branch":
-		res := map[string]any{"ok": true}
-		for k, v := range s.repoCheck(root, true).branch { // a copy: the state is shared
-			res[k] = v
-		}
-		return res
-	case "search":
-		return s.search(root, r.Text, r.Def)
-	case "githead":
-		return s.gitHead(root, r.Path)
-	case "peek":
-		return s.peek(root, r.Path, r.Line)
-	case "def":
-		return s.def(r, root)
-	case "complete": // completion from the project's TypeScript service (tsserver.go)
-		return s.complete(r, root)
-	case "completeApply":
-		return s.completeApply(r, root)
-	case "diag": // messages of TypeScript or ESLint about a saved file (diag.go)
-		return s.diag(r, root)
-	case "live":
-		return s.live(c, r, root)
-	case "term":
-		return s.term(c, r, root)
-	case "termopen": // the shell with its line editor (termlink.go)
-		return s.termOpen(c, r, root)
-	case "gitchanges":
-		if r.Def { // opening the commit window: everything goes in first (D144)
-			defer s.repoTouch()
-			return s.gitChangesAdd(root)
-		}
-		return s.gitChanges(root)
-	case "gitprep": // it stages, then git commit begins with a lock of the index: one check after both
-		defer s.repoHold()()
-		return s.gitPrep(c, r, root)
-	case "gitmsg":
-		return s.gitMsg(c, r)
-	case "gitstage":
-		return s.gitStage(r, root)
-	case "gitpush":
-		return s.gitPush(c, r, root)
-	case "commitkill":
-		c.commitCancel()
-		return map[string]any{"ok": true}
-	case "tcomplete": // Tab in the terminal (termcomplete.go)
-		return s.tcomplete(c, r, root)
-	case "terminput": // an answer to the running program (termlink.go)
-		return c.termInput(r)
-	case "termkeys": // what the page's terminal answers to the running program
-		return c.termKeys(r)
-	case "termack": // the page has taken in this much of the output
-		return c.termAck(r)
-	case "termsize": // the panel has another size
-		return c.termSize(r)
-	case "termkill":
-		c.stopTerm()
-		return map[string]any{"ok": true}
-	case "livestop":
-		c.stopLive()
-		return map[string]any{"ok": true}
-	case "gitbranchdel":
-		return gitBranchDelete(root, r.Path, r.Force)
-	case "gitpushdel":
-		return gitRemoteDelete(root, r.Path)
-	case "gitfetch":
-		return gitFetch(root)
-	case "gitlog":
-		return gitLog(root, r.Path)
-	case "gitshow":
-		return gitShow(root, r.Hash)
-	case "gitdiff":
-		return gitDiff(root, r.Hash, r.Path, r.From)
-	case "gitfind": // the files of many commits at once, for the history search
-		return gitFind(root, r.Hashes)
-	case "gitsheet": // the changes of every file of a commit at once
-		return gitSheet(root, r.Hash)
-	case "dirs": // subfolders of a folder under home, for the folder picker
-		dir, err := s.folder(r.Path, false)
-		if err != nil {
-			return fail(err.Error())
-		}
-		ents, err := os.ReadDir(dir)
-		if err != nil {
-			return fail("cannot read folder")
-		}
-		names := []string{}
-		for _, e := range ents {
-			if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
-				names = append(names, e.Name())
-			}
-		}
-		sort.Slice(names, func(i, j int) bool { return strings.ToLower(names[i]) < strings.ToLower(names[j]) })
-		return map[string]any{"ok": true, "path": s.display(dir), "dirs": names}
-	case "chroot": // open another folder as the project: any folder under home, or one this server has already had open
-		dir, err := s.folder(r.Path, true)
-		if err != nil {
-			return fail(err.Error())
-		}
-		s.mu.Lock()
-		s.root = dir
-		s.roots[dir] = true
-		s.mu.Unlock()
-		s.repoForget()
-		s.repoTouch()
-		lintServer.Store(s)
-		servicesOpen(dir) // the services of the folder left stop, the ones this one needs start in the background (services.go)
-
-		c.mu.Lock()
-		c.watch = map[string]watched{}
-		c.mu.Unlock()
-		return map[string]any{"ok": true, "root": filepath.Base(dir), "dir": s.display(dir)}
-	case "pocket":
-		return s.pocketGet(root)
-	case "pocketsave":
-		return s.pocketSave(r, root)
-	case "tasks":
-		return s.tasksGet(root)
-	case "taskssave":
-		return s.tasksSave(r, root)
-	case "meets":
-		return s.meetsGet()
-	case "meetssave":
-		return s.meetsSave(r)
-	case "prefs":
-		return s.prefsGet()
-	case "prefssave":
-		return s.prefsSave(r)
-	case "close":
-		c.mu.Lock()
-		delete(c.watch, r.Path)
-		c.mu.Unlock()
-		if p, err := resolveIn(root, r.Path); err == nil {
-			tsClose(p)
-		}
-		return map[string]any{"ok": true}
+	if cmd.run == nil {
+		return fail("unknown command")
 	}
-	return fail("unknown command")
+	return cmd.run(s, c, r, root)
+}
+
+// opHello lets the socket into the session, or tells that another tab holds it.
+func (s *server) opHello(c *conn, r *request, _ string) map[string]any {
+	_, stamp := page()
+	if r.Boot != "" && r.Boot != bootStamp { // a tab from an earlier run: stays out and learns only that the run is another, not this run's folder
+		return map[string]any{"ok": true, "v": serverVer, "page": stamp, "boot": bootStamp, "old": true}
+	}
+	in := s.enter(c, r.Sid, r.Take)
+	root := s.rootDir()
+	if in {
+		lintServer.Store(s)
+		servicesOpen(root) // the project is open: its services start in the background, at once (services.go)
+		s.repoSeen(true)
+		s.repoTouch()
+	}
+	res := map[string]any{"ok": true, "root": filepath.Base(root), "dir": s.display(root), "v": serverVer, "page": stamp, "label": s.label, "far": s.far, "busy": !in, "boot": bootStamp}
+	if in {
+		s.repoTell(root, res)
+	}
+	return res
+}
+
+// opDirs lists the subfolders of a folder under home.
+func (s *server) opDirs(c *conn, r *request, _ string) map[string]any {
+	dir, err := s.folder(r.Path, false)
+	if err != nil {
+		return fail(err.Error())
+	}
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return fail("cannot read folder")
+	}
+	names := []string{}
+	for _, e := range ents {
+		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Slice(names, func(i, j int) bool { return strings.ToLower(names[i]) < strings.ToLower(names[j]) })
+	return map[string]any{"ok": true, "path": s.display(dir), "dirs": names}
+}
+
+// opChroot makes another folder the project.
+func (s *server) opChroot(c *conn, r *request, _ string) map[string]any {
+	dir, err := s.folder(r.Path, true)
+	if err != nil {
+		return fail(err.Error())
+	}
+	s.mu.Lock()
+	s.root = dir
+	s.roots[dir] = true
+	s.mu.Unlock()
+	s.repoForget()
+	s.repoTouch()
+	lintServer.Store(s)
+	servicesOpen(dir) // the services of the folder left stop, the ones this one needs start in the background (services.go)
+
+	c.mu.Lock()
+	c.watch = map[string]watched{}
+	c.mu.Unlock()
+	return map[string]any{"ok": true, "root": filepath.Base(dir), "dir": s.display(dir)}
 }

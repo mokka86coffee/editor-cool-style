@@ -1,4 +1,4 @@
-# D92: the server answers only freeOps without the tab's folder; every other command (reading ones and the git screen's too) needs root equal
+# D92: the server answers only the commands marked 'anywhere' in ops.go without the tab's folder; every other command (reading ones and the git screen's too) needs root equal
 # to the server's folder. The git frame takes the folder from its parent page, so it never shows or deletes another project's branches.
 import os, re, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
@@ -20,10 +20,10 @@ def raw_page(br, url):   # a context with the key's cookie and a bare socket of 
 R = lambda rp, op, a=None: rp.evaluate("([op, a]) => raw(op, a)", [op, a or {}])
 
 # 2: one table
-go = re.search(r'var freeOps = map\[string\]bool\{(.*?)\}', open(os.path.join(REPO, 'ops.go')).read()).group(1)
+go = open(os.path.join(REPO, 'ops.go')).read()
 js = re.search(r'const AWAY_OPS = new Set\(\[(.*?)\]\)', open(os.path.join(REPO, 'web/js/net.js')).read()).group(1)
-fo, ao = sorted(re.findall(r'"(\w+)"', go)), sorted(re.findall(r"'(\w+)'", js))
-check('freeOps (ops.go) == AWAY_OPS (net.js)', fo and fo == ao, (fo, ao))
+fo, ao = sorted(re.findall(r'^\t"(\w+)":\s*\{\w+, anywhere, ', go, re.M)), sorted(re.findall(r"'(\w+)'", js))
+check('anywhere (ops.go) == AWAY_OPS (net.js)', fo and fo == ao, (fo, ao))
 
 binary = build()
 with browser() as br:

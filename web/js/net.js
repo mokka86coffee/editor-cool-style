@@ -10,7 +10,7 @@ const SID = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toStrin
 // is not its own folder. Until the tab has a folder it sends nothing but hello; while the tab is away (see docs.js) only AWAY_OPS.
 // The git frame (git.html) asks beaconDir for the same folder before each of its commands
 let myDir = '';
-const AWAY_OPS = new Set(['hello', 'dirs', 'chroot', 'termkill', 'commitkill', 'livestop', 'close', 'termack', 'seen']);   // the commands with no folder in them, the same list as freeOps in ops.go: the way out, stopping this socket's own processes, and confirming what they print
+const AWAY_OPS = new Set(['hello', 'dirs', 'chroot', 'termkill', 'commitkill', 'livestop', 'close', 'termack', 'seen']);   // the commands with no folder in them, the same list as the rows marked anywhere in ops.go: the way out, stopping this socket's own processes, and confirming what they print
 window.beaconDir = () => myDir;
 window.beaconBoot = () => boot;   // the git frame sends it in its hello too, so a frame of a tab from an earlier run stays out as well
 // boot: the server's run stamp from this tab's first hello, '' before it. Every hello carries it back; a server started again has another

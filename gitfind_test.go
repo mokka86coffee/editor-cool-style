@@ -85,7 +85,7 @@ func TestGitFind(t *testing.T) {
 	if r := gitFind(dir, []string{strings.TrimSpace(string(tree))}); r["ok"] == true && len(r["files"].(map[string][]string)) != 0 {
 		t.Fatalf("a tree taken as a commit: %v", r)
 	}
-	if !slowOps["gitfind"] {
-		t.Fatal("gitfind is not in slowOps")
+	if commands["gitfind"].turn != beside {
+		t.Fatal("gitfind holds up the socket")
 	}
 }

@@ -42,7 +42,7 @@ var bootStamp = func() string { b := make([]byte, 8); _, _ = rand.Read(b); retur
 // errNoSession answers every command but hello from a socket outside the current session.
 const errNoSession = "not in session"
 
-// errFolder answers a command outside freeOps whose page has another folder open than the server.
+// errFolder answers a command that works in the folder (inFolder in ops.go) and whose page has another folder open than the server.
 const errFolder = "folder changed"
 
 // enter is hello's part in the session rule. A socket joins when it shows the

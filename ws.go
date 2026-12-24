@@ -112,7 +112,7 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 		c.mu.Lock() // here, in the order of arrival, not in the goroutine of a slow op
 		req.gen = [2]int64{c.termGen, c.commitGen}
 		c.mu.Unlock()
-		if slowOps[req.Op] { // must not hold up what is asked next on this connection: a fetch can wait on the network for most of a minute
+		if commands[req.Op].turn == beside { // must not hold up what is asked next on this connection: a fetch can wait on the network for most of a minute
 			go func(req request) {
 				res := safeAnswer(req.Op, func() map[string]any { return s.handle(c, &req) })
 				res["id"] = req.ID
