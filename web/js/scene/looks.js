@@ -1,21 +1,24 @@
 'use strict';
 // ---- font try-out: click the caption in the top bar to walk through the candidates ----
+// name, family, weight, size, spacing, case. The weight is one the font has a face for: with another the code would look the same, and its brackets (one step
+// heavier, code.css) would jump to a bold ("SF Mono", where it is not installed, is Menlo in Chrome: 400 and 700 only).
+// "JetBrains Code" and "Martian Code" are faces of the same fonts under names of the code's own: the page's text and the terminal stay on the light ones
 const FONTS = [
   ['SF Mono', '"SF Mono", ui-monospace, Menlo, monospace', 400, 1, '.1em'],
-  ['Martian Mono', '"Martian Mono", monospace', 300, .9, '.06em'],
+  ['Martian Mono', '"Martian Code", "Martian Mono", monospace', 400, .9, '.06em'],
   ['Share Tech Mono', '"Share Tech Mono", monospace', 400, 1.12, '.14em'],
   ['IBM Plex Mono', '"IBM Plex Mono", monospace', 300, 1.02, '.09em'],
   ['Azeret Mono', '"Azeret Mono", monospace', 300, .98, '.08em'],
   ['DM Mono', '"DM Mono", monospace', 300, 1.04, '.1em'],
   ['Space Mono', '"Space Mono", monospace', 400, .98, '.07em'],
-  ['JetBrains тонкий', '"JetBrains Mono", monospace', 200, 1.02, '.12em'],
-  ['JetBrains капитель', '"JetBrains Mono", monospace', 300, .86, '.24em', 'uppercase'],
+  ['JetBrains тонкий', '"JetBrains Code", "JetBrains Mono", monospace', 300, 1.02, '.12em'],
+  ['JetBrains капитель', '"JetBrains Code", "JetBrains Mono", monospace', 400, .86, '.24em', 'uppercase'],
   ['Major Mono', '"Major Mono Display", monospace', 400, 1, '.12em'],
 ];
 let fi = 0; try { fi = slot(localStorage.getItem('beacon-font'), FONTS.length); } catch (e) {}
 function setFont(i) {
   fi = wrap(i, FONTS.length); const [name, fam, w, sz, sp, tr] = FONTS[fi], st = $('ed').style;
-  st.setProperty('--cf', fam); st.setProperty('--cw', w); st.setProperty('--cs', sz); st.setProperty('--cl', sp); st.setProperty('--ct', tr || 'none'); for (const k of ['--cf', '--cs', '--cl']) $('term').style.setProperty(k, st.getPropertyValue(k));
+  st.setProperty('--cf', fam); st.setProperty('--cw', w); st.setProperty('--cs', sz); st.setProperty('--cl', sp); st.setProperty('--ct', tr || 'none'); for (const k of ['--cf', '--cs', '--cl']) $('term').style.setProperty(k, st.getPropertyValue(k).replace(/"\w+ Code", /, ''));
   $('fontBtn').innerHTML = `шрифт ${fi + 1}/${FONTS.length} · <b>${name}</b>`;
   lsSet('beacon-font', fi);
   relayout();
