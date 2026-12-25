@@ -36,6 +36,9 @@ with browser() as br:
     star = ev(pg, STAR); top = ev(pg, "$('termBtn').getBoundingClientRect().top")
     check('the star is seen, in the place of the first row', bool(star) and abs(star[2] - top) <= 1, [star, top])
     if not star: stop(srv); done('menu_fold'); sys.exit(1)
+    gear = ev(pg, """(() => { const b = $('sideStar').querySelector('b'), s = b.querySelectorAll('svg'), q = s[0] && s[0].getBoundingClientRect(), p = s[0] && s[0].querySelector('path');
+      return {n: s.length, w: q && q.width, h: q && q.height, text: b.textContent.trim(), glow: getComputedStyle(b, '::after').content, fill: p && getComputedStyle(p).fill, subs: p && (p.getAttribute('d').match(/M/g) || []).length}; })()""")
+    check('the sign is a gear: one orange svg of 16×16 with a hole, no font sign', gear == {'n': 1, 'w': 16, 'h': 16, 'text': '', 'glow': '""', 'fill': 'rgb(255, 170, 90)', 'subs': 2}, gear)
     r0, c0 = ev(pg, RECTS), ev(pg, CLIP); check('the running text starts under the star', soon(lambda: abs(ev(pg, CLIP) - ev(pg, STAR)[3] - 14) <= 1), [ev(pg, CLIP), ev(pg, STAR)]); r0, c0, star = ev(pg, RECTS), ev(pg, CLIP), ev(pg, STAR)
     over = ev(pg, f"(e => e && (e.id || e.className || e.tagName))(document.elementFromPoint({star[0]}, {star[1]}))"); print('   on the star, 20 functions:', over)
     TOP = """(() => { const s = $('sideStar'), b = s.querySelector('b'), r = b.getBoundingClientRect(), all = ['rail', 'railShade', 'railRain', 'railList'].map($).filter(Boolean), was = all.map(e => e.style.pointerEvents);
