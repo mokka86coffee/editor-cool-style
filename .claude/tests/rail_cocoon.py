@@ -271,7 +271,7 @@ with browser() as br:
         frames(pg, 10); a = ev(pg, "[RC.draws, RC.lits, __mu, RC.frames]"); time.sleep(2); b = ev(pg, "[RC.draws, RC.lits, __mu, RC.frames]")
         check(label + ': 2 s of rest, only the spheres are painted, no write', a[:3] == b[:3] and b[3] > a[3], [a, b])
     rest('usual view')
-    W = "RP.rows.map(r => r.firstChild.getBoundingClientRect().left)"; l1 = ev(pg, W); ev(pg, "setEdH(EDH.length)"); wait(pg, "document.documentElement.classList.contains('edfull')", 'the whole window'); time.sleep(.4); tree(pg, n=10)
+    W = "RP.rows.map(r => r.firstChild.getBoundingClientRect().left)"; l1 = ev(pg, W); g0 = ev(pg, GEO); ev(pg, "setEdH(EDH.length)"); wait(pg, "document.documentElement.classList.contains('edfull')", 'the whole window'); time.sleep(.4); tree(pg, n=10)
     check('the whole window: the same spheres at the same place', ev(pg, GEO) == g0 and ev(pg, W) == l1, [g0, ev(pg, GEO)])
     rest('whole window')
     # the loop stands where there is nothing to see, and comes back
@@ -315,10 +315,10 @@ with browser() as br:
     open_file(pg, 'table.ts'); wait(pg, "RP.rows.length === 10 || RP.rows.length === 9", 'table'); tree(pg); q = ev(pg, WIDTH.replace("RC.T.filter(o =>", "RC.T.filter((o, i) => !RP.list[i].d &&")); check('... and with something inside, tall or low', len(q) >= 2 and max(q) - min(q) <= 1, q); tree(pg, 'four.ts', 4)
     # as tall as the function is long, of one width (D357)
     SIZE = "RP.list.map((o, i) => [o.b - o.a + 1, RC.T[i].h, RC.T[i].w])"
-    def tall(q): z = sorted(q); return len({w for _, _, w in q}) == 1 and all(100 <= h <= 420 for _, h, _ in q) and all(y[1] > x[1] or x[1] == 420 for x, y in zip(z, z[1:]) if y[0] > x[0])
-    q = ev(pg, SIZE); check('four functions: one width, the longer the taller', tall(q) and max(h for _, h, _ in q) - min(h for _, h, _ in q) >= 30, q)
+    def tall(q): z = sorted(q); return len({w for _, _, w in q}) == 1 and all(22 <= h <= 240 for _, h, _ in q) and all(y[1] > x[1] or x[1] == 240 for x, y in zip(z, z[1:]) if y[0] > x[0])
+    q = ev(pg, SIZE); check('four functions: one width, the longer the taller', tall(q) and max(h for _, h, _ in q) - min(h for _, h, _ in q) >= 20 and min(h for _, h, _ in q) >= 90, q)
     q = ev(pg, "[RP.tall, innerHeight]"); check('... and they fit the window', q[0] <= q[1], q)
-    tree(pg, 'six.ts', 5); q = ev(pg, SIZE); d = {n: h for n, h, _ in q}; check('6 and 20 lines differ beside a very long one too, the longest has a limit', tall(q) and d[20] - d[6] >= 40 and d[300] == 420, q)
+    tree(pg, 'six.ts', 5); q = ev(pg, SIZE); d = {n: h for n, h, _ in q}; check('6 and 20 lines differ beside a very long one too, the longest has a limit', tall(q) and d[20] - d[6] >= 40 and 235 <= d[300] <= 240, q)
     tree(pg, 'flat.ts', 4); q = ev(pg, SIZE); check("the owner's sample: one width, the longer the taller", tall(q), q)
     # what is inside a function with no function inside: its conditions, loops, long returns, on their lines
     q = ev(pg, "RP.bl.map((B, i) => B.map(b => [b.k, b.a - RP.list[i].a, b.b - RP.list[i].a]))"); check('its blocks', q == [[['if', 1, 3]], [['if', 1, 3], ['ret', 5, 8]], [['if', 1, 1]], [['if', 4, 7]]], q)
@@ -350,7 +350,7 @@ with browser() as br:
   return a;
 }`; return railBlocks(t.split('\\n'), railParse(t, 'ts').list, 0).map(b => [b.k, b.a, b.b]); })()"""); check('the blocks of a body: the outer ones, not those of the function inside, no short return', q == [['if', 1, 2], ['if', 3, 7], ['loop', 8, 10], ['loop', 15, 17], ['if', 18, 20]], q)
     check('at most 12 figures', ev(pg, "(() => { const t = 'function f(a) {\\n' + '  if (a) b();\\n'.repeat(40) + '}'; return railBlocks(t.split('\\n'), railParse(t, 'ts').list, 0).length; })()") == 12)
-    pg.set_viewport_size({'width': 1440, 'height': 700}); waits(pg, "RP.ih === 700 && RC.builds === RP.builds", 'the lower window'); q1 = ev(pg, SIZE); check('a lower window: the spheres are lower, one width, the longer the taller', tall(q1) and q1[3][1] < ev(pg, "420"), q1); pg.set_viewport_size({'width': 1440, 'height': 900}); waits(pg, "RP.ih === 900 && RC.builds === RP.builds", 'the window again')
+    pg.set_viewport_size({'width': 1440, 'height': 700}); waits(pg, "RP.ih === 700 && RC.builds === RP.builds", 'the lower window'); q1 = ev(pg, SIZE); check('a lower window: the spheres are lower, one width, the longer the taller', tall(q1) and q1[3][1] < 241, q1); pg.set_viewport_size({'width': 1440, 'height': 900}); waits(pg, "RP.ih === 900 && RC.builds === RP.builds", 'the window again')
     # a body that has grown under the open tree: nothing jumps while it is seen, the new size when it is opened again
     h = ev(pg, "RC.T[0].h"); at(pg, 5, 0); ev(pg, "document.execCommand('insertText', false, '\\n'.repeat(12))") ; time.sleep(.5); at(pg, 7, 0); ev(pg, "document.execCommand('insertText', false, '  x();\\n'.repeat(12))"); time.sleep(.5); same = ev(pg, "RC.T[0].h") == h; shut(pg); wait(pg, AWAY, 'closed'); tree(pg, n=4); check('a body that has grown: its sphere is the taller when the tree is opened again', same and tall(ev(pg, SIZE)), [h, ev(pg, SIZE)])
     tree(pg, 'four.ts', 4)

@@ -152,15 +152,15 @@ with browser() as br:
     e0 = rect(pg, "edBody"); check('whole window: the code starts 30 px and its ruler from the edge', ev(pg, "parseFloat(getComputedStyle(document.querySelector('.ed')).paddingLeft) - (parseFloat(getComputedStyle(document.querySelector('.ed')).getPropertyValue('--gut')) || 22)") == 30, e0)
     tree_open(pg); check('whole window: the code does not move', rect(pg, "edBody") == e0); x1 = place('whole window'); check('the tree at one distance from the left edge in both views, not pressed to it', abs(x0 - x1) < .6 and 103 <= x0 <= 106, [x0, x1])
     if SHOTS: time.sleep(.4); pg.screenshot(path=SHOTS + '/tree-full.png')
-    # between the names the mouse has the code, on a name the tree; so has the wheel
+    # between the names a click is one in the code, on a name one in the tree; the wheel over the column of a long tree is the tree's everywhere
     at(pg, 0, 0); ev(pg, "(rpList.scrollTop = 0, edBody.scrollTop = 0, 0)"); time.sleep(.1); q = rect(pg, "RP.rows[2].firstChild"); y = q[3] + 8; s0 = ev(pg, "ta.selectionStart"); pg.mouse.click(q[0] + 10, y); time.sleep(.2)
     check('whole window: a click between the names is a click in the code', ev(pg, f"lineAt(ta.selectionStart) === Math.floor(({y} - hl.getBoundingClientRect().top) / LH) + hlTop") and ev(pg, "ta.selectionStart") != s0 and ev(pg, OPEN), [s0, ev(pg, "ta.selectionStart")])
-    s0 = ev(pg, "(rpList.scrollTop = 0, edBody.scrollTop)"); pg.mouse.wheel(0, 200); check('... the wheel there scrolls the code, not the long tree', waits(pg, f"edBody.scrollTop > {s0} + 100", 'wheel') and ev(pg, "rpList.scrollTop") == 0); q = rect(pg, "RP.rows[2].firstChild"); s0 = ev(pg, "edBody.scrollTop"); pg.mouse.move(q[0] + 10, q[1] + 8); pg.mouse.wheel(0, 200); check('... on a name the tree', waits(pg, "rpList.scrollTop > 100", 'wheel') and ev(pg, "edBody.scrollTop") == s0); pg.mouse.move(1000, 500); pg.mouse.wheel(0, 200); check('... right of it the code', waits(pg, f"edBody.scrollTop > {s0} + 100", 'wheel'))
+    s0 = ev(pg, "(rpList.scrollTop = 0, edBody.scrollTop)"); pg.mouse.wheel(0, 200); check('... the wheel there scrolls the long tree, not the code (D361)', waits(pg, "rpList.scrollTop > 100", 'wheel') and ev(pg, "edBody.scrollTop") == s0); ev(pg, "(rpList.scrollTop = 0, 0)"); time.sleep(.1); q = rect(pg, "RP.rows[2].firstChild"); s0 = ev(pg, "edBody.scrollTop"); pg.mouse.move(q[0] + 10, q[1] + 8); pg.mouse.wheel(0, 200); check('... on a name the tree', waits(pg, "rpList.scrollTop > 100", 'wheel') and ev(pg, "edBody.scrollTop") == s0); pg.mouse.move(1000, 500); pg.mouse.wheel(0, 200); check('... right of it the code', waits(pg, f"edBody.scrollTop > {s0} + 100", 'wheel'))
     ev(pg, "setEdH(0)"); time.sleep(.4); check('another size of the code leaves it', ev(pg, OPEN)); shut(pg)
     pg.set_viewport_size({'width': 820, 'height': 800}); time.sleep(.4); at(pg, 3); tree_open(pg); check('a narrow window: it opens too', ev(pg, TOP + "(RP.rows[0].firstChild)"))
     pg.reload(); ready(pg); check('after a reload it is closed, nothing is kept', ev(pg, SHUT) and ev(pg, "localStorage.getItem('beacon-rail')") is None)
     # the thread to the code starts at the middle of the line of the name (of its text: the box of a row is as tall as its sphere), right of the line number
-    pg.set_viewport_size({'width': 1440, 'height': 900}); open_file(pg, 'five.ts')
+    pg.set_viewport_size({'width': 1440, 'height': 420}); time.sleep(.4); open_file(pg, 'five.ts')                      # so low that the names have no room: the tree is scrolled
     FROM = "(() => { const t = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); }, e = RP.rows[RL.s], n = t(e.firstChild), k = t(e.lastChild), m = rcStrands[0].getScreenCTM(), P = rcStrands.map(p => p.getAttribute('d').match(/-?[\\d.]+/g).map(Number)); return [+(m.f + P.reduce((s, p) => s + p[1], 0) / P.length - (n.top + n.bottom) / 2).toFixed(1), +(m.e + P[0][0] - k.right).toFixed(1)]; })()"
     for size in ('0', 'EDH.length'):
         ev(pg, f"setEdH({size})"); time.sleep(.5); at(pg, 0); tree_open(pg); bad = []; n = 0; w = 'whole window' if size != '0' else 'normal view'
@@ -175,6 +175,7 @@ with browser() as br:
                 d = ev(pg, FROM); n += 1
                 if abs(d[0]) > 3 or not 6 <= d[1] <= 10: bad.append([i, scrolled, d])
         check(f'{w}: the thread starts at the middle of the name, right of its number, at every function and after a scroll of the tree', not bad and n >= 20, [n, bad]); shut(pg)
+    pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.4)
     # Option+E of a Mac with the caret inside a name: the whole name in the tree; the code and the caret stay where they were, at the opening and at the closing
     pg.set_viewport_size({'width': 1440, 'height': 900}); open_file(pg, 'names.ts'); ev(pg, SAF_TOP); v0 = text(pg)
     for size in ('0', 'EDH.length'):
