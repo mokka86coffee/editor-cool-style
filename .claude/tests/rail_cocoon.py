@@ -68,7 +68,51 @@ THIRTY = ''.join(f'function g{i}(x) {{\n  const in{i} = (y) => {{\n    return y 
 LONGF = 'function top(x) {\n  return x;\n}\n' + '// a line\n' * 90 + 'function low(x) {\n  return x;\n}\n'
 FOUR = ''.join(f'export const {n} = (a) => {{\n' + '  a.x();\n' * k + '};\n\n' for n, k in (('isRefObject', 6), ('getCompositeId', 12), ('getBaseControlName', 14), ('copySelectedText', 10)))
 WIDE = 'function near(x) {\n  return x;\n}\n' + ' ' * 44 + 'function right(x) {\n  return x;\n}\n'
-FILES = {'four.ts': 'import a from "a";\n\n' + FOUR, 'thirty.ts': THIRTY, 'table.ts': TABLE, 'many.ts': MANY, 'long.ts': LONGF, 'wide.ts': WIDE, 'plain.ts': 'export const a = 1;\nexport const b = 2;\n', 'notes.md': '# no functions\n\ntext\n'}
+FLAT = '''import { memo } from './cache';
+
+const JOIN = '_';
+const TAIL = '$';
+
+export function isRef(value: unknown) {
+  if (typeof value === 'object') {
+    return value !== null && 'current' in value;
+  }
+  return false;
+}
+
+export function joinPath(path?: string[]) {
+  if (!path?.length) {
+    return '';
+  }
+
+  return path
+    .map(part => part.trim())
+    .filter(part => part)
+    .join(JOIN);
+}
+
+// once
+
+export function baseName(name?: string) {
+  if (!name) return '';
+  return name.slice(name.lastIndexOf(TAIL) + 1);
+}
+
+export async function copyText(input: Input) {
+  const from = input.start || 0;
+  const to = input.end || 0;
+
+  if (from === to) {
+    await clipboard.write(input.value);
+    return;
+  }
+
+  const part = input.value.slice(from, to);
+  await clipboard.write(part);
+}
+'''                                                                                    # the owner's sample: four functions with no function inside
+SIX = ''.join(f'function {n}(a) {{\n' + '  a.x();\n' * (k - 2) + '}\n\n' for n, k in (('six', 6), ('twenty', 20), ('three', 3), ('huge', 300), ('nine', 9)))
+FILES = {'flat.ts': FLAT, 'six.ts': SIX, 'four.ts': 'import a from "a";\n\n' + FOUR, 'thirty.ts': THIRTY, 'table.ts': TABLE, 'many.ts': MANY, 'long.ts': LONGF, 'wide.ts': WIDE, 'plain.ts': 'export const a = 1;\nexport const b = 2;\n', 'notes.md': '# no functions\n\ntext\n'}
 # the layout read with a function of rail-cocoon.js on the stack
 READS = """;(() => { const C = window.__reads = [], note = k => { const s = new Error().stack; if (/rail-cocoon/.test(s)) C.push(k + ' ' + (s.match(/\\brc[A-Z]\\w*/g) || []).join('<')); };
   for (const [o, k] of [[Element.prototype, 'getBoundingClientRect'], [Range.prototype, 'getBoundingClientRect']]) { const f = o[k]; o[k] = function () { note(k); return f.apply(this, arguments); }; }
@@ -197,15 +241,15 @@ with browser() as br:
     ONE = "[RC.sel, RC.up.size, document.querySelectorAll('#railRows .rp-it.cur').length, document.querySelectorAll('#railRows .rp-it.anc').length, RP.rows.findIndex(r => r.classList.contains('cur')), rcSpark.style.opacity]"
     for label, line, i in (('above them all', 1, 0), ('between Table and Cell', LINE('function Cell') - 1, 0), ('below them all', TABLE.count('\n'), 8)):
         at(pg, line, 0); q = ev(pg, ONE); check(f'the caret outside the functions, {label}: one sphere is lit, with its name and the spark', ev(pg, CUR) == '' and q == [i, 0, 1, 0, i, '1'] and rows(pg, i, 'rcLit') > 0, q)
-    # the price of a frame: only the threads of the current sphere are drawn, 20 or 10; the others are copied, their pictures made once
+    # the price of a frame: only the threads of the current sphere are drawn, 20 or 10; the others are copied, their pictures made once, and so are the figures in the current one
     PRICE = "(() => { const P = CanvasRenderingContext2D.prototype, n = {}, was = {}; for (const k of ['stroke', 'fill', 'arc', 'createRadialGradient', 'drawImage']) { const f = was[k] = P[k]; n[k] = 0; P[k] = function () { n[k]++; return f.apply(this, arguments); }; } rcThreads(.016); Object.assign(P, was); return [n.stroke, n.fill + n.arc + n.createRadialGradient, n.drawImage, rcLive.offsetWidth]; })()"
     for line, n in ((TABLE.count('\n'), 20), (LINE('saved.current = e.top'), 10)):
-        at(pg, line); frames(pg); q = ev(pg, PRICE); check(f'a frame: {n} strokes, no gradient, the others are copied', q[0] == n and q[1] == 0 and 1 <= q[2] <= 8 and q[3] <= 70, q)
+        at(pg, line); frames(pg); q = ev(pg, PRICE); check(f'a frame: {n} strokes, no gradient, the others are copied', q[0] == n and q[1] == 0 and 1 <= q[2] <= 9 and q[3] <= 70, q)
     at(pg, TABLE.count('\n'), 0)
     q = ev(pg, "(() => { const w = rcLive.width, d = rcLive.getContext('2d').getImageData(0, 0, w, rcLive.height).data; let n = 0; for (let k = 3; k < d.length; k += 4) { const x = (k >> 2) % w; if ((x === 0 || x === w - 1) && d[k]) n++; } return n; })()"); check('... no sphere is cut by its sides', q == 0, q)
     # the look: the top level is teal, what is inside is blue and lilac
     RGB = "(i => { const c = $('rcLive'), k = c.height / RC.H, o = RC.T[i], d = c.getContext('2d').getImageData(0, (o.a0 - RC.y0) * k, c.width, o.h * k).data, s = [0, 0, 0]; for (let j = 0; j < d.length; j += 4) for (const n of [0, 1, 2]) s[n] += d[j + n] * d[j + 3] / 255; return s.map(Math.round); })"
-    q = ev(pg, RGB + "(8)"); check('the threads of the top level are teal: green over blue over red', q[1] > q[2] > 1.1 * q[0] > 0, q)
+    q = ev(pg, "(() => { const o = RC.T[8], b = o.bl; o.bl = []; rcThreads(0); const r = " + RGB + "(8); o.bl = b; rcThreads(0); return r; })()"); check('the threads of the top level are teal: green over blue over red', q[1] > q[2] > 1.1 * q[0] > 0, q)
     check('the colours of the levels', ev(pg, "[0, 1, 4].map(i => RC.T[i].sets[1][1]).join(' ')") == 'rgb(120,214,200) rgb(126,170,255) rgb(182,152,242)', ev(pg, "RC.HUE"))
     q = ev(pg, "[0, 1].map(d => [...new Set(RC.T.filter((o, i) => !RP.list[i].d === !d).map(o => o.w))])"); check('one width for the top level, whatever the height and what is inside; one for all that is inside', q == [[33], [14]], q)
     # a new text under the shown tree (undo, a paste by the menu, the file from the disk): the still pictures are painted only for another tree
@@ -255,7 +299,7 @@ with browser() as br:
     # no functions
     for f in ('plain.ts', 'notes.md'): open_file(pg, f); closed(pg, f, AWAY)
     tree(pg, 'table.ts', 10); check('back to the functions: painted again', rows(pg, 0, 'rcDim') > 0)
-    ev(pg, "setEdH(0)"); pg.set_viewport_size({'width': 1280, 'height': 800}); time.sleep(.4); tree(pg, n=10); check('1280: the same spheres', ev(pg, GEO) == g0, [g0, ev(pg, GEO)])
+    ev(pg, "setEdH(0)"); pg.set_viewport_size({'width': 1280, 'height': 800}); time.sleep(.4); tree(pg, n=10); check('1280, a lower window: the same widths, none is taller', waits(pg, "RP.ih === 800 && RC.builds === RP.builds", 'the window') and all(w == w0 and h <= h0 for (h, w), (h0, w0) in zip(ev(pg, GEO), g0)), [g0, ev(pg, GEO)])
     CUT = ev(pg, "RP.rows.filter(r => r.firstChild.scrollWidth > r.firstChild.clientWidth).map(r => r.firstChild.textContent)"); check('1280: no name is cut', not CUT, CUT)
     if SHOTS:
         pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.4); tree(pg); ev(pg, f"gotoLine({LINE('saved.current = e.top') + 1})"); wait(pg, f"{CUR} === 'settle'", 'settle'); wait(pg, SHOWN, 'the thread'); time.sleep(.7); pg.screenshot(path=SHOTS + '/sphere-2.png')
@@ -269,8 +313,48 @@ with browser() as br:
     WIDTH = "(() => { rcThreads(0); const c = rcLive, k = c.height / RC.H, g = c.getContext('2d'); return RC.T.filter(o => o.a1 < RC.y0 + RC.H).map(o => { const d = g.getImageData(0, (o.a0 - RC.y0) * k, c.width, o.h * k).data; let a = c.width, b = 0; for (let j = 3; j < d.length; j += 4) if (d[j] > 40) { const x = (j >> 2) % c.width; a = Math.min(a, x); b = Math.max(b, x); } return (b - a + 1) / k; }); })()"
     q = ev(pg, WIDTH); check('the width of all the spheres of the top level is the same, ±1 px, the current one too', len(q) == 4 and max(q) - min(q) <= 1 and 64 <= min(q) <= 68, q)
     open_file(pg, 'table.ts'); wait(pg, "RP.rows.length === 10 || RP.rows.length === 9", 'table'); tree(pg); q = ev(pg, WIDTH.replace("RC.T.filter(o =>", "RC.T.filter((o, i) => !RP.list[i].d &&")); check('... and with something inside, tall or low', len(q) >= 2 and max(q) - min(q) <= 1, q); tree(pg, 'four.ts', 4)
-    q = ev(pg, "RC.T.map(o => [o.h, o.w])"); check('a function with nothing inside is about five rows and 2.5 of its width tall, not a ball', all(155 <= h <= 166 and 2.5 <= h / (2 * w) <= 3.2 for h, w in q), q)
-    q = ev(pg, "[...'0123'].map(i => RP.rows[i].firstChild.getBoundingClientRect().top)"); check('functions of the top level stand apart', all(b - a >= 160 for a, b in zip(q, q[1:])), q)
+    # as tall as the function is long, of one width (D357)
+    SIZE = "RP.list.map((o, i) => [o.b - o.a + 1, RC.T[i].h, RC.T[i].w])"
+    def tall(q): z = sorted(q); return len({w for _, _, w in q}) == 1 and all(100 <= h <= 420 for _, h, _ in q) and all(y[1] > x[1] or x[1] == 420 for x, y in zip(z, z[1:]) if y[0] > x[0])
+    q = ev(pg, SIZE); check('four functions: one width, the longer the taller', tall(q) and max(h for _, h, _ in q) - min(h for _, h, _ in q) >= 30, q)
+    q = ev(pg, "[RP.tall, innerHeight]"); check('... and they fit the window', q[0] <= q[1], q)
+    tree(pg, 'six.ts', 5); q = ev(pg, SIZE); d = {n: h for n, h, _ in q}; check('6 and 20 lines differ beside a very long one too, the longest has a limit', tall(q) and d[20] - d[6] >= 40 and d[300] == 420, q)
+    tree(pg, 'flat.ts', 4); q = ev(pg, SIZE); check("the owner's sample: one width, the longer the taller", tall(q), q)
+    # what is inside a function with no function inside: its conditions, loops, long returns, on their lines
+    q = ev(pg, "RP.bl.map((B, i) => B.map(b => [b.k, b.a - RP.list[i].a, b.b - RP.list[i].a]))"); check('its blocks', q == [[['if', 1, 3]], [['if', 1, 3], ['ret', 5, 8]], [['if', 1, 1]], [['if', 4, 7]]], q)
+    q = ev(pg, "RC.T.map(o => o.bl.map(b => [(b.a0 - o.a0) / o.h, (b.a1 - o.a0) / o.h, b.w, o.w]))"); check('... each has its figure, in the sphere, in their order', [len(r) for r in q] == [1, 2, 1, 1] and all(0 < u0 < u1 < 1 and w < .6 * W for r in q for u0, u1, w, W in r) and q[1][0][1] <= q[1][1][0], q)
+    q = ev(pg, "RC.T.map((o, i) => { const c = rcCore(i), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = [0, 0, 0]; for (let j = 0; j < d.length; j += 4) for (const n of [0, 1, 2]) s[n] += d[j + n] * d[j + 3] / 255; return s.map(Math.round); })"); check('... blue', all(b > 1.1 * g and b > 1.1 * r > 0 for r, g, b in q), q)
+    q = ev(pg, "RC.T.map((o, i) => o.sets[0][1] + '|' + o.sets.map(s => s[0].map(t => t.join())).join(';') + RC.ph[i])"); check('no two spheres have the same threads', len(set(q)) == 4, q)
+    at(pg, 5, 0); frames(pg); q = ev(pg, PRICE); check('a frame with the figures: still 20 strokes, one copy more', q[0] == 20 and q[1] == 0 and q[2] <= 4, q)
+    q = ev(pg, """(() => { const t = `function f(a) {
+  if (a) {
+    b();
+  } else if (c) {
+    for (;;) d();
+  } else {
+    e();
+  }
+  for (const x of a) {
+    if (x) y();
+  }
+  // if a comment
+  const g = () => {
+    while (1) h();
+  };
+  do {
+    i();
+  } while (a);
+  switch (a) {
+    case 1: return 2;
+  }
+  return a;
+}`; return railBlocks(t.split('\\n'), railParse(t, 'ts').list, 0).map(b => [b.k, b.a, b.b]); })()"""); check('the blocks of a body: the outer ones, not those of the function inside, no short return', q == [['if', 1, 2], ['if', 3, 7], ['loop', 8, 10], ['loop', 15, 17], ['if', 18, 20]], q)
+    check('at most 12 figures', ev(pg, "(() => { const t = 'function f(a) {\\n' + '  if (a) b();\\n'.repeat(40) + '}'; return railBlocks(t.split('\\n'), railParse(t, 'ts').list, 0).length; })()") == 12)
+    pg.set_viewport_size({'width': 1440, 'height': 700}); waits(pg, "RP.ih === 700 && RC.builds === RP.builds", 'the lower window'); q1 = ev(pg, SIZE); check('a lower window: the spheres are lower, one width, the longer the taller', tall(q1) and q1[3][1] < ev(pg, "420"), q1); pg.set_viewport_size({'width': 1440, 'height': 900}); waits(pg, "RP.ih === 900 && RC.builds === RP.builds", 'the window again')
+    # a body that has grown under the open tree: nothing jumps while it is seen, the new size when it is opened again
+    h = ev(pg, "RC.T[0].h"); at(pg, 5, 0); ev(pg, "document.execCommand('insertText', false, '\\n'.repeat(12))") ; time.sleep(.5); at(pg, 7, 0); ev(pg, "document.execCommand('insertText', false, '  x();\\n'.repeat(12))"); time.sleep(.5); same = ev(pg, "RC.T[0].h") == h; shut(pg); wait(pg, AWAY, 'closed'); tree(pg, n=4); check('a body that has grown: its sphere is the taller when the tree is opened again', same and tall(ev(pg, SIZE)), [h, ev(pg, SIZE)])
+    tree(pg, 'four.ts', 4)
+    q = ev(pg, "[...'0123'].map(i => RP.rows[i].firstChild.getBoundingClientRect().top)"); check('functions of the top level stand apart', all(b - a >= 112 for a, b in zip(q, q[1:])), q)
     first = "starts[RAIL.list[%d].a]"
     for i in (0, 3):
         ev(pg, f"ta.focus(); ta.setSelectionRange({first % i}, {first % i}); draw()"); waits(pg, f"RAIL.cur === {i}", 'the row')

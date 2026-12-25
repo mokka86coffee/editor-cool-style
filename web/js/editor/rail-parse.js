@@ -147,3 +147,22 @@ function railCall(t) {
   const f = /\bfunction\s*\*?\s*([\w$]+)\s*\(/.exec(m[2]), name = m[1].replace(/\s+/g, '');
   return { name: f ? name + ' (' + f[1] + ')' : name, k: 'c', body: '(' };
 }
+// the conditions, loops and returns of three lines or more right in the body of the block i (not those inside another one of them or in a block of `list` inside it), by the
+// indents of the lines: [{ k: 'if' | 'loop' | 'ret', a, b }], 12 at most, the longest. lines: the text of the file by lines. For the figures in the spheres (rail-cocoon.js).
+const RAIL_BL = /^(?:\}\s*)?(?:else\s+)?(if|switch|select|for|while|do|return)\b/, RAIL_ELIF = /^(?:\}\s*)?else\s+if\b/;
+function railBlocks(lines, list, i) {
+  const o = list[i], end = Math.min(o.b, lines.length), out = []; let q = i + 1;
+  for (let n = o.a + 1; n < end; n++) {
+    while (q < list.length && list[q].b < n) q++; if (q < list.length && list[q].a <= n && list[q].b <= o.b) { n = list[q].b; continue; }
+    const m = RAIL_BL.exec(lines[n].trimStart()); if (!m) continue;
+    const ind = railIndent(lines[n]); let e = n, j = n + 1;
+    for (; j < end; j++) {
+      const t = lines[j].trim(); if (!t) continue; if (railIndent(lines[j]) > ind) { e = j; continue; }
+      if (RAIL_ELIF.test(t) || !/^[)}\]{]/.test(t)) break;                                  // the next one of the chain, or a line after a body with no closer of its own
+      e = j; if (!/[{(]$/.test(t)) break;                                                   // `} else {`, `) {`: it goes on
+    }
+    if (m[1] !== 'return' || e - n >= 2) out.push({ k: m[1] === 'return' ? 'ret' : /^(if|s)/.test(m[1]) ? 'if' : 'loop', a: n, b: e });
+    n = e;
+  }
+  return out.length <= 12 ? out : out.map((b, j) => [b, j]).sort((x, y) => (y[0].b - y[0].a) - (x[0].b - x[0].a) || x[1] - y[1]).slice(0, 12).sort((x, y) => x[1] - y[1]).map(x => x[0]);
+}
