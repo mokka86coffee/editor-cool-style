@@ -27,7 +27,7 @@ var (
 	fixMissingWait = 1200 * time.Millisecond
 	fixLintWait    = 4 * time.Second
 	fixSearchWait  = 200 * time.Millisecond // the search in the files on a save, within fixImportsWait
-	askSearchWait  = time.Second            // … for the list of places: nobody waits for it
+	askSearchWait  = time.Second            // … for the list of places: nobody waits for it (tsImports)
 	importPickWait = 4 * time.Second        // the user has clicked and waits for this one import
 )
 

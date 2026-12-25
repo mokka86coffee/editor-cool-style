@@ -120,6 +120,16 @@ function dgPop(m) {                                                             
   const asks = diAsk(list), html = !seen ? '' : (place ? dgOval(x0, x1, Y, dgSev(m), 0) : '') + `<div id="dgPop" style="${dgUnder(Math.max(L, x0 - DG_GAP[2]), x1, Y, L, R, T, B, diHigh(asks))}">${diHtml(one, asks)}</div>`;
   clearTimeout(dgTm); dgPut({ html: dgFrame(f, html), sev: dgSev(m), live: { f, y: Y } }, { m, list });
 }
+function dgGrow() {                                                                        // the places to import from have come after the errors (dgPlaces, diag.js): their plate goes under the error in the open window
+  const o = dgOn, p = o && o.doc === cur && $('dgPop'), one = p && p.querySelector('.one'); if (!one || o.items && o.i < 0 || dgPick || p.contains(getSelection().anchorNode)) return;   // a text being selected is not written anew: the plate is there when the window opens again
+  o.html = null; if (o.items && !o.under) return dgSeat(o);                                // beside the phrase
+  const er = p.querySelector('.dg-er'), f = edBody.getBoundingClientRect(), a = one.getBoundingClientRect(), w = p.getBoundingClientRect(), s = p.style, over = !!s.bottom, B = Math.min(f.bottom, innerHeight) - 4;
+  p.innerHTML = diHtml((er || p).innerHTML, diAsk(o.items ? [o.items[o.i]] : o.list));     // under its place the error stays where it is; a window over its place (low in the code) keeps its lower edge and grows up: the plate never lies on the word under the mouse
+  s.translate = 'none'; s.left = '0'; s.maxWidth = Math.min(DG_POP[0], Math.min(f.right, innerWidth) - 6 - w.left) + 'px'; s.left = a.left - p.querySelector('.one').getBoundingClientRect().left + 'px';
+  if (over || p.scrollHeight <= p.clientHeight && p.getBoundingClientRect().bottom <= B) return;
+  if (o.items) return dgSeat(o);                                                           // no room under it: over it, as when it opens
+  dgPop(o.m); if (!dgIn && o.m !== dgPin) dgWait(DG_T.linger, () => dgPin ? dgPop(dgPin) : dgOff());
+}
 const dgAt = () => [edBody.scrollTop, edBody.scrollLeft], dgSize = () => edBody.clientWidth + ' ' + edBody.clientHeight;
 const dgSized = () => { if (dgOn && dgOn.size !== dgSize()) dgOff(); };                    // the notice of a scroll or a size may come late, about what was there before the picture: then it stays
 function dgMoved() {                                                                       // a scroll of the code, once per frame: no layout is read but the scroll itself

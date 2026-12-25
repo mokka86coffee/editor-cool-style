@@ -29,7 +29,7 @@ type request struct {
 	Root   string          `json:"root"`   // all but the commands marked anywhere: the folder the page has open, as hello and chroot named it in "dir"
 	Qual   string          `json:"qual"`   // def: what stands before the dot, for a.b
 	From   string          `json:"from"`   // gitdiff: the old name of a renamed file
-	Src    string          `json:"src"`    // def: the text of the file as the page has it, when it is not saved; diag: "ts" or "lint"
+	Src    string          `json:"src"`    // def: the text of the file as the page has it, when it is not saved; diag: "ts", "lint" or "imports"
 	Buf    bool            `json:"buf"`    // def: src is sent, even when it is the empty string
 	Col    int             `json:"col"`    // complete, completeApply: the caret's column, 1-based, in UTF-16 units
 	Prefix string          `json:"prefix"` // complete: the part of the name before the caret
@@ -162,7 +162,7 @@ var commands = map[string]command{
 	"importApply": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
 		return s.importApply(r, root)
 	}},
-	// path, text, mtime, src; messages of TypeScript or ESLint about a saved file (diag.go)
+	// path, text, mtime, src; messages of TypeScript or ESLint about a saved file, or the places to import its missing names from (diag.go)
 	"diag": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
 		return s.diag(r, root)
 	}},

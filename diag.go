@@ -32,7 +32,8 @@ type diagItem struct {
 
 var diagWait = 4 * time.Second // a ready service answers in this time, or the page gets "busy"
 
-// diag: {path, src: "ts"|"lint", mtime} → {state, items, mtime}. The page asks
+// diag: {path, src: "ts"|"lint"|"imports", mtime} → {state, items, mtime}
+// ("imports": tsImports, {state, ask, askCut, mtime}). The page asks
 // only after a save, and names the file by the mtime the save gave: the text is
 // read from the disk, and mtime in the answer says so. When the file has changed
 // since, the state is "stale", with no mtime, and the page asks again with text
@@ -42,7 +43,7 @@ func (s *server) diag(r *request, root string) map[string]any {
 	if err != nil {
 		return fail(err.Error())
 	}
-	ask := map[string]func(root, p, text string) map[string]any{"ts": tsDiag, "lint": lintDiag}[r.Src]
+	ask := map[string]func(root, p, text string) map[string]any{"ts": tsDiag, "lint": lintDiag, "imports": tsImports}[r.Src]
 	if ask == nil {
 		return fail("unknown src")
 	}
@@ -75,9 +76,9 @@ func savedText(p string, mtime int64) (string, bool) {
 	return strings.ReplaceAll(string(b), "\r\n", "\n"), true
 }
 
-// tsDiag gives the messages of the TypeScript service and, in ask, the places
-// to import its missing names from (as fix does): here the slow part, the
-// check of the file, is done, however long it took.
+// tsDiag gives the messages of the TypeScript service, as soon as it has them.
+// more: some names are missing, and the places to import them from are to be
+// asked for with src "imports" (tsImports), which can take seconds.
 func tsDiag(root, p, text string) map[string]any {
 	res := map[string]any{"ok": true, "state": "none", "items": []diagItem{}}
 	sv := tsFor(root, p)
@@ -119,8 +120,28 @@ func tsDiag(root, p, text string) map[string]any {
 		}
 	}
 	res["items"] = items
-	end = time.Now().Add(fixMissingWait)
-	_, state, asks := fixMissing(sv, p, text, sem, end, end.Add(askSearchWait), false)
+	if sem == nil { // refused: what the save gave the page is all there is
+		res["askCut"] = true
+		return res
+	}
+	if names, _ := missingNames(sv, p, text, sem, end); len(names) > 0 {
+		sv.keepSem(p, text, sem)
+		res["more"] = true
+	}
+	return res
+}
+
+// tsImports gives, in ask, the places to import the missing names of text from
+// (as fix does). The check of the file is the one tsDiag has just had.
+func tsImports(root, p, text string) map[string]any {
+	res := map[string]any{"ok": true, "state": "none"}
+	sv := tsFor(root, p)
+	if sv == nil {
+		return res
+	}
+	res["state"] = "ready"
+	end := time.Now().Add(fixMissingWait)
+	_, state, asks := fixMissing(sv, p, text, sv.keptSem(p, text), end, end.Add(askSearchWait), false)
 	if asks = askPlaces(text, asks); len(asks) > 0 {
 		res["ask"] = asks
 	}
@@ -128,6 +149,28 @@ func tsDiag(root, p, text string) map[string]any {
 		res["askCut"] = true
 	}
 	return res
+}
+
+// tsSem is the last semantic check with missing names: of which file and text.
+type tsSem struct {
+	file, text string
+	resp       *tsResp
+}
+
+func (sv *tsService) keepSem(file, text string, resp *tsResp) {
+	sv.mu.Lock()
+	sv.sem = tsSem{file, text, resp}
+	sv.mu.Unlock()
+}
+
+// keptSem gives the kept check of this very text, nil when it is of another.
+func (sv *tsService) keptSem(file, text string) *tsResp {
+	sv.mu.Lock()
+	defer sv.mu.Unlock()
+	if sv.sem.file != file || sv.sem.text != text {
+		return nil
+	}
+	return sv.sem.resp
 }
 
 // One ESLint host per project, for the current root only, started when the

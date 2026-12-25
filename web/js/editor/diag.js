@@ -26,13 +26,19 @@ function dgAsk(d, dg, src, tries, full) {                                       
     if (r.state === 'starting' && tries < 3) { setTimeout(() => d.dg === dg && dgAsk(d, dg, src, tries + 1, full), 1500); return; }
     if (r.state === 'busy') return dgCame(d, dg);                                                        // no news: what is shown stays
     if (r.state !== 'starting' && r.state !== 'stale' && !r.err) dg.got.push(src);         // it has read the saved text: an empty list means no errors
-    if (src === 'ts' && r.state === 'ready') {                                                       // where its missing names can come from (diag-import.js); askCut: there was no time for all, what the save gave is better
-      if (!r.askCut || !(FIX_ASK.get(d.path) || []).length) FIX_ASK.set(d.path, r.ask || []);
-    }
+    if (src === 'ts' && r.state === 'ready') { if (r.more) dgPlaces(d, dg, full); else if (!r.askCut) diKeep(d.path); }   // more: some names are missing, where they can come from is a longer search, the errors do not wait for it
     dg[src] = r.items || []; dg.at = performance.now(); dgIndex(dg);
     if (d === cur) queueDraw();
     dgCame(d, dg);
   }).catch(() => dgCame(d, dg));
+}
+function dgPlaces(d, dg, full) {                                                            // the places to import the missing names from (diag-import.js), into the open window too; the errors are on the screen by now
+  call('diag', full ? { path: d.path, text: dg.text, src: 'imports' } : { path: d.path, mtime: dg.mtime, src: 'imports' }).then(r => {
+    if (d.dg !== dg) return;                                                               // a later save asks for its own
+    if (!full && r.mtime !== dg.mtime) return dgPlaces(d, dg, true);
+    if (r.state !== 'ready' || r.askCut && (FIX_ASK.get(d.path) || []).length) return;     // askCut: there was no time for all, what the save gave is better
+    if (diKeep(d.path, r.ask) && d === cur) dgGrow();
+  }).catch(() => {});                                                                      // no answer: the errors stay as they are
 }
 const dgText = m => m.msg.replace(/\s*\n\s*/g, ' ');
 function dgIndex(dg) {                                                                     // by: line → its messages, the heaviest first; all: each message once, by line, weight, column

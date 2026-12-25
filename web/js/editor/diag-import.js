@@ -1,10 +1,14 @@
 'use strict';
 // ---- «нет имени X» with places to import X from: the list of them in the window of the error (#dgPop, diag-show.js) ----
-// The places come with the last save and with the answer of TypeScript after it (`FIX_ASK`, tools/format.js, editor/diag.js), each name once, so an error finds its own by the name alone: ESLint and prettier may have
+// The places come with the last save and, by themselves, after the errors of TypeScript (`FIX_ASK`, written by `diKeep` alone; tools/format.js, `dgPlaces` in editor/diag.js), each name once, so an error finds its own by the name alone: ESLint and prettier may have
 // moved its line. A click on a row asks the server for the import (op importApply) and puts it into the buffer as one step of undo; nothing is saved.
 // At rest there is nothing here: the rows are a part of the window's html, the click and the press come from the layer's own listeners.
 const DI_ROWS = 6, DI_NAME = /^(?:Cannot find (?:name|namespace)|No value exists in scope for the shorthand property) '(.+?)'|^'(.+?)' is not defined/;
 let diBusy = false;                                                                        // a picked import is on its way: one at a time
+function diKeep(path, asks) {                                                              // the places of a file; true when they are others than it had
+  const was = JSON.stringify(FIX_ASK.get(path) || []); if (asks && asks.length) FIX_ASK.set(path, asks); else FIX_ASK.delete(path);
+  return JSON.stringify(asks || []) !== was;
+}
 function diAsk(list) {                                                                     // what the errors of one window can import: records of FIX_ASK, each once
   const all = cur && FIX_ASK.get(cur.path); if (!all || !all.length) return [];
   const names = new Set(list.map(m => DI_NAME.exec(dgText(m.from || m))).map(x => x && (x[1] || x[2])));
@@ -21,7 +25,7 @@ async function diPick(row) {                                                    
     const no = 'не получилось, сохрани ещё раз'; if (!row.isConnected) return flash(no);
     row.parentNode.innerHTML = `<u>${no}</u>`; if (dgOn) dgOn.html = null; return;          // the phrase opened again has its rows again
   }
-  const left = FIX_ASK.get(d.path).filter(x => x.name !== a.name); if (left.length) FIX_ASK.set(d.path, left); else FIX_ASK.delete(d.path);
+  diKeep(d.path, (FIX_ASK.get(d.path) || []).filter(x => x.name !== a.name));
   dgOff(); diPut(v, r.edits);
 }
 function diPut(v, edits) {                                                                 // the edits (places in v) as one step of undo; the caret and the lines in view stay where they were

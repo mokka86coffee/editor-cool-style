@@ -55,6 +55,7 @@ type tsService struct {
 	launching bool           // launch is under way
 	noNode    bool           // node was not found: "none" from now on
 	saves     map[string]int // by file: how many times it was saved (newSave)
+	sem       tsSem          // for the search of imports that follows the messages (diag.go)
 }
 
 type tsFile struct {

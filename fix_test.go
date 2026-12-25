@@ -252,7 +252,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
 			if res := s.fix(c, &request{Path: "a.ts", Text: src}, root); res["same"] != true || !strings.Contains(askOf(res), `[{"source":"./hooks","label":"hooks"}]`) {
 				t.Errorf("silent %s, found in the files: %#v", q.silent, res)
 			}
-			if d := s.diag(&request{Path: "a.ts", Text: src, Src: "ts"}, root); d["askCut"] != true {
+			if d := s.diag(&request{Path: "a.ts", Text: src, Src: "imports"}, root); d["askCut"] != true {
 				t.Errorf("silent %s, diag: %#v", q.silent, d)
 			}
 		}
@@ -329,7 +329,7 @@ func TestFixMissingReal(t *testing.T) {
 			continue
 		}
 		// the messages of the same text name the places too, and the picked one gives the same import
-		d := s.diag(&request{Path: rel, Text: text, Src: "ts"}, root)
+		d := s.diag(&request{Path: rel, Text: text, Src: "imports"}, root)
 		asks, _ := d["ask"].([]fixAsk)
 		if len(asks) != 1 || asks[0].Name != q.name || asks[0].Line != 4 || asks[0].Col != 18 {
 			t.Errorf("%s: diag %#v", q.name, d)
@@ -511,10 +511,56 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
 	}
 	writeTo(t, filepath.Join(lib, "asked"), "")
 	d = ask()
-	if items := d["items"].([]diagItem); len(items) != 1 || d["askCut"] != nil || !strings.Contains(askOf(d), `[{"source":"./hooks","label":"hooks"}]`) {
+	if items := d["items"].([]diagItem); len(items) != 1 || d["more"] != true || d["ask"] != nil {
+		t.Errorf("diag: %#v", d)
+	}
+	d = s.diag(&request{Path: "a.ts", Text: src, Src: "imports"}, root)
+	if d["state"] != "ready" || d["askCut"] != nil || !strings.Contains(askOf(d), `[{"source":"./hooks","label":"hooks"}]`) {
 		t.Errorf("diag: %#v", d)
 	}
 	if n := strings.Count(read(t, filepath.Join(lib, "asked")), "semanticDiagnosticsSync"); n != 1 {
 		t.Errorf("semanticDiagnosticsSync asked %d times, want 1", n)
+	}
+}
+
+// TestDiagBeforeImports (D369): the errors of a save do not wait for the search
+// of the places to import its missing names from; those come with src
+// "imports". A text without missing names has nothing more to ask.
+func TestDiagBeforeImports(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("no node")
+	}
+	s, _, root := saveEnv(t)
+	lib := filepath.Join(root, "node_modules", "typescript", "lib")
+	writeTo(t, filepath.Join(root, "node_modules", "typescript", "package.json"), `{"version":"5.9.0"}`)
+	writeTo(t, filepath.Join(lib, "tsserver.js"), `let code = 2304;
+require('readline').createInterface({ input: process.stdin }).on('line', l => {
+  const m = JSON.parse(l), a = m.arguments || {}; if (/b\.ts$/.test(a.file || '')) code = 2322; else if (a.file) code = 2304;
+  const body = { semanticDiagnosticsSync: [{ start: { line: 1, offset: 18 }, end: { line: 1, offset: 32 }, code, category: 'error', text: 'no name' }] };
+  const b = JSON.stringify({ seq: 0, type: 'response', request_seq: m.seq, success: true, body: body[m.command] || [] });
+  setTimeout(() => process.stdout.write('Content-Length: ' + (b.length + 1) + '\r\n\r\n' + b + '\n'), m.command === 'getCodeFixes' ? 700 : 0);
+});
+`)
+	t.Cleanup(tsStopAll)
+	put(t, filepath.Join(root, "hooks.ts"), "export const useForceUpdate = () => 1;\n")
+	src := "export const x = useForceUpdate();\n"
+	ask := func(path, src2 string) (map[string]any, time.Duration) {
+		t0 := time.Now()
+		return s.diag(&request{Path: path, Text: src, Src: src2}, root), time.Since(t0)
+	}
+	d, took := ask("a.ts", "ts")
+	for end := time.Now().Add(20 * time.Second); d["state"] != "ready" && time.Now().Before(end); d, took = ask("a.ts", "ts") {
+		time.Sleep(50 * time.Millisecond)
+	}
+	d, took = ask("a.ts", "ts")
+	if items, _ := d["items"].([]diagItem); len(items) != 1 || d["more"] != true || d["ask"] != nil || took > 400*time.Millisecond {
+		t.Errorf("the errors: %v, %#v", took, d)
+	}
+	d, took = ask("a.ts", "imports")
+	if d["items"] != nil || !strings.Contains(askOf(d), `[{"source":"./hooks","label":"hooks"}]`) || took < 600*time.Millisecond {
+		t.Errorf("the places: %v, %#v", took, d)
+	}
+	if d, _ = ask("b.ts", "ts"); len(d["items"].([]diagItem)) != 1 || d["more"] != nil {
+		t.Errorf("no missing names: %#v", d)
 	}
 }

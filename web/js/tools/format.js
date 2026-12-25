@@ -73,7 +73,7 @@ async function fmtAsk(d, text) {
     if (e.message === 'unknown command') { fmtGone = true; return [now(), 'сервер без формата']; }
     return [now(), e.message === 'cancelled' ? 'отменён более новым' : e.message];
   }
-  if (op === 'fix') FIX_ASK.set(d.path, r.ask || []);
+  if (op === 'fix') diKeep(d.path, r.ask);
   const slow = fmtSlow(r.steps);
   if (r.same) return [now(), '', slow];
   if (typeof r.text !== 'string') return [now(), 'пустой ответ'];
