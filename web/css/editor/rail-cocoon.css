@@ -9,7 +9,7 @@
 #rcWay { position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity .12s; }
 #rcOval { position: absolute; left: 16px; top: 0; pointer-events: none; opacity: 0; transition: opacity .12s; }   /* left: that of the text in #hl (code.css) */
 #rcWay.on, #rcOval.on { opacity: 1; transition: opacity .3s; }
-#railLink { position: absolute; left: 0; top: 0; overflow: visible; fill: none; stroke: url(#rcInk); stroke-width: .9; }
+#railLink { position: absolute; left: 0; top: 0; overflow: visible; fill: none; stroke: url(#rcInk); stroke-width: .7; }
 #rcOval img { display: block; }
 .rc-sp { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; opacity: 0; background: radial-gradient(circle closest-side, rgba(255,226,190,1), rgba(255,226,190,0)); }
 #railLink, #rcOval img { opacity: .16; } .hot > :is(#railLink, img) { opacity: 1; }   /* dim at rest, bright under the mouse; the way between them: rcFade */

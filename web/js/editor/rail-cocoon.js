@@ -7,39 +7,37 @@
 // multiplications a point. The loop stands while there is nothing to see (rcOn) and reads no layout. #rcSpark: the line of the caret, one transform.
 // All lie in #rcArt inside the scrolled list, under the rows, and go with it. The shape is the owner's sample (Документация/Модули/Дерево функций).
 // The thread from the current function to its name in the code and the oval round that name: the second half of the file (RL).
-// NX is the one number for «wider or narrower»: where the names of the top level start. The cocoon follows it, its left edge stays where it is.
+// The look is the owner's choice of 25.12 («Б»): the top level is coral, as the errors, and narrow; what is inside it is blue and lilac. One cocoon is always lit (rcNear).
+// AX: the axis; W0: half of the widest cocoon; NX: where the names of the top level start; DS: the step of a level.
 // The heights, in rows (RP.ROW, 34px): STEP: from a name to the next one inside a function of the top level; TAIL: how far its cocoon goes on
 // below the last row of what is in it. In px: MINH: the lowest cocoon of the top level; GAP: between two cocoons of the top level; AIR: free room over the first and under the last one, for their light.
-const RC = { NX: 74, STEP: 1.5, TAIL: 1, MINH: 135, GAP: 8, AIR: 38, M: 40, HUE: ['120,214,200', '126,170,255', '182,152,242'], WARM: '255,226,190',      // M: how far the canvases go left of the list, room for the glow
-  lw: 0, geo: null, hov: -1, builds: -1, end: [], w: 0, h: 0, dpr: 0, sel: -2, box: null, ln: -1, list: null,
+const RC = { AX: 29, W0: 40, NX: 97, DS: 18, STEP: 1.75, TAIL: 1.7, MINH: 165, GAP: 12, AIR: 38, M: 76, HUE: ['255,118,92', '126,170,255', '182,152,242'], WARM: '255,226,190',      // M: how far the canvases go left of the list, room for the glow
+  lw: 0, hov: -1, builds: -1, end: [], w: 0, h: 0, dpr: 0, sel: -2, box: null, ln: -1, list: null,
   PAD: 150, vh: 0, st: 0, y0: 0, H: 0, T: [], ph: [], lit: [], up: new Set(), raf: 0, last: 0, draws: 0, lits: 0, ms: 0, frames: 0, ft: 0 };   // hov: the function under the mouse; vh, st: the height of the list and its scroll; y0, H: the place of the live canvas; T, ph, lit: the shape, the phase and the brightness of each cocoon; draws, lits, ms, frames, ft: the paintings and their time, for the tests
 rpList.insertAdjacentHTML('afterbegin', '<div id="rcArt" aria-hidden="true"><canvas id="rcDim" width="0" height="0"></canvas><canvas id="rcLit" width="0" height="0"></canvas><canvas id="rcLive" width="0" height="0"></canvas><i id="rcSpark"></i></div>');
 const rcArt = rpList.firstChild, [rcDim, rcLitCv, rcLive, rcSpark] = rcArt.children;       // #rail is out of the document till it is shown
 rpList.style.marginLeft = -RC.M + 'px'; rpList.style.paddingLeft = RC.M + 'px';
 const rcMix = (a, b, t) => a + (b - a) * t, rcClamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const rcHash = i => { const q = Math.sin(i * 127.1 + 11.3) * 43758.5; return q - Math.floor(q); };
-function rcGeo(lw) {                                                                          // the measures for a list lw px wide: 189 in a window of 1280, 264 in the whole-window view
-  const t = rcClamp((lw - 189) / 75, 0, 1), NX = RC.NX + 6 * t, W0 = NX / 2 + 1, g = { t, NX, DS: 12 + 6 * t, W0, AX: NX - 10 - W0 };   // W0: half of the widest cocoon; AX: the axis
-  rpEl.style.setProperty('--rc-nx', NX + 'px'); rpEl.style.setProperty('--rc-ds', g.DS + 'px');
-  return g;
-}
+rpEl.style.setProperty('--rc-nx', RC.NX + 'px'); rpEl.style.setProperty('--rc-ds', RC.DS + 'px');
+const rcNear = () => { if (RAIL.cur >= 0) return RAIL.cur; let k = -1; RAIL.list.forEach((o, i) => { if (!o.d && (k < 0 || o.a <= RAIL.ln)) k = i; }); return k; };   // the function that is lit: that of the caret; the caret outside the functions: the nearest one of the top level above it, or the first
 function rcEnds(L) { const end = []; for (let i = L.length - 1; i >= 0; i--) { let e = i; while (e + 1 < L.length && L[e + 1].d > L[i].d) e = end[e + 1]; end[i] = e; } return end; }   // the last row of all that is in the function
 function rcGlow(g, x, y, rx, ry, c, a) {
   g.save(); g.translate(x, y); g.scale(rx / ry, 1); const f = g.createRadialGradient(0, 0, 0, 0, 0, ry);
-  f.addColorStop(0, `rgba(${c},${a})`); f.addColorStop(1, `rgba(${c},0)`); g.fillStyle = f; g.fillRect(-ry, -ry, 2 * ry, 2 * ry); g.restore();
+  for (const [u, k] of [[0, 1], [.3, .55], [.6, .17], [1, 0]]) f.addColorStop(u, `rgba(${c},${a * k})`); g.fillStyle = f; g.fillRect(-ry, -ry, 2 * ry, 2 * ry); g.restore();
 }
-const rcSpan = i => { const e = RC.end[i], d = RP.list[i].d, a0 = RP.y[i] + 2, a1 = d ? RP.y[e] + Math.round(RC.STEP * RP.ROW) - 2 : (e + 1 < RP.list.length ? RP.y[e + 1] - RC.GAP : RP.y[e + 1]) - 2; return [a0, a1, Math.min(90, (a1 - a0) * .6 + 12)]; };   // top, bottom, the radius of the glow
+const rcSpan = i => { const e = RC.end[i], d = RP.list[i].d, a0 = RP.y[i] + 2, a1 = d ? RP.y[e] + Math.round(RC.STEP * RP.ROW) - 2 : (e + 1 < RP.list.length ? RP.y[e + 1] - RC.GAP : RP.y[e + 1]) - 2; return [a0, a1, Math.min(170, (a1 - a0) * .6 + 50, d ? 170 : (a1 - a0) / 2 + RC.AIR)]; };   // top, bottom, the radius of the glow
 function rcShape(L, i) {                                                                       // the cocoon i: the points of its threads as A·sin(phase) + B·cos(phase) at the heights Y
-  const { t, W0 } = RC.geo, d = L[i].d, [a0, a1] = rcSpan(i), h = a1 - a0, w = d ? Math.min(W0 * .4, h * .32) : Math.min(W0, h / 3.6);   // the lowest ones as in the sample: about twice as tall as wide
-  const n = Math.round(d ? 7 + 2 * t : 14 + 3 * t), N = rcClamp(Math.round(h / 6), 12, 44), A = [], B = [], Y = [], white = [], own = [];
+  const d = L[i].d, [a0, a1] = rcSpan(i), h = a1 - a0, w = d ? Math.min(16.4, h * .32) : Math.min(RC.W0, 14 + h * .09);   // the top level is narrow: nearly three times as tall as wide, the tall ones five
+  const n = d ? 9 : 17, N = rcClamp(Math.round(h / 7.5), 12, 44), A = [], B = [], Y = [], white = [], own = [];
   for (let m = 0; m <= N; m++) { const u = m / N, e = w * Math.pow(Math.max(0, Math.sin(Math.PI * u)), .62); A.push(e * Math.cos(u * 2.6)); B.push(e * Math.sin(u * 2.6)); Y.push(rcMix(a0, a1, u)); }
   for (let j = 0; j < n; j++) (rcHash(i * 20 + j) < .22 ? white : own).push(j / n * 2 * Math.PI);   // about a fifth of the threads are nearly white
   return { a0, a1, h, w, A, B, Y, sets: [[white, 'rgb(232,246,250)'], [own, `rgb(${RC.HUE[Math.min(2, d)]})`]] };
 }
 function rcStill(g, L, i, k, glow, hot) {                                                      // what stands still of a cocoon: the light round it, the lead to the name, the dot; k: the brightness, glow: that of the light
-  const { AX, NX, DS } = RC.geo, d = L[i].d, c = RC.HUE[Math.min(2, d)], X = RC.M + AX, [a0, a1, r] = rcSpan(i), { h, w } = RC.T[i];
+  const { AX, NX, DS } = RC, d = L[i].d, c = RC.HUE[Math.min(2, d)], X = RC.M + AX, [a0, a1, r] = rcSpan(i), { h, w } = RC.T[i];
   if (glow) rcGlow(g, X, (a0 + a1) / 2, Math.min(r, X), r, c, glow);
-  const zx = RC.M + NX + d * DS - 8, zy = RP.y[i] + RP.pt[i] + 11, ax = X + w * .8, ay = rcClamp(zy, a0 + h * .2, a1 - h * .2), lx = zx - ax, f = g.createLinearGradient(ax, 0, zx, 0);
+  const zx = RC.M + NX + d * DS - 12, zy = RP.y[i] + RP.pt[i] + 11, ax = X + w * .8, ay = rcClamp(zy, a0 + h * .2, a1 - h * .2), lx = zx - ax, f = g.createLinearGradient(ax, 0, zx, 0);
   f.addColorStop(0, `rgba(${c},${.3 * k})`); f.addColorStop(1, `rgba(${c},${.8 * k})`); g.strokeStyle = f; g.lineWidth = 1;
   g.beginPath(); g.moveTo(ax, ay); g.bezierCurveTo(ax + lx * .3, ay, zx - lx * .35, zy, zx, zy); g.stroke();
   if (hot) rcGlow(g, zx, zy, 17, 17, c, .55 * k);
@@ -48,13 +46,13 @@ function rcStill(g, L, i, k, glow, hot) {                                       
 }
 function rcSize(c, D) { c.width = Math.round(RC.w * D); c.height = Math.round(RC.h * D); c.style.width = RC.w + 'px'; c.style.height = RC.h + 'px'; const g = c.getContext('2d'); g.setTransform(c.width / RC.w, 0, 0, c.height / RC.h, 0, 0); g.lineCap = 'round'; g.globalCompositeOperation = 'lighter'; return g; }   // a new size clears the canvas
 function rcBuild() {                                                                          // the common picture, whole; the bright layer is empty after it
-  const t0 = performance.now(), L = RP.list, { AX, NX, DS } = RC.geo; RC.st = rpList.scrollTop;   // a box put into the document again starts from its top
+  const t0 = performance.now(), L = RP.list, { AX, NX, DS } = RC; RC.st = rpList.scrollTop;   // a box put into the document again starts from its top
   RC.end = rcEnds(L); RC.w = Math.ceil(RC.M + NX + Math.max(3, ...L.map(o => o.d)) * DS + 10); RC.h = RP.y[L.length] + RC.AIR; RC.dpr = devicePixelRatio || 1;
   const D = Math.min(RC.dpr, 2, Math.sqrt(1.6e6 / (RC.w * RC.h)));                            // 1.6 Mpx at most: a very long tree gets a slightly softer picture
   RC.T = L.map((o, i) => rcShape(L, i)); RC.ph = L.map((o, i) => RC.ph[i] ?? .66); RC.lit = L.map(() => 0); RC.up = new Set(); RC.hov = -1;
   rcArt.style.width = RC.w + 'px'; rcArt.style.height = RC.h + 'px'; rcSize(rcLitCv, D);
   const g = rcSize(rcDim, D); g.lineWidth = .8; g.strokeStyle = `rgba(${RC.HUE[0]},.25)`; g.beginPath(); g.moveTo(RC.M + AX, 0); g.lineTo(RC.M + AX, RC.h); g.stroke();
-  for (let i = 0; i < L.length; i++) rcStill(g, L, i, .36, 0, false);
+  for (let i = 0; i < L.length; i++) rcStill(g, L, i, .3, 0, false);
   RC.H = 0; rcWindow();
   RC.builds = RP.builds; RC.sel = -2; RC.box = null; RC.list = null; RC.draws++; RC.ms = performance.now() - t0;
 }
@@ -64,23 +62,23 @@ function rcLit(s) {                                                             
   if (s < 0 || s >= L.length) return;
   let y0 = Infinity, y1 = 0; const up = []; for (let p = L[s].p; p >= 0; p = L[p].p) up.unshift(p); RC.up = new Set(up);
   const one = (i, k, glow, hot) => { const [a0, a1, r] = rcSpan(i), m = (a0 + a1) / 2; y0 = Math.min(y0, a0 - 12, m - r - 1); y1 = Math.max(y1, a1 + 1, m + r + 1); rcStill(g, L, i, k, glow, hot); };
-  for (const p of up) one(p, .82, .124, false); one(s, 1.1, .2, true);
+  for (const p of up) one(p, .95, .26, false); one(s, 1.1, .42, true);
   RC.box = [y0, y1]; RC.lits++;
   if (!still) rcLitCv.animate([{ opacity: .35 }, { opacity: 1 }], { duration: 250, easing: 'ease-out' });
 }
 function rcWindow() {                                                                         // the live canvas over the seen part of the list: moved only when the scroll comes to its edge
   const H = Math.min(RC.h, RC.vh + 2 * RC.PAD), out = RC.st < RC.y0 || RC.st + RC.vh > RC.y0 + RC.H; if (!RC.vh || H === RC.H && (!out || H === RC.h)) return;
   if (H !== RC.H) { const D = Math.min(RC.dpr, 2), g = (rcLive.width = Math.round(RC.w * D), rcLive.height = Math.round(H * D), rcLive.getContext('2d')); RC.H = H;
-    rcLive.style.width = RC.w + 'px'; rcLive.style.height = H + 'px'; g.lineCap = 'round'; g.lineWidth = .8; g.globalCompositeOperation = 'lighter'; }
+    rcLive.style.width = RC.w + 'px'; rcLive.style.height = H + 'px'; g.lineCap = 'round'; g.lineWidth = .65; g.globalCompositeOperation = 'lighter'; }
   RC.y0 = Math.round(rcClamp(RC.st - RC.PAD, 0, RC.h - H)); rcLive.style.top = RC.y0 + 'px'; rcThreads(0);
 }
 function rcThreads(dt) {                                                                      // the threads of the cocoons in the live canvas, dt seconds later; 0: as they stand, the brightness at once
-  const g = rcLive.getContext('2d'), X = RC.M + RC.geo.AX, e = dt ? 1 - Math.exp(-dt * 9) : 1, kx = rcLive.width / RC.w, ky = rcLive.height / RC.H, b = RC.y0 + RC.H;
+  const g = rcLive.getContext('2d'), X = RC.M + RC.AX, e = dt ? 1 - Math.exp(-dt * 9) : 1, kx = rcLive.width / RC.w, ky = rcLive.height / RC.H, b = RC.y0 + RC.H;
   g.setTransform(kx, 0, 0, ky, 0, 0); g.clearRect(0, 0, RC.w, RC.H); g.setTransform(kx, 0, 0, ky, X * kx, -RC.y0 * ky);
   for (let i = 0; i < RC.T.length; i++) {
     const o = RC.T[i], z = i === RC.sel ? 1 : RC.up.has(i) ? .62 : 0; if (o.a0 > b) break; if (o.a1 < RC.y0) { RC.lit[i] = z; continue; }
     const k = RC.lit[i] = rcMix(RC.lit[i], z, e), p = RC.ph[i] = (RC.ph[i] + dt * (i === RC.sel ? .52 : .22)) % (2 * Math.PI), { A, B, Y } = o, N = Y.length;
-    g.globalAlpha = .42 * rcMix(.36, 1.1, k);
+    g.globalAlpha = .6 * rcMix(.27, 1.25, k);
     for (const [set, c] of o.sets) { g.strokeStyle = c;
       for (const f of set) { const s = Math.sin(f + p), q = Math.cos(f + p); g.beginPath(); g.moveTo(A[0] * s + B[0] * q, Y[0]); for (let m = 1; m < N; m++) g.lineTo(A[m] * s + B[m] * q, Y[m]); g.stroke(); } }
   }
@@ -92,15 +90,15 @@ function rcTick(now) {
   const t0 = performance.now(); RC.last = now; rcThreads(Math.min(.05, dt / 1000)); RC.frames++; RC.ft = performance.now() - t0;
 }
 function rcWake() { if (!RC.raf && rcOn()) { RC.last = performance.now() - 16; RC.raf = requestAnimationFrame(rcTick); } }
-function rcSparkAt(ln) {                                                                      // the line of the caret on the axis, in the body of the cocoon of its function, not on its ends; outside the functions it is out
-  const L = RP.list, R = RP.ROW, c = RAIL.cur; rcSpark.style.opacity = c < 0 ? 0 : 1; if (c < 0) return;
+function rcSparkAt(ln) {                                                                      // the line of the caret on the axis, in the body of the cocoon of its function, not on its ends; outside the functions: of the one that is lit
+  const L = RP.list, R = RP.ROW, c = rcNear(); rcSpark.style.opacity = c < 0 ? 0 : 1; if (c < 0) return;
   const [top, bot] = rcSpan(c), h = bot - top, m = Math.min(26, h * .15); let y;
   if (RC.end[c] === c) y = top + h * (.3 + .4 * rcClamp((ln - L[c].a + .5) / (L[c].b - L[c].a + 1), 0, 1));   // nothing inside: about its heart
   else {
     let k = -1, a1 = L[c].b + 1; for (let i = c + 1; i <= RC.end[c]; i = RC.end[i] + 1) { if (L[i].b < ln) k = i; if (i === c + 1) a1 = L[i].a; }
     y = rcClamp(k >= 0 ? rcSpan(k)[1] + 2 : top + R * rcClamp((ln - L[c].a + .5) / Math.max(1, a1 - L[c].a), 0, 1), top + m, bot - m);
   }
-  const v = `translate(${RC.M + RC.geo.AX}px,${y.toFixed(1)}px)`; if (v !== RC.at) rcSpark.style.transform = RC.at = v;
+  const v = `translate(${RC.M + RC.AX}px,${y.toFixed(1)}px)`; if (v !== RC.at) rcSpark.style.transform = RC.at = v;
 }
 // ---- the thread to the code and the oval ----
 // #rcWay in #rail: an svg of four strands and two sparks. #rcOval in .ed-in: a ready picture (dgOvalArt, diag-ring.js), it rides with the code by itself. Both are
@@ -114,7 +112,7 @@ rpEl.insertAdjacentHTML('beforeend', '<div id="rcWay" aria-hidden="true"><svg id
   + '<path pathLength="1"/>'.repeat(RL.N) + '</svg><i class="rc-sp"></i><i class="rc-sp"></i></div>');
 hl.insertAdjacentHTML('afterend', '<div id="rcOval" aria-hidden="true"><img alt="" decoding="sync" draggable="false"></div>');
 const rcWay = rpEl.lastChild, rcOval = $('rcOval'), rcOvalImg = rcOval.firstChild, rcInk = rcWay.querySelector('#rcInk'), rcStrands = [...rcWay.querySelectorAll('path')], rcSparks = [...rcWay.querySelectorAll('.rc-sp')];
-const rcSel = () => RC.hov >= 0 ? RC.hov : RAIL.cur;                                                                 // the function the light is on
+const rcSel = () => RC.hov >= 0 ? RC.hov : rcNear();                                                                 // the function the light is on
 function rcShow(way, oval) { if (way !== RL.way) rcWay.classList.toggle('on', RL.way = way); if (oval !== RL.oval) rcOval.classList.toggle('on', RL.oval = oval); }
 function rcHush(why, both) {                                                                  // out now, back when it is quiet
   if (!RP.shown) return; RL.why = Math.max(RL.why, why); rcShow(false, RL.oval && !both);
@@ -157,7 +155,7 @@ function rcFade(was) {                                                          
   RL.dims = [rcWay.firstChild, rcOvalImg].map(e => e.animate(to[0], to[1]));
 }
 function rcHover(i) {                                                                         // the mouse has come to a name of the tree or left it
-  if (i === RC.hov) return; RC.hov = i; if (!RP.shown || !RC.geo || RC.builds !== RP.builds) return;
+  if (i === RC.hov) return; RC.hov = i; if (!RP.shown || RC.builds !== RP.builds) return;
   if (RC.sel !== rcSel()) { rcLit(rcSel()); if (RC.H && !rcOn()) rcThreads(0); }
   if (rcSel() === RL.s && !RL.tm) rcFade(rcBright()); else rcLinkSync(false);
 }
@@ -181,14 +179,14 @@ function rcSync() {                                                             
   if (!RP.shown) {                                                                            // the show is over: the oval goes with it, the canvases are let go when the box has left the document
     rcShow(false, false); RL.doc = null; RC.hov = -1; if (RC.builds >= 0 && !rpEl.isConnected) { RC.builds = -1; RC.H = 0; for (const c of [rcDim, rcLitCv, rcLive]) c.width = c.height = 0; } return;
   }
-  if (!RC.geo) return;                                                                        // the first width comes from the observer below, before this frame is painted
+  if (!RC.vh) return;                                                                         // the first size comes from the observer below, before this frame is painted
   const built = RC.builds !== RP.builds; if (built) rcBuild(); rcLinkSync(built);
   if (RC.sel !== rcSel()) { rcLit(rcSel()); if (RC.H && !rcOn()) rcThreads(0); }
   if (RC.ln !== RAIL.ln || RC.list !== RP.list) { RC.ln = RAIL.ln; RC.list = RP.list; rcSparkAt(RC.ln); }
   rcWake();
 }
 new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width), h = Math.ceil(e.contentRect.height); if (!w || !h) return rcSync(); RC.vh = h;
-  if (w !== RC.lw) { RC.lw = w; RC.geo = rcGeo(w); RC.builds = -1; } else if (RC.builds >= 0) rcWindow(); rcSync(); }).observe(rpList);
+  if (w !== RC.lw) { RC.lw = w; RC.builds = -1; } else if (RC.builds >= 0) rcWindow(); rcSync(); }).observe(rpList);
 rpList.addEventListener('scroll', () => { RC.st = rpList.scrollTop; if (RC.builds >= 0) rcWindow(); }, { passive: true });
 addEventListener('resize', () => { if (RC.builds >= 0 && (devicePixelRatio || 1) !== RC.dpr) { RC.builds = -1; rcSync(); } });   // another screen or page zoom
 document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(RC.raf); RC.raf = 0; } else rcWake(); });

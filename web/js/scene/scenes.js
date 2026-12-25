@@ -115,6 +115,9 @@ const THEMES = [['маяк', '#ff9a3c', [1, .48, .14], [1, 1, 1], 0], ['лёд',
   ['кольцо', '#e9eefb', [.9, .93, 1], [1, 1, 1], 0, 'ring']];
 // the 7th item: the colours of the levels of «подсветка» (rail.js), outermost first; a theme without its own takes the palette of the mock-up
 for (const t of THEMES) if (!t[6]) t[6] = ['#4fd1c5', '#6aa8ff', '#b48cff', '#ffa04a'];
+// the 8th item: the tone of the scene behind the code, left: at the top, the middle and the bottom of the window (measured on the screen); the spot under the tree of functions has it
+const TONES = { космос: [[2, 1, 3], [6, 6, 12], [6, 7, 13]], океан: [[1, 1, 1], [9, 13, 20], [8, 14, 20]], гроза: [[2, 2, 3], [7, 9, 12], [10, 12, 17]], планета: [[14, 20, 22], [20, 27, 29], [21, 28, 30]], кольцо: [[14, 15, 17], [15, 16, 18], [15, 16, 18]] };
+for (const t of THEMES) t[7] = TONES[t[0]] || [[6, 10, 14], [7, 10, 15], [6, 9, 14]];
 function slot(raw, len) { const n = Math.trunc(+raw); return Number.isInteger(n) && n >= 0 && n < len ? n : 0; }   // a stored index outside the list (-1, 1.5, junk) is the first item, so it cannot index off the array
 function clampIx(raw, len) { const n = Math.trunc(+raw); return Number.isFinite(n) ? Math.min(len - 1, Math.max(0, n)) : 0; }
 function wrap(i, len) { i = Math.trunc(+i); return Number.isFinite(i) ? ((i % len) + len) % len : 0; }             // the next and previous step, including the step past either end

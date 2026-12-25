@@ -75,6 +75,9 @@ INK = """async pts => { const e = document.getElementById(RP.shown ? 'rpShade' :
   const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0);
   return pts.map(([x, y]) => x < r.left || x >= r.right || y < r.top || y >= r.bottom ? 0 : +(g.getImageData(Math.floor((x - r.left) * i.width / r.width), Math.floor((y - r.top) * i.height / r.height), 1, 1).data[3] / 255).toFixed(3)); }"""
 ERR = "() => { cur.dg = { text: ta.value, mtime: 0, ts: [{ line: 4, col: 11, endLine: 4, endCol: 16, sev: 'error', code: '1', msg: 'here' }], lint: [], edit: -1, at: 0, by: null }; dgIndex(cur.dg); draw(); }"
+TINT = """async id => { const e = document.getElementById(id), i = new Image(); i.src = getComputedStyle(e).backgroundImage.slice(5, -2); await i.decode();
+  const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return [.12, .5, .8].map(v => [...g.getImageData(20, Math.floor(i.height * v), 1, 1).data.slice(0, 3)]); }"""
+def near(a, b, d=5): return all(abs(p - q) <= d for x, y in zip(a, b) for p, q in zip(x, y))
 def dark(pg, label, right, bottom):                                          # right, bottom: the end of what stands on it
     W, H = ev(pg, "[innerWidth, innerHeight]"); y1 = min(bottom, H - 4); q = pg.evaluate(INK, [[60, 100], [2, 200], [right, 100], [right, y1 // 2], [60, y1 - 8], [W * .6, H // 2]])
     check(f'{label}: the dark is whole under it, nothing over the right part of the code', q and min(q[:5]) >= .9 and q[5] == 0, q)
@@ -96,8 +99,9 @@ with browser() as br:
     TOP = "(e => { const r = e.getBoundingClientRect(); return !!(document.elementFromPoint(r.left + 6, r.top + 8) || hl).closest('#rail'); })"
     def place(label):
         ev(pg, "(rpList.scrollTop = 0, 0)"); r = rect(pg, "$('rail')"); check(f'{label}: from the top of the window, over the tabs: the first function is on top', r[1] == 0 and ev(pg, TOP + "(RP.rows[0].firstChild)"), r)
-        check(f'{label}: the first cocoon starts 50 px lower than the dark counts on', abs(ev(pg, "rcArt.getBoundingClientRect().top") - 61) < 1); ax = ev(pg, "rcArt.getBoundingClientRect().left + RC.M + RC.geo.AX"); dark(pg, label, r[2] - 32, r[3] - 50); return ax
+        check(f'{label}: the first cocoon starts 50 px lower than the dark counts on', abs(ev(pg, "rcArt.getBoundingClientRect().top") - 61) < 1); ax = ev(pg, "rcArt.getBoundingClientRect().left + RC.M + RC.AX"); dark(pg, label, r[2] - 32, r[3] - 50); return ax
     x0 = place('normal view')
+    q = ev(pg, "[$('rail').offsetWidth, ...['.rp-it[data-d=\"0\"] .nm', '.rp-it[data-d=\"1\"] .nm'].map(s => getComputedStyle(document.querySelector('#railRows ' + s)).fontSize)]"); check('the box is 284 px wide, the names are 16 and 15 px', q == [284, '16px', '15px'], q)
     if SHOTS: time.sleep(.4); pg.screenshot(path=SHOTS + '/tree-0.png')
     pg.keyboard.press('Alt+e'); check('Alt+E again closes it, the canvases are let go', waits(pg, SHUT + " && RC.raf === 0 && !rcLive.width", 'closed')); time.sleep(.3); check('... and it does not come back', ev(pg, SHUT) and text(pg) == v0)
     f = ev(pg, "RC.frames"); time.sleep(.5); check('closed: no frame', ev(pg, "RC.frames") == f)
@@ -129,6 +133,14 @@ with browser() as br:
     # the text of the window of an error selected, the focus nowhere: Alt+E all the same
     shut(pg); ev(pg, "(edBody.scrollTop = 0, draw(), 0)"); time.sleep(.3); ev(pg, "(dgPop(dgList(cur.dg)[0]), 0)"); q = rect(pg, "$('dgPop').querySelector('.raw, .hd')"); pg.mouse.move(q[0] + 1, q[1] + 8); pg.mouse.down(); pg.mouse.move(q[2], q[1] + 9, steps=4); pg.mouse.up(); v1 = text(pg)
     foc = ev(pg, "document.activeElement === document.body"); pg.keyboard.press('Alt+e'); check('text of an error is selected, the focus is off the code: Alt+E opens the tree', foc and waits(pg, OPEN, 'the tree') and text(pg) == v1, foc); ev(pg, "(getSelection().removeAllRanges(), dgOff(), ta.focus(), 0)")
+    # the spot under the tree has the tone of the theme, that of the errors stays black
+    th = ev(pg, "themeI"); q = {}; tree_open(pg)
+    for n in ('планета', 'маяк'):
+        ev(pg, f"(setTheme(THEMES.findIndex(t => t[0] === '{n}')), draw(), 0)"); q[n] = pg.evaluate(TINT, 'rpShade'); check(f'{n}: the spot under the tree has the tone of the theme', near(q[n], ev(pg, "THEMES[themeI][7]")), [q[n], ev(pg, "THEMES[themeI][7]")])
+    check('... in «планета» it is grey green, not black', all(r >= 12 and g > r and g >= 18 for r, g, b in q['планета']) and q['планета'] != q['маяк'], q)
+    ev(pg, "setTheme(8)"); ev(pg, "$('themeBtn').click()"); k = pg.evaluate(TINT, 'rpShade'); check('the button of the theme under the open tree: the spot takes its tone at once', ev(pg, OPEN) and ev(pg, "themeI") == 9 and near(k, q['планета'], 1), k)
+    ev(pg, "setEdH(EDH.length)"); time.sleep(.5); k = pg.evaluate(TINT, 'rpShade'); check('the whole window: the tone of its own ground', near(k, [[5, 8, 13], [8, 15, 24], [5, 8, 13]], 8) and k != q['планета'], k); ev(pg, "setEdH(0)"); time.sleep(.4)
+    ev(pg, "dgShowAll()"); k = pg.evaluate(TINT, 'dgShade'); check('the errors in «планета»: the spot is black as it was', near(k, [[5, 8, 13]] * 3, 1), k); ev(pg, f"(dgOff(), setTheme({th}), 0)"); waits(pg, "!dgOn && " + OPEN, 'back'); shut(pg)
     # another file
     open_file(pg, 'few.ts'); check('another file: its own functions', waits(pg, f"{OPEN} && RP.rows.length === 5 && JSON.stringify({ROWS}) === JSON.stringify({LIST})", 'few')); open_file(pg, 'notes.md'); check('a file without functions: nothing of it, but it is still asked for', waits(pg, AWAY + " && RAIL.mm === 1", 'notes'))
     open_file(pg, 'orders.ts'); check('... in the next file it is there again', waits(pg, OPEN + " && RP.rows.length > 60 && RC.raf !== 0", 'orders')); shut(pg)

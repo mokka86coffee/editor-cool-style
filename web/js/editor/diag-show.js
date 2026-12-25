@@ -52,8 +52,8 @@ function dgFullHtml(m, head = true) {                                           
   if (!head) return `${names}<div class="raw">${raw}</div>`;
   return m.short === esc(text) ? `<div class="hd">${raw}</div>${names}` : `<div class="hd">${dgPhrase(m)}</div>${names}<div class="raw">${raw}</div>`;
 }
-function dgShade(boxes, id = 'dgShade') {                                                                  // the dark under what stands in boxes (window px): one still node with a picture, a spot of ink torn on every side. It is drawn round the boxes and stretched 1.5 times about its own middle — by the height as far as the window lets it, never above the window, so that its torn upper edge is seen
-  const a = typeof dgInkArt === 'function' ? dgInkArt(boxes, { x: 100, y: 140, up: 40 }, innerWidth, innerHeight * 1.5) : null; if (!a) return '';
+function dgShade(boxes, id = 'dgShade', tone) {                                                                  // the dark under what stands in boxes (window px): one still node with a picture, a spot of ink torn on every side. It is drawn round the boxes and stretched 1.5 times about its own middle — by the height as far as the window lets it, never above the window, so that its torn upper edge is seen; tone: its colours (dgInkArt), without it black
+  const a = typeof dgInkArt === 'function' ? dgInkArt(boxes, { x: 100, y: 140, up: 40 }, innerWidth, innerHeight * 1.5, tone) : null; if (!a) return '';
   const k = Math.min(1.5, Math.max(1, (innerHeight - 8) / a.h)), h = a.h * k;
   return `<div id="${id}" style="left:${a.left}px;top:${Math.max(0, a.top + (a.h - h) / 2)}px;width:${a.w * 1.5}px;height:${h}px;background-image:url(${a.src})"></div>`;
 }

@@ -64,8 +64,8 @@ function dgOvalArt(w, sev, hot = false, i = 0) {
 /* a dark ground under a text, a spot of ink with a torn edge: boxes — what stands on it, [left, top, right, bottom] in window px, all of them wholly dark; reach = {x, y, up} — how far
    the ink runs out of them to the sides, down, up; w, h — the window, the spot is cut by it. → {src, left, top, w, h} for one still node. Every point is dark up to a part of the
    reach, .25 … 1 of it, by a noise that is always the same for the same place; past the reach there is nothing, so no straight edge can show. Drawn once at half size, the last one is kept */
-function dgInkArt(boxes, reach, w, h) {
-  const key = JSON.stringify([boxes, reach, w, h]); if (DG_INK.last[0] === key) return DG_INK.last[1];
+function dgInkArt(boxes, reach, w, h, tone = [DG_INK.rgb]) {   // tone: its colour, or several, from the top of the window (h / 1.5) to the bottom
+  const key = JSON.stringify([boxes, reach, w, h, tone]); if (DG_INK.last[0] === key) return DG_INK.last[1];
   const net = DG_INK.net || (DG_INK.net = Float32Array.from({ length: 4096 }, (_, i) => dgHash(i + 11)));
   const noise = (x, y) => {
     const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), at = (p, q) => net[(q & 63) << 6 | p & 63];
@@ -75,6 +75,7 @@ function dgInkArt(boxes, reach, w, h) {
   const W = Math.ceil((Math.min(w, Math.max(...boxes.map(b => b[2])) + reach.x) - left) / 2), H = Math.ceil((Math.min(h, Math.max(...boxes.map(b => b[3])) + reach.y) - top) / 2);
   const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = W; c.height = H;
   const img = g.createImageData(W, H), d = img.data;
+  const rows = Array.from({ length: H }, (_, j) => { const u = Math.min(1, (top + j * 2) / (h / 1.5)) * (tone.length - 1), n = Math.floor(u), a = tone[n], b = tone[n + 1] || a; return a.map((v, i) => Math.round(v + (b[i] - v) * (u - n))); });
   for (let j = 0, k = 0; j < H; j++) for (let i = 0; i < W; i++, k += 4) {
     const x = left + i * 2 + 1, y = top + j * 2 + 1; let far = 9;               // how far from the nearest box, in parts of the reach
     for (const b of boxes) far = Math.min(far, Math.hypot(Math.max(b[0] - x, x - b[2], 0) / reach.x, y < b[1] ? (b[1] - y) / reach.up : Math.max(y - b[3], 0) / reach.y));
@@ -84,7 +85,7 @@ function dgInkArt(boxes, reach, w, h) {
       const n = noise(x / 62, y / 62) * .46 + noise(x / 23 + 9, y / 23) * .27 + noise(x / 9, y / 9 + 7) * .17 + noise(x / 3.5 + 3, y / 3.5) * .1;
       s = Math.min(1, Math.max(0, (.25 + .75 * Math.min(1, Math.max(0, (n - .5) * 2 + .5)) - far) / .25)); s = s * s * (3 - 2 * s);
     }
-    d[k] = DG_INK.rgb[0]; d[k + 1] = DG_INK.rgb[1]; d[k + 2] = DG_INK.rgb[2]; d[k + 3] = Math.round(s * DG_INK.a * 255);
+    d[k] = rows[j][0]; d[k + 1] = rows[j][1]; d[k + 2] = rows[j][2]; d[k + 3] = Math.round(s * DG_INK.a * 255);
   }
   g.putImageData(img, 0, 0);
   return (DG_INK.last = [key, { src: c.toDataURL(), left, top, w: W * 2, h: H * 2 }])[1];
