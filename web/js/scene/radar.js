@@ -275,19 +275,23 @@ function rdLabCut(el, step) {
   let n = Math.max(1, Math.floor(full.length * max / i.offsetWidth) - 1); i.textContent = '…' + full.slice(-n);
   while (n > 1 && i.offsetWidth > max) { n--; i.textContent = '…' + full.slice(-n); }
 }
-// a free place beside the light: the last one first, then outward, then the other side, a few steps up and down on each; the box is set, or null; overLights: it may cover other lights (the hover label)
+// a free place beside the light: the last one first, then outward, then the other side, a few steps up and down on each; the box is set, or null; overLights: it may cover other lights (the hover label).
+// With every near place taken, the label of a file goes further off its light (RD_FAR, the closest first) rather than be dropped: the code field at 70 % ends at the height
+// of the lights and pushes the folder name along the ring right beside one of them (D336). A place is [side, step up or down, gap to the light]
+const RD_GAP = 14, RD_FAR = [RD_GAP, 40, 66].flatMap(d => [0, 1, 2, 3, 4, 5, 6].flatMap(k => d === RD_GAP && k < 4 ? [] : k ? [[-k, d], [k, d]] : [[0, d]])).sort((p, q) => Math.hypot(p[0] * 28, p[1]) - Math.hypot(q[0] * 28, q[1]));
 function rdPlace(el, f, w, h, busy, placed, hr, last, overLights) {
   const L = rd.lay, right = Math.cos(f.a) >= -.05, tries = [];
   if (last) tries.push(last);
-  for (const side of [right, !right]) for (const k of [0, -1, 1, -2, 2, -3, 3]) tries.push([side, k]);
-  for (const [side, k] of tries) {
-    const x0 = side ? f.x + 14 : f.x - 14 - w, top = f.y - h / 2 + k * h * .55;
+  for (const side of [right, !right]) for (const k of [0, -1, 1, -2, 2, -3, 3]) tries.push([side, k, RD_GAP]);
+  if (f.path) for (const [k, d] of RD_FAR) tries.push([right, k, d], [!right, k, d]);   // a group has other points of its arc to try (rdFoldLabels)
+  for (const [side, k, d] of tries) {
+    const x0 = side ? f.x + d : f.x - d - w, top = f.y - h / 2 + k * h * .55;
     const r = { left: hr.left + x0, top: hr.top + top, right: hr.left + x0 + w, bottom: hr.top + top + h };
     if (r.left < hr.left + 4 || r.right > hr.right - 4 || r.top < hr.top + 4 || r.bottom > hr.bottom - 4) continue;
     if (busy.some(q => rdHit2(r, q, 4)) || placed.some(q => rdHit2(r, q, 3))) continue;
     if (!overLights && L.files.some(o => o !== f && o.x > x0 - 10 && o.x < x0 + w + 10 && o.y > top - 10 && o.y < top + h + 10)) continue;
     const grow = !side && f.st === 'D';                                           // it widens on hover (rdHint): held by the edge at its light, it grows away from it
-    el.style.left = grow ? 'auto' : x0 + 'px'; el.style.right = grow ? hr.width - x0 - w + 'px' : ''; el.style.top = top + 'px'; return [r, side, k];
+    el.style.left = grow ? 'auto' : x0 + 'px'; el.style.right = grow ? hr.width - x0 - w + 'px' : ''; el.style.top = top + 'px'; return [r, side, k, d];
   }
   return null;
 }
@@ -324,7 +328,7 @@ function rdLabels() {
     let ok = rdPlace(el, f, w, h, busy, placed, hr, rd.pos.get(f.path));
     for (let s = 1; !ok && s <= 2; s++) { rdLabCut(el, s); ok = rdPlace(el, f, el.offsetWidth, el.offsetHeight, busy, placed, hr, rd.pos.get(f.path)); }
     if (!ok) { el.remove(); miss++; continue; }
-    miss = 0; placed.push(ok[0]); rd.pos.set(f.path, [ok[1], ok[2]]); rd.labs.set(f.path, el); shown.add(f);
+    miss = 0; placed.push(ok[0]); rd.pos.set(f.path, ok.slice(1)); rd.labs.set(f.path, el); shown.add(f);
   }
   for (const el of rd.labs.values()) rdHint(el, false);
   return shown;
@@ -384,4 +388,4 @@ for (const box of [rdHit, rdLabs]) {
   box.addEventListener('click', e => { const h = rdTgt(e.target); if (!h) return; if (h.f) rdPick(h.f); else rdFolder(h.fold); });
 }
 new MutationObserver(() => { if (rd.lay && rd.th !== themeI) { rd.th = themeI; rdPaint(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });   // a new theme sets --hot on <html>
-if (window.ResizeObserver) new ResizeObserver(() => { if (rd.lay && rdOn() && !rd.edRaf) rd.edRaf = requestAnimationFrame(() => { rd.edRaf = 0; if (rd.lay && rdOn()) rdPaint(); }); }).observe(document.querySelector('.ed'));   // the code field grows or shrinks (a file opened or closed): the labels it pushed away come back, those it now covers step aside
+if (window.ResizeObserver) new ResizeObserver(() => { if (rd.lay && rdOn() && !rd.edRaf) rd.edRaf = requestAnimationFrame(() => { rd.edRaf = 0; if (rd.lay && rdOn()) { typeof ringName === 'function' && ringName(); rdPaint(); } }); }).observe(document.querySelector('.ed'));   // the code field grows or shrinks (a file opened or closed): the labels it pushed away come back, those it now covers step aside; the folder name first: the labels keep off its letters

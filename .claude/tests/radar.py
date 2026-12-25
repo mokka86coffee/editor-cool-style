@@ -329,6 +329,29 @@ with browser() as br:
         stale = ev(pg, "(p => { const d = Math.min(devicePixelRatio || 1, 2); return [rd.hov && (rd.hov.f || rd.hov.fold).path, rdHG.getImageData(Math.round(p[0] * d), Math.round(p[1] * d), 1, 1).data[3], document.querySelectorAll('.rd-lab.on, .rd-lab.tmp').length]; })(%r)" % [gone['x'], gone['y']])
         check(f'D119 {w}: a file that stops being changed under a still pointer leaves no hover of it (a light that moved under the pointer may light up)', h0 == gone['path'] and ok and stale[0] != gone['path'] and (stale[0] or (stale[1] == 0 and stale[2] == 0)), (h0, gone['path'], stale))
         end(srv, pg, f'D119 {w}')
+    # ---- D336: a changed file keeps its plate when it is opened: the code field at 70 % of the screen ends at the height of the lights, and the folder
+    # name, pushed along the ring by the field, stands right beside the left light; every near place was taken and the plate was dropped ----
+    d0 = project({'app/utils/utils.ts': ''.join(f'export const part{i} = (path?: string[]) => path?.join("$") || "{i}";\n' for i in range(120)),
+                  'app/components/CanvasGrid/CanvasGrid.tsx': 'export const a = 1;\n' * 9, 'app/plain.ts': 'let x\n'}, git=True)
+    U, G = 'app/utils/utils.ts', 'app/components/CanvasGrid/CanvasGrid.tsx'
+    for f in (U, G): open(os.path.join(d0, f), 'a').write('// one\n')
+    d = os.path.join(tempfile.mkdtemp(dir=TMP), 'frontend'); os.rename(d0, d)       # the length of the folder name matters: it is the owner's
+    PLATES = """[...rd.labs].map(([p, e]) => { const r = e.getBoundingClientRect(), b = e.querySelector('b'), q = b.getBoundingClientRect(), s = getComputedStyle(e), f = e.rdF, h = hero.getBoundingClientRect();
+      return { p, name: b.textContent, seen: q.width > 20 && q.height > 8 && s.opacity === '1' && s.visibility === 'visible', inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+        far: Math.round(Math.hypot(Math.max(r.left - h.left - f.x, 0, f.x + h.left - r.right), Math.max(r.top - h.top - f.y, 0, f.y + h.top - r.bottom))) }; })"""
+    for w, h in ((1440, 900), (1728, 1000)):
+        srv, pg = fresh(br, d, w, h); loaded(pg, 2)
+        for th in ('планета', 'маяк'):
+            for eh in (0, 1):
+                ev(pg, f"setTheme(THEMES.findIndex(t => t[0] === {th!r}))"); ev(pg, f"setEdH({eh})"); bad = []
+                def plates(what):
+                    pg.mouse.move(5, 5); pg.mouse.move(6, 6); time.sleep(.5); q = ev(pg, PLATES); _, cr = labels_clean(pg)
+                    if sorted(x['name'] for x in q) != ['CanvasGrid.tsx', 'utils.ts'] or not all(x['seen'] and x['inside'] and x['far'] <= 130 for x in q) or cr: bad.append((what, q, cr))
+                for f in (U, G, 'app/plain.ts', U): ev(pg, f"openFile({f!r})"); wait(pg, f"cur && cur.path === {f!r}", 'opened'); plates('open ' + f)
+                key(pg, 'Meta+KeyS', 1); plates('saved'); key(pg, 'Alt+KeyW', .5); plates('closed')
+                check(f'D336 {w}, «{th}», code field {(45, 70)[eh]} %: both changed files keep their plates, by their lights, off the code: opened, another opened, saved, closed', not bad, bad[:2])
+        end(srv, pg, f'D336 {w}')
+
     # ---- D136: the owner's layout: 12 changed files deep in long folders, one of them open and saved (its long caption in the beacon's middle),
     # a long code in the editor, 1740x1040; the long folder lines made every label too wide, none was shown: now at least three, shortened if need be ----
     B = 'app/components/table/tableStyled/newRealization/row/cell/utils/getJsxElementData/helpers/renderers/'
