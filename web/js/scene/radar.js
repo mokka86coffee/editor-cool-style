@@ -8,7 +8,6 @@ const RD_RINGS = 4;                        // at most this many rings; the files
 const RD_LAB = 3;                          // this many labels, on the freshest files; the others are named on hover
 const RD_OWN = { 'лёд': '#6fd6ff', 'кислота': '#9dff5a', 'уголь': '#ff5a5f', 'гроза': '#bcd4ff', 'янтарь': '#ffc94a', 'пурпур': '#d58cff' }, RD_DEF = '#ff9a3c', RD_NEW = '#7dffb0', RD_DEL = '#ff6b70';   // radar colour by theme, orange where the theme has none of its own
 const RD_TINT = { 'гроза': 'hue-rotate(190deg) saturate(.4) brightness(1.15)' };   // a pale theme colour a hue turn of the orange ring cannot give
-const RD_WORD = { M: 'изменён', A: 'новый', D: 'удалён' };
 const rd = { chg: [], msg: '', hov: null, seq: 0, ms: 0, lay: null, th: -1, soon: 0, edRaf: 0, cols: null, pos: new Map(), chip: null, chipT: 0, bc: new Map(), labs: new Map(), tmp: null, hDrawn: false };
 const rdC = document.createElement('canvas'), rdG = rdC.getContext('2d'), rdBox = document.createElement('div');
 rdC.id = 'rdC'; rdC.className = 'off'; rdC.setAttribute('aria-hidden', 'true'); ringEl.before(rdC);
@@ -181,7 +180,7 @@ function rdPaint() {
 function rdHoverPaint() {
   const t0 = performance.now(), dpr = Math.min(devicePixelRatio || 1, 2), g = rdHG, L = rd.lay, hv = rd.hov, hf = hv && hv.f, hd = hv && hv.fold;
   g.setTransform(dpr, 0, 0, dpr, 0, 0); if (rd.hDrawn) { g.clearRect(0, 0, W, H); rd.hDrawn = false; rdHC.classList.add('off'); }
-  for (const el of rdLabs.querySelectorAll('.rd-lab.on')) { el.classList.remove('on'); if (el.rdU) { el.children[0].textContent = el.rdU; el.rdU = null; } }
+  for (const el of rdLabs.querySelectorAll('.rd-lab.on')) { el.classList.remove('on'); if (el.rdU != null) { el.children[0].textContent = el.rdU; el.rdU = null; } }
   if (rd.tmp && rd.tmp.rdF !== hf) { rd.tmp.remove(); rd.tmp = null; }
   if (!L || !hv || !rdOn()) return;
   const C = rd.cols || rdColors(), M = rdRGB(C.M), col = f => rdRGB(C[f.st]);
@@ -196,10 +195,11 @@ function rdHoverPaint() {
       el = rdLabEl(hf); el.classList.add('tmp');   // it may lie over other lights: it takes no pointer (radar.css), so they stay reachable
       rdLabs.appendChild(el); rdLabFit(el, hero.getBoundingClientRect());
       const placed = [...rd.labs.values(), ...rdLabs.querySelectorAll('.rd-fl')].map(e => e.getBoundingClientRect());
-      if (rdPlace(el, hf, el.offsetWidth, el.offsetHeight, rdBusy(), placed, hero.getBoundingClientRect(), null, true)) rd.tmp = el; else el.remove();
+      const put = pad => rdPlace(el, hf, el.offsetWidth, el.offsetHeight, rdBusy(pad), placed, hero.getBoundingClientRect(), null, true);
+      if (put(RD_PAD) || put(0)) rd.tmp = el; else el.remove();                      // no place clear of the folder name: closer to it rather than no name at all
       el = rd.tmp;
     }
-    if (el) { el.classList.add('on'); if (hf.st === 'D' && !el.rdU) { el.rdU = el.children[0].textContent; el.children[0].textContent += ' · Alt+G'; } }
+    if (el) { el.classList.add('on'); if (hf.st === 'D' && el.rdU == null) { const u = el.children[0]; el.rdU = u.textContent; u.textContent += (el.rdU && ' · ') + 'Alt+G'; } }
   }
   rd.ms = performance.now() - t0;
 }
@@ -218,17 +218,18 @@ function rdBeacons(L) {
   if (M) rdBcEl.style.setProperty('--c', `rgb(${M})`);
 }
 
-// ---- the three-line labels: the RD_LAB freshest files (by their time on disk), as long as they fit; one that would touch a caption, a button,
+// ---- the labels, the name over the folder path and the count: the RD_LAB freshest files (by their time on disk), as long as they fit; one that would touch a caption, a button,
 // another label or another file's light is dropped (a label over a light would take its hover and click); hover does not move them ----
 // a file keeps the side and the step it had last time while that place is free, so a label does not jump on a repaint.
 // The bottom row is taken by its items: its own box is wide and tall (the coins stand upright) and mostly empty
 const RD_BUSY = ['.ed', '#side', '.nav', '#tag', '#gitBtn', '#cmBtn', '#strip > *','#term', '.ghost', '#pos', '#rdPath', '#peek', '.pal-in', '#df', '#rv', '#cm', '#wPop', '#ses', '#gitView'];
 const RD_TRY = 40, RD_MISS = 12;                                                    // at most this many files are tried per paint; this many misses in a row end the search
-function rdBusy() {
+const RD_NAME = ['#tag', '#gitBtn', '#cmBtn'], RD_PAD = 20;                         // a label keeps this much more off the folder name and its buttons (24 px with rdPlace's own 4), so the two do not read as one column
+function rdBusy(pad = 0) {
   const out = [];
   for (const s of RD_BUSY) for (const e of document.querySelectorAll(s)) {
     if (e.hidden || e.closest('[hidden]')) continue; const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1 || getComputedStyle(e).visibility === 'hidden') continue;
-    out.push(r);
+    out.push(pad && RD_NAME.includes(s) ? { left: r.left - pad, top: r.top - pad, right: r.right + pad, bottom: r.bottom + pad } : r);
   }
   if (typeof ringNameBoxes === 'function') out.push(...ringNameBoxes());          // the letters of the folder name on the ring (scene/ringname.js)
   return out;
@@ -236,24 +237,25 @@ function rdBusy() {
 const rdHit2 = (a, b, m) => a.left < b.right + m && b.left < a.right + m && a.top < b.bottom + m && b.top < a.bottom + m;
 function rdLabEl(f) {
   const el = document.createElement('div'), dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : './', name = f.path.split('/').pop();
-  const num = f.st === 'D' ? (f.del > 0 ? ' · −' + f.del : '') : (f.add > 0 ? ' · +' + f.add : '') + (f.del > 0 ? ' −' + f.del : '');
-  el.className = 'rd-lab ' + f.st; el.rdF = f;
+  const num = f.st === 'D' ? (f.del > 0 ? '−' + f.del : '') : [f.add > 0 ? '+' + f.add : '', f.del > 0 ? '−' + f.del : ''].filter(Boolean).join(' ');
+  el.className = 'rd-lab ' + f.st; el.rdF = f; el.style.setProperty('--c', 'rgb(' + rdRGB((rd.cols || rdColors())[f.st]) + ')');   // the state is told by the colour of the strip and the count
   const u = document.createElement('u'), b = document.createElement('b'), i = document.createElement('i');
-  u.textContent = RD_WORD[f.st] + num; b.textContent = name; i.textContent = dir; el.append(u, b, i); return el;
+  u.textContent = num; b.textContent = name; i.textContent = dir; el.append(u, b, i); return el;
 }
+const rdNumW = el => { const w = el.children[0].offsetWidth; return w ? w + 8 : 0; };   // the count stands after the folder path, 8 px off it (radar.css)
 // the name is never cut: what the free scene on the label's wider side cannot hold first loses letter-spacing, then (down to a floor) font size;
 // only the folder path gives way, from its start, so the nearest folders stay
 function rdLabFit(el, hr) {
-  const f = el.rdF, b = el.children[1], i = el.children[2], avail = Math.max(hr.width - 4 - (f.x + 14), f.x - 14 - 4);
-  if (b.offsetWidth > avail) { b.style.letterSpacing = '.06em'; if (b.offsetWidth > avail) b.style.fontSize = Math.max(6, 10 * avail / b.offsetWidth - .1) + 'px'; }
-  if (i.offsetWidth > avail) { const full = i.textContent; let t = full; while (t.length > 1 && i.offsetWidth > avail) { t = t.slice(1); i.textContent = '…' + t; } }
+  const f = el.rdF, b = el.children[1], i = el.children[2], avail = Math.max(hr.width - 4 - (f.x + 14), f.x - 14 - 4) - 21, line = avail - rdNumW(el);   // 21: the plate's sides and edges
+  if (b.offsetWidth > avail) { b.style.letterSpacing = '0'; if (b.offsetWidth > avail) b.style.fontSize = Math.max(6, 10 * avail / b.offsetWidth - .1) + 'px'; }
+  if (i.offsetWidth > line) { const full = i.textContent; let t = full; while (t.length > 1 && i.offsetWidth > line) { t = t.slice(1); i.textContent = '…' + t; } }
 }
 // a label with no place in full gives way rather than be dropped (D136: long folder paths made every label too wide, none was shown):
 // step 1 cuts its folder line to the name's width, keeping the nearest folders; step 2 leaves the name alone, without the folder line
 function rdLabCut(el, step) {
   const b = el.children[1], i = el.children[2]; if (!i) return;
   if (step > 1) { i.remove(); return; }
-  const max = Math.max(b.offsetWidth, 120), full = i.textContent.replace(/^…/, ''); if (i.offsetWidth <= max) return;
+  const max = Math.max(b.offsetWidth, 120) - rdNumW(el), full = i.textContent.replace(/^…/, ''); if (i.offsetWidth <= max) return;
   let n = Math.max(1, Math.floor(full.length * max / i.offsetWidth) - 1); i.textContent = '…' + full.slice(-n);
   while (n > 1 && i.offsetWidth > max) { n--; i.textContent = '…' + full.slice(-n); }
 }
@@ -292,7 +294,7 @@ function rdFoldLabels(busy, placed, hr) {
 }
 function rdLabels() {
   const L = rd.lay, shown = new Set(); if (!L || !L.files.length) return shown;
-  const busy = rdBusy(), placed = [], hr = hero.getBoundingClientRect(), frag = document.createDocumentFragment(), els = []; let miss = 0;
+  const busy = rdBusy(RD_PAD), placed = [], hr = hero.getBoundingClientRect(), frag = document.createDocumentFragment(), els = []; let miss = 0;
   if (L.flat) rdFoldLabels(busy, placed, hr);
   const fresh = L.list.slice().sort((p, q) => q.mt - p.mt);                        // the freshest first; same time: the list order
   for (const f of fresh.slice(0, RD_TRY)) { const el = rdLabEl(f); frag.appendChild(el); els.push(el); }   // all the candidates go in at once and are measured in one pass

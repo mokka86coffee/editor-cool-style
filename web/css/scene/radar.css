@@ -21,20 +21,24 @@
 .rd-bc::after { left: -7px; top: -7px; width: 14px; height: 14px; box-sizing: border-box; border: 1.6px solid var(--c); box-shadow: 0 0 6px var(--c), 0 0 0 .6px rgba(5,8,13,.55), inset 0 0 0 .6px rgba(5,8,13,.4); animation-name: rdBcRing; }
 @keyframes rdBcCore { 0%, 100% { opacity: .6; transform: scale(.85); } 12% { opacity: 1; transform: scale(1.15); } }
 @keyframes rdBcRing { 0% { opacity: 0; transform: scale(.4); } 10% { opacity: .95; } 72%, 100% { opacity: 0; transform: scale(2.8); } }
-/* a label is a hit target of its file: hover and click as on the light */
-.rd-lab { position: absolute; z-index: 3; white-space: nowrap; pointer-events: auto; cursor: var(--mcp); text-shadow: 0 0 2px #05080d, 0 0 6px #05080d, 0 0 12px rgba(5,8,13,.9); }
-.rd-lab u { display: block; text-decoration: none; font: 7.5px var(--caps); letter-spacing: .26em; text-transform: uppercase; color: var(--teal); }
+/* the plate of the labels: the same dark one in every theme, its own colours, no blur (cheap over the moving scene) */
+.rd-lab, .rd-fl { position: absolute; z-index: 3; box-sizing: border-box; white-space: nowrap; pointer-events: auto; cursor: var(--mcp); padding: 4px 9px 5px; background: rgba(8,12,16,.78); border: 1px solid rgba(255,255,255,.09); border-radius: 3px; }
+/* a label is a hit target of its file: hover and click as on the light. The strip on the left and the count take the colour of the state (--c, rdLabEl);
+   the name over the folder path and the count; the nodes stand in the order u, b, i */
+.rd-lab { display: grid; grid-template-columns: auto 1fr; justify-items: start; align-items: baseline; border-left: 2px solid var(--c, #ff9a3c); }
+.rd-lab u { order: 2; text-decoration: none; font: 7.5px var(--mono); color: var(--c, #ff9a3c); }
+.rd-lab u:empty { display: none; }
 /* the name: a light tone tinted by the theme, not pure white */
-.rd-lab b { display: block; width: max-content; font: 400 10px var(--caps); letter-spacing: .2em; text-transform: uppercase; color: #dfe8ee; color: color-mix(in srgb, var(--hot) 22%, #dfe8ee); margin: 1px 0; }
-.rd-lab i { display: block; width: max-content; font: italic 7.5px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #8aa3ae; }
+.rd-lab b { grid-column: 1 / -1; width: max-content; font: 400 10px var(--caps); letter-spacing: .02em; color: #dfe8ee; color: color-mix(in srgb, var(--hot) 22%, #dfe8ee); margin: 1px 0; }
+.rd-lab i { order: 1; width: max-content; margin-right: 8px; font: italic 7.5px var(--mono); letter-spacing: .04em; color: #8aa3ae; }
+.rd-lab u:empty ~ i { margin-right: 0; }
 .rd-lab.on b { color: color-mix(in srgb, var(--hot) 12%, #f2f6f8); }
 /* the label shown for the time of a hover may lie over other lights: it takes no pointer, the lights under it stay reachable */
 .rd-lab.tmp { pointer-events: none; }
 /* a group's label (past 15 changes): the folder and how many files, quieter than a file's */
-.rd-fl { position: absolute; z-index: 3; white-space: nowrap; pointer-events: auto; cursor: var(--mcp); text-shadow: 0 0 2px #05080d, 0 0 6px #05080d, 0 0 12px rgba(5,8,13,.9); }
 .rd-fl b { display: block; width: max-content; font: 400 9px var(--caps); letter-spacing: .2em; text-transform: uppercase; color: color-mix(in srgb, var(--rdc, #ff9a3c) 45%, #dfe8ee); }
 .rd-fl i { display: block; width: max-content; font: italic 7.5px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #8aa3ae; }
-.rd-lab.A u { color: #7dffb0; } .rd-lab.D u { color: #ff6b70; } .rd-lab.D b { text-decoration: line-through; text-decoration-color: rgba(255,107,112,.8); color: #c9d3d8; }
+.rd-lab.D b { text-decoration: line-through; text-decoration-color: rgba(255,107,112,.8); color: #c9d3d8; }
 #rdPath { position: absolute; z-index: 3; transform: translateX(-50%); font-size: 9px; letter-spacing: .34em; color: var(--teal); pointer-events: none; text-shadow: 0 0 10px #05080d; }
 /* the folder chip: the path of the hovered arc, a short spark when it appears */
 #rdChip { position: absolute; z-index: 4; white-space: nowrap; pointer-events: auto; cursor: var(--mcp); padding: 2px 4px; font: italic 8.5px var(--mono); letter-spacing: .2em; color: #dfe8ee; color: color-mix(in srgb, var(--rdc, var(--hot)) 55%, #dfe8ee); text-shadow: 0 0 6px #05080d, 0 0 2px #05080d; }

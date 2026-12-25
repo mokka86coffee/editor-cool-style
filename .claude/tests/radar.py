@@ -215,7 +215,7 @@ with browser() as br:
     pg.mouse.move(dl['x'], dl['y']); time.sleep(.3)
     hint = ev(pg, "[...document.querySelectorAll('.rd-lab.on u')].map(u => u.textContent).join()")
     pg.mouse.click(dl['x'], dl['y']); time.sleep(.3)
-    check('a deleted file: red, struck through, «удалён · Alt+G», does not open', dl['st'] == 'D' and 'удалён' in hint and 'Alt+G' in hint and ev(pg, "cur.path") == was
+    check('a deleted file: red, struck through, «Alt+G» once in its label and no word, does not open', dl['st'] == 'D' and 'удалён' not in hint and hint.count('Alt+G') == 1 and ev(pg, "cur.path") == was
           and 'удалён · Alt+G' in ev(pg, "$('tag').textContent") and ev(pg, "getComputedStyle(document.querySelector('.rd-lab.on b')).textDecorationLine") == 'line-through', (hint, ev(pg, "$('tag').textContent")))
     # a save refreshes the radar
     other = ev(pg, "fileList.find(p => !rd.chg.some(f => f.path === p))"); ev(pg, f"openFile({other!r})"); wait(pg, f"cur && cur.path === {other!r}", 'other file')
@@ -350,6 +350,43 @@ with browser() as br:
           len(labs) >= 3 and not bad and not any(cross(a, tag) for a in labs), (labs, bad, tag))
     if os.environ.get('D136_SHOT'): pg.screenshot(path=os.environ['D136_SHOT'])
     end(srv, pg, 'D136')
+    # ---- the labels against the folder name, GIT and COMMIT: 24 px clear in the theme with the beacon and in the themes with an object of
+    # their own (1, 3, 8 files; one light taken round the circle); a dark plate with a strip in the colour of the state ----
+    GAP = """(() => { const R = s => [...document.querySelectorAll(s)].filter(e => !e.closest('[hidden]') && getComputedStyle(e).visibility !== 'hidden').map(e => e.getBoundingClientRect()).filter(r => r.width >= 1 && r.height >= 1);
+      const gap = (a, b) => Math.hypot(Math.max(0, a.left - b.right, b.left - a.right), Math.max(0, a.top - b.bottom, b.top - a.bottom)), P = R('#tag, #gitBtn, #cmBtn');
+      return R('.rd-lab, .rd-fl').map(a => Math.round(Math.min(...P.map(q => gap(a, q))) * 10) / 10); })()"""
+    TURN = """(() => { const f = rd.lay.files[0], out = []; let none = 0; for (let d = 0; d < 360; d += 5) { f.a = d * Math.PI / 180; rd.pos.clear(); rdGeo(); rdPaint(); const g = %s; if (g.length) out.push([d, ...g]); else none++; } return [out, none]; })()""" % GAP
+    for n in (1, 3, 8):
+        srv, pg = fresh(br, repo(40, list(range(0, n * 4, 4)))); loaded(pg, n)
+        for t in ev(pg, "THEMES.map((t, i) => i).filter(i => !i || (SCENES[THEMES[i][5]] || {}).own)"):
+            ev(pg, f"setTheme({t})"); time.sleep(.6); ev(pg, "rd.pos.clear(); rdPaint()"); th = ev(pg, "THEMES[themeI][0]"); g = ev(pg, GAP)
+            print(f'radar: «{th}», {n} files: {len(g)} labels, px to the name and the buttons: {g}')
+            check(f'plate: «{th}», {n} files: labels at least 24 px off the name, GIT and COMMIT', g and min(g) >= 23.5, g)
+            if n == 1:
+                out, none = ev(pg, TURN); near = [o for o in out if min(o[1:]) < 23.5]
+                print(f'radar: «{th}», a light at 72 angles: {len(near)} labels nearer than 24 px, least {min(min(o[1:]) for o in out)}, no label at {none}')
+                check(f'plate: «{th}», a light at 72 angles: its label at least 24 px off the name, GIT and COMMIT', not near, near)
+        end(srv, pg, f'plate {n}')
+    LOOK = """(() => { const alpha = c => { const m = c.match(/[\\d.]+/g).map(Number); return m.length > 3 ? m[3] : 1; };
+      return ['M', 'A', 'D'].map(st => { const f = rd.lay.files.find(f => f.st === st), l = rdLabEl(f); rdLabs.appendChild(l); const s = getComputedStyle(l), t = [...l.children].map(e => getComputedStyle(e).textTransform);
+        const r = { st, a: alpha(s.backgroundColor), bd: s.backdropFilter, w: s.borderLeftWidth, c: s.borderLeftColor.replace(/ /g, ''), want: 'rgb(' + rdRGB(rd.cols[st]) + ')', u: l.children[0].textContent, t }; l.remove(); return r; }); })()"""
+    srv, pg = fresh(br, repo(20, [1, 5], deleted=[9], extra={'src/fresh.ts': 'x\n'})); loaded(pg, 4)
+    for t in (0, 1, 9):
+        ev(pg, f"setTheme({t})"); time.sleep(.3); K = ev(pg, LOOK)
+        check(f'plate, theme {t}: a dark plate without a blur, a 2 px strip in the colour of the state, names as they are, counts without a word',
+              all(k['a'] >= .6 and k['bd'] == 'none' and k['w'] == '2px' and k['c'] == k['want'] and set(k['t']) == {'none'} for k in K)
+              and [k['u'] for k in K] == ['+2', '+1', '−1'], K)
+    end(srv, pg, 'plate look')
+    srv, pg = fresh(br, repo(40, list(range(0, 32, 2)))); loaded(pg, 16)
+    check('plate: the label of a group lies on the same plate', ev(pg, "(() => { const g = document.querySelector('.rd-fl'), l = document.querySelector('.rd-lab'), c = e => getComputedStyle(e).backgroundColor; return !!g && !!l && c(g) === c(l) && c(g) !== 'rgba(0, 0, 0, 0)'; })()"))
+    end(srv, pg, 'plate group')
+    long = 'app/hoc/WithGridSelection/context/' + 'WithGridSelectionContextProviderValue' * 3 + '.tsx'
+    d = project({long: 'x\n'}, git=True); open(os.path.join(d, long), 'a').write('// y\n' * 120)
+    srv, pg = fresh(br, d); loaded(pg, 1)
+    r = ev(pg, """(() => { const f = rd.lay.files[0], h = hero.getBoundingClientRect(), out = []; for (let a = 0; a < 360; a += 15) { f.a = a * Math.PI / 180; rd.pos.clear(); rdGeo(); rdPaint();
+      const l = document.querySelector('.rd-lab'); if (!l) continue; const r = l.getBoundingClientRect(), k = [...l.children].map(e => e.getBoundingClientRect().right); out.push([a, r.left >= h.left && r.right <= h.right && Math.max(...k) <= r.right + .5, l.children[1].textContent]); } return out; })()""")
+    check('plate: a very long name stays whole and inside the scene and its plate, at every angle where it has a label', r and all(x[1] and x[2] == long.split('/')[-1] for x in r), r)
+    end(srv, pg, 'plate long name')
     # ---- D154: opening the commit window ("git add -A", D144) keeps every changed file on the radar: a moved file becomes one staged
     # rename R in git status, and its old place (deleted) used to vanish once the radar asked git again; ten openings, a reload at each ----
     d = repo(12, [0, 4, 7], [2, 9], {'src/newdir/n1.ts': 'export const n = 1;\n', 'top.ts': 'x\n'})
