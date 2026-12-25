@@ -9,7 +9,7 @@
   padding: calc(1px + var(--pt, 0px)) 6px 0 calc(var(--rc-nx, 74px) + var(--d) * var(--rc-ds, 12px)); white-space: nowrap; cursor: var(--mcp, pointer); }
 .rp-it .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #a5b5bc; font: 400 13px/20px var(--caps); transition: color .15s; }
 .rp-it[data-d="0"] .nm { font-size: 14px; }
-.rp-it .ln { flex: none; margin-left: 7px; font: 400 10px/21px var(--caps); color: #5d7079; transition: color .15s; }
+.rp-it .ln { flex: none; align-self: flex-start; margin-left: 7px; font: 400 10px/21px var(--caps); color: #5d7079; transition: color .15s; }   /* its box is its line, not the whole row: the thread starts at its middle (rcLink) */
 .rp-it:hover .nm { color: #fff; } .rp-it:hover .ln { color: #627a88; }
 .rp-it.anc .nm { color: #dbe6e9; }
 .rp-it.cur .nm { color: #fff; text-shadow: 0 0 10px color-mix(in srgb, var(--c) 90%, transparent); } .rp-it.cur .ln { color: #7fd6c8; }

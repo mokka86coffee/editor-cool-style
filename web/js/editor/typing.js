@@ -121,7 +121,7 @@ addEventListener('keydown', e => {
   else if (e.key === 'F12' && cur) { e.preventDefault(); if (online) defOpen(); }   // a draft has no server: the search window would open and do nothing
   else if (e.code === 'KeyE' && !e.altKey && !e.shiftKey && (ED_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey && document.activeElement !== $('tmIn'))) { e.preventDefault(); setEdH(edHi + 1); }   // the size key, round the three; cancelled: Cmd+E is the browser's find-the-selection, Ctrl+E its search bar. Ctrl+E on a Mac, and in the terminal on Windows, stays end of line
   else if (e.code === 'KeyB' && !e.altKey && !e.shiftKey && (ED_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && (document.activeElement === ta || document.activeElement === $('ocIn') || !/^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test((document.activeElement || document.body).tagName) && !(document.activeElement || document.body).isContentEditable)) { e.preventDefault(); ocToggle(); }   // the octopus tree (tools/octo.js); again closes it, also from its own box. Cmd/Ctrl+O is not ours: the browser keeps its file dialog
-  else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyE') { e.preventDefault(); railTreeToggle(); }   // the show of the tree of functions (rail-panel.js); Option+E is a dead accent key on a Mac, so always cancelled
+  else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyE') { e.preventDefault(); altClean(); railTreeToggle(); }   // the show of the tree of functions (rail-panel.js); Option+E is a dead accent key on a Mac, so always cancelled
   else if (e.altKey && !mod && e.code === 'KeyK') { e.preventDefault(); cmOpen(); }
   else if (e.key === 'Escape' && !$('cm').hidden) { e.preventDefault(); cmClose(); }
   else if (e.altKey && !mod && e.code === 'KeyM') { e.preventDefault(); wOpen($('wPop').dataset.m === 'meet' && !$('wPop').hidden ? '' : 'meet'); }
@@ -151,8 +151,12 @@ addEventListener('keydown', e => {
 // It never outlives its key: a second at most, 50 ms once the composition is over or the field is left, and the next key that is not a taken chord drops it ----
 const altEat = { on: false, comp: false, snap: null, t: 0, alt: false, down: false, held: null, over: false, ht: 0 };   // alt: Alt is down; down: a key pressed with it has had its keydown; held: the field before the composition, as snap; over: that composition has ended already
 const altField = el => !!el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT');
-const altSnap = el => [el, el.value, el.selectionStart, el.selectionEnd];
-function altBack(s) { if (s[0].value !== s[1]) { s[0].value = s[1]; s[0].setSelectionRange(s[2], s[3]); } }
+const altSnap = el => [el, el.value, el.selectionStart, el.selectionEnd, edBody.scrollTop, edBody.scrollLeft];
+function altBack(s) {
+  if (s[0].value === s[1]) return; s[0].value = s[1]; s[0].setSelectionRange(s[2], s[3]);
+  edBody.scrollTop = s[4]; edBody.scrollLeft = s[5];                                       // WebKit scrolls the code to its top at a new value of the field
+}
+function altClean() { if (altEat.held) altBack(altEat.held); }                              // before a command that reads the text: the accent Safari has already put at the caret is no part of it
 function altEnd(el) { altEat.comp = true; setTimeout(() => { if (altEat.comp && document.activeElement === el) { el.blur(); el.focus({ preventScroll: true }); } }); }   // leaving the field ends the composition
 function altOffIn(ms) { clearTimeout(altEat.t); altEat.t = setTimeout(altEatOff, ms); }
 function altEatOff() { clearTimeout(altEat.t); altEat.on = altEat.comp = false; altEat.snap = null; }

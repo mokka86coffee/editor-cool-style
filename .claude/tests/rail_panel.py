@@ -49,7 +49,10 @@ export function createApi(base: string) {
 LONG = ORDERS + ''.join(f'\nexport function step{i}(x: number) {{\n  return x + {i};\n}}\n' for i in range(60))
 FEW = ''.join(f'function f{i}(x) {{\n  return x + {i};\n}}\n' for i in range(5))
 MANY = ''.join(f'function g{i}(x) {{\n  return x + {i};\n}}\n' for i in range(120))
-FILES = {'orders.ts': LONG, 'few.ts': FEW, 'many.ts': MANY, 'notes.md': '# no functions\n\ntext\n'}
+NAMES = '// x\n' * 201 + 'export function getCompositeId(path?: string[]) {\n  return path;\n}\n\nexport function getBaseControlName(path: string) {\n  return path;\n}\n' + '// y\n' * 90
+IND = ' ' * 60                                                               # the names stand right of the tree in the whole window too
+FIVE = 'export function makeGrid(a: number) {\n' + ''.join(f'{IND}function {n}(x: number) {{\n' + f'{IND}  x += 1;\n' * 8 + f'{IND}}}\n\n' for n in ('alpha', 'offsetOf', 'shift', 'offset', 'last')) + '  return a;\n}\n' + ''.join(f'{IND}function {n}(x: number) {{\n' + '  x += 2;\n' * 6 + '}\n' for n in [f'lone{i}' for i in range(9)]) + '// z\n' * 60
+FILES = {'five.ts': FIVE, 'names.ts': NAMES, 'orders.ts': LONG, 'few.ts': FEW, 'many.ts': MANY, 'notes.md': '# no functions\n\ntext\n'}
 ROWS = "Array.from(document.querySelectorAll('#railRows .rp-it')).map(e => [e.querySelector('.nm').textContent, +e.querySelector('.ln').textContent, +e.dataset.d])"
 LIST = "RAIL.list.map(o => [o.name, o.a + 1, o.d])"
 CURROW = "(document.querySelector('#railRows .rp-it.cur .nm') || {}).textContent || ''"
@@ -57,6 +60,13 @@ INVIEW = "(() => { const r = document.querySelector('#railRows .rp-it.cur'), l =
 RECT = "(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })"
 OPEN, SHUT = TREE_ON, "!dgOn && RAIL.mm === 0 && !RP.shown && !$('rail') && !document.documentElement.classList.contains('dg-show')"
 def at(pg, line, col=6): ev(pg, f"ta.focus(); ta.setSelectionRange(starts[{line}] + {col}, starts[{line}] + {col}); draw()")
+# Option+E as Safari sends it: a dead key, its accent is in the text at the caret before the keydown comes. And as in WebKit (measured in a WKWebView)
+# a new value of the field throws the code to its top; Chromium does not, so SAF_TOP does it here.
+SAF_TOP = "(() => { const D = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value'); Object.defineProperty(ta, 'value', { configurable: true, get() { return D.get.call(this); }, set(v) { D.set.call(this, v); edBody.scrollTop = 3; } }); })()"
+SAF_E = """(() => { const k = (t, o) => ta.dispatchEvent(new KeyboardEvent(t, Object.assign({ altKey: true, bubbles: true, cancelable: true }, o))), n = { inputType: 'insertCompositionText', data: '´', isComposing: true, bubbles: true };
+  k('keydown', { key: 'Alt', code: 'AltLeft' }); ta.dispatchEvent(new CompositionEvent('compositionstart', { data: '', bubbles: true })); ta.dispatchEvent(new InputEvent('beforeinput', n));
+  ta.setRangeText('´', ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new InputEvent('input', n)); k('keydown', { key: '´', code: 'KeyE', keyCode: 229, isComposing: true });
+  ta.dispatchEvent(new CompositionEvent('compositionend', { data: '´', bubbles: true })); k('keyup', { key: '´', code: 'KeyE' }); k('keyup', { key: 'Alt', code: 'AltLeft', altKey: false }); })()"""
 def rect(pg, e): return ev(pg, RECT + f"({e})")
 # the density of the dark at the points of the window, read from its picture
 INK = """async pts => { const e = document.getElementById('dgShade'); if (!e) return null; const r = e.getBoundingClientRect(), i = new Image(); i.src = getComputedStyle(e).backgroundImage.slice(5, -2); await i.decode();
@@ -119,6 +129,36 @@ with browser() as br:
     ev(pg, "setEdH(0)"); check('another size of the code closes it', waits(pg, SHUT, 'size'))
     pg.set_viewport_size({'width': 820, 'height': 800}); time.sleep(.4); at(pg, 3); tree_open(pg); check('a narrow window: it opens too', ev(pg, TOP + "(RP.rows[0].firstChild)"))
     pg.reload(); ready(pg); check('after a reload it is closed, nothing is kept', ev(pg, SHUT) and ev(pg, "localStorage.getItem('beacon-rail')") is None)
+    # the thread to the code starts at the middle of the line of the name (of its text: the box of a row is as tall as its cocoon), right of the line number
+    pg.set_viewport_size({'width': 1440, 'height': 900}); open_file(pg, 'five.ts')
+    FROM = "(() => { const t = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); }, e = RP.rows[RL.s], n = t(e.firstChild), k = t(e.lastChild), m = rcStrands[0].getScreenCTM(), P = rcStrands.map(p => p.getAttribute('d').match(/-?[\\d.]+/g).map(Number)); return [+(m.f + P.reduce((s, p) => s + p[1], 0) / P.length - (n.top + n.bottom) / 2).toFixed(1), +(m.e + P[0][0] - k.right).toFixed(1)]; })()"
+    for size in ('0', 'EDH.length'):
+        ev(pg, f"setEdH({size})"); time.sleep(.5); at(pg, 0); tree_open(pg); bad = []; n = 0; w = 'whole window' if size != '0' else 'normal view'
+        for i in range(1, ev(pg, "RAIL.list.length")):
+            ev(pg, f"gotoLine(RAIL.list[{i}].a + 1)")
+            for scrolled in (False, True):
+                k = -1
+                if scrolled:
+                    k = ev(pg, "RL.links")
+                    if not ev(pg, "(() => { const t = rpList.scrollTop, y = RP.y[RP.cur]; rpList.scrollTop = t > 40 ? t - 30 : t + 30; const s = rpList.scrollTop; return s !== t && y > s + 20 && y + 40 < s + rpList.clientHeight; })()"): continue
+                if not waits(pg, f"RL.s === {i} && RL.links > {k} && RL.way && !RL.tm && !RL.raf", 'the thread'): bad.append([i, 'no thread']); continue
+                d = ev(pg, FROM); n += 1
+                if abs(d[0]) > 3 or not 6 <= d[1] <= 10: bad.append([i, scrolled, d])
+        check(f'{w}: the thread starts at the middle of the name, right of its number, at every function and after a scroll of the tree', not bad and n >= 20, [n, bad]); pg.keyboard.press('Escape'); waits(pg, SHUT, 'closed')
+    # Option+E of a Mac with the caret inside a name: the whole name in the tree; the code and the caret stay where they were, at the opening and at the closing
+    pg.set_viewport_size({'width': 1440, 'height': 900}); open_file(pg, 'names.ts'); ev(pg, SAF_TOP); v0 = text(pg)
+    for size in ('0', 'EDH.length'):
+        ev(pg, f"setEdH({size})"); time.sleep(.5)
+        for ln, name in ((201, 'getCompositeId'), (205, 'getBaseControlName'), (201, 'getCompositeId')):
+            at(pg, ln, 17); ev(pg, "(edBody.scrollTop = 190 * LH, 0)"); time.sleep(.2); w = 'whole window' if size != '0' else 'normal view'
+            POS = "[edBody.scrollTop, ta.selectionStart, ta.selectionEnd, document.activeElement === ta]"; p0 = ev(pg, POS)
+            for shut in ('Option+E', 'Esc'):
+                ev(pg, SAF_E); waits(pg, OPEN, 'the show'); time.sleep(.2)
+                got = ev(pg, f"[{CURROW}, RP.rows.every((e, i) => e.firstChild.textContent === RAIL.list[i].name && e.firstChild.scrollWidth <= Math.ceil(e.firstChild.getBoundingClientRect().width))]")
+                check(f'{w}, Option+E inside {name}: its whole name in the tree', got == [name, True], got); p1 = ev(pg, POS)
+                if shut == 'Esc': pg.keyboard.press('Escape')
+                else: time.sleep(.1); ev(pg, SAF_E)
+                waits(pg, SHUT, 'closed'); time.sleep(.2); p2 = ev(pg, POS); check(f'... the code and the caret do not move, nor at the closing by {shut}', p0 == p1 == p2 and p0[0] > 1000 and text(pg) == v0, [p0, p1, p2]); ev(pg, "(edBody.scrollTop = 190 * LH, 0)"); time.sleep(.1)
     check('no console errors', not pg.errs, pg.errs)
     pg.context.close()
 done('rail_panel')
