@@ -139,7 +139,7 @@ with browser() as br:
         ev(pg, f"(setTheme(THEMES.findIndex(t => t[0] === '{n}')), draw(), 0)"); q[n] = pg.evaluate(TINT, 'rpShade'); check(f'{n}: the spot under the tree has the tone of the theme', near(q[n], ev(pg, "THEMES[themeI][7]")), [q[n], ev(pg, "THEMES[themeI][7]")])
     check('... in «планета» it is grey green, not black', all(r >= 12 and g > r and g >= 18 for r, g, b in q['планета']) and q['планета'] != q['маяк'], q)
     ev(pg, "setTheme(8)"); ev(pg, "$('themeBtn').click()"); k = pg.evaluate(TINT, 'rpShade'); check('the button of the theme under the open tree: the spot takes its tone at once', ev(pg, OPEN) and ev(pg, "themeI") == 9 and near(k, q['планета'], 1), k)
-    ev(pg, "setEdH(EDH.length)"); time.sleep(.5); k = pg.evaluate(TINT, 'rpShade'); check('the whole window: the tone of its own ground', near(k, [[5, 8, 13], [8, 15, 24], [5, 8, 13]], 8) and k != q['планета'], k); ev(pg, "setEdH(0)"); time.sleep(.4)
+    ev(pg, "setEdH(EDH.length)"); time.sleep(.5); k = pg.evaluate(TINT, 'rpShade'); check('the whole window: the tone of its own ground', near(k, ev(pg, "THEMES[themeI][8]"), 8) and k != q['планета'], k); ev(pg, "setEdH(0)"); time.sleep(.4)
     ev(pg, "dgShowAll()"); k = pg.evaluate(TINT, 'dgShade'); check('the errors in «планета»: the spot is black as it was', near(k, [[5, 8, 13]] * 3, 1), k); ev(pg, f"(dgOff(), setTheme({th}), 0)"); waits(pg, "!dgOn && " + OPEN, 'back')
     # the commit window over it: Alt+E leaves the tree as it was
     ev(pg, "($('cm').hidden = false, 0)"); check('the commit window: the tree is away', waits(pg, AWAY + " && RAIL.mm === 1", 'away')); ev(pg, "(railTreeToggle(), 0)"); check('... Alt+E there does not touch it', ev(pg, "RAIL.mm") == 1)

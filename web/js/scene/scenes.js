@@ -118,6 +118,13 @@ for (const t of THEMES) if (!t[6]) t[6] = ['#4fd1c5', '#6aa8ff', '#b48cff', '#ff
 // the 8th item: the tone of the scene behind the code, left: at the top, the middle and the bottom of the window (measured on the screen); the spot under the tree of functions has it
 const TONES = { космос: [[2, 1, 3], [6, 6, 12], [6, 7, 13]], океан: [[1, 1, 1], [9, 13, 20], [8, 14, 20]], гроза: [[2, 2, 3], [7, 9, 12], [10, 12, 17]], планета: [[14, 20, 22], [20, 27, 29], [21, 28, 30]], кольцо: [[14, 15, 17], [15, 16, 18], [15, 16, 18]] };
 for (const t of THEMES) t[7] = TONES[t[0]] || [[6, 10, 14], [7, 10, 15], [6, 9, 14]];
+// the 9th item: the ground of the whole-window code (html.edfull, code.css): at the left, top, middle and bottom, as in the 8th (the first is its colour); the 10th: its two glows, at the middle and in the corner.
+// The hue is that of the 8th, or of the accent, paler, where the scene is the common matter; each is as light as the blue it is made from, so the code reads the same on all
+const toneAs = (s, to) => { const y = c => .2126 * c[0] ** 2.2 + .7152 * c[1] ** 2.2 + .0722 * c[2] ** 2.2, k = (y(to) / y(s)) ** (1 / 2.2) * .97; return s.map(v => Math.floor(v * k)); };
+for (const t of THEMES) {
+  const s = TONES[t[0]] ? t[7][1] : [1, 3, 5].map(i => parseInt(t[1].slice(i, i + 2), 16) + 40), g = toneAs(s, [5, 8, 13]);
+  t[8] = [g, toneAs(s, [8, 15, 24]), g]; t[9] = [toneAs(s, [11, 20, 32]), toneAs(s, [11, 31, 34])];
+}
 function slot(raw, len) { const n = Math.trunc(+raw); return Number.isInteger(n) && n >= 0 && n < len ? n : 0; }   // a stored index outside the list (-1, 1.5, junk) is the first item, so it cannot index off the array
 function clampIx(raw, len) { const n = Math.trunc(+raw); return Number.isFinite(n) ? Math.min(len - 1, Math.max(0, n)) : 0; }
 function wrap(i, len) { i = Math.trunc(+i); return Number.isFinite(i) ? ((i % len) + len) % len : 0; }             // the next and previous step, including the step past either end
