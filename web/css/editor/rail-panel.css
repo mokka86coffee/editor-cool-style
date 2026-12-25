@@ -1,6 +1,6 @@
 /* the tree of the functions of the file (js/editor/rail-panel.js), in a layer of its own under that of the errors, over a spot like theirs, of the tone of the theme. It stays till Alt+E, so
    it takes the mouse by its names and numbers only: what is between them is the code. From the top of the window; as tall as its tree (--rph), taller than the
-   window — scrolled. Its left and width: rpLeft, RP.W; the jellyfish left of the names: rail-cocoon.css. */
+   window — scrolled. Its left and width: rpLeft, RP.W; the cocoons left of the names: rail-cocoon.css. */
 #rpLayer { position: fixed; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity .12s; }
 html.edfull #rpLayer { z-index: 7; } html.rp-show #rpLayer { opacity: 1; } html.rp-show .rp-it > span { pointer-events: auto; }
 #rail { --row: 34px; position: absolute; top: 0; height: min(var(--rph, 200px), 100vh); display: flex; flex-direction: column; box-sizing: border-box; padding: 0 9px 11px 0; }   /* the top and left paddings: RP.TOP, RP.LEFT in rail-panel.js */

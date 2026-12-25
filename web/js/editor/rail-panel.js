@@ -4,7 +4,7 @@
 // for», kept in memory only; it also makes rail.js keep the list with «подсветка» off. RP.shown is «it is seen»: asked for, and nothing in its way (rpWant) — the show
 // of the errors, git, the commit window, a file without functions; it comes back by itself after them. Unseen, #rail is not in the document, no canvas, no frame, no timer.
 // Its layer #rpLayer is its own, under that of the errors (diag-show.js), with a dark like theirs (dgShade). It reads only what rail.js keeps (RAIL.list, RAIL.cur).
-// rpSync, after each draw(), shows or hides it, builds the rows only for another list, and moves classes for another current one. The jellyfish left of the names: rail-cocoon.js.
+// rpSync, after each draw(), shows or hides it, builds the rows only for another list, and moves classes for another current one. The cocoons left of the names: rail-cocoon.js.
 // It stands from the top of the window, at one distance from the left edge in every view of the code (rpLeft); as tall as its tree (--rph, capped by the css).
 // y: the top of each row in the list, and the end of the last one; pt: how much lower the name stands in its row (rpLayout; the numbers are in RC, rail-cocoon.js).
 const RP = { list: null, key: '', builds: 0, cur: -2, shown: false, rows: [], lit: [], at: [], tone: null, doc: null, h: 0, ROW: 34, TOP: 61, IN: [20, 50], LEFT: 11, W: 284, tall: 0, y: [], pt: [] };   // TOP, LEFT: where the list starts in the box (its padding, set below); IN: how much further from the left and the top of the window the tree stands than the dark counts on; W: the width of the box; at: the tree and the window the dark was made for; doc: the file of the rows; tall: the height of the tree
@@ -22,11 +22,11 @@ function rpLayout(L) {                                                          
   RP.y.push(y); return y;
 }
 function rpBuild() {                                                                          // the rows, once per new list
-  // a node is the name and, right of it, the line number; the names of one level stand on one ruler, right of the jellyfish (rail-cocoon.js), --c is the light of the current name
+  // a node is the name and, right of it, the line number; the names of one level stand on one ruler, right of the cocoons (rail-cocoon.js), --c is the colour of the cocoon
   const L = RAIL.list, y = rpLayout(L); let h = '';
   rpRows.style.padding = RC.AIR + 'px 0';
   for (let i = 0; i < L.length; i++) { const o = L[i];
-    h += `<div class="rp-it" data-i="${i}" data-d="${o.d}" style="height:${RP.y[i + 1] - RP.y[i]}px;--pt:${RP.pt[i]}px;--d:${o.d};--c:rgb(${RC.WAY[Math.min(2, o.d)]})"><span class="nm">${esc(o.name)}</span><span class="ln">${o.a + 1}</span></div>`; }
+    h += `<div class="rp-it" data-i="${i}" data-d="${o.d}" style="height:${RP.y[i + 1] - RP.y[i]}px;--pt:${RP.pt[i]}px;--d:${o.d};--c:rgb(${RC.HUE[Math.min(2, o.d)]})"><span class="nm">${esc(o.name)}</span><span class="ln">${o.a + 1}</span></div>`; }
   rpRows.innerHTML = h; RP.rows = Array.from(rpRows.children);
   RP.tall = y + RC.AIR + RP.TOP + 11; rpEl.style.setProperty('--rph', RP.tall + 'px');                     // the panel as tall as its tree (the css caps it)
   RP.list = L; RP.cur = -2; RP.lit = []; RP.builds++;

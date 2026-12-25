@@ -1,9 +1,9 @@
-/* the jellyfish of the tree (js/editor/rail-cocoon.js): the canvases and the warm light of the caret's line, in the scrolled list under the rows.
-   The sizes and the margin of the list for the glow are set by the script; the box is clipped, so the light never makes the list longer. */
+/* the cocoons of the tree (js/editor/rail-cocoon.js): two still canvases and the spark of the caret's line, in the scrolled list under the rows.
+   The sizes and the margin of the list for the glow are set by the script; the box is clipped, so the spark never makes the list longer. */
 #rcArt { position: absolute; left: 0; top: 0; overflow: hidden; pointer-events: none; }
 #rcArt canvas { position: absolute; left: 0; top: 0; }
-#rcSpark { position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; background: radial-gradient(circle 12px, rgb(255,250,240) 28%, rgba(255,250,240,0)), radial-gradient(circle closest-side, rgba(255,226,190,.7), rgba(255,226,190,0)); transition: transform .12s ease-out; }
-#rcSpark::after { content: ""; position: absolute; left: 27.7px; top: 27.7px; width: 4.6px; height: 4.6px; border-radius: 50%; background: #fff; }
+#rcSpark { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; background: radial-gradient(circle closest-side, rgba(255,226,190,.9), rgba(255,226,190,0)); transition: transform .12s ease-out; }
+#rcSpark::after { content: ""; position: absolute; left: 23.4px; top: 23.4px; width: 5.2px; height: 5.2px; border-radius: 50%; background: #fff; }
 @media (prefers-reduced-motion: reduce) { #rcSpark { transition: none; } }
 /* the thread to the code and the oval round the name there. .on is given by rcLink and taken by rcHush; they go with the show of the tree */
 #rcWay { position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity .12s; }
