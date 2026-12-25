@@ -12,6 +12,7 @@
      of the oval, p — the dot of the phrase (a branch from the ring to it), out: true — its place is not in view, no wires; ring = {x, y, r}; lane — x of the free lane where the wires go down.
      d[k] — the path data of the n wires of items[k], for the sparks. What belongs to items[k] is in <g data-i="k">. */
 const DG_RING = {};
+const DG_INK = { rgb: [5, 8, 13], a: .96, last: ['', null], net: null };
 const DG_ART = { rgb: { error: '255,118,92', warn: '255,206,84', ok: '95,224,181' }, ovals: new Map(), wires: ['', null] };
 /* a number 0..1 that is always the same for i: the picture does not change between two runs */
 function dgHash(i) { const q = Math.sin(i * 127.1) * 43758.5; return q - Math.floor(q); }
@@ -60,6 +61,34 @@ function dgOvalArt(w, sev, hot = false, i = 0) {
   DG_ART.ovals.set(key, art);
   return art;
 }
+/* a dark ground under a text, a spot of ink with a torn edge: boxes — what stands on it, [left, top, right, bottom] in window px, all of them wholly dark; reach = {x, y, up} — how far
+   the ink runs out of them to the sides, down, up; w, h — the window, the spot is cut by it. → {src, left, top, w, h} for one still node. Every point is dark up to a part of the
+   reach, .25 … 1 of it, by a noise that is always the same for the same place; past the reach there is nothing, so no straight edge can show. Drawn once at half size, the last one is kept */
+function dgInkArt(boxes, reach, w, h) {
+  const key = JSON.stringify([boxes, reach, w, h]); if (DG_INK.last[0] === key) return DG_INK.last[1];
+  const net = DG_INK.net || (DG_INK.net = Float32Array.from({ length: 4096 }, (_, i) => dgHash(i + 11)));
+  const noise = (x, y) => {
+    const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), at = (p, q) => net[(q & 63) << 6 | p & 63];
+    return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+  };
+  const left = Math.max(0, Math.min(...boxes.map(b => b[0])) - reach.x), top = Math.max(0, Math.min(...boxes.map(b => b[1])) - reach.up);
+  const W = Math.ceil((Math.min(w, Math.max(...boxes.map(b => b[2])) + reach.x) - left) / 2), H = Math.ceil((Math.min(h, Math.max(...boxes.map(b => b[3])) + reach.y) - top) / 2);
+  const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = W; c.height = H;
+  const img = g.createImageData(W, H), d = img.data;
+  for (let j = 0, k = 0; j < H; j++) for (let i = 0; i < W; i++, k += 4) {
+    const x = left + i * 2 + 1, y = top + j * 2 + 1; let far = 9;               // how far from the nearest box, in parts of the reach
+    for (const b of boxes) far = Math.min(far, Math.hypot(Math.max(b[0] - x, x - b[2], 0) / reach.x, y < b[1] ? (b[1] - y) / reach.up : Math.max(y - b[3], 0) / reach.y));
+    if (far >= 1) continue;
+    let s = 1;
+    if (far > 0) {
+      const n = noise(x / 62, y / 62) * .46 + noise(x / 23 + 9, y / 23) * .27 + noise(x / 9, y / 9 + 7) * .17 + noise(x / 3.5 + 3, y / 3.5) * .1;
+      s = Math.min(1, Math.max(0, (.25 + .75 * Math.min(1, Math.max(0, (n - .5) * 2 + .5)) - far) / .25)); s = s * s * (3 - 2 * s);
+    }
+    d[k] = DG_INK.rgb[0]; d[k + 1] = DG_INK.rgb[1]; d[k + 2] = DG_INK.rgb[2]; d[k + 3] = Math.round(s * DG_INK.a * 255);
+  }
+  g.putImageData(img, 0, 0);
+  return (DG_INK.last = [key, { src: c.toDataURL(), left, top, w: W * 2, h: H * 2 }])[1];
+}
 function dgThread(o, ring, lane, e, i, n) {                                     // thread i of the n from error e, whose place begins at o, to the ring: {d, p: its four points, o: its px off the middle}
   const f = v => Math.round(v * 10) / 10, at = p => f(p[0]) + ' ' + f(p[1]), s = i + e * 20, t = n > 1 ? i / (n - 1) - .5 : 0;   // the wires are spread evenly, with a small shake
   const u = .15 + (o.y - ring.y) / innerHeight * .75 + t * .2 + (dgHash(s + 3) - .5) * .1, w = Math.sin(s * 2.4) * 5;
@@ -67,7 +96,7 @@ function dgThread(o, ring, lane, e, i, n) {                                     
   const p = [[o.x, y], [lane - 4 + w, y + w], [lane + 14 + w, z[1] + 34 * g], z];
   return { p, o: t * 5, d: `M${at(p[0])}C${at(p[1])} ${at(p[2])} ${at(p[3])}` };
 }
-/* the same thread with its far end at x, y: the end at the ring stands, the rest is stretched. A scale and no new `d`: browsers move a transform smoothly by themselves, `d` not all of them */
+/* the same thread with its far end at x, y: the end at the ring stands, the rest is stretched. A scale and no new `d`: nothing is drawn anew */
 function dgScale(t, x, y) { const [a, , , z] = t.p, k = (y + t.o - z[1]) / (a[1] - z[1]); return [(x - z[0]) / (a[0] - z[0]), Math.abs(k) < .004 ? .004 : k]; }
 const dgBend = (t, x, y) => `scale(${dgScale(t, x, y).map(v => v.toFixed(4)).join()})`;
 function dgWiresArt(items, ring, lane, n = 3) {
@@ -85,8 +114,8 @@ function dgWiresArt(items, ring, lane, n = 3) {
     const c = ink('dgW' + e, [o.x, o.y], end, rgb, o.hot ? .6 : .35, o.hot ? 1 : .75);
     body += `<g data-i="${e}">`;
     const own = threads[e] = o.out ? [] : Array.from({ length: n }, (_, i) => dgThread(o, ring, lane, e, i, n));
-    if (own.length) body += `<g class="ths${o.gone ? ' gone' : ''}" data-k="${e}">` + own.map((t, i) => {   // .lv: the one that follows the error while the code scrolls
-      out.push(t.d); return `<path class="th${i === n >> 1 ? ' lv' : ''}" data-t="${i}" style="transform-origin:${t.p[3].map(f).join('px ')}px;transform:${dgBend(t, o.x, o.y)}" d="${t.d}" stroke="${c}" stroke-width="${o.hot ? 1.5 : 1.1}"/>`;
+    if (own.length) body += `<g class="ths${o.gone ? ' gone' : ''}" data-k="${e}">` + own.map((t, i) => {
+      out.push(t.d); return `<path class="th" data-t="${i}" style="transform-origin:${t.p[3].map(f).join('px ')}px;transform:${dgBend(t, o.x, o.y)}" d="${t.d}" stroke="${c}" stroke-width="${o.hot ? 1.5 : 1.1}"/>`;
     }).join('') + '</g>';
     if (o.p) {
       const a = [ring.x - ring.r * .98, ring.y + ring.r * .2], z = [o.p.x, o.p.y];

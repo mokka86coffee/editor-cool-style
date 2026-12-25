@@ -18,9 +18,9 @@ html.edfull #dgDot { left: var(--edpx); top: auto; bottom: 4px; }
 html.edfull #dgShow { z-index: 7; } html.dg-show #dgShow, #dgShow.pop { opacity: 1; }
 #dgWay { position: absolute; inset: 0; animation: dgWires .12s ease-out; }
 @keyframes dgWires { from { opacity: 0; transform: scaleX(.7); } }
-/* a scroll (.ride): one thread of each error catches up with its place, the others and the sparks wait for the end of it; .gone: its place is out of view */
-#dgWires .th { vector-effect: non-scaling-stroke; transition: opacity .18s; } #dgWires .lv { transition: transform .18s ease-out; } #dgWires .ths, #dgSp, #dgClip { transition: opacity .18s; }
-#dgShow.ride :is(.th:not(.lv), #dgSp), #dgWires .ths.gone, #dgClip.out { opacity: 0; } #dgShow #dgClip.out #dgPop { pointer-events: none; }
+/* a scroll (.ride): the threads and the sparks go out at once and stay where they were, after it they come back at the new places; .gone: its place is out of view */
+#dgWires .th { vector-effect: non-scaling-stroke; } #dgWires .ths, #dgSp { transition: opacity .2s; } #dgClip { transition: opacity .18s; }
+#dgShow.ride :is(.ths, #dgSp) { opacity: 0; transition-duration: .06s; } #dgWires .ths.gone, #dgClip.out { opacity: 0; } #dgShow #dgClip.out #dgPop { pointer-events: none; }
 #dgClip { position: absolute; overflow: hidden; } #dgMove { position: absolute; width: 100vw; height: 100vh; }
 .dg-ov { position: absolute; border-radius: 50%; border: 1px solid rgba(var(--c), .3); background: radial-gradient(closest-side, rgba(var(--c), .14), rgba(var(--c), .03)); box-shadow: 0 0 14px rgba(var(--c), .3), inset 0 0 9px rgba(var(--c), .18); animation: dgOv .12s ease-out; }
 @keyframes dgOv { from { opacity: 0; transform: scale(1.15); } }
@@ -33,15 +33,15 @@ html.edfull #dgShow { z-index: 7; } html.dg-show #dgShow, #dgShow.pop { opacity:
 #dgRing i { animation: dgTurn 26s linear infinite; } #dgRing i + i { animation-duration: 38s; animation-direction: reverse; } #dgRing b { font-size: 30px; font-weight: 400; }
 .dg-sp { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; opacity: 0; background: radial-gradient(closest-side, #fff2e6, rgba(var(--c), .5) 40%, transparent); }
 #dgBack { position: absolute; left: 0; top: 0; bottom: 0; width: 420px; background: linear-gradient(90deg, rgba(4,7,11,.94) 82%, transparent); }   /* no column of its own beside the code */
-/* the dark under the ring and the phrases: it hides the running digits of the scene (#dg), the menu, the tree; from the window's left edge to where the text of the code begins, never on it (the blur goes 28 px out); still, it comes with the layer */
-#dgShade { position: absolute; left: 0; background: rgba(5,8,13,.96); box-shadow: 0 0 28px 14px rgba(5,8,13,.96); }
+/* the dark under the ring and the phrases: it hides the running digits of the scene (#dg), the menu, the tree; a spot of ink with a torn edge, one picture (dgInkArt, js/editor/diag-ring.js); still, it comes with the layer */
+#dgShade { position: absolute; background: 0 0 / 100% 100% no-repeat; }
 /* the text: an upright quiet face, the name alone in colour, code inside in the face of code */
 #dgPop { position: absolute; box-sizing: border-box; padding: 5px 12px 7px; overflow: auto; overscroll-behavior: contain; cursor: text; user-select: text; -webkit-user-select: text; scrollbar-width: none; border-radius: 6px; background: rgba(5,8,13,.96); box-shadow: inset 0 0 0 1px rgba(var(--c), .35), 0 4px 18px rgba(0,0,0,.6); font: 400 14px/20px var(--caps); animation: dgIn .12s ease-out; }
 @keyframes dgIn { from { opacity: 0; transform: translateX(-6px); } }
 #dgPop .one + .one { margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.1); }
 #dgPop { color: #fff; overflow-wrap: anywhere; } #dgPop b { font-weight: 500; color: rgb(var(--c)); }
 #dgPop .nm { display: flex; flex-wrap: wrap; gap: 0 16px; padding-top: 5px; font: 13px/20px var(--mono); color: #f3dcd3; } #dgPop .nm u { text-decoration: none; color: #82949c; }
-#dgPop .raw { padding-top: 6px; font-size: 12.5px; line-height: 18px; color: #8fa2aa; } #dgPop q { quotes: none; font: .92em/1 var(--mono); color: #c3cfd3; } #dgPop .hd q { color: rgb(var(--c)); }
+#dgPop .raw { padding-top: 6px; font-size: 12.5px; line-height: 18px; color: #8fa2aa; } #dgPop q { quotes: none; font: .92em/1 var(--mono); color: #c3cfd3; } #dgPop .hd q { color: rgb(var(--c)); } #dgPop .one > :first-child { padding-top: 0; }
 
 #dgShow:is(.pop, .has) #dgPop { pointer-events: auto; }   /* the mouse on the text holds the picture */
 /* the show: the code goes dim, the words of the errors stand bright in their ovals; all of it is there in 0.6 s, the ring in 0.2 */

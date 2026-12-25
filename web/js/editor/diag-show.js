@@ -1,16 +1,16 @@
 // The errors of the file (owner, 2026-12-25): #dgDot — a small still ring with the count under the lower left corner of the code; the window of one
-// error (#dgPop) while the mouse is on its place: the full text right of it, over the code, and an oval round the word; it stays for DG_T.linger after the mouse
+// error (#dgPop) while the mouse is on its place: an oval round the word and the full text under it, over the code; it stays for DG_T.linger after the mouse
 // has left; the show of all of them («all»), after a save with errors and on a click on the small ring: the code goes dim, up to six ovals and phrases left of the code
-// on a dark ground, threads to a ring with the count, a phrase under the mouse has its full text in the same window right of the list, which stays whole; it goes by itself after DG_T.hold, by a click in the code or a key; a scroll leaves it. A click on a phrase
+// on a dark ground, threads to a ring with the count, a phrase under the mouse opens the same window under its error; the error is out of view — 20 px right of the phrase; it goes by itself after DG_T.hold, by a click in the code or a key; a scroll leaves it. A click on a phrase
 // goes to its line and leaves the window of that error there (dgPin) with no time of its own: it goes when he does something in the code.
 // The messages come from diag.js only (`dgList`, `dgHit`); the short phrase is m.short (diag-short.js), the ring and the threads dgRingArt, dgWiresArt (diag-ring.js).
 // Cheap by construction: a few reads, then one write of the layer and one class; nothing is measured after the write and nothing asks for
 // frames. What moves is opacity / transform / rotate of ready nodes (css/editor/diag-show.css): the ring's two halves, the arc of the oval, the spark.
-// A scroll: what stands in the code (#dgMove, cut by the code window) rides by one transform per event; one thread of each error is given its new end by one scale
-// (dgBend, diag-ring.js) and catches up by a css transition, the other threads and the sparks are out till DG_T.still after the last event. Nothing is drawn anew.
+// A scroll: what stands in the code (#dgMove, cut by the code window) rides by one transform per event; the threads and the sparks go out at the first one
+// (one class, .ride) and never move in sight: DG_T.back after the last event they are given their new ends by a scale (dgBend, diag-ring.js) and come back by opacity. Nothing is drawn anew.
 // One timer, dgTm: the end of a scroll, how long the picture stays, then the fade. The layer lies over everything of the editor and takes the mouse by its texts only; at rest it is empty.
-const DG_WIRES = 3, DG_R = 52, DG_MAX = 6, DG_STEP = 40, DG_POP = [460, 280, 190];                                  // threads of one error; the ring's radius; phrases of the show and the px from one to the next; the window of one error: its widest, the least room right of the error and below it
-const DG_T = { hold: 60000, linger: 2000, still: 150, late: 15000 };                         // ms: the show with nobody touching it; after the mouse has left an error or a text; no scroll for so long: it is over; answers later than that bring no show, nor do any after he has gone on (dgStay)
+const DG_WIRES = 3, DG_R = 52, DG_MAX = 6, DG_STEP = 40, DG_POP = [460, 130], DG_GAP = [20, 9, 10];                                  // threads of one error; the ring's radius; phrases of the show and the px from one to the next; the window of one error: its widest, the least height under the line; its px from a phrase, from an oval, and to the left of the error: its text begins where the error does
+const DG_T = { hold: 60000, linger: 2000, still: 150, back: 300, late: 15000 };                         // ms: the show with nobody touching it; after the mouse has left an error or a text; no scroll for so long: it is over (back: the same for the show, its threads are drawn again); answers later than that bring no show, nor do any after he has gone on (dgStay)
 const dgEl = (tag, id) => { const e = document.createElement(tag); e.id = id; return e; };
 let dgLayer = null, dgDot = null, dgDotWas = '', dgTm = 0, dgFresh = null, dgGreen = null;   // dgFresh: the answers whose show waits for the next draw; dgGreen: the answers «no errors any more» while the ring flashes about them
 let dgPick = false;                                                                        // the mouse is held down on the text of the window: it selects, nothing else opens
@@ -45,11 +45,16 @@ function dgPhrase(m) {                                                          
   const l = dgLine(m.line - 1), word = m.col > 0 && m.endLine === m.line ? l.slice(...dgSpan(m, l)) : '';
   return (/^[\w$.]{1,40}$/.test(word) && !m.short.includes(word) && m.short !== esc(dgText(m)) ? `<b>${word}</b>: ` : '') + m.short;
 }
-function dgFullHtml(m) {                                                                   // the short phrase, the names it lacks, the message as it came
+function dgFullHtml(m, head = true) {                                                      // the short phrase (no head: it is read beside the window), the names it lacks, the message as it came
   const text = dgText(m), mis = /missing the following properties from type .*?: ([\w$]+(?:, (?!and \d)[\w$]+)*)(?:, and (\d+) more)?/.exec(text);
   const names = mis ? `<div class="nm">${mis[1].split(', ').map(n => `<span>${esc(n)}</span>`).join('')}${mis[2] ? `<u>ещё ${mis[2]}</u>` : ''}</div>` : '';
   const raw = text.split(/(?<![\p{L}\p{N}])'(.+?)'(?![\p{L}\p{N}])/u).map((t, i) => i % 2 ? `<q>${esc(t)}</q>` : esc(t)).join('');   // code inside the message keeps the face of code
+  if (!head) return `${names}<div class="raw">${raw}</div>`;
   return m.short === esc(text) ? `<div class="hd">${raw}</div>${names}` : `<div class="hd">${dgPhrase(m)}</div>${names}<div class="raw">${raw}</div>`;
+}
+function dgShade(boxes) {                                                                  // the dark under what stands in boxes (window px): one still node with a picture; up — little: the name of the project is there
+  const a = typeof dgInkArt === 'function' ? dgInkArt(boxes, { x: 100, y: 140, up: 40 }, innerWidth, innerHeight) : null;
+  return a ? `<div id="dgShade" style="left:${a.left}px;top:${a.top}px;width:${a.w}px;height:${a.h}px;background-image:url(${a.src})"></div>` : '';
 }
 const dgSev = m => m.sev === 'warn' ? 'warn' : 'error';
 function dgLay(list) {                                                                     // the show: {html, items, live: the places and their threads, for the sparks and a scroll, ty: top of the texts}; reads first, the rest is arithmetic
@@ -73,10 +78,10 @@ function dgLay(list) {                                                          
   const sev = list.some(m => dgSev(m) === 'error') ? 'error' : 'warn', art = typeof dgRingArt === 'function' ? dgRingArt(sev) : {};
   const ring = { x, y, r: DG_R, h: innerHeight }, got = typeof dgWiresArt === 'function' ? dgWiresArt(spots, ring, col - 62, DG_WIRES) : { html: '', t: [] };
   if (list.length > items.length) texts += `<div class="dg-rest" style="top:${ty + items.length * DG_STEP}px">ещё ${list.length - items.length}</div>`;
-  const html = `<div style="--st:${st}ms;--dgw:${col - 116}px">` + (over ? '<div id="dgBack"></div>' : `<div id="dgShade" style="top:${y - DG_R - 40}px;width:${col - 30}px;height:${ty + (items.length + (list.length > items.length ? 1 : 0)) * DG_STEP - y + DG_R + 71}px"></div>`) + `<div id="dgWay" style="transform-origin:${x}px ${y}px">${got.html}<div id="dgSp">${spots.map(() => '<div class="dg-sp"></div>').join('')}</div></div>` + dgFrame(f, ovals)
+  const html = `<div style="--st:${st}ms;--dgw:${col - 116}px">` + (over ? '<div id="dgBack"></div>' : dgShade([[-300, y - DG_R - 16, x + DG_R + 34, ty], [-300, ty - 14, col - 66, ty + (items.length + (list.length > items.length ? 1 : 0)) * DG_STEP + 20]])) + `<div id="dgWay" style="transform-origin:${x}px ${y}px">${got.html}<div id="dgSp">${spots.map(() => '<div class="dg-sp"></div>').join('')}</div></div>` + dgFrame(f, ovals)
     + `<div id="dgRing" style="left:${x - DG_R}px;top:${y - DG_R}px;--fx:${(d.left + 11 - x).toFixed(0)}px;--fy:${(d.top + 11 - y).toFixed(0)}px"><em style="background:${art.glow || 'none'}"></em>${dgRingHtml(sev)}<b>${list.length}</b></div>` + texts
     + `<div id="dgPop"></div></div>`;
-  return { html, live: { f, places: spots.map(o => o.place), t: got.t, left: col - (over ? 40 : 0) }, sev, items, ty };
+  return { html, live: { f, places: spots.map(o => o.place), t: got.t, right: col - 66 }, sev, items, ty };
 }
 const dgFrame = (f, inn) => `<div id="dgClip" style="left:${f.left}px;top:${f.top}px;width:${f.width}px;height:${f.height}px"><div id="dgMove" style="left:${-f.left}px;top:${-f.top}px">${inn}</div></div>`;   // the code window; inside it the px of the page
 function dgEnd(q, f, dx = 0, dy = 0) {                                                       // where the thread to place q ends when the code has gone by dx, dy: at its left edge, never out of the code window f; gone: the place is out of view
@@ -101,14 +106,17 @@ function dgType(e) {                                                            
   if ((e.altKey || e.ctrlKey || e.metaKey) && !e.getModifierState('AltGraph')) return;     // a combination is never sent twice: the browser does the rest (paste, a character by Option)
   e.stopImmediatePropagation(); if (!to.dispatchEvent(new KeyboardEvent('keydown', e))) e.preventDefault();
 }
-function dgPop(m) {                                                                        // the window of one error: right of it, level with its line; no room there — under the line, at the right edge of the code; low in the code it grows up. Never out of the code window, never on the error. The line is out of view: nothing
+function dgUnder(x0, x1, Y, L, R, T, B) {                                                  // the one place of the window: DG_GAP[1] under the oval of the line whose middle is Y, from x0, by the start of the error; it would pass R — its right edge at x1, the end of the error, but never left of L; low in the code — over the oval. Its size is not measured: `translate` knows its width (100%), × 999 makes a yes or no of «it passes R»
+  const off = dgOvalH() / 2 + DG_GAP[1], low = B - Y - off, high = Y - off - T, down = low >= DG_POP[1] || low >= high;
+  return `left:${x0.toFixed(1)}px;translate:max(${(L - x0).toFixed(1)}px, min(0px, max(${(x1 - x0).toFixed(1)}px - 100%, (${(R - x0).toFixed(1)}px - 100%) * 999)));${down ? `top:${(Y + off).toFixed(1)}px` : `bottom:${(innerHeight - Y + off).toFixed(1)}px`};width:max-content;max-width:${Math.min(DG_POP[0], R - L).toFixed(1)}px;max-height:${(down ? low : high).toFixed(1)}px`;
+}
+function dgPop(m) {                                                                        // the window of one error and the oval round its place, never out of the code window
   const h = hl.firstElementChild.getBoundingClientRect(), f = edBody.getBoundingClientRect(), l = dgLine(m.line - 1), list = dgBeside(m, l), place = dgPlace(m, l), c = Math.min(Math.max(0, m.col - 1), l.length), [a, b] = place || [c, c];
   const L = Math.max(0, f.left + GUT), R = Math.min(f.right, innerWidth) - 6, T = Math.max(0, f.top) + 4, B = Math.min(f.bottom, innerHeight) - 4, Y = h.top + (m.line - 1 - hlTop + .5) * LH, wx = h.left + colX(l, a);
-  const x0 = Math.min(R, Math.max(f.left, wx)), x1 = Math.max(x0, Math.min(R, Math.max(wx + CHW, h.left + colX(l, b)))), left = x1 + CHW * 2.2 + 6, side = R - left >= DG_POP[1];
-  const off = side ? -LH / 2 - 5 : dgOvalH() / 2 + 3, top = Math.max(T, Y + off), end = Math.min(B, Y - off), down = B - top >= DG_POP[2] || B - top >= end - T;   // off: from the middle of the line to the window's edge
+  const x0 = Math.min(R, Math.max(f.left, wx)), x1 = Math.max(x0, Math.min(R, Math.max(wx + CHW, h.left + colX(l, b))));
   const seen = Y > f.top && Y < f.bottom && wx < R && h.left + colX(l, b) + CHW > f.left;
   const one = list.filter((o, i) => list.findIndex(q => q.short === o.short) === i).map(o => `<div class="one ${dgSev(o)}">${dgFullHtml(o.from || o)}</div>`).join('');
-  const html = !seen ? '' : (place ? dgOval(x0, x1, Y, dgSev(m), 0) : '') + `<div id="dgPop" style="${side ? `left:${left.toFixed(1)}px` : `right:${(innerWidth - R).toFixed(1)}px`};${down ? `top:${top.toFixed(1)}px` : `bottom:${(innerHeight - end).toFixed(1)}px`};max-width:${Math.min(DG_POP[0], side ? R - left : R - L).toFixed(1)}px;max-height:${(down ? B - top : end - T).toFixed(1)}px">${one}</div>`;
+  const html = !seen ? '' : (place ? dgOval(x0, x1, Y, dgSev(m), 0) : '') + `<div id="dgPop" style="${dgUnder(Math.max(L, x0 - DG_GAP[2]), x1, Y, L, R, T, B)}">${one}</div>`;
   clearTimeout(dgTm); dgPut({ html: dgFrame(f, html), sev: dgSev(m), live: { f, y: Y } }, { m, list });
 }
 const dgAt = () => [edBody.scrollTop, edBody.scrollLeft], dgSize = () => edBody.clientWidth + ' ' + edBody.clientHeight;
@@ -116,24 +124,28 @@ const dgSized = () => { if (dgOn && dgOn.size !== dgSize()) dgOff(); };         
 function dgMoved() {                                                                       // a scroll of the code, once per frame: no layout is read but the scroll itself
   const o = dgOn; if (!o) return; const at = dgAt(); if (at.join() === o.now.join()) return;
   if (!o.items && !dgPin) return dgOff();                                                  // the window of the error under the mouse goes at once
-  const dx = o.at[1] - at[1], dy = o.at[0] - at[0], w = o.live; o.now = at; dgWait(DG_T.still, dgStill);
+  const dx = o.at[1] - at[1], dy = o.at[0] - at[0], w = o.live; o.now = at; dgWait(o.items ? DG_T.back : DG_T.still, dgStill);
   if (!o.ride) { o.ride = true; dgLayer.classList.add('ride'); }
   $('dgMove').style.transform = `translate(${dx}px,${dy}px)`;
-  if (o.items) return dgThreads(o, '.lv');
+  if (o.items) {                                                                           // the open window rides with its error, unseen while the error is out of view
+    if (o.i >= 0 && o.under) { const s = $('dgPop').style, out = dgEnd(w.places[o.i], w.f, dx, dy).gone ? 'hidden' : ''; s.transform = `translate(${o.seat[1] - at[1]}px,${o.seat[0] - at[0]}px)`; if (s.visibility !== out) s.visibility = out; }
+    return;
+  }
   const Y = w.y + dy, out = Y < w.f.top || Y > w.f.bottom; if (out !== !!w.out) $('dgClip').classList.toggle('out', w.out = out);   // its line has left the view: the window waits, unseen, for it to come back
 }
-function dgThreads(o, sel) {                                                               // the threads sel of each error: to where its place is now; no layout is read
+function dgThreads(o) {                                                                    // the threads of each error, out of sight: to where its place is now; no layout is read
   o.live.places.forEach((q, k) => {
     const g = q && dgLayer.querySelector(`.ths[data-k="${k}"]`); if (!g) return;
     const e = dgEnd(q, o.live.f, o.at[1] - o.now[1], o.at[0] - o.now[0]); if (e.gone !== g.classList.contains('gone')) g.classList.toggle('gone', e.gone);
-    for (const p of g.querySelectorAll(sel)) { const v = dgBend(o.live.t[k][p.dataset.t], e.x, e.y); if (p.dataset.v !== v) p.style.transform = p.dataset.v = v; }
+    for (const p of g.querySelectorAll('.th')) p.style.transform = dgBend(o.live.t[k][p.dataset.t], e.x, e.y);
   });
 }
-function dgStill() {                                                                       // the scroll is over: the other threads and the sparks are back at the new places
+function dgStill() {                                                                       // the scroll is over: the threads and the sparks are back at the new places
   const o = dgOn; o.ride = false;
   if (o.items) {
-    dgThreads(o, '.th'); dgSparks(o); const { f, places } = o.live, dy = o.at[0] - o.now[0], h = hl.firstElementChild.getBoundingClientRect().top;
+    dgThreads(o); dgSparks(o); const { f, places } = o.live, dy = o.at[0] - o.now[0], h = hl.firstElementChild.getBoundingClientRect().top;
     dgLayer.querySelectorAll('.dg-ph').forEach((e, k) => { const Y = places[k] ? places[k].y + dy : h + (o.items[k].line - 1 - hlTop + .5) * LH; e.classList.toggle('far', Y < f.top || Y > f.bottom); });
+    if (o.i >= 0) dgSeat(o);
     dgLayer.classList.remove('ride'); o.till = performance.now() + DG_T.hold; if (!dgIn) dgOn.i < 0 ? dgWait(DG_T.hold) : dgWait(DG_T.linger, dgShut); return;
   }
   dgLayer.classList.remove('ride'); if (o.m !== dgPin) return dgPop(dgPin);                  // the window of another error rode over the chosen one: here the layout may be read
@@ -217,16 +229,20 @@ const dgStay = dg => dg.at0 === [dgActs, edBody.scrollTop, edBody.scrollLeft].jo
 function dgShowFresh(d, dg) {                                                              // diag.js: both sources have said their last word about a save; the show, or the green flash when the last error is gone, comes with the draw of these answers
   if (d === cur && dg.show && (dg.by ? dgStay(dg) && performance.now() - dg.t0 <= DG_T.late : dg.had && dg.got.length === DG_SRC.length)) { dgFresh = dg; queueDraw(); }
 }
-function dgOpen(i) {                                                                       // the window of phrase i, -1: none: right of the list, level with the phrase, over the code; the list never moves and stays whole
+function dgOpen(i) {                                                                       // the window of phrase i, -1: none
   if (dgOn.i === i) return;
   for (const k of [dgOn.i, i]) if (k >= 0) for (const e of dgLayer.querySelectorAll(`[data-i="${k}"]`)) e.classList.toggle('on', k === i);
-  dgOn.i = i; dgLayer.classList.toggle('has', i >= 0); if (i < 0) return;
-  const m = dgOn.items[i], p = $('dgPop'), { f, left } = dgOn.live, low = innerHeight - 12, o = dgLayer.querySelector(`.dg-ov[data-i="${i}"]`);
-  p.innerHTML = `<div class="one ${dgSev(m)}">${dgFullHtml(m)}</div>`;
-  p.style.cssText = `left:${left}px;top:0;max-width:${Math.min(DG_POP[0], Math.min(f.right, innerWidth) - 6 - left)}px;max-height:${low - 12}px`;
-  const w = p.offsetWidth, h = p.offsetHeight, q = o && o.getBoundingClientRect(); let y = Math.min(dgOn.ty + i * DG_STEP - 6, low - h);   // the one measure, when a phrase opens: it must not lie on the oval of its own error
-  if (q && q.bottom > f.top && q.top < f.bottom && q.left < left + w && q.right > left && q.bottom > y && q.top < y + h) y = q.bottom + 6 + h <= low ? q.bottom + 6 : Math.max(4, q.top - 6 - h);
-  p.style.top = y + 'px';
+  dgOn.i = i; dgLayer.classList.toggle('has', i >= 0); if (i >= 0) dgSeat(dgOn);
+}
+function dgSeat(o) {                                                                       // where the window of the open phrase stands: under its error; the error is out of view — DG_GAP[0] right of the end of the phrase, level with it, on no other phrase
+  const m = o.items[o.i], p = $('dgPop'), { f, places, right } = o.live, q = places[o.i], dx = o.at[1] - o.now[1], dy = o.at[0] - o.now[0], R = Math.min(f.right, innerWidth) - 6;
+  o.under = !!q && !dgEnd(q, f, dx, dy).gone; o.seat = o.now;
+  const html = `<div class="one ${dgSev(m)}">${dgFullHtml(m, o.under)}</div>`; if (o.html !== html) p.innerHTML = o.html = html;
+  if (o.under) { const L = Math.max(0, f.left + GUT, right), at = x => Math.min(R, Math.max(L, x + dx)); p.style.cssText = dgUnder(at(q.x + CHW * 2.2 - DG_GAP[2]), at(q.r), q.y + dy, L, R, Math.max(0, f.top) + 4, Math.min(f.bottom, innerHeight) - 4); return; }
+  p.style.cssText = `left:0;top:0;max-width:${Math.min(DG_POP[0], R - right - DG_GAP[0])}px;max-height:${innerHeight - 24}px`;   // it has room even beside the longest phrase
+  const h = p.offsetHeight, row = k => o.ty + k * DG_STEP, y = Math.min(row(o.i) - 6, innerHeight - 12 - h);   // the one measure, when a phrase opens
+  const ends = [...dgLayer.querySelectorAll('.dg-ph')].map(e => Math.max(...[...e.children].map(c => c.getBoundingClientRect().right)));   // where the text of each phrase ends, the number of its line too
+  p.style.left = DG_GAP[0] + Math.max(...ends.filter((_, k) => k === o.i || y < row(k) + 18 && y + h > row(k) + 3)) + 'px'; p.style.top = y + 'px';   // a tall window goes past the texts of the phrases it would cover
 }
 function dgGo(m) {                                                                         // a click on a phrase: to its line, the caret on the error, its window there till he goes on
   dgOff(); gotoLine(m.line);
