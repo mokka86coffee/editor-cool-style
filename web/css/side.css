@@ -28,8 +28,8 @@ html:is(.side-open, .side-pin) #side > button, html:is(.side-open, .side-pin) #s
 /* the gear: a node of no height in the flow, so it stands where the first row does and moves nothing. <b> is still: sideClip measures it, and an
    small sign blurs when turned. Its ::after is the glow that breathes: opacity and transform only, on its own layer */
 #sideStar { height: 0; overflow: visible; cursor: var(--mcp); }
-#sideStar b { display: block; position: relative; width: 16px; height: 16px; color: rgb(255,170,90); transition: color .2s; } #sideStar:hover b { color: #fff; } #sideStar svg { display: block; position: relative; }
-#sideStar b::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; box-shadow: 0 0 8px rgba(255,170,90,.9), 0 0 18px rgba(255,170,90,.6); will-change: opacity, transform; animation: sideStar 4s ease-in-out infinite alternate; }
+#sideStar b { display: block; position: relative; width: 16px; height: 16px; color: rgb(242,246,255); transition: color .2s; } #sideStar:hover b { color: #fff; } #sideStar svg { display: block; position: relative; filter: drop-shadow(0 0 3px rgba(205,225,255,.9)); } #sideStar:hover svg { filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 7px rgba(205,225,255,.9)); }
+#sideStar b::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; box-shadow: 0 0 8px rgba(205,225,255,.9), 0 0 18px rgba(205,225,255,.6); will-change: opacity, transform; animation: sideStar 4s ease-in-out infinite alternate; }
 @keyframes sideStar { from { opacity: .2; transform: scale(.85); } to { opacity: 1; transform: scale(1.3); } }
 html:is(.side-open, .side-pin) #sideStar { opacity: 0; visibility: hidden; } html:is(.side-open, .side-pin) #sideStar b::after { animation: none; }
 @media (prefers-reduced-motion: reduce) { #sideStar b::after { animation: none; } }
