@@ -19,6 +19,9 @@
 .rd-bc::before, .rd-bc::after { content: ''; position: absolute; border-radius: 50%; animation: 3.2s ease-out var(--ph, 0s) infinite both; }
 .rd-bc::before { left: -5px; top: -5px; width: 10px; height: 10px; background: radial-gradient(circle, #fff 0 22%, var(--c) 45%, transparent 72%); animation-name: rdBcCore; }
 .rd-bc::after { left: -7px; top: -7px; width: 14px; height: 14px; box-sizing: border-box; border: 1.6px solid var(--c); box-shadow: 0 0 6px var(--c), 0 0 0 .6px rgba(5,8,13,.55), inset 0 0 0 .6px rgba(5,8,13,.4); animation-name: rdBcRing; }
+/* the outline of the hovered file (rdHoverPaint): a ring round its light and a frame round its plate; the glow stands still, only opacity and transform move */
+.rd-hv { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--c); box-shadow: 0 0 10px var(--c), 0 0 22px var(--c); opacity: 0; transform: scale(.8); transition: opacity .18s ease-out, transform .18s ease-out; }
+.rd-hv.on { opacity: 1; transform: none; }
 @keyframes rdBcCore { 0%, 100% { opacity: .6; transform: scale(.85); } 12% { opacity: 1; transform: scale(1.15); } }
 @keyframes rdBcRing { 0% { opacity: 0; transform: scale(.4); } 10% { opacity: .95; } 72%, 100% { opacity: 0; transform: scale(2.8); } }
 /* the plate of the labels: the same dark one in every theme, its own colours, no blur (cheap over the moving scene) */
@@ -33,8 +36,12 @@
 .rd-lab i { order: 1; width: max-content; margin-right: 8px; font: italic 7.5px var(--mono); letter-spacing: .04em; color: #8aa3ae; }
 .rd-lab u:empty ~ i { margin-right: 0; }
 .rd-lab.on b { color: color-mix(in srgb, var(--hot) 12%, #f2f6f8); }
+.rd-lab::after { content: ''; position: absolute; inset: -1px -1px -1px -2px; border: 1px solid var(--c, #ff9a3c); border-radius: 3px; box-shadow: 0 0 8px var(--c, #ff9a3c), inset 0 0 6px color-mix(in srgb, var(--c, #ff9a3c) 35%, transparent); opacity: 0; transition: opacity .18s; pointer-events: none; }
+.rd-lab.on::after { opacity: 1; }
 /* the label shown for the time of a hover may lie over other lights: it takes no pointer, the lights under it stay reachable */
-.rd-lab.tmp { pointer-events: none; }
+.rd-lab.tmp, .rd-lab.out { pointer-events: none; }
+.rd-lab.tmp { animation: rdLabIn .18s ease-out; }
+@keyframes rdLabIn { from { opacity: 0; } }
 /* a group's label (past 15 changes): the folder and how many files, quieter than a file's */
 .rd-fl b { display: block; width: max-content; font: 400 9px var(--caps); letter-spacing: .2em; text-transform: uppercase; color: color-mix(in srgb, var(--rdc, #ff9a3c) 45%, #dfe8ee); }
 .rd-fl i { display: block; width: max-content; font: italic 7.5px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #8aa3ae; }
@@ -47,4 +54,4 @@
 #rdChip.spark { animation: rdSpark .22s ease-out; }
 @keyframes rdSpark { 0% { opacity: 0; transform: scale(.7); filter: brightness(2.6); } 55% { opacity: 1; transform: scale(1.06); } 100% { transform: none; filter: none; } }
 @media (max-width: 860px) { #rd, #rdC, #rdH, #rdHit { display: none; } }
-@media (prefers-reduced-motion: reduce) { #rdChip.spark { animation: none; } .rd-bc::before, .rd-bc::after { animation: none; } .rd-bc::after { opacity: .6; transform: scale(1.5); } }
+@media (prefers-reduced-motion: reduce) { #rdChip.spark { animation: none; } .rd-bc::before, .rd-bc::after { animation: none; } .rd-bc::after { opacity: .6; transform: scale(1.5); } .rd-hv, .rd-lab::after { transition: none; } .rd-lab.tmp { animation: none; } }

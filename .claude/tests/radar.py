@@ -106,8 +106,8 @@ with browser() as br:
     on = ev(pg, "[...document.querySelectorAll('.rd-lab.on')].map(l => [l.children[1].textContent, l.children[2].textContent])")
     check('D135 hover on an unlabelled light: its name and folder shown', ev(pg, f"!!rd.hov && rd.hov.f && rd.hov.f.path === {f['path']!r}") and len(on) == 1
           and on[0][0].upper() == f['path'].split('/')[-1].upper() and on[0][1].upper().endswith('D/E'), (f['path'], on))
-    pg.mouse.move(5, 5); time.sleep(.2)
-    check('D135 the pointer leaves: the hover label is gone, the 3 stay', ev(pg, "document.querySelectorAll('.rd-lab.tmp').length === 0 && document.querySelectorAll('.rd-lab').length === 3"))
+    pg.mouse.move(5, 5)
+    check('D135 the pointer leaves: the hover label is gone, the 3 stay', waits(pg, "document.querySelectorAll('.rd-lab.tmp, .rd-lab.out').length === 0 && document.querySelectorAll('.rd-lab').length === 3", 'three labels', 2))
     end(srv, pg, 'D135 13 changes')
     srv, pg = fresh(br, repo(19, list(range(19)), extra={'solo/one.ts': 'x\n'}, nest=lambda i: f'p{i % 5}/q')); loaded(pg, 20)
     L = ev(pg, """({flat: rd.lay.flat, folds: rd.lay.folds.map(fd => [fd.name, fd.n, (e => e ? e.textContent : '')([...document.querySelectorAll('.rd-fl')].find(e => e.rdFd === fd))]),
@@ -298,7 +298,7 @@ with browser() as br:
     NAME = "(s => { const r = s.getBoundingClientRect(); return s.style.display !== 'none' && s.style.visibility !== 'hidden' && r.width > 10 && !!s.textContent.trim(); })(document.getElementById('ringName'))"
     PIX = "(p => { const f = rd.lay.files.find(f => f.path === p), d = Math.min(devicePixelRatio || 1, 2); return [...rdG.getImageData(Math.round(f.x * d), Math.round(f.y * d), 1, 1).data]; })(%r)"
     HPIX = "(p => { const f = rd.lay.files.find(f => f.path === p), d = Math.min(devicePixelRatio || 1, 2); return rdHG.getImageData(Math.round(f.x * d), Math.round(f.y * d), 1, 1).data[3]; })(%r)"
-    DIM = "document.querySelectorAll('.dm').length + [...document.querySelectorAll('.rd-bc, .rd-lab:not(.on)')].filter(e => getComputedStyle(e).opacity !== '1').length"
+    DIM = "document.querySelectorAll('.dm').length + [...document.querySelectorAll('.rd-bc, .rd-lab:not(.on):not(.out)')].filter(e => getComputedStyle(e).opacity !== '1').length"
     for w, h in ((1490, 1180), (1728, 1117)):
         d = repo(70, list(range(0, 60, 4))); srv, pg = fresh(br, d, w, h); loaded(pg, 15)
         wait(pg, "lw === hero.clientWidth && Math.abs(hero.clientHeight - lh) < 120", 'the stage built for this size'); time.sleep(.5)
@@ -367,6 +367,45 @@ with browser() as br:
                 print(f'radar: «{th}», a light at 72 angles: {len(near)} labels nearer than 24 px, least {min(min(o[1:]) for o in out)}, no label at {none}')
                 check(f'plate: «{th}», a light at 72 angles: its label at least 24 px off the name, GIT and COMMIT', not near, near)
         end(srv, pg, f'plate {n}')
+    # ---- the outline on hover: the plate of the file and a ring round its light come up together, in the colour of the state, and fade out when
+    # the pointer leaves; CSS transitions only: no timer and no frame loop of the radar's own; a deleted file's hint keeps the 24 px ----
+    GLOW = """(() => { const o = [...document.querySelectorAll('.rd-hv')], on = o.filter(e => e.classList.contains('on')), l = document.querySelector('.rd-lab.on'), c = l && getComputedStyle(l, '::after'), h = hero.getBoundingClientRect(), r = on[0] && on[0].getBoundingClientRect(), f = rd.hov && rd.hov.f;
+      return { rings: o.length, on: on.length, op: o.map(e => +getComputedStyle(e).opacity), lab: l && l.rdF.path, lop: c && c.content !== 'none' ? +c.opacity : 0, bw: c && c.borderTopWidth, col: c && c.borderTopColor.replace(/ /g, ''), rcol: on[0] && getComputedStyle(on[0]).borderTopColor.replace(/ /g, ''),
+        want: f && 'rgb(' + rdRGB(rd.cols[f.st]) + ')', off: r && f ? Math.hypot(r.left + r.width / 2 - h.left - f.x, r.top + r.height / 2 - h.top - f.y) : -1 }; })()"""
+    LIT = f"(g => g.on === 1 && Math.max(...g.op) === 1 && g.lop === 1)({GLOW})"
+    DARK = f"(g => g.rings === 2 && g.on === 0 && Math.max(...g.op) === 0 && !g.lab)({GLOW}) && !document.querySelector('.rd-lab.tmp, .rd-lab.out') && !document.getAnimations().some(a => a.effect.target && a.effect.target.closest('#rdLabs, .rd-hv'))"
+    COUNT = """(() => { const c = window.hvN = { raf: 0, timer: 0 }, mine = () => /scene\\/radar\\.js/.test(new Error().stack);
+      for (const [n, k] of [['requestAnimationFrame', 'raf'], ['setTimeout', 'timer'], ['setInterval', 'timer']]) { const f = window[n]; window[n] = function () { if (mine()) c[k]++; return f.apply(window, arguments); }; } return true; })()"""
+    def glow_ok(g, p): return g['lab'] == p and g['off'] <= 2 and g['bw'] == '1px' and g['col'] == g['rcol'] == g['want']
+    srv, pg = fresh(br, repo(20, [1, 3, 5, 7], deleted=[9], extra={'src/fresh.ts': 'x\n'})); loaded(pg, 6); ev(pg, COUNT)
+    for t in (0, 9):
+        ev(pg, f"setTheme({t})"); time.sleep(.8); th = ev(pg, "THEMES[themeI][0]"); pg.mouse.move(5, 5); ev(pg, "hvN.raf = hvN.timer = 0; true")
+        for q in ev(pg, "(h => rd.lay.files.map(f => [f.path, f.st, f.x + h.left, f.y + h.top, rd.labs.has(f.path)]))(hero.getBoundingClientRect())"):
+            pg.mouse.move(q[2], q[3]); lit = waits(pg, LIT, 'the outline', 2); g = ev(pg, GLOW)
+            check(f'outline: «{th}», hover on a light ({q[1]}, own label {q[4]}): a ring round it and a frame round its plate, in its colour', lit and glow_ok(g, q[0]), g)
+        lb = ev(pg, "(l => { const r = l.getBoundingClientRect(); return [l.rdF.path, r.left + r.width / 2, r.top + r.height / 2]; })([...rd.labs.values()].find(l => l.rdF.st !== 'D'))")
+        pg.mouse.move(5, 5); check(f'outline: «{th}», the pointer leaves: both gone, the label of the hover too, nothing animated', waits(pg, DARK, 'no outline', 2), ev(pg, GLOW))
+        pg.mouse.move(lb[1], lb[2]); lit = waits(pg, LIT, 'the outline', 2); g = ev(pg, GLOW)
+        check(f'outline: «{th}», hover on a label: the same outline', lit and glow_ok(g, lb[0]), g)
+        time.sleep(2); n = ev(pg, "hvN"); run = ev(pg, "document.getAnimations().filter(a => a.effect.target && a.effect.target.closest('#rdLabs, .rd-hv')).length")
+        check(f'outline: «{th}», the passes and a hover held for 2 s: no timer, no frame asked by the radar, nothing animated', n == {'raf': 0, 'timer': 0} and run == 0, (n, run))
+        ev(pg, "rdPaint()"); g = ev(pg, GLOW); check(f'outline: «{th}», a repaint under a still pointer keeps the ring', g['on'] == 1 and max(g['op']) == 1, g)
+        pg.mouse.click(lb[1], lb[2]); check(f'outline: «{th}», a click on a label opens its file', waits(pg, f"cur && cur.path === {lb[0]!r}", 'opened', 4))
+        pg.mouse.move(5, 5); key(pg, 'Alt+KeyW', .8)
+    FLASH = """(async () => { const f = rd.lay.files.find(f => !rd.labs.has(f.path)), o = () => +getComputedStyle(el).opacity, tick = () => new Promise(r => requestAnimationFrame(r)); rd.hov = { f }; rdHoverPaint(); const el = rd.tmp, t = performance.now();
+      const up = el.getAnimations()[0]; up.pause(); up.currentTime = 60; const at = o(); rd.hov = null; rdHoverPaint(); let top = o(); while (el.isConnected && performance.now() - t < 2000) { top = Math.max(top, o()); await tick(); } return [at, top, el.isConnected]; })()"""
+    fl = ev(pg, FLASH)                                                              # its coming up is held at 60 ms, so a slow frame does not matter
+    check('outline: the pointer leaves while the label of the hover is still coming up: it fades from where it was, no flash', 0 < fl[0] < .9 and fl[1] <= fl[0] + .02 and not fl[2], fl)
+    end(srv, pg, 'outline')
+    HINT = """(() => { const f = rd.lay.files[0], out = []; let n = 0; for (let d = 0; d < 360; d += 5) { f.a = d * Math.PI / 180; rd.pos.clear(); rd.hov = null; rdGeo(); rdPaint(); if (!rd.labs.size) continue; n++;
+      const l = [...rd.labs.values()][0], a = l.getBoundingClientRect(); rd.hov = { f }; rdHoverPaint(); const b = l.getBoundingClientRect(), g = %s, h = hero.getBoundingClientRect(), x = f.x + h.left;
+      if (Math.min(...g) < 23.5 || b.left < h.left || b.right > h.right || (b.left < x && b.right > x) || !l.children[0].textContent.endsWith('Alt+G')) out.push([d, g, a.width, b.width]); }
+      rd.hov = null; rdHoverPaint(); return [n, out]; })()""" % GAP
+    srv, pg = fresh(br, repo(20, [], deleted=[9], nest=lambda i: f'components/pkg{i % 7}')); loaded(pg, 1)
+    for t in (0, 9):
+        ev(pg, f"setTheme({t})"); time.sleep(.6); n, bad = ev(pg, HINT); print(f'radar: a deleted file hovered at {n} angles: {len(bad)} plates too near')
+        check(f'outline, theme {t}: the plate of a hovered deleted file, «Alt+G» in it, 24 px off the name and the buttons, off its light', n > 30 and not bad, bad[:6])
+    end(srv, pg, 'outline deleted')
     LOOK = """(() => { const alpha = c => { const m = c.match(/[\\d.]+/g).map(Number); return m.length > 3 ? m[3] : 1; };
       return ['M', 'A', 'D'].map(st => { const f = rd.lay.files.find(f => f.st === st), l = rdLabEl(f); rdLabs.appendChild(l); const s = getComputedStyle(l), t = [...l.children].map(e => getComputedStyle(e).textTransform);
         const r = { st, a: alpha(s.backgroundColor), bd: s.backdropFilter, w: s.borderLeftWidth, c: s.borderLeftColor.replace(/ /g, ''), want: 'rgb(' + rdRGB(rd.cols[st]) + ')', u: l.children[0].textContent, t }; l.remove(); return r; }); })()"""
