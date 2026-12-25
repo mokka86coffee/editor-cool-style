@@ -13,7 +13,7 @@ import (
 // git or another program, walks the folder or waits for the network, to wasSlow. Out of wasSlow on purpose: gitstage runs git, but its
 // order matters; live, term and termopen start a program and answer at once.
 const (
-	wasAll = "branch chroot close commitkill complete completeApply def diag dirs fix fmt gitbranchdel gitchanges gitdiff gitfetch gitfind " +
+	wasAll = "branch chroot close coins coinssave commitkill complete completeApply def diag dirs fix fmt gitbranchdel gitchanges gitdiff gitfetch gitfind " +
 		"githead gitlog gitmsg gitprep gitpush gitpushdel gitsheet gitshow gitstage hello importApply live livestop meets meetssave open peek pocket " +
 		"pocketsave prefs prefssave save search seen tasks taskssave tcomplete term termack terminput termkeys termkill termopen termsize tree"
 	wasSlow = "branch complete completeApply def diag fix fmt gitbranchdel gitchanges gitdiff gitfetch gitfind githead gitlog gitprep gitpush " +

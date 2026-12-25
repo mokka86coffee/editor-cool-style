@@ -23,6 +23,7 @@
 .cp { font: 400 22px/1 'Oswald', 'Arial Narrow', sans-serif; letter-spacing: .08em; color: #f1f2f5; font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 3px 5px 8px rgba(6,7,8,.6); }
 .cp small { font-size: .6em; color: #7c7f8a; margin-right: .25em; } .cp em { font: 400 9px/1 var(--mono); font-style: normal; letter-spacing: .04em; margin-left: 9px; color: #7c7f8a; } .cp em.up { color: #5fd38a; } .cp em.dn { color: #ff8a5c; }
 .cs.bad .cp { font-size: 13px; color: #8c8e96; } .cs.bad .cp small { display: none; }                /* «не работает» in the place of the price */
+.cp em.pos { display: inline-block; } .cp em.pos b { display: block; } .cp em.pos b + b { margin-top: 2px; } .cp em b, #wPop em b { font-weight: 400; }   /* a position: the gain in $ over the gain in % */
 @media (prefers-reduced-motion: reduce) { .cb span, .cb .bar { transition: none; } }
 #meetBtn { padding: 8px 0 !important; } #g2 { display: none; }
 /* the weather where you are: a line icon, the temperature in the same numerals as the price, the place and the sky in small caps */
@@ -52,6 +53,13 @@
 #wPop .row time, #wPop .row .k { color: #4fd1c5; flex: none; } #wPop .row .st { color: #5d7482; flex: none; } #wPop .row.done .t, #wPop .row.done time { color: #4b5f6c; text-decoration: line-through; } #wPop .row.now .st { color: var(--hot); }
 #wPop .row button { background: none; border: 0; padding: 0 2px; color: #5d7482; font: inherit; font-size: 13px; cursor: var(--mcp); flex: none; } #wPop .row button:hover { color: var(--red); }
 #wPop .msg { min-height: 14px; padding-top: 6px; color: #ff8a5c; font-size: 9.5px; } #wPop .msg.dim { color: #5d7482; }
+/* positions of the coins: two fields under a coin, then what it is worth now and the gain; the total under the list */
+#wPop[data-m=coin]:has(.pos) { width: min(540px, 86vw); max-height: calc(100vh - 230px); overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(157,177,193,.25) transparent; }
+#wPop .pos, #wPop .tot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; } #wPop .pos { padding: 0 0 9px; border-bottom: 1px solid rgba(157,177,193,.07); }
+#wPop .pos label { display: flex; align-items: baseline; gap: 8px; color: #5d7482; } #wPop .pos input { flex: none; width: 76px; padding: 3px 0; font-size: 10.5px; border-bottom: 1px solid rgba(79,209,197,.18); }
+#wPop .pos input:focus { border-color: rgba(79,209,197,.7); } #wPop .pos input.no { border-color: #ff8a5c; } #wPop .pos input::placeholder { color: #3c4e5a; }
+#wPop .pv { margin-left: auto; color: #dbe6ee; white-space: nowrap; } #wPop em { font-style: normal; white-space: nowrap; color: #7c7f8a; } #wPop em.up { color: #5fd38a; } #wPop em.dn { color: #ff8a5c; } #wPop em:empty, #wPop .pv:empty { display: none; }
+#wPop .tot { padding: 11px 0 3px; } #wPop .tot[hidden] { display: none; } #wPop .tot .k { color: #4fd1c5; } #wPop .tot .sum { color: #5d7482; }
 @media (max-width: 860px) { #strip { left: 12px; gap: 14px; } #wPop { left: 12px; } }
 /* meetings: bigger, in the middle of the screen, never past its edges (the tasks window does the same in tasks.css) */
 #wPop[data-m=meet]:not([hidden]) { --ww: min(480px, calc(100vw - 24px)); width: var(--ww); left: calc(50% - var(--ww) / 2); top: 50%; bottom: auto; transform: translateY(-50%);

@@ -36,7 +36,7 @@ type request struct {
 	Name   string          `json:"name"`   // completeApply: the chosen item's name, source and data as complete gave them
 	Source string          `json:"source"`
 	Data   json.RawMessage `json:"data"`
-	Items  json.RawMessage `json:"items"` // taskssave: the project's whole list of tasks; meetssave: the whole list of meetings; prefssave: the set of settings
+	Items  json.RawMessage `json:"items"` // taskssave: the project's whole list of tasks; meetssave: the whole list of meetings; prefssave: the set of settings; coinssave: the positions of the coins
 	Cwd    string          `json:"cwd"`   // tcomplete: the terminal's folder as the page has it
 	Word   string          `json:"word"`  // tcomplete: the word to complete, unquoted
 	Kind   string          `json:"kind"`  // tcomplete: path, dir, branch, rbranch, npm or root
@@ -312,6 +312,14 @@ var commands = map[string]command{
 	// items
 	"prefssave": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
 		return s.prefsSave(r)
+	}},
+	// no fields
+	"coins": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.coinsGet()
+	}},
+	// items
+	"coinssave": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.coinsSave(r)
 	}},
 }
 
