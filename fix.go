@@ -127,7 +127,7 @@ func fixImports(root, p, text string, step func(name, state string)) (string, []
 	if e := time.Now().Add(fixMissingWait); e.Before(end) {
 		end = e
 	}
-	text, state, asks := fixMissing(sv, p, text, end, all, true)
+	text, state, asks := fixMissing(sv, p, text, nil, end, all, true)
 	step("missing", state)
 	return text, asks
 }
@@ -182,15 +182,18 @@ type missingName struct {
 	tail int // from its start to the end of the text: imports are added above it, so this stays
 }
 
-// missingNames gives the names text uses and does not have, each once. Past
-// end nothing is asked: the service would do the work for no one.
-func missingNames(sv *tsService, p, text string, end time.Time) ([]missingName, string) {
-	if !time.Now().Before(end) {
-		return nil, "busy"
-	}
-	resp, state := sv.query(p, text, true, "semanticDiagnosticsSync", map[string]any{"file": p}, end)
+// missingNames gives the names text uses and does not have, each once, from
+// resp, the service's semantic check of text; nil: it is asked for. Past end
+// nothing is asked: the service would do the work for no one.
+func missingNames(sv *tsService, p, text string, resp *tsResp, end time.Time) ([]missingName, string) {
 	if resp == nil {
-		return nil, state
+		if !time.Now().Before(end) {
+			return nil, "busy"
+		}
+		var state string
+		if resp, state = sv.query(p, text, true, "semanticDiagnosticsSync", map[string]any{"file": p}, end); resp == nil {
+			return nil, state
+		}
 	}
 	var diags []struct {
 		Start tsLoc `json:"start"`
@@ -291,10 +294,10 @@ func byDefault(x importFix, name string) bool {
 // has no place for, or no time, are looked for in the files (exportSearch) till
 // all; what is found there is added only when the service has said it has none
 // and it is the one place, a plain declaration of a value. Without add nothing
-// is added, every place is given back.
-func fixMissing(sv *tsService, p, text string, end, all time.Time, add bool) (string, string, []fixAsk) {
+// is added, every place is given back. sem is as in missingNames.
+func fixMissing(sv *tsService, p, text string, sem *tsResp, end, all time.Time, add bool) (string, string, []fixAsk) {
 	stop := sv.saveStop(p)
-	names, state := missingNames(sv, p, text, end)
+	names, state := missingNames(sv, p, text, sem, end)
 	was, late := text, false
 	var asks []fixAsk
 	take := func(m missingName, fixes []importFix, sure bool) {
@@ -447,7 +450,7 @@ func (s *server) importApply(r *request, root string) map[string]any {
 		return res
 	}
 	end := time.Now().Add(importPickWait)
-	names, state := missingNames(sv, p, r.Text, end)
+	names, state := missingNames(sv, p, r.Text, nil, end)
 	for _, m := range names {
 		if m.name != r.Name {
 			continue

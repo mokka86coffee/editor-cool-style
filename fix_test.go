@@ -484,3 +484,37 @@ func TestExportLines(t *testing.T) {
 		}
 	}
 }
+
+// TestDiagAsksOnce: the errors of a text and its missing names come from one
+// check of the service (D350).
+func TestDiagAsksOnce(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("no node")
+	}
+	s, _, root := saveEnv(t)
+	lib := filepath.Join(root, "node_modules", "typescript", "lib")
+	writeTo(t, filepath.Join(root, "node_modules", "typescript", "package.json"), `{"version":"5.9.0"}`)
+	writeTo(t, filepath.Join(lib, "tsserver.js"), `const body = { semanticDiagnosticsSync: [{ start: { line: 1, offset: 18 }, end: { line: 1, offset: 32 }, code: 2304, category: 'error', text: 'no name' }] };
+require('readline').createInterface({ input: process.stdin }).on('line', l => {
+  const m = JSON.parse(l), b = JSON.stringify({ seq: 0, type: 'response', request_seq: m.seq, success: true, body: body[m.command] || [] });
+  require('fs').appendFileSync(__dirname + '/asked', m.command + '\n');
+  process.stdout.write('Content-Length: ' + (b.length + 1) + '\r\n\r\n' + b + '\n');
+});
+`)
+	t.Cleanup(tsStopAll)
+	put(t, filepath.Join(root, "hooks.ts"), "export const useForceUpdate = () => 1;\n")
+	src := "export const x = useForceUpdate();\n"
+	ask := func() map[string]any { return s.diag(&request{Path: "a.ts", Text: src, Src: "ts"}, root) }
+	d := ask()
+	for end := time.Now().Add(20 * time.Second); d["state"] != "ready" && time.Now().Before(end); d = ask() {
+		time.Sleep(50 * time.Millisecond)
+	}
+	writeTo(t, filepath.Join(lib, "asked"), "")
+	d = ask()
+	if items := d["items"].([]diagItem); len(items) != 1 || d["askCut"] != nil || !strings.Contains(askOf(d), `[{"source":"./hooks","label":"hooks"}]`) {
+		t.Errorf("diag: %#v", d)
+	}
+	if n := strings.Count(read(t, filepath.Join(lib, "asked")), "semanticDiagnosticsSync"); n != 1 {
+		t.Errorf("semanticDiagnosticsSync asked %d times, want 1", n)
+	}
+}

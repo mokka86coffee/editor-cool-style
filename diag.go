@@ -86,9 +86,10 @@ func tsDiag(root, p, text string) map[string]any {
 	}
 	items := []diagItem{}
 	end := time.Now().Add(diagWait)
+	var sem *tsResp // the last answer, the semantic one
 	for _, command := range []string{"syntacticDiagnosticsSync", "semanticDiagnosticsSync"} {
 		resp, state := sv.query(p, text, true, command, map[string]any{"file": p}, end)
-		res["state"] = state
+		res["state"], sem = state, resp
 		if resp == nil {
 			if state == "ready" { // the service refused: nothing to say about this file
 				continue
@@ -119,7 +120,7 @@ func tsDiag(root, p, text string) map[string]any {
 	}
 	res["items"] = items
 	end = time.Now().Add(fixMissingWait)
-	_, state, asks := fixMissing(sv, p, text, end, end.Add(askSearchWait), false)
+	_, state, asks := fixMissing(sv, p, text, sem, end, end.Add(askSearchWait), false)
 	if asks = askPlaces(text, asks); len(asks) > 0 {
 		res["ask"] = asks
 	}
