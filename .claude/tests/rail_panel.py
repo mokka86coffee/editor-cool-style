@@ -52,7 +52,7 @@ LONG = ORDERS + ''.join(f'\nexport function step{i}(x: number) {{\n  return x + 
 FEW = ''.join(f'function f{i}(x) {{\n  return x + {i};\n}}\n' for i in range(5))
 def fns(n): return ''.join(f'function n{i}(x) {{\n  return x + {i};\n}}\n' for i in range(n))
 MANY = ''.join(f'function g{i}(x) {{\n  return x + {i};\n}}\n' for i in range(120))
-FILES = {'orders.ts': LONG, 'few.ts': FEW, 'many.ts': MANY, **{f'n{n}.ts': fns(n) for n in (3, 8, 20, 40)}, 'arrows.ts': ''.join(f'const a{i} = (x) => {{ return x + {i}; }};\n' for i in range(3)), 'notes.md': '# notes\nfunction a() {\n  x\n}\n'}
+FILES = {'orders.ts': LONG, 'few.ts': FEW, 'many.ts': MANY, **{f'n{n}.ts': fns(n) for n in (3, 8, 20, 40)}, 'arrows.ts': ''.join(f'const a{i} = (x) => {{ return x + {i}; }};\n' for i in range(3)), 'long.ts': ''.join(f'function theVeryLongNameOfAFunctionThatIsSurelyCutInThePanel{i}(x) {{\n  return x + {i};\n}}\n' for i in range(8)), 'notes.md': '# notes\nfunction a() {\n  x\n}\n'}
 ROWS = "Array.from(document.querySelectorAll('#railRows .rp-it')).map(e => [e.querySelector('.nm').textContent, +e.querySelector('.ln').textContent, +e.dataset.d])"
 LIST = "RAIL.list.map(o => [o.name, o.a + 1, o.d])"
 SHOWN = "(e => !e.hidden && e.getBoundingClientRect().height > 0)($('rail'))"
@@ -170,6 +170,20 @@ with browser() as br:
     b = tree(pg, 8); check('full window: the empty end of a row is the row', ev(pg, "(r => !!document.elementFromPoint(r.right - 4, r.top + 12).closest('.rp-it'))(RP.rows[2].getBoundingClientRect())"))
     INKAT = "(() => { const c = $('railVeil'); if (getComputedStyle(c).display === 'none') return -1; const q = RP.rows[2].firstChild.getBoundingClientRect(), b = c.getBoundingClientRect(), k = c.width / b.width; return c.getContext('2d').getImageData(Math.round((q.left + 5 - b.left) * k), Math.round((q.top + 6 - b.top) * k), 1, 1).data[3]; })()"
     tree(pg, 8, 0); check('normal view: the wide dark is not shown', ev(pg, INKAT) == -1); e0 = ev(pg, "RP.ends.slice()")
+    # the dark under the names in the normal view is dense (the menu under it is not read): the alpha from the start to the end of every name and number
+    UNDER = """(() => { const c = $('railShade'), b = c.getBoundingClientRect(), k = c.width / b.width, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, r = document.createRange(); let min = 255;
+      for (const row of RP.rows) for (const e of row.children) { r.selectNodeContents(e); const q = r.getBoundingClientRect(); for (const x of [q.left + 1, (q.left + q.right) / 2, q.right - 1])
+        min = Math.min(min, d[(Math.floor((q.top + q.height / 2 - b.top) * k) * c.width + Math.floor((x - b.left) * k)) * 4 + 3]); }
+      return min; })()"""
+    check('normal view: the dark under every name and number is dense (alpha .85)', waits(pg, UNDER + " >= 217", 'the dense dark', 2), ev(pg, UNDER))
+    # long names cut by the panel: the dark ends before the ruler of the line numbers and the code
+    CLEAR = """(() => { const c = $('railShade'), b = c.getBoundingClientRect(), k = c.width / b.width, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, r = document.createRange(); let x0 = hl.getBoundingClientRect().left, max = 0;
+      for (const e of document.querySelectorAll('#nums .rs span, #nums .n b')) if (e.textContent.trim()) { r.selectNodeContents(e); for (const q of r.getClientRects()) if (q.width) x0 = Math.min(x0, q.left); }
+      for (let x = Math.max(0, Math.floor((x0 - b.left) * k)); x < c.width; x++) for (let y = 0; y < c.height; y++) max = Math.max(max, d[(y * c.width + x) * 4 + 3]);
+      return max; })()"""
+    open_file(pg, 'long.ts'); wait(pg, f"{SHOWN} && RP.rows.length === 8", 'long'); time.sleep(.5)
+    check('normal view, cut names: no dark over the line numbers and the code', ev(pg, "RP.rows[0].firstChild.scrollWidth > RP.rows[0].firstChild.clientWidth") and ev(pg, CLEAR) <= 8, ev(pg, CLEAR))
+    tree(pg, 8, 0)
     ev(pg, "setEdH(2)"); check('full window again, the same file: the dark is painted under the names', waits(pg, INKAT + " > 230", 'the dark', 4), ev(pg, INKAT))
     # the normal view: centred on the code window (its real height: a short file has a lower one), growing up and down alike; scrolled only when taller
     for v in (0, 1):

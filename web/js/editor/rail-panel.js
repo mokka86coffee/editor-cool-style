@@ -91,11 +91,13 @@ function rpVeilDue() {                                                          
   if (!RP.raf && !running && rpSeen()) RP.raf = requestAnimationFrame(() => { RP.raf = 0; if (RP.due) rpVeilPaint(); });
 }
 function rpInView(h, st) { const R = RP.ROW, n = RP.ends.length, a = Math.max(0, Math.min(n - 1, Math.floor(st / R))); return [a, Math.max(a, Math.min(n - 1, Math.ceil((st + h) / R) - 1))]; }   // the first and the last row in view
-function rpOutline(h, st, m) {                                                                  // the silhouette of the rows in view: down the right side m px past the end of each name, back up a wavy left side
+function rpOutline(h, st, m, coverEnds) {                                                            // the silhouette of the rows in view: down the right side m px past the end of each name, back up a wavy left side; coverEnds: the first and the last row covered as the others
   const R = RP.ROW, X = RP.LEFT, Y = RP.TOP, [a, b] = rpInView(h, st), e = RP.ends;
-  const out = [[X + 40, Y - 26]];
+  const top = [X - 24, Y - 34], out = coverEnds ? [top, top] : [[X + 40, Y - 26]];
+  if (coverEnds) out.push([X + m + e[a], Y - 34], [X + m + e[a], Y - 34]);
   for (let i = a; i <= b; i++) { const p = e[i], q = e[Math.max(a, i - 1)], s = e[Math.min(b, i + 1)]; out.push([X + m + Math.max(p, (p * 2 + q + s) / 4), Y + Math.max(0, Math.min(h, i * R - st + 14))]); }
-  out.push([X + 70, Y + h + 22]); for (let k = 10; k >= 0; k--) out.push([X - 24 + Math.sin(k * 1.3) * 6, Y + h * k / 10]);
+  if (coverEnds) { const y = Y + Math.min(h, (b + 1) * R - st) + 30, q = [X + m + e[b], y], l = [X - 24, y]; out.push(q, q, l, l); }
+  else out.push([X + 70, Y + h + 22]); for (let k = coverEnds ? 9 : 10; k >= (coverEnds ? 1 : 0); k--) out.push([X - 24 + Math.sin(k * 1.3) * 6, Y + h * k / 10]);
   return out;
 }
 function rpShape(c, w, ht, p, color, blur, times) {                                            // one blurred shape by the points p, at half the resolution; more times: denser, the edge still soft
@@ -106,6 +108,10 @@ function rpShape(c, w, ht, p, color, blur, times) {                             
   g.beginPath(); g.moveTo(mx(p[n - 1], p[0]), my(p[n - 1], p[0])); for (let i = 0; i < n; i++) { const q = p[(i + 1) % n]; g.quadraticCurveTo(p[i][0], p[i][1], mx(p[i], q), my(p[i], q)); } g.closePath();
   for (let i = 0; i < times; i++) g.fill();
 }
+function rpCut(c, x1, x2) {                                                                   // the drawn shape fades out from x1 to x2 (px from the canvas's left) and is gone right of it
+  const g = c.getContext('2d'); g.save(); g.setTransform(.5, 0, 0, .5, 0, 0); g.shadowColor = 'transparent'; g.globalCompositeOperation = 'destination-in';
+  const f = g.createLinearGradient(x1, 0, x2, 0); f.addColorStop(0, '#000'); f.addColorStop(1, 'transparent'); g.fillStyle = f; g.fillRect(0, 0, c.width * 2, c.height * 2); g.restore();
+}
 function rpVeilPaint() {                                                                      // in a frame: the sizes, the ends of the names that came into view for the first time since the list was built, then the dark and the shade over the rain
   if (!rpSeen()) return;                                                                     // the mark stays until the panel is seen
   RP.due = false; const h = RP.h = rpList.clientHeight, st = rpList.scrollTop; RP.w = rpEl.offsetWidth; if (!h || !RP.rows.length) return;
@@ -114,7 +120,8 @@ function rpVeilPaint() {                                                        
     RP.ends[i] = Math.min(x0.width - 6, rpR.getBoundingClientRect().right - x0.left); }
   const w = RP.w + 2 * RP_VM, ht = rpEl.offsetHeight + 2 * RP_VM;
   if (edFull) rpShape(rpVeil, w, ht, rpOutline(h, st, 44), 'rgba(5,8,13,.93)', 30, 3);
-  rpShape(rpShade, w, ht, rpOutline(h, st, 26), 'rgba(5,8,13,.68)', 20, 1); RP.veils++;
+  rpShape(rpShade, w, ht, rpOutline(h, st, 44, true), 'rgba(5,8,13,.92)', 20, 1); RP.veils++;
+  rpCut(rpShade, RP_VM + RP.w - 14, RP_VM + RP.w + 4);                                        // the ruler of the line numbers starts 6px right of the box
 }
 // ---- the golden rain ----
 const RR = { N: 64, UP: 230, DOWN: 60, SIDE: 40, cv: null, g: null, sp: null, D: 0, dpr: 0, w: 0, h: 0, L: [] };   // threads; how far the canvas goes out of the list up (the longest tail), down and to the sides; dpr: the pixel ratio the canvas was sized for, D: the density it got
