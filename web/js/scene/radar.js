@@ -8,7 +8,7 @@ const RD_RINGS = 4;                        // at most this many rings; the files
 const RD_LAB = 3;                          // this many labels, on the freshest files; the others are named on hover
 const RD_OWN = { 'лёд': '#6fd6ff', 'кислота': '#9dff5a', 'уголь': '#ff5a5f', 'гроза': '#bcd4ff', 'янтарь': '#ffc94a', 'пурпур': '#d58cff' }, RD_DEF = '#ff9a3c', RD_NEW = '#7dffb0', RD_DEL = '#ff6b70';   // radar colour by theme, orange where the theme has none of its own
 const RD_TINT = { 'гроза': 'hue-rotate(190deg) saturate(.4) brightness(1.15)' };   // a pale theme colour a hue turn of the orange ring cannot give
-const rd = { chg: [], msg: '', hov: null, seq: 0, ms: 0, lay: null, th: -1, soon: 0, edRaf: 0, cols: null, pos: new Map(), chip: null, chipT: 0, bc: new Map(), labs: new Map(), tmp: null, hDrawn: false, hvI: 0, hvK: '' };
+const rd = { chg: [], msg: '', hov: null, seq: 0, ms: 0, lay: null, th: -1, soon: 0, eh: -1, key: '', cols: null, pos: new Map(), chip: null, chipT: 0, bc: new Map(), labs: new Map(), tmp: null, hDrawn: false, hvI: 0, hvK: '' };
 const rdC = document.createElement('canvas'), rdG = rdC.getContext('2d'), rdBox = document.createElement('div');
 rdC.id = 'rdC'; rdC.className = 'off'; rdC.setAttribute('aria-hidden', 'true'); ringEl.before(rdC);
 // hover never touches the base canvas: the hovered file's bright threads and light go on a layer of their own (rdHC), cleared when the pointer
@@ -65,7 +65,7 @@ function rdSqueeze(n) {                                                         
 function rdAll(k) { const all = []; (function walk(n) { all.push(...n.files); for (const c of n.kids.values()) walk(c); })(k); return all.sort((p, q) => p.path < q.path ? -1 : 1); }
 function rdOn() { return !narrow && W >= 860; }
 function rdLayout() {
-  const on = rdOn(); hero.classList.toggle('rd-on', on); rd.hov = null; rd.pos.clear(); rdChipHide();
+  const on = rdOn(); hero.classList.toggle('rd-on', on); rd.hov = null; rdChipHide();
   if (!on) { rd.lay = null; typeof ringName === 'function' && ringName(); rdPaint(); return; }
   const under = rd.chg, root = rdNode('', ''), files = [], folds = [];
   for (const f of under) {
@@ -95,7 +95,10 @@ function rdLayout() {
     })(root, A0, A1, 1);
   }
   rd.lay = { flat, files, folds, rings, list: files.slice().sort((p, q) => p.a - q.a) };
-  rdGeo(); rdPaint();
+  rdGeo();
+  const key = JSON.stringify([W, H, themeI, rd.lay.rIn, rd.lay.rOut, files.map(f => [f.path, f.st])]);   // the same files on the same rings, read again: the labels keep their places
+  if (key !== rd.key) { rd.key = key; rd.pos.clear(); }
+  rdPaint();
 }
 // the rings fit the beacon's own ring and a little past it, never past the edge of the scene
 function rdGeo() {
@@ -235,15 +238,17 @@ function rdBeacons(L) {
 // ---- the labels, the name over the folder path and the count: the RD_LAB freshest files (by their time on disk), as long as they fit; one that would touch a caption, a button,
 // another label or another file's light is dropped (a label over a light would take its hover and click); hover does not move them ----
 // a file keeps the side and the step it had last time while that place is free, so a label does not jump on a repaint.
+// The labels stay off the places kept for the code field, the tabs and the caption (sceneHold, stage.js), whatever file is open, and do not look at the windows that open over them (RD_OVER): D356.
 // The bottom row is taken by its items: its own box is wide and tall (the coins stand upright) and mostly empty
 const RD_BUSY = ['.ed', '#side', '.nav', '#tag', '#gitBtn', '#cmBtn', '#strip > *','#term', '.ghost', '#pos', '#rdPath', '#peek', '.pal-in', '#df', '#rv', '#cm', '#wPop', '#ses', '#gitView'];
 const RD_TRY = 40, RD_MISS = 12;                                                    // at most this many files are tried per paint; this many misses in a row end the search
 const RD_NAME = ['#tag', '#gitBtn', '#cmBtn'], RD_PAD = 20;                         // a label keeps this much more off the folder name and its buttons (24 px with rdPlace's own 4), so the two do not read as one column
-function rdBusy(pad = 0) {
-  const out = [];
-  for (const s of RD_BUSY) for (const e of document.querySelectorAll(s)) {
+const RD_OVER = ['#peek', '.pal-in', '#df', '#rv', '#cm', '#wPop', '#ses', '#gitView'];
+function rdBusy(pad = 0, hold = null) {                                             // hold: for the labels that stay; without it the boxes of the moment (the hover label, the chip)
+  const out = [], add = (s, r) => out.push(pad && RD_NAME.includes(s) ? { left: r.left - pad, top: r.top - pad, right: r.right + pad, bottom: r.bottom + pad } : r);
+  for (const s of RD_BUSY) if (hold && hold[s]) add(s, hold[s]); else if (!hold || !RD_OVER.includes(s)) for (const e of document.querySelectorAll(s)) {
     if (e.hidden || e.closest('[hidden]')) continue; const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1 || getComputedStyle(e).visibility === 'hidden') continue;
-    out.push(pad && RD_NAME.includes(s) ? { left: r.left - pad, top: r.top - pad, right: r.right + pad, bottom: r.bottom + pad } : r);
+    add(s, r);
   }
   if (typeof ringNameBoxes === 'function') out.push(...ringNameBoxes());          // the letters of the folder name on the ring (scene/ringname.js)
   return out;
@@ -278,7 +283,7 @@ function rdLabCut(el, step) {
 // a free place beside the light: the last one first, then outward, then the other side, a few steps up and down on each; the box is set, or null; overLights: it may cover other lights (the hover label).
 // With every near place taken, the label of a file goes further off its light (RD_FAR, the closest first) rather than be dropped: the code field at 70 % ends at the height
 // of the lights and pushes the folder name along the ring right beside one of them (D336). A place is [side, step up or down, gap to the light]
-const RD_GAP = 14, RD_FAR = [RD_GAP, 40, 66].flatMap(d => [0, 1, 2, 3, 4, 5, 6].flatMap(k => d === RD_GAP && k < 4 ? [] : k ? [[-k, d], [k, d]] : [[0, d]])).sort((p, q) => Math.hypot(p[0] * 28, p[1]) - Math.hypot(q[0] * 28, q[1]));
+const RD_GAP = 14, RD_FAR = [RD_GAP, 40, 66, 96, 124].flatMap(d => [0, 1, 2, 3, 4, 5, 6, 7, 8].flatMap(k => d === RD_GAP && k < 4 ? [] : k ? [[-k, d], [k, d]] : [[0, d]])).sort((p, q) => Math.hypot(p[0] * 28, p[1]) - Math.hypot(q[0] * 28, q[1]));
 function rdPlace(el, f, w, h, busy, placed, hr, last, overLights) {
   const L = rd.lay, right = Math.cos(f.a) >= -.05, tries = [];
   if (last) tries.push(last);
@@ -315,9 +320,10 @@ function rdFoldLabels(busy, placed, hr) {
 }
 function rdLabels() {
   const L = rd.lay, shown = new Set(); if (!L || !L.files.length) return shown;
-  const busy = rdBusy(RD_PAD), placed = [], hr = hero.getBoundingClientRect(), frag = document.createDocumentFragment(), els = []; let miss = 0;
+  const busy = rdBusy(RD_PAD, sceneHold()), placed = [], hr = hero.getBoundingClientRect(), frag = document.createDocumentFragment(), els = []; let miss = 0;
   if (L.flat) rdFoldLabels(busy, placed, hr);
   const fresh = L.list.slice().sort((p, q) => q.mt - p.mt);                        // the freshest first; same time: the list order
+  fresh.unshift(...fresh.splice(0, RD_LAB).sort((p, q) => rd.pos.has(q.path) - rd.pos.has(p.path)));   // of those to be named, the ones already standing keep their places: a save changes the order only
   for (const f of fresh.slice(0, RD_TRY)) { const el = rdLabEl(f); rdHint(el, true); frag.appendChild(el); els.push(el); }   // all the candidates go in at once and are measured in one pass
   rdLabs.appendChild(frag);
   for (const el of els) rdLabFit(el, hr);
@@ -387,5 +393,5 @@ for (const box of [rdHit, rdLabs]) {
   box.addEventListener('mouseout', e => { if (rdTgt(e.target) && !rdTgt(e.relatedTarget)) rdHover(null); });
   box.addEventListener('click', e => { const h = rdTgt(e.target); if (!h) return; if (h.f) rdPick(h.f); else rdFolder(h.fold); });
 }
-new MutationObserver(() => { if (rd.lay && rd.th !== themeI) { rd.th = themeI; rdPaint(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });   // a new theme sets --hot on <html>
-if (window.ResizeObserver) new ResizeObserver(() => { if (rd.lay && rdOn() && !rd.edRaf) rd.edRaf = requestAnimationFrame(() => { rd.edRaf = 0; if (rd.lay && rdOn()) { typeof ringName === 'function' && ringName(); rdPaint(); } }); }).observe(document.querySelector('.ed'));   // the code field grows or shrinks (a file opened or closed): the labels it pushed away come back, those it now covers step aside; the folder name first: the labels keep off its letters
+// a new theme sets --hot on <html>, a new height of the code field --edh: the labels stand off its full height (the folder name first: they keep off its letters). Opening or closing a file repaints nothing
+new MutationObserver(() => { if (rd.lay && (rd.th !== themeI || rd.eh !== edHi)) { rd.th = themeI; rd.eh = edHi; ringName(); rdPaint(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });

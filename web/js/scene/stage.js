@@ -60,6 +60,17 @@ function placeTag() {
   const tag = document.getElementById('tag'); tag.style.left = bx + 16 + 'px'; tag.style.top = by + 'px';
   const gm = document.getElementById('gitBtn'), cb = document.getElementById('cmBtn'); gm.style.left = cb.style.left = bx + 'px'; gm.style.top = by + RAD * .46 + 'px'; cb.style.top = by + RAD * .46 + 42 + 'px';
 }
+// the places kept for what changes with the open file, by selector: the code field (and the terminal in it) at its full height, the column of the tabs, the caption's
+// whole row, the line and column. The radar's labels and the folder name on the ring stay off these, not off the boxes of the moment, so opening a file moves neither (D356)
+function sceneHold() {
+  if (narrow || typeof EDH === 'undefined') return {};
+  const h = hero.getBoundingClientRect(), t = document.getElementById('tag').getBoundingClientRect(), x = h.left + W * .19, top = Math.min(20, Math.max(12, innerHeight * .018));   // .ed in code.css
+  const out = { '.ed': { left: x, top: h.top, right: h.right, bottom: h.top + top + innerHeight * EDH[Math.min(edHi, EDH.length - 1)] / 100 }, '#side': { left: h.left, top: h.top, right: x, bottom: h.bottom },
+    '#pos': { left: h.right - 300, top: h.bottom - 26, right: h.right, bottom: h.bottom } };
+  if (!document.documentElement.classList.contains('edfull')) out['#tag'] = { left: t.left, top: t.top, right: h.right, bottom: t.bottom };
+  for (const k in out) { const q = out[k]; q.width = q.right - q.left; q.height = q.bottom - q.top; }
+  return out;
+}
 function build() {
   W = hero.clientWidth; H = hero.clientHeight; DPR = Math.min(devicePixelRatio || 1, 1.5); narrow = W < 860;
   hudC.width = Math.round(W * DPR); hudC.height = Math.round(H * DPR); hud.setTransform(DPR, 0, 0, DPR, 0, 0);

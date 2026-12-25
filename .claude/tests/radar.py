@@ -248,13 +248,11 @@ with browser() as br:
     check('D115: Alt+W on the current tab: the radar stays the same', ev(pg, "order.length") == 0 and s2 == s0, [s0, s2])
     end(srv, pg, 'D115 tabs')
 
-    # ---- D115: the code field grows over the labels and shrinks back (a tall file opened, then the tabs closed): the labels come back by themselves ----
-    srv, pg = fresh(br, repo(60, [5, 22, 41]), 2000, 1140); loaded(pg, 3)
-    NL = "document.querySelectorAll('.rd-lab').length"
-    def frames(): pg.mouse.move(5, 5); pg.mouse.move(6, 6); time.sleep(.4)          # a headless page draws frames (and so resize callbacks) only on input
-    n0 = ev(pg, NL); ev(pg, "document.querySelector('.ed').style.cssText += ';top:0;bottom:0;left:0;right:0;height:auto;width:auto'"); frames(); n1 = ev(pg, NL)
-    ev(pg, "document.querySelector('.ed').style.cssText = ''"); frames(); n2 = ev(pg, NL)
-    check('D115: the code field covers the radar, then shrinks: the labels step aside and come back without a manual repaint', [n0, n1, n2] == [3, 0, 3], [n0, n1, n2])
+    # ---- D115, D356: the code field made taller and lower again with a long file in it: every label stays shown and off the code (opening files: radar_stay.py) ----
+    srv, pg = fresh(br, repo(60, [5, 22, 41], extra={'long.txt': 'x\n' * 900}), 2000, 1140); loaded(pg, 4); ev(pg, "openFile('long.txt')"); wait(pg, "cur && cur.path === 'long.txt'", 'long.txt open')
+    NL = "document.querySelectorAll('.rd-lab').length"; got = []
+    for i in (0, 1, 0): ev(pg, f"setEdH({i})"); pg.mouse.move(5, 5); pg.mouse.move(6, 6); time.sleep(.6); got.append((ev(pg, NL), labels_clean(pg)[1]))   # a headless page draws frames only on input
+    check('D115: the code field grows and shrinks: all the labels stay, off the code, without a manual repaint', got == [(3, [])] * 3, got)
     end(srv, pg, 'D115 resize')
 
     # ---- a narrow window; reduced motion ----

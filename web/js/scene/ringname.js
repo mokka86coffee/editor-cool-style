@@ -13,15 +13,15 @@ rnSvg.id = 'ringName'; rnSvg.setAttribute('aria-hidden', 'true'); rnPath.id = 'r
 rnTP.setAttribute('href', '#ringNameArc'); rnTP.setAttribute('startOffset', '50%'); rnText.setAttribute('text-anchor', 'middle');
 rnText.appendChild(rnTP); rnSvg.append(rnPath, rnText); document.getElementById('ring').appendChild(rnSvg);
 let rnKey = '', rnBoxes = [], rnCells = [];                                   // rnCells: { t: tspan, i: its first UTF-16 index in the text, ch }
-function rnBusy() {                                                           // the page boxes the letters stay off, read fresh on every call
-  const out = []; for (const s of RN_BUSY) for (const e of document.querySelectorAll(s)) {
+function rnBusy(hold = {}) {                                                  // the page boxes the letters stay off, read fresh on every call; hold: the kept places instead of what changes with the open file (sceneHold, stage.js)
+  const out = []; for (const s of RN_BUSY) if (hold[s]) out.push(hold[s]); else for (const e of document.querySelectorAll(s)) {
     if (e.hidden || e.closest('[hidden]')) continue; const q = e.getBoundingClientRect(); if (q.width >= 1 && q.height >= 1) out.push(q); }
   return out;
 }
 function ringName() {
-  const name = (typeof rootName === 'string' ? rootName : '').trim(), L = typeof rd === 'object' && rd.lay, busy = rnBusy();
+  const name = (typeof rootName === 'string' ? rootName : '').trim(), L = typeof rd === 'object' && rd.lay, busy = rnBusy(sceneHold()), now = rnBusy();   // busy: where the letters stand, the same for any open file; now: which of them are dimmed
   const r = Math.round(Math.max(RAD + RN_FS * 1.2, L && L.rOut && L.files.length ? L.rOut + 8 : 0));
-  const key = [name, bx, by, r, W, H, innerWidth, innerHeight, typeof edHi === 'number' ? edHi : 0, busy.map(q => [q.left, q.top, q.right, q.bottom].map(Math.round)).join(';')].join('|');
+  const key = [name, bx, by, r, W, H, innerWidth, innerHeight, typeof edHi === 'number' ? edHi : 0, [...busy, ...now].map(q => [q.left, q.top, q.right, q.bottom].map(Math.round)).join(';')].join('|');
   if (key === rnKey) return; rnKey = key; rnSpinEnd();
   rnSvg.style.display = name ? '' : 'none'; if (!name) { rnBoxes = []; return; }
   const c = r + 60, span = Math.PI * 2 * RN_SPAN, max = r * span;
@@ -56,7 +56,8 @@ function ringName() {
     const o = lay(RN_MID + sg * k * .1); if (!best || o.n < best.n) best = o; if (best.n === 0) break; }
   if (best.mid !== RN_MID || best.n) best = lay(best.mid);                    // lay the chosen one again (the last try may have been another)
   rnBoxes = best.boxes;
-  for (const cl of rnCells) cl.t.classList.toggle('rn-dim', !!best.bad[cl.i]);
+  const dim = best.boxes.map(g => g.left < 0 || g.top < 0 || g.right > innerWidth || g.bottom > innerHeight || now.some(q => hit(g, q)));
+  for (const cl of rnCells) cl.t.classList.toggle('rn-dim', !!dim[cl.i]);
   rnSpinNext();
 }
 // the spin: one rare timer for the next turn, a short run of frames only while it lasts. The turn has its moment (rnSpinAt, 0: none), waited for only
@@ -98,4 +99,5 @@ const ringNameBoxes = () => rnSvg.style.display === 'none' || document.documentE
 let rnRz = 0; addEventListener('resize', () => { clearTimeout(rnRz); rnRz = setTimeout(ringName, 250); });   // the window and the boxes around change without a radar layout
 document.addEventListener('visibilitychange', rnSpinRun); if (window.ResizeObserver) new ResizeObserver(rnSpinRun).observe(document.getElementById('gitView'));
 // the git marks (another branch, the commit button) and the side column change their size by themselves: the name looks for its place then, in the same frame
-if (window.ResizeObserver) { const ro = new ResizeObserver(() => ringName()); for (const id of ['gitBtn', 'cmBtn', 'side']) ro.observe(document.getElementById(id), { box: 'border-box' }); }
+if (window.ResizeObserver) { const ro = new ResizeObserver(() => { const at = () => rnBoxes.map(g => Math.round(g.left) + ',' + Math.round(g.top)).join(), k = at(); ringName(); if (k !== at() && typeof rd === 'object' && rd.lay && rdOn()) rdPaint(); });   // the name moved: the radar's labels keep off its letters
+  for (const id of ['gitBtn', 'cmBtn', 'side', 'ed']) ro.observe(document.getElementById(id), { box: 'border-box' }); }
