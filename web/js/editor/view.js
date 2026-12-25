@@ -148,7 +148,8 @@ function numsPut(a, b, ln) {
 function draw() {
   drawQ = 0; drawnFor = drawState();
   if (hlLang !== lang) { hl.textContent = ''; hlRows = []; hlLang = lang; }   // the same text in another language has other colours
-  const top = edBody.scrollTop, a = Math.max(0, Math.floor(top / LH) - 4), b = Math.min(nLines, Math.ceil((top + edBody.clientHeight) / LH) + 4), v = ta.value, [ln, col] = caret();
+  const top = edBody.scrollTop, v = ta.value, [ln, col] = caret();
+  const a = Math.max(0, Math.floor(top / LH) - 4) & ~15, b = Math.min(nLines, (Math.ceil((top + edBody.clientHeight) / LH) + 4 + 15) & ~15);   // whole blocks of 16 lines: a scroll inside a block changes no element, so the painted layer only moves
   const rows = [], d = nLines - hlN; let p = 0, past = false;                               // d: how far the lines below a change moved; p: the first line of the last draw not taken yet; past: below the first change
   const lv = cur && cur.lv && cur.lv.items.size ? cur.lv : null, mk = cur && cur.marks, dg = typeof dgFor === 'function' ? dgFor(cur, ln) : null;   // dg: TypeScript / ESLint messages (diag.js)
   let rb = null; try { rb = railHook ? railHook(ln) : null; } catch (e) { rb = null; }   // a failure there never stops the editor painting
