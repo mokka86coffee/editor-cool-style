@@ -1,4 +1,4 @@
-/* the errors at rest, the picture of one under the mouse (html.dg-peek), the show of all of them (html.dg-show, #dgShow.all; js/editor/diag-show.js). Only opacity, transform and rotate move; every glow is still */
+/* the errors at rest, the window of one of them (#dgShow.pop, #dgPop), the show of all of them (html.dg-show, #dgShow.all; js/editor/diag-show.js). Only opacity, transform and rotate move; every glow is still */
 :is(#dgShow, #dgDot).error, #dgShow .error { --c: 255, 118, 92; } :is(#dgShow, #dgDot).warn, #dgShow .warn { --c: 255, 206, 84; }
 /* the small ring: under the lower left corner of the code, never on it; the box of the tree ends with the code, so they never meet */
 #dgDot { position: absolute; left: -34px; top: calc(100% + 6px); width: 22px; height: 22px; border-radius: 50%; opacity: .5; transition: opacity .12s; cursor: pointer; user-select: none; }
@@ -6,7 +6,7 @@
 /* the last error is gone: one green flash, then the script takes the ring away */
 #dgDot.ok { --c: 95, 224, 181; opacity: 0; transition: none; pointer-events: none; background: radial-gradient(closest-side, rgba(var(--c), .45), rgba(var(--c), .12)); box-shadow: 0 0 16px 3px rgba(var(--c), .6); animation: dgOk .6s ease-out; }
 @keyframes dgOk { 0% { opacity: 0; transform: scale(.8); } 35% { opacity: 1; transform: scale(1.35); } 100% { opacity: 0; transform: scale(1); } }
-html:is(.dg-peek, .dg-show) #dgDot { opacity: 0; } html.dg-show #dgDot { pointer-events: none; }
+html.dg-show #dgDot { opacity: 0; pointer-events: none; }
 @media (max-width: 860px) { #dgDot { left: 0; } }   /* no strip left of the code there */
 html.edfull #dgDot { left: var(--edpx); top: auto; bottom: 4px; }
 :is(#dgDot, #dgRing) i { position: absolute; inset: -15.4%; background: center / 100% 100% no-repeat; pointer-events: none; }   /* the art is 136 px for a ring of 104 */
@@ -15,9 +15,13 @@ html.edfull #dgDot { left: var(--edpx); top: auto; bottom: 4px; }
 
 /* the layer: over the code, the menu and the tree; under the cards, the palette, git */
 #dgShow { position: fixed; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity .12s; }
-html.edfull #dgShow { z-index: 7; } html:is(.dg-peek, .dg-show) #dgShow { opacity: 1; }
+html.edfull #dgShow { z-index: 7; } html.dg-show #dgShow, #dgShow.pop { opacity: 1; }
 #dgWay { position: absolute; inset: 0; animation: dgWires .12s ease-out; }
 @keyframes dgWires { from { opacity: 0; transform: scaleX(.7); } }
+/* a scroll (.ride): one thread of each error catches up with its place, the others and the sparks wait for the end of it; .gone: its place is out of view */
+#dgWires .th { vector-effect: non-scaling-stroke; transition: opacity .18s; } #dgWires .lv { transition: transform .18s ease-out; } #dgWires .ths, #dgSp, #dgClip { transition: opacity .18s; }
+#dgShow.ride :is(.th:not(.lv), #dgSp), #dgWires .ths.gone, #dgClip.out { opacity: 0; } #dgShow #dgClip.out #dgPop { pointer-events: none; }
+#dgClip { position: absolute; overflow: hidden; } #dgMove { position: absolute; width: 100vw; height: 100vh; }
 .dg-ov { position: absolute; border-radius: 50%; border: 1px solid rgba(var(--c), .3); background: radial-gradient(closest-side, rgba(var(--c), .14), rgba(var(--c), .03)); box-shadow: 0 0 14px rgba(var(--c), .3), inset 0 0 9px rgba(var(--c), .18); animation: dgOv .12s ease-out; }
 @keyframes dgOv { from { opacity: 0; transform: scale(1.15); } }
 .dg-ov u { position: absolute; inset: -2px; border-radius: 50%; padding: 2px; overflow: hidden; -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }   /* only the rim is left of what turns inside */
@@ -27,16 +31,19 @@ html.edfull #dgShow { z-index: 7; } html:is(.dg-peek, .dg-show) #dgShow { opacit
 #dgRing { position: absolute; width: 104px; height: 104px; animation: dgFly .12s ease-out; } @keyframes dgFly { from { opacity: .4; transform: translate(var(--fx), var(--fy)) scale(.21); } }
 #dgRing em { position: absolute; left: -13px; top: 23px; width: 130px; height: 130px; }   /* the light under the ring: still */
 #dgRing i { animation: dgTurn 26s linear infinite; } #dgRing i + i { animation-duration: 38s; animation-direction: reverse; } #dgRing b { font-size: 30px; font-weight: 400; }
-.dg-end { position: absolute; width: 30px; height: 30px; margin: -15px; background: radial-gradient(closest-side, rgb(var(--c)) 22%, rgba(var(--c), .4) 27%, transparent); }
 .dg-sp { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; opacity: 0; background: radial-gradient(closest-side, #fff2e6, rgba(var(--c), .5) 40%, transparent); }
 #dgBack { position: absolute; left: 0; top: 0; bottom: 0; width: 420px; background: linear-gradient(90deg, rgba(4,7,11,.94) 82%, transparent); }   /* no column of its own beside the code */
+/* the dark under the ring and the phrases: it hides the running digits of the scene (#dg), the menu, the tree; from the window's left edge to where the text of the code begins, never on it (the blur goes 28 px out); still, it comes with the layer */
+#dgShade { position: absolute; left: 0; background: rgba(5,8,13,.96); box-shadow: 0 0 28px 14px rgba(5,8,13,.96); }
 /* the text: an upright quiet face, the name alone in colour, code inside in the face of code */
-#dgFull { position: absolute; left: 50px; width: var(--dgw); overflow: hidden; background: rgba(5,8,13,.93); box-shadow: 0 0 16px 14px rgba(5,8,13,.93);   /* a still ground: the letters of the scene run there */
-  font: 400 15px/21px var(--caps); color: #fff; overflow-wrap: anywhere; } #dgFull b { font-weight: 500; color: rgb(var(--c)); }
-#dgFull .nm { display: flex; flex-wrap: wrap; gap: 0 16px; padding-top: 5px; font: 13px/20px var(--mono); color: #f3dcd3; } #dgFull .nm u { text-decoration: none; color: #82949c; }
-#dgFull .raw { padding-top: 6px; font-size: 12.5px; line-height: 18px; color: #8fa2aa; } #dgFull q { quotes: none; font: .92em/1 var(--mono); color: #c3cfd3; } #dgFull .hd q { color: rgb(var(--c)); }
+#dgPop { position: absolute; box-sizing: border-box; padding: 5px 12px 7px; overflow: auto; overscroll-behavior: contain; cursor: text; user-select: text; -webkit-user-select: text; scrollbar-width: none; border-radius: 6px; background: rgba(5,8,13,.96); box-shadow: inset 0 0 0 1px rgba(var(--c), .35), 0 4px 18px rgba(0,0,0,.6); font: 400 14px/20px var(--caps); animation: dgIn .12s ease-out; }
+@keyframes dgIn { from { opacity: 0; transform: translateX(-6px); } }
+#dgPop .one + .one { margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.1); }
+#dgPop { color: #fff; overflow-wrap: anywhere; } #dgPop b { font-weight: 500; color: rgb(var(--c)); }
+#dgPop .nm { display: flex; flex-wrap: wrap; gap: 0 16px; padding-top: 5px; font: 13px/20px var(--mono); color: #f3dcd3; } #dgPop .nm u { text-decoration: none; color: #82949c; }
+#dgPop .raw { padding-top: 6px; font-size: 12.5px; line-height: 18px; color: #8fa2aa; } #dgPop q { quotes: none; font: .92em/1 var(--mono); color: #c3cfd3; } #dgPop .hd q { color: rgb(var(--c)); }
 
-html.dg-peek #dgFull { pointer-events: auto; }   /* the mouse on the text holds the picture */
+#dgShow:is(.pop, .has) #dgPop { pointer-events: auto; }   /* the mouse on the text holds the picture */
 /* the show: the code goes dim, the words of the errors stand bright in their ovals; all of it is there in 0.6 s, the ring in 0.2 */
 #hl, #nums, #stick { transition: opacity .2s; } html.dg-show :is(#hl, #nums, #stick) { opacity: .13; }
 .all #dgRing { animation-duration: .2s; } .all #dgWay { animation: dgWires .25s .1s ease-out backwards; } .all .dg-ov { animation: dgOv .18s calc(var(--i) * var(--st)) ease-out backwards; transition: opacity .12s; }
@@ -44,10 +51,10 @@ html.dg-peek #dgFull { pointer-events: auto; }   /* the mouse on the text holds 
 .dg-ph { position: absolute; left: 50px; width: var(--dgw); height: 40px; padding-top: 9px; display: flex; gap: 9px; box-sizing: border-box; cursor: pointer; font: 400 15px/21px var(--caps); color: #dbe5e8; text-shadow: 0 0 6px #05080d, 0 0 12px #05080d; transition: opacity .12s; animation: dgPh .18s calc(.2s + var(--i) * 40ms) ease-out backwards; }
 @keyframes dgPh { from { opacity: 0; transform: translateY(6px); } }
 html.dg-show .dg-ph { pointer-events: auto; } .dg-ph span { min-width: 0; height: 21px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: rgba(5,8,13,.8); box-shadow: 0 0 12px 8px rgba(5,8,13,.8); } .dg-ph b { font-weight: 500; color: rgb(var(--c)); } .dg-ph small { flex: none; font-size: 11px; color: #8fa2aa; }
-.dg-ph.far { opacity: .75; } .dg-rest { position: absolute; left: 50px; font: 400 13px/21px var(--caps); color: #8fa2aa; animation: dgPh .18s .44s ease-out backwards; }
-#dgShow.all #dgFull { opacity: 0; transition: opacity .12s; } #dgShow.all.has #dgFull { opacity: 1; }   /* the open phrase: over the others, which stay where they are */
-.has :is(.dg-ph, .dg-ov, .dg-rest):not(.on) { opacity: .4; } .has #dgWires g:not(.on) { opacity: .35; } .has .dg-sp { visibility: hidden; } .dg-ov.on { box-shadow: 0 0 20px rgba(var(--c), .55), inset 0 0 12px rgba(var(--c), .3); }
+.dg-ph.far { opacity: .75; } .dg-ph:not(.far) small { display: none; } .dg-rest { position: absolute; left: 50px; font: 400 13px/21px var(--caps); color: #8fa2aa; animation: dgPh .18s .44s ease-out backwards; }
+#dgShow.all #dgPop { opacity: 0; animation: none; transition: opacity .12s; } #dgShow.all.has #dgPop { opacity: 1; }   /* the window of the phrase under the mouse */
+.has .dg-ph:not(.on) { opacity: .75; } .has .dg-ov:not(.on) { opacity: .4; } .has #dgWires g[data-i]:not(.on) { opacity: .35; } .has .dg-sp { visibility: hidden; } .dg-ov.on { box-shadow: 0 0 20px rgba(var(--c), .55), inset 0 0 12px rgba(var(--c), .3); }
 
-/* the left side steps back while an error speaks; the tabs of the whole-window code stay */
-#side, #rail { transition: opacity .12s; } html:is(.dg-peek, .dg-show):not(.edfull) #side, html:is(.dg-peek, .dg-show) #rail { opacity: 0; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { #dgDot, #dgShow, #dgShow * { animation: none !important; transition: none; } }
+/* the left side steps back while the show stands; the tabs of the whole-window code stay */
+#side, #rail { transition: opacity .12s; } html.dg-show:not(.edfull) #side, html.dg-show #rail { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { #dgDot, #dgShow, #dgShow * { animation: none !important; transition: none !important; } }

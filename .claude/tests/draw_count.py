@@ -70,7 +70,7 @@ with browser() as br:
     pg.evaluate("() => { RAIL.on = 0; draw(); }")
 
     # ---- the caret on a line with an error shows nothing by itself; the count stands ----
-    pg.evaluate(ERRORS); put(5); same('the caret on a line with an error'); check('the count of errors is there', pg.evaluate("() => dgDot && dgDot.textContent") == '1'); check('the caret alone opens no picture', pg.evaluate("() => !document.documentElement.classList.contains('dg-peek')"))
+    pg.evaluate(ERRORS); put(5); same('the caret on a line with an error'); check('the count of errors is there', pg.evaluate("() => dgDot && dgDot.textContent") == '1'); check('the caret alone opens no picture', pg.evaluate("() => !document.getElementById('dgPop')"))
     exact('ArrowDown on lines with an error', P('ArrowDown'), 3)
 
     # ---- Р71: another count of lines (999 and fewer, 1000 and more) changes neither the strip of the ruler nor the place of the code, so nothing is drawn twice ----

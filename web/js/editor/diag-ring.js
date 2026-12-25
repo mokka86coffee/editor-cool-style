@@ -8,7 +8,7 @@
      below the ring's (it is off the centre, so it must not turn with the layers).
    dgOvalArt(w, sev, hot, i) → {src, w, h}: the oval round a word w px wide, its middle is the middle of the word; hot — the brighter one of the
      chosen error; i — the number of the error, turns the bright arc so that neighbours differ.
-   dgWiresArt(items, ring, lane, n = 3) → {html, d}: one svg for all the errors, in window px; items = [{x, y, sev, hot?, p?: {x, y}}]: x, y — the left end
+   dgWiresArt(items, ring, lane, n = 3) → {html, d, t}: one svg for all the errors, in window px; items = [{x, y, sev, hot?, p?: {x, y}}]: x, y — the left end
      of the oval, p — the dot of the phrase (a branch from the ring to it), out: true — its place is not in view, no wires; ring = {x, y, r}; lane — x of the free lane where the wires go down.
      d[k] — the path data of the n wires of items[k], for the sparks. What belongs to items[k] is in <g data-i="k">. */
 const DG_RING = {};
@@ -60,10 +60,20 @@ function dgOvalArt(w, sev, hot = false, i = 0) {
   DG_ART.ovals.set(key, art);
   return art;
 }
+function dgThread(o, ring, lane, e, i, n) {                                     // thread i of the n from error e, whose place begins at o, to the ring: {d, p: its four points, o: its px off the middle}
+  const f = v => Math.round(v * 10) / 10, at = p => f(p[0]) + ' ' + f(p[1]), s = i + e * 20, t = n > 1 ? i / (n - 1) - .5 : 0;   // the wires are spread evenly, with a small shake
+  const u = .15 + (o.y - ring.y) / innerHeight * .75 + t * .2 + (dgHash(s + 3) - .5) * .1, w = Math.sin(s * 2.4) * 5;
+  const z = [ring.x + Math.cos(u) * ring.r, ring.y + Math.sin(u) * ring.r], dy = o.y + t * 5 - z[1], g = dy < 0 ? -1 : 1, y = z[1] + g * Math.max(40, Math.abs(dy));   // an almost flat one is drawn 40 px high and pressed by dgBend
+  const p = [[o.x, y], [lane - 4 + w, y + w], [lane + 14 + w, z[1] + 34 * g], z];
+  return { p, o: t * 5, d: `M${at(p[0])}C${at(p[1])} ${at(p[2])} ${at(p[3])}` };
+}
+/* the same thread with its far end at x, y: the end at the ring stands, the rest is stretched. A scale and no new `d`: browsers move a transform smoothly by themselves, `d` not all of them */
+function dgScale(t, x, y) { const [a, , , z] = t.p, k = (y + t.o - z[1]) / (a[1] - z[1]); return [(x - z[0]) / (a[0] - z[0]), Math.abs(k) < .004 ? .004 : k]; }
+const dgBend = (t, x, y) => `scale(${dgScale(t, x, y).map(v => v.toFixed(4)).join()})`;
 function dgWiresArt(items, ring, lane, n = 3) {
   const key = JSON.stringify([items, ring, lane, n, innerWidth, innerHeight]); if (DG_ART.wires[0] === key) return DG_ART.wires[1];
   const f = v => Math.round(v * 10) / 10, at = p => f(p[0]) + ' ' + f(p[1]), cubic = (a, b, c, z) => `M${at(a)}C${at(b)} ${at(c)} ${at(z)}`;
-  let defs = '', body = '';
+  let defs = '', body = ''; const threads = [];
   /* the colour runs along the wire from a (dim) to z (bright); the ends are in px, for a flat wire has no box to measure by */
   const ink = (id, a, z, rgb, from, to) => {
     defs += `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(z[0])}" y2="${f(z[1])}"><stop stop-color="rgb(${rgb})" stop-opacity="${from}"/><stop offset="1" stop-color="rgb(${rgb})" stop-opacity="${to}"/></linearGradient>`;
@@ -74,13 +84,10 @@ function dgWiresArt(items, ring, lane, n = 3) {
     const mid = .15 + dy / innerHeight * .75, end = [ring.x + Math.cos(mid) * ring.r, ring.y + Math.sin(mid) * ring.r];
     const c = ink('dgW' + e, [o.x, o.y], end, rgb, o.hot ? .6 : .35, o.hot ? 1 : .75);
     body += `<g data-i="${e}">`;
-    for (let i = 0; i < (o.out ? 0 : n); i++) {
-      const s = i + e * 20, t = n > 1 ? i / (n - 1) - .5 : 0;                   // the wires are spread evenly, with a small shake
-      const u = mid + t * .2 + (dgHash(s + 3) - .5) * .1, w = Math.sin(s * 2.4) * 5;
-      const z = [ring.x + Math.cos(u) * ring.r, ring.y + Math.sin(u) * ring.r], a = [o.x, o.y + t * 5];
-      out.push(cubic(a, [lane - 4 + w, a[1] + w], [lane + 14 + w, z[1] + 34 * Math.sign(dy)], z));
-      body += `<path d="${out[i]}" stroke="${c}" stroke-width="${o.hot ? 1.5 : 1.1}"/>`;
-    }
+    const own = threads[e] = o.out ? [] : Array.from({ length: n }, (_, i) => dgThread(o, ring, lane, e, i, n));
+    if (own.length) body += `<g class="ths${o.gone ? ' gone' : ''}" data-k="${e}">` + own.map((t, i) => {   // .lv: the one that follows the error while the code scrolls
+      out.push(t.d); return `<path class="th${i === n >> 1 ? ' lv' : ''}" data-t="${i}" style="transform-origin:${t.p[3].map(f).join('px ')}px;transform:${dgBend(t, o.x, o.y)}" d="${t.d}" stroke="${c}" stroke-width="${o.hot ? 1.5 : 1.1}"/>`;
+    }).join('') + '</g>';
     if (o.p) {
       const a = [ring.x - ring.r * .98, ring.y + ring.r * .2], z = [o.p.x, o.p.y];
       body += `<path d="${cubic(a, [z[0] - 6, a[1] - 6], [z[0] - 16, a[1] + (z[1] - a[1]) * .55], z)}" stroke="${ink('dgB' + e, a, z, rgb, .55, .95)}" stroke-width="${o.hot ? 1.5 : 1.1}"/>`;
@@ -91,6 +98,6 @@ function dgWiresArt(items, ring, lane, n = 3) {
     return out;
   });
   const html = `<svg id="dgWires" width="100%" height="100%" fill="none" stroke-linecap="round" style="position:absolute;inset:0;overflow:visible;pointer-events:none"><defs>${defs}</defs>${body}</svg>`;
-  DG_ART.wires = [key, { html, d }];
+  DG_ART.wires = [key, { html, d, t: threads }];
   return DG_ART.wires[1];
 }

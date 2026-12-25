@@ -1,5 +1,5 @@
 # Errors at rest (js/editor/diag-show.js): the place marked as before (spots.css), a small still ring with the count under the lower left corner of the code,
-# and on hover of a place — an oval round the word, a thread to the ring with the count, the full text left of the code. Nothing moves the page,
+# and on hover of a place — an oval round the word and a small window with the full text right of it (#dgPop). Nothing moves the page,
 # nothing asks for frames, nothing takes the mouse from the code. The show of all of them: after a save, on a click on the small ring.
 # No tsserver: the answers are put into cur.dg by hand, or given to the page's own requests after a save (ANSWER).
 #   python3 .claude/tests/diag_show.py        (DIAG_SHOT=<dir>: diag-show-rest.png, diag-show-hover.png, diag-show-all.png, diag-show-all-phrase.png)
@@ -47,10 +47,10 @@ WORD = "n => { const r = hl.children[n - 1 - hlTop].querySelector('.sp-u, .sp-li
 TEXT = "n => { const l = dgLine(n - 1); return hl.getBoundingClientRect().left + 16 + colX(l, l.search(/\\S/)) + 4; }"   # x of the first letter of line n: a whole line is marked, its text is the place
 BOX = "s => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }"
 NEAR = "() => ['#ed', '.ed-body', '#hl', '#ta', '#nums', '#side', '#tag', '#rail', '#ring'].concat([...hl.children].map((_, i) => `#hl > :nth-child(${i + 1})`)).map(s => { const e = document.querySelector(s); if (!e) return 0; const r = e.getBoundingClientRect(); return [r.left, r.top, s === '#tag' ? 0 : r.width, r.height].map(x => x.toFixed(1)).join(); }).join(' ')"   # the caption's width is its text: a save writes there
-SEEN = "() => { const s = document.getElementById('dgShow'), f = document.getElementById('dgFull'); return !!(s && f && document.querySelector('.dg-ov') && document.documentElement.classList.contains('dg-peek') && +getComputedStyle(s).opacity > .95 && s.getAnimations({ subtree: true }).every(a => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity)); }"
-GONE = "!document.documentElement.classList.contains('dg-peek') && !document.querySelector('.dg-ov') && !document.getElementById('dgFull')"
+SEEN = "() => { const s = document.getElementById('dgShow'), f = document.getElementById('dgPop'); return !!(s && f && document.querySelector('.dg-ov') && s.classList.contains('pop') && +getComputedStyle(s).opacity > .95 && s.getAnimations({ subtree: true }).every(a => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity)); }"
+GONE = "!document.querySelector('.dg-ov') && !document.getElementById('dgPop')"
 # the time inside the page, from the mouse event to the frame where the picture stands complete
-TIMER = "() => { window.__t = null; window.__in = 0; ta.addEventListener('mousemove', () => { const t0 = performance.now(); window.__fr = 0; const fr = () => { if (!document.getElementById('dgFull') && ++__fr < 600) requestAnimationFrame(fr); }; requestAnimationFrame(fr); const go = () => { if (!window.__in && document.getElementById('dgFull')) __in = performance.now() - t0; if ((" + SEEN + ")()) __t = performance.now() - t0; else if (performance.now() - t0 < 20000) setTimeout(go, 4); }; go(); }, { once: true }); }"
+TIMER = "() => { window.__t = null; window.__in = 0; ta.addEventListener('mousemove', () => { const t0 = performance.now(); window.__fr = 0; const fr = () => { if (!document.getElementById('dgPop') && ++__fr < 600) requestAnimationFrame(fr); }; requestAnimationFrame(fr); const go = () => { if (!window.__in && document.getElementById('dgPop')) __in = performance.now() - t0; if ((" + SEEN + ")()) __t = performance.now() - t0; else if (performance.now() - t0 < 20000) setTimeout(go, 4); }; go(); }, { once: true }); }"
 CLIP = """() => { const r = dgDot.getBoundingClientRect(), c = getComputedStyle(dgDot); let ok = r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
   for (let e = dgDot.parentElement; e; e = e.parentElement) { const q = e.getBoundingClientRect(), s = getComputedStyle(e); if (s.overflow !== 'visible' && (r.left < q.left || r.top < q.top || r.right > q.right || r.bottom > q.bottom) || s.clipPath !== 'none') ok = false; }
   return [ok, c.visibility, c.opacity]; }"""
@@ -60,21 +60,25 @@ RED = """async b => { const i = new Image(); i.src = 'data:image/png;base64,' + 
 GREEN = """() => { window.__ok = []; let was = null; const look = () => { const e = document.getElementById('dgDot'), on = e && e.classList.contains('ok') ? e : null; if (on && on !== was) { const a = on.getAnimations({ subtree: true });
     __ok.push([a.length, a.map(x => x.effect.getTiming().duration).join(), [...new Set(a.flatMap(x => x.effect.getKeyframes().flatMap(k => Object.keys(k))))].filter(k => !/^(offset|computedOffset|easing|composite|transform|opacity)$/.test(k)).join()]); if (window.__hold) a.forEach(x => { x.pause(); x.currentTime = 210; }); } was = on; };
   new MutationObserver(look).observe(document.getElementById('ed'), { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] }); }"""
+INSIDE = lambda f, c: f and f[0] >= c[0] and f[1] >= c[1] and f[2] <= c[2] and f[3] <= c[3]   # the window in the window of the code
+VIS = "[...document.querySelectorAll('.dg-ov')].filter(e => { const r = e.getBoundingClientRect(), b = edBody.getBoundingClientRect(); return r.bottom > b.top && r.top < b.bottom; }).length"   # the ovals in view
 SHOWN = "() => { const s = document.getElementById('dgShow'); return !!(s && document.documentElement.classList.contains('dg-show') && document.getElementById('dgRing') && +getComputedStyle(s).opacity > .95 && s.getAnimations({ subtree: true }).every(a => a.effect.getTiming().iterations === Infinity)); }"
-OFF = "!/dg-(peek|show)/.test(document.documentElement.className) && !(document.getElementById('dgShow') || { innerHTML: '' }).innerHTML"
+OFF = "!document.documentElement.classList.contains('dg-show') && !(document.getElementById('dgShow') || { innerHTML: '' }).innerHTML"
 # the page's own `diag` requests get these answers: ts at once, lint 120 ms later; __last: when the second one came, __up: when the show's class stood
 ANSWER = """([ts, lint]) => { const real = window.__call = window.__call || call; window.__last = window.__up = window.__full = 0;
   window.call = (op, a) => op !== 'diag' ? real(op, a) : new Promise(ok => setTimeout(() => { __last = performance.now(); ok({ state: (window.__st || {})[a.src] || 'ok', mtime: a.mtime, items: a.src === 'ts' ? ts : lint }); }, a.src === 'ts' ? 10 : window.__late || 130));
   const go = () => { if (!__up && document.documentElement.classList.contains('dg-show')) __up = performance.now(); if (!__full && (""" + SHOWN + """)()) __full = performance.now(); if (!__full) setTimeout(go, 4); }; go(); }"""
+# the dark under the left column: it holds the ring's number and every phrase; its alpha; its right end with the blur; where the text of the code begins
+SHADE = "() => { const e = document.getElementById('dgShade'); if (!e) return null; const r = e.getBoundingClientRect(), c = getComputedStyle(e), n = c.boxShadow.match(/-?[\\d.]+px/g).map(parseFloat), a = +(c.backgroundColor.match(/[\\d.]+(?=\\)$)/) || [0])[0] * c.opacity; const inn = [document.querySelector('#dgRing'), ...document.querySelectorAll('.dg-ph span')].every(k => { const q = k.getBoundingClientRect(); return q.left >= r.left && q.top >= r.top && q.bottom <= r.bottom && q.right <= r.right + 1; }); return [inn, a, r.right + n[2] / 2 + n[3], hl.getBoundingClientRect().left + 16]; }"
 PH = "[...document.querySelectorAll('.dg-ph')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].join(); })"
 ANIM = "[...document.getAnimations()].filter(a => a.effect && a.effect.target && a.effect.target.closest('#dgShow, #dgDot')).length"
 
-srv = start(build(), project({'Table.tsx': SRC, 'b.tsx': 'const b = 1;\n', 'many.tsx': 'function f0() {\n' + ''.join(f'  f{i}();\n' for i in range(1, 15)) + '}\n' + ''.join(f'function f{i}() {{\n  return {i};\n}}\n' for i in range(1, 15)), 'long.tsx': ''.join(f'const value_{i} = {i};\n' for i in range(1, 301))}), cwd=REPO)
+srv = start(build(), project({'Table.tsx': SRC, 'b.tsx': 'const b = 1;\n', 'wide.tsx': ('const wide = ' + 'abcdefgh ' * 40 + ';\n') * 40, 'many.tsx': 'function f0() {\n' + ''.join(f'  f{i}();\n' for i in range(1, 15)) + '}\n' + ''.join(f'function f{i}() {{\n  return {i};\n}}\n' for i in range(1, 15)), 'long.tsx': ''.join(f'const value_{i} = {i};\n' for i in range(1, 301))}), cwd=REPO)
 with browser() as br:
     pg = page(br, srv.url); ready(pg); open_file(pg, 'Table.tsx'); time.sleep(.8); pg.focus('#ta'); pg.mouse.move(700, 850)
     pg.evaluate(WATCH); put = lambda ts, lint: (pg.evaluate(PUT.replace('([ts, lint])', '()').replace('ts, lint,', f'ts: {ts}, lint: {lint},')), time.sleep(.1))
     dot = lambda: ev(pg, "$('dgDot') ? $('dgDot').textContent.trim() : null")
-    check('how long: the show 6 s, after the mouse has left an error 2 s', ev(pg, "typeof DG_T === 'object' && DG_T.hold === 6000 && DG_T.linger === 2000")); ev(pg, "typeof DG_T === 'object' && (DG_T.linger = 150)")
+    check('how long: the show 60 s, after the mouse has left an error 2 s', ev(pg, "typeof DG_T === 'object' && DG_T.hold === 60000 && DG_T.linger === 2000")); ev(pg, "typeof DG_T === 'object' && (DG_T.linger = 150)")
     put('[]', '[]'); check('0 errors: no ring at all', dot() is None and not ev(pg, "!!$('dgShow') && $('dgShow').innerHTML !== ''"), dot())
     put(TS, LINT); check('the ring holds the count of errors', dot() == '4', dot())
     if dot() is None: done('diag_show')
@@ -95,17 +99,18 @@ with browser() as br:
     for k in range(5):
         pg.mouse.move(700, 850); wait(pg, GONE, 'the picture to go'); pg.evaluate(TIMER)
         pg.evaluate("() => { __raf = 0; __dom.length = 0; __cls = 0; }"); pg.mouse.move(x, y); wait(pg, '__t !== null', 'the picture', 15); ms.append(ev(pg, '__t')); into.append(ev(pg, '__in')); frames.append(ev(pg, '__fr'))
-        pg.evaluate('() => { ta.focus(); }'); long = max(long, *[float(x.strip().rstrip('s')) * 1000 for x in ev(pg, "['#dgShow', '#dgWay', '.dg-ov', '#dgRing'].flatMap(s => { const c = getComputedStyle(document.querySelector(s)); return [c.animationName === 'none' ? '0s' : c.animationDuration, c.transitionDuration, c.animationDelay, c.transitionDelay]; }).join()").split(',')])
+        pg.evaluate('() => { ta.focus(); }'); long = max(long, *[float(x.strip().rstrip('s')) * 1000 for x in ev(pg, "['#dgShow', '.dg-ov', '#dgPop'].flatMap(s => { const c = getComputedStyle(document.querySelector(s)); return [c.animationName === 'none' ? '0s' : c.animationDuration, c.transitionDuration, c.animationDelay, c.transitionDelay]; }).join()").split(',')])
     print('      hover, from the mouse event, ms: all in the page', [round(m) for m in into], ' finished', [round(m) for m in ms], '(here a frame of the scene is drawn by the processor, 80 ms and more)')
     check('hover: all of it is in the page at the next frame and comes up in 120 ms with no delay', sorted(frames)[2] <= 1 and long <= 120, [frames, into, long])
-    time.sleep(.2); r = ev(pg, '[__dom.length, __cls, __raf]'); check('hover: at most 2 writes in the layer, one change of the class', r[0] <= 2 and r[1] == 1 and r[2] == 0, [r, ev(pg, '__dom')])
-    full = ev(pg, "$('dgFull').innerText"); flat = ' '.join(full.split())
+    time.sleep(.2); r = ev(pg, '[__dom.length, __cls, __raf]'); check('hover: at most 2 writes in the layer, no change of the page\'s class', r[0] <= 2 and r[1] == 0 and r[2] == 0, [r, ev(pg, '__dom')])
+    full = ev(pg, "$('dgPop').innerText"); flat = ' '.join(full.split())
     check('the full text of this error', 'is missing the following properties from type GridViewProps: columnWidth, rowHeight, offset, onScroll, and 2 more.' in flat, full)
     check('the phrase begins with the word of the place', full.startswith('GridView: не хватает 6 свойств'), full)
-    check('the names it lacks stand apart', ev(pg, "[...document.querySelectorAll('#dgFull .nm span')].map(e => e.textContent)") == ['columnWidth', 'rowHeight', 'offset', 'onScroll'], full)
-    check('the count in the big ring', ev(pg, "$('dgRing').textContent.trim()") == '4')
-    f, o, g = pg.evaluate(BOX, '#dgFull'), pg.evaluate(BOX, '.dg-ov'), pg.evaluate(BOX, '#dgRing')
-    check('the text and the ring are left of the code', max(f[2], g[2]) <= pg.evaluate(BOX, '#hl')[0] and f[0] >= 0 and f[3] <= 900, [f, g])
+    check('the names it lacks stand apart', ev(pg, "[...document.querySelectorAll('#dgPop .nm span')].map(e => e.textContent)") == ['columnWidth', 'rowHeight', 'offset', 'onScroll'], full)
+    f, o, c = pg.evaluate(BOX, '#dgPop'), pg.evaluate(BOX, '.dg-ov'), pg.evaluate(BOX, '.ed-body')
+    check('the window is right of the error, level with its line, inside the code window', f[0] >= o[2] > w[2] and f[1] < y < f[3] and INSIDE(f, c), [f, o, w, c])
+    check('... on a dark ground of its own', ev(pg, "+getComputedStyle($('dgPop')).backgroundColor.match(/[\\d.]+\\)$/)[0].slice(0, -1) >= .9"), ev(pg, "getComputedStyle($('dgPop')).backgroundColor"))
+    check('no big ring, no threads, the menu does not fade, the small ring stands', ev(pg, "!$('dgRing') && !$('dgWires') && !document.querySelector('.dg-sp') && !/dg-/.test(document.documentElement.className) && getComputedStyle($('side')).opacity === '1' && getComputedStyle(dgDot).opacity === '0.5'"), ev(pg, "document.documentElement.className"))
     check('the oval is round the word, centred on it', o[0] < w[0] and o[2] > w[2] and abs((o[0] + o[2]) / 2 - x) < 1 and abs((o[1] + o[3]) / 2 - y) < 1.5, [o, w])
     check('the code does not fade', ev(pg, "getComputedStyle(hl).opacity") == '1')
     now = pg.evaluate(NEAR); check('nothing around moved', now == near, [(i, p, q) for i, (p, q) in enumerate(zip(near.split(' '), now.split(' '))) if p != q][:4] or [len(near.split(' ')), len(now.split(' '))])
@@ -120,17 +125,17 @@ with browser() as br:
     print(f'      3 s, style recalcs and layouts: held {held}, at rest {rest} (the scene has its own)')
     check('the mouse gone: after its time all of it goes, no animation is left', ev(pg, ANIM) == 0)
     # the picture waits a while after the mouse has left (owner, 25.12)
-    ev(pg, 'DG_T.linger = 5000'); pg.mouse.move(x, y); wait(pg, 'dgIn && document.querySelector(".dg-ov")', 'the oval', 20); stands = "document.documentElement.classList.contains('dg-peek') && !!$('dgFull')"   # by what the page knows of the mouse (dgIn), not by pauses: a loaded machine hears of it late
+    ev(pg, 'DG_T.linger = 5000'); pg.mouse.move(x, y); wait(pg, 'dgIn && document.querySelector(".dg-ov")', 'the oval', 20); stands = "$('dgShow').classList.contains('pop') && !!$('dgPop')"   # by what the page knows of the mouse (dgIn), not by pauses: a loaded machine hears of it late
     def off_it(what): pg.mouse.move(700, 850); wait(pg, 'dgIn === null', 'the page to see the mouse leave', 20); check(what, ev(pg, stands))
-    off_it('the mouse has just left the error: the ring and the text still stand')
-    f = pg.evaluate(BOX, '#dgFull'); pg.mouse.move(f[0] + 20, f[1] + 12); held = waits(pg, 'dgIn !== null', 'the page to see the mouse on the text', 20); time.sleep(5.5); check('the mouse on the text holds it', held and ev(pg, stands), held)
+    off_it('the mouse has just left the error: the window still stands')
+    f = pg.evaluate(BOX, '#dgPop'); pg.mouse.move(f[0] + 20, f[1] + 12); held = waits(pg, 'dgIn !== null', 'the page to see the mouse on the text', 20); time.sleep(5.5); check('the mouse on the text holds it', held and ev(pg, stands), held)
     off_it('it left the text: the same time once more'); check('... then it is gone', waits(pg, OFF, 'gone', 20))
     pg.mouse.move(x, y); wait(pg, 'dgIn && document.querySelector(".dg-ov")', 'the oval', 20); off_it('it left the error again: the picture stands'); ev(pg, 'dgWait(60000)'); pg.keyboard.press('ArrowRight'); check('a key in that time takes it away at once', waits(pg, OFF, 'away', 10)); ev(pg, 'DG_T.linger = 150')
 
     # two errors one after the other, and the word's edges: the column under the mouse is the column of the code
-    pg.mouse.move(x, y); wait(pg, 'document.querySelector(".dg-ov")', 'the oval'); v = pg.evaluate(WORD, 21); pg.mouse.move(v[0] + 2, (v[1] + v[3]) / 2)
-    check('from one error to another: the text is of the second', waits(pg, "/columnCounthh/.test($('dgFull').innerText) && !/GridViewProps/.test($('dgFull').innerText)", 'the second', 15))
-    pg.mouse.move(v[2] - 2, (v[1] + v[3]) / 2); time.sleep(.3); check('at the last letter of the word it still shows', ev(pg, "!!$('dgFull')"))
+    pg.mouse.move(x, y); wait(pg, 'document.querySelector(".dg-ov")', 'the oval'); v = pg.evaluate(WORD, 21); pg.mouse.move(700, 850); wait(pg, GONE, 'gone'); pg.mouse.move(v[0] + 2, (v[1] + v[3]) / 2)
+    check('from one error to another: the text is of the second', waits(pg, "/columnCounthh/.test($('dgPop').innerText) && !/GridViewProps/.test($('dgPop').innerText)", 'the second', 15))
+    pg.mouse.move(v[2] - 2, (v[1] + v[3]) / 2); time.sleep(.3); check('at the last letter of the word it still shows', ev(pg, "!!$('dgPop')"))
     pg.mouse.move(v[0] - 4, (v[1] + v[3]) / 2); check('a letter before the word: nothing', waits(pg, GONE, 'gone', 15))
 
     # the mouse goes through everything to the code
@@ -149,12 +154,12 @@ with browser() as br:
 
     # what takes it away; markup stays text
     def over(line): pg.mouse.move(700, 850); wait(pg, GONE, 'the picture to go'); q = pg.evaluate(WORD, line); pg.mouse.move(pg.evaluate(TEXT, line) if ev(pg, f'!!hl.children[{line - 1} - hlTop].querySelector(".sp-line")') else (q[0] + q[2]) / 2, (q[1] + q[3]) / 2); wait(pg, 'document.querySelector(".dg-ov")', 'the oval')
-    over(17); pg.keyboard.press('Shift'); time.sleep(.3); check('a lone Shift leaves it', ev(pg, "!!$('dgFull')"))
+    over(17); pg.keyboard.press('Shift'); time.sleep(.3); check('a lone Shift leaves it', ev(pg, "!!$('dgPop')"))
     pg.set_viewport_size({'width': 1300, 'height': 860}); check('a resize takes it away', waits(pg, GONE, 'gone', 15)); pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.6)
     put("[{ line: 17, col: 10, endLine: 17, endCol: 18, sev: 'error', code: '1', msg: '<img src=x onerror=window.__x=1> here' }]", '[]'); over(17)
-    r = ev(pg, "[!!document.querySelector('#dgShow img'), $('dgFull').textContent.includes('<img src=x'), !!window.__x]"); check('markup in a message stays text', r == [False, True, False], r)
+    r = ev(pg, "[!!document.querySelector('#dgShow img'), $('dgPop').textContent.includes('<img src=x'), !!window.__x]"); check('markup in a message stays text', r == [False, True, False], r)
     put("[{ line: 3, col: 0, endLine: 3, sev: 'error', code: '1', msg: 'the whole line' }, { line: 14, col: 3, endLine: 16, endCol: 4, sev: 'error', code: '2', msg: 'over three lines' }]", '[]')
-    check('an error over three lines counts once', dot() == '2', dot()); over(15); check('its second line shows the same text', 'over three lines' in ev(pg, "$('dgFull').textContent"))
+    check('an error over three lines counts once', dot() == '2', dot()); over(15); check('its second line shows the same text', 'over three lines' in ev(pg, "$('dgPop').textContent"))
     put("[{ line: 1, col: 10, endLine: 1, endCol: 17, sev: 'error', code: '6133', msg: 'same' }]", "[{ line: 1, col: 10, endLine: 1, endCol: 17, sev: 'warn', code: 'x', msg: 'same' }]"); check('the same phrase twice on one line counts once', dot() == '1', dot())
     put("[{ line: 17, col: 10, endLine: 17, endCol: 18, sev: 'error', code: '1', msg: 'same' }, { line: 17, col: 2, endLine: 17, endCol: 5, sev: 'error', code: '1', msg: 'same' }]", '[]'); check('the same phrase at two places of one line counts twice', dot() == '2', dot())
     put("[{ line: 1, col: 10, endLine: 1, endCol: 17, sev: 'error', code: '6133', msg: 'same' }]", '[]')
@@ -162,12 +167,23 @@ with browser() as br:
     open_file(pg, 'long.tsx'); time.sleep(.5); put("[{ line: 5, col: 7, endLine: 5, endCol: 14, sev: 'error', code: '1', msg: 'far' }]", '[]'); over(5)
     pg.evaluate("() => { edBody.scrollTop = 40; }"); check('a scroll takes it away', waits(pg, GONE, 'gone', 15)); pg.mouse.move(700, 850); pg.evaluate("() => { edBody.scrollTop = 0; }"); time.sleep(.3)
 
+    # at the right edge, at the bottom, two in one place, a file of one line
+    open_file(pg, 'wide.tsx'); time.sleep(.5); W = "{ line: %d, col: %d, endLine: %d, endCol: %d, sev: 'error', code: '%s', msg: %s }"; LONG = "'Type A is not assignable to type B in this very long place. '.repeat(4)"; n0 = ev(pg, "Math.floor((edBody.clientWidth - GUT - 30) / CHW)"); a0 = n0 - 14
+    put('[' + ','.join(W % (n, a0, n, a0 + 8, '1', LONG) for n in (4, 18)) + ']', '[]')
+    for n in (4, 18):
+        over(n); time.sleep(.2); f, w, c = pg.evaluate(BOX, '#dgPop'), pg.evaluate(WORD, n), pg.evaluate(BOX, '.ed-body')
+        check(f'an error at the right edge, line {n}: the window is under or over its line, at the right edge, inside the code window', INSIDE(f, c) and c[2] - f[2] < 14 and (f[1] >= w[3] or n == 18 and f[3] <= w[1]), [f, w, c])
+        if n == 4: check('... under it where there is room', f[1] >= w[3], [f, w]); shot(pg, 'DIAG_SHOT', 'diag-pop-edge.png')
+    put('[' + W % (18, 5, 18, 12, '1', LONG) + ']', '[]'); over(18); f, w, c = pg.evaluate(BOX, '#dgPop'), pg.evaluate(WORD, 18), pg.evaluate(BOX, '.ed-body'); check('low in the window: right of the error, inside', f[0] > w[2] and f[1] < (w[1] + w[3]) / 2 < f[3] and INSIDE(f, c), [f, w, c])
+    put('[' + ','.join([W % (4, 5, 4, 12, '1', "'the first thing'"), W % (4, 5, 4, 12, '2', "'the second thing'"), W % (4, 20, 4, 24, '3', "'the third'")]) + ']', "[{ line: 4, col: 5, endLine: 4, endCol: 12, sev: 'warn', code: 'x', msg: 'the first thing' }]"); over(4)
+    check('two errors in one place: a list in one window, the same phrase once, the neighbour not in it', ev(pg, "[...document.querySelectorAll('#dgPop > *')].map(e => e.textContent.trim())") == ['the first thing', 'the second thing'], ev(pg, "$('dgPop') && $('dgPop').innerHTML"))
+    open_file(pg, 'b.tsx'); time.sleep(.5); put('[' + W % (1, 7, 1, 8, '1', LONG) + ']', '[]'); over(1); time.sleep(.2); f, w, c = pg.evaluate(BOX, '#dgPop'), pg.evaluate(WORD, 1), pg.evaluate(BOX, '.ed-body'); check('a file of one line: inside, readable', INSIDE(f, c) and f[0] > w[2] and f[3] - f[1] > 30, [f, w, c])
+
     # the tree of functions as tall as it gets: it stands left of the code and never on the ring
     open_file(pg, 'many.tsx'); time.sleep(.5); put("[{ line: 1, col: 10, endLine: 1, endCol: 12, sev: 'error', code: '1', msg: 'here' }]", '[]')
     pg.evaluate("() => { RAIL.on = 1; RAIL.doc = null; RAIL.ln = -1; const p = starts[1]; ta.focus(); ta.setSelectionRange(p, p); draw(); }"); shown = waits(pg, "!document.getElementById('rail').hidden", 'the tree', 15); time.sleep(.6)
     t, d = pg.evaluate(BOX, '#rail'), pg.evaluate(BOX, '#dgDot'); check('the ring is off the tree', shown and d and (d[0] >= t[2] or d[1] >= t[3] or d[2] <= t[0]), [t, d]); shot(pg, 'DIAG_SHOT', 'diag-show-tree.png')
-    over(1); check('the tree steps back for the text', waits(pg, "getComputedStyle(document.getElementById('rail')).opacity === '0'", 'the tree to fade', 15)); pg.mouse.move(700, 850)
-    check('... and comes back', waits(pg, "getComputedStyle(document.getElementById('rail')).opacity === '1'", 'the tree', 15)); pg.evaluate("() => { RAIL.on = 0; RAIL.doc = null; draw(); }")
+    over(1); time.sleep(.3); check('the tree stays with the window open', ev(pg, "getComputedStyle(document.getElementById('rail')).opacity === '1'")); pg.mouse.move(700, 850); wait(pg, GONE, 'gone'); pg.evaluate("() => { RAIL.on = 0; RAIL.doc = null; draw(); }")
 
     # the whole show: a save with errors, a click on the small ring
     def ring_click(): pg.mouse.move(700, 850); d = pg.evaluate(BOX, '#dgDot'); pg.mouse.click((d[0] + d[2]) / 2, (d[1] + d[3]) / 2); wait(pg, '(' + SHOWN + ')()', 'the show', 10); pg.mouse.move(700, 850)
@@ -182,6 +198,9 @@ with browser() as br:
     c = ev(pg, "Math.max(...['#dgRing', '#dgWay', '.dg-ov[data-i=\"3\"]', '.dg-ph[data-i=\"3\"]'].map(s => { const c = getComputedStyle(document.querySelector(s)); return parseFloat(c.animationDuration) + parseFloat(c.animationDelay); }))"); check('... and is whole in 0.7 s by its own times, the ring in 0.2', c <= .7 and ev(pg, "getComputedStyle(document.getElementById('dgRing')).animationDuration") == '0.2s', c); check('... one change of the class, at most 7 animate', r[2] <= 2 and r[3] <= 7, r)
     check('the count and four phrases, the lines in view first', ev(pg, "[$('dgRing').textContent.trim(), document.querySelectorAll('.dg-ph').length, document.querySelectorAll('.dg-ov').length]") == ['4', 4, 4], ev(pg, "$('dgShow').textContent"))
     check('the phrases are short, the names in them', ev(pg, "document.querySelector('.dg-ph').textContent.includes('useMemo') && document.querySelectorAll('.dg-ph')[2].textContent.startsWith('GridView: не хватает 6 свойств')"), ev(pg, "[...document.querySelectorAll('.dg-ph')].map(e => e.textContent)"))
+    r = pg.evaluate(SHADE); check('a dark even ground under the ring and the phrases, soft edges, never on the code', r and r[0] and r[1] >= .8 and r[2] <= r[3], r)
+    q = pg.evaluate(BOX, '.dg-ph[data-i="3"]'); png = base64.b64encode(pg.screenshot(clip=dict(x=70, y=q[3] + 4, width=170, height=20))).decode()
+    r = pg.evaluate("async b => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return Math.max(...x.getImageData(0, 0, c.width, c.height).data.filter((_, k) => k % 4 < 3)); }", png); check('the digits of the scene, the menu, the tree do not come through it', r <= 40, r)
     check('the code is dim, the menu is gone', waits(pg, "[getComputedStyle(hl).opacity, getComputedStyle($('nums')).opacity, getComputedStyle($('side')).opacity].join() === '0.13,0.13,0'", 'dim', 10))
     now = pg.evaluate(NEAR); check('nothing around moved', now == near, [(i, p, q) for i, (p, q) in enumerate(zip(near.split(' '), now.split(' '))) if p != q][:4] or [len(near.split(' ')), len(now.split(' '))])
     w = pg.evaluate("() => [...document.querySelectorAll('.dg-ov s')].map((e, i) => { const r = document.createRange(); r.selectNodeContents(e); const a = r.getBoundingClientRect(), b = hl.children[[0, 14, 16, 20][i]].querySelector('.sp-u').getBoundingClientRect(); return [e.textContent, a.left - b.left, a.width - b.width, (a.top + a.bottom - b.top - b.bottom) / 2]; })")
@@ -190,17 +209,26 @@ with browser() as br:
     pg.evaluate("() => { __raf = 0; __dom.length = 0; window.__draws = 0; drawAfter.push(() => __draws++); }"); time.sleep(3)
     r = ev(pg, '[__raf, __dom.length, __draws]'); check('3 s of the show: no frames asked for, no writes, no draws', r == [0, 0, 0], r)
     r = ev(pg, "[...new Set($('dgShow').getAnimations({ subtree: true }).flatMap(a => a.effect.getKeyframes().flatMap(k => Object.keys(k))))].filter(k => !/^(offset|computedOffset|easing|composite|transform|opacity|rotate)$/.test(k))"); check('only transform, rotate and opacity move', r == [] and ev(pg, ANIM) >= 4, r)
-    pg.keyboard.press('Escape'); check('Esc takes the show away, the text is as it was', waits(pg, OFF, 'away', 15) and not ev(pg, 'cur.dirty') and waits(pg, ANIM + ' === 0', 'the fade', 15)); check('the code and the menu are back', waits(pg, "getComputedStyle(hl).opacity === '1' && getComputedStyle($('side')).opacity === '1'", 'back', 15))
+    pg.keyboard.press('Escape'); check('the dark goes with the show', waits(pg, "!$('dgShade')", 'the dark', 15)); check('Esc takes the show away, the text is as it was', waits(pg, OFF, 'away', 15) and not ev(pg, 'cur.dirty') and waits(pg, ANIM + ' === 0', 'the fade', 15)); check('the code and the menu are back', waits(pg, "getComputedStyle(hl).opacity === '1' && getComputedStyle($('side')).opacity === '1'", 'back', 15))
 
     # a phrase under the mouse
     ev(pg, 'DG_T.hold = 20000'); ring_click(); check('a click on the small ring: the same show', ev(pg, "document.querySelectorAll('.dg-ph').length === 4 && $('dgRing').textContent.trim() === '4'")); at = ev(pg, PH); q = pg.evaluate(BOX, '.dg-ph[data-i="2"]')
     pg.mouse.move(q[0] + 30, (q[1] + q[3]) / 2); wait(pg, "$('dgShow').classList.contains('has')", 'the full text'); time.sleep(.4)
-    check('the phrase opens in full', 'columnWidth' in ev(pg, "$('dgFull').textContent") and waits(pg, "getComputedStyle($('dgFull')).opacity === '1'", 'the text', 15), ev(pg, "$('dgFull').textContent"))
-    f = pg.evaluate(BOX, '#dgFull'); check('... over its own place, on a ground of its own', abs(f[1] - q[1]) < 12 and ev(pg, "getComputedStyle($('dgFull')).position === 'absolute' && getComputedStyle($('dgFull')).backgroundColor !== 'rgba(0, 0, 0, 0)'"), [f, q])
-    check('no phrase moved', ev(pg, PH) == at); check('the others are dim', waits(pg, "+getComputedStyle(document.querySelector('.dg-ph[data-i=\"0\"]')).opacity < .6", 'dim', 15))
+    def phrase(i): q = pg.evaluate(BOX, f'.dg-ph[data-i="{i}"]'); pg.mouse.move(q[0] + 30, (q[1] + q[3]) / 2); wait(pg, f"dgOn.i === {i} && getComputedStyle($('dgPop')).opacity === '1'", 'the window', 15); return q, pg.evaluate(BOX, '#dgPop')
+    check('the phrase under the mouse: its full text', 'columnWidth' in ev(pg, "$('dgPop').textContent") and waits(pg, "getComputedStyle($('dgPop')).opacity === '1'", 'the text', 15), ev(pg, "$('dgPop').textContent"))
+    for i in (1, 0, 3, 2):
+        q, f = phrase(i); a = [pg.evaluate(BOX, f'.dg-ph[data-i="{k}"]') for k in range(4)]; o = pg.evaluate(BOX, f'.dg-ov[data-i="{i}"]'); g = pg.evaluate(BOX, '#dgRing'); off = lambda u: f[0] >= u[2] or f[2] <= u[0] or f[1] >= u[3] or f[3] <= u[1]
+        check(f'phrase {i}: the window is right of the list, on no phrase, not on the ring, not on its own oval, inside the window', all(f[0] >= u[2] for u in a) and off(o) and off(g) and f[1] >= 0 and f[2] <= 1440 and f[3] <= 900 and (f[1] <= q[3] or f[1] >= o[3]), [f, q, o])
+        check('... the other phrases are read', waits(pg, "[...document.querySelectorAll('.dg-ph')].every(e => +getComputedStyle(e).opacity >= .7)", 'the phrases', 10))
+    check('no phrase moved', ev(pg, PH) == at)
     shot(pg, 'DIAG_SHOT', 'diag-show-all-phrase.png')
-    pg.mouse.move(q[0] + 30, q[1] + 50); check('the next phrase opens though it was under the text', waits(pg, "$('dgFull').textContent.includes('columnCounthh')", 'the next', 15))
-    w = pg.evaluate(WORD, 15); pg.mouse.move((w[0] + w[2]) / 2, (w[1] + w[3]) / 2); check('an error in the code opens its phrase', waits(pg, "$('dgFull').textContent.includes('No overload')", 'the text', 15) and ev(pg, PH) == at)
+    pg.mouse.move(q[0] + 30, q[1] + 50); check('the next phrase opens', waits(pg, "$('dgPop').textContent.includes('columnCounthh')", 'the next', 15))
+    w = pg.evaluate(WORD, 15); pg.mouse.move((w[0] + w[2]) / 2, (w[1] + w[3]) / 2); check('an error in the code opens its phrase', waits(pg, "$('dgPop').textContent.includes('No overload')", 'the text', 15) and ev(pg, PH) == at)
+    # the text of the window is selected and copied, the show and the caret stay
+    q, f = phrase(1); ev(pg, 'DG_T.linger = 3000'); sel0 = ev(pg, '[ta.selectionStart, ta.selectionEnd]'); pg.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+    pg.mouse.move(f[0] + 16, f[1] + 14, steps=4); wait(pg, 'dgIn === dgOn.items[1]', 'the mouse on the window', 15); pg.mouse.down(); pg.mouse.move(f[0] + 120, f[1] + 16, steps=5); pg.mouse.up(); t = ev(pg, 'getSelection().toString()'); pg.keyboard.press('Meta+c'); time.sleep(.3)
+    check('the mouse drags over the text of the window: it is selected, Cmd+C leaves all of it there, the caret of the code did not move', len(t.strip()) > 3 and ev(pg, 'getSelection().toString()') == t and ev(pg, "document.documentElement.classList.contains('dg-show') && dgOn.i === 1") and ev(pg, '[ta.selectionStart, ta.selectionEnd]') == sel0, [t, sel0]); r = pg.evaluate('() => navigator.clipboard.readText()'); check('... the clipboard has it', r.strip() == t.strip(), r)
+    pg.keyboard.press('Escape'); check('... Esc: away, the keys are the code\'s again', waits(pg, OFF, 'away', 15) and ev(pg, 'document.activeElement === ta && getSelection().toString() === ""')); ev(pg, 'DG_T.linger = 150'); ring_click(); q = pg.evaluate(BOX, '.dg-ph[data-i="2"]')
     pg.mouse.move(q[0] + 30, (q[1] + q[3]) / 2); wait(pg, 'dgIn && performance.now() > dgOn.till + 500', 'the time of the show to pass', 40); check('the mouse on a phrase holds the show', ev(pg, "document.documentElement.classList.contains('dg-show')"))
     pg.mouse.move(700, 850); check('it left: the show goes by itself, nothing stays', waits(pg, OFF, 'away', 15) and waits(pg, ANIM + ' === 0', 'the fade', 15))
     ev(pg, 'DG_T.hold = 8000'); ring_click(); check('nobody touches it: after its time it is gone', waits(pg, OFF, 'away', 15)); ev(pg, 'DG_T.hold = 60000')
@@ -212,7 +240,7 @@ with browser() as br:
 
     # what takes it away
     ring_click(); pg.keyboard.type('Q'); check('a letter goes into the text at the first press, the show goes', text(pg).startswith('Q') and waits(pg, OFF, 'away', 15), text(pg)[:20]); pg.keyboard.press('Meta+z'); time.sleep(.2)
-    ring_click(); pg.mouse.click(700, 300); check('a click in the code', waits(pg, OFF, 'away', 15)); ring_click(); pg.evaluate("() => { edBody.scrollTop = 30; }"); check('a scroll', waits(pg, OFF, 'away', 15)); pg.evaluate("() => { edBody.scrollTop = 0; }"); time.sleep(.2)
+    ring_click(); pg.mouse.click(700, 300); check('a click in the code', waits(pg, OFF, 'away', 15)); pg.evaluate("() => { edBody.scrollTop = 0; }"); time.sleep(.2)
     ring_click(); pg.set_viewport_size({'width': 1400, 'height': 880}); check('a resize', waits(pg, OFF, 'away', 15)); pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.6)
     ring_click(); open_file(pg, 'b.tsx'); check('another file', waits(pg, OFF, 'away', 15)); restart()
     ev(pg, '(window.__was = cur.dg)'); answer('[]', '[]'); pg.keyboard.press('Meta+s'); wait(pg, 'cur.dg !== __was && cur.dg.left === 0', 'the answers', 25)
@@ -258,36 +286,80 @@ with browser() as br:
     for n, dx in ((3, 200), (3, 3), (8, 3), (8, 120)):
         w = pg.evaluate(WORD, n); pg.mouse.move(w[0] + dx, (w[1] + w[3]) / 2); time.sleep(.3); check(f'the mouse where line {n} has no text, +{dx} px: no picture', ev(pg, OFF)); pg.mouse.move(700, 850); wait(pg, OFF, 'away')
     ring_click(); check('... in the show: the phrases, no oval and no thread into the void', ev(pg, "[document.querySelectorAll('.dg-ph').length, document.querySelectorAll('.dg-ov').length]") == [3, 0]); pg.keyboard.press('Escape'); wait(pg, OFF, 'away')
-    put(TS, LINT); w = pg.evaluate(WORD, 17); pg.mouse.move((w[0] + w[2]) / 2, (w[1] + w[3]) / 2); wait(pg, "$('dgFull')", 'the text'); f = pg.evaluate(BOX, '#dgFull'); pg.mouse.move(f[0] + 9, f[1] + 9); time.sleep(.2); pg.mouse.move(700, 850); wait(pg, OFF, 'away'); ring_click()
+    put(TS, LINT); w = pg.evaluate(WORD, 17); pg.mouse.move((w[0] + w[2]) / 2, (w[1] + w[3]) / 2); wait(pg, "$('dgPop')", 'the text'); f = pg.evaluate(BOX, '#dgPop'); pg.mouse.move(f[0] + 9, f[1] + 9); time.sleep(.2); pg.mouse.move(700, 850); wait(pg, OFF, 'away'); ring_click()
     q = pg.evaluate(BOX, '.dg-ph[data-i="2"]'); pg.mouse.move(q[0] + 20, q[1] + 20); time.sleep(.2); check('neither the mouse nor the show moves the caret, the selection, the focus, the scroll', ev(pg, sel) == was, [was, ev(pg, sel)]); pg.keyboard.press('Escape'); wait(pg, OFF, 'away')
 
     # an error out of view, more than six of them
     open_file(pg, 'long.tsx'); time.sleep(.5); pg.focus('#ta'); E = lambda n: f"{{ line: {n}, col: 7, endLine: {n}, endCol: 12, sev: 'error', code: '1', msg: 'wrong at {n}' }}"
-    put('[' + ','.join(map(E, (3, 200))) + ']', '[]'); ring_click(); r = ev(pg, "[$('dgRing').textContent.trim(), document.querySelectorAll('.dg-ph').length, document.querySelectorAll('.dg-ov').length, document.querySelectorAll('#dgWires g')[1].querySelectorAll('path').length]")
-    check('an error out of view: its phrase and the branch to it, no oval, no threads', r == ['2', 2, 1, 1], r); check('... with the number of its line', '200' in ev(pg, "document.querySelector('.dg-ph[data-i=\"1\"] small').textContent"))
+    put('[' + ','.join(map(E, (3, 200))) + ']', '[]'); ring_click(); r = ev(pg, "[$('dgRing').textContent.trim(), document.querySelectorAll('.dg-ph').length, " + VIS + ", document.querySelectorAll('#dgWires g[data-i]')[1].querySelectorAll('path:not(.th)').length, getComputedStyle(document.querySelector('.ths[data-k=\"1\"]')).opacity]")
+    check('an error out of view: its phrase and the branch to it, no oval, no threads', r == ['2', 2, 1, 1, '0'], r); check('... with the number of its line', '200' in ev(pg, "document.querySelector('.dg-ph[data-i=\"1\"] small').textContent"))
     q = pg.evaluate(BOX, '.dg-ph[data-i="1"]'); pg.mouse.click(q[0] + 20, (q[1] + q[3]) / 2); time.sleep(.4); w = pg.evaluate(WORD, 200) if ev(pg, 'hlTop <= 199 && hlTop + hl.children.length > 199') else None; b = pg.evaluate(BOX, '.ed-body')
-    check('a click on a phrase: its line is in view, the caret on the error, the show is gone', w and w[1] > b[1] and w[3] < b[3] and ev(pg, 'caret()') == [199, 6] and ev(pg, 'document.activeElement === ta') and ev(pg, OFF), [w, ev(pg, 'caret()')])
+    check('a click on a phrase: its line is in view, the caret on the error', w and w[1] > b[1] and w[3] < b[3] and ev(pg, 'caret()') == [199, 6] and ev(pg, 'document.activeElement === ta'), [w, ev(pg, 'caret()')])
+    # the window of that error stands until he leaves by himself
+    POP = "!!$('dgPop') && $('dgShow').classList.contains('pop') && /wrong at 200/.test($('dgPop').textContent)"; f = pg.evaluate(BOX, '#dgPop')
+    check('... the big show is gone, the window with its text is right of the error', ev(pg, POP + " && !$('dgRing') && !document.documentElement.classList.contains('dg-show')") and f and f[0] > w[2] and f[1] < (w[1] + w[3]) / 2 < f[3] and INSIDE(f, b), [f, w])
+    def pin(): wait(pg, OFF, 'away'); pg.evaluate("() => { edBody.scrollTop = 0; }"); time.sleep(.2); ring_click(); q = pg.evaluate(BOX, '.dg-ph[data-i="1"]'); pg.mouse.click(q[0] + 20, (q[1] + q[3]) / 2); wait(pg, POP, 'the window', 15); pg.mouse.move(700, 850)
+    ev(pg, '(DG_T.hold = 300, DG_T.linger = 100)'); pg.mouse.move(700, 850); time.sleep(8); check('8 s with no mouse on it: it stands', ev(pg, POP)); shot(pg, 'DIAG_SHOT', 'diag-pop-click.png')
+    pg.mouse.move((w[0] + w[2]) / 2, (w[1] + w[3]) / 2); wait(pg, 'dgIn', 'the mouse on it'); pg.mouse.move(700, 850); wait(pg, 'dgIn === null', 'the mouse off'); time.sleep(.6); check('the mouse came and left: it stands', ev(pg, POP))
+    put('[' + ','.join(map(E, (3, 200, 202))) + ']', '[]'); check('the same error in the new answers: it stands', ev(pg, POP)); v = pg.evaluate(WORD, 202)
+    pg.mouse.move((v[0] + v[2]) / 2, (v[1] + v[3]) / 2); check('the mouse on another error: its window', waits(pg, "/wrong at 202/.test($('dgPop').textContent)", 'the other', 15)); pg.mouse.move(700, 850); check('... it left: the window of the chosen one is back', waits(pg, POP, 'back', 15))
+    ev(pg, 'DG_T.hold = 60000'); pg.keyboard.press('Escape'); pin(); f0 = pg.evaluate(BOX, '#dgPop'); pg.mouse.move((v[0] + v[2]) / 2, (v[1] + v[3]) / 2); wait(pg, "/wrong at 202/.test($('dgPop').textContent)", 'the other'); ev(pg, 'DG_T.linger = 60000'); pg.mouse.move(700, 850); wait(pg, 'dgIn === null', 'the mouse off'); pg.evaluate("() => { edBody.scrollTop += 40; }")
+    ok = waits(pg, POP + " && !dgOn.ride && dgOn.at[0] === edBody.scrollTop", 'the chosen one', 15); g = pg.evaluate(BOX, '#dgPop'); check('a scroll with the window of another error over the chosen one: after it the chosen one is at its line', ok and g and abs(f0[1] - 40 - g[1]) < 1.5, [f0, g]); ev(pg, 'DG_T.linger = 100'); pg.keyboard.press('Escape'); wait(pg, OFF, 'away'); pin()
+    ev(pg, 'DG_T.hold = 60000'); f = pg.evaluate(BOX, '#dgPop'); pg.mouse.move(f[0] + 16, f[1] + 14, steps=3); pg.mouse.down(); pg.mouse.move(f[0] + 80, f[1] + 15, steps=4); pg.mouse.up(); t = ev(pg, 'getSelection().toString()'); check('its text is selected too, it stands', len(t) > 2 and ev(pg, POP) and ev(pg, 'caret()') == [199, 6], t); pg.keyboard.press('Escape'); check('Esc closes it', waits(pg, OFF, 'away', 15)); put('[' + ','.join(map(E, (3, 200))) + ']', '[]')
+    pin(); pg.mouse.click(700, 100); check('a click in the code closes it', waits(pg, OFF, 'away', 15))
+    pin(); f = pg.evaluate(BOX, '#dgPop'); pg.evaluate("() => { edBody.scrollTop += 40; }"); waits(pg, 'dgOn && !dgOn.ride && dgOn.at[0] === edBody.scrollTop', 'the end', 15); g = pg.evaluate(BOX, '#dgPop'); check('a scroll by hand: the window goes with its line', g and abs(f[1] - 40 - g[1]) < 1.5, [f, g])
+    pg.evaluate("() => { window.__top = edBody.scrollTop; edBody.scrollTop = 0; }"); check('... the line is out of view: no window', waits(pg, "getComputedStyle($('dgClip')).opacity === '0' && !!dgPin", 'hidden', 15)); pg.evaluate("() => { edBody.scrollTop = __top; }"); check('... it is back: the window too', waits(pg, POP + " && getComputedStyle($('dgClip')).opacity === '1'", 'back', 15)); pg.keyboard.press('Escape'); wait(pg, OFF, 'away')
+    ev(pg, "document.body.insertAdjacentHTML('beforeend', '<input id=\\'fld\\' style=\\'position:fixed;left:0;bottom:0;z-index:99\\'>')")
+    def drag(): f = pg.evaluate(BOX, '#dgPop'); pg.mouse.move(f[0] + 16, f[1] + 14, steps=3); pg.mouse.down(); pg.mouse.move(f[0] + 80, f[1] + 15, steps=4); pg.mouse.up(); wait(pg, 'getSelection().toString().length > 2', 'the selection')
+    def fresh(): pg.keyboard.press('Escape'); pin()
+    FLD = "document.activeElement === $('fld')"
+    fresh(); pg.focus('#fld'); f = pg.evaluate(BOX, '#dgPop'); pg.mouse.click(f[0] + 16, f[1] + 14); check('a click in the window from another field: the focus is back in it', ev(pg, FLD), ev(pg, 'document.activeElement.id'))
+    drag(); pg.keyboard.press('Escape'); check('... a selection, then Esc: back in that field', waits(pg, OFF, 'away', 15) and ev(pg, FLD), ev(pg, 'document.activeElement.id'))
+    fresh(); pg.focus('#fld'); drag(); pg.keyboard.press('z'); check('... a selection, then a letter: away, the letter is in that field', waits(pg, OFF, 'away', 15) and ev(pg, "$('fld').value") == 'z' and ev(pg, FLD), ev(pg, "[$('fld').value, document.activeElement.id]"))
+    fresh(); ev(pg, 'ta.focus()'); drag(); pg.keyboard.press('Meta+c'); pg.keyboard.press('Control+c'); pg.keyboard.press('Shift'); check('a selection from the code: copy and a lone modifier leave the window and the selection', ev(pg, POP + " && getSelection().toString().length > 2"))
+    pg.keyboard.press('q'); check('... a letter: away, it is in the text', waits(pg, OFF, 'away', 15) and 'const qvalue_200' in text(pg) and ev(pg, 'document.activeElement === ta'), ev(pg, 'document.activeElement.id')); pg.keyboard.press('Meta+z'); wait(pg, "!ta.value.includes('const qvalue_200')", 'undone')
+    fresh(); ev(pg, 'ta.focus()'); n = text(pg).count('\n'); drag(); pg.keyboard.press('Enter'); check('... Enter: away, a new line in the text', waits(pg, OFF, 'away', 15) and text(pg).count('\n') == n + 1, text(pg).count('\n') - n); pg.keyboard.press('Meta+z'); wait(pg, f"ta.value.split('\\n').length === {n + 1}", 'undone')
+    fresh(); ev(pg, 'ta.focus()'); drag(); ev(pg, '(window.__lt = liveToggle, window.__n = 0, window.liveToggle = () => { __n++; }, 0)'); pg.keyboard.press('Alt+KeyL'); check('... an Alt shortcut of the editor runs exactly once', ev(pg, '__n') == 1, ev(pg, '__n')); ev(pg, '(window.liveToggle = __lt, 0)'); pg.keyboard.press('Escape'); wait(pg, OFF, 'away'); ev(pg, "$('fld').remove()")
+    pin(); pg.keyboard.type('Q'); check('a letter closes it and goes into the text', waits(pg, OFF, 'away', 15) and 'const Qvalue_200' in text(pg)); pg.keyboard.press('Meta+z'); time.sleep(.2); ev(pg, 'DG_T.linger = 150')
     pg.evaluate("() => { edBody.scrollTop = 0; }"); time.sleep(.3); put('[' + ','.join(map(E, range(2, 11))) + ']', '[]'); ring_click()
     r = ev(pg, "[$('dgRing').textContent.trim(), document.querySelectorAll('.dg-ph').length, document.querySelector('.dg-rest').textContent]"); check('nine errors: six phrases, «ещё 3», nine in the ring', r == ['9', 6, 'ещё 3'], r)
     ev(pg, 'gitToggle(true)'); time.sleep(.4); check('the git screen takes it away', ev(pg, OFF)); ev(pg, 'gitToggle(false)'); time.sleep(.3)
 
+    # a scroll while the show stands: the places ride with their lines, a thread follows each of them, all of it is whole again after it
+    put('[' + ','.join(map(E, (12, 14, 34))) + ']', '[]'); pg.evaluate("() => { edBody.scrollTop = 0; }"); time.sleep(.3); ring_click(); OV = "k => { const r = document.querySelector(`.dg-ov[data-i=\"${k}\"]`).getBoundingClientRect(); return (r.top + r.bottom) / 2; }"
+    y0 = pg.evaluate(OV, 1); at = ev(pg, PH); ev(pg, '(DG_T.still = 4000)'); pg.evaluate("() => { window.__same = [$('dgRing'), $('dgWires'), ...document.querySelectorAll('.dg-ov, .dg-ph, .th')]; }")
+    r = pg.evaluate("async () => { __raf = 0; const w = [], n = []; new MutationObserver(l => w.push(...l.map(m => m.type === 'childList' ? 'childList' : m.attributeName + ' ' + (m.target.id || m.target.classList[0])))).observe($('dgShow'), { subtree: true, childList: true, attributes: true }); edBody.addEventListener('scroll', () => n.push(1)); const t = performance.now(); let k = 0; while (performance.now() - t < 2000) { edBody.scrollTop = 20 + k++ % 60; await new Promise(ok => setTimeout(ok, 16)); } edBody.scrollTop = 10 * LH; await new Promise(ok => setTimeout(ok, 300)); return [w.filter(x => x === 'style dgMove').length, w.filter(x => x === 'style th').length, n.length, [...new Set(w)].sort(), __raf, 10 * LH]; }")
+    print(f'      2 s of scrolling: {r[2]} events, {r[0]} writes for the ovals, {r[1]} for the threads, frames asked for {r[4]}')
+    check('2 s of scrolling: one write for the ovals per event, one per thread, no node made anew, no frames of its own', 0 < r[0] <= r[2] and 0 < r[1] <= r[2] * 3 and 'childList' not in r[3] and r[4] == 0, r)
+    y1 = pg.evaluate(OV, 1); check('ten lines down: the show stands, the oval went with its line', abs(y0 - y1 - r[5]) < 1 and ev(pg, "document.documentElement.classList.contains('dg-show') && dgOn.ride") and ev(pg, PH) == at, [y0, y1, r[5]])
+    ENDS = "sel => [...document.querySelectorAll('.dg-ov')].map((e, k) => { const q = e.getBoundingClientRect(), b = edBody.getBoundingClientRect(), g = document.querySelector(`.ths[data-k=\"${k}\"]`), y = (q.top + q.bottom) / 2; return [y > b.top && y < b.bottom, +getComputedStyle(g).opacity, Math.max(...[...g.querySelectorAll(sel)].map(p => { const a = p.getPointAtLength(0).matrixTransform(p.getScreenCTM()); return Math.hypot(a.x - q.left, a.y - y); }))]; })"
+    settled = "$('dgWay').getAnimations({ subtree: true }).every(a => a.effect.getTiming().iterations === Infinity)"; wait(pg, settled, 'the threads to catch up', 15); r = pg.evaluate(ENDS, '.lv')
+    check('the scroll is not over yet: the thread of each error in view ends at its oval, of the one that came in too', r[2][0] and all(q[1] == 1 and q[2] < 3 if q[0] else q[1] == 0 for q in r) and ev(pg, "getComputedStyle(document.querySelector('.th:not(.lv)')).opacity") == '0', r)
+    r = pg.evaluate("async () => { const p = document.querySelector('.ths[data-k=\"1\"] .lv'), at = () => new DOMMatrix(getComputedStyle(p).transform).d, a = at(); edBody.scrollTop += LH * 10; await new Promise(ok => edBody.addEventListener('scroll', ok, { once: true })); const t = p.getAnimations()[0]; if (!t) return null; t.pause(); const v = [0, 60, 120, 179].map(x => { t.currentTime = x; return at(); }); t.play(); return [a, ...v]; }")
+    check('a jump of ten lines: the thread goes there from where it was, by a transition', r and abs(r[0] - r[1]) < .02 and (r[1] > r[2] > r[3] > r[4] or r[1] < r[2] < r[3] < r[4]), r); pg.evaluate("() => { edBody.scrollTop = 10 * LH; }")
+    ev(pg, '(DG_T.still = 150, edBody.scrollTop += 1)'); ok = waits(pg, "!dgOn.ride && getComputedStyle(document.querySelector('.th:not(.lv)')).opacity === '1' && " + settled, 'the threads', 15); v = pg.evaluate(WORD, 14)
+    r = pg.evaluate(ENDS, '.th'); y1 = pg.evaluate(OV, 1); check('it is over: all three threads lead to the oval, the oval is on its word', ok and all(q[2] < 4 for q in r if q[0]) and abs((v[1] + v[3]) / 2 - y1) < 1.5, [r, y1, v])
+    check('... the error that came into view is no more «far», no phrase moved, every node is the one it was', ev(pg, "!document.querySelector('.dg-ph[data-i=\"2\"]').classList.contains('far') && __same.every(e => e.isConnected)") and ev(pg, PH) == at)
+    ev(pg, '(DG_T.hold = 400, edBody.scrollTop += 5)'); check('the time counts again after the scroll, then the show goes', waits(pg, OFF, 'away', 15)); ev(pg, 'DG_T.hold = 60000'); ring_click(); ev(pg, '(edBody.scrollTop += 9)'); wait(pg, 'dgOn.now[0] === edBody.scrollTop && !dgOn.ride', 'the end'); pg.mouse.click(700, 100); check('a click in the code after a scroll takes it away', waits(pg, OFF, 'away', 15))
+    pg.evaluate("() => { edBody.scrollTop = 0; }"); time.sleep(.3)
+
     # the wheel over the texts left of the code
     put('[' + ','.join(map(E, (3, 200))) + ']', '[]'); ring_click(); q = pg.evaluate(BOX, '.dg-ph[data-i="0"]'); pg.mouse.move(q[0] + 20, (q[1] + q[3]) / 2); time.sleep(.2); pg.mouse.wheel(0, 120)
-    check('the wheel over a phrase scrolls the code, the show goes', waits(pg, 'edBody.scrollTop > 50', 'the scroll', 15) and waits(pg, OFF, 'away', 15), ev(pg, 'edBody.scrollTop')); pg.keyboard.press('Escape'); pg.evaluate("() => { edBody.scrollTop = 0; }"); wait(pg, OFF, 'away'); time.sleep(.3)
-    over(3); f = pg.evaluate(BOX, '#dgFull'); pg.mouse.move(f[0] + 20, f[1] + 9); time.sleep(.1); pg.mouse.wheel(0, 120)
+    check('the wheel over a phrase scrolls the code, the show stays', waits(pg, 'edBody.scrollTop > 50', 'the scroll', 15) and waits(pg, 'dgOn && !dgOn.ride', 'the end of it', 15) and ev(pg, "document.documentElement.classList.contains('dg-show')"), ev(pg, 'edBody.scrollTop')); pg.keyboard.press('Escape'); pg.evaluate("() => { edBody.scrollTop = 0; }"); wait(pg, OFF, 'away'); time.sleep(.3)
+    over(3); f = pg.evaluate(BOX, '#dgPop'); pg.mouse.move(f[0] + 20, f[1] + 9); time.sleep(.1); pg.mouse.wheel(0, 120)
     check('... over the full text of one error too', waits(pg, 'edBody.scrollTop > 50', 'the scroll', 15) and waits(pg, OFF, 'away', 15), ev(pg, 'edBody.scrollTop')); pg.mouse.move(700, 850); pg.evaluate("() => { edBody.scrollTop = 0; }"); wait(pg, OFF, 'away')
 
-    # the whole window, and a narrow one: the ring in the lower field, the column always whole
+    # the whole window, and a narrow one: the ring in the lower field, the text always inside the code window
     open_file(pg, 'Table.tsx'); time.sleep(.4); put(TS, LINT); pg.focus('#ta')
     for name, act in (('the whole window', lambda: ev(pg, "document.documentElement.classList.add('edfull')")), ('820 px', lambda: (ev(pg, "document.documentElement.classList.remove('edfull')"), pg.set_viewport_size({'width': 820, 'height': 700})))):
         act(); time.sleep(.8); ev(pg, 'draw()'); d, b = pg.evaluate(BOX, '#dgDot'), pg.evaluate(BOX, '.ed-body')
         check(name + ': the ring is in the window, under the code', d and d[0] >= 0 and d[1] >= b[3] and d[3] <= (900 if 'whole' in name else 700), [d, b])
         f = None
         for _ in range(4):                                                                   # a late frame of the resize takes the picture away: the mouse comes again
-            q = pg.evaluate(WORD, 17); pg.mouse.move(q[2] - 3, (q[1] + q[3]) / 2); ok = waits(pg, "!!$('dgFull')", 'the text', 15); time.sleep(.4); f = pg.evaluate(BOX, '#dgFull')
+            q = pg.evaluate(WORD, 17); pg.mouse.move(q[2] - 3, (q[1] + q[3]) / 2); ok = waits(pg, "!!$('dgPop')", 'the text', 15); time.sleep(.4); f = pg.evaluate(BOX, '#dgPop')
             if ok and f: break
             pg.mouse.move(700, 690); time.sleep(.4)
-        check(name + ': the text is whole in the window', ok and f and f[0] >= 0 and f[2] <= 1440 and f[2] - f[0] > 180, f)
+        check(name + ': the text is inside the code window', ok and INSIDE(f, pg.evaluate(BOX, '.ed-body')) and f[2] - f[0] > 180, f)
         shot(pg, 'DIAG_SHOT', f"diag-show-{'full' if 'whole' in name else '820'}.png"); pg.mouse.move(700, 690); wait(pg, GONE, 'the picture to go')
     pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.5); pg.emulate_media(reduced_motion='reduce'); over(17); time.sleep(.3)
     check('reduced motion: nothing turns', ev(pg, ANIM) == 0, ev(pg, ANIM))
