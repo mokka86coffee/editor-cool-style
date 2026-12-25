@@ -19,7 +19,7 @@ import json, os, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
 def arg(name, d=None): return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else d
 ONLY = arg('--only', ''); SEC = float(arg('--sec', 10)); HOOK = float(arg('--hook', 0))
-import beacon_test; beacon_test.HL_OFF = False                                # the owner's default: «подсветка» (the tree of functions) is on
+import beacon_test; beacon_test.HL_OFF = False                                # the owner's default: «подсветка» is on (the tree of functions is closed at start, Alt+E opens it)
 from beacon_test import *
 
 # ---- counting git (as in scenarios.py): arguments and the parent, the server or the shell of the terminal ----
@@ -189,7 +189,7 @@ with browser() as br:
         s = Sect(br, {'a.js': 'const a = 1 + 2;\na //?\n' + js(20), 'b.js': 'const b = 5 * 2;\nb //?\n' + js(20)}, 'a.js'); pg = s.pg
         PRE = ('live', 'runLive', 'paintLive', 'onLive', 'rp', 'draw', 'paint')
         ran = lambda: wait(pg, "cur && cur.lv && cur.lv.on && !cur.lv.busy && cur.lv.items && cur.lv.items.size > 0", 'Live', 15)
-        def show(label, x): out(label, line(x, pre=PRE) + f' · чтений размеров из rail-panel.js: {pick(x["rect"], "rail-panel") or 0} {pick(x["size"], "rail-panel") or 0} · холсты панели {pick(x["cv"], "railVeil", "railShade") or 0}')
+        def show(label, x): out(label, line(x, pre=PRE) + f' · чтений размеров из rail-panel.js: {pick(x["rect"], "rail-panel") or 0} {pick(x["size"], "rail-panel") or 0} · холсты панели {pick(x["cv"], "rcDim", "rcLit", "rcLive") or 0}')
         for i in (1, 2):
             pg.focus('#ta'); s.calm(); s.take(); pg.keyboard.press('Alt+l'); ran(); x = s.settle(1.0); show(f'Live включить ({i}-й раз)', x)
             s.take(); pg.keyboard.press('Alt+l'); x = s.settle(1.0); show('Live выключить', x)
@@ -199,8 +199,8 @@ with browser() as br:
         s.take(); pg.keyboard.press('Alt+1'); x = s.settle(1.0); show('вернуться на первую вкладку', x)
         s.take(); pg.keyboard.press('Alt+2'); x = s.settle(1.0); show('на вкладку с Live', x)
         s.take(); pg.keyboard.press('Alt+l'); x = s.settle(1.0); show('Live выключить', x)
-        s.take(); pg.keyboard.press('Alt+e'); x = s.settle(1.0); show('дерево функций спрятать (Alt+E)', x)
         s.take(); pg.keyboard.press('Alt+e'); x = s.settle(1.0); show('дерево функций показать (Alt+E)', x)
+        s.take(); pg.keyboard.press('Alt+e'); x = s.settle(1.0); show('дерево функций спрятать (Alt+E)', x)
         s.close()
     section('live', live_)
 

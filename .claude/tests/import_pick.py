@@ -19,8 +19,11 @@ WORD = "n => { const r = hl.children[n - 1 - hlTop].querySelector('.sp-u, .sp-li
 def add(pg, name, line):                                                     # typed at the end and saved: the ask is here, the error is marked
     open_file(pg, name); ev(pg, "(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); })()"); pg.keyboard.type(line); save(pg)
     wait(pg, "!cur.dirty && (FIX_ASK.get(cur.path) || []).length && cur.dg && cur.dg.by && cur.dg.by.size", 'the ask and the error', 20)
+def word(pg, n):                                                              # the mark is drawn a frame after the data: wait for it, take its middle in the same step
+    wait(pg, f"hl.children[{n} - 1 - hlTop] && hl.children[{n} - 1 - hlTop].querySelector('.sp-u, .sp-line')", 'the mark'); return pg.evaluate(WORD, n)
+BUSY = "$('dgPop') && $('dgPop').getClientRects().length && $('dgPop').textContent.includes('не получилось, сохрани ещё раз')"
 def hover(pg, n):
-    pg.mouse.move(5, 5); ev(pg, "dgOff()"); time.sleep(.3); x, y = pg.evaluate(WORD, n); pg.mouse.move(x - 2, y); pg.mouse.move(x, y); wait(pg, "$('dgPop')", 'the window'); time.sleep(.25)
+    pg.mouse.move(5, 5); ev(pg, "dgOff()"); time.sleep(.3); x, y = word(pg, n); pg.mouse.move(x - 2, y); pg.mouse.move(x, y); wait(pg, "$('dgPop')", 'the window'); time.sleep(.25)
 def row(pg, i, click=True):                                                  # the mouse goes to the row slowly, as a hand does
     r = pg.locator('#dgPop .im-i').nth(i).bounding_box(); x, y = r['x'] + 60, r['y'] + r['height'] / 2; pg.mouse.move(x, y, steps=12); time.sleep(.3)
     if click: pg.mouse.click(x, y)
@@ -55,15 +58,15 @@ with browser() as br:
     rows = ev(pg, ROWS); rest = ev(pg, "(document.querySelector('#dgPop .im u') || {}).textContent")
     check('a phrase of the show: six rows and «ещё 2»', len(rows) == 6 and rest == 'ещё 2', [rows, rest])
     ev(pg, "(() => { window.__c = call; window.call = (op, a) => op === 'importApply' ? (window.__bad ? Promise.reject(new Error('net')) : Promise.resolve({ ok: true, state: 'busy', edits: [] })) : __c(op, a); })()")
-    was = text(pg); row(pg, 0); time.sleep(.3)
-    check('busy: the line about it, the text is whole', 'не получилось, сохрани ещё раз' in ev(pg, "$('dgPop').textContent") and text(pg) == was)
-    ev(pg, "(window.__bad = 1, dgOff())"); hover(pg, 3); row(pg, 0); time.sleep(.3)
-    check('a network error: the same line', 'не получилось, сохрани ещё раз' in ev(pg, "$('dgPop').textContent") and text(pg) == was)
+    was = text(pg); row(pg, 0)
+    check('busy: the line about it, the text is whole', waits(pg, BUSY, 'the line', 5) and text(pg) == was)
+    ev(pg, "(window.__bad = 1, dgOff())"); hover(pg, 3); row(pg, 0)
+    check('a network error: the same line', waits(pg, BUSY, 'the line', 5) and text(pg) == was)
     ev(pg, "(() => { window.call = __c; dgOff(); })()")
     pg.mouse.move(5, 5); time.sleep(.2); ev(pg, "dgShowAll()"); time.sleep(.8); pg.mouse.move(r['x'] + 20, r['y'] + 8, steps=4); time.sleep(.4); row(pg, 2)
     check('from the phrase: the picked import, the show is gone', waits(pg, "ta.value.includes(\"import { many } from './m2';\") && !dgOn", 'import', 5), repr(text(pg)))
 
-    add(pg, 'far.ts', 'export const f = twice;\n'); n = ev(pg, "cur.dg.by.keys().next().value"); wait(pg, "hl.querySelector('.sp-u, .sp-line')", 'the mark'); y0 = pg.evaluate(WORD, n)[1]; hover(pg, n); row(pg, 0)
+    add(pg, 'far.ts', 'export const f = twice;\n'); n = ev(pg, "cur.dg.by.keys().next().value"); y0 = word(pg, n)[1]; hover(pg, n); row(pg, 0)
     waits(pg, "ta.value.includes(\"from './one'\")", 'import', 5); time.sleep(.3)
     y1 = ev(pg, "hl.firstElementChild.getBoundingClientRect().top + (lineAt(ta.value.lastIndexOf('twice')) - hlTop + .5) * LH")
     check('far from the top: the line under the eyes stays in its place', 'import { twice }' in text(pg) and abs(y1 - y0) <= 3, [y0, y1])

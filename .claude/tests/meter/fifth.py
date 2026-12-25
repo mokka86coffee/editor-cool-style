@@ -1,19 +1,17 @@
 # The fifth review (after D263-D272): the counters the other meters do not have. Not a pass/fail test: lines for the table of the review.
-#   S=<scratchpad>; BEACON_PW=1 BEACON_QUIET=1 $S/pwvenv/bin/python .claude/tests/meter/fifth.py [--only save,octo,nums,rain] [--sec 4]
+#   S=<scratchpad>; BEACON_PW=1 BEACON_QUIET=1 $S/pwvenv/bin/python .claude/tests/meter/fifth.py [--only save,octo,nums] [--sec 4]
 #   METER_SRC=<another copy of the sources>: the same counters «before» (what an older revision lacks reads as 0 or «нет»)
 #   save   Cmd+S on a file of 304 and of 3000 lines: messages to the server by command and their bytes, against the bytes of the text
 #   octo   the octopus (tools/octo.js): an opening, 2 s of it standing open, 25 real moves of the mouse, 25 moves inside one frame, a letter over
 #          a folder of 120 files: levels built (ocLevel), pictures (ocDraw), sizes read (getBoundingClientRect / client* / offset* by file:line)
 #   nums   the line numbers (#nums, editor/view.js): what a character, Enter, ArrowDown, the wheel write there (records of a MutationObserver),
 #          writes of --gut on <html>, lines put into #hl; a change of tab between files of 99 / 304 / 3000 lines; Enter at 999 lines
-#   rain   the function tree (editor/rail-panel.js): calls of the 2d context per frame by canvas, repaints of the dark under the names:
-#          standing, the list scrolled by the wheel, 10 scrolls inside one frame, the code scrolled, the panel hidden
 # Counted without fixed pauses where the page can tell (frames, a silent socket); a stretch of --sec seconds only where the count is «per frame».
 import json, os, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
 def arg(name, d=None): return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else d
 ONLY = arg('--only', ''); SEC = float(arg('--sec', 4))
-import beacon_test; beacon_test.HL_OFF = False                                # the owner's default: «подсветка» (the tree of functions) is on
+import beacon_test; beacon_test.HL_OFF = False                                # the owner's default: «подсветка» is on (the tree of functions is closed at start, Alt+E opens it)
 from beacon_test import *
 
 SRC = os.environ.get('METER_SRC') or REPO
@@ -145,37 +143,4 @@ with browser() as br:
         cost('999 строк · Enter и Backspace по очереди (999 ↔ 1000)', flip, 6)
         s.close()
     section('nums', nums_)
-
-    # ---------------- the rain and the dark of the function tree ----------------
-    def rain_():
-        s = Sect(br, {'a.ts': src(38), 'big.ts': src(375)}, 'a.ts'); pg = s.pg; pg.evaluate('() => { __m.time = true; }'); wait(pg, "RP.shown && RP.rainDraws > 0", 'the panel and the rain', 10)
-        CV = ('railRain', 'railVeil', 'railShade')
-        def show(label, x, d, n=None):
-            rain = d[0]; per = lambda c: {k.split(' ')[1]: round(v / max(1, rain), 1) for k, v in x['cv'].items() if k.startswith(c + ' ')}
-            out(label, f'кадров сцены {x["frames"]} · кадров с дождём {rain} · на кадр дождя: {per("railRain") or 0} · подложка: перерисовок {d[1]}' + (f' на {n} действий' if n else '') + f', вызовов холста {pick(x["cv"], "railVeil", "railShade") or 0} · {fn(x, "rpTick", "rpRain", "rpVeilPaint", "rpVeilDue", "rpSync", "draw")}'
-                + f' · чтений размеров из rail-panel.js: {pick(x["rect"], "rail-panel") or 0} {pick(x["size"], "rail-panel") or 0}'
-                + f' · мс*: rpRain {x["fnT"].get("rpRain", 0) / max(1, rain):.3f} на кадр, rpVeilPaint {x["fnT"].get("rpVeilPaint", 0) / max(1, d[1]):.2f} на перерисовку')
-        def span(label, act=None, n=None):
-            s.frames(2); s.take(); d = ev(pg, '[RP.rainDraws, RP.veils || 0]')
-            if act: act()
-            else: time.sleep(SEC)
-            s.frames(2); x = s.take(); e = ev(pg, '[RP.rainDraws, RP.veils || 0]'); show(label, x, [e[0] - d[0], e[1] - d[1]], n)
-        span(f'дерево видно, 38 функций, {SEC:g} с')
-        open_file(pg, 'big.ts'); s.settle(); s.put(1500, 4)
-        span(f'дерево видно, 375 функций, {SEC:g} с')
-        box = pg.evaluate("() => { const r = rpList.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, rpList.scrollTop, rpList.scrollHeight, rpList.clientHeight]; }"); out('  список дерева: прокрутка / высота всего / видно', box[2:])
-        pg.mouse.move(box[0], box[1])
-        def wheel(dy, n=10):
-            def act():
-                for _ in range(n): pg.mouse.wheel(0, dy); s.frames(2)
-            return act
-        span('колесо над деревом, 10 щелчков по 60 px, по одному на два кадра', wheel(60), 10); out('  прокрутка списка после', ev(pg, 'rpList.scrollTop'))
-        span('10 сдвигов списка внутри одного кадра', lambda: pg.evaluate("() => { for (let i = 0; i < 10; i++) rpList.scrollTop -= 7; }"), 10)
-        c = pg.evaluate("() => { const r = edBody.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }"); pg.mouse.move(c[0], c[1])
-        span('колесо над кодом, 10 щелчков по 300 px (курсор на месте)', wheel(300), 10)
-        span('стрелка вниз ×24 (курсор проходит три функции)', lambda: [(pg.keyboard.press('ArrowDown'), s.frames(1)) for _ in range(24)], 24)
-        pg.keyboard.press('Alt+e'); s.calm()
-        span(f'дерево скрыто (Alt+E), {SEC:g} с'); span('дерево скрыто · колесо над кодом, 10 щелчков', wheel(300), 10)
-        pg.keyboard.press('Alt+e'); s.calm(); s.close()
-    section('rain', rain_)
 shutil.rmtree(TMP, ignore_errors=True)
