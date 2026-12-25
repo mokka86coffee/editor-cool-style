@@ -101,7 +101,7 @@ with browser() as br:
         ev(pg, "(rpList.scrollTop = 0, 0)"); r = rect(pg, "$('rail')"); check(f'{label}: from the top of the window, over the tabs: the first function is on top', r[1] == 0 and ev(pg, TOP + "(RP.rows[0].firstChild)"), r)
         check(f'{label}: the first sphere starts 50 px lower than the dark counts on', abs(ev(pg, "rcArt.getBoundingClientRect().top") - 61) < 1); ax = ev(pg, "rcArt.getBoundingClientRect().left + RC.M + RC.AX"); dark(pg, label, r[2] - 32, r[3] - 50); return ax
     x0 = place('normal view')
-    q = ev(pg, "[$('rail').offsetWidth, ...['.rp-it[data-d=\"0\"] .nm', '.rp-it[data-d=\"1\"] .nm', '.rp-it .ln'].map(s => getComputedStyle(document.querySelector('#railRows ' + s)).fontSize)]"); check('the box is 284 px wide, the names are 14 px, the line number 10 px', q == [284, '14px', '14px', '10px'], q)
+    q = ev(pg, "[$('rail').offsetWidth, ...['.rp-it[data-d=\"0\"] .nm', '.rp-it[data-d=\"1\"] .nm', '.rp-it .ln'].map(s => getComputedStyle(document.querySelector('#railRows ' + s)).fontSize)]"); check('the box is 284 px wide, the names are 15 px (nested 14 px), the line number 11 px', q == [284, '15px', '14px', '11px'], q)
     if SHOTS: time.sleep(.4); pg.screenshot(path=SHOTS + '/tree-0.png')
     pg.keyboard.press('Alt+e'); check('Alt+E again closes it, the canvases are let go', waits(pg, SHUT + " && RC.raf === 0 && !rcLive.width", 'closed')); time.sleep(.3); check('... and it does not come back', ev(pg, SHUT) and text(pg) == v0)
     f = ev(pg, "RC.frames"); time.sleep(.5); check('closed: no frame', ev(pg, "RC.frames") == f)

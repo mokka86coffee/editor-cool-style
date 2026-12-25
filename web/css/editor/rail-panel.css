@@ -12,8 +12,8 @@ html.edfull #rpLayer { z-index: 7; } html.rp-show #rpLayer { opacity: 1; } html.
 .rp-it { position: relative; display: flex; height: var(--row); box-sizing: border-box;
   padding: calc(1px + var(--pt, 0px)) 4px 0 calc(var(--rc-nx) + var(--d) * var(--rc-ds)); white-space: nowrap; cursor: var(--mcp, pointer); }
 .rp-it .nm { align-self: flex-start; min-width: 0; padding-bottom: 8px; overflow: hidden; text-overflow: ellipsis; color: #aebdc4; font: 400 14px/20px var(--caps); transition: color .15s; }
-.rp-it[data-d="0"] .nm { font-weight: 500; }
-.rp-it .ln { flex: none; align-self: flex-start; padding-left: 10px; font: 400 10px/21px var(--caps); color: #5d7079; transition: color .15s; }   /* its box is its line, not the whole row: the thread starts at its middle (rcLink) */
+.rp-it[data-d="0"] .nm { font-size: 15px; font-weight: 500; }
+.rp-it .ln { flex: none; align-self: flex-start; padding-left: 10px; font: 400 11px/21px var(--caps); color: #5d7079; transition: color .15s; }   /* its box is its line, not the whole row: the thread starts at its middle (rcLink) */
 .rp-it:hover .nm { color: #fff; } .rp-it:hover .ln { color: #627a88; }
 .rp-it.anc .nm { color: #eef5f8; }
 .rp-it.cur .nm { color: #fff; text-shadow: 0 0 10px color-mix(in srgb, var(--c) 90%, transparent); } .rp-it.cur .ln { color: #78d6c8; }
