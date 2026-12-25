@@ -53,6 +53,10 @@ with browser() as br:
         ev(pg, "(rpList.scrollTop = 0, 0)"); pg.mouse.click(q[0] + 6, q[1] + 8); time.sleep(.5); check(w + 'a click on a name: to the function, the tree has not jumped', ev(pg, "[RC.sel, rpList.scrollTop]") == [4, 0], ev(pg, "[RC.sel, rpList.scrollTop]"))
         turns(w + 'after the click the wheel scrolls the tree', q[0] + 6, q[1] + 8)
         ev(pg, "(edBody.scrollTop = 0, 0)"); time.sleep(.1); s = ev(pg, ST); c = rect(pg, 'edBody'); pg.mouse.move(c[2] - 200, (c[1] + c[3]) / 2); pg.mouse.wheel(0, 300); check(w + "beside the tree the wheel is the code's", waits(pg, f"edBody.scrollTop > {s[1]} + 100", 'code') and ev(pg, "rpList.scrollTop") == s[0], [s, ev(pg, ST)])
+        ev(pg, "(rpList.scrollTop = 0, 0)")
+        for label, at, keys in (("Shift + wheel over the column is not the tree's", f"document.elementFromPoint({ax}, {g})", "shiftKey: true"), ("the wheel over the terminal in the column is not the tree's", "$('tmLog')", "")):
+            r = ev(pg, f"(e => [{at}.dispatchEvent(e), e.defaultPrevented, rpList.scrollTop, rpLayer.contains({at})])(new WheelEvent('wheel', {{ bubbles: true, cancelable: true, clientX: {ax}, clientY: {g}, deltaY: 120, {keys} }}))")
+            check(w + label, r == [True, False, 0, False], r)
         if not full: continue                                                              # in the usual view the scene is under the column, not the code
         show('f15.ts'); ev(pg, "(edBody.scrollTop = 0, 0)"); pg.mouse.move(ax, 500); pg.mouse.wheel(0, 200); check(w + "over a tree that fits the wheel is the code's", waits(pg, "edBody.scrollTop > 100", 'code'), ev(pg, ST))
     show('f30.ts'); pg.keyboard.press('Alt+e'); time.sleep(.4); s = ev(pg, "edBody.scrollTop"); pg.mouse.move(ax, 500); pg.mouse.wheel(0, 200); check("closed: the wheel there is the code's", waits(pg, f"edBody.scrollTop > {s} + 100", 'code'))

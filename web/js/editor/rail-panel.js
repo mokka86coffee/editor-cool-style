@@ -83,7 +83,8 @@ rpRows.addEventListener('wheel', e => {                                         
   if (e.ctrlKey || RP.long) return; const u = e.deltaMode === 1 ? LH : 1; edBody.scrollTop += e.deltaY * u; edBody.scrollLeft += e.deltaX * u;
 }, { passive: true });
 function rpWheel(e) {                                                                         // only the names take the mouse, so that a click between them is one in the code; but the wheel anywhere over the column of a long tree is the tree's (D361). What lies over the tree (a menu, a window) keeps its own
-  if (e.ctrlKey || e.clientX >= rpLeft() + RP.W + 26 || Math.abs(e.deltaX) > Math.abs(e.deltaY) || rpLayer.contains(e.target)) return;   // 26: the names go so much past the box (rail-panel.css)
+  if (e.ctrlKey || e.metaKey || e.shiftKey || e.clientX >= rpLeft() + RP.W + 26 || Math.abs(e.deltaX) > Math.abs(e.deltaY) || rpLayer.contains(e.target)) return;   // 26: the names go so much past the box (rail-panel.css). Shift: across the code; Ctrl, Cmd: the zoom
+  if (e.target.closest('#term')) return;                                                      // the terminal of a narrow window, come into the column: its wheel scrolls it
   let c = e.target; while (c && c.parentNode !== rpLayer.parentNode) c = c.parentElement;
   const z = q => +getComputedStyle(q).zIndex || 0, d = c ? z(c) - z(rpLayer) : 0; if (d > 0 || c && !d && rpLayer.compareDocumentPosition(c) & 4) return;
   e.preventDefault(); e.stopPropagation(); rpList.scrollTop += e.deltaY * (e.deltaMode === 1 ? RP.step : 1);
