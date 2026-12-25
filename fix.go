@@ -16,7 +16,8 @@ import (
 // Fixing on save (F16, op fix): for a JavaScript or TypeScript file the text
 // goes through four steps, in this order: unused imports out (the project's
 // TypeScript service, organizeImports in RemoveUnused mode), missing imports in
-// (getCodeFixes; only a name with one place to come from), the fixes of the
+// (getCodeFixes, then a search in the files, fix_search.go; only a name with
+// one place to come from), the fixes of the
 // project's ESLint rules (the ESLint host with fix: true), then the formatter
 // (fmtText, as the op fmt does it). A step that is not ready, fails or takes
 // too long is skipped and the others go on; a step never sees a text the
@@ -25,6 +26,9 @@ var (
 	fixImportsWait = 2 * time.Second // unused and missing imports together
 	fixMissingWait = 1200 * time.Millisecond
 	fixLintWait    = 4 * time.Second
+	fixSearchWait  = 200 * time.Millisecond // the search in the files on a save, within fixImportsWait
+	askSearchWait  = time.Second            // … for the list of places: nobody waits for it
+	importPickWait = 4 * time.Second        // the user has clicked and waits for this one import
 )
 
 // fixExt: the extensions that get the imports and ESLint steps.
@@ -108,6 +112,8 @@ func fixImports(root, p, text string, step func(name, state string)) (string, []
 		return skip("old")
 	}
 	end := time.Now().Add(fixImportsWait)
+	all := end
+	sv.newSave(p)
 	resp, state := sv.query(p, text, true, "syntacticDiagnosticsSync", map[string]any{"file": p}, end)
 	if resp == nil {
 		return skip(state)
@@ -121,7 +127,7 @@ func fixImports(root, p, text string, step func(name, state string)) (string, []
 	if e := time.Now().Add(fixMissingWait); e.Before(end) {
 		end = e
 	}
-	text, state, asks := fixMissing(sv, p, text, end)
+	text, state, asks := fixMissing(sv, p, text, end, all, true)
 	step("missing", state)
 	return text, asks
 }
@@ -147,7 +153,8 @@ func fixUnused(sv *tsService, p, text string, end time.Time) (string, string) {
 	return out, "changed"
 }
 
-// fixAsk is a missing name with several places to import it from: the page
+// fixAsk is a missing name with the places to import it from: several, or one
+// that was not added (diag, or the service had no time). The page
 // lets the user pick one and sends its source to importApply. Line and Col are
 // those of its first use, 1-based, in UTF-16 units.
 type fixAsk struct {
@@ -251,52 +258,135 @@ func importFixes(sv *tsService, p, text string, m missingName, end time.Time) ([
 				x.edits[i].Text = strings.ReplaceAll(x.edits[i].Text, "\r\n", "\n")
 			}
 		}
-		fixes = append(fixes, x)
+		again := false // one module may have the name twice, as itself and as its default: one place, and the import is by name
+		for i := range fixes {
+			if fixes[i].source == x.source {
+				if again = true; byDefault(fixes[i], m.name) && !byDefault(x, m.name) {
+					fixes[i] = x
+				}
+			}
+		}
+		if !again {
+			fixes = append(fixes, x)
+		}
 	}
 	return fixes, "same"
+}
+
+// byDefault: x takes name as the default of the module (import name from,
+// or "name, " put before the names of an import there is).
+func byDefault(x importFix, name string) bool {
+	for _, e := range x.edits {
+		if t := strings.TrimPrefix(strings.TrimSpace(e.Text), "import "); t == name+"," || strings.HasPrefix(t, name+" from ") || strings.HasPrefix(t, name+", {") {
+			return true
+		}
+	}
+	return false
 }
 
 // fixMissing adds the import of each missing name that has exactly one place
 // to come from; the names with several are given back. The names go one by
 // one, each on the text with the imports before it, so that two names of one
-// module share its import. What was added by end stays.
-func fixMissing(sv *tsService, p, text string, end time.Time) (string, string, []fixAsk) {
+// module share its import. What was added by end stays. The names the service
+// has no place for, or no time, are looked for in the files (exportSearch) till
+// all; what is found there is added only when the service has said it has none
+// and it is the one place, a plain declaration of a value. Without add nothing
+// is added, every place is given back.
+func fixMissing(sv *tsService, p, text string, end, all time.Time, add bool) (string, string, []fixAsk) {
+	stop := sv.saveStop(p)
 	names, state := missingNames(sv, p, text, end)
-	was := text
+	was, late := text, false
 	var asks []fixAsk
-	for _, m := range names {
-		fixes, st := importFixes(sv, p, text, m, end)
-		if st == "busy" || st == "starting" {
-			state = st
-			break
-		}
-		if len(fixes) == 1 {
+	take := func(m missingName, fixes []importFix, sure bool) {
+		if len(fixes) == 1 && add && sure {
 			if out, ok := tsApply(text, fixes[0].edits); ok {
 				text = out
 			}
-			continue
+			return
 		}
-		ask, seen := fixAsk{Name: m.name}, map[string]bool{}
+		ask, off := fixAsk{Name: m.name}, len(text)-m.tail
 		for _, f := range fixes {
-			if !seen[f.source] {
-				seen[f.source] = true
-				ask.Sources = append(ask.Sources, askSource{f.source, sourceLabel(f.source)})
+			ask.Sources = append(ask.Sources, askSource{f.source, sourceLabel(f.source)})
+		}
+		for _, i := range wordPlaces(text, m.name) {
+			if i > off {
+				ask.after++
 			}
 		}
-		if len(ask.Sources) > 1 {
-			off := len(text) - m.tail
-			for _, i := range wordPlaces(text, m.name) {
-				if i > off {
-					ask.after++
+		asks = append(asks, ask)
+	}
+	var lost []missingName
+	var words []string
+	said := map[string]bool{} // the service has answered about the name
+	for _, m := range names {
+		var fixes []importFix
+		if !late {
+			var st string
+			if fixes, st = importFixes(sv, p, text, m, end); st == "ready" { // it refused
+				st = "error"
+			}
+			if said[m.name] = st == "same"; st != "same" {
+				state, late = st, st != "error"
+			}
+		}
+		if len(fixes) > 0 {
+			take(m, fixes, true)
+		} else {
+			lost, words = append(lost, m), append(words, m.name)
+		}
+	}
+	if len(lost) > 0 {
+		wait := askSearchWait
+		if add {
+			wait = fixSearchWait
+		}
+		if e := time.Now().Add(wait); e.Before(all) {
+			all = e
+		}
+		found, whole := exportSearch(sv.root, p, words, all, stop)
+		if !whole {
+			state = "busy"
+		}
+		for _, m := range lost {
+			var fixes []importFix
+			plain := true
+			for _, x := range found[m.name] {
+				if f, ok := importOf(p, text, m.name, x); ok {
+					fixes, plain = append(fixes, f), plain && x.plain
+				} else {
+					plain = false
 				}
 			}
-			asks = append(asks, ask)
+			if len(fixes) > 0 {
+				take(m, fixes, said[m.name] && whole && plain)
+			}
 		}
 	}
 	if text != was {
 		state = "changed"
 	}
 	return text, state, asks
+}
+
+// newSave tells the searches for file that go on that it is being saved again.
+func (sv *tsService) newSave(file string) {
+	sv.mu.Lock()
+	defer sv.mu.Unlock()
+	if sv.saves == nil {
+		sv.saves = map[string]int{}
+	}
+	sv.saves[file]++
+}
+
+// saveStop gives whether file has been saved again since now.
+func (sv *tsService) saveStop(file string) func() bool {
+	n := func() int {
+		sv.mu.Lock()
+		defer sv.mu.Unlock()
+		return sv.saves[file]
+	}
+	was := n()
+	return func() bool { return n() != was }
 }
 
 // askPlaces gives asks with their places in text, the one the page gets.
@@ -356,7 +446,7 @@ func (s *server) importApply(r *request, root string) map[string]any {
 	if sv == nil || r.Name == "" || r.Source == "" {
 		return res
 	}
-	end := time.Now().Add(tsWait)
+	end := time.Now().Add(importPickWait)
 	names, state := missingNames(sv, p, r.Text, end)
 	for _, m := range names {
 		if m.name != r.Name {
@@ -366,6 +456,13 @@ func (s *server) importApply(r *request, root string) map[string]any {
 		fixes, state = importFixes(sv, p, r.Text, m, end)
 		for _, f := range fixes {
 			if f.source == r.Source {
+				res["state"], res["edits"] = "ready", f.edits
+				return res
+			}
+		}
+		found, _ := exportSearch(sv.root, p, []string{m.name}, time.Now().Add(askSearchWait), func() bool { return false })
+		for _, x := range found[m.name] {
+			if f, ok := importOf(p, r.Text, m.name, x); ok && f.source == r.Source {
 				res["state"], res["edits"] = "ready", f.edits
 				return res
 			}

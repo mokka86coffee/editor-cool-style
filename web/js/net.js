@@ -32,7 +32,7 @@ async function onDiskChange(path, mtime, gone) {
   } catch (e) {}
 }
 // the page and the server have to be the same build: an old tab on a new server (or the other way round) is the usual reason for "it stopped working"
-const PAGE = '__BEACON_PAGE__', NEED_SERVER = 55;
+const PAGE = '__BEACON_PAGE__', NEED_SERVER = 56;
 if (PAGE === '__BEACON_PAGE__') $('buildTag').hidden = true;                                 // opened as a file: the stamp was never written, so the placeholder stays hidden
 function stale(h) {
   if ((h.v || 0) < NEED_SERVER) { online = false; flashMsg = ['сервер старой версии · остановите его и запустите заново', true]; clearTimeout(flashT); paintTag(); return true; }

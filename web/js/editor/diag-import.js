@@ -1,6 +1,6 @@
 'use strict';
-// ---- «нет имени X» with several places to import X from: the list of them in the window of the error (#dgPop, diag-show.js) ----
-// The places come with the last save (`FIX_ASK`, tools/format.js), each name once, so an error finds its own by the name alone: ESLint and prettier may have
+// ---- «нет имени X» with places to import X from: the list of them in the window of the error (#dgPop, diag-show.js) ----
+// The places come with the last save and with the answer of TypeScript after it (`FIX_ASK`, tools/format.js, editor/diag.js), each name once, so an error finds its own by the name alone: ESLint and prettier may have
 // moved its line. A click on a row asks the server for the import (op importApply) and puts it into the buffer as one step of undo; nothing is saved.
 // At rest there is nothing here: the rows are a part of the window's html, the click and the press come from the layer's own listeners.
 const DI_ROWS = 6, DI_NAME = /^(?:Cannot find (?:name|namespace)|No value exists in scope for the shorthand property) '(.+?)'|^'(.+?)' is not defined/;

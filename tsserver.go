@@ -52,8 +52,9 @@ type tsService struct {
 	files     map[string]tsFile // the text the service has for each file it has open
 	started   time.Time
 	logged    bool
-	launching bool // launch is under way
-	noNode    bool // node was not found: "none" from now on
+	launching bool           // launch is under way
+	noNode    bool           // node was not found: "none" from now on
+	saves     map[string]int // by file: how many times it was saved (newSave)
 }
 
 type tsFile struct {

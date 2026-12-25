@@ -247,10 +247,171 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
 		if st := fixStates(res); res["same"] != true || askOf(res) != "" || st["missing"] != q.missing || st["imports"] != q.imports || took < q.min || took > q.max {
 			t.Errorf("silent %s, organize %d ms: %v, %#v", q.silent, q.organize, took, res)
 		}
+		if q.silent == "getCodeFixes" { // no word of the service: what the files say is asked about, not added
+			put(t, filepath.Join(root, "hooks.ts"), "export const useForceUpdate = () => 1;\n")
+			if res := s.fix(c, &request{Path: "a.ts", Text: src}, root); res["same"] != true || !strings.Contains(askOf(res), `[{"source":"./hooks","label":"hooks"}]`) {
+				t.Errorf("silent %s, found in the files: %#v", q.silent, res)
+			}
+			if d := s.diag(&request{Path: "a.ts", Text: src, Src: "ts"}, root); d["askCut"] != true {
+				t.Errorf("silent %s, diag: %#v", q.silent, d)
+			}
+		}
 		time.Sleep(100 * time.Millisecond)
 		if got := strings.Contains(read(t, filepath.Join(lib, "asked")), "semanticDiagnosticsSync"); got != q.asked {
 			t.Errorf("silent %s: missing names asked for: %v", q.silent, got)
 		}
 		tsStopAll()
+	}
+}
+
+// TestFixMissingReal: a project as real ones are (tsconfig with comments, an
+// include that misses a file, a copy of the project in .claude/worktrees), and
+// the names the service alone does not give: a name exported twice by its
+// module, a file out of the program, a file the service holds with an old text.
+func TestFixMissingReal(t *testing.T) {
+	s, c, root := tsProject(t)
+	cfg := "{\n  /* Projects */\n  \"compilerOptions\": { \"baseUrl\": \"./\", // \"paths\": {},\n    \"strict\": true, \"module\": \"esnext\", \"moduleResolution\": \"node\", \"target\": \"es2020\", \"jsx\": \"preserve\", \"noEmit\": true, },\n" +
+		"  \"include\": [\"**/app\"],\n  \"exclude\": [\"./node_modules\"],\n}\n"
+	put(t, filepath.Join(root, "tsconfig.json"), cfg)
+	const dir = "app/components/Grid/"
+	for _, d := range []string{"", ".claude/worktrees/agent-1/"} {
+		for rel, x := range map[string]string{
+			"tsconfig.json":                  cfg,
+			"package.json":                   `{"name":"x"}`,
+			dir + "Grid.tsx":                 "export const Grid = 1;\n",
+			dir + "hooks/useOne.ts":          "export const useOne = (p: object) => p;\n",
+			dir + "hooks/useBoth/useBoth.ts": "export const useBoth = (p: object) => p;\nexport default useBoth;\n",
+			dir + "hooks/useStale.ts":        "export const useOld = 1;\n",
+			"outside/useFar.ts":              "export default function useFar(p: object) { return p; }\n",
+			"outside/usePlain.ts":            "export async function usePlain(p: object) { return p; }\n",
+			"outside/fakes.ts": "/*\nexport const inComment = 1;\n*/\n// \\\n//export const inLine = 1;\nexport const text = `\nexport const inTemplate = 1;\n`;\n" +
+				"export type onlyType = 1;\nconst inBraces = 1;\nexport {\n  inBraces, // inComment, inLine,\n};\n",
+			"outside/a/twin.ts":  "const twin = 1;\nexport { twin };\n",
+			"outside/b/index.ts": "export enum twin { A }\n",
+		} {
+			writeTo(t, filepath.Join(root, d, rel), x)
+		}
+	}
+	rel, stale := dir+"Grid.tsx", dir+"hooks/useStale.ts"
+	fixUntil(t, s, c, root, rel, "export const Grid = 1;\n", "imports")
+	s.diag(&request{Path: stale, Text: read(t, filepath.Join(root, stale)), Src: "ts"}, root) // the page has it open
+	writeTo(t, filepath.Join(root, stale), "export const useStale = (p: object) => p;\n")     // git or another editor
+	const head, tail = "import { useOne } from './hooks/useOne';\n", "\nexport const Grid = useOne({});\n"
+	for _, q := range []struct{ name, line, ask string }{
+		{"useOne", "", ""},
+		{"useBoth", "import { useBoth } from './hooks/useBoth/useBoth';\n", ""},
+		{"useStale", "import { useStale } from './hooks/useStale';\n", ""},
+		{"useFar", "", `[{"source":"../../../outside/useFar","label":"useFar"}]`},
+		{"usePlain", "import { usePlain } from '../../../outside/usePlain';\n", ""},
+		{"onlyType", "", `[{"source":"../../../outside/fakes","label":"fakes"}]`},
+		{"inBraces", "", `[{"source":"../../../outside/fakes","label":"fakes"}]`},
+		{"inComment", "", ""},
+		{"inLine", "", ""},
+		{"inTemplate", "", ""},
+		{"twin", "", `[{"source":"../../../outside/a/twin","label":"twin"},{"source":"../../../outside/b","label":"b"}]`},
+		{"nowhere", "", ""},
+	} {
+		text := head + tail + "export const x = " + q.name + "({});\n"
+		res := s.fix(c, &request{Path: rel, Text: text}, root)
+		got, _ := res["text"].(string)
+		want := ""
+		if q.line != "" {
+			want = head + q.line + tail + "export const x = " + q.name + "({});\n"
+			if q.name == "useBoth" { // the service keeps the order of the names
+				want = q.line + head + tail + "export const x = " + q.name + "({});\n"
+			}
+		}
+		if got != want || q.ask == "" && askOf(res) != "" || !strings.Contains(askOf(res), q.ask) {
+			t.Errorf("%s: %q, ask %s, %v", q.name, got, askOf(res), res["steps"])
+		}
+		t.Logf("%s: %d ms", q.name, stepMs(res, "missing"))
+		if q.line == "" && q.ask == "" {
+			continue
+		}
+		// the messages of the same text name the places too, and the picked one gives the same import
+		d := s.diag(&request{Path: rel, Text: text, Src: "ts"}, root)
+		asks, _ := d["ask"].([]fixAsk)
+		if len(asks) != 1 || asks[0].Name != q.name || asks[0].Line != 4 || asks[0].Col != 18 {
+			t.Errorf("%s: diag %#v", q.name, d)
+			continue
+		}
+		a := s.importApply(&request{Path: rel, Text: text, Name: q.name, Source: asks[0].Sources[0].Source}, root)
+		edits, _ := a["edits"].([]tsEdit)
+		if out, ok := tsApply(text, edits); !ok || len(edits) == 0 || q.line != "" && out != want {
+			t.Errorf("%s: importApply %q %#v", q.name, out, a)
+		}
+	}
+}
+
+// TestImportOf: where the line goes and how it is spelt.
+func TestImportOf(t *testing.T) {
+	at := func(f string) exportPlace { return exportPlace{file: filepath.FromSlash("/p/app/" + f)} }
+	for _, q := range []struct {
+		text, want string
+		x          exportPlace
+	}{
+		{"x();\n", "import { x } from \"./b\";\nx();\n", at("b.ts")},
+		{"'use client';\nx();\n", "'use client';\nimport { x } from \"./b\";\nx();\n", at("b.tsx")},
+		{"import {\n  a,\n} from 'a'\nx()\n", "import {\n  a,\n} from 'a'\nimport { x } from './h'\nx()\n", at("h/index.ts")},
+		{"import a from './a.js';\nx();\n", "import a from './a.js';\nimport { x } from './b.js';\nx();\n", at("b.ts")},
+		{"import a from 'a';", "import a from 'a';\nimport { x } from '../b';\n", exportPlace{file: filepath.FromSlash("/p/b.ts")}},
+		{"import a from 'a';\r\nx();\r\n", "import a from 'a';\r\nimport x from './b';\r\nx();\r\n", exportPlace{file: filepath.FromSlash("/p/app/b.ts"), def: true}},
+		{"import a from 'a';\nconst t = `\nimport z from 'z';\n`;\n", "import a from 'a';\nimport { x } from './b';\nconst t = `\nimport z from 'z';\n`;\n", at("b.ts")},
+		{"import a from 'a'; /* one\nimport z from 'z';\n*/\nx();\n", "import a from 'a'; /* one\nimport z from 'z';\n*/\nimport { x } from './b';\nx();\n", at("b.ts")},
+		{"import a from 'a';\nimport('./z')\n  .then(x);\n", "import a from 'a';\nimport { x } from './b';\nimport('./z')\n  .then(x);\n", at("b.ts")},
+		{"/* licence */\n'use client';\nx();\n", "/* licence */\n'use client';\nimport { x } from \"./b\";\nx();\n", at("b.ts")},
+		{"import { a } from './b';\nx();\n", "import { a, x } from './b';\nx();\n", at("b.ts")},
+		{"import q, {\n  a,\n  c, // }\n} from './h/index';\nx();\n", "import q, {\n  a,\n  c,\n  x, // }\n} from './h/index';\nx();\n", at("h/index.ts")},
+		{"import type { a } from './b';\nx();\n", "import type { a } from './b';\nimport { x } from './b';\nx();\n", at("b.ts")},
+		{"import a from 'a';\nconst r = /[`'/]/, q = 4 / 2, s = `${`}` + '`'}`;\nimport c from 'c';\n", "import a from 'a';\nconst r = /[`'/]/, q = 4 / 2, s = `${`}` + '`'}`;\nimport c from 'c';\nimport { x } from './b';\n", at("b.ts")},
+	} {
+		f, ok := importOf(filepath.FromSlash("/p/app/f.ts"), q.text, "x", q.x)
+		if out, ok2 := tsApply(q.text, f.edits); !ok || !ok2 || out != q.want {
+			t.Errorf("%q: %q, want %q", q.text, out, q.want)
+		}
+	}
+}
+
+// TestFixMissingRefused: the service fails to look for a name: what the files
+// say is only asked about. A newer save, or the time, stops the search.
+func TestFixMissingRefused(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("no node")
+	}
+	s, c, root := saveEnv(t)
+	lib := filepath.Join(root, "node_modules", "typescript", "lib")
+	writeTo(t, filepath.Join(root, "node_modules", "typescript", "package.json"), `{"version":"5.9.0"}`)
+	writeTo(t, filepath.Join(lib, "tsserver.js"), `const body = { semanticDiagnosticsSync: [{ start: { line: 1, offset: 18 }, end: { line: 1, offset: 32 }, code: 2304 }] };
+require('readline').createInterface({ input: process.stdin }).on('line', l => {
+  const m = JSON.parse(l), b = JSON.stringify({ seq: 0, type: 'response', request_seq: m.seq, success: m.command !== 'getCodeFixes', body: body[m.command] || [] });
+  process.stdout.write('Content-Length: ' + (b.length + 1) + '\r\n\r\n' + b + '\n');
+});
+`)
+	t.Cleanup(tsStopAll)
+	put(t, filepath.Join(root, "hooks.ts"), "export const useForceUpdate = () => 1;\n")
+	res := fixUntil(t, s, c, root, "a.ts", "export const x = useForceUpdate();\n", "imports")
+	if res["same"] != true || fixStates(res)["missing"] != "error" || !strings.Contains(askOf(res), `[{"source":"./hooks","label":"hooks"}]`) {
+		t.Errorf("refused: %#v", res)
+	}
+	p, no := filepath.Join(root, "a.ts"), func() bool { return false }
+	find := func(end time.Duration, stop func() bool) (int, bool) {
+		got, whole := exportSearch(root, p, []string{"useForceUpdate"}, time.Now().Add(end), stop)
+		return len(got["useForceUpdate"]), whole
+	}
+	sv := tsFor(root, p)
+	stop := sv.saveStop(p)
+	if n, whole := find(time.Minute, stop); n != 1 || !whole {
+		t.Errorf("search: %d %v", n, whole)
+	}
+	sv.newSave(p)
+	if n, whole := find(time.Minute, stop); n != 0 || whole {
+		t.Errorf("search after a newer save: %d %v", n, whole)
+	}
+	if n, whole := find(0, no); n != 0 || whole {
+		t.Errorf("search without time: %d %v", n, whole)
+	}
+	put(t, filepath.Join(root, "hooks.ts"), "export const useForceUpdate = () => 1;\n"+strings.Repeat("// long\n", searchMaxSize/8))
+	if n, _ := find(time.Minute, no); n != 0 {
+		t.Error("a large file was read")
 	}
 }

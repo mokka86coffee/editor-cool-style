@@ -26,6 +26,9 @@ function dgAsk(d, dg, src, tries, full) {                                       
     if (r.state === 'starting' && tries < 3) { setTimeout(() => d.dg === dg && dgAsk(d, dg, src, tries + 1, full), 1500); return; }
     if (r.state === 'busy') return dgCame(d, dg);                                                        // no news: what is shown stays
     if (r.state !== 'starting' && r.state !== 'stale' && !r.err) dg.got.push(src);         // it has read the saved text: an empty list means no errors
+    if (src === 'ts' && r.state === 'ready') {                                                       // where its missing names can come from (diag-import.js); askCut: there was no time for all, what the save gave is better
+      if (!r.askCut || !(FIX_ASK.get(d.path) || []).length) FIX_ASK.set(d.path, r.ask || []);
+    }
     dg[src] = r.items || []; dg.at = performance.now(); dgIndex(dg);
     if (d === cur) queueDraw();
     dgCame(d, dg);

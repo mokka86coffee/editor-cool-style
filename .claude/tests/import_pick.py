@@ -9,6 +9,7 @@ BODY = '// первая строка\n' + ''.join(f'export const v{i} = {i};\n' 
 files = {'tsconfig.json': TSCONFIG, 'package.json': '{"name":"p"}', 'warm.ts': 'export const w = 1;\n',
          'one.ts': 'export const twice = 1;\n', 'two.ts': 'export const twice = 2;\n',
          'miss.ts': "import './warm';\n// начало\n", 'show.ts': "import './warm';\n// начало\n", 'far.ts': BODY}
+files.update({'only.ts': 'export const single = 1;\n', 'off.ts': "import './warm';\n// начало\n"})
 files.update({f'm{i}.ts': f'export const many = {i};\n' for i in range(8)})
 d = project(files); link_ts(d)
 disk = lambda n: open(os.path.join(d, n)).read()
@@ -62,9 +63,12 @@ with browser() as br:
     pg.mouse.move(5, 5); time.sleep(.2); ev(pg, "dgShowAll()"); time.sleep(.8); pg.mouse.move(r['x'] + 20, r['y'] + 8, steps=4); time.sleep(.4); row(pg, 2)
     check('from the phrase: the picked import, the show is gone', waits(pg, "ta.value.includes(\"import { many } from './m2';\") && !dgOn", 'import', 5), repr(text(pg)))
 
-    add(pg, 'far.ts', 'export const f = twice;\n'); n = ev(pg, "cur.dg.by.keys().next().value"); y0 = pg.evaluate(WORD, n)[1]; hover(pg, n); row(pg, 0)
+    add(pg, 'far.ts', 'export const f = twice;\n'); n = ev(pg, "cur.dg.by.keys().next().value"); wait(pg, "hl.querySelector('.sp-u, .sp-line')", 'the mark'); y0 = pg.evaluate(WORD, n)[1]; hover(pg, n); row(pg, 0)
     waits(pg, "ta.value.includes(\"from './one'\")", 'import', 5); time.sleep(.3)
     y1 = ev(pg, "hl.firstElementChild.getBoundingClientRect().top + (lineAt(ta.value.lastIndexOf('twice')) - hlTop + .5) * LH")
     check('far from the top: the line under the eyes stays in its place', 'import { twice }' in text(pg) and abs(y1 - y0) <= 3, [y0, y1])
+    ev(pg, "$('fmtBtn').click()"); add(pg, 'off.ts', 'export const o = single;\n'); hover(pg, 3)   # «формат» off: no fix, the place comes with the messages
+    check('no fix on the save, one place: one row', ev(pg, ROWS) == ['импорт из ./only'], ev(pg, ROWS)); row(pg, 0)
+    check('… and a click puts it in', waits(pg, "ta.value.includes(\"import { single } from './only';\")", 'import', 5), repr(text(pg)))
     check('a clean console', not pg.errs, pg.errs); stop(srv)
 done('import_pick')

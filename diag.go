@@ -75,6 +75,9 @@ func savedText(p string, mtime int64) (string, bool) {
 	return strings.ReplaceAll(string(b), "\r\n", "\n"), true
 }
 
+// tsDiag gives the messages of the TypeScript service and, in ask, the places
+// to import its missing names from (as fix does): here the slow part, the
+// check of the file, is done, however long it took.
 func tsDiag(root, p, text string) map[string]any {
 	res := map[string]any{"ok": true, "state": "none", "items": []diagItem{}}
 	sv := tsFor(root, p)
@@ -115,6 +118,14 @@ func tsDiag(root, p, text string) map[string]any {
 		}
 	}
 	res["items"] = items
+	end = time.Now().Add(fixMissingWait)
+	_, state, asks := fixMissing(sv, p, text, end, end.Add(askSearchWait), false)
+	if asks = askPlaces(text, asks); len(asks) > 0 {
+		res["ask"] = asks
+	}
+	if state != "same" { // not all of them: the page keeps what the save gave it
+		res["askCut"] = true
+	}
 	return res
 }
 

@@ -61,7 +61,7 @@ function fmtSlow(steps) {
   const top = steps.reduce((x, s) => (+s.ms || 0) > (+x.ms || 0) ? s : x, steps[0]);
   return 'формат ' + (all / 1000).toFixed(1) + ' с, дольше всех ' + (FMT_STEP[top.step] || top.step) + ' ' + (top.ms / 1000).toFixed(1) + ' с' + (top.state === 'changed' || top.state === 'same' ? '' : ' (' + top.state + ')');
 }
-const FIX_ASK = new Map();   // path → ask of its last fix, [{name, line, col, sources: [{source, label}]}]: missing names with several places to import from, for the box of the error (importApply)
+const FIX_ASK = new Map();   // path → ask of its last fix, [{name, line, col, sources: [{source, label}]}]: missing names with the places to import from (then ask of the last diag), for the box of the error (importApply)
 async function fmtAsk(d, text) {
   const now = () => d === cur ? ta.value : d.text;
   if (fmtGone) return [now(), 'сервер без формата'];
