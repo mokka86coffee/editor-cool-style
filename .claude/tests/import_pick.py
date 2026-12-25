@@ -9,7 +9,7 @@ BODY = '// первая строка\n' + ''.join(f'export const v{i} = {i};\n' 
 files = {'tsconfig.json': TSCONFIG, 'package.json': '{"name":"p"}', 'warm.ts': 'export const w = 1;\n',
          'one.ts': 'export const twice = 1;\n', 'two.ts': 'export const twice = 2;\n',
          'miss.ts': "import './warm';\n// начало\n", 'show.ts': "import './warm';\n// начало\n", 'far.ts': BODY}
-files.update({'only.ts': 'export const single = 1;\n', 'off.ts': "import './warm';\n// начало\n"})
+files.update({'only.ts': 'export const single = 1;\n', 'off.ts': "import './warm';\n// начало\n", 'col.ts': "import './warm';\n// начало\n"})
 files.update({f'm{i}.ts': f'export const many = {i};\n' for i in range(8)})
 d = project(files); link_ts(d)
 disk = lambda n: open(os.path.join(d, n)).read()
@@ -70,5 +70,13 @@ with browser() as br:
     ev(pg, "$('fmtBtn').click()"); add(pg, 'off.ts', 'export const o = single;\n'); hover(pg, 3)   # «формат» off: no fix, the place comes with the messages
     check('no fix on the save, one place: one row', ev(pg, ROWS) == ['импорт из ./only'], ev(pg, ROWS)); row(pg, 0)
     check('… and a click puts it in', waits(pg, "ta.value.includes(\"import { single } from './only';\")", 'import', 5), repr(text(pg)))
+    add(pg, 'col.ts', 'export const c = [twice];\n'); hover(pg, 3)
+    col = ev(pg, "[getComputedStyle(document.querySelector('#dgPop .im b')).color, getComputedStyle(document.querySelector('#dgPop .one b, #dgPop .hd q')).color]")
+    check('the path of the import is not in the colour of the error name', col[0] != col[1], col)
+    two = ev(pg, "(() => { const e = document.querySelector('#dgPop .one').parentNode, i = document.querySelector('#dgPop .im-i').closest('#dgPop > *'); return [e !== i && e.id !== 'dgPop', i.getBoundingClientRect().top - e.getBoundingClientRect().bottom]; })()")
+    check('two plates, a gap between them', two[0] and two[1] > 0, two)
+    a = pg.locator('#dgPop .dg-er').bounding_box(); x = a['x'] + 40; pg.mouse.move(x, a['y'] + a['height'] / 2, steps=4)
+    pg.mouse.move(x, a['y'] + a['height'] + two[1] / 2, steps=4); time.sleep(1.5); row(pg, 0, False); time.sleep(1.5)
+    check('the mouse crosses the gap to the second plate, the window stays', ev(pg, "!!dgOn && !!document.querySelector('#dgPop .dg-im')"))
     check('a clean console', not pg.errs, pg.errs); stop(srv)
 done('import_pick')

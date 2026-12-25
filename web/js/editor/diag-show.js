@@ -117,7 +117,7 @@ function dgPop(m) {                                                             
   const x0 = Math.min(R, Math.max(f.left, wx)), x1 = Math.max(x0, Math.min(R, Math.max(wx + CHW, h.left + colX(l, b))));
   const seen = Y > f.top && Y < f.bottom && wx < R && h.left + colX(l, b) + CHW > f.left;
   const one = list.filter((o, i) => list.findIndex(q => q.short === o.short) === i).map(o => `<div class="one ${dgSev(o)}">${dgFullHtml(o.from || o)}</div>`).join('');
-  const asks = diAsk(list), html = !seen ? '' : (place ? dgOval(x0, x1, Y, dgSev(m), 0) : '') + `<div id="dgPop" style="${dgUnder(Math.max(L, x0 - DG_GAP[2]), x1, Y, L, R, T, B, diHigh(asks))}">${one}${diHtml(asks)}</div>`;
+  const asks = diAsk(list), html = !seen ? '' : (place ? dgOval(x0, x1, Y, dgSev(m), 0) : '') + `<div id="dgPop" style="${dgUnder(Math.max(L, x0 - DG_GAP[2]), x1, Y, L, R, T, B, diHigh(asks))}">${diHtml(one, asks)}</div>`;
   clearTimeout(dgTm); dgPut({ html: dgFrame(f, html), sev: dgSev(m), live: { f, y: Y } }, { m, list });
 }
 const dgAt = () => [edBody.scrollTop, edBody.scrollLeft], dgSize = () => edBody.clientWidth + ' ' + edBody.clientHeight;
@@ -171,7 +171,7 @@ function dgPut(lay, on) {                                                       
     dgLayer.addEventListener('mouseover', e => { if (!dgOn || dgPick) return; const p = e.target.closest('.dg-ph'); if (p) dgEnter(dgOn.items[p.dataset.i]); else if (e.target.closest('#dgPop')) dgEnter(dgOn.m || dgOn.items[dgOn.i]); });
     dgLayer.addEventListener('mouseleave', dgLeave);
     dgLayer.addEventListener('mousedown', e => {                                           // the text of the window can be selected; elsewhere the focus stays where it is
-      if (!e.target.closest('#dgPop') || e.target.closest('.im')) return e.preventDefault();
+      if (!e.target.closest('#dgPop') || e.target.closest('.dg-im')) return e.preventDefault();
       dgPick = true; const a = document.activeElement; if (a !== document.body || !dgLayer.contains(getSelection().anchorNode)) dgFrom = a;
     });
     addEventListener('mouseup', e => { if (!dgPick) return; dgPick = false; if (dgOn && !dgLayer.contains(e.target)) dgLeave(); if (getSelection().isCollapsed) dgBack(); });
@@ -239,7 +239,7 @@ function dgOpen(i) {                                                            
 function dgSeat(o) {                                                                       // where the window of the open phrase stands: under its error; the error is out of view — DG_GAP[0] right of the end of the phrase, level with it, on no other phrase
   const m = o.items[o.i], p = $('dgPop'), { f, places, right } = o.live, q = places[o.i], dx = o.at[1] - o.now[1], dy = o.at[0] - o.now[0], R = Math.min(f.right, innerWidth) - 6;
   o.under = !!q && !dgEnd(q, f, dx, dy).gone; o.seat = o.now;
-  const asks = diAsk([m]), html = `<div class="one ${dgSev(m)}">${dgFullHtml(m, o.under)}</div>${diHtml(asks)}`; if (o.html !== html) p.innerHTML = o.html = html;
+  const asks = diAsk([m]), html = diHtml(`<div class="one ${dgSev(m)}">${dgFullHtml(m, o.under)}</div>`, asks); if (o.html !== html) p.innerHTML = o.html = html;
   if (o.under) { const L = Math.max(0, f.left + GUT, right), at = x => Math.min(R, Math.max(L, x + dx)); p.style.cssText = dgUnder(at(q.x + CHW * 2.2 - DG_GAP[2]), at(q.r), q.y + dy, L, R, Math.max(0, f.top) + 4, Math.min(f.bottom, innerHeight) - 4, diHigh(asks)); return; }
   p.style.cssText = `left:0;top:0;max-width:${Math.min(DG_POP[0], R - right - DG_GAP[0])}px;max-height:${innerHeight - 24}px`;   // it has room even beside the longest phrase
   const h = p.offsetHeight, row = k => o.ty + k * DG_STEP, y = Math.min(row(o.i) - 6, innerHeight - 12 - h);   // the one measure, when a phrase opens

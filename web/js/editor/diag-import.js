@@ -10,8 +10,8 @@ function diAsk(list) {                                                          
   const names = new Set(list.map(m => DI_NAME.exec(dgText(m.from || m))).map(x => x && (x[1] || x[2])));
   return all.filter(a => names.has(a.name));
 }
-const diHigh = asks => asks.reduce((n, a) => n + 8 + 22 * Math.min(DI_ROWS + 1, a.sources.length), 0);   // px the lists take: the window wants so much more room
-const diHtml = asks => asks.map(a => `<div class="im">${a.sources.slice(0, DI_ROWS).map((s, i) => `<div class="im-i" data-n="${esc(a.name)}" data-s="${i}">импорт из <b>${esc(s.source)}</b></div>`).join('')}${a.sources.length > DI_ROWS ? `<u>ещё ${a.sources.length - DI_ROWS}</u>` : ''}</div>`).join('');
+const diHigh = asks => asks.reduce((n, a) => n + 8 + 22 * Math.min(DI_ROWS + 1, a.sources.length), asks.length && 8);   // px the lists and their plate take: the window wants so much more room
+const diHtml = (err, asks) => !asks.length ? err : `<div class="dg-er">${err}</div><div class="dg-im">${asks.map(a => `<div class="im">${a.sources.slice(0, DI_ROWS).map((s, i) => `<div class="im-i" data-n="${esc(a.name)}" data-s="${i}">импорт из <b>${esc(s.source)}</b></div>`).join('')}${a.sources.length > DI_ROWS ? `<u>ещё ${a.sources.length - DI_ROWS}</u>` : ''}</div>`).join('')}</div>`;   // the plate of the error and under it the plate of the places; no places: the error alone, as it is
 async function diPick(row) {                                                               // a click on a row
   const d = cur, a = (FIX_ASK.get(d.path) || []).find(x => x.name === row.dataset.n), s = a && a.sources[row.dataset.s]; if (!s || diBusy) return;
   const v = ta.value; let r = null; diBusy = true;
