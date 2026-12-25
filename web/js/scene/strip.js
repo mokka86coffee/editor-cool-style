@@ -74,7 +74,7 @@ function gainPaint(el, p) {
   if (!g) { box.remove(); return key; }
   if (!box) { box = document.createElement('div'); box.setAttribute('aria-hidden', 'true'); el.querySelector('.cb').after(box); }
   const d = g[2].replace(/ /g, '').length, name = parseFloat(getComputedStyle(el.querySelector('.cb')).fontSize);
-  box.className = 'cb cg ' + g[0]; box.dataset.n = key; box.style.fontSize = Math.round(Math.min(67, 315 / d)) + 'px'; box.style.setProperty('--name', name + 'px');
+  box.className = 'cb cg ' + g[0]; box.dataset.n = key; box.style.fontSize = Math.round(Math.min(33.5, 157.5 / d)) + 'px'; box.style.setProperty('--name', name + 'px');
   box.innerHTML = [g[1], ...g[2].split(/(?=\d)/)].filter(Boolean).map((c, i, l) => `<span${/ $/.test(l[i - 1] || '') ? ' class="th"' : ''}>${c.trim()}</span>`).join('') + '<span class="us">$</span><i class="bar"></i>';
   return key;
 }

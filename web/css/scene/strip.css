@@ -18,16 +18,17 @@
   box-shadow: 4px 6px 9px rgba(6,7,8,.55), 0 0 18px rgba(255,71,62,.28), inset 0 1px 0 rgba(255,255,255,.28); transition: transform .7s cubic-bezier(.5,0,.75,0); }
 .cs.is-on .bar { transform: scaleX(1); transition: transform 1.7s cubic-bezier(.22,1,.36,1) .7s; } .cs.is-out .bar { transform-origin: 100% 50%; }
 /* the gain or the loss of a position (strip.js gainPaint): the same metal, green or red, on the line of the name; its bar goes on from the bar of the name (at 69% of it), from behind the first digit */
-.cs { white-space: nowrap; } .cb.cg { align-items: baseline; margin-left: 40px; } .cg .th { margin-left: .13em; } .cb.cg .us { z-index: 3; font-size: .52em; line-height: 1.3; margin-left: .14em; }
+.cs { white-space: nowrap; } .cb.cg { align-items: baseline; margin-left: 40px; } .cg .th { margin-left: .25em; } .cb.cg .us { z-index: 3; font-size: .52em; line-height: 1.3; margin-left: .14em; }
 .cg.up { --metal: linear-gradient(170deg, #d3efdc 8%, #74c092 50%, #3d8f60 100%); } .cg.dn { --metal: linear-gradient(170deg, #f3cdc8 8%, #d67d75 50%, #9f4a43 100%); }
 .cb.cg span:nth-of-type(2) { z-index: 3; } .cs.is-on .cb.cg span:nth-of-type(n) { opacity: 1; }
-.cg .bar { left: .66em; right: -.2em; top: calc(.882em - .289 * var(--name) + 1px); height: 7px; } .cs.is-on .cg .bar { opacity: .8; }
+.cg .bar { left: .66em; right: -.2em; top: calc(.882em - .1445 * var(--name) + .5px); height: 3.5px; } .cs.is-on .cg .bar { opacity: .8; }
 .cg.up .bar { background: linear-gradient(90deg, #6fc492, #3fae70 55%, #2c9a5e); box-shadow: 4px 6px 9px rgba(6,7,8,.55), 0 0 18px rgba(63,174,112,.28), inset 0 1px 0 rgba(255,255,255,.28); }
 .cr { position: absolute; left: 0; right: 0; bottom: 4px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .cnm { font: 500 9px/1 var(--caps); letter-spacing: .42em; text-transform: uppercase; color: #8c8e96; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cnm i { display: inline-block; width: 5px; height: 5px; margin-right: 9px; border-radius: 50%; background: #4a4c54; vertical-align: middle; transform: translateY(-1px); } .live .cnm i { background: #ff473e; box-shadow: 0 0 8px rgba(255,71,62,.8); }
 .cp { font: 400 22px/1 'Oswald', 'Arial Narrow', sans-serif; letter-spacing: .08em; color: #f1f2f5; font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 3px 5px 8px rgba(6,7,8,.6); }
 .cp small { font-size: .6em; color: #7c7f8a; margin-right: .25em; } .cp em { font: 400 9px/1 var(--mono); font-style: normal; letter-spacing: .04em; margin-left: 9px; color: #7c7f8a; } .cp em.up { color: #5fd38a; } .cp em.dn { color: #ff8a5c; }
+.cs[data-t="ИТОГО"] .cp .v { color: #f2f5f7; } .cs[data-t="ИТОГО"] .cp small { color: #aeb2bc; }   /* the total: white digits, the sign and $ quieter */
 .cs.bad .cp { font-size: 13px; color: #8c8e96; } .cs.bad .cp small { display: none; }                /* «не работает» in the place of the price */
 @media (prefers-reduced-motion: reduce) { .cb span, .cb .bar { transition: none; } }
 #meetBtn { padding: 8px 0 !important; } #g2 { display: none; }
