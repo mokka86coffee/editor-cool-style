@@ -15,7 +15,7 @@ const TK_MOD = /Mac|iP/.test(navigator.platform) ? 'Cmd' : 'Ctrl';   // a word, 
 const tk = { key: '', list: [], view: 'list', step: 0, dir: 0, d: null, edit: '', open: '', msg: '', loaded: false, seq: 0, dirty: false, saving: false, err: false, old: '' };
 // loaded: this folder's list came from the server; seq: the last load asked, an older answer is dropped; dirty: a change not yet taken by the server;
 // saving: a save is on its way (one at a time); err: the last save failed, «не сохранено» shows until one succeeds; old: the localStorage key to remove after the next good save
-const tkBtn = document.getElementById('tkBtn'), tkPop = document.getElementById('wPop');
+const tkBtn = document.getElementById('tkBtn'), tkPop = document.getElementById('wPop'), tkPos = document.getElementById('wPos');
 tkPop.tabIndex = -1;   // the list and the card keep the focus inside the window, so Esc there goes back step by step
 
 let tkFar = false;   // hello's far: this page talks to the far end of beacon ssh (net.js sets it)
@@ -155,6 +155,7 @@ tkPop.addEventListener('click', e => {
 });
 // first in line (window, capture, before typing.js and pocket.js): inside #wPop (tasks, meetings, coins, weather) no editor key fires
 addEventListener('keydown', e => {
+  if (!tkPos.hidden) return posKey(e);                                                     // the position of a coin, over the list (strip.js)
   if (tkPop.hidden || !tkPop.contains(e.target)) return;
   if (typeof fxKey === 'function' && fxKey(e)) return;                                     // the key that wakes the screensaver goes nowhere, as everywhere
   const other = tkPop.dataset.m !== 'task';

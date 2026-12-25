@@ -36,10 +36,10 @@ async function quote(t) {
 }
 function fmtPrice(v) { const dec = v >= 1000 ? 0 : v >= 1 ? 2 : v >= 0.01 ? 4 : 6, p = v.toFixed(dec).split('.'); return p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (p[1] ? ',' + p[1] : ''); }
 const fmtPct = p => (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p).toFixed(1).replace('.', ',') + '%';
-// positions: the price of entry and the sum put in, both in $, typed in the window of the coins. Personal: kept only in ~/.beacon/coins.json (coins.go; over SSH
+// positions: the price of entry and the sum put in, both in $, typed in the window of a coin (posOpen). Personal: kept only in ~/.beacon/coins.json (coins.go; over SSH
 // behind POST /coins, keptCall in tasks.js), never in the browser. posSync reads the file, puts the changes made here in and saves: at every connection (net.js enter),
 // when the window opens and after a change; a failed save goes again with the next of these. Counted only when a rate or a position has changed
-const ps = { at: new Map(), mine: new Map(), loaded: false, busy: false, again: false, err: false };   // at: ticker -> { t, in, sum } of the file; mine: changes it has not taken yet (null: emptied); loaded: the file has answered, the fields are shown
+const ps = { at: new Map(), mine: new Map(), loaded: false, busy: false, again: false, err: false };   // at: ticker -> { t, in, sum } of the file; mine: changes it has not taken yet (null: emptied); loaded: the file has answered, a position can be opened
 const TOTAL = 'ИТОГО', posNumOk = n => n === undefined || typeof n === 'number' && n > 0 && isFinite(n), posOk = o => o && typeof o.t === 'string' && posNumOk(o.in) && posNumOk(o.sum);
 async function posSync() {
   if (ps.busy) { ps.again = true; return; }
@@ -55,25 +55,33 @@ async function posSync() {
   ps.busy = false; posShow(); if (ps.again) posSync();
 }
 const posOf = t => (ps.mine.has(t) ? ps.mine.get(t) : ps.at.get(t)) || {};
-// a position of coin t: what was put in, what it is worth now, the gain in $ and %; null: no position; now is null while there is no rate
+// a position of coin t: what was put in, what it is worth now, the gain in $; null: no position; now is null while there is no rate
 function posCalc(t) {
   const p = posOf(t), q = quotes.get(t); if (!p.in || !p.sum) return null;
   return posGain(p.sum, q && !q.bad ? p.sum * q.v / p.in : null);
 }
-const posGain = (sum, now) => ({ sum, now, gain: now === null ? null : now - sum, pct: now === null ? null : (now / sum - 1) * 100 });
+const posGain = (sum, now) => ({ sum, now, gain: now === null ? null : now - sum });
 // all the positions of the coins in the list; no: the coins without a rate, with any of them nothing is summed up but the money put in
 function posTotal() {
   const l = coins.map(t => [t, posCalc(t)]).filter(o => o[1]), no = l.filter(o => o[1].now === null).map(o => o[0]), add = k => l.reduce((n, o) => n + o[1][k], 0);
   return { n: l.length, no, ...posGain(add('sum'), no.length ? null : add('now')) };
 }
-const fmtUsd = v => v >= 1000 ? fmtPrice(v) : v.toFixed(2).replace('.', ','), gainUp = g => g >= .005 ? 'up' : g <= -.005 ? 'dn' : '';
-const fmtGain = p => [(p.gain >= .005 ? '+' : p.gain <= -.005 ? '−' : '') + fmtUsd(Math.abs(p.gain)) + ' $', fmtPct(p.pct)];
-function gainPaint(em, p) { em.innerHTML = p ? fmtGain(p).map(s => `<b>${s}</b>`).join(' ') : ''; em.className = p ? 'pos ' + gainUp(p.gain) : ''; }
+// the gain or the loss in whole dollars: ['up' | 'dn', '+' | '−' | '', '12 480']; null: nothing to show
+const gainOf = p => { if (!p || p.gain === null) return null; const n = Math.round(p.gain); return [n < 0 ? 'dn' : 'up', n > 0 ? '+' : n < 0 ? '−' : '', String(Math.abs(n)).replace(/\B(?=(\d{3})+$)/g, ' ')]; };
+// it stands by the big name, in the same metal with a bar of its own (strip.css .cg); drawn again only when the whole number has changed
+function gainPaint(el, p) {
+  const g = gainOf(p), key = g ? g.join('') : ''; let box = el.querySelector('.cg'); if ((box ? box.dataset.n : '') === key) return key;
+  if (!g) { box.remove(); return key; }
+  if (!box) { box = document.createElement('div'); box.setAttribute('aria-hidden', 'true'); el.querySelector('.cb').after(box); }
+  const d = g[2].replace(/ /g, '').length, name = parseFloat(getComputedStyle(el.querySelector('.cb')).fontSize);
+  box.className = 'cb cg ' + g[0]; box.dataset.n = key; box.style.fontSize = Math.round(Math.min(67, 315 / d)) + 'px'; box.style.setProperty('--name', name + 'px');
+  box.innerHTML = [g[1], ...g[2].split(/(?=\d)/)].filter(Boolean).map((c, i, l) => `<span${/ $/.test(l[i - 1] || '') ? ' class="th"' : ''}>${c.trim()}</span>`).join('') + '<span class="us">$</span><i class="bar"></i>';
+  return key;
+}
 const posTurn = () => ps.loaded && posTotal().n > 1;                                       // «ИТОГО» takes its turn after the coins
 function posShow() {                                                                       // a position has changed: the strip and the open window
   if (posTurn() !== !!$('coins').querySelector(`[data-t="${TOTAL}"]`)) paintCoins(); else { for (const t of coins) paintCoin(t, false); paintTotal(false); }
-  if (wp.dataset.m !== 'coin' || wp.hidden) return;
-  if (ps.loaded && coins.length && !wp.querySelector('[data-pos]')) wPaint(true); else coinRows();
+  if (!wp.hidden) coinRows();
 }
 const COIN_NAMES = { BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', TON: 'Toncoin', BNB: 'BNB', XRP: 'XRP', DOGE: 'Dogecoin', ADA: 'Cardano', TRX: 'TRON', AVAX: 'Avalanche', LINK: 'Chainlink', LTC: 'Litecoin', SUI: 'Sui', STRK: 'Starknet' };
 // the next coin has its moment, waited for only while the strip can be seen (not in a hidden tab, not under the git screen): back in view, a moment that has passed is now
@@ -94,19 +102,18 @@ function coinNext() {
   coinI = (coinI + 1) % sl.length; sl[coinI].classList.add('is-on'); coinAt = Date.now() + COIN_TURN; coinRun();
 }
 function paintCoin(t, fx) {
-  const el = $('coins').querySelector(`.cs[data-t="${t}"]`), q = quotes.get(t); if (!el || !q) return; const p = posCalc(t);
-  const v = el.querySelector('.v'), em = el.querySelector('em'), txt = q.bad ? '' : p ? fmtUsd(p.now) : fmtPrice(q.v), same = v.textContent === txt;
-  el.classList.toggle('bad', !!q.bad); if (q.bad) { v.textContent = 'не работает'; gainPaint(em, null); el.classList.remove('live'); el.title = `${t}/USDT · цена не обновляется · нажмите, чтобы изменить список`; return; }
+  const el = $('coins').querySelector(`.cs[data-t="${t}"]`), q = quotes.get(t); if (!el || !q) return; gainPaint(el, posCalc(t));
+  const v = el.querySelector('.v'), em = el.querySelector('em'), txt = q.bad ? '' : fmtPrice(q.v), same = v.textContent === txt;
+  el.classList.toggle('bad', !!q.bad); if (q.bad) { v.textContent = 'не работает'; em.textContent = ''; el.classList.remove('live'); el.title = `${t}/USDT · цена не обновляется · нажмите, чтобы изменить список`; return; }
   v.textContent = txt; if (fx && !same && el.classList.contains('is-on')) tmFx(v, txt, DIG);
-  if (p) gainPaint(em, p); else { em.textContent = q.pct == null ? '' : fmtPct(q.pct); em.className = q.pct > 0 ? 'up' : q.pct < 0 ? 'dn' : ''; } el.classList.add('live');
-  el.title = `${t}/USDT${p ? ` · курс ${fmtPrice(q.v)} $ · вход ${fmtPrice(posOf(t).in)} $ · вложено ${fmtUsd(p.sum)} $` : ''} · ${q.src} · ${new Date(q.at).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' })}${p ? '' : ' · процент за сутки'} · нажмите, чтобы изменить список`;
+  em.textContent = q.pct == null ? '' : fmtPct(q.pct); em.className = q.pct > 0 ? 'up' : q.pct < 0 ? 'dn' : ''; el.classList.add('live');
+  el.title = `${t}/USDT · ${q.src} · ${new Date(q.at).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' })} · процент за сутки · нажмите, чтобы изменить список`;
 }
-function paintTotal(fx) {
+function paintTotal(fx) {                                                                  // the gain or the loss of all the positions, by the name and in the place of a price
   const el = $('coins').querySelector(`.cs[data-t="${TOTAL}"]`); if (!el) return;
-  const p = posTotal(), ok = p.now !== null, bad = p.no.some(t => (quotes.get(t) || {}).bad), v = el.querySelector('.v'), txt = ok ? fmtUsd(p.now) : bad ? 'не работает' : '—', same = v.textContent === txt;
-  el.classList.toggle('bad', bad); el.classList.toggle('live', ok); v.textContent = txt; if (fx && ok && !same && el.classList.contains('is-on')) tmFx(v, txt, DIG);
-  gainPaint(el.querySelector('em'), ok ? p : null);
-  el.title = `все позиции · вложено ${fmtUsd(p.sum)} $${ok ? '' : ' · нет цены: ' + p.no.join(', ')} · нажмите, чтобы изменить`;
+  const p = posTotal(), g = gainOf(p), bad = p.no.some(t => (quotes.get(t) || {}).bad), v = el.querySelector('.v'), txt = g ? g[2] : bad ? 'не работает' : '—', same = v.textContent === txt; gainPaint(el, p);
+  el.classList.toggle('bad', bad); el.classList.toggle('live', !!g); v.textContent = txt; el.querySelector('small').textContent = (g ? g[1] : '') + '$'; if (fx && g && !same && el.classList.contains('is-on')) tmFx(v, txt, DIG);
+  el.title = `прибыль или убыток по всем позициям${g ? '' : ' · нет цены: ' + p.no.join(', ')} · нажмите, чтобы изменить список`;
 }
 let coinsBusy = false;
 async function updateCoins() {
@@ -233,9 +240,9 @@ function meetSlots(list) {
 
 // the small list above the strip: coins or meetings, add and remove
 const wp = $('wPop'); let wMsg = '';
-function wOpen(mode) { if (!mode) return wClose(); posTake(document.activeElement); wp.dataset.m = mode; wMsg = ''; wp.hidden = false; wPaint(); const i = wp.querySelector('input'); if (i) i.focus(); if (mode === 'coin') posSync(); }
-function wClose() { if (wp.hidden) return; posTake(document.activeElement); wp.hidden = true; if (cur) ta.focus({ preventScroll: true }); }
-// the window of the coins: the numbers are put into the rows that are there, so a rate that comes does not touch the field being typed in
+function wOpen(mode) { if (!mode) return wClose(); wPos.hidden = true; wp.dataset.m = mode; wMsg = ''; wp.hidden = false; wPaint(); const i = wp.querySelector('input'); if (i) i.focus(); if (mode === 'coin') posSync(); }
+function wClose() { if (wp.hidden) return; wPos.hidden = true; wp.hidden = true; if (cur) ta.focus({ preventScroll: true }); }
+// the window of the coins: the numbers are put into the rows that are there, so a rate that comes does not touch the ticker being typed in
 const posShown = n => n ? n.toLocaleString('ru', { maximumFractionDigits: 12 }) : '';
 // a typed number: undefined for nothing, NaN for a wrong one. With both a point and a comma the last is the decimal one, the other parts the thousands; one point alone is
 // always decimal. One comma before exactly three digits («60,000») may be either, so it is wrong; not so after a zero: «0,125» is a price
@@ -251,26 +258,45 @@ const posRead = s => {
 function coinRows() {
   if (wp.dataset.m !== 'coin') return;
   for (const el of wp.querySelectorAll('[data-coin-row]')) {
-    const t = el.dataset.coinRow, q = quotes.get(t), p = posCalc(t), pv = el.querySelector('.pv');
+    const q = quotes.get(el.dataset.coinRow);
     el.querySelector('.t').textContent = !q ? 'нет цены' : q.bad ? 'не работает' : fmtPrice(q.v) + ' $'; el.querySelector('.st').textContent = q && !q.bad ? q.src : '';
-    if (pv) { pv.textContent = p && p.now !== null ? fmtUsd(p.now) + ' $' : ''; gainPaint(el.querySelector('em'), p && p.now !== null ? p : null); }
-    for (const i of el.querySelectorAll('[data-pos]')) if (i !== document.activeElement && !i.classList.contains('no')) i.value = posShown(posOf(t)[i.dataset.pos]);
-    const why = el.querySelector('.why'); if (why) why.textContent = [...el.querySelectorAll('input.no')].map(i => i.title).filter(Boolean).join(' · ');
   }
-  const p = posTotal(), tot = wp.querySelector('.tot'), msg = wMsg || (ps.err ? 'не сохранено' : ''), m = wp.querySelector('.msg'); tot.hidden = !ps.loaded || !p.n;
-  if (!tot.hidden) {
-    tot.querySelector('.sum').textContent = `вложено ${fmtUsd(p.sum)} $`; tot.querySelector('.pv').textContent = p.now === null ? 'нет цены: ' + p.no.join(', ') : fmtUsd(p.now) + ' $';
-    gainPaint(tot.querySelector('em'), p.now === null ? null : p);
-  }
-  m.textContent = msg; m.classList.toggle('dim', msg[0] === '·' || !wMsg);
+  const msg = wMsg || (ps.err ? 'не сохранено' : ''), m = wp.querySelector('.msg'); m.textContent = msg; m.classList.toggle('dim', msg[0] === '·' || !wMsg);
 }
-// what is typed in a field of a position: taken at Enter, on leaving the field and on closing the window
-function posTake(i) {
-  if (!i || !i.dataset.pos) return;
-  const t = i.dataset.coin, f = i.dataset.pos, was = posOf(t), n = i.value === posShown(was[f]) ? was[f] : posRead(i.value), bad = n !== n; i.classList.toggle('no', bad); i.title = bad ? posHint(i.value) : '';
-  wMsg = bad && !i.title ? 'нужно число больше нуля, например 1234,56' : '';
-  if (bad || n === was[f]) return coinRows();
-  const o = { t, in: was.in, sum: was.sum, [f]: n }; ps.mine.set(t, o.in || o.sum ? o : null); posShow(); posSync();
+// the position of one coin: a window of its own in the middle, over the list, opened by a click on the coin there. Saved only by the button or Cmd/Ctrl+Enter;
+// Esc and a click past it drop what was typed. Not opened until the file has answered: empty fields saved over an unseen position would erase it
+const wPos = $('wPos');
+function posOpen(t) {
+  wMsg = ps.loaded ? '' : 'позиции не загружены: нет ответа сервера'; coinRows(); if (!ps.loaded) return posSync();
+  wPos.dataset.t = t; wPos.setAttribute('aria-label', 'Позиция ' + t);
+  wPos.innerHTML = `<form><h3>${t}</h3>${[['in', 'точка входа'], ['sum', 'сумма']].map(([f, s]) => `<label>${s}<input type="text" inputmode="decimal" maxlength="20" spellcheck="false" autocomplete="off" placeholder="$" data-pos="${f}"></label>`).join('')}<div class="why" aria-live="polite"></div><button type="submit" title="Cmd/Ctrl + Enter">Сохранить</button></form>`;
+  for (const i of wPos.querySelectorAll('input')) i.value = posShown(posOf(t)[i.dataset.pos]);
+  wPos.hidden = false; wPos.querySelector('input').focus();
+}
+function posClose() { if (wPos.hidden) return; wPos.hidden = true; const i = wp.querySelector('input'); if (i && !wp.hidden) i.focus(); }
+// both fields are taken together; with a wrong one nothing is saved, the window stays and says why
+function posTake() {
+  const t = wPos.dataset.t, was = posOf(t), o = { t }, why = []; let wrong = null;
+  for (const i of wPos.querySelectorAll('input')) {
+    const f = i.dataset.pos, n = i.value === posShown(was[f]) ? was[f] : posRead(i.value), bad = n !== n; i.classList.toggle('no', bad); o[f] = n;
+    if (bad) { why.push(posHint(i.value) || 'нужно число больше нуля, например 1234,56'); wrong = wrong || i; }
+  }
+  wPos.querySelector('.why').textContent = [...new Set(why)].join(' · '); if (wrong) return wrong.focus();
+  if (o.in !== was.in || o.sum !== was.sum) { ps.mine.set(t, o.in || o.sum ? o : null); posShow(); posSync(); }
+  posClose();
+}
+wPos.addEventListener('submit', e => { e.preventDefault(); posTake(); });
+// a key while the window is open, handed over by the first listener in line (tasks.js): as inside #wPop no editor key fires, but Alt+M still goes to the meetings
+function posKey(e) {
+  if (e.isComposing) return e.stopImmediatePropagation(); const inside = wPos.contains(e.target), mod = e.metaKey || e.ctrlKey;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); return posClose(); }
+  if (!inside || e.altKey && !mod && e.code === 'KeyM') return;
+  e.stopImmediatePropagation();
+  if (mod && e.key === 'Enter') { e.preventDefault(); if (!e.repeat) posTake(); }
+  else if (mod && e.code === 'KeyS') e.preventDefault();                                   // not the browser's «save page»
+  else if (e.key === 'Tab') {                                                              // round the fields and the button
+    const l = [...wPos.querySelectorAll('input, button')], k = l.indexOf(document.activeElement); e.preventDefault(); l[(k < 0 ? 0 : k + (e.shiftKey ? l.length - 1 : 1)) % l.length].focus();
+  }
 }
 function wPaint(keep) {
   if (wp.dataset.m === 'task') return tkPaint();   // tasks paint themselves (scene/tasks.js)
@@ -282,9 +308,7 @@ function wPaint(keep) {
       + `<button type="button" class="geo" id="wxGeo">${wx && wx.auto ? 'обновить по геопозиции' : 'определить по геопозиции'}</button><div class="msg${wMsg[0] === '·' ? ' dim' : ''}">${esc(wMsg)}</div>`;
   } else if (wp.dataset.m === 'coin') {
     wp.innerHTML = `<h3><span>монеты</span><span>обновление раз в 5 минут</span></h3><form><input type="text" maxlength="10" spellcheck="false" autocomplete="off" placeholder="тикер, например ETH" aria-label="Тикер"><button type="submit">добавить</button></form>`
-      + coins.map(t => `<div data-coin-row="${t}"><div class="row"><span class="k">${t}</span><span class="t"></span><span class="st"></span><button type="button" data-x="${t}" aria-label="Убрать ${t}">×</button></div>`
-        + (ps.loaded ? `<div class="pos">${[['in', 'цена входа'], ['sum', 'сумма']].map(([f, s]) => `<label>${s}<input type="text" inputmode="decimal" maxlength="20" spellcheck="false" autocomplete="off" placeholder="$" data-coin="${t}" data-pos="${f}" aria-label="${t}: ${s}, $"></label>`).join('')}<span class="pv"></span><em></em><span class="why"></span></div>` : '') + '</div>').join('')
-      + '<div class="tot" hidden><span class="k">итого</span><span class="sum"></span><span class="pv"></span><em></em></div><div class="msg"></div>';
+      + coins.map(t => `<div class="row" data-coin-row="${t}"><span class="k">${t}</span><span class="t"></span><span class="st"></span><button type="button" data-x="${t}" aria-label="Убрать ${t}">×</button></div>`).join('') + '<div class="msg"></div>';
     coinRows();
   } else {
     const d = new Date(), list = meetToday(); meetArm();
@@ -319,9 +343,8 @@ wp.addEventListener('submit', async e => {
     meetSave(); wMsg = ''; wPaint(); wp.querySelector('input').focus(); meetTick();
   }
 });
-wp.addEventListener('change', e => posTake(e.target));
 wp.addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
+  const b = e.target.closest('button'), c = e.target.closest('[data-coin-row]'); if (!b) return c && posOpen(c.dataset.coinRow);
   if (b.dataset.at) { const i = wp.querySelector('input'); i.value = b.dataset.at + ' ' + i.value.replace(/^\s*\d{1,2}[:.\s]\d{2}(\s+|$)/, '').trimStart(); i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
   if (b.id === 'wxGeo') { wMsg = '· спрашиваю у браузера, где вы…'; wPaint(true); return wxLocate(true); }
   if (b.dataset.x) coinEdit(b.dataset.x, false).then(() => wPaint(true));

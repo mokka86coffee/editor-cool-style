@@ -38,5 +38,5 @@ setInterval(() => { if (!document.hidden) wxLoad(); }, WX_EVERY);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && wx && (!wxNow || Date.now() - wxNow.at > WX_EVERY)) wxLoad(); });
 addEventListener('online', () => { if (!document.hidden) { updateCoins(); wxLoad(); } });   // the network is back (a hidden tab asks when it is seen)
 wxPaint(); setTimeout(() => { if (wx) wxLoad(); if (!wx || wx.auto) wxLocate(false); }, 0);
-addEventListener('mousedown', e => { if (!wp.hidden && !e.target.closest('#wPop, #strip')) wClose(); });
+addEventListener('mousedown', e => { if (!wPos.hidden) { if (!wPos.contains(e.target)) posClose(); return; } if (!wp.hidden && !e.target.closest('#wPop, #strip')) wClose(); });
 paintCoins(); setTimeout(() => { updateCoins(); meetTick(); }, 0);
