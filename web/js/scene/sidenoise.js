@@ -23,7 +23,7 @@ new MutationObserver(sideNoiseAll).observe(document.getElementById('side'), { ch
 // row whose right edge (noise and the −/+ buttons included) is closer than 12 px (or the strip of the line numbers) to the code area's left edge drops, in this order, the noise
 // behind its label (sn-t), the gap after the leading noise (sn-o), the leading noise and the empty end of the row (sn-n). The label and the buttons are never clipped.
 const SIDE_FIT = ['', 'sn-t', 'sn-t sn-o', 'sn-t sn-o sn-n'];
-let sideFitQ = 0;
+let sideFitQ = 0, sideFitDue = false;   // due: something changed while the menu was folded, the fit waits for it to unfold (sidemenu.js)
 let sideFitRuns = 0, sideRO = null;
 const sideW = new WeakMap();   // row -> its width after the last fit (0: not shown), so that the fit's own change of classes does not ask for another
 function sideFit() {
@@ -41,7 +41,7 @@ function sideFit() {
     sideW.set(row, w);
   });
 }
-function sideFitSoon() { if (!sideFitQ) sideFitQ = requestAnimationFrame(sideFit); }
+function sideFitSoon() { sideFitDue = !sideShown(); if (!sideFitDue && !sideFitQ) sideFitQ = requestAnimationFrame(sideFit); }
 // a size changed: the code area's always asks for a fit, a row's only when its width is not the one the last fit left it with
 function sideResized(es) { if (es.some(e => !sideW.has(e.target) || Math.abs(e.borderBoxSize[0].inlineSize - sideW.get(e.target)) > .05)) sideFitSoon(); }
 {

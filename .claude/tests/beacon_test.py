@@ -114,6 +114,8 @@ def browser():
 # «подсветка» turns Live off and its button away (web/js/editor/rail.js): pages of the tests start with it off, unless a test sets HL_OFF = False
 # (import beacon_test; beacon_test.HL_OFF = False). Only the first load of a context: a switch made in the test is kept over a reload.
 HL_OFF = True
+# the menu on the left folds into a star when the mouse is away (web/js/scene/sidemenu.js): pages of the tests keep it unfolded, unless a test sets SIDE_PIN = False
+SIDE_PIN = True
 def page(br, url, init='', keep=False):
     """A fresh context: nothing kept from other pages, the outside network closed. pg.errs collects console errors and exceptions.
     keep: the settings of the machine (HOME/.beacon/prefs.json) stay; else they go too, or the page would take those of the page before."""
@@ -121,6 +123,7 @@ def page(br, url, init='', keep=False):
         if not keep and url.startswith(origin(s.url) + '/'):
             with contextlib.suppress(FileNotFoundError): os.remove(os.path.join(s.home, '.beacon', 'prefs.json'))
     hl = ";try { if (localStorage.getItem('beacon-hlfn') === null) localStorage.setItem('beacon-hlfn', '0'); } catch (e) {}" if HL_OFF else ''
+    if SIDE_PIN: hl += ";try { if (localStorage.getItem('beacon-sidepin') === null) localStorage.setItem('beacon-sidepin', '1'); } catch (e) {}"
     ctx = br.new_context(viewport={'width': 1440, 'height': 900}); ctx.add_init_script(INIT + hl + ';' + init)
     ctx.route(lambda u: not u.startswith(('http://127.0.0.1', 'file:')), lambda r: r.abort())   # weather, rates and fonts stay unasked
     pg = ctx.new_page(); pg.errs = []
