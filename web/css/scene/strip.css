@@ -58,6 +58,7 @@
 #wPop .pos, #wPop .tot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; } #wPop .pos { padding: 0 0 9px; border-bottom: 1px solid rgba(157,177,193,.07); }
 #wPop .pos label { display: flex; align-items: baseline; gap: 8px; color: #5d7482; } #wPop .pos input { flex: none; width: 76px; padding: 3px 0; font-size: 10.5px; border-bottom: 1px solid rgba(79,209,197,.18); }
 #wPop .pos input:focus { border-color: rgba(79,209,197,.7); } #wPop .pos input.no { border-color: #ff8a5c; } #wPop .pos input::placeholder { color: #3c4e5a; }
+#wPop .pos .why { flex-basis: 100%; color: #ff8a5c; } #wPop .pos .why:empty { display: none; }
 #wPop .pv { margin-left: auto; color: #dbe6ee; white-space: nowrap; } #wPop em { font-style: normal; white-space: nowrap; color: #7c7f8a; } #wPop em.up { color: #5fd38a; } #wPop em.dn { color: #ff8a5c; } #wPop em:empty, #wPop .pv:empty { display: none; }
 #wPop .tot { padding: 11px 0 3px; } #wPop .tot[hidden] { display: none; } #wPop .tot .k { color: #4fd1c5; } #wPop .tot .sum { color: #5d7482; }
 @media (max-width: 860px) { #strip { left: 12px; gap: 14px; } #wPop { left: 12px; } }

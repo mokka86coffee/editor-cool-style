@@ -54,9 +54,17 @@ with browser() as br:
         key(pg, 'Escape'); pg.evaluate("setTheme(THEMES.findIndex(t => t[0] === 'планета')); $('pal').hidden = true; wOpen('coin')"); time.sleep(3); shot(pg, 'COINS_SHOTS', 'coins-win.png')
     put(pg, 'SOL', 'sum', 'abc'); check('not a number: a word about it, nothing kept', 'число' in win(pg) and 'SOL' not in kept(), win(pg))
     put(pg, 'SOL', 'sum', '0'); check('zero is no sum', 'SOL' not in kept(), kept()); put(pg, 'SOL', 'sum', ''); check('the field empty again: the word is gone', 'число' not in win(pg), win(pg))
-    for v in ('60,000', '1.000', '1,00.5', '1,234,567'):
+    for v in ('60,000', '1,00.5', '1,234,567'):
         put(pg, 'SOL', 'sum', v); check(f'{v}: not taken, marked as wrong', 'SOL' not in kept() and 'no' in pg.get_attribute(field('SOL', 'sum'), 'class'), kept())
-    for v, n in (('1,000.50', 1000.5), ('1.000,50', 1000.5), ('1,234,567.5', 1234567.5), ('60\u00a0000', 60000), ('0,125', .125), ('1000,5', 1000.5)):
+    why = lambda: pg.evaluate("() => { const i = document.querySelector('#wPop input[data-coin=SOL][data-pos=sum]'), w = i.closest('.pos').querySelector('.why'); return [w && w.offsetParent ? w.innerText : '', i.title]; }")
+    for v, whole, frac in (('2,345', '2345', '2.345'), ('60,000', '60000', '60.000')):
+        put(pg, 'SOL', 'sum', v); h = why(); check(f'{v}: the hint by the field says what to type', all(v in x and whole in x and frac in x for x in h) and 'например' not in win(pg), (h, win(pg)))
+    pg.evaluate("updateCoins()"); time.sleep(.5); check('a new rate leaves the hint', '60000' in why()[0], why())
+    for v, n in (('2345', 2345), ('2.345', 2.345)):
+        put(pg, 'SOL', 'sum', '2,345'); put(pg, 'SOL', 'sum', v); check(f'{v}, as the hint says: kept, the hint is gone', kept().get('SOL', {}).get('sum') == n and why() == ['', ''], (kept(), why()))
+    put(pg, 'SOL', 'sum', 'abc'); check('not a number: no hint about thousands', why() == ['', ''], why())
+    put(pg, 'SOL', 'sum', '')
+    for v, n in (('1,000.50', 1000.5), ('1.000,50', 1000.5), ('1,234,567.5', 1234567.5), ('60\u00a0000', 60000), ('0,125', .125), ('1000,5', 1000.5), ('1.000', 1), ('2.345', 2.345)):
         put(pg, 'SOL', 'sum', v); check(f'{v} is {n}', kept().get('SOL', {}).get('sum') == n and pg.evaluate("!document.querySelector('#wPop input.no')"), kept())
     put(pg, 'SOL', 'sum', '1,1250'); pg.focus(field('SOL', 'sum')); pg.evaluate("posTake(document.activeElement)")
     check('a kept 1,125 is not called wrong when the field is left as it is', kept()['SOL']['sum'] == 1.125 and pg.evaluate("!document.querySelector('#wPop input.no')"))

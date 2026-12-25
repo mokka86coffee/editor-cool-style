@@ -237,12 +237,15 @@ function wOpen(mode) { if (!mode) return wClose(); posTake(document.activeElemen
 function wClose() { if (wp.hidden) return; posTake(document.activeElement); wp.hidden = true; if (cur) ta.focus({ preventScroll: true }); }
 // the window of the coins: the numbers are put into the rows that are there, so a rate that comes does not touch the field being typed in
 const posShown = n => n ? n.toLocaleString('ru', { maximumFractionDigits: 12 }) : '';
-// a typed number: undefined for nothing, NaN for a wrong one. With both a point and a comma the last is the decimal one, the other parts the thousands; one of them alone
-// before exactly three digits («60,000», «1.000») may be either, so it is wrong; not so after a zero: «0,125» is a price
+// a typed number: undefined for nothing, NaN for a wrong one. With both a point and a comma the last is the decimal one, the other parts the thousands; one point alone is
+// always decimal. One comma before exactly three digits («60,000») may be either, so it is wrong; not so after a zero: «0,125» is a price
+const POS_EITHER = /^[1-9]\d{0,2},\d{3}$/;
+// what to type instead of such a number, in forms that posRead takes; '' for any other
+const posHint = s => { s = s.replace(/[\s$]/g, ''); return POS_EITHER.test(s) ? `непонятно: «${s}» — пиши ${s.replace(',', '')} или ${s.replace(',', '.')}` : ''; };
 const posRead = s => {
   s = s.replace(/[\s$]/g, ''); const d = s[Math.max(s.lastIndexOf(','), s.lastIndexOf('.'))], k = d === ',' ? '.' : ',';
   if (s.includes(k)) { const [a, b, ...more] = s.split(d); if (more.length || !(k === ',' ? /^\d{1,3}(,\d{3})+$/ : /^\d{1,3}(\.\d{3})+$/).test(a)) return NaN; s = a.split(k).join('') + '.' + b; }
-  else if (/^[1-9]\d{0,2}[.,]\d{3}$/.test(s)) return NaN; else s = s.replace(',', '.');
+  else if (POS_EITHER.test(s)) return NaN; else s = s.replace(',', '.');
   return !s ? undefined : /^(\d+\.?\d*|\.\d+)$/.test(s) && +s > 0 && +s < 1e15 ? +s : NaN;
 };
 function coinRows() {
@@ -252,6 +255,7 @@ function coinRows() {
     el.querySelector('.t').textContent = !q ? 'нет цены' : q.bad ? 'не работает' : fmtPrice(q.v) + ' $'; el.querySelector('.st').textContent = q && !q.bad ? q.src : '';
     if (pv) { pv.textContent = p && p.now !== null ? fmtUsd(p.now) + ' $' : ''; gainPaint(el.querySelector('em'), p && p.now !== null ? p : null); }
     for (const i of el.querySelectorAll('[data-pos]')) if (i !== document.activeElement && !i.classList.contains('no')) i.value = posShown(posOf(t)[i.dataset.pos]);
+    const why = el.querySelector('.why'); if (why) why.textContent = [...el.querySelectorAll('input.no')].map(i => i.title).filter(Boolean).join(' · ');
   }
   const p = posTotal(), tot = wp.querySelector('.tot'), msg = wMsg || (ps.err ? 'не сохранено' : ''), m = wp.querySelector('.msg'); tot.hidden = !ps.loaded || !p.n;
   if (!tot.hidden) {
@@ -263,8 +267,8 @@ function coinRows() {
 // what is typed in a field of a position: taken at Enter, on leaving the field and on closing the window
 function posTake(i) {
   if (!i || !i.dataset.pos) return;
-  const t = i.dataset.coin, f = i.dataset.pos, was = posOf(t), n = i.value === posShown(was[f]) ? was[f] : posRead(i.value), bad = n !== n; i.classList.toggle('no', bad);
-  wMsg = bad ? 'нужно число больше нуля, например 1234,56' : '';
+  const t = i.dataset.coin, f = i.dataset.pos, was = posOf(t), n = i.value === posShown(was[f]) ? was[f] : posRead(i.value), bad = n !== n; i.classList.toggle('no', bad); i.title = bad ? posHint(i.value) : '';
+  wMsg = bad && !i.title ? 'нужно число больше нуля, например 1234,56' : '';
   if (bad || n === was[f]) return coinRows();
   const o = { t, in: was.in, sum: was.sum, [f]: n }; ps.mine.set(t, o.in || o.sum ? o : null); posShow(); posSync();
 }
@@ -279,7 +283,7 @@ function wPaint(keep) {
   } else if (wp.dataset.m === 'coin') {
     wp.innerHTML = `<h3><span>монеты</span><span>обновление раз в 5 минут</span></h3><form><input type="text" maxlength="10" spellcheck="false" autocomplete="off" placeholder="тикер, например ETH" aria-label="Тикер"><button type="submit">добавить</button></form>`
       + coins.map(t => `<div data-coin-row="${t}"><div class="row"><span class="k">${t}</span><span class="t"></span><span class="st"></span><button type="button" data-x="${t}" aria-label="Убрать ${t}">×</button></div>`
-        + (ps.loaded ? `<div class="pos">${[['in', 'цена входа'], ['sum', 'сумма']].map(([f, s]) => `<label>${s}<input type="text" inputmode="decimal" maxlength="20" spellcheck="false" autocomplete="off" placeholder="$" data-coin="${t}" data-pos="${f}" aria-label="${t}: ${s}, $"></label>`).join('')}<span class="pv"></span><em></em></div>` : '') + '</div>').join('')
+        + (ps.loaded ? `<div class="pos">${[['in', 'цена входа'], ['sum', 'сумма']].map(([f, s]) => `<label>${s}<input type="text" inputmode="decimal" maxlength="20" spellcheck="false" autocomplete="off" placeholder="$" data-coin="${t}" data-pos="${f}" aria-label="${t}: ${s}, $"></label>`).join('')}<span class="pv"></span><em></em><span class="why"></span></div>` : '') + '</div>').join('')
       + '<div class="tot" hidden><span class="k">итого</span><span class="sum"></span><span class="pv"></span><em></em></div><div class="msg"></div>';
     coinRows();
   } else {
