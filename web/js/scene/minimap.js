@@ -119,11 +119,11 @@ function mapDgGo(line, col) {                                                   
   const ln = Math.max(0, Math.min(nLines - 1, line - 1)), end = ln + 1 < nLines ? starts[ln + 1] - 1 : ta.value.length, p = Math.min(end, starts[ln] + Math.max(0, (col || 1) - 1));
   if (p !== ta.selectionStart) { ta.setSelectionRange(p, p); draw(); }
 }
-// the part on screen: moved, never painted. The code area's height (B) is the one `mapSize` keeps from the ResizeObserver: reading clientHeight
-// right after `draw()` rewrote the highlight would force a layout on every keystroke and scroll frame. Scrolled to the end, the frame's bottom is
+// the part on screen: moved, never painted. The scroll is the one `draw()` has read (drawTop, editor/view.js), the code area's height (B) is the one
+// `mapSize` keeps from the ResizeObserver: reading scrollTop or clientHeight right after `draw()` rewrote the highlight would force a layout on every keystroke and scroll frame. Scrolled to the end, the frame's bottom is
 // the last line's dot, so it stays inside the strip, which is shorter than the code area
 function mapFrame() {
-  const p = mmap.pitch, top = MAP_PAD + edBody.scrollTop / LH * p, h = Math.max(4, mmap.B / LH * p);
+  const p = mmap.pitch, top = MAP_PAD + drawTop / LH * p, h = Math.max(4, mmap.B / LH * p);
   const a = Math.max(0, Math.min(mmap.H - 4, top)), b = Math.min(mmap.H, Math.max(a + 4, top + h));
   mapBox.style.transform = `translateY(${a}px)`; mapBox.style.height = (b - a) + 'px';
 }
