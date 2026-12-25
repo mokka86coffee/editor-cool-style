@@ -262,8 +262,8 @@ const rdNumW = el => { const w = el.children[0].offsetWidth; return w ? w + 8 : 
 // the name is never cut: what the free scene on the label's wider side cannot hold first loses letter-spacing, then (down to a floor) font size;
 // only the folder path gives way, from its start, so the nearest folders stay
 function rdLabFit(el, hr) {
-  const f = el.rdF, b = el.children[1], i = el.children[2], avail = Math.max(hr.width - 4 - (f.x + 14), f.x - 14 - 4) - 21, line = avail - rdNumW(el);   // 21: the plate's sides and edges
-  if (b.offsetWidth > avail) { b.style.letterSpacing = '0'; if (b.offsetWidth > avail) b.style.fontSize = Math.max(6, 10 * avail / b.offsetWidth - .1) + 'px'; }
+  const f = el.rdF, b = el.children[1], i = el.children[2], avail = Math.max(hr.width - 4 - (f.x + 14), f.x - 14 - 4) - 25, line = avail - rdNumW(el);   // 25: the plate's sides and edges
+  if (b.offsetWidth > avail) { b.style.letterSpacing = '0'; if (b.offsetWidth > avail) b.style.fontSize = Math.max(9, 15 * avail / b.offsetWidth - .1) + 'px'; }
   if (i.offsetWidth > line) { const full = i.textContent; let t = full; while (t.length > 1 && i.offsetWidth > line) { t = t.slice(1); i.textContent = '…' + t; } }
 }
 // a label with no place in full gives way rather than be dropped (D136: long folder paths made every label too wide, none was shown):
@@ -271,7 +271,7 @@ function rdLabFit(el, hr) {
 function rdLabCut(el, step) {
   const b = el.children[1], i = el.children[2]; if (!i) return;
   if (step > 1) { i.remove(); return; }
-  const max = Math.max(b.offsetWidth, 120) - rdNumW(el), full = i.textContent.replace(/^…/, ''); if (i.offsetWidth <= max) return;
+  const max = Math.max(b.offsetWidth, 180) - rdNumW(el), full = i.textContent.replace(/^…/, ''); if (i.offsetWidth <= max) return;
   let n = Math.max(1, Math.floor(full.length * max / i.offsetWidth) - 1); i.textContent = '…' + full.slice(-n);
   while (n > 1 && i.offsetWidth > max) { n--; i.textContent = '…' + full.slice(-n); }
 }

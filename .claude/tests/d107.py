@@ -25,7 +25,23 @@ with browser() as br:
             check(f'{w}: the name stays inside the window', x['left'] >= 0 and x['bright'] <= w, x)
             check(f'{w}: the path is not clipped', x['ipath'] and x['path'].endswith('context'), x['path'])
             check(f'{w}: no crossing with the git capsule or other busy boxes', not any(cross(x['box'], q) for q in busy), x['box'])
-        for x in S: check(f'{w}: the short name keeps its size', abs(x['fs'] - 10) < .01 and x['sw'] <= x['cw'] + 1, x)
+        for x in S: check(f'{w}: the short name keeps its size', abs(x['fs'] - 15) < .01 and x['sw'] <= x['cw'] + 1, x)
         if w == 1440 and os.environ.get('D107_SHOT'): pg.screenshot(path=os.environ['D107_SHOT'])
         check(f'{w}: a clean console', not pg.errs, pg.errs); pg.context.close(); stop(srv)
+    # ---- Р61: the plates read over the moving scene: the name 15 px, the folder path and the count 11 px, six of them apart ----
+    six = [f'{t}/components/CanvasGrid{i}/CanvasGrid{i}.tsx' for i, t in enumerate(['app', 'core', 'docs', 'infra', 'tools', 'web'])]
+    d6 = project({f: 'a\nb\n' for f in six} | {f'lib/f{i}.ts': 'x\n' for i in range(20)}, git=True)
+    for f in six: open(os.path.join(d6, f), 'w').write('a\nc\nd\n')
+    srv = start(BIN, d6, home=tempfile.mkdtemp(prefix='home-', dir=TMP)); pg = page(br, srv.url); pg.set_viewport_size({'width': 1440, 'height': 900}); ready(pg)
+    if not ev(pg, "$('pal').hidden"): key(pg, 'Escape')
+    waits(pg, "rd.lay && rd.chg.length === 6", 'six changes', 15); time.sleep(.8)
+    R = ev(pg, """[...document.querySelectorAll('.rd-lab')].map(e => { const r = e.getBoundingClientRect(), fs = s => parseFloat(getComputedStyle(e.querySelector(s)).fontSize), i = e.querySelector('i');
+      return { box: [r.left, r.top, r.right, r.bottom], b: fs('b'), i: i ? fs('i') : 11, u: fs('u') }; })""")
+    busy = ev(pg, "rdBusy().map(r => [r.left, r.top, r.right, r.bottom])"); B = [x['box'] for x in R]
+    check('R61: all RD_LAB (3) plates shown, as before', len(R) == ev(pg, 'RD_LAB'), len(R))
+    check('R61: name >= 15 px, path and count >= 11 px', R and all(x['b'] >= 15 and x['i'] >= 11 and x['u'] >= 11 for x in R), R[:1])
+    check('R61: plates apart from each other and the captions, inside the window', not any(cross(a, b) for n, a in enumerate(B) for b in B[n + 1:])
+          and not any(cross(a, q) for a in B for q in busy) and all(a[0] >= 0 and a[1] >= 0 and a[2] <= 1440 and a[3] <= 900 for a in B), B)
+    if os.environ.get('R61_SHOT'): pg.screenshot(path=os.environ['R61_SHOT'])
+    pg.context.close(); stop(srv)
 done('d107')

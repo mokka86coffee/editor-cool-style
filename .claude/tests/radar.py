@@ -281,7 +281,7 @@ with browser() as br:
     names = []
     for i in range(n): ev(pg, f"setTheme({i})"); time.sleep(.15); names.append(ev(pg, NAME))
     print('radar: label name size/colour by theme:', sorted({c for _, c in names}))
-    check('label names: at most 10 px, not pure white, light in every theme', all(sz <= 10 and c not in ('rgb(255, 255, 255)', '') for sz, c in names), names)
+    check('label names: 15 px, not pure white, light in every theme', all(sz == 15 and c not in ('rgb(255, 255, 255)', '') for sz, c in names), names)
     if SHOTS:
         ev(pg, "setTheme(0)"); time.sleep(.4); pg.screenshot(path=os.path.join(SHOTS, 'radar-default.png'))
         ev(pg, "setTheme(1)"); time.sleep(.4); pg.screenshot(path=os.path.join(SHOTS, 'radar-blue.png'))

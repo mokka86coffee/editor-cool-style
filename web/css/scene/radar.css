@@ -25,15 +25,15 @@
 @keyframes rdBcCore { 0%, 100% { opacity: .6; transform: scale(.85); } 12% { opacity: 1; transform: scale(1.15); } }
 @keyframes rdBcRing { 0% { opacity: 0; transform: scale(.4); } 10% { opacity: .95; } 72%, 100% { opacity: 0; transform: scale(2.8); } }
 /* the plate of the labels: the same dark one in every theme, its own colours, no blur (cheap over the moving scene) */
-.rd-lab, .rd-fl { position: absolute; z-index: 3; box-sizing: border-box; white-space: nowrap; pointer-events: auto; cursor: var(--mcp); padding: 4px 9px 5px; background: rgba(8,12,16,.78); border: 1px solid rgba(255,255,255,.09); border-radius: 3px; }
+.rd-lab, .rd-fl { position: absolute; z-index: 3; box-sizing: border-box; white-space: nowrap; pointer-events: auto; cursor: var(--mcp); padding: 6px 11px 7px; background: rgba(8,12,16,.93); border: 1px solid rgba(255,255,255,.09); border-radius: 3px; }
 /* a label is a hit target of its file: hover and click as on the light. The strip on the left and the count take the colour of the state (--c, rdLabEl);
    the name over the folder path and the count; the nodes stand in the order u, b, i */
 .rd-lab { display: grid; grid-template-columns: auto 1fr; justify-items: start; align-items: baseline; border-left: 2px solid var(--c, #ff9a3c); }
-.rd-lab u { order: 2; text-decoration: none; font: 7.5px var(--mono); color: var(--c, #ff9a3c); }
+.rd-lab u { order: 2; text-decoration: none; font: 11px var(--mono); color: var(--c, #ff9a3c); }
 .rd-lab u:empty { display: none; }
 /* the name: a light tone tinted by the theme, not pure white */
-.rd-lab b { grid-column: 1 / -1; width: max-content; font: 400 10px var(--caps); letter-spacing: .02em; color: #dfe8ee; color: color-mix(in srgb, var(--hot) 22%, #dfe8ee); margin: 1px 0; }
-.rd-lab i { order: 1; width: max-content; margin-right: 8px; font: italic 7.5px var(--mono); letter-spacing: .04em; color: #8aa3ae; }
+.rd-lab b { grid-column: 1 / -1; width: max-content; font: 400 15px var(--caps); letter-spacing: .02em; color: #dfe8ee; color: color-mix(in srgb, var(--hot) 22%, #dfe8ee); margin: 2px 0; }
+.rd-lab i { order: 1; width: max-content; margin-right: 8px; font: 11px var(--mono); letter-spacing: .04em; color: #a9bcc5; }
 .rd-lab u:empty ~ i { margin-right: 0; }
 .rd-lab.on b { color: color-mix(in srgb, var(--hot) 12%, #f2f6f8); }
 .rd-lab::after { content: ''; position: absolute; inset: -1px -1px -1px -2px; border: 1px solid var(--c, #ff9a3c); border-radius: 3px; box-shadow: 0 0 8px var(--c, #ff9a3c), inset 0 0 6px color-mix(in srgb, var(--c, #ff9a3c) 35%, transparent); opacity: 0; transition: opacity .18s; pointer-events: none; }
@@ -43,8 +43,8 @@
 .rd-lab.tmp { animation: rdLabIn .18s ease-out; }
 @keyframes rdLabIn { from { opacity: 0; } }
 /* a group's label (past 15 changes): the folder and how many files, quieter than a file's */
-.rd-fl b { display: block; width: max-content; font: 400 9px var(--caps); letter-spacing: .2em; text-transform: uppercase; color: color-mix(in srgb, var(--rdc, #ff9a3c) 45%, #dfe8ee); }
-.rd-fl i { display: block; width: max-content; font: italic 7.5px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #8aa3ae; }
+.rd-fl b { display: block; width: max-content; font: 400 13.5px var(--caps); letter-spacing: .2em; text-transform: uppercase; color: color-mix(in srgb, var(--rdc, #ff9a3c) 45%, #dfe8ee); }
+.rd-fl i { display: block; width: max-content; font: 11px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #a9bcc5; }
 .rd-lab.D b { text-decoration: line-through; text-decoration-color: rgba(255,107,112,.8); color: #c9d3d8; }
 #rdPath { position: absolute; z-index: 3; transform: translateX(-50%); font-size: 9px; letter-spacing: .34em; color: var(--teal); pointer-events: none; text-shadow: 0 0 10px #05080d; }
 /* the folder chip: the path of the hovered arc, a short spark when it appears */
