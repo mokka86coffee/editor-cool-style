@@ -54,13 +54,14 @@ async function fmtBuf(d, text) {
   const tk = setInterval(() => { if (d === cur) flash('форматирую… ' + sec()); }, 300);
   try { return await fmtAsk(d, text); } finally { clearInterval(tk); }
 }
-const FMT_STEP = { imports: 'импорты', eslint: 'eslint', format: 'prettier' };
+const FMT_STEP = { imports: 'импорты', missing: 'недостающие импорты', eslint: 'eslint', format: 'prettier' };
 function fmtSlow(steps) {
   if (!Array.isArray(steps)) return '';
   const all = steps.reduce((n, s) => n + (+s.ms || 0), 0); if (all < 1000) return '';
   const top = steps.reduce((x, s) => (+s.ms || 0) > (+x.ms || 0) ? s : x, steps[0]);
   return 'формат ' + (all / 1000).toFixed(1) + ' с, дольше всех ' + (FMT_STEP[top.step] || top.step) + ' ' + (top.ms / 1000).toFixed(1) + ' с' + (top.state === 'changed' || top.state === 'same' ? '' : ' (' + top.state + ')');
 }
+const FIX_ASK = new Map();   // path → ask of its last fix, [{name, line, col, sources: [{source, label}]}]: missing names with several places to import from, for the box of the error (importApply)
 async function fmtAsk(d, text) {
   const now = () => d === cur ? ta.value : d.text;
   if (fmtGone) return [now(), 'сервер без формата'];
@@ -72,6 +73,7 @@ async function fmtAsk(d, text) {
     if (e.message === 'unknown command') { fmtGone = true; return [now(), 'сервер без формата']; }
     return [now(), e.message === 'cancelled' ? 'отменён более новым' : e.message];
   }
+  if (op === 'fix') FIX_ASK.set(d.path, r.ask || []);
   const slow = fmtSlow(r.steps);
   if (r.same) return [now(), '', slow];
   if (typeof r.text !== 'string') return [now(), 'пустой ответ'];

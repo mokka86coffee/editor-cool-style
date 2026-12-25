@@ -158,6 +158,10 @@ var commands = map[string]command{
 	"completeApply": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
 		return s.completeApply(r, root)
 	}},
+	// path, text, name, source; the import of a missing name from one of the places fix gave in ask (fix.go)
+	"importApply": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.importApply(r, root)
+	}},
 	// path, text, mtime, src; messages of TypeScript or ESLint about a saved file (diag.go)
 	"diag": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
 		return s.diag(r, root)

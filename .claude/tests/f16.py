@@ -1,7 +1,8 @@
 # F16: fixing on save (js/tools/format.js, op `fix` in fix.go). With «формат» on, saving a .ts file takes the unused imports out (the real
 # TypeScript service) and applies ESLint's fixes (a stub here: var → let), the disk gets that text, one Cmd+Z brings the typed text back, the
 # messages after the save are those of the fixed text. «формат» off: saved as typed, no `fix`. An edit while `fix` is on its way: the answer
-# is thrown away, the buffer is saved as it is. A .go file: no `fix`.
+# is thrown away, the buffer is saved as it is. A .go file: no `fix`. A name typed by hand gets its import on the save when it can come
+# from one place only; a name with two is left as it is and kept in FIX_ASK, and `importApply` gives the import from the picked place.
 #   python3 .claude/tests/f16.py
 from beacon_test import *
 
@@ -23,6 +24,7 @@ FIXED = "import { c } from './c';\nimport { b } from './b';\nlet x = b + c;\ncon
 d = project({'tsconfig.json': TSCONFIG,
              'package.json': '{"name":"p"}', 'node_modules/eslint/package.json': '{"name":"eslint","main":"index.js"}', 'node_modules/eslint/index.js': STUB,
              'a.ts': A, 'off.ts': A, 'slow.ts': '// SLOW\n' + A, 'b.ts': 'export const b = 1, useless = 2;\n', 'c.ts': 'export const c = 3;\n',
+             'miss.ts': "import { c } from './c';\n", 'one.ts': 'export const twice = 1;\n', 'two.ts': 'export const twice = 2;\n',
              'app.go': 'package main\n\nfunc main() {\n}\n'})
 link_ts(d)
 disk = lambda n: open(os.path.join(d, n)).read()
@@ -66,6 +68,18 @@ with browser() as br:
     check('an edit while `fix` is on its way: the answer is thrown away', ops(pg, 'fix') == base + 1 and 'var x' in text(pg) and 'useless' in text(pg)
           and text(pg).endswith('z'), repr(text(pg)))
     check('… and the buffer is saved as it is', disk('slow.ts') == text(pg), repr(disk('slow.ts')))
+
+    open_file(pg, 'miss.ts'); at_end(pg, 'export const m = [c, b, twice];\n'); typed = text(pg)
+    save(pg); wait(pg, "!cur.dirty && ta.value.indexOf(\"from './b'\") > 0", 'import added', 10)
+    want = "import { b } from './b';\nimport { c } from './c';\nexport const m = [c, b, twice];\n"
+    check('the missing import with one source is added, the disk has it', text(pg) == want == disk('miss.ts'), repr(text(pg)))
+    check('… the caret stays at the end', ev(pg, "ta.selectionStart === ta.value.length"), ev(pg, "ta.selectionStart"))
+    a = ev(pg, "FIX_ASK.get(cur.path)")
+    check('the name with two sources is kept for the box of the error', a == [{'name': 'twice', 'line': 3, 'col': 25, 'sources': [{'source': './one', 'label': 'one'}, {'source': './two', 'label': 'two'}]}], a)
+    r = ev(pg, "call('importApply', { path: cur.path, text: ta.value, name: 'twice', source: './two' })")
+    check('`importApply` gives the import from the picked place', r['state'] == 'ready' and len(r['edits']) == 1 and "import { twice } from './two';" in r['edits'][0]['text'], r)
+    key(pg, 'Meta+z', .3)
+    check('one Cmd+Z takes the added import back', text(pg) == typed, repr(text(pg)))
 
     open_file(pg, 'app.go'); base = ops(pg, 'fix'); ev(pg, "(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); })()")
     pg.keyboard.type('\n'); save(pg); time.sleep(.5)

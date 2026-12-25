@@ -4,22 +4,26 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
 // Fixing on save (F16, op fix): for a JavaScript or TypeScript file the text
-// goes through three steps, in this order: unused imports out (the project's
-// TypeScript service, organizeImports in RemoveUnused mode), the fixes of the
+// goes through four steps, in this order: unused imports out (the project's
+// TypeScript service, organizeImports in RemoveUnused mode), missing imports in
+// (getCodeFixes; only a name with one place to come from), the fixes of the
 // project's ESLint rules (the ESLint host with fix: true), then the formatter
 // (fmtText, as the op fmt does it). A step that is not ready, fails or takes
 // too long is skipped and the others go on; a step never sees a text the
 // steps before it did not hand over whole. Any other file is formatted only.
 var (
-	fixImportsWait = 2 * time.Second
+	fixImportsWait = 2 * time.Second // unused and missing imports together
+	fixMissingWait = 1200 * time.Millisecond
 	fixLintWait    = 4 * time.Second
 )
 
@@ -27,7 +31,8 @@ var (
 var fixExt = map[string]bool{".ts": true, ".tsx": true, ".js": true, ".jsx": true, ".mts": true, ".cts": true, ".mjs": true, ".cjs": true}
 
 // fix answers {ok, text} or {ok, same} with steps: [{step, state, ms}], state
-// being "changed", "same" or why the step was skipped. When the formatter
+// being "changed", "same" or why the step was skipped, and with ask when some
+// missing names have several places to come from. When the formatter
 // fails (a syntax error) the answer is its error, as fmt gives it: the page
 // then saves the buffer as typed. A panic gives an error too: the user's
 // text is never lost to a fix.
@@ -48,11 +53,10 @@ func (s *server) fix(c *conn, r *request, root string) (res map[string]any) {
 		t0 = time.Now()
 	}
 	text := r.Text
+	var asks []fixAsk
 	if s.label == "" && len(text) <= maxFile && fixExt[strings.ToLower(filepath.Ext(p))] {
-		t, state := fixImports(root, p, text)
-		step("imports", state)
-		text = t
-		t, state = fixLint(root, p, text)
+		text, asks = fixImports(root, p, text, step)
+		t, state := fixLint(root, p, text)
 		step("eslint", state)
 		text = t
 	}
@@ -71,34 +75,60 @@ func (s *server) fix(c *conn, r *request, root string) (res map[string]any) {
 			step("format", "error")
 		}
 	}
+	res = map[string]any{"ok": true, "steps": steps}
 	if text == r.Text {
-		return map[string]any{"ok": true, "same": true, "steps": steps}
+		res["same"] = true
+	} else {
+		res["text"] = text
 	}
-	return map[string]any{"ok": true, "text": text, "steps": steps}
+	if asks = askPlaces(text, asks); len(asks) > 0 {
+		res["ask"] = asks
+	}
+	return res
 }
 
-// fixImports takes the unused imports out of text through the project's
-// TypeScript service. A text with syntax errors is left alone (an import may
-// look unused only because the code using it does not parse), and so is a
-// TypeScript older than 4.9, which has no RemoveUnused mode and would sort.
-func fixImports(root, p, text string) (string, string) {
+// fixImports takes the unused imports out of text and adds the missing ones
+// through the project's TypeScript service, telling step the state of both. The
+// unused go first: a request given up on still runs in the service, and the
+// ones after it wait, so a slow search for missing names must come last. A
+// text with syntax errors is left alone (an import may look unused only
+// because the code using it does not parse), and so is a TypeScript older than
+// 4.9, which has no RemoveUnused mode and would sort.
+func fixImports(root, p, text string, step func(name, state string)) (string, []fixAsk) {
+	skip := func(state string) (string, []fixAsk) {
+		step("imports", state)
+		step("missing", state)
+		return text, nil
+	}
 	sv := tsFor(root, p)
 	if sv == nil {
-		return text, "none"
+		return skip("none")
 	}
 	if !tsHasRemoveUnused(sv.tsjs) {
-		return text, "old"
+		return skip("old")
 	}
 	end := time.Now().Add(fixImportsWait)
 	resp, state := sv.query(p, text, true, "syntacticDiagnosticsSync", map[string]any{"file": p}, end)
 	if resp == nil {
-		return text, state
+		return skip(state)
 	}
 	var diags []json.RawMessage
 	if json.Unmarshal(resp.Body, &diags) != nil || len(diags) > 0 {
-		return text, "syntax"
+		return skip("syntax")
 	}
-	resp, state = sv.query(p, text, true, "organizeImports", map[string]any{"scope": map[string]any{"type": "file", "args": map[string]any{"file": p}},
+	text, state = fixUnused(sv, p, text, end)
+	step("imports", state)
+	if e := time.Now().Add(fixMissingWait); e.Before(end) {
+		end = e
+	}
+	text, state, asks := fixMissing(sv, p, text, end)
+	step("missing", state)
+	return text, asks
+}
+
+// fixUnused takes the unused imports out of text.
+func fixUnused(sv *tsService, p, text string, end time.Time) (string, string) {
+	resp, state := sv.query(p, text, true, "organizeImports", map[string]any{"scope": map[string]any{"type": "file", "args": map[string]any{"file": p}},
 		"mode": "RemoveUnused"}, end)
 	if resp == nil {
 		return text, state
@@ -115,6 +145,237 @@ func fixImports(root, p, text string) (string, string) {
 		return text, "same"
 	}
 	return out, "changed"
+}
+
+// fixAsk is a missing name with several places to import it from: the page
+// lets the user pick one and sends its source to importApply. Line and Col are
+// those of its first use, 1-based, in UTF-16 units.
+type fixAsk struct {
+	Name    string      `json:"name"`
+	Line    int         `json:"line"`
+	Col     int         `json:"col"`
+	Sources []askSource `json:"sources"`
+	after   int         // how many times the name occurs after this use: no step changes that, and the lines move
+}
+
+type askSource struct {
+	Source string `json:"source"` // as the import line spells it
+	Label  string `json:"label"`  // short: cmpFrom of the page
+}
+
+// missingCodes: TypeScript's errors for a name that is not there: "Cannot find
+// name" (2304; 2552 with a name alike), "Cannot find namespace" (2503), no
+// value for a shorthand property (18004). The ones advising to install types
+// (describe, process, $) are left out: such names are often real globals.
+var missingCodes = map[int]bool{2304: true, 2552: true, 2503: true, 18004: true}
+
+type missingName struct {
+	name string
+	code int
+	tail int // from its start to the end of the text: imports are added above it, so this stays
+}
+
+// missingNames gives the names text uses and does not have, each once. Past
+// end nothing is asked: the service would do the work for no one.
+func missingNames(sv *tsService, p, text string, end time.Time) ([]missingName, string) {
+	if !time.Now().Before(end) {
+		return nil, "busy"
+	}
+	resp, state := sv.query(p, text, true, "semanticDiagnosticsSync", map[string]any{"file": p}, end)
+	if resp == nil {
+		return nil, state
+	}
+	var diags []struct {
+		Start tsLoc `json:"start"`
+		End   tsLoc `json:"end"`
+		Code  int   `json:"code"`
+	}
+	if json.Unmarshal(resp.Body, &diags) != nil {
+		return nil, "error"
+	}
+	var names []missingName
+	seen := map[string]bool{}
+	starts := lineStarts(text)
+	for _, d := range diags {
+		a, b := tsAt(text, starts, d.Start.Line, d.Start.Offset), tsAt(text, starts, d.End.Line, d.End.Offset)
+		if !missingCodes[d.Code] || a < 0 || b <= a || seen[text[a:b]] {
+			continue
+		}
+		seen[text[a:b]] = true
+		names = append(names, missingName{text[a:b], d.Code, len(text) - a})
+	}
+	return names, "same"
+}
+
+type importFix struct {
+	source string // the module, as the import line spells it
+	edits  []tsEdit
+}
+
+var importFrom = regexp.MustCompile(`"([^"]+)"$`) // Add import from "./b", Update import from "./b"
+
+// importFixes gives the ways to import m, without the fixes that name no
+// module (x → ns.x); nil and the state without an answer.
+func importFixes(sv *tsService, p, text string, m missingName, end time.Time) ([]importFix, string) {
+	off := len(text) - m.tail
+	if off < 0 || !strings.HasPrefix(text[off:], m.name) {
+		return nil, "same"
+	}
+	if !time.Now().Before(end) {
+		return nil, "busy"
+	}
+	l, o := tsEnd(text[:off])
+	l2, o2 := tsEnd(text[:off+len(m.name)])
+	resp, state := sv.query(p, text, true, "getCodeFixes", map[string]any{"file": p, "startLine": l, "startOffset": o, "endLine": l2, "endOffset": o2,
+		"errorCodes": []int{m.code}}, end)
+	if resp == nil {
+		return nil, state
+	}
+	var body []struct {
+		FixName     string         `json:"fixName"`
+		Description string         `json:"description"`
+		Changes     []tsFileChange `json:"changes"`
+	}
+	if json.Unmarshal(resp.Body, &body) != nil {
+		return nil, "error"
+	}
+	var fixes []importFix
+	for _, f := range body {
+		q := importFrom.FindStringSubmatch(f.Description)
+		if f.FixName != "import" || q == nil {
+			continue
+		}
+		x := importFix{q[1], tsEditsOf(p, f.Changes)}
+		if !strings.Contains(text, "\r\n") { // on Windows the service writes its own line ends
+			for i := range x.edits {
+				x.edits[i].Text = strings.ReplaceAll(x.edits[i].Text, "\r\n", "\n")
+			}
+		}
+		fixes = append(fixes, x)
+	}
+	return fixes, "same"
+}
+
+// fixMissing adds the import of each missing name that has exactly one place
+// to come from; the names with several are given back. The names go one by
+// one, each on the text with the imports before it, so that two names of one
+// module share its import. What was added by end stays.
+func fixMissing(sv *tsService, p, text string, end time.Time) (string, string, []fixAsk) {
+	names, state := missingNames(sv, p, text, end)
+	was := text
+	var asks []fixAsk
+	for _, m := range names {
+		fixes, st := importFixes(sv, p, text, m, end)
+		if st == "busy" || st == "starting" {
+			state = st
+			break
+		}
+		if len(fixes) == 1 {
+			if out, ok := tsApply(text, fixes[0].edits); ok {
+				text = out
+			}
+			continue
+		}
+		ask, seen := fixAsk{Name: m.name}, map[string]bool{}
+		for _, f := range fixes {
+			if !seen[f.source] {
+				seen[f.source] = true
+				ask.Sources = append(ask.Sources, askSource{f.source, sourceLabel(f.source)})
+			}
+		}
+		if len(ask.Sources) > 1 {
+			off := len(text) - m.tail
+			for _, i := range wordPlaces(text, m.name) {
+				if i > off {
+					ask.after++
+				}
+			}
+			asks = append(asks, ask)
+		}
+	}
+	if text != was {
+		state = "changed"
+	}
+	return text, state, asks
+}
+
+// askPlaces gives asks with their places in text, the one the page gets.
+func askPlaces(text string, asks []fixAsk) []fixAsk {
+	var out []fixAsk
+	for _, a := range asks {
+		at := wordPlaces(text, a.Name)
+		if i := len(at) - 1 - a.after; i >= 0 {
+			a.Line, a.Col = tsEnd(text[:at[i]])
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// wordPlaces gives where name stands in text as a whole word.
+func wordPlaces(text, name string) []int {
+	in := func(r rune) bool { return r == '_' || r == '$' || unicode.IsLetter(r) || unicode.IsDigit(r) }
+	var at []int
+	for i := 0; ; {
+		k := strings.Index(text[i:], name)
+		if k < 0 {
+			return at
+		}
+		a := i + k
+		i = a + len(name)
+		before, _ := utf8.DecodeLastRuneInString(text[:a])
+		after, _ := utf8.DecodeRuneInString(text[i:])
+		if !in(before) && !in(after) {
+			at = append(at, a)
+		}
+	}
+}
+
+var sourceExt = regexp.MustCompile(`(\.d)?\.[mc]?[jt]sx?$`)
+
+// sourceLabel: the module's last part, or the package (cmpFrom in complete.js).
+func sourceLabel(source string) string {
+	s := strings.TrimSuffix(sourceExt.ReplaceAllString(source, ""), "/index")
+	if strings.HasPrefix(s, ".") || strings.HasPrefix(s, "/") {
+		s = s[strings.LastIndex(s, "/")+1:]
+	}
+	return s
+}
+
+// importApply: {path, text, name, source} → {state, edits}: the import of the
+// missing name from source, one of those fix gave in ask. completeApply cannot
+// do it: the service has no completion details for a name already typed whole.
+// No edits: the name is there by now, or cannot come from source.
+func (s *server) importApply(r *request, root string) map[string]any {
+	p, err := resolveIn(root, r.Path)
+	if err != nil {
+		return fail(err.Error())
+	}
+	res := map[string]any{"ok": true, "state": "none", "edits": []tsEdit{}}
+	sv := tsFor(root, p)
+	if sv == nil || r.Name == "" || r.Source == "" {
+		return res
+	}
+	end := time.Now().Add(tsWait)
+	names, state := missingNames(sv, p, r.Text, end)
+	for _, m := range names {
+		if m.name != r.Name {
+			continue
+		}
+		var fixes []importFix
+		fixes, state = importFixes(sv, p, r.Text, m, end)
+		for _, f := range fixes {
+			if f.source == r.Source {
+				res["state"], res["edits"] = "ready", f.edits
+				return res
+			}
+		}
+	}
+	if state == "same" {
+		state = "ready"
+	}
+	res["state"] = state
+	return res
 }
 
 // tsHasRemoveUnused: whether the typescript of tsjs (…/typescript/lib/tsserver.js)
@@ -139,44 +400,52 @@ func tsHasRemoveUnused(tsjs string) bool {
 	return e1 == nil && e2 == nil && (major > 4 || major == 4 && minor >= 9)
 }
 
-// tsApply applies the service's edits (1-based lines, offsets in UTF-16
-// units) to text; false when one of them does not fit it or they overlap.
-func tsApply(text string, edits []tsEdit) (string, bool) {
+// lineStarts gives where each line of text begins.
+func lineStarts(text string) []int {
 	starts := []int{0}
 	for i := 0; i < len(text); i++ {
 		if text[i] == '\n' {
 			starts = append(starts, i+1)
 		}
 	}
-	at := func(line, off int) int {
-		if line < 1 || line > len(starts) || off < 1 {
-			return -1
-		}
-		i, u := starts[line-1], 1
-		for u < off {
-			if i >= len(text) || text[i] == '\n' {
-				return -1
-			}
-			r, n := utf8.DecodeRuneInString(text[i:])
-			i += n
-			if r >= 0x10000 {
-				u += 2
-			} else {
-				u++
-			}
-		}
-		if u != off {
-			return -1
-		}
-		return i
+	return starts
+}
+
+// tsAt gives the byte of text at the service's line and offset; -1: not there.
+func tsAt(text string, starts []int, line, off int) int {
+	if line < 1 || line > len(starts) || off < 1 {
+		return -1
 	}
+	i, u := starts[line-1], 1
+	for u < off {
+		if i >= len(text) || text[i] == '\n' {
+			return -1
+		}
+		r, n := utf8.DecodeRuneInString(text[i:])
+		i += n
+		if r >= 0x10000 {
+			u += 2
+		} else {
+			u++
+		}
+	}
+	if u != off {
+		return -1
+	}
+	return i
+}
+
+// tsApply applies the service's edits (1-based lines, offsets in UTF-16
+// units) to text; false when one of them does not fit it or they overlap.
+func tsApply(text string, edits []tsEdit) (string, bool) {
+	starts := lineStarts(text)
 	type span struct {
 		a, b int
 		s    string
 	}
 	spans := make([]span, 0, len(edits))
 	for _, e := range edits {
-		a, b := at(e.Line, e.Col), at(e.EndLine, e.EndCol)
+		a, b := tsAt(text, starts, e.Line, e.Col), tsAt(text, starts, e.EndLine, e.EndCol)
 		if a < 0 || b < a {
 			return text, false
 		}

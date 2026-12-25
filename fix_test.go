@@ -1,9 +1,12 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -113,5 +116,141 @@ func TestFixLint(t *testing.T) {
 		if f["text"] != x["text"] || f["same"] != x["same"] || f["ok"] != x["ok"] {
 			t.Errorf("%s without ESLint and TypeScript: %#v, fmt %#v", rel, f, x)
 		}
+	}
+}
+
+// stepMs gives how long step took, as fix says it.
+func stepMs(res map[string]any, step string) int64 {
+	steps, _ := res["steps"].([]map[string]any)
+	for _, s := range steps {
+		if s["step"] == step {
+			ms, _ := s["ms"].(int64)
+			return ms
+		}
+	}
+	return -1
+}
+
+// askOf gives the ask of an answer of fix as the page gets it.
+func askOf(res map[string]any) string {
+	if res["ask"] == nil {
+		return ""
+	}
+	b, _ := json.Marshal(res["ask"])
+	return string(b)
+}
+
+// TestFixMissing: on a save the real TypeScript adds the import of a name
+// typed by hand when there is one place to take it from, and only then (a
+// name with several comes back in ask); the unused imports still go, before it.
+// importApply then adds the import from the place that was picked.
+func TestFixMissing(t *testing.T) {
+	s, c, root := tsProject(t)
+	put(t, filepath.Join(root, "b.ts"), "export const bee = 1, buzz = 2, unused = 3;\nexport interface Shape { a: number }\n")
+	put(t, filepath.Join(root, "one.ts"), "export const twice = 1;\n")
+	put(t, filepath.Join(root, "two.ts"), "export const twice = 2;\n")
+	writeTo(t, filepath.Join(root, "sub", "deep.ts"), "export const deep = 1;\n")
+	put(t, filepath.Join(root, "a.ts"), "export const x = 1;\n") // on the disk: a file the project does not have sees no other files
+	fixUntil(t, s, c, root, "a.ts", "export const x = 1;\n", "imports")
+	twice := func(line, col string) string {
+		return `[{"name":"twice","line":` + line + `,"col":` + col + `,"sources":[{"source":"./one","label":"one"},{"source":"./two","label":"two"}]}]`
+	}
+	for _, q := range []struct{ name, src, want, missing, imports, ask string }{
+		{"one source, the style of its neighbours", "import { bee } from './b'\nexport const x = [bee, useForceUpdate()]\n",
+			"import { bee } from './b'\nimport { useForceUpdate } from './hooks'\nexport const x = [bee, useForceUpdate()]\n", "changed", "same", ""},
+		{"no imports yet", "export const x = deep;\n", "import { deep } from \"./sub/deep\";\n\nexport const x = deep;\n", "changed", "same", ""},
+		{"into the import there is", "import { bee } from './b';\nexport const x = bee + buzz;\n",
+			"import { bee, buzz } from './b';\nexport const x = bee + buzz;\n", "changed", "same", ""},
+		{"two sources", "export const x = twice;\n", "", "same", "same", twice("1", "18")},
+		{"no source", "export const x = nowhere;\n", "", "same", "same", ""},
+		{"two names, one clear", "import { bee } from './b';\nexport const x = [bee, twice, useForceUpdate(), useForceUpdate()];\n",
+			"import { bee } from './b';\nimport { useForceUpdate } from './hooks';\nexport const x = [bee, twice, useForceUpdate(), useForceUpdate()];\n", "changed", "same", twice("3", "24")},
+		{"two names of one new module, a wide character before", "import { deep } from './sub/deep';\nexport const x = ['😀', deep, bee, buzz];\n",
+			"import { bee, buzz } from './b';\nimport { deep } from './sub/deep';\nexport const x = ['😀', deep, bee, buzz];\n", "changed", "same", ""},
+		{"a type", "export const x: Shape = { a: 1 };\n", "import { Shape } from \"./b\";\n\nexport const x: Shape = { a: 1 };\n", "changed", "same", ""},
+		{"shorthand property", "import { bee } from './b';\nexport const x = { bee, buzz };\n",
+			"import { bee, buzz } from './b';\nexport const x = { bee, buzz };\n", "changed", "same", ""},
+		{"the unused out, the missing in", "import { bee, unused } from './b';\nexport const x = [bee, useForceUpdate()];\n",
+			"import { bee } from './b';\nimport { useForceUpdate } from './hooks';\nexport const x = [bee, useForceUpdate()];\n", "changed", "changed", ""},
+		{"the module is there as a namespace", "import * as ns from './b';\nexport const x = [ns, bee];\n",
+			"import * as ns from './b';\nimport { bee } from './b';\nexport const x = [ns, bee];\n", "changed", "same", ""},
+		{"syntax error", "export const x = [useForceUpdate(];\n", "", "syntax", "syntax", ""},
+	} {
+		res := s.fix(c, &request{Path: "a.ts", Text: q.src}, root)
+		got, _ := res["text"].(string)
+		if st := fixStates(res); res["ok"] != true || got != q.want || st["missing"] != q.missing || st["imports"] != q.imports || askOf(res) != q.ask {
+			t.Errorf("%s: %q, steps %v, ask %s", q.name, got, st, askOf(res))
+		}
+		t.Logf("%s: missing %d ms, imports %d ms", q.name, stepMs(res, "missing"), stepMs(res, "imports"))
+		if steps, _ := res["steps"].([]map[string]any); len(steps) != 4 || steps[0]["step"] != "imports" || steps[1]["step"] != "missing" {
+			t.Errorf("%s: order of the steps: %v", q.name, steps)
+		}
+	}
+	if res := s.fix(c, &request{Path: "m.txt", Text: "useForceUpdate()\n"}, root); res["same"] != true || len(fixStates(res)) != 1 {
+		t.Errorf("other file: %#v", res)
+	}
+
+	src := "import { bee } from './b';\nexport const x = [bee, twice];\n"
+	for source, want := range map[string]string{"./two": "import { bee } from './b';\nimport { twice } from './two';\nexport const x = [bee, twice];\n", "./gone": src} {
+		res := s.importApply(&request{Path: "a.ts", Text: src, Name: "twice", Source: source}, root)
+		edits, _ := res["edits"].([]tsEdit)
+		if got, ok := tsApply(src, edits); !ok || res["ok"] != true || res["state"] != "ready" || got != want {
+			t.Errorf("importApply from %s: %q, %#v", source, got, res)
+		}
+	}
+}
+
+// TestFixMissingSlow: the unused imports keep the whole time they had, with
+// the missing names getting what is left of it and nothing asked past it; a
+// silent service costs a save no more than before. A fix that names no module
+// (x → ns.x) is neither applied nor asked about.
+func TestFixMissingSlow(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("no node")
+	}
+	const src = "export const x = useForceUpdate();\n"
+	for _, q := range []struct {
+		silent           string
+		organize         int // ms organizeImports takes
+		imports, missing string
+		asked            bool // whether the missing names were asked for
+		min, max         time.Duration
+	}{
+		{"none", 0, "same", "same", true, 0, time.Second},
+		{"semanticDiagnosticsSync", 0, "same", "busy", true, fixMissingWait, fixMissingWait + 500*time.Millisecond},
+		{"getCodeFixes", 0, "same", "busy", true, fixMissingWait, fixMissingWait + 500*time.Millisecond},
+		{"semanticDiagnosticsSync", 1500, "same", "busy", true, fixImportsWait, fixImportsWait + 400*time.Millisecond},
+		{"organizeImports", 0, "busy", "busy", false, fixImportsWait, fixImportsWait + 500*time.Millisecond},
+	} {
+		s, c, root := saveEnv(t)
+		lib := filepath.Join(root, "node_modules", "typescript", "lib")
+		writeTo(t, filepath.Join(root, "node_modules", "typescript", "package.json"), `{"version":"5.9.0"}`)
+		writeTo(t, filepath.Join(lib, "asked"), "")
+		writeTo(t, filepath.Join(lib, "tsserver.js"), fmt.Sprintf(`const silent = '%s', organize = %d;
+const body = { semanticDiagnosticsSync: [{ start: { line: 1, offset: 18 }, end: { line: 1, offset: 32 }, code: 2304 }],
+  getCodeFixes: [{ fixName: 'import', description: "Change 'useForceUpdate' to 'ns.useForceUpdate'", changes: [{ fileName: %q,
+    textChanges: [{ start: { line: 1, offset: 18 }, end: { line: 1, offset: 18 }, newText: 'ns.' }] }] }] };
+require('readline').createInterface({ input: process.stdin }).on('line', l => {
+  const m = JSON.parse(l); require('fs').appendFileSync(__dirname + '/asked', m.command + '\n'); if (m.command === silent) return;
+  const b = JSON.stringify({ seq: 0, type: 'response', request_seq: m.seq, success: true, body: body[m.command] || [] });
+  setTimeout(() => process.stdout.write('Content-Length: ' + (b.length + 1) + '\r\n\r\n' + b + '\n'), m.command === 'organizeImports' ? organize : 0);
+});
+`, q.silent, q.organize, filepath.Join(root, "a.ts")))
+		t.Cleanup(tsStopAll)
+		s.fix(c, &request{Path: "a.ts", Text: src}, root) // starts the service
+		for end := time.Now().Add(20 * time.Second); !tsIsReady(root) && time.Now().Before(end); {
+			time.Sleep(50 * time.Millisecond)
+		}
+		t0 := time.Now()
+		res := s.fix(c, &request{Path: "a.ts", Text: src}, root)
+		took := time.Since(t0)
+		if st := fixStates(res); res["same"] != true || askOf(res) != "" || st["missing"] != q.missing || st["imports"] != q.imports || took < q.min || took > q.max {
+			t.Errorf("silent %s, organize %d ms: %v, %#v", q.silent, q.organize, took, res)
+		}
+		time.Sleep(100 * time.Millisecond)
+		if got := strings.Contains(read(t, filepath.Join(lib, "asked")), "semanticDiagnosticsSync"); got != q.asked {
+			t.Errorf("silent %s: missing names asked for: %v", q.silent, got)
+		}
+		tsStopAll()
 	}
 }
