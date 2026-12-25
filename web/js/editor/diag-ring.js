@@ -9,8 +9,8 @@
    dgOvalArt(w, sev, hot, i) → {src, w, h}: the oval round a word w px wide, its middle is the middle of the word; hot — the brighter one of the
      chosen error; i — the number of the error, turns the bright arc so that neighbours differ.
    dgWiresArt(items, ring, lane, n = 3) → {html, d}: one svg for all the errors, in window px; items = [{x, y, sev, hot?, p?: {x, y}}]: x, y — the left end
-     of the oval, p — the dot of the phrase (a branch from the ring to it); ring = {x, y, r}; lane — x of the free lane where the wires go down.
-     d[k] — the path data of the n wires of items[k], for the sparks. */
+     of the oval, p — the dot of the phrase (a branch from the ring to it), out: true — its place is not in view, no wires; ring = {x, y, r}; lane — x of the free lane where the wires go down.
+     d[k] — the path data of the n wires of items[k], for the sparks. What belongs to items[k] is in <g data-i="k">. */
 const DG_RING = {};
 const DG_ART = { rgb: { error: '255,118,92', warn: '255,206,84', ok: '95,224,181' }, ovals: new Map(), wires: ['', null] };
 /* a number 0..1 that is always the same for i: the picture does not change between two runs */
@@ -73,7 +73,8 @@ function dgWiresArt(items, ring, lane, n = 3) {
     const rgb = DG_ART.rgb[o.sev] || DG_ART.rgb.error, dy = o.y - ring.y, out = [];
     const mid = .15 + dy / innerHeight * .75, end = [ring.x + Math.cos(mid) * ring.r, ring.y + Math.sin(mid) * ring.r];
     const c = ink('dgW' + e, [o.x, o.y], end, rgb, o.hot ? .6 : .35, o.hot ? 1 : .75);
-    for (let i = 0; i < n; i++) {
+    body += `<g data-i="${e}">`;
+    for (let i = 0; i < (o.out ? 0 : n); i++) {
       const s = i + e * 20, t = n > 1 ? i / (n - 1) - .5 : 0;                   // the wires are spread evenly, with a small shake
       const u = mid + t * .2 + (dgHash(s + 3) - .5) * .1, w = Math.sin(s * 2.4) * 5;
       const z = [ring.x + Math.cos(u) * ring.r, ring.y + Math.sin(u) * ring.r], a = [o.x, o.y + t * 5];
@@ -86,6 +87,7 @@ function dgWiresArt(items, ring, lane, n = 3) {
       defs += `<radialGradient id="dgD${e}"><stop stop-color="rgb(${rgb})" stop-opacity=".8"/><stop offset="1" stop-color="rgb(${rgb})" stop-opacity="0"/></radialGradient>`;
       body += `<circle cx="${f(z[0])}" cy="${f(z[1])}" r="${o.hot ? 15 : 9}" fill="url(#dgD${e})"/><circle cx="${f(z[0])}" cy="${f(z[1])}" r="${o.hot ? 3 : 2.2}" fill="rgb(${rgb})"/>`;
     }
+    body += '</g>';
     return out;
   });
   const html = `<svg id="dgWires" width="100%" height="100%" fill="none" stroke-linecap="round" style="position:absolute;inset:0;overflow:visible;pointer-events:none"><defs>${defs}</defs>${body}</svg>`;

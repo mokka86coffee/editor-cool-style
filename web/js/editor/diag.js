@@ -12,19 +12,21 @@ const DG_EXT = /\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/i, DG_SRC = ['ts', 'lint'], D
 function dgSaved(d, text) {                                                               // save() (docs.js), when the server has the text
   if (!DG_EXT.test(d.path)) return;
   const o = d.dg, keep = src => (o && o[src] || []).filter(m => o.edit < 0 || m.line - 1 < o.edit);   // what was in view stays until its answer comes
-  d.dg = { text, mtime: d.mtime, ts: keep('ts'), lint: keep('lint'), edit: -1, at: o ? o.at : 0, by: null };
+  d.dg = { text, mtime: d.mtime, ts: keep('ts'), lint: keep('lint'), edit: -1, at: o ? o.at : 0, by: null, show: d === cur, left: DG_SRC.length, t0: performance.now() };   // left: sources that have not answered; show: he saved the file he looks at
   dgIndex(d.dg); if (d === cur) queueDraw();
   for (const src of DG_SRC) dgAsk(d, d.dg, src, 0);
 }
+const dgCame = (d, dg) => { if (d.dg === dg && !--dg.left && typeof dgShowFresh === 'function') dgShowFresh(d, dg); };   // the last word of a source, whatever it is; after the second one — the show (diag-show.js)
 function dgAsk(d, dg, src, tries, full) {                                                  // full: with the text, not by the mtime of the save
   call('diag', full ? { path: d.path, text: dg.text, src } : { path: d.path, mtime: dg.mtime, src }).then(r => {
     if (d.dg !== dg) return;                                                               // a later save asks again
     if (!full && r.mtime !== dg.mtime) return dgAsk(d, dg, src, tries, true);              // the answer is not about the saved text: written over since, or a server that does not read the file
     if (r.state === 'starting' && tries < 3) { setTimeout(() => d.dg === dg && dgAsk(d, dg, src, tries + 1, full), 1500); return; }
-    if (r.state === 'busy') return;                                                        // no news: what is shown stays
+    if (r.state === 'busy') return dgCame(d, dg);                                                        // no news: what is shown stays
     dg[src] = r.items || []; dg.at = performance.now(); dgIndex(dg);
     if (d === cur) queueDraw();
-  }).catch(() => {});
+    dgCame(d, dg);
+  }).catch(() => dgCame(d, dg));
 }
 const dgText = m => m.msg.replace(/\s*\n\s*/g, ' ');
 function dgIndex(dg) {                                                                     // by: line → its messages, the heaviest first; all: each message once, by line, weight, column
@@ -67,14 +69,18 @@ function dgFor(d, ln) {                                                         
 SPOT_SRC.dg = { list: n => dgDraw && dgShown(dgDraw, n) ? dgDraw.by.get(n) : null };       // the place, through spotPaint (spots.js)
 
 const dgShown = (dg, line) => dg.by.has(line) && !(dg.edit >= 0 && line - 1 >= dg.edit);   // line from 1: has messages, not hidden by an edit
-const dgLine = i => { const v = ta.value; return v.slice(starts[i], i + 1 < nLines ? starts[i + 1] - 1 : v.length); };
+const dgLine = i => { const v = ta.value; return i >= nLines ? '' : v.slice(starts[i], i + 1 < nLines ? starts[i + 1] - 1 : v.length); };
 const dgSpan = (m, l) => { const a = Math.max(0, m.col - 1); return [a, m.endLine > m.line ? l.length : Math.max(a + 1, (m.endCol || m.col + 1) - 1)]; };   // as spotPaint marks it
+function dgPlace(m, l) {                                                                   // the text of the place on line l, [from, to), or null: an empty line, a place behind the end of the line — nothing to point at
+  let [a, b] = m.col > 0 ? dgSpan(m, l) : [l.search(/\S|$/), l.trimEnd().length]; b = Math.min(b, l.length);
+  return a < b ? [a, b] : null;
+}
 function dgHit(at) {                                                                       // the message under the mouse (at: spotHover, spots.js), or null: a map lookup and one column
   const dg = cur && cur.dg; if (!at || !dg || !dg.by || !dgShown(dg, at.line + 1)) return null;
   const c = at.colAt(), l = dgLine(at.line); let hit = null;
   for (const m of dg.by.get(at.line + 1)) {
-    if (!(m.col > 0)) { hit = hit || m; continue; }                                        // no column: the whole line is the place
-    const [a, b] = dgSpan(m, l); if (c >= a && c < b) return m;
+    const p = dgPlace(m, l); if (!p || c < p[0] || c >= p[1]) continue;                    // right of the text colAt() gives its length: no place reaches it
+    if (m.col > 0) return m; hit = hit || m;                                               // no column: the whole line is the place
   }
   return hit;
 }

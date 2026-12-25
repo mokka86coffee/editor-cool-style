@@ -1,8 +1,8 @@
-/* the errors at rest and the picture of one under the mouse (js/editor/diag-show.js). Only opacity, transform and rotate move; every glow is still */
-:is(#dgShow, #dgDot).error { --c: 255, 118, 92; } :is(#dgShow, #dgDot).warn { --c: 255, 206, 84; }
+/* the errors at rest, the picture of one under the mouse (html.dg-peek), the show of all of them (html.dg-show, #dgShow.all; js/editor/diag-show.js). Only opacity, transform and rotate move; every glow is still */
+:is(#dgShow, #dgDot).error, #dgShow .error { --c: 255, 118, 92; } :is(#dgShow, #dgDot).warn, #dgShow .warn { --c: 255, 206, 84; }
 /* the small ring: under the lower left corner of the code, never on it; the box of the tree ends with the code, so they never meet */
-#dgDot { position: absolute; left: -34px; top: calc(100% + 6px); width: 22px; height: 22px; border-radius: 50%; opacity: .5; transition: opacity .12s; cursor: default; user-select: none; }
-#dgDot:hover { opacity: 1; } html.dg-peek #dgDot { opacity: 0; }
+#dgDot { position: absolute; left: -34px; top: calc(100% + 6px); width: 22px; height: 22px; border-radius: 50%; opacity: .5; transition: opacity .12s; cursor: pointer; user-select: none; }
+#dgDot:hover { opacity: 1; } html:is(.dg-peek, .dg-show) #dgDot { opacity: 0; } html.dg-show #dgDot { pointer-events: none; }
 @media (max-width: 860px) { #dgDot { left: 0; } }   /* no strip left of the code there */
 html.edfull #dgDot { left: var(--edpx); top: auto; bottom: 4px; }
 :is(#dgDot, #dgRing) i { position: absolute; inset: -15.4%; background: center / 100% 100% no-repeat; pointer-events: none; }   /* the art is 136 px for a ring of 104 */
@@ -11,7 +11,7 @@ html.edfull #dgDot { left: var(--edpx); top: auto; bottom: 4px; }
 
 /* the layer: over the code, the menu and the tree; under the cards, the palette, git */
 #dgShow { position: fixed; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity .12s; }
-html.edfull #dgShow { z-index: 7; } html.dg-peek #dgShow { opacity: 1; }
+html.edfull #dgShow { z-index: 7; } html:is(.dg-peek, .dg-show) #dgShow { opacity: 1; }
 #dgWay { position: absolute; inset: 0; animation: dgWires .12s ease-out; }
 @keyframes dgWires { from { opacity: 0; transform: scaleX(.7); } }
 .dg-ov { position: absolute; border-radius: 50%; border: 1px solid rgba(var(--c), .3); background: radial-gradient(closest-side, rgba(var(--c), .14), rgba(var(--c), .03)); box-shadow: 0 0 14px rgba(var(--c), .3), inset 0 0 9px rgba(var(--c), .18); animation: dgOv .12s ease-out; }
@@ -27,11 +27,23 @@ html.edfull #dgShow { z-index: 7; } html.dg-peek #dgShow { opacity: 1; }
 .dg-sp { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; opacity: 0; background: radial-gradient(closest-side, #fff2e6, rgba(var(--c), .5) 40%, transparent); }
 #dgBack { position: absolute; left: 0; top: 0; bottom: 0; width: 420px; background: linear-gradient(90deg, rgba(4,7,11,.94) 82%, transparent); }   /* no column of its own beside the code */
 /* the text: an upright quiet face, the name alone in colour, code inside in the face of code */
-#dgFull { position: absolute; left: 50px; overflow: hidden; background: rgba(5,8,13,.93); box-shadow: 0 0 16px 14px rgba(5,8,13,.93);   /* a still ground: the letters of the scene run there */
+#dgFull { position: absolute; left: 50px; width: var(--dgw); overflow: hidden; background: rgba(5,8,13,.93); box-shadow: 0 0 16px 14px rgba(5,8,13,.93);   /* a still ground: the letters of the scene run there */
   font: 400 15px/21px var(--caps); color: #fff; overflow-wrap: anywhere; } #dgFull b { font-weight: 500; color: rgb(var(--c)); }
 #dgFull .nm { display: flex; flex-wrap: wrap; gap: 0 16px; padding-top: 5px; font: 13px/20px var(--mono); color: #f3dcd3; } #dgFull .nm u { text-decoration: none; color: #82949c; }
 #dgFull .raw { padding-top: 6px; font-size: 12.5px; line-height: 18px; color: #8fa2aa; } #dgFull q { quotes: none; font: .92em/1 var(--mono); color: #c3cfd3; } #dgFull .hd q { color: rgb(var(--c)); }
 
+html.dg-peek #dgFull { pointer-events: auto; }   /* the mouse on the text holds the picture */
+/* the show: the code goes dim, the words of the errors stand bright in their ovals; all of it is there in 0.6 s, the ring in 0.2 */
+#hl, #nums, #stick { transition: opacity .2s; } html.dg-show :is(#hl, #nums, #stick) { opacity: .13; }
+.all #dgRing { animation-duration: .2s; } .all #dgWay { animation: dgWires .25s .1s ease-out backwards; } .all .dg-ov { animation: dgOv .18s calc(var(--i) * var(--st)) ease-out backwards; transition: opacity .12s; }
+.dg-ov s { position: absolute; top: 0; overflow: hidden; color: #fff; text-decoration: none; white-space: pre; tab-size: 4; font: var(--cw, 400) calc(clamp(8.5px, .6vw, 10px) * var(--cs, 1) * var(--cz, 1))/1 var(--cf, var(--mono)); letter-spacing: calc(var(--cl, .1em) + .4px); text-transform: var(--ct, none); text-shadow: 0 0 8px rgba(var(--c), .9); }   /* the face of #hl (code.css) */
+.dg-ph { position: absolute; left: 50px; width: var(--dgw); height: 40px; padding-top: 9px; display: flex; gap: 9px; box-sizing: border-box; cursor: pointer; font: 400 15px/21px var(--caps); color: #dbe5e8; text-shadow: 0 0 6px #05080d, 0 0 12px #05080d; transition: opacity .12s; animation: dgPh .18s calc(.2s + var(--i) * 40ms) ease-out backwards; }
+@keyframes dgPh { from { opacity: 0; transform: translateY(6px); } }
+html.dg-show .dg-ph { pointer-events: auto; } .dg-ph span { min-width: 0; height: 21px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: rgba(5,8,13,.8); box-shadow: 0 0 12px 8px rgba(5,8,13,.8); } .dg-ph b { font-weight: 500; color: rgb(var(--c)); } .dg-ph small { flex: none; font-size: 11px; color: #8fa2aa; }
+.dg-ph.far { opacity: .75; } .dg-rest { position: absolute; left: 50px; font: 400 13px/21px var(--caps); color: #8fa2aa; animation: dgPh .18s .44s ease-out backwards; }
+#dgShow.all #dgFull { opacity: 0; transition: opacity .12s; } #dgShow.all.has #dgFull { opacity: 1; }   /* the open phrase: over the others, which stay where they are */
+.has :is(.dg-ph, .dg-ov, .dg-rest):not(.on) { opacity: .4; } .has #dgWires g:not(.on) { opacity: .35; } .has .dg-sp { visibility: hidden; } .dg-ov.on { box-shadow: 0 0 20px rgba(var(--c), .55), inset 0 0 12px rgba(var(--c), .3); }
+
 /* the left side steps back while an error speaks; the tabs of the whole-window code stay */
-#side, #rail { transition: opacity .12s; } html.dg-peek:not(.edfull) #side, html.dg-peek #rail { opacity: 0; pointer-events: none; }
+#side, #rail { transition: opacity .12s; } html:is(.dg-peek, .dg-show):not(.edfull) #side, html:is(.dg-peek, .dg-show) #rail { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { #dgDot, #dgShow, #dgShow * { animation: none !important; transition: none; } }

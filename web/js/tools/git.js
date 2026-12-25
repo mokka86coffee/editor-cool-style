@@ -3,7 +3,7 @@
 let gitOpen = false;
 function gitToggle(open) {
   if (open && toolStop(false, true)) return;
-  if (open && typeof dgPeekOff === 'function') dgPeekOff();   // the picture of an error goes: the screen covers the editor (diag-show.js)
+  if (open && typeof dgOff === 'function') dgOff();   // the picture of the errors goes: the screen covers the editor (diag-show.js)
   if (open && !$('pal').hidden) palette(false);   // the git screen covers the page: the tree or the folder picker closes
   const v = $('gitView'), f = v.querySelector('iframe'); gitOpen = open; v.hidden = !open; document.documentElement.classList.toggle('git-open', open);   // CSS animations of the scene under the opaque screen are paused (base.css)
   if (open) { if (!f.getAttribute('src')) f.src = demo ? 'git.html' : '/git?s=' + SID; else f.contentWindow.postMessage('beacon-git-open', demo ? '*' : location.origin); f.focus(); }   // every opening re-reads the repository
