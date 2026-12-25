@@ -84,6 +84,13 @@ RAF = "(() => { window.__raf = 0; const r = window.requestAnimationFrame.bind(wi
 LINE = lambda s: TABLE.split('\n').index(next(l for l in TABLE.split('\n') if s in l))
 def at(pg, line, col=4): ev(pg, f"ta.focus(); ta.setSelectionRange(starts[{line}] + {col}, starts[{line}] + {col}); draw()")
 N3 = "[RC.draws, RC.lits]"
+# 3 s of the turn of the current sphere, frame by frame through rcThreads itself, whatever the speed of the machine: {top: the brightest frame to the median one, by the bright pixels of
+# the live canvas over the sphere; ink: the emptiest to the median one, by all the lit pixels; turned: radians; images: spheres painted anew}
+TURN = """(() => { const i = RC.sel, o = RC.T[i], g = rcLive.getContext('2d'), k = rcLive.height / RC.H, y = Math.max(0, Math.floor((o.a0 - RC.y0) * k)), h = Math.min(rcLive.height - y, Math.ceil(o.h * k)), hot = [], ink = [], ball = RC.T.map(t => t.img), p0 = RC.ph[i]; let turned = 0;
+  rcThreads(0); for (let f = 0; f < 180; f++) { const p = RC.ph[i]; rcThreads(1 / 60); turned += (RC.ph[i] - p + 2 * Math.PI) % (2 * Math.PI);
+    const d = g.getImageData(0, y, rcLive.width, h).data; let a = 0, b = 0; for (let q = 3; q < d.length; q += 4) { if (d[q] > 60) a++; if (d[q] > 170) b++; } ink.push(a); hot.push(b); }
+  const mid = A => [...A].sort((a, b) => a - b)[A.length >> 1], r = v => +v.toFixed(2); RC.ph[i] = p0;
+  return { name: RP.list[i].name, top: r(Math.max(...hot) / mid(hot)), ink: r(Math.min(...ink) / mid(ink)), turned: r(turned), images: RC.T.filter((t, j) => j !== i && ball[j] && t.img !== ball[j]).length }; })()"""
 # the ink of a canvas in the band of css pixels y0..y1 of the list: the sum of the alpha
 INK = "((id, y0, y1) => { const c = $(id); if (!c || !c.width || !c.height) return 0; const k = c.height / parseFloat(c.style.height), a = Math.max(0, Math.round(y0 * k)), b = Math.min(c.height, Math.round(y1 * k)); if (b <= a) return 0; const d = c.getContext('2d').getImageData(0, a, c.width, b - a).data; let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return s; })"
 CUR = "RAIL.cur >= 0 ? RAIL.list[RAIL.cur].name : ''"
@@ -117,6 +124,10 @@ with browser() as br:
     check('the old branches are gone', ev(pg, "!$('railWire')"))
     check('the picture is painted once for the tree', waits(pg, "RC.draws === 1", 'the first picture', 30), ev(pg, N3))
     check('every row has its sphere', all(rows(pg, i, 'rcLive') > 0 and rows(pg, i, 'rcDim') > 0 for i in range(9)), [rows(pg, i, 'rcLive') for i in range(9)])
+    # the threads must not fall on each other all at once while the sphere turns: it was a flash every .75 s (D347)
+    for line, name in ((1, ''), (LINE('let sum = 0'), 'total')):
+        at(pg, line); q = ev(pg, TURN); check('the current sphere turns without a flash: ' + q['name'], q['top'] <= 1.35 and q['ink'] >= .85 and abs(q['turned'] - 1.26) < .02 and q['images'] == 0 and (not name or q['name'] == name), q)
+    at(pg, 1, 0)
     GEO = "RC.T.slice(0, 8).map(o => [o.h, o.w])"; g0 = ev(pg, GEO); g = ev(pg, "({ AX: RC.AX, W0: RC.W0, NX: RC.NX })"); check('the names stand right of the axis and of the widest sphere', g['AX'] + g['W0'] < g['NX'] and ev(pg, "Math.abs(RP.rows[0].firstChild.getBoundingClientRect().left - RP.rows[0].getBoundingClientRect().left - RC.NX) < 1"), g)
     # opened again, the thread counted before the observers have told the height of the list (a slow frame): it is there all the same
     shut(pg); wait(pg, SHUT + " && RP.h === 0", 'closed'); at(pg, LINE('saved.current = e.top')); q = ev(pg, "(railTreeToggle(), clearTimeout(RL.tm), RL.tm = 0, rcLink(), [RP.h, RL.way, RL.oval])"); check('opened again: the thread does not wait for the size of the list', q == [0, True, True], q)

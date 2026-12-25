@@ -1,7 +1,7 @@
 'use strict';
 // ---- the spheres of the tree (rail-panel.js): a function is an egg of thin crossed threads on one axis left of the names, over its own row and the rows of all that is in it ----
 // The look is the owner's sample of 25.12, «только тоньше»: all the spheres of the top level are of one width, about .7 of the sample's, whatever their height; those inside are
-// of one width of their own. The threads are sines from one end to the other, half of them twisted one way, half the other; the current sphere turns, the others stand.
+// of one width of their own. The threads are sines from one end to the other, about half of them twisted one way, the rest the other; the current sphere turns, the others stand.
 // #rcDim: the axis, the leads, the dots and the faint light of the inner spheres, painted once per new tree (RP.builds), width of the list or pixel ratio. #rcLit over it:
 // the glow, the bright leads and dots of the current function and those it is in, once per other current function. #rcLive: the spheres, the only thing painted every
 // frame, by one loop of our own (rcTick): a sphere that stands is a ready picture (rcBall), copied; only the threads of the current one are drawn. The canvas is as tall as
@@ -28,9 +28,9 @@ function rcGlow(g, x, y, r, c, a) { const f = g.createRadialGradient(x, y, 0, x,
 const rcSpan = i => { const e = RC.end[i], d = RP.list[i].d, a0 = RP.y[i] + 2, a1 = d ? RP.y[e] + Math.round(RC.STEP * RP.ROW) - 2 : (e + 1 < RP.list.length ? RP.y[e + 1] - RC.GAP : RP.y[e + 1]) - 2; return [a0, a1]; };   // top, bottom
 function rcHalo(i) { const [a0, a1] = rcSpan(i), h = a1 - a0, y = (a0 + a1) / 2 + h * .12; return [y, Math.min(132, h * .55 + 22, y, RC.h - y)]; }   // the light of a lit sphere: its middle and radius, never cut by the canvas
 function rcShape(L, i) {                                                                       // the sphere i: the points of its threads as A·sin(phase) ± B·cos(phase) at the heights Y
-  const d = L[i].d, [a0, a1] = rcSpan(i), h = a1 - a0, w = d ? RC.W1 : RC.W0, n = d ? 10 : 20, N = rcClamp(Math.round(h / 5), 10, 46), A = [], B = [], Y = [], white = [], own = [];
+  const d = L[i].d, [a0, a1] = rcSpan(i), h = a1 - a0, w = d ? RC.W1 : RC.W0, n = d ? 10 : 20, r = d ? 7 : 11, N = rcClamp(Math.round(h / 5), 10, 46), A = [], B = [], Y = [], white = [], own = [];
   for (let m = 0; m <= N; m++) { const u = m / N, e = w * Math.pow(Math.max(0, Math.sin(Math.PI * u)), .6); A.push(e * Math.cos(u * 1.9)); B.push(e * Math.sin(u * 1.9)); Y.push(rcMix(a0, a1, u)); }
-  for (let j = 0; j < n; j++) (rcHash(i * 31 + j) < .24 ? white : own).push([(j >> 1) / (n >> 1) * 2 * Math.PI, j % 2 ? 1 : -1]);   // a pair starts at one point and parts; about a quarter of the threads are nearly white
+  for (let j = 0; j < n; j++) (rcHash(i * 31 + j) < .24 ? white : own).push([(j < r ? j / r : (j - r) / (n - r)) * 2 * Math.PI, j < r ? 1 : -1]);   // r threads twisted one way, n - r the other, two numbers with no common divisor: with equal ones every thread falls on one of the other twist at the same moment of the turn, a flash of the whole sphere (D347); about a quarter are nearly white
   return { a0, a1, h, w, A, B, Y, img: null, sets: [[white, 'rgb(232,246,250)'], [own, `rgb(${RC.HUE[Math.min(2, d)]})`]] };
 }
 function rcNet(g, o, p) {                                                                      // the threads of the sphere o at the phase p, round the axis x = 0
