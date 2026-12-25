@@ -88,6 +88,33 @@ with browser() as br:
     h0 = ev(pg, 'edHi'); mm0 = ev(pg, '!!RAIL.mm'); e_taken = ev(pg, MAC + "(['KeyE', 'Dead', '´', true])"); ev(pg, "ta.dispatchEvent(new CompositionEvent('compositionend', { data: '´', bubbles: true }))"); time.sleep(.4)
     check('D195: Option+E is the function tree: cancelled, the tree switches, the size stays, its accent stays out of the text', e_taken and ev(pg, '!!RAIL.mm') != mm0 and ev(pg, 'edHi') == h0 and text(pg) == 'x¨' + t0, [e_taken, mm0, ev(pg, '!!RAIL.mm'), h0, ev(pg, 'edHi'), text(pg)[:12]])
 
+    # 7b. the order Safari really sends (WebKit, native keys): the composition and its accent come BEFORE the keydown (keyCode 229), so nothing is armed
+    # unless another chord was taken within the last second. After a pause Option+E switches the tree and types nothing, not even into the undo history.
+    SAF = """(([code, data]) => { const k = (t, o) => { const e = new KeyboardEvent(t, Object.assign({ altKey: true, bubbles: true, cancelable: true }, o)); ta.dispatchEvent(e); return e.defaultPrevented; };
+      k('keydown', { key: 'Alt', code: 'AltLeft' }); ta.dispatchEvent(new CompositionEvent('compositionstart', { data: '', bubbles: true })); window.__put(data, 'insertCompositionText', false, true);
+      const r = k('keydown', { key: data, code, keyCode: 229, isComposing: true }); k('keyup', { key: data, code }); k('keyup', { key: 'Alt', code: 'AltLeft', altKey: false }); return r; })"""
+    for pause, what in ((1.8, 'after a pause'), (.1, 'at once after another')):
+        pg.focus('#ta'); time.sleep(pause); t1 = text(pg); n1 = ev(pg, 'cur.hist.length'); mm1 = ev(pg, '!!RAIL.mm'); took = ev(pg, SAF + "(['KeyE', '´'])"); time.sleep(.05 if pause > 1 else .3)
+        check(f'Option+E in the order of Safari, {what}: the tree switches, no accent in the text or the undo history, the focus stays', took and ev(pg, '!!RAIL.mm') != mm1 and text(pg) == t1 and ev(pg, 'cur.hist.length') == n1 and ev(pg, "document.activeElement === ta"), [took, text(pg)[:12], n1, ev(pg, 'cur.hist.length')])
+    time.sleep(1.2); t1 = text(pg); ev(pg, SAF + "(['KeyU', '¨'])"); time.sleep(.1)
+    check('Option+U in the order of Safari keeps its accent, and Beacon knows of it', text(pg) != t1 and '¨' in text(pg) and ev(pg, 'cur.last === ta.value && cur.dirty'), text(pg)[:12])
+
+    # 7c. what is typed after Option+E is never eaten: whether compositionend came before the keydown (the command itself ended the composition), after it, or not
+    # at all; after the field was left and entered again; and text that comes with no key (dictation, a paste from the menu) once the chord is over.
+    SAFE = """(end => { const k = (t, o) => ta.dispatchEvent(new KeyboardEvent(t, Object.assign({ altKey: true, bubbles: true, cancelable: true }, o))), fin = () => ta.dispatchEvent(new CompositionEvent('compositionend', { data: '´', bubbles: true }));
+      k('keydown', { key: 'Alt', code: 'AltLeft' }); ta.dispatchEvent(new CompositionEvent('compositionstart', { data: '', bubbles: true })); window.__put('´', 'insertCompositionText', false, true);
+      if (end === 'before') fin(); k('keydown', { key: '´', code: 'KeyE', keyCode: 229, isComposing: true }); if (end === 'after') fin(); k('keyup', { key: '´', code: 'KeyE' }); k('keyup', { key: 'Alt', code: 'AltLeft', altKey: false }); })"""
+    ate = []
+    for end in ('before', 'after', 'none'):
+        for then in ('keys', 'refocus', 'no key'):
+            time.sleep(1.2); ev(pg, "(() => { ta.blur(); ta.focus(); ta.setSelectionRange(0, 0); })()"); t1 = text(pg); ev(pg, SAFE + f"('{end}')")
+            if then == 'refocus': ev(pg, "(() => { ta.blur(); ta.focus(); })()")
+            if then == 'no key': time.sleep(1.2); ev(pg, "document.execCommand('insertText', false, 'abc')")
+            else: pg.keyboard.type('abc')
+            time.sleep(.1)
+            if text(pg) != 'abc' + t1: ate.append([end, then, text(pg)[:8]])
+    check('what is typed after Option+E lands in the text, however its composition ended', not ate, ate)
+
     # 8. D154: the size key is Cmd+E on a Mac, Ctrl+E elsewhere: one key round the three sizes, in the code and outside it, its browser action
     # (find the selection; the search bar) cancelled. Alt+E (D195) is the function tree and leaves the size; Alt+Shift+E, Cmd+Shift+E, Ctrl+E on a Mac do nothing.
     DISP = "(o => { const k = new KeyboardEvent('keydown', Object.assign({ code: 'KeyE', key: 'e', bubbles: true, cancelable: true }, o)); ta.dispatchEvent(k); return [k.defaultPrevented, edHi, !!RAIL.mm]; })"
