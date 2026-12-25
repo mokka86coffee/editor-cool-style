@@ -66,17 +66,15 @@ function rpPlace() {                                                            
 function rpUp() {                                                                             // closed a moment ago, it may still be in the document: then it goes on as it stood
   clearTimeout(rpTm); if (!rpEl.isConnected) rpLayer.appendChild(rpEl);
   if (!$('rpShade') || RP.tone !== themeTone() || [RP.tall, innerWidth, innerHeight].some((v, i) => v !== RP.at[i])) rpPlace();
-  RP.shown = true; RP.cur = -2; document.documentElement.classList.add('rp-show'); addEventListener('wheel', rpWheel, { capture: true, passive: false });
+  RP.shown = true; RP.cur = -2; document.documentElement.classList.add('rp-show');
 }
 function rpDown() {                                                                           // one class; the empty layer and the canvases follow when the fade is over
-  if (!RP.shown) return; RP.shown = false; document.documentElement.classList.remove('rp-show'); removeEventListener('wheel', rpWheel, true);
+  if (!RP.shown) return; RP.shown = false; document.documentElement.classList.remove('rp-show');
   clearTimeout(rpTm); rpTm = setTimeout(() => { rpLayer.textContent = ''; rcSync(); }, 140);
 }
-function rpWheel(e) {                                                                         // the wheel over the column of a long tree scrolls the tree, between its names too; by numbers, no layout is read
-  if (e.ctrlKey || !e.target.closest) return; const own = rpEl.contains(e.target); if (!own && !e.target.closest('#ed, #side, #tabs') && e.target !== document.body && (e.target.tagName !== 'CANVAS' || e.target.id === 'ocC')) return;   // over the palette, a window, the terminal: theirs
-  const x = e.clientX - rpLeft(), u = e.deltaMode === 1 ? LH : 1, long = RP.tall > innerHeight; if (!own && (!long || x < 0 || x > RP.W)) return;
-  e.preventDefault(); e.stopPropagation(); if (long) rpList.scrollTop += e.deltaY * u; else { edBody.scrollTop += e.deltaY * u; edBody.scrollLeft += e.deltaX * u; }
-}
+rpRows.addEventListener('wheel', e => {                                                       // only the names take the mouse: over them the wheel scrolls a tree taller than the window by itself (#railList); a short one gives it to the code. Beside the names it is the code's own
+  if (e.ctrlKey || RP.tall > innerHeight) return; const u = e.deltaMode === 1 ? LH : 1; edBody.scrollTop += e.deltaY * u; edBody.scrollLeft += e.deltaX * u;
+}, { passive: true });
 dgAfter.push(rpTell); $('themeBtn').addEventListener('click', rpTell);
 { const o = new MutationObserver(rpTell); for (const id of ['gitView', 'cm']) o.observe($(id), { attributes: true, attributeFilter: ['hidden'] }); }   // git and the commit window: open or closed, by whatever way
 addEventListener('resize', () => { if (!RP.shown) return; clearTimeout(rpSz); rpSz = setTimeout(() => { if (RP.shown) rpPlace(); }, 120); });
@@ -86,7 +84,7 @@ rpRows.addEventListener('mousedown', e => {                                     
   const o = RP.list && RP.list[+r.dataset.i]; if (o) gotoLine(o.a + 1);
 });
 function railTreeToggle() {                                                                  // Alt+E (typing.js); no menu item, no button, nothing is kept
-  if (gitOpen) return;
+  if (gitOpen || !$('cm').hidden) return;                                                    // they lie over it: nothing would be seen
   if (dgOn && dgOn.items) { if (!RAIL.mm) { RAIL.mm = 1; railReset(); } return dgOff(); }      // over the show of the errors: the tree instead of it
   if (RAIL.mm) { RAIL.mm = 0; return rpTell(); }
   if (cur) { RAIL.mm = 1; railReset(); }

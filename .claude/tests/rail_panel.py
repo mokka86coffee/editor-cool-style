@@ -94,7 +94,7 @@ with browser() as br:
     if not check('Alt+E opens it, nothing typed', waits(pg, OPEN, 'the show') and text(pg) == v0): done('rail_panel')
     check('the rows are the blocks with their line numbers', ev(pg, f"JSON.stringify({ROWS}) === JSON.stringify({LIST})"), ev(pg, ROWS)[:6])
     check('caret in parseDate: its row is the current one, the path to it is lit', ev(pg, CURROW) == 'parseDate' and ev(pg, "Array.from(document.querySelectorAll('#railRows .rp-it.anc .nm')).map(e => e.textContent).join(',')") == 'OrderStore,load,normalize')
-    check('the threads flow', waits(pg, "RC.frames > 5 && RC.raf !== 0", 'the flow'))
+    q = waits(pg, "rcOn() && RC.raf !== 0", 'the loop') and ev(pg, "(() => { const f = RC.frames, p = RC.ph[0]; cancelAnimationFrame(RC.raf); rcTick(RC.last + 16); return [RC.frames - f, RC.ph[0] !== p, RC.raf !== 0]; })()"); check('the threads flow: a step of the loop paints one frame, moves the phase and asks for the next', q == [1, True, True], [q, ev(pg, "[RC.frames, RC.raf, RC.builds, RC.H, RP.shown, document.hidden, fxOn()]")])
     check('the code is not dimmed', ev(pg, "getComputedStyle(hl).opacity") == '1')
     TOP = "(e => { const r = e.getBoundingClientRect(); return !!(document.elementFromPoint(r.left + 6, r.top + 8) || hl).closest('#rail'); })"
     def place(label):
@@ -134,13 +134,16 @@ with browser() as br:
     shut(pg); ev(pg, "(edBody.scrollTop = 0, draw(), 0)"); time.sleep(.3); ev(pg, "(dgPop(dgList(cur.dg)[0]), 0)"); q = rect(pg, "$('dgPop').querySelector('.raw, .hd')"); pg.mouse.move(q[0] + 1, q[1] + 8); pg.mouse.down(); pg.mouse.move(q[2], q[1] + 9, steps=4); pg.mouse.up(); v1 = text(pg)
     foc = ev(pg, "document.activeElement === document.body"); pg.keyboard.press('Alt+e'); check('text of an error is selected, the focus is off the code: Alt+E opens the tree', foc and waits(pg, OPEN, 'the tree') and text(pg) == v1, foc); ev(pg, "(getSelection().removeAllRanges(), dgOff(), ta.focus(), 0)")
     # the spot under the tree has the tone of the theme, that of the errors stays black
-    th = ev(pg, "themeI"); q = {}; tree_open(pg)
+    th = ev(pg, "themeI"); q = {}; wait(pg, OPEN, 'the tree')
     for n in ('планета', 'маяк'):
         ev(pg, f"(setTheme(THEMES.findIndex(t => t[0] === '{n}')), draw(), 0)"); q[n] = pg.evaluate(TINT, 'rpShade'); check(f'{n}: the spot under the tree has the tone of the theme', near(q[n], ev(pg, "THEMES[themeI][7]")), [q[n], ev(pg, "THEMES[themeI][7]")])
     check('... in «планета» it is grey green, not black', all(r >= 12 and g > r and g >= 18 for r, g, b in q['планета']) and q['планета'] != q['маяк'], q)
     ev(pg, "setTheme(8)"); ev(pg, "$('themeBtn').click()"); k = pg.evaluate(TINT, 'rpShade'); check('the button of the theme under the open tree: the spot takes its tone at once', ev(pg, OPEN) and ev(pg, "themeI") == 9 and near(k, q['планета'], 1), k)
     ev(pg, "setEdH(EDH.length)"); time.sleep(.5); k = pg.evaluate(TINT, 'rpShade'); check('the whole window: the tone of its own ground', near(k, [[5, 8, 13], [8, 15, 24], [5, 8, 13]], 8) and k != q['планета'], k); ev(pg, "setEdH(0)"); time.sleep(.4)
-    ev(pg, "dgShowAll()"); k = pg.evaluate(TINT, 'dgShade'); check('the errors in «планета»: the spot is black as it was', near(k, [[5, 8, 13]] * 3, 1), k); ev(pg, f"(dgOff(), setTheme({th}), 0)"); waits(pg, "!dgOn && " + OPEN, 'back'); shut(pg)
+    ev(pg, "dgShowAll()"); k = pg.evaluate(TINT, 'dgShade'); check('the errors in «планета»: the spot is black as it was', near(k, [[5, 8, 13]] * 3, 1), k); ev(pg, f"(dgOff(), setTheme({th}), 0)"); waits(pg, "!dgOn && " + OPEN, 'back')
+    # the commit window over it: Alt+E leaves the tree as it was
+    ev(pg, "($('cm').hidden = false, 0)"); check('the commit window: the tree is away', waits(pg, AWAY + " && RAIL.mm === 1", 'away')); ev(pg, "(railTreeToggle(), 0)"); check('... Alt+E there does not touch it', ev(pg, "RAIL.mm") == 1)
+    ev(pg, "($('cm').hidden = true, 0)"); check('... after it the tree is back', waits(pg, OPEN, 'back'))
     # another file
     open_file(pg, 'few.ts'); check('another file: its own functions', waits(pg, f"{OPEN} && RP.rows.length === 5 && JSON.stringify({ROWS}) === JSON.stringify({LIST})", 'few')); open_file(pg, 'notes.md'); check('a file without functions: nothing of it, but it is still asked for', waits(pg, AWAY + " && RAIL.mm === 1", 'notes'))
     open_file(pg, 'orders.ts'); check('... in the next file it is there again', waits(pg, OPEN + " && RP.rows.length > 60 && RC.raf !== 0", 'orders')); shut(pg)
@@ -149,10 +152,10 @@ with browser() as br:
     e0 = rect(pg, "edBody"); check('whole window: the code starts 30 px and its ruler from the edge', ev(pg, "parseFloat(getComputedStyle(document.querySelector('.ed')).paddingLeft) - (parseFloat(getComputedStyle(document.querySelector('.ed')).getPropertyValue('--gut')) || 22)") == 30, e0)
     tree_open(pg); check('whole window: the code does not move', rect(pg, "edBody") == e0); x1 = place('whole window'); check('the tree at one distance from the left edge in both views, not pressed to it', abs(x0 - x1) < .6 and 103 <= x0 <= 106, [x0, x1])
     if SHOTS: time.sleep(.4); pg.screenshot(path=SHOTS + '/tree-full.png')
-    # between the names the mouse has the code, on a name the tree; the wheel over the column is the tree's
+    # between the names the mouse has the code, on a name the tree; so has the wheel
     at(pg, 0, 0); ev(pg, "(rpList.scrollTop = 0, edBody.scrollTop = 0, 0)"); time.sleep(.1); q = rect(pg, "RP.rows[2].firstChild"); y = q[3] + 8; s0 = ev(pg, "ta.selectionStart"); pg.mouse.click(q[0] + 10, y); time.sleep(.2)
     check('whole window: a click between the names is a click in the code', ev(pg, f"lineAt(ta.selectionStart) === Math.floor(({y} - hl.getBoundingClientRect().top) / LH) + hlTop") and ev(pg, "ta.selectionStart") != s0 and ev(pg, OPEN), [s0, ev(pg, "ta.selectionStart")])
-    s0 = ev(pg, "(rpList.scrollTop = 0, edBody.scrollTop)"); pg.mouse.wheel(0, 200); check('... the wheel there scrolls the long tree, not the code', waits(pg, "rpList.scrollTop > 100", 'wheel') and ev(pg, "edBody.scrollTop") == s0); pg.mouse.move(1000, 500); pg.mouse.wheel(0, 200); check('... right of it the code', waits(pg, f"edBody.scrollTop > {s0} + 100", 'wheel'))
+    s0 = ev(pg, "(rpList.scrollTop = 0, edBody.scrollTop)"); pg.mouse.wheel(0, 200); check('... the wheel there scrolls the code, not the long tree', waits(pg, f"edBody.scrollTop > {s0} + 100", 'wheel') and ev(pg, "rpList.scrollTop") == 0); q = rect(pg, "RP.rows[2].firstChild"); s0 = ev(pg, "edBody.scrollTop"); pg.mouse.move(q[0] + 10, q[1] + 8); pg.mouse.wheel(0, 200); check('... on a name the tree', waits(pg, "rpList.scrollTop > 100", 'wheel') and ev(pg, "edBody.scrollTop") == s0); pg.mouse.move(1000, 500); pg.mouse.wheel(0, 200); check('... right of it the code', waits(pg, f"edBody.scrollTop > {s0} + 100", 'wheel'))
     ev(pg, "setEdH(0)"); time.sleep(.4); check('another size of the code leaves it', ev(pg, OPEN)); shut(pg)
     pg.set_viewport_size({'width': 820, 'height': 800}); time.sleep(.4); at(pg, 3); tree_open(pg); check('a narrow window: it opens too', ev(pg, TOP + "(RP.rows[0].firstChild)"))
     pg.reload(); ready(pg); check('after a reload it is closed, nothing is kept', ev(pg, SHUT) and ev(pg, "localStorage.getItem('beacon-rail')") is None)

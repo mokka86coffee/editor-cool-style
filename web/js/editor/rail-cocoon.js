@@ -7,11 +7,11 @@
 // multiplications a point. The loop stands while there is nothing to see (rcOn) and reads no layout. #rcSpark: the line of the caret, one transform.
 // All lie in #rcArt inside the scrolled list, under the rows, and go with it. The shape is the owner's sample (Документация/Модули/Дерево функций).
 // The thread from the current function to its name in the code and the oval round that name: the second half of the file (RL).
-// The look is the owner's choice of 25.12 («Б»): the top level is coral, as the errors, and narrow; what is inside it is blue and lilac. One cocoon is always lit (rcNear).
-// AX: the axis; W0: half of the widest cocoon; NX: where the names of the top level start; DS: the step of a level.
+// The look is the owner's choice of 25.12 («А»): the top level is sky blue and narrow; what is inside it is blue and lilac. One cocoon is always lit (rcNear).
+// AX: the axis; W0: half of the widest cocoon; LW: the width of the live canvas, just that cocoon; NX: where the names of the top level start; DS: the step of a level.
 // The heights, in rows (RP.ROW, 34px): STEP: from a name to the next one inside a function of the top level; TAIL: how far its cocoon goes on
 // below the last row of what is in it. In px: MINH: the lowest cocoon of the top level; GAP: between two cocoons of the top level; AIR: free room over the first and under the last one, for their light.
-const RC = { AX: 29, W0: 40, NX: 97, DS: 18, STEP: 1.75, TAIL: 1.7, MINH: 165, GAP: 12, AIR: 38, M: 76, HUE: ['255,118,92', '126,170,255', '182,152,242'], WARM: '255,226,190',      // M: how far the canvases go left of the list, room for the glow
+const RC = { AX: 29, W0: 40, LW: 84, NX: 97, DS: 18, STEP: 1.75, TAIL: 1.7, MINH: 165, GAP: 12, AIR: 38, M: 76, HUE: ['127,190,255', '126,170,255', '182,152,242'], WARM: '255,226,190',      // M: how far the canvases go left of the list, room for the glow
   lw: 0, hov: -1, builds: -1, end: [], w: 0, h: 0, dpr: 0, sel: -2, box: null, ln: -1, list: null,
   PAD: 150, vh: 0, st: 0, y0: 0, H: 0, T: [], ph: [], lit: [], up: new Set(), raf: 0, last: 0, draws: 0, lits: 0, ms: 0, frames: 0, ft: 0 };   // hov: the function under the mouse; vh, st: the height of the list and its scroll; y0, H: the place of the live canvas; T, ph, lit: the shape, the phase and the brightness of each cocoon; draws, lits, ms, frames, ft: the paintings and their time, for the tests
 rpList.insertAdjacentHTML('afterbegin', '<div id="rcArt" aria-hidden="true"><canvas id="rcDim" width="0" height="0"></canvas><canvas id="rcLit" width="0" height="0"></canvas><canvas id="rcLive" width="0" height="0"></canvas><i id="rcSpark"></i></div>');
@@ -68,13 +68,13 @@ function rcLit(s) {                                                             
 }
 function rcWindow() {                                                                         // the live canvas over the seen part of the list: moved only when the scroll comes to its edge
   const H = Math.min(RC.h, RC.vh + 2 * RC.PAD), out = RC.st < RC.y0 || RC.st + RC.vh > RC.y0 + RC.H; if (!RC.vh || H === RC.H && (!out || H === RC.h)) return;
-  if (H !== RC.H) { const D = Math.min(RC.dpr, 2), g = (rcLive.width = Math.round(RC.w * D), rcLive.height = Math.round(H * D), rcLive.getContext('2d')); RC.H = H;
-    rcLive.style.width = RC.w + 'px'; rcLive.style.height = H + 'px'; g.lineCap = 'round'; g.lineWidth = .65; g.globalCompositeOperation = 'lighter'; }
+  if (H !== RC.H) { const D = Math.min(RC.dpr, 2), g = (rcLive.width = Math.round(RC.LW * D), rcLive.height = Math.round(H * D), rcLive.getContext('2d')); RC.H = H;
+    rcLive.style.width = RC.LW + 'px'; rcLive.style.left = RC.M + RC.AX - RC.LW / 2 + 'px'; rcLive.style.height = H + 'px'; g.lineCap = 'round'; g.lineWidth = .65; g.globalCompositeOperation = 'lighter'; }
   RC.y0 = Math.round(rcClamp(RC.st - RC.PAD, 0, RC.h - H)); rcLive.style.top = RC.y0 + 'px'; rcThreads(0);
 }
 function rcThreads(dt) {                                                                      // the threads of the cocoons in the live canvas, dt seconds later; 0: as they stand, the brightness at once
-  const g = rcLive.getContext('2d'), X = RC.M + RC.AX, e = dt ? 1 - Math.exp(-dt * 9) : 1, kx = rcLive.width / RC.w, ky = rcLive.height / RC.H, b = RC.y0 + RC.H;
-  g.setTransform(kx, 0, 0, ky, 0, 0); g.clearRect(0, 0, RC.w, RC.H); g.setTransform(kx, 0, 0, ky, X * kx, -RC.y0 * ky);
+  const g = rcLive.getContext('2d'), X = RC.LW / 2, e = dt ? 1 - Math.exp(-dt * 9) : 1, kx = rcLive.width / RC.LW, ky = rcLive.height / RC.H, b = RC.y0 + RC.H;
+  g.setTransform(kx, 0, 0, ky, 0, 0); g.clearRect(0, 0, RC.LW, RC.H); g.setTransform(kx, 0, 0, ky, X * kx, -RC.y0 * ky);
   for (let i = 0; i < RC.T.length; i++) {
     const o = RC.T[i], z = i === RC.sel ? 1 : RC.up.has(i) ? .62 : 0; if (o.a0 > b) break; if (o.a1 < RC.y0) { RC.lit[i] = z; continue; }
     const k = RC.lit[i] = rcMix(RC.lit[i], z, e), p = RC.ph[i] = (RC.ph[i] + dt * (i === RC.sel ? .52 : .22)) % (2 * Math.PI), { A, B, Y } = o, N = Y.length;

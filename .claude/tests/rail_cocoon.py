@@ -185,10 +185,13 @@ with browser() as br:
     ONE = "[RC.sel, RC.up.size, document.querySelectorAll('#railRows .rp-it.cur').length, document.querySelectorAll('#railRows .rp-it.anc').length, RP.rows.findIndex(r => r.classList.contains('cur')), rcSpark.style.opacity]"
     for label, line, i in (('above them all', 1, 0), ('between Table and Cell', LINE('function Cell') - 1, 0), ('below them all', TABLE.count('\n'), 8)):
         at(pg, line, 0); q = ev(pg, ONE); check(f'the caret outside the functions, {label}: one cocoon is lit, with its name and the spark', ev(pg, CUR) == '' and q == [i, 0, 1, 0, i, '1'] and rows(pg, i, 'rcLit') > 0, q)
-    # the look: the top level is coral, never green; what is inside stays blue and lilac
+    # the price of a frame: 17 threads in a cocoon of the top level, 9 in one inside; the live canvas is only as wide as the widest cocoon
+    q = ev(pg, "(() => { const P = CanvasRenderingContext2D.prototype, f = P.stroke; let n = 0; P.stroke = function () { n++; return f.apply(this, arguments); }; rcThreads(0); P.stroke = f; return [n, RP.list.reduce((s, o) => s + (o.d ? 9 : 17), 0), rcLive.offsetWidth]; })()"); check('a frame: not more strokes and not a wider canvas than before', q[0] <= q[1] and q[2] <= 90, q)
+    q = ev(pg, "(() => { const w = rcLive.width, d = rcLive.getContext('2d').getImageData(0, 0, w, rcLive.height).data; let n = 0; for (let k = 3; k < d.length; k += 4) { const x = (k >> 2) % w; if ((x === 0 || x === w - 1) && d[k]) n++; } return n; })()"); check('... no cocoon is cut by its sides', q == 0, q)
+    # the look: the top level is sky blue, never green; what is inside stays blue and lilac
     RGB = "(i => { const c = $('rcLive'), k = c.height / RC.H, o = RC.T[i], d = c.getContext('2d').getImageData(0, (o.a0 - RC.y0) * k, c.width, o.h * k).data, s = [0, 0, 0]; for (let j = 0; j < d.length; j += 4) for (const n of [0, 1, 2]) s[n] += d[j + n] * d[j + 3] / 255; return s.map(Math.round); })"
-    q = ev(pg, RGB + "(8)"); check('no green in the threads of the top level: much less of it than of the red', q[0] > 1.25 * q[1] > 0, q)
-    q = ev(pg, "RC.T.filter((o, i) => !RP.list[i].d).map(o => o.sets[1][1].match(/\\d+/g).map(Number))"); check('... nor in their colour', q and all(r > 1.8 * g for r, g, b in q), q)
+    q = ev(pg, RGB + "(8)"); check('no green in the threads of the top level: blue over green over red', q[2] > 1.1 * q[1] > 1.1 * q[0] > 0, q)
+    q = ev(pg, "RC.T.filter((o, i) => !RP.list[i].d).map(o => o.sets[1][1].match(/\\d+/g).map(Number))"); check('... nor in their colour', q and all([r, g, b] == [127, 190, 255] for r, g, b in q), q)
     check('the colours of what is inside are as they were', ev(pg, "RC.HUE.slice(1).join(' ')") == '126,170,255 182,152,242' and ev(pg, "RC.T[4].sets[1][1]") == 'rgb(182,152,242)', ev(pg, "RC.HUE"))
     q = ev(pg, "[RC.T[0].h / RC.T[0].w / 2, RC.T[0].w]"); check('the cocoon of the top level is narrow', q[0] >= 4.8 and q[1] <= 40, q)
     # a new text under the shown tree (undo, a paste by the menu, the file from the disk): the still pictures are painted only for another tree

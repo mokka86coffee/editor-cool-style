@@ -16,4 +16,4 @@ html.edfull #rpLayer { z-index: 7; } html.rp-show #rpLayer { opacity: 1; } html.
 .rp-it .ln { flex: none; align-self: flex-start; padding-left: 10px; font: 400 11px/21px var(--caps); color: #5d7079; transition: color .15s; }   /* its box is its line, not the whole row: the thread starts at its middle (rcLink) */
 .rp-it:hover .nm { color: #fff; } .rp-it:hover .ln { color: #627a88; }
 .rp-it.anc .nm { color: #eef5f8; }
-.rp-it.cur .nm { color: #fff; text-shadow: 0 0 10px color-mix(in srgb, var(--c) 90%, transparent); } .rp-it.cur .ln { color: #ff765c; }
+.rp-it.cur .nm { color: #fff; text-shadow: 0 0 10px color-mix(in srgb, var(--c) 90%, transparent); } .rp-it.cur .ln { color: #7fbeff; }
