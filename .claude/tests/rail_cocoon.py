@@ -1,9 +1,9 @@
 # The cocoons of the tree of functions (js/editor/rail-cocoon.js) on the axis left of the names. #rcDim (axis, leads, dots) is painted once per new tree or
 # width, #rcLit (the light of the current function) once per other current function, #rcSpark is one transform; #rcLive, the threads, flows upwards all the time in every
-# cocoon by one loop: at most .5 ms of script a frame, 2 ms with the CPU 4 times slower on 30 functions; the loop stands for a hidden tab, no tree, git, effects
-# off, reduced motion. Typing in a body paints neither still canvas and writes no style.
+# cocoon by one loop: at most .5 ms of script a frame, 2 ms with the CPU 4 times slower on 30 functions. The tree is a show (Alt+E, rail_panel.py): the loop goes only
+# while it is seen; closed, by whatever, it leaves no frame, no timer, no canvas, no thread and no oval. It stands too for a hidden tab, effects off, reduced motion.
 # The thread (#rcWay) and the oval (#rcOval) from the current function to its name in the code: gone from the first event of a scroll, back after it at the new
-# place; the oval rides with the code; nothing of it is seen when the declaration is out of view or an error is shown.
+# place; the oval rides with the code; nothing of it is seen when the declaration is out of view or under the tree (the whole window).
 #   python3 .claude/tests/rail_cocoon.py [shots-folder]
 from beacon_test import *
 
@@ -67,7 +67,8 @@ MANY = ''.join(f'function g{i}(x) {{\n  const in{i} = (y) => {{\n    return y + 
 THIRTY = ''.join(f'function g{i}(x) {{\n  const in{i} = (y) => {{\n    return y + {i};\n  }};\n  return in{i}(x);\n}}\n' for i in range(15))
 LONGF = 'function top(x) {\n  return x;\n}\n' + '// a line\n' * 90 + 'function low(x) {\n  return x;\n}\n'
 FOUR = ''.join(f'export const {n} = (a) => {{\n' + '  a.x();\n' * k + '};\n\n' for n, k in (('isRefObject', 6), ('getCompositeId', 12), ('getBaseControlName', 14), ('copySelectedText', 10)))
-FILES = {'four.ts': 'import a from "a";\n\n' + FOUR, 'thirty.ts': THIRTY, 'table.ts': TABLE, 'many.ts': MANY, 'long.ts': LONGF, 'plain.ts': 'export const a = 1;\nexport const b = 2;\n', 'notes.md': '# no functions\n\ntext\n'}
+WIDE = 'function near(x) {\n  return x;\n}\n' + ' ' * 44 + 'function right(x) {\n  return x;\n}\n'
+FILES = {'four.ts': 'import a from "a";\n\n' + FOUR, 'thirty.ts': THIRTY, 'table.ts': TABLE, 'many.ts': MANY, 'long.ts': LONGF, 'wide.ts': WIDE, 'plain.ts': 'export const a = 1;\nexport const b = 2;\n', 'notes.md': '# no functions\n\ntext\n'}
 # the layout read with a function of rail-cocoon.js on the stack
 READS = """;(() => { const C = window.__reads = [], note = k => { const s = new Error().stack; if (/rail-cocoon/.test(s)) C.push(k + ' ' + (s.match(/\\brc[A-Z]\\w*/g) || []).join('<')); };
   for (const [o, k] of [[Element.prototype, 'getBoundingClientRect'], [Range.prototype, 'getBoundingClientRect']]) { const f = o[k]; o[k] = function () { note(k); return f.apply(this, arguments); }; }
@@ -75,7 +76,7 @@ READS = """;(() => { const C = window.__reads = [], note = k => { const s = new 
     Object.defineProperty(o, k, { ...d, get() { note(k); return d.get.call(this); } }); } })();"""
 # the thread and the oval against the word in the painted code: {way, oval: their opacity; end: px from the thread's end to 17 px left of the word, start: from its start to the end of the name in the tree; mid: from the middle of the oval to that of the word}
 LINK = """(word => { const o = +getComputedStyle($('rcWay')).opacity, v = +getComputedStyle($('rcOval')).opacity, R = $('rail').getBoundingClientRect(), L = RP.list[RL.s], q = { way: o, oval: v, name: L && L.name };
-  const row = L && $('hl').children[L.a - hlTop]; if (!row) return q; const w = document.createTreeWalker(row, 4); let n, t = null, r = document.createRange(); while (n = w.nextNode()) { const i = n.data.search(new RegExp('\\\\b' + word + '\\\\b')); if (i >= 0) { r.setStart(n, i); r.setEnd(n, i + word.length); t = r.getBoundingClientRect(); break; } } if (!t) return q;
+  const row = L && $('hl').children[L.a - hlTop]; if (!row) return q; const w = document.createTreeWalker(row, 4); let n, t = null, r = document.createRange(); while (n = w.nextNode()) { const i = n.data.search(new RegExp('\\\\b' + word + '\\\\b')); if (i >= 0) { r.setStart(n, i); r.setEnd(n, i + word.length); t = r.getBoundingClientRect(); break; } } if (!t || !document.querySelector('#railLink path[d]')) return q;
   const P = [...$('railLink').querySelectorAll('path')].map(p => (p.getAttribute('d') || '').match(/-?[\\d.]+/g).map(Number)), av = k => P.reduce((s, p) => s + p.at(k), 0) / P.length, e = $('rcOval').getBoundingClientRect(), nm = RP.rows[RL.s].firstChild.getBoundingClientRect(), no = RP.rows[RL.s].lastChild.getBoundingClientRect();
   return { ...q, n: P.length, end: [R.left + av(-2) - (t.left - 17), R.top + av(-1) - (t.top + t.bottom) / 2], start: [R.left + av(0) - (no.right + 8), R.top + av(1) - (nm.top + nm.bottom) / 2], mid: [(e.left + e.right - t.left - t.right) / 2, (e.top + e.bottom - t.top - t.bottom) / 2] }; })"""
 RAF = "(() => { window.__raf = 0; const r = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = f => { __raf++; return r(f); }; })()"
@@ -89,31 +90,51 @@ def rows(pg, i, id): return ev(pg, f"{INK}('{id}', RP.y[{i}] + 2, RP.y[{i}] + 32
 SHOWN = "RL.way && RL.oval && !RL.tm && !RL.raf && getComputedStyle($('rcWay')).opacity === '1' && getComputedStyle($('rcOval')).opacity === '1'"
 GONE = "getComputedStyle($('rcWay')).opacity === '0' && getComputedStyle($('rcOval')).opacity === '0'"
 def near(q, start=True): return q.get('n') == 4 and all(abs(v) <= 3 for v in q['end'] + q['mid'] + (q['start'] if start else []))
-def linked(pg, word, label): ok = waits(pg, SHOWN + f" && RL.s >= 0 && RP.list[RL.s].name === '{word}'", label); q = ev(pg, LINK + f"('{word}')"); check(label, ok and near(q), q)
+def linked(pg, word, label): ok = waits(pg, SHOWN + f" && RL.s >= 0 && RP.list[RL.s].name === '{word}'", label, 25); q = ev(pg, LINK + f"('{word}')"); check(label, ok and near(q), q)
 def frames(pg, n=6): pg.evaluate("async n => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); }", n)
+
+# the show: opened if it is not, over the file f; it does not go by itself in the middle of the test
+def tree(pg, f=None, n=None):
+    if f: open_file(pg, f)
+    ev(pg, "(DG_T.hold = 1e9, 0)")
+    if not ev(pg, "!!RP.shown"): tree_open(pg)
+    wait(pg, TREE_ON + " && RC.builds === RP.builds" + (f" && RP.rows.length === {n}" if n else ''), 'the tree')
+SHUT = "!dgOn && !RP.shown && !$('rail') && RAIL.mm === 0"
+IDLE = "[RC.raf, RL.raf, RL.tm, rcDim.width, rcLitCv.width, rcLive.width, +rcWay.classList.contains('on'), +rcOval.classList.contains('on'), +getComputedStyle(rcOval).opacity]"
+COUNT = "[RC.frames, RC.draws, RC.lits, RL.links]"
+def closed(pg, label):                                                       # the show has gone: nothing is left of it and nothing goes on
+    check(label + ': the show is closed, no thread, no oval, no canvas, no timer', waits(pg, SHUT + f" && {IDLE}.every(v => !v)", label, 4), ev(pg, IDLE))
+    a = ev(pg, COUNT); time.sleep(1); check(label + ': 1 s of rest, not a frame', ev(pg, COUNT) == a and ev(pg, "RC.raf === 0"), [a, ev(pg, COUNT)])
 
 BIN = build()
 with browser() as br:
     srv = start(BIN, project(FILES), cwd=REPO, home=tempfile.mkdtemp(prefix='home-', dir=TMP))
-    pg = page(br, srv.url, init=RAF + READS); ready(pg); ev(pg, "setEdH(0)"); open_file(pg, 'table.ts'); wait(pg, "RP.rows.length === 9", 'the tree')
+    pg = page(br, srv.url, init=RAF + READS); ready(pg); ev(pg, "setEdH(0)"); open_file(pg, 'table.ts'); at(pg, LINE('saved.current = e.top')); time.sleep(.5)
+    check('not asked for: no picture, no frame, no thread, no oval', ev(pg, SHUT) and ev(pg, COUNT) == [0, 0, 0, 0] and not any(ev(pg, IDLE)[i] for i in (0, 1, 2, 6, 7, 8)), [ev(pg, COUNT), ev(pg, IDLE)])
+    at(pg, 1, 0); tree(pg, n=9)
     if not check('the module of the cocoons is there', ev(pg, "typeof RC === 'object' && !!$('rcDim') && !!$('rcLit') && !!$('rcLive') && !!$('rcSpark')")): done('rail_cocoon')
     check('the old branches are gone', ev(pg, "!$('railWire')"))
     check('the picture is painted once for the tree', waits(pg, "RC.draws === 1", 'the first picture', 30), ev(pg, N3))
     check('every row has its cocoon', all(rows(pg, i, 'rcLive') > 0 and rows(pg, i, 'rcDim') > 0 for i in range(9)), [rows(pg, i, 'rcLive') for i in range(9)])
     g = ev(pg, "RC.geo"); check('the names stand right of the axis and of the widest cocoon', g['AX'] + g['W0'] < g['NX'] and ev(pg, "Math.abs(RP.rows[0].firstChild.getBoundingClientRect().left - RP.rows[0].getBoundingClientRect().left - RC.geo.NX) < 1"), g)
-    # the thread and the oval
+    # opened again, the thread counted before the observers have told the height of the list (a slow frame): it is there all the same
+    pg.keyboard.press('Escape'); wait(pg, SHUT + " && RP.h === 0", 'closed'); at(pg, LINE('saved.current = e.top')); q = ev(pg, "(railTreeToggle(), clearTimeout(RL.tm), RL.tm = 0, rcLink(), [RP.h, RL.way, RL.oval])"); check('opened again: the thread does not wait for the size of the list', q == [0, True, True], q)
+    at(pg, 1, 0)
+    # the thread and the oval; the pages of a loaded machine paint a few frames a second, so the 400 ms are counted from the class, not from the picture
+    at(pg, LINE('saved.current = e.top')); check('the tree is open, the caret in a function, its name in the code not under the dark: the thread and the oval come', waits(pg, "RL.s === 4 && RL.way && RL.oval", 'the thread', 25) and near(ev(pg, LINK + "('settle')")), ev(pg, LINK + "('settle')")); at(pg, 1, 0)
     if check('there are a thread and an oval', ev(pg, "typeof RL === 'object' && !!$('rcWay') && !!$('railLink') && $('rcOval').parentNode.className === 'ed-in'")):
-        open_file(pg, 'long.ts'); open_file(pg, 'table.ts'); wait(pg, "RP.rows.length === 9 && RC.builds === RP.builds", 'the tree')
+        tree(pg, 'long.ts', 2); tree(pg, 'table.ts', 9)
         at(pg, LINE('saved.current = e.top')); linked(pg, 'settle', 'the thread goes from settle in the tree to settle in the code, the oval is round it')
         n = ev(pg, N3); ev(pg, f"gotoLine({LINE("typeof value === 'number'") + 1})"); check('another function: both go out first', ev(pg, "!$('rcWay').classList.contains('on') && !$('rcOval').classList.contains('on')"))
         linked(pg, 'format', '... and come to it'); check('... the common canvas is not painted for it', ev(pg, "RC.draws") == n[0], [n, ev(pg, N3)])
         l = ev(pg, "RL.links"); at(pg, LINE("return value.toLocaleString")); frames(pg); check('another line of the same function: the thread is not touched', ev(pg, "RL.links === %d && RL.tm === 0" % l))
         ev(pg, "__reads.length = 0"); at(pg, LINE("saved.current = e.top")); ev(pg, "edBody.scrollTop = 0"); check('the change of the function reads no layout on the way of the key', ev(pg, "__reads.length") == 0, ev(pg, "__reads")); linked(pg, 'settle', 'back to settle')
-        pg.keyboard.type('a'); pg.keyboard.press('Backspace'); time.sleep(.3); wait(pg, SHOWN, 'the caret line shown')                            # the first key may scroll to the caret
-        ev(pg, "__reads.length = 0"); l = ev(pg, "RL.links"); p = ev(pg, "RAIL.parses"); pg.keyboard.type('ab'); pg.keyboard.press('Backspace'); pg.keyboard.press('Backspace'); wait(pg, f"RAIL.parses > {p} && !RAIL.t", 'the parse'); frames(pg); check('typing in a body: nothing read, the thread not touched', ev(pg, "[__reads.length, RL.links]") == [0, l], ev(pg, "__reads.slice(0, 3)"))
+        pg.keyboard.type('a'); closed(pg, 'a letter'); check('... the letter is in the code', 'saved.current' in text(pg) and text(pg) != TABLE); pg.keyboard.press('Backspace'); check('... and only it', text(pg) == TABLE)
+        C1 = COUNT[:-1] + ', RAIL.parses]'; c = ev(pg, C1); pg.keyboard.type('ab'); time.sleep(.6); pg.keyboard.press('Backspace'); pg.keyboard.press('Backspace'); frames(pg); check('typing with the tree closed («подсветка» off): no parse, nothing painted, nothing counted', ev(pg, C1) == c, [c, ev(pg, C1)])
+        tree(pg, n=9); linked(pg, 'settle', 'Alt+E again: the thread and the oval are back')
         # its place in the text: a line above, a letter before the name
         a0 = ev(pg, "RP.list[RL.s].a"); at(pg, 1, 0); at(pg, LINE("const GAP"), 0); ev(pg, "document.execCommand('insertText', false, '\\n')"); at(pg, LINE('saved.current = e.top') + 1); linked(pg, 'settle', 'a line above: the thread and the oval at the new line')
-        at(pg, a0 + 1, 0); l = ev(pg, "RL.links"); pg.keyboard.type(' '); check('a letter before the name: they follow', waits(pg, f"RL.links > {l}", 'follow') and near(ev(pg, LINK + "('settle')")), ev(pg, LINK + "('settle')"))
+        at(pg, a0 + 1, 0); l = ev(pg, "RL.links"); ev(pg, "document.execCommand('insertText', false, ' ')"); check('a letter before the name: they follow', waits(pg, f"RL.links > {l}", 'follow') and near(ev(pg, LINK + "('settle')")), ev(pg, LINK + "('settle')"))
         # a scroll of the code: one write, no reading; the oval rides; after it the thread at the new place
         SCROLL = """async () => { frm = () => new Promise(requestAnimationFrame); let ev = 0; const on = () => ev++, w = [], ob = new MutationObserver(l => w.push(...l.map(m => m.target.id || m.target.className)));
           ob.observe($('rcWay'), { subtree: true, attributes: true, childList: true }); ob.observe($('rcOval'), { subtree: true, attributes: true, childList: true }); edBody.addEventListener('scroll', on); __reads.length = 0; const l0 = RL.links; let off = null;
@@ -123,13 +144,15 @@ with browser() as br:
         check('a scroll: the thread goes out on the first event, one write for all of it, nothing read, nothing counted', r['ev'] >= 15 and r['off'] and r['w'] == ['rcWay'] and not r['reads'] and r['links'] == 0 and r['way'] == 0, r)
         check('... the oval rides with the code', r['oval'] == 1 and all(abs(v) <= 3 for v in ev(pg, LINK + "('settle')")['mid']))
         l = ev(pg, "RL.links"); linked(pg, 'settle', 'after the scroll the thread is there, at the new place'); check('... by one count', ev(pg, "RL.links") - l <= 1)
-        # an error shown over it
-        for what, on, off in (('the show of the errors', "document.documentElement.classList.add('dg-show')", "document.documentElement.classList.remove('dg-show')"), ('the window of an error', "(() => { const e = document.createElement('div'); e.id = 'dgShow'; e.className = 'pop'; $('peek').before(e); })()", "$('dgShow').remove()")):
-            ev(pg, "$('dgShow') && $('dgShow').remove()"); ev(pg, on); check(what + ': no thread, no oval', waits(pg, GONE, what)); ev(pg, off); check(what + ' is over: they are back', waits(pg, SHOWN, 'back'))
+        # the errors in the place of the tree; then the tree again
+        ev(pg, "(cur.dg = { text: ta.value, mtime: 0, ts: [{ line: 4, col: 11, endLine: 4, endCol: 16, sev: 'error', code: '1', msg: 'here' }], lint: [], edit: -1, at: 0, by: null }, dgIndex(cur.dg), draw(), dgShowAll(), 0)")
+        check('the show of the errors: no thread, no oval, the loop stands', waits(pg, f"!!$('dgRing') && {IDLE}.every(v => !v)", 'the errors', 4), ev(pg, IDLE)); pg.keyboard.press('Escape'); closed(pg, 'the errors are over')
+        ev(pg, "(cur.dg = null, draw(), 0)"); tree(pg, n=9); linked(pg, 'settle', 'Alt+E: they are there')
         # rest: no timer, no frame, no running animation; the sparks have run a finite number of times
         wait(pg, "!document.getAnimations().some(a => a.effect.target && a.effect.target.closest('#rail, #rcOval'))", 'the sparks to end', 10); l = ev(pg, "RL.links"); time.sleep(.5); check('rest: the sparks are over, no timer, no frame, nothing counted', ev(pg, "[RL.tm, RL.raf, RL.links]") == [0, 0, l], ev(pg, "[RL.tm, RL.raf, RL.links]"))
-        ev(pg, "setEdH(EDH.length)"); wait(pg, "document.documentElement.classList.contains('edfull') && RC.geo.t > .9", 'the whole window'); time.sleep(.4); linked(pg, 'settle', 'the whole window: the thread and the oval too')
-        r = pg.evaluate(SCROLL); check('the whole window: a scroll is the same one write', r['ev'] < 2 or r['w'] == ['rcWay'] and not r['reads'], r); ev(pg, "edBody.scrollTop = 0"); ev(pg, "setEdH(0)"); time.sleep(.4)
+        ev(pg, "setEdH(EDH.length)"); wait(pg, "document.documentElement.classList.contains('edfull')", 'the whole window'); closed(pg, 'another size of the code'); tree(pg, 'wide.ts', 2)
+        at(pg, 4, 2); linked(pg, 'right', 'the whole window: the thread and the oval at a name right of the tree'); at(pg, 1, 2); check('... a name under the tree: neither', waits(pg, "RP.list[RL.s].name === 'near' && !RL.tm && !RL.raf && " + GONE, 'near'))
+        ev(pg, "setEdH(0)"); time.sleep(.4); tree(pg, 'table.ts', 9)
         # they go dim by themselves; the mouse on a name calls them to it, bright as long as it is there
         DIM = "[+getComputedStyle($('railLink')).opacity, +getComputedStyle($('rcOval').firstChild).opacity]"; RUN = "document.getAnimations().filter(a => a.effect.target && a.effect.target.closest('#rail, #rcOval')).length"
         NM = "(i => { const r = RP.rows[i].firstChild.getBoundingClientRect(); return [r.left + 6, r.top + 6]; })"
@@ -140,13 +163,14 @@ with browser() as br:
         ev(pg, "__reads.length = 0"); pg.mouse.move(1000, 850); check('the mouse has left: the event reads nothing', ev(pg, "__reads.every(s => /rcLink</.test(s) || /rcLink$/.test(s))"), ev(pg, "__reads")); linked(pg, 'widths', '... they are back at the current function'); check('... and go dim', waits(pg, f"{RUN} === 0", 'the end', 10) and ev(pg, DIM)[0] < .17, ev(pg, DIM))
         l = ev(pg, "RL.links"); pg.mouse.move(*ev(pg, NM + "(1)")); check('the mouse on the current name: they only become bright', waits(pg, f"{RUN} === 0 && {DIM}.join() === '1,1'", 'bright', 5) and ev(pg, "RL.links") == l, [ev(pg, DIM), ev(pg, "RL.links") - l]); pg.mouse.move(1000, 850); check('... and dim again', waits(pg, f"{RUN} === 0 && {DIM}[0] < .17", 'dim', 5), ev(pg, DIM))
         # out of the window
-        open_file(pg, 'long.ts'); wait(pg, "RP.rows.length === 2", 'the tree'); at(pg, 1, 2); linked(pg, 'top', 'long.ts: the first function')
+        tree(pg, 'long.ts', 2); at(pg, 1, 2); linked(pg, 'top', 'long.ts: the first function')
         ev(pg, "edBody.scrollTop = LH * 40"); check('its declaration scrolled out: no thread, no oval', waits(pg, GONE + " && !RL.tm && !RL.raf", 'gone')); time.sleep(.4); check('... and they stay away', ev(pg, GONE))
         ev(pg, "edBody.scrollTop = 0"); linked(pg, 'top', '... scrolled back: they are there')
         ev(pg, "gotoLine(94)"); linked(pg, 'low', 'a jump to a far function: they come there')
-        ev(pg, "railPanelSet(false); draw()"); check('Alt+E: the oval goes with the tree', waits(pg, "getComputedStyle($('rcOval')).opacity === '0'", 'gone')); ev(pg, "railPanelSet(true); draw()"); linked(pg, 'low', '... and is back with it')
-        ev(pg, "ta.focus(); ta.setSelectionRange(0, 0); draw()"); open_file(pg, 'notes.md'); check('a file with no tree: no oval, a scroll sets no timer', waits(pg, "getComputedStyle($('rcOval')).opacity === '0'", 'gone') and ev(pg, "(edBody.dispatchEvent(new Event('scroll')), RL.tm)") == 0)
-        pg.context.close(); pg = page(br, srv.url, init=RAF); ready(pg); ev(pg, "setEdH(0)"); open_file(pg, 'table.ts'); wait(pg, "RP.rows.length === 9 && RC.draws > 0", 'the tree')
+        for k in ('Alt+e', 'Escape'): pg.keyboard.press(k); closed(pg, k); tree(pg); linked(pg, 'low', k + ', opened again: they are back')
+        c = ev(pg, "(r => [r.right - 120, r.top + 80])(edBody.getBoundingClientRect())"); pg.mouse.click(*c); closed(pg, 'a click in the code')
+        ev(pg, "(edBody.scrollTop = 0, 0)"); time.sleep(.1); check('closed: a scroll sets no timer', ev(pg, "[RL.tm, RL.raf]") == [0, 0]); tree(pg); ev(pg, "gitToggle(true)"); closed(pg, 'the git screen'); ev(pg, "gitToggle(false)"); tree(pg); open_file(pg, 'notes.md'); closed(pg, 'a file with no functions')
+        pg.context.close(); pg = page(br, srv.url, init=RAF); ready(pg); ev(pg, "setEdH(0)"); tree(pg, 'table.ts', 9)
     # the current function
     at(pg, LINE('saved.current = e.top')); check('caret in settle', waits(pg, f"{CUR} === 'settle'", 'settle'))
     check('settle and its ancestors are lit, the function below is not', rows(pg, 4, 'rcLit') > 0 and rows(pg, 0, 'rcLit') > 0 and rows(pg, 7, 'rcLit') == 0, [rows(pg, i, 'rcLit') for i in range(9)])
@@ -157,13 +181,10 @@ with browser() as br:
     y1 = ev(pg, "$('rcSpark').style.transform"); check('the spark moved', y0 and y1 and y0 != y1, [y0, y1])
     at(pg, LINE("return value.toLocaleString")); check('another line of the same function: only the spark', ev(pg, N3) == n1 and ev(pg, "$('rcSpark').style.transform") != y1)
     at(pg, 1, 0); check('outside the functions nothing is lit', ev(pg, CUR) == '' and ev(pg, INK + "('rcLit', 0, 9999)") == 0)
-    # typing in a body
-    at(pg, LINE("saved.current = e.top"), 6); n2 = ev(pg, N3); p = ev(pg, "RAIL.parses")
-    for ch in 'abc': pg.keyboard.type(ch)
-    wait(pg, f"RAIL.parses > {p}", 'the parse after typing'); frames(pg)
-    check('typing in a body: nothing painted', ev(pg, N3) == n2, [n2, ev(pg, N3)])
-    p = ev(pg, "RAIL.parses"); pg.keyboard.press('Enter'); wait(pg, f"RAIL.parses > {p}", 'the parse after Enter'); frames(pg)
-    check('Enter in a body: nothing painted', ev(pg, N3) == n2, [n2, ev(pg, N3)])
+    # a new text under the shown tree (undo, a paste by the menu, the file from the disk): the still pictures are painted only for another tree
+    at(pg, LINE("saved.current = e.top"), 6); n2 = ev(pg, N3)
+    for what, t in (('letters in a body', 'abc'), ('a new line in a body', '\\n')):
+        p = ev(pg, "RAIL.parses"); ev(pg, f"document.execCommand('insertText', false, '{t}')"); wait(pg, f"RAIL.parses > {p}", 'the parse'); frames(pg); check(what + ': nothing painted', ev(pg, N3) == n2 and ev(pg, TREE_ON), [n2, ev(pg, N3)])
     ev(pg, "ta.setSelectionRange(ta.value.length, ta.value.length); document.execCommand('insertText', false, 'function added() {\\n  return 1;\\n}\\n')")
     check('a new function: the picture once more', waits(pg, "RP.rows.length === 10 && RC.builds === RP.builds", 'added') and ev(pg, "RC.draws") == n2[0] + 1 and rows(pg, 9, 'rcDim') > 0, [n2, ev(pg, N3)])
     # the flow: in every cocoon the picture changes, and it goes up
@@ -175,11 +196,11 @@ with browser() as br:
     u = ev(pg, UP); check('it flows from the bottom to the top', u[0] > u[1] and ev(pg, "(async () => { const p = RC.ph[1]; const f = RC.frames; while (RC.frames < f + 3) await new Promise(r => setTimeout(r, 10)); return ((RC.ph[1] - p) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) < 1; })()"), u)
     ev(pg, "window.__mu = 0; new MutationObserver(l => { __mu += l.length; }).observe($('rail'), { subtree: true, attributes: true, childList: true, characterData: true }); 1"); frames(pg)
     def rest(label):
-        wait(pg, "!RP.due && !RP.raf", 'the dark'); frames(pg, 10); a = ev(pg, "[RC.draws, RC.lits, __mu, RC.frames]"); time.sleep(2); b = ev(pg, "[RC.draws, RC.lits, __mu, RC.frames]")
+        frames(pg, 10); a = ev(pg, "[RC.draws, RC.lits, __mu, RC.frames]"); time.sleep(2); b = ev(pg, "[RC.draws, RC.lits, __mu, RC.frames]")
         check(label + ': 2 s of rest, only the threads are painted, no write', a[:3] == b[:3] and b[3] > a[3], [a, b])
     rest('usual view')
-    d0 = ev(pg, "RC.draws"); ev(pg, "setEdH(EDH.length)"); wait(pg, "document.documentElement.classList.contains('edfull') && RC.geo.t > .9", 'the whole window')
-    g2 = ev(pg, "RC.geo"); check('the whole window: wider cocoons, painted once more', g2['W0'] > g['W0'] and ev(pg, "RC.draws") == d0 + 1, [g, g2, d0, ev(pg, "RC.draws")])
+    W = "RP.rows.map(r => r.firstChild.getBoundingClientRect().left)"; l1 = ev(pg, W); ev(pg, "setEdH(EDH.length)"); wait(pg, "document.documentElement.classList.contains('edfull')", 'the whole window'); wait(pg, SHUT, 'closed'); time.sleep(.4); tree(pg, n=10)
+    check('the whole window: the same cocoons at the same place', ev(pg, "RC.geo") == g and ev(pg, W) == l1, [g, ev(pg, "RC.geo")])
     rest('whole window')
     # the loop stands where there is nothing to see, and comes back
     def stands(label, off, on):
@@ -187,7 +208,7 @@ with browser() as br:
         check(label + ': no frame', ev(pg, "RC.frames") == f and ev(pg, "RC.raf") == 0, [f, ev(pg, "RC.frames")]); ev(pg, on); check(label + ': and back', waits(pg, f"RC.frames > {f} + 2", label, 5)); return r0
     HID = "Object.defineProperty(document, 'hidden', { configurable: true, get: () => %s }); document.dispatchEvent(new Event('visibilitychange')); 1"
     stands('hidden tab', HID % 'true', HID % 'false')
-    stands('Alt+E', "railPanelSet(false); draw()", "railPanelSet(true); draw()")
+    stands('closed', "railTreeToggle()", "railTreeToggle()")
     stands('effects off', "fxSet(2)", "fxSet(0); draw()")
     # the cost of a frame, of its script: the median of 60, the CPU as it is and 4 times slower
     cdp = pg.context.new_cdp_session(pg)
@@ -195,28 +216,26 @@ with browser() as br:
     def cost(label, lim1=.5, lim4=2):
         frames(pg); one = pg.evaluate(COST); cdp.send('Emulation.setCPUThrottlingRate', {'rate': 4}); four = pg.evaluate(COST); cdp.send('Emulation.setCPUThrottlingRate', {'rate': 1})
         print(f'ms of script a frame, {label} [frames, median, 95th]: {one}, CPU x4: {four}'); check(f'{label}: a frame at most {lim1} ms, {lim4} ms with the CPU x4', one[0] >= 30 and one[1] <= lim1 and four[1] <= lim4, [one, four])
-    cost('10 functions'); open_file(pg, 'thirty.ts'); wait(pg, "RP.rows.length === 30 && RC.builds === RP.builds", '30 functions'); cost('30 functions')
+    cost('10 functions'); tree(pg, 'thirty.ts', 30); cost('30 functions')
     # a long tree: the cost of one picture; the canvas does not make the list longer
-    open_file(pg, 'many.ts'); wait(pg, "RP.rows.length === 60 && RC.builds === RP.builds", '60 functions')
+    tree(pg, 'many.ts', 60)
     print('ms of one picture, 60 functions:', ev(pg, "Array.from({ length: 5 }, () => { rcBuild(); return +RC.ms.toFixed(2); })"))
     check('60 functions: the list ends where its rows end', ev(pg, "$('railList').scrollHeight - RP.y[60] - RC.AIR") <= 1, ev(pg, "$('railList').scrollHeight"))
     check('the canvas has a limit', ev(pg, "$('rcDim').width * $('rcDim').height") <= 1.7e6)
     cost('60 functions')
     ev(pg, "$('railList').scrollTop = 99999"); check('scrolled: the live canvas is under the seen rows, its size is not that of the tree', waits(pg, "RC.y0 > 0 && RC.y0 <= $('railList').scrollTop && RC.y0 + RC.H >= $('railList').scrollTop + $('railList').clientHeight - 1 && RC.H < RC.h", 'the window'), ev(pg, "[RC.y0, RC.H, RC.h, $('railList').scrollTop]"))
     # no functions
-    for f in ('plain.ts', 'notes.md'):
-        open_file(pg, f); check(f + ': no tree, the canvases let go', waits(pg, "$('rail').hidden && !$('rcDim').width && !$('rcLit').width && !$('rcLive').width && RC.raf === 0", f), ev(pg, "[$('rcDim').width, $('rcLit').width]"))
-    open_file(pg, 'table.ts'); check('back to the functions: painted again', waits(pg, "RP.rows.length === 10 && $('rcDim').width > 0", 'back') and rows(pg, 0, 'rcDim') > 0)
-    # 1280: the half width the owner is shown first
-    ev(pg, "setEdH(0)"); pg.set_viewport_size({'width': 1280, 'height': 800}); check('1280: the cocoon is 37..40 px to each side', waits(pg, "!document.documentElement.classList.contains('edfull') && RC.geo.W0 >= 37 && RC.geo.W0 <= 40", '1280'), ev(pg, "RC.geo"))
+    for f in ('plain.ts', 'notes.md'): open_file(pg, f); pg.focus('#ta'); pg.keyboard.press('Alt+e'); closed(pg, f + ', Alt+E')
+    tree(pg, 'table.ts', 10); check('back to the functions: painted again', rows(pg, 0, 'rcDim') > 0)
+    ev(pg, "setEdH(0)"); pg.set_viewport_size({'width': 1280, 'height': 800}); time.sleep(.4); tree(pg, n=10); check('1280: the same cocoons', ev(pg, "RC.geo") == g, [g, ev(pg, "RC.geo")])
     CUT = ev(pg, "RP.rows.filter(r => r.firstChild.scrollWidth > r.firstChild.clientWidth).map(r => r.firstChild.textContent)"); check('1280: no name is cut', not CUT, CUT)
     if SHOTS:
-        pg.set_viewport_size({'width': 1440, 'height': 900}); ev(pg, f"gotoLine({LINE('saved.current = e.top') + 1})"); wait(pg, f"{CUR} === 'settle'", 'settle'); wait(pg, SHOWN, 'the thread'); time.sleep(.7); pg.screenshot(path=SHOTS + '/cocoon-2.png')
+        pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.4); tree(pg); ev(pg, f"gotoLine({LINE('saved.current = e.top') + 1})"); wait(pg, f"{CUR} === 'settle'", 'settle'); wait(pg, SHOWN, 'the thread'); time.sleep(.7); pg.screenshot(path=SHOTS + '/cocoon-2.png')
         print('ms of one picture, 10 functions:', ev(pg, "Array.from({ length: 5 }, () => { rcBuild(); return +RC.ms.toFixed(2); })"), 'of the bright layer:', ev(pg, "Array.from({ length: 5 }, () => { const t = performance.now(); rcLit(4); return +(performance.now() - t).toFixed(2); })"))
-        ev(pg, "setEdH(EDH.length)"); wait(pg, "RC.geo.t > .9", 'full'); time.sleep(.6); ev(pg, "gotoLine(1)"); time.sleep(.3); ev(pg, f"gotoLine({LINE('saved.current = e.top') + 1})"); wait(pg, SHOWN, 'the thread'); time.sleep(.7); pg.screenshot(path=SHOTS + '/cocoon-2-full.png')
+        ev(pg, "setEdH(EDH.length)"); time.sleep(.6); tree(pg); ev(pg, "gotoLine(1)"); time.sleep(.3); ev(pg, f"gotoLine({LINE('saved.current = e.top') + 1})"); time.sleep(1); pg.screenshot(path=SHOTS + '/cocoon-2-full.png')
     # the owner's case: four functions with nothing inside, the page loaded again, no click, no mouse
-    pg.set_viewport_size({'width': 1440, 'height': 900}); pg.reload(); ready(pg); ev(pg, "setEdH(0)"); open_file(pg, 'four.ts')
-    check('after a reload, no click: the net flows', waits(pg, "RP.rows.length === 4 && RC.frames > 2 && RC.raf !== 0", 'the flow'), ev(pg, "[RP.rows.length, RC.frames, RC.raf]"))
+    pg.set_viewport_size({'width': 1440, 'height': 900}); pg.reload(); ready(pg); ev(pg, "setEdH(0)"); tree(pg, 'four.ts', 4)
+    check('after a reload, Alt+E and no click: the net flows', waits(pg, "RP.rows.length === 4 && RC.frames > 2 && RC.raf !== 0", 'the flow'), ev(pg, "[RP.rows.length, RC.frames, RC.raf]"))
     S4 = "(() => { rcThreads(0); const c = $('rcLive'), k = c.height / RC.H, g = c.getContext('2d'); return RC.T.map(o => [0, .3, .5, .7, 1].map(u => { const y = o.a0 + (o.h - 6) * u; if (y + 6 > RC.y0 + RC.H) return -1; return Array.from(g.getImageData(0, (y - RC.y0) * k, c.width, 6 * k).data).filter((v, i) => i % 4 === 3).reduce((a, b) => a + b); })); })()"
     q = ev(pg, S4); check('the net is there from end to end of every cocoon', all(v != 0 for r in q for v in r), q)
     q = ev(pg, "RC.T.map(o => [o.h, o.w])"); check('a function with nothing inside is at least three rows and 1.7 of its width tall, not a ball', all(125 <= h <= 136 and 1.6 <= h / (2 * w) <= 2.6 for h, w in q), q)
@@ -231,6 +250,6 @@ with browser() as br:
     check('the caret outside the functions: no spark', ev(pg, "(ta.setSelectionRange(0, 0), draw(), $('rcSpark').style.opacity === '0')"))
     if SHOTS: ev(pg, f"gotoLine(RAIL.list[0].a + 1)"); time.sleep(1.5); pg.screenshot(path=SHOTS + '/cocoon-four.png')
     check('no errors in the console', not pg.errs, pg.errs)
-    pg.context.close(); p2 = page(br, srv.url, init=STILL); ready(p2); open_file(p2, 'table.ts'); check('reduced motion: the cocoons are painted and stand', waits(p2, "$('rcLive').width > 0 && RC.lits > 0 || RC.draws > 0", 'still') and ev(p2, "RC.frames === 0 && RC.raf === 0") and ev(p2, INK + "('rcLive', 0, 300)") > 0)
+    pg.context.close(); p2 = page(br, srv.url, init=STILL); ready(p2); tree(p2, 'table.ts', 9); check('reduced motion: the cocoons are painted and stand', waits(p2, "$('rcLive').width > 0 && RC.lits > 0 || RC.draws > 0", 'still') and ev(p2, "RC.frames === 0 && RC.raf === 0") and ev(p2, INK + "('rcLive', 0, 300)") > 0)
     at(p2, 5); check('reduced motion: the thread is there at once, nothing runs', waits(p2, SHOWN, 'the thread') and ev(p2, "$('rcWay').getAnimations({ subtree: true }).filter(a => !(a instanceof CSSTransition)).length") == 0)
 done('rail_cocoon')

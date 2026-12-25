@@ -135,7 +135,7 @@ function rcLink() {                                                             
   const h = row.getBoundingClientRect(), f = edBody.getBoundingClientRect(), r = rpEl.getBoundingClientRect(), q = RP.rows[RL.s].lastChild.getBoundingClientRect(), top = stick.hidden ? f.top : stick.getBoundingClientRect().bottom;
   const x = h.left + c.x, y = h.top + (o.a - hlTop + .5) * LH, seen = y > top && y < f.bottom - LH / 2 && x > Math.max(f.left - 1, r.right - 12) && x < f.right;   // the pinned headers cover the lines under them, the tree the start of the lines (the whole window)
   if (!seen) return rcShow(false, false);
-  const A = [q.right + 8 - r.left, (q.top + q.bottom) / 2 - r.top], Z = [x - 17 - r.left, y - r.top], way = A[1] > RP.TOP && A[1] < RP.TOP + RP.h;   // from the end of the line number; the name scrolled out of the list: the oval only
+  const A = [q.right + 8 - r.left, (q.top + q.bottom) / 2 - r.top], Z = [x - 17 - r.left, y - r.top], way = A[1] > RP.TOP && A[1] < RP.TOP + rpList.clientHeight;   // from the end of the line number; the name scrolled out of the list: the oval only; its height is read: the observer of RP.h may come after this frame
   const d = Math.min(2, o.d), art = dgOvalArt(c.w, 'rc' + d), m = Math.max(A[0] + 24, h.left - 34 - r.left), n = v => v.toFixed(1);
   if (art.src !== RL.src) { rcOvalImg.src = RL.src = art.src; rcOvalImg.width = art.w; rcOvalImg.height = art.h; }
   rcOval.style.transform = `translate(${n(c.x + c.w / 2 - art.w / 2)}px,${n((o.a + .5) * LH - art.h / 2)}px)`;

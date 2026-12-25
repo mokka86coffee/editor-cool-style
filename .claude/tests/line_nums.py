@@ -56,9 +56,8 @@ with browser() as br:
     for k in range(4):
         if ev(pg, "document.documentElement.classList.contains('edfull')"): break
         key(pg, 'Meta+e', .8)
-    ev(pg, "(document.documentElement.classList.add('rail-on'), document.getElementById('rail').hidden = false, 0)"); put(11000); q = pg.evaluate("() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('#nums .cur b')); return [r.getBoundingClientRect().left, document.getElementById('rail').getBoundingClientRect().right - 9]; }")
-    check('whole window: five digits stay right of the names of the tree', q[0] >= q[1] - .5 and q[1] > 100, q)
-    ev(pg, "(document.documentElement.classList.remove('rail-on'), document.getElementById('rail').hidden = true, 0)")
+    put(11000); q = ev(pg, "(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('#nums .cur b')); return [r.getBoundingClientRect().left, r.getBoundingClientRect().right, hl.getBoundingClientRect().left]; })()")
+    check('whole window: five digits stay in the window, left of the code', 0 <= q[0] < q[1] <= q[2], q)
     for k in range(4):
         if not ev(pg, "document.documentElement.classList.contains('edfull')"): break
         key(pg, 'Meta+e', .8)

@@ -41,14 +41,13 @@ with browser() as br:
     check('the sign is a gear: one orange svg of 16×16 with a hole, no font sign', gear == {'n': 1, 'w': 16, 'h': 16, 'text': '', 'glow': '""', 'fill': 'rgb(255, 170, 90)', 'subs': 2}, gear)
     r0, c0 = ev(pg, RECTS), ev(pg, CLIP); check('the running text starts under the star', soon(lambda: abs(ev(pg, CLIP) - ev(pg, STAR)[3] - 14) <= 1), [ev(pg, CLIP), ev(pg, STAR)]); r0, c0, star = ev(pg, RECTS), ev(pg, CLIP), ev(pg, STAR)
     over = ev(pg, f"(e => e && (e.id || e.className || e.tagName))(document.elementFromPoint({star[0]}, {star[1]}))"); print('   on the star, 20 functions:', over)
-    TOP = """(() => { const s = $('sideStar'), b = s.querySelector('b'), r = b.getBoundingClientRect(), all = ['rail', 'railList'].map($).filter(Boolean), was = all.map(e => e.style.pointerEvents);
-      all.forEach(e => e.style.pointerEvents = 'auto'); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); all.forEach((e, i) => e.style.pointerEvents = was[i]);   // the canvases of the tree take no mouse: for the look at the layers they do
+    TOP = """(() => { const s = $('sideStar'), b = s.querySelector('b'), r = b.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       let o = 1; for (let n = b; n; n = n.parentElement) o *= +getComputedStyle(n).opacity;
-      const under = [...document.querySelectorAll('.rp-it .nm, .rp-it .ln, #tabs .tab')].filter(n => { const q = n.getBoundingClientRect(); return q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top; }).map(n => n.textContent);
+      const under = [...document.querySelectorAll('#tabs .tab')].filter(n => { const q = n.getBoundingClientRect(); return q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top; }).map(n => n.textContent);
       return {w: r.width, h: r.height, o, top: !!e && s.contains(e), under}; })()"""
     for f, n in (('b.ts', 3), ('a.ts', 20)):
-        open_file(pg, f); pg.mouse.move(900, 400); wait(pg, f"RP.rows.length === {n}", 'the tree'); time.sleep(.4); q = ev(pg, TOP)
-        check(f'{n} functions: the star is large, opaque, over the tree and its dark, on no name and no tab', q['w'] >= 12 and q['h'] >= 12 and q['o'] >= .8 and q['top'] and not q['under'], q)
+        open_file(pg, f); pg.mouse.move(900, 400); wait(pg, f"cur.path === '{f}'", "the file"); time.sleep(.4); q = ev(pg, TOP)
+        check(f'{n} functions: no tree at rest, the star is large, opaque, on top, on no tab', q['w'] >= 12 and q['h'] >= 12 and q['o'] >= .8 and q['top'] and not q['under'] and ev(pg, "!$('rail')"), q)
     r0, c0, star = ev(pg, RECTS), ev(pg, CLIP), ev(pg, STAR)
     shot(pg, 'MENU_FOLD_SHOTS', 'menu-fold-rest.png')
     # 8. nothing works at rest
@@ -93,7 +92,7 @@ with browser() as br:
     pg = page(br, srv.url, SEEN); ready(pg)
     for n in names: open_file(pg, n)
     pg.mouse.move(900, 400); wait(pg, "document.querySelectorAll('#tabs .tab').length >= 12", 'the tabs'); time.sleep(1); ev(pg, "void (SIDE_HOLD = 300, $('tabs').scrollTop = 0)")
-    SEEING = "(() => { const t = $('tabs'), r = t.getBoundingClientRect(); return { n: [...t.querySelectorAll('.tab')].filter(e => { const q = e.getBoundingClientRect(); return q.top >= r.top - 1 && q.bottom <= r.bottom + 1; }).length, max: getComputedStyle(t).maxHeight, bottom: r.bottom, over: t.scrollHeight > t.clientHeight, on: (e => { if (!e) return false; const q = e.getBoundingClientRect(); return q.top >= r.top - 1 && q.bottom <= r.bottom + 1; })(t.querySelector('.tab.on')), menu: $('termBtn').getBoundingClientRect().top, rail: JSON.stringify($('rail') && $('rail').getBoundingClientRect()) }; })()"
+    SEEING = "(() => { const t = $('tabs'), r = t.getBoundingClientRect(); return { n: [...t.querySelectorAll('.tab')].filter(e => { const q = e.getBoundingClientRect(); return q.top >= r.top - 1 && q.bottom <= r.bottom + 1; }).length, max: getComputedStyle(t).maxHeight, bottom: r.bottom, over: t.scrollHeight > t.clientHeight, on: (e => { if (!e) return false; const q = e.getBoundingClientRect(); return q.top >= r.top - 1 && q.bottom <= r.bottom + 1; })(t.querySelector('.tab.on')), menu: $('termBtn').getBoundingClientRect().top }; })()"
     a = ev(pg, SEEING); star = ev(pg, STAR); q = ev(pg, TOP); shot(pg, 'MENU_FOLD_SHOTS', 'tabs-rest.png')
     check('12 tabs, folded: the star under the list, the top element at its point', bool(star) and q['top'] and star[2] >= a['bottom'], [q, star, a])
     to(star); soon(lambda: ev(pg, OPEN)); b = ev(pg, SEEING); shot(pg, 'MENU_FOLD_SHOTS', 'tabs-open.png')
@@ -103,7 +102,6 @@ with browser() as br:
     check('… the rows are where the star was, under the pointer', abs(b['menu'] - a['menu']) <= 1, [a['menu'], b['menu']])
     covered = ev(pg, f"{ROWS}.filter(r => {{ const q = (r.matches('button') ? r : r.querySelector('button')).getBoundingClientRect(), e = document.elementFromPoint(q.left + 4, q.top + q.height / 2); return !(e && r.contains(e)); }}).map(r => r.id)")
     check('… nothing covers them', covered == [] and b['bottom'] <= b['menu'], covered)
-    check('the tree of functions is not moved', a['rail'] == b['rail'], [a['rail'], b['rail']])
     pg.mouse.move(900, 400); soon(lambda: not ev(pg, OPEN)); c = ev(pg, SEEING); check('folded again: the long list is back', (c['n'], c['max'], c['menu']) == (a['n'], a['max'], a['menu']), [a, c])
     # pinned, as the other tests see it
     pg.context.close(); pg = page(br, srv.url, "localStorage.setItem('beacon-sidepin', '1');"); ready(pg); ev(pg, "void (SIDE_HOLD = 300)"); to(ev(pg, MID + "('themeBtn')")); pg.mouse.move(900, 400); time.sleep(.7)
