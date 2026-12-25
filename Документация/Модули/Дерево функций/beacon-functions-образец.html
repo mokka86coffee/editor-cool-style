@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beacon · дерево функций</title>
+<style>
+  :root { --mono: "Azeret Mono", "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace; --sans: "Avenir Next", "Helvetica Neue", system-ui, sans-serif; --lh: 26px; --col: max(29vw, 410px); }
+  * { box-sizing: border-box; } html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: radial-gradient(80% 80% at 64% 78%, #14222e 0, #090f17 52%, #05080d 100%); color: #b4c1c6; font: 14px/var(--lh) var(--mono); }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+  #win { position: fixed; left: var(--col); right: 0; top: 0; bottom: 0; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 60px, #000 78%, transparent 97%); mask-image: linear-gradient(180deg, transparent 0, #000 60px, #000 78%, transparent 97%); cursor: text; }
+  #ed { position: absolute; left: 0; top: 0; white-space: pre; will-change: transform; } .ln { height: var(--lh); }
+  .k { color: #c792ea; font-style: italic; } .f { color: #8ab8ff; } .s { color: #a9d3bd; } .t { color: #f0ce8a; } .cm { color: #64757d; font-style: italic; } .o { color: #81939b; } .n { color: #ffb27a; }
+  #ls { position: fixed; left: 0; top: 0; z-index: 3; } .l { position: absolute; left: 0; top: 0; white-space: nowrap; transform-origin: 0 50%; cursor: pointer; font: 400 15px/24px var(--sans); color: #a5b5bc; padding: 2px 14px 2px 0; transition: color .25s; will-change: transform; border: 0; background: none; } .l small { font-size: 11px; color: #5d7079; margin-left: 10px; transition: color .25s; } .l.up { color: #dbe6e9; } .l.on { color: #fff; } .l.on small, .l:hover small { color: #7fd6c8; } .l:hover { color: #fff; } .l:focus-visible { outline: 1px solid #7fd6c8; outline-offset: 1px; } .l.d0 { font-weight: 500; }
+  .many .l { font-size: 13px; line-height: 18px; padding-top: 0; padding-bottom: 0; }
+  .sw { position: fixed; left: var(--col); bottom: 20px; display: flex; flex-wrap: wrap; gap: 6px; z-index: 5; } .sw button { font: 500 12px/18px var(--sans); color: #c6d2d6; background: rgba(8,13,19,.88); border: 1px solid rgba(190,215,225,.22); padding: 7px 13px; cursor: pointer; } .sw button:hover { color: #fff; border-color: rgba(190,215,225,.55); } .sw button.on { background: #eef3f4; color: #0b1218; } .sw button:focus-visible { outline: 2px solid #7fd6c8; outline-offset: 2px; } .sw .g { margin-left: 14px; } .sw span { font: 12px/34px var(--sans); color: #71858e; margin-left: 10px; }
+</style>
+</head>
+<body>
+<div id="win"><div id="ed"></div></div><canvas id="cv"></canvas><div id="ls"></div><div class="sw"></div>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id), still = matchMedia('(prefers-reduced-motion: reduce)').matches, LH = 26;
+const V = ['кольцо', 'орбиты', 'коса', 'диск', 'коконы'];
+/* ~name~ marks where a function is declared */
+const FEW = `import { useCallback, useMemo, useRef } from 'react';
+import { GridView, Size } from './grid';
+
+const GAP = 8;
+
+export function ~Table~({ rows, columns }: Props) {
+  const grid = useRef<GridView>(null);
+  const saved = useRef(0);
+
+  const ~widths~ = useMemo(() => {
+    const list = columns.map(c => c.width || 120);
+    return list.map(w => w + GAP);
+  }, [columns]);
+
+  const ~total~ = useMemo(() => {
+    let sum = 0;
+    for (const w of widths) sum += w;
+    return sum;
+  }, [widths]);
+
+  const ~handleScroll~ = useCallback((e: ScrollEvent) => {
+    const ~settle~ = () => {
+      saved.current = e.top;
+      grid.current?.redraw();
+    };
+
+    if (e.top === saved.current) {
+      return;
+    }
+    requestIdle(settle);
+  }, []);
+
+  const ~renderCell~ = (row: number, col: number) => {
+    const value = rows[row][columns[col].key];
+    return <Cell value={value} width={widths[col]} />;
+  };
+
+  return (
+    <GridView
+      ref={grid}
+      width={total}
+      onScroll={handleScroll}
+      cell={renderCell}
+    />
+  );
+}
+
+function ~Cell~({ value, width }: CellProps) {
+  const ~copy~ = () => {
+    clipboard.write(String(value));
+  };
+
+  return (
+    <div style={{ width }} onDoubleClick={copy}>
+      {format(value)}
+    </div>
+  );
+}
+
+function ~format~(value: unknown) {
+  if (value === null) return '';
+  if (typeof value === 'number') {
+    return value.toLocaleString('ru');
+  }
+  return String(value);
+}`;
+const MANY = (() => { const top = ['openFile', 'readChunk', 'saveFile', 'watchFolder', 'Toolbar', 'Tabs', 'Search', 'Minimap'], sub = [['check', 'retry'], [], ['draft', 'rename', 'tellAll'], ['onEvent'], ['handleClick', 'handleKey', 'renderIcon'], ['closeTab', 'moveTab'], ['matchLine', 'highlight', 'jump'], ['paintRow']]; let s = "import { bus } from './bus';\n\n"; top.forEach((n, i) => { s += `function ~${n}~(input: Input) {\n  const state = bus.get(input.id);\n`; sub[i].forEach((m, j) => { s += `\n  const ~${m}~ = (step: number) => {\n    if (!state) return;\n${'    state.push(step);\n'.repeat(1 + (i + j) % 4)}  };\n`; }); s += `\n  return state;\n}\n\n`; }); return s.trimEnd(); })();
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const paint = l => l.replace(/~(\w+)~|(\/\/.*)|('[^']*')|\b(import|from|type|const|let|export|function|if|for|of|return|typeof)\b|\b(null|\d+)\b|\b([A-Z]\w*|number|unknown)\b|(\w+)(?=\()|(\w+)|([^\w\s])/g, (m, e, c, s, k, n, t, f, x) => `<span class="${e || f ? 'f' : c ? 'cm' : s ? 's' : k ? 'k' : n ? 'n' : t ? 't' : x ? 'x' : 'o'}">${esc(e || m)}</span>`);
+
+let v = 0, many = false, F = [], lines = [], cur = 21, hov = -1, act = -1, top0 = 0, scr = 0, linkT = 0, CHW = 8.4;
+function load() {
+  document.body.classList.toggle('many', many); lines = (many ? MANY : FEW).split('\n'); F = []; const stack = [];
+  lines.forEach((l, i) => { const m = l.match(/~(\w+)~/), ind = l.search(/\S/); if (m) { let end = i; for (let j = i + 1; j < lines.length; j++) if (lines[j].search(/\S/) === ind && /^\s*\}/.test(lines[j])) { end = j; break; } while (stack.length && F[stack[stack.length - 1]].end < i) stack.pop(); F.push({ name: m[1], line: i, end, col: l.indexOf('~'), d: stack.length, p: stack.length ? stack[stack.length - 1] : -1, k: 0, lit: 0, x: null }); stack.push(F.length - 1); } });
+  $('ed').innerHTML = lines.map(l => `<div class="ln">${paint(l)}</div>`).join('');
+  $('ls').innerHTML = F.map((f, i) => `<button class="l d${f.d}" data-i="${i}">${f.name}<small>${f.line + 1}</small></button>`).join(''); F.forEach((f, i) => { f.el = $('ls').children[i]; f.w = f.el.offsetWidth - 14; f.len = f.end - f.line + 1; });
+  cur = Math.min(cur, lines.length - 1); go(cur, true);
+}
+function go(n, quick) { cur = Math.max(0, Math.min(lines.length - 1, n)); const vis = innerHeight * .74; if ((cur + 2) * LH - top0 > vis) top0 = (cur + 2) * LH - vis; if ((cur - 2) * LH < top0) top0 = Math.max(-46, (cur - 2) * LH); if (quick) scr = top0;
+  let a = -1; F.forEach((f, i) => { if (cur >= f.line && cur <= f.end) a = i; }); if (a !== act) { act = a; linkT = performance.now(); } marks(); }
+function jump(i) { const f = F[i]; cur = f.line; top0 = Math.max(-46, Math.min(f.line * LH - innerHeight * .24, Math.max(-46, lines.length * LH - innerHeight * .6))); go(f.line); linkT = performance.now(); }
+const sel = () => hov >= 0 ? hov : act, isUp = (i, s) => { for (let q = s; q >= 0; q = F[q].p) if (q === i) return true; return false; };
+function marks() { const s = sel(); F.forEach((f, i) => { f.el.classList.toggle('on', i === s); f.el.classList.toggle('up', i !== s && isUp(i, s)); }); }
+
+/* ---------- drawing ---------- */
+const cv = $('cv'), cx = cv.getContext('2d'); let W, H, D, last = 0, CL = 400, born = 0;
+const HUE = ['120,214,200', '126,170,255', '182,152,242'], WARM = '255,226,190', hs = i => { const q = Math.sin(i * 127.1 + 11.3) * 43758.5; return q - Math.floor(q); }, clamp = x => Math.min(1, Math.max(0, x)), ease = x => 1 - Math.pow(1 - clamp(x), 3), mix = (a, b, t) => a + (b - a) * t;
+const bez = (a, b, c, d, t) => { const u = 1 - t; return [0, 1].map(k => u * u * u * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t * t * t * d[k]); };
+const curve = (A, B, C, Z, g = 1, n = 26) => { const p = []; for (let k = 0; k <= n; k++) p.push(bez(A, B, C, Z, k / n * g)); return p; };
+function glow(x, y, r, c, a) { if (a < .01) return; const g = cx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${c},${a})`); g.addColorStop(1, `rgba(${c},0)`); cx.fillStyle = g; cx.fillRect(x - r, y - r, r * 2, r * 2); }
+function stroke(p, c, w, a0, a1) { cx.lineWidth = w; const S = 5; for (let i = 0; i + 1 < p.length; i += S) { cx.strokeStyle = `rgba(${c},${clamp(mix(a0, a1, i / p.length))})`; cx.beginPath(); for (let k = i; k <= Math.min(p.length - 1, i + S); k++) k === i ? cx.moveTo(...p[k]) : cx.lineTo(...p[k]); cx.stroke(); } }
+function whirl(X, Y, R, c, k, t, N, seed = 0) { for (let i = 0; i < N; i++) { const s = i + seed, s0 = hs(s) * 6.283 + t * (.2 + hs(s + 9) * .34), len = .7 + hs(s + 5) * 1.7, ro = .84 + hs(s + 2) * .24, p = []; for (let q = 0; q <= 15; q++) { const u = s0 + len * q / 15, d = R * (ro + .05 * Math.sin(u * 3 + s + t * .8)); p.push([X + Math.cos(u) * d, Y + Math.sin(u) * d]); } stroke(p, hs(s + 4) < .28 ? '232,246,250' : c, .8, .04 * k, .4 * k); } }
+function dot(x, y, c, k, hot, hollow) { if (hot) glow(x, y, 17, c, .55 * k); cx.beginPath(); cx.arc(x, y, hot ? 3.6 : 2.7, 0, 7); if (hollow && !hot) { cx.lineWidth = 1.2; cx.strokeStyle = `rgba(${c},${k})`; cx.stroke(); } else { cx.fillStyle = `rgba(${c},${k})`; cx.fill(); } }
+function run(p, c, t, n, k) { for (let i = 0; i < n; i++) { const f = (t * .32 + i / n + hs(i) * .1) % 1, q = p[Math.min(p.length - 1, Math.round(f * (p.length - 1)))]; glow(q[0], q[1], 7, WARM, .85 * k * Math.sin(f * Math.PI)); } }
+const col = f => HUE[Math.min(2, f.d)];
+
+/* each variant: place() gives a label its spot, draw() draws the light round it */
+const rows = (y0, x0, step) => { const n = F.length, sp = Math.min(36, (H - 74 - y0) / n); F.forEach((f, i) => { f.tx = x0 + f.d * step; f.ty = y0 + i * sp; f.ts = 1; f.ta = 1; }); };
+const stem = (f, i, t, k, hot, from, rail) => { const Z = [f.x - 15, f.y], p = curve(from, [rail, from[1] + (from[0] > Z[0] ? 0 : 6)], [rail - 6, mix(from[1], Z[1], .72)], Z, ease((t - born - i * .03) / .7)); stroke(p, col(f), hot ? 1.6 : 1, k * .75, k); return p; };
+const VAR = [
+  { /* 1 · ring: the file is a ring with the number of its functions, everything hangs from it */
+    place() { rows(214, 52, 24); this.X = Math.min(200, CL * .46); this.Y = 104; },
+    draw(t) { const { X, Y } = this, R = 50; cx.globalCompositeOperation = 'lighter'; glow(X, Y + R * .7, 66, HUE[0], .26); whirl(X, Y, R, HUE[0], 1, t, 100); F.forEach((f, i) => { const hot = f.lit > .5, k = mix(.30, 1, f.lit), S = f.p < 0 ? [X - R * .98, Y + 10] : [F[f.p].x - 15, F[f.p].y], p = stem(f, i, t, k, hot, S, f.p < 0 ? 24 : F[f.p].x - 19); if (hot) run(p, col(f), t, 1, f.lit); dot(f.x - 15, f.y, col(f), Math.max(.55, k), i === sel(), true); }); cx.globalCompositeOperation = 'source-over'; cx.fillStyle = '#fff'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.font = '300 33px "Avenir Next", "Helvetica Neue", system-ui, sans-serif'; cx.fillText(F.length, X, Y + 1); },
+    out: function () { const a = .5; return [this.X + Math.cos(a) * 50, this.Y + Math.sin(a) * 50]; } },
+  { /* 2 · orbits: every function is a whirl of its own, the longer the function the larger; inner ones hang on the outer */
+    place() { const r = f => (f.d ? 5 : 9) + Math.min(f.d ? 7 : 14, Math.sqrt(f.len) * (f.d ? 1.6 : 2.3)), all = F.reduce((s, f) => s + r(f) * 2 + 15, 0), q = Math.min(1, (H - 130) / all); let y = 50; F.forEach(f => { f.r = r(f) * Math.max(.62, q); y += f.r + 7.5 * q; f.ty = y; y += f.r + 7.5 * q; f.cx = 58 + f.d * 38; f.tx = f.cx + f.r + 17; f.ts = 1; f.ta = 1; }); },
+    draw(t) { cx.globalCompositeOperation = 'lighter'; const c0 = F.filter(f => f.d === 0); c0.forEach((f, i) => { if (!i) return; const a = c0[i - 1]; stroke(curve([a.cx - a.r * .7, a.y + a.r * .7], [a.cx - a.r - 14, a.y + a.r + 20], [f.cx - f.r - 14, f.y - f.r - 20], [f.cx - f.r * .7, f.y - f.r * .7]), HUE[0], .8, .3, .3); });
+      F.forEach((f, i) => { const s = i === sel(), k = mix(.72, 1.4, f.lit), R = f.r * (1 + .22 * (s ? f.lit : 0)); if (f.p >= 0) { const a = F[f.p]; for (let j = 0; j < 3; j++) { const p = curve([a.cx + a.r * (.1 + j * .16), a.y + a.r * .96], [a.cx + a.r * .1 + j * 3, f.y - 8], [f.cx - 30, f.y + (j - 1) * 3], [f.cx - R, f.y + (j - 1) * R * .3], ease((t - born - i * .03) / .7)); stroke(p, col(f), .8, k * .25, k * .6); if (f.lit > .5 && j === 1) run(p, col(f), t, 1, f.lit); } } if (f.lit > .1) glow(f.cx, f.y + R * .5, R * 2.1, col(f), .34 * f.lit); whirl(f.cx, f.y, R, col(f), k, t * (s ? 1.8 : .7), f.d ? 16 : 34, i * 30); }); cx.globalCompositeOperation = 'source-over'; },
+    out() { return after(); } },
+  { /* 3 · braid: every function has its strand; they go down together and leave one by one */
+    place() { rows(92, 92, 26); },
+    draw(t) { cx.globalCompositeOperation = 'lighter'; const y0 = 30, x0 = 38; glow(x0, y0, 30, HUE[0], .5); F.forEach((f, i) => { const k = mix(.20, 1, f.lit), hot = f.lit > .5, up = [], bend = Math.min(26, (f.y - y0) * .5), g = ease((t - born - i * .025) / .9); for (let q = f.p; q >= 0; q = F[q].p) up.push(F[q].y); for (let j = 0; j < (hot ? 4 : 2); j++) { const s = i * 7 + j, pts = [], Y1 = f.y - bend, n = Math.max(12, Math.round((Y1 - y0) / 4)); for (let q = 0; q <= n * g; q++) { const y = mix(y0, Y1, q / n), off = up.reduce((a, P) => { const z = clamp((y - P + 12) / 30); return a + z * z * (3 - 2 * z); }, 0), tight = Math.sin(clamp((y - y0) / 60) * 1.57); pts.push([x0 + off * 26 + Math.sin(y * .021 + s * 2.4 + t * .35) * 9 * tight * (1 - Math.min(1, off) * .6), y]); } if (g > .97) { const A = pts[pts.length - 1]; pts.push(...curve(A, [A[0], f.y - 4], [f.x - 40, f.y], [f.x - 15, f.y], 1, 14)); if (hot && j === 0) run(pts, col(f), t, 2, f.lit); } stroke(pts, hs(s) < .2 ? '225,240,246' : col(f), hot && !j ? 1.5 : .8, k * .3, k * (j ? .55 : 1)); } dot(f.x - 15, f.y, col(f), Math.max(.5, k), i === sel(), true); }); cx.globalCompositeOperation = 'source-over'; },
+    out() { return after(); } },
+  { /* 4 · dial: a great wheel at the edge of the window; it turns so that your function always stands in the middle, larger than the rest */
+    place() { const R = Math.max(420, H * .62), step = many ? .066 : .092; this.R = R; this.cx = 84 - R; this.cy = H * .44; this.pos = this.pos === undefined ? Math.max(0, act) : this.pos; F.forEach((f, i) => { const u = (i - this.pos) * step, d = Math.abs(i - this.pos); f.dx = this.cx + Math.cos(u) * R; f.dy = this.cy + Math.sin(u) * R; f.tx = f.dx + 28 + f.d * 16; f.ty = f.dy; f.ts = .92 + .62 * Math.exp(-d * d / 1.1); f.ta = clamp(1.15 - d * (many ? .085 : .11)) * clamp((f.dy - 12) / 40) * clamp((H - 60 - f.dy) / 40); f.snap = true; }); },
+    step(dt) { const z = Math.max(0, act); this.pos = still ? z : mix(this.pos === undefined ? z : this.pos, z, 1 - Math.exp(-dt * 7)); this.place(); },
+    draw(t) { cx.globalCompositeOperation = 'lighter'; const { R, cy } = this, X = this.cx, A = Math.asin(Math.min(1, (H * .5) / R)) + .1; for (let i = 0; i < 70; i++) { const w = .25 + hs(i + 5) * .7, sp = (hs(i + 8) < .5 ? -1 : 1) * (.012 + hs(i + 9) * .03), u0 = -A - w + ((hs(i) * (2 * A + w) + t * sp + this.pos * -.03) % (2 * A + w) + 2 * A + w) % (2 * A + w), rr = R + (hs(i + 2) - .5) * 15, p = []; for (let q = 0; q <= 20; q++) { const u = u0 + w * q / 20, r = rr + Math.sin(u * 9 + i + t * .5) * 2.4; p.push([X + Math.cos(u) * r, cy + Math.sin(u) * r]); } stroke(p, hs(i + 4) < .22 ? '232,246,250' : HUE[i % 9 === 0 ? 1 : 0], .8, .03, .34); } glow(X + R, cy, 54, HUE[0], .34);
+      F.forEach((f, i) => { if (f.a < .03) return; const c = col(f), k = f.a * mix(.55, 1, f.lit); stroke(curve([f.dx, f.dy], [f.dx + 9, f.dy], [f.x - 22, f.y], [f.x - 9, f.y], 1, 10), c, i === act ? 1.6 : 1, k, k * .5); dot(f.dx, f.dy, c, k, i === sel(), true); }); cx.globalCompositeOperation = 'source-over'; },
+    out() { return after(); } },
+  { /* 5 · cocoons: the file from top to bottom, a function is wound with thread over as many lines as it really takes; the spark is your line */
+    place() { const y0 = 46, y1 = H - 78, S = (y1 - y0) / lines.length; this.at = n => y0 + n * S; let low = 26; F.forEach(f => { f.a0 = this.at(f.line); f.a1 = this.at(f.end + 1); f.tx = 142 + f.d * 22; f.ty = Math.max(low, f.a0 + Math.min(14, (f.a1 - f.a0) / 2)); low = f.ty + (many ? 18 : 25); f.ts = 1; f.ta = 1; }); let hi = H - 66; for (let i = F.length - 1; i >= 0; i--) { F[i].ty = Math.min(F[i].ty, hi); hi = F[i].ty - (many ? 18 : 25); } },
+    draw(t) { cx.globalCompositeOperation = 'lighter'; const X = 74; stroke([[X, this.at(0) - 10], [X, H * .5], [X, this.at(lines.length) + 6]], HUE[0], .8, .25, .25); F.forEach((f, i) => { const k = mix(.36, 1.1, f.lit), h = f.a1 - f.a0, w = (f.d ? 7 : 14) + Math.min(f.d ? 13 : 26, h * (f.d ? .16 : .09)), n = f.d ? 9 : 17; if (f.lit > .1) glow(X, (f.a0 + f.a1) / 2, Math.min(90, h * .6 + 12), col(f), .2 * f.lit); for (let j = 0; j < n; j++) { const s = i * 20 + j, p = [], N = Math.max(8, Math.min(44, Math.round(h / 6))); for (let q = 0; q <= N; q++) { const u = q / N; p.push([X + Math.sin(j / n * 6.283 + t * (.22 + (i === sel() ? .3 : 0)) + u * 2.6) * w * Math.pow(Math.sin(Math.PI * u), .62), mix(f.a0, f.a1, u)]); } stroke(p, hs(s) < .22 ? '232,246,250' : col(f), .8, .42 * k, .42 * k); }
+        const Z = [f.x - 12, f.y], A = [X + w * .8, clampY(f.y, f.a0 + h * .2, f.a1 - h * .2)]; stroke(curve(A, [A[0] + 16, A[1]], [Z[0] - 18, Z[1]], Z, 1, 14), col(f), 1, k * .3, k * .8); dot(Z[0], Z[1], col(f), Math.max(.5, k), i === sel(), true); }); const y = this.at((scrCur + .5)); glow(X, y, 26, WARM, .9); cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(X, y, 2.6, 0, 7); cx.fill(); cx.globalCompositeOperation = 'source-over'; },
+    out() { return after(); } },
+];
+const clampY = (y, a, b) => Math.min(b, Math.max(a, y)), after = () => { const f = F[sel()]; return f && [f.x + f.w * f.s + 14, f.y]; };
+let scrCur = 21;
+function link(t, now) { const s = sel(); if (s < 0) return; const f = F[s], A = VAR[v].out(); if (!A) return; const fresh = hov >= 0 ? 1 : mix(.16, 1, 1 - clamp((now - linkT - 1500) / 900)), k = fresh * f.lit, c = col(f), y = f.line * LH + LH / 2 - scr, inside = y > 40 && y < H * .8, w = f.name.length * CHW, X = CL + f.col * CHW, Z = inside ? [X - 17, y] : [CL - 64, y < 60 ? 24 : H * .84]; if (k < .03) return; cx.globalCompositeOperation = 'lighter';
+  const m = Math.max(A[0] + 40, CL - 80); for (let i = 0; i < 4; i++) { const p = curve([A[0], A[1] + (i - 1.5) * 1.6], [m, A[1] + Math.sin(t + i) * 5], [m - 6, Z[1] + Math.sin(t * .8 + i * 2) * 6], [Z[0], Z[1] + (i - 1.5) * 1.8], ease((now - linkT) / 650 - i * .04 + (hov >= 0 ? .5 : 0)), 34); stroke(p, c, .9, k * .55, k * (inside ? .75 : .05)); if (!i && k > .5) run(p, c, t, 2, k); }
+  if (inside) { cx.save(); cx.translate(X + w / 2, y); const rx = w / 2 + 17, n = 44; cx.shadowColor = `rgb(${c})`; for (const [ph, len, lw, bl] of [[0, 2.5, 2.1, 13], [3.3, 1.4, 1, 4]]) { cx.shadowBlur = bl * k; const a = t * .4 + ph; for (let i = 0; i < n; i++) { const q = Math.sin(Math.PI * i / n), u = a + len * i / n; cx.strokeStyle = `rgba(${ph ? c : '226,248,250'},${q * k})`; cx.lineWidth = lw * (.35 + q * .8); cx.beginPath(); cx.ellipse(0, 0, rx, 18, 0, u, u + len / n + .02); cx.stroke(); } } cx.shadowBlur = 0; cx.strokeStyle = `rgba(${c},${.2 * k})`; cx.lineWidth = 1; cx.beginPath(); cx.ellipse(0, 0, rx, 18, 0, 0, 7); cx.stroke(); cx.restore(); } cx.globalCompositeOperation = 'source-over'; }
+/* the ruler with its lens, as in the editor */
+function ruler() { const x0 = CL - 26, yc = scrCur * LH + LH / 2 - scr, X = y => x0 - 38 * Math.exp(-Math.pow((y - yc) / 92, 2)); const fade = y => clamp((y - 8) / 50) * clamp((H * .9 - y) / (H * .18)); cx.lineCap = 'round'; for (let y = yc - 180; y < yc + 180; y += 8) { cx.strokeStyle = `rgba(240,160,90,${.75 * Math.exp(-Math.pow((y - yc) / 105, 2)) * fade(y)})`; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(X(y), y); cx.lineTo(X(y + 8), y + 8); cx.stroke(); } cx.textAlign = 'right'; cx.textBaseline = 'middle';
+  for (let i = Math.max(0, Math.floor(scr / LH)); i < lines.length; i++) { const y = i * LH + LH / 2 - scr; if (y > H * .92) break; const d = Math.abs(y - yc) / LH, big = Math.exp(-d * d / 1.1), five = (i + 1) % 5 === 0, on = i === cur, a = fade(y); if (a < .02) continue; cx.strokeStyle = `rgba(240,160,90,${a * mix(five ? .8 : .45, 1, big)})`; cx.lineWidth = 1 + big; cx.beginPath(); cx.moveTo(X(y), y); cx.lineTo(X(y) - (five || on ? 14 : 7) - big * 8, y); cx.stroke(); if (on || five && d > 1.4) { cx.fillStyle = on ? `rgba(255,240,225,${a})` : `rgba(130,150,162,${a * .9})`; cx.font = `${mix(11, 18, on ? big : 0)}px "Azeret Mono", "SF Mono", Menlo, monospace`; cx.fillText(i + 1, X(y) - 22 - big * 8, y + .5); } } }
+function tick(now) { requestAnimationFrame(tick); if (document.hidden) return; const dt = Math.min(.05, (now - last) / 1000); last = now; const t = still ? 3 : now / 1000, e = q => still ? 1 : 1 - Math.exp(-dt * q); scr = mix(scr, top0, e(11)); scrCur = mix(scrCur, cur, e(14)); $('ed').style.transform = `translateY(${-scr}px)`;
+  const B = VAR[v]; if (B.step) B.step(dt); const s = sel(); F.forEach((f, i) => { const z = i === s ? 1 : isUp(i, s) ? .62 : 0; f.lit = mix(f.lit, z, e(9)); const q = f.x === null || f.snap ? 1 : e(10); f.x = f.x === null ? f.tx : mix(f.x, f.tx, q); f.y = f.y === undefined || q === 1 ? f.ty : mix(f.y, f.ty, q); f.s = q === 1 ? f.ts : mix(f.s, f.ts, q); f.a = f.ta; f.el.style.transform = `translate(${f.x.toFixed(1)}px,${(f.y - f.el.offsetHeight / 2).toFixed(1)}px) scale(${f.s.toFixed(3)})`; f.el.style.opacity = f.a.toFixed(2); f.el.style.pointerEvents = f.a < .15 ? 'none' : ''; });
+  cx.clearRect(0, 0, W, H); cx.lineCap = 'round'; ruler(); B.draw(t); link(t, now); }
+function size() { W = innerWidth; H = innerHeight; D = Math.min(2, devicePixelRatio || 1); cv.width = W * D; cv.height = H * D; cx.setTransform(D, 0, 0, D, 0, 0); CL = $('win').getBoundingClientRect().left; const q = document.createElement('span'); q.textContent = '0'.repeat(200); q.style.cssText = 'position:absolute;visibility:hidden'; $('ed').append(q); CHW = q.getBoundingClientRect().width / 200; q.remove(); lay(true); go(cur, true); }
+function lay(fresh) { F.forEach(f => { f.snap = false; if (fresh) f.x = null, f.y = undefined; }); VAR[v].place(); }
+function pick(i) { v = i; hov = -1; born = performance.now() / 1000; linkT = performance.now(); lay(false); marks(); document.querySelectorAll('.sw [data-v]').forEach((b, j) => { b.classList.toggle('on', j === v); b.setAttribute('aria-pressed', j === v); }); }
+function toggleMany() { many = !many; cur = many ? 30 : 21; top0 = scr = 0; act = -1; load(); VAR[3].pos = undefined; lay(true); linkT = performance.now(); document.querySelector('[data-m]').classList.toggle('on', many); }
+document.querySelector('.sw').innerHTML = V.map((n, i) => `<button data-v="${i}">${i + 1} ${n}</button>`).join('') + '<button class="g" data-m>M много функций</button><span>↑ ↓ или колесо – ходить по коду</span>';
+document.querySelector('.sw').onclick = e => { const b = e.target.closest('button'); if (!b) return; 'v' in b.dataset ? pick(+b.dataset.v) : toggleMany(); b.blur(); };
+$('ls').onmouseover = e => { const b = e.target.closest('.l'); if (b && hov !== +b.dataset.i) { hov = +b.dataset.i; linkT = performance.now(); marks(); } }; $('ls').onmouseout = e => { if (!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest('.l')) { hov = -1; linkT = performance.now() - 1500; marks(); } };
+$('ls').onclick = e => { const b = e.target.closest('.l'); if (b) { jump(+b.dataset.i); b.blur(); } };
+$('win').onclick = e => go(Math.floor((e.clientY + scr) / LH)); let acc = 0; addEventListener('wheel', e => { acc += e.deltaY; const n = Math.trunc(acc / 26); if (n) { acc -= n * 26; go(cur + n); } }, { passive: true });
+addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) return; if (/^Digit[1-5]$/.test(e.code)) pick(+e.code[5] - 1); else if (e.code === 'KeyM' && !e.repeat) toggleMany(); else if (e.code === 'ArrowDown') { e.preventDefault(); go(cur + 1); } else if (e.code === 'ArrowUp') { e.preventDefault(); go(cur - 1); } });
+addEventListener('resize', size); load(); size(); pick(0); requestAnimationFrame(tick); if (document.fonts) document.fonts.ready.then(() => { F.forEach(f => { f.w = f.el.offsetWidth - 14; }); size(); });
+})();
+</script>
+</body>
+</html>
