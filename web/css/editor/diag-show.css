@@ -2,7 +2,11 @@
 :is(#dgShow, #dgDot).error, #dgShow .error { --c: 255, 118, 92; } :is(#dgShow, #dgDot).warn, #dgShow .warn { --c: 255, 206, 84; }
 /* the small ring: under the lower left corner of the code, never on it; the box of the tree ends with the code, so they never meet */
 #dgDot { position: absolute; left: -34px; top: calc(100% + 6px); width: 22px; height: 22px; border-radius: 50%; opacity: .5; transition: opacity .12s; cursor: pointer; user-select: none; }
-#dgDot:hover { opacity: 1; } html:is(.dg-peek, .dg-show) #dgDot { opacity: 0; } html.dg-show #dgDot { pointer-events: none; }
+#dgDot:hover { opacity: 1; }
+/* the last error is gone: one green flash, then the script takes the ring away */
+#dgDot.ok { --c: 95, 224, 181; opacity: 0; transition: none; pointer-events: none; background: radial-gradient(closest-side, rgba(var(--c), .45), rgba(var(--c), .12)); box-shadow: 0 0 16px 3px rgba(var(--c), .6); animation: dgOk .6s ease-out; }
+@keyframes dgOk { 0% { opacity: 0; transform: scale(.8); } 35% { opacity: 1; transform: scale(1.35); } 100% { opacity: 0; transform: scale(1); } }
+html:is(.dg-peek, .dg-show) #dgDot { opacity: 0; } html.dg-show #dgDot { pointer-events: none; }
 @media (max-width: 860px) { #dgDot { left: 0; } }   /* no strip left of the code there */
 html.edfull #dgDot { left: var(--edpx); top: auto; bottom: 4px; }
 :is(#dgDot, #dgRing) i { position: absolute; inset: -15.4%; background: center / 100% 100% no-repeat; pointer-events: none; }   /* the art is 136 px for a ring of 104 */

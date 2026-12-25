@@ -12,7 +12,9 @@ const DG_EXT = /\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/i, DG_SRC = ['ts', 'lint'], D
 function dgSaved(d, text) {                                                               // save() (docs.js), when the server has the text
   if (!DG_EXT.test(d.path)) return;
   const o = d.dg, keep = src => (o && o[src] || []).filter(m => o.edit < 0 || m.line - 1 < o.edit);   // what was in view stays until its answer comes
-  d.dg = { text, mtime: d.mtime, ts: keep('ts'), lint: keep('lint'), edit: -1, at: o ? o.at : 0, by: null, show: d === cur, left: DG_SRC.length, t0: performance.now() };   // left: sources that have not answered; show: he saved the file he looks at
+  d.dg = { text, mtime: d.mtime, ts: keep('ts'), lint: keep('lint'), edit: -1, at: o ? o.at : 0, by: null, show: d === cur, left: DG_SRC.length, t0: performance.now(),
+    got: [], had: !!o && !!(o.by || o.had && o.got.length < DG_SRC.length) };              // left: sources that have not answered; got: those with a fresh answer; show: he saved the file he looks at; had: there were errors before this save, or nobody has said yet that they are gone
+  if (typeof dgMark === 'function') dgMark(d.dg);                                          // diag-show.js: where he is now
   dgIndex(d.dg); if (d === cur) queueDraw();
   for (const src of DG_SRC) dgAsk(d, d.dg, src, 0);
 }
@@ -23,6 +25,7 @@ function dgAsk(d, dg, src, tries, full) {                                       
     if (!full && r.mtime !== dg.mtime) return dgAsk(d, dg, src, tries, true);              // the answer is not about the saved text: written over since, or a server that does not read the file
     if (r.state === 'starting' && tries < 3) { setTimeout(() => d.dg === dg && dgAsk(d, dg, src, tries + 1, full), 1500); return; }
     if (r.state === 'busy') return dgCame(d, dg);                                                        // no news: what is shown stays
+    if (r.state !== 'starting' && r.state !== 'stale' && !r.err) dg.got.push(src);         // it has read the saved text: an empty list means no errors
     dg[src] = r.items || []; dg.at = performance.now(); dgIndex(dg);
     if (d === cur) queueDraw();
     dgCame(d, dg);
@@ -42,6 +45,11 @@ function dgIndex(dg) {                                                          
   for (const list of by.values()) list.sort(heavy);
   dg.all = all.sort((a, b) => a.line - b.line || heavy(a, b)).filter(m => { const k = m.line + ' ' + m.col + ' ' + m.short; return !seen.has(k) && seen.add(k); });   // the same phrase twice at one place (TypeScript and ESLint) is one
   dg.by = by.size ? by : null;
+}
+function dgFreshList(dg) {                                                                 // of the fresh answers only: a source that did not answer keeps its errors of the save before in the code, not here
+  if (dg.got.length === DG_SRC.length) return dgList(dg);
+  const f = {}; for (const src of dg.got) f[src] = dg[src];
+  dgIndex(f); return f.all;
 }
 function dgList(dg) {                                                                      // the messages an edit has not taken away; the same array until the answers or the edit change
   if (!dg || !dg.by) return [];

@@ -7,24 +7,29 @@
 // frames. What moves is opacity / transform / rotate of ready nodes (css/editor/diag-show.css): the ring's two halves, the arc of the oval, the spark.
 // One timer, dgTm: how long the picture stays, then the fade. The layer lies over everything of the editor and takes the mouse by its texts only; at rest it is empty.
 const DG_WIRES = 3, DG_R = 52, DG_MAX = 6, DG_STEP = 40;                                   // threads of one error; the ring's radius; phrases of the show and the px from one to the next
-const DG_T = { hold: 6000, linger: 2000, late: 2500 };                                     // ms: the show with nobody touching it; after the mouse has left an error or a text; answers later than that bring no show
+const DG_T = { hold: 6000, linger: 2000, late: 15000 };                                     // ms: the show with nobody touching it; after the mouse has left an error or a text; answers later than that bring no show, nor do any after he has gone on (dgStay)
 const dgEl = (tag, id) => { const e = document.createElement(tag); e.id = id; return e; };
-let dgLayer = null, dgDot = null, dgDotWas = '', dgTm = 0, dgFresh = null;                  // dgFresh: the answers whose show waits for the next draw
+let dgLayer = null, dgDot = null, dgDotWas = '', dgTm = 0, dgFresh = null, dgGreen = null;   // dgFresh: the answers whose show waits for the next draw; dgGreen: the answers «no errors any more» while the ring flashes about them
 let dgOn = null, dgIn = null, dgHeld = null;                                               // dgOn: what is shown, {m} or {items, i: the open phrase, ty, till}, with {doc, by, edit}; dgIn: the error the mouse is on, in the code or by its text; dgHeld: put away by a key or a click, quiet till the mouse leaves its place
 
 function dgDotSync() {                                                                     // after each draw(): the count; one comparison when nothing changed
-  const dg = cur && cur.dg, list = dgList(dg), key = list.length ? (list.some(m => m.sev === 'error') ? 'error ' : 'warn ') + list.length : '';
+  const dg = cur && cur.dg, list = dgList(dg), f = dgFresh, now = f && f === dg && dg.edit < 0 && !cur.dirty && !gitOpen && $('pal').hidden && $('peek').hidden; dgFresh = null;
+  if (cur !== dgDoc) { dgDoc = cur; dgActs++; }
+  if (dgGreen !== dg) dgGreen = null;                                                        // another file, another save
+  if (now && !dg.by && !matchMedia('(prefers-reduced-motion: reduce)').matches) dgGreen = dg;
+  const key = list.length ? (list.some(m => m.sev === 'error') ? 'error ' : 'warn ') + list.length : dg && dg === dgGreen ? 'ok ' : '';
   if (dgOn && (dgOn.doc !== cur || !dg || dgOn.by !== dg.by || dgOn.edit !== dg.edit)) dgOff();
   if (key !== dgDotWas) {
     dgDotWas = key;
     if (!key) { dgDot.remove(); dgDot = null; }
     else {
-      if (!dgDot) { dgDot = dgEl('div', 'dgDot'); dgDot.addEventListener('mousedown', e => e.preventDefault()); dgDot.addEventListener('click', dgShowAll); $('ed').appendChild(dgDot); }   // the focus stays in the code
+      if (!dgDot) { dgDot = dgEl('div', 'dgDot'); dgDot.addEventListener('mousedown', e => e.preventDefault()); dgDot.addEventListener('click', () => dgShowAll()); for (const t of ['animationend', 'animationcancel']) dgDot.addEventListener(t, dgGreenEnd); $('ed').appendChild(dgDot); }   // the focus stays in the code
       const [sev, n] = key.split(' '); dgDot.className = sev; dgDot.innerHTML = dgRingHtml(sev) + `<b>${n}</b>`;
     }
   }
-  if (dgFresh) { const f = dgFresh; dgFresh = null; if (f === dg && dg.edit < 0 && !cur.dirty && !gitOpen && $('pal').hidden && $('peek').hidden) dgShowAll(); }
+  if (now && dg.by && dgStay(dg)) dgShowAll(dgFreshList(dg));
 }
+const dgGreenEnd = () => { if (dgGreen) { dgGreen = null; dgDotSync(); } };                  // the flash is over, or its ring was hidden: the ring goes
 function dgRingHtml(sev) {                                                                 // the two halves of the ring; without diag-ring.js — two plain circles
   const a = typeof dgRingArt === 'function' ? dgRingArt(sev) : null;
   return a ? `<i style="background-image:url(${a.a})"></i><i style="background-image:url(${a.b})"></i>` : '<i class="plain"></i><i class="plain"></i>';
@@ -64,7 +69,7 @@ function dgLay(list, all) {                                                     
   const ways = got.d.filter(w => w.length).map(w => { const q = w[0].match(/-?[\d.]+/g).map(Number); return Array.from({ length: 13 }, (_, s) => { const t = s / 12, v = 1 - t; return [0, 1].map(o => v * v * v * q[o] + 3 * v * v * t * q[o + 2] + 3 * v * t * t * q[o + 4] + t * t * t * q[o + 6]); }); });   // a spark goes along a thread of each error
   if (all && list.length > items.length) texts += `<div class="dg-rest" style="top:${ty + items.length * DG_STEP}px">ещё ${list.length - items.length}</div>`;
   const html = `<div style="--st:${st}ms;--dgw:${col - 116}px">` + (over ? '<div id="dgBack"></div>' : '') + `<div id="dgWay" style="transform-origin:${x}px ${y}px">${got.html}</div>` + ovals
-    + `<div id="dgRing" style="left:${x - DG_R}px;top:${y - DG_R}px;--fx:${(d.left + 11 - x).toFixed(0)}px;--fy:${(d.top + 11 - y).toFixed(0)}px"><em style="background:${art.glow || 'none'}"></em>${dgRingHtml(sev)}<b>${dgList(cur.dg).length}</b></div>` + texts
+    + `<div id="dgRing" style="left:${x - DG_R}px;top:${y - DG_R}px;--fx:${(d.left + 11 - x).toFixed(0)}px;--fy:${(d.top + 11 - y).toFixed(0)}px"><em style="background:${art.glow || 'none'}"></em>${dgRingHtml(sev)}<b>${all ? list.length : dgList(cur.dg).length}</b></div>` + texts
     + (all ? '' : `<div class="dg-end" style="left:34px;top:${ty + 11}px"></div>`) + `<div id="dgFull" style="top:${ty}px;max-height:${Math.max(60, innerHeight - ty - 16)}px">${all ? '' : dgFullHtml(list[0])}</div>` + ways.map(() => '<div class="dg-sp"></div>').join('') + '</div>';
   return { html, sev, items, ways, ty };
 }
@@ -76,6 +81,7 @@ function dgPut(lay, on) {                                                       
     dgLayer.addEventListener('mouseover', e => { if (!dgOn) return; const p = e.target.closest('.dg-ph'); if (p) dgEnter(dgOn.items[p.dataset.i]); else if (dgOn.m && e.target.closest('#dgFull')) dgEnter(dgOn.m); });
     dgLayer.addEventListener('mouseleave', dgLeave);
     dgLayer.addEventListener('mousedown', e => e.preventDefault());                        // the focus stays in the code
+    dgLayer.addEventListener('wheel', e => { if (e.ctrlKey) return; const u = e.deltaMode === 1 ? LH : 1; edBody.scrollTop += e.deltaY * u; edBody.scrollLeft += e.deltaX * u; }, { passive: true });   // over the texts the wheel is the code's; the scroll takes the picture away (dgMoved)
     dgLayer.addEventListener('click', e => { const p = dgOn && e.target.closest('.dg-ph'); if (p) dgGo(dgOn.items[p.dataset.i]); });
   }
   const root = document.documentElement.classList, box = dgBox();                          // read before the writes
@@ -91,7 +97,7 @@ function dgOff() {                                                              
   dgWait(140, () => { dgLayer.textContent = ''; });
 }
 const dgWait = (ms, f = dgOff) => { clearTimeout(dgTm); dgTm = setTimeout(f, ms); };
-const dgHush = () => { if (dgOn) { dgHeld = dgIn; dgOff(); } };                             // a key or a click: he is at the code now
+const dgHush = () => { dgActs++; if (dgOn) { dgHeld = dgIn; dgOff(); } };                             // a key or a click: he is at the code now
 const dgEsc = e => {                                                                       // on the window while a picture stands; the show takes the key, but never from a program in the terminal or a field
   if (e.key !== 'Escape') return; const own = dgOn && dgOn.items && [ta, document.body].includes(document.activeElement);
   dgHush(); if (own) { e.preventDefault(); e.stopImmediatePropagation(); }
@@ -113,13 +119,17 @@ function dgPeek(at) {                                                           
   if (dgOn && dgOn.m === m) { if (!dgIn) dgEnter(m); return; }
   clearTimeout(dgTm); dgPut(dgLay([src.line - 1 >= hlTop ? src : Object.assign({}, m, { short: src.short })]), { m }); dgIn = m;   // over several lines and its first is out of view: the oval is on the line under the mouse
 }
-function dgShowAll() {                                                                     // the whole show
-  const list = dgList(cur && cur.dg); if (!list.length) return;
+function dgShowAll(list = dgList(cur && cur.dg)) {                                         // the whole show; list: after a save, the fresh answers
+  if (!list.length) return;
   const lay = dgLay(list, true); dgPut(lay, { items: lay.items, i: -1, ty: lay.ty, till: performance.now() + DG_T.hold });
   dgIn = dgHeld = null; dgWait(DG_T.hold);
 }
-function dgShowFresh(d, dg) {                                                              // diag.js: both sources have answered about a save; the show comes with the draw of these answers
-  if (d === cur && dg.show && dg.by && performance.now() - dg.t0 <= DG_T.late) { dgFresh = dg; queueDraw(); }
+/* has he stayed where he was at the save: no key or click in the code, no other file, no scroll; by what he does, the services may take seconds */
+let dgActs = 0, dgDoc = null;                                                              // dgActs: keys and clicks in the code, changes of the file
+const dgMark = dg => { dg.at0 = [dgActs, edBody.scrollTop, edBody.scrollLeft].join(); };
+const dgStay = dg => dg.at0 === [dgActs, edBody.scrollTop, edBody.scrollLeft].join();
+function dgShowFresh(d, dg) {                                                              // diag.js: both sources have said their last word about a save; the show, or the green flash when the last error is gone, comes with the draw of these answers
+  if (d === cur && dg.show && (dg.by ? dgStay(dg) && performance.now() - dg.t0 <= DG_T.late : dg.had && dg.got.length === DG_SRC.length)) { dgFresh = dg; queueDraw(); }
 }
 function dgOpen(i) {                                                                       // phrase i in full over the list, -1: none; the list itself never moves
   if (dgOn.i === i) return;
