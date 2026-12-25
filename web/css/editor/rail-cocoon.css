@@ -1,0 +1,7 @@
+/* the cocoons of the tree (js/editor/rail-cocoon.js): two still canvases and the spark of the caret's line, in the scrolled list under the rows.
+   The sizes and the margin of the list for the glow are set by the script; the box is clipped, so the spark never makes the list longer. */
+#rcArt { position: absolute; left: 0; top: 0; overflow: hidden; pointer-events: none; }
+#rcArt canvas { position: absolute; left: 0; top: 0; }
+#rcSpark { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; background: radial-gradient(circle closest-side, rgba(255,226,190,.9), rgba(255,226,190,0)); transition: transform .12s ease-out; }
+#rcSpark::after { content: ""; position: absolute; left: 23.4px; top: 23.4px; width: 5.2px; height: 5.2px; border-radius: 50%; background: #fff; }
+@media (prefers-reduced-motion: reduce) { #rcSpark { transition: none; } }

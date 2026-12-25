@@ -3,7 +3,7 @@
    taller than that window. The mouse is taken by the names and the numbers only, all the rest of the box is the menu's. The whole window: on the left, the code moved right by its width.
    No plate: no ground, frame or corners. Two smaller views: the golden rain (#railRain) behind the names, quieter at them (#railShade, a still canvas over it), and a dark edge of the letters.
    The whole window: no rain, a soft dark along the silhouette of the tree (#railVeil, a still canvas). All painted by rail-panel.js, none takes the mouse.
-   The box is as tall as its tree (--rph from rail-panel.js); the lit path is a brighter, thicker stroke with a faint wide one over it, and a glow on the current dot, set at once. */
+   The box is as tall as its tree (--rph from rail-panel.js); the cocoons left of the names: rail-cocoon.css. */
 #rail { --railw: 284px; --row: 34px; position: absolute; z-index: 5; width: var(--railw);
   display: flex; flex-direction: column; box-sizing: border-box; padding: 0 9px 11px 0; }   /* the top and left paddings: RP.TOP, RP.LEFT in rail-panel.js */
 /* the two smaller views. --edb: the height of the code window as it is (rail-panel.js; a short file has a lower one than --edh); --edt: its top (.ed, code.css). 19% - 22px is where the
@@ -23,27 +23,16 @@ html.edfull #railShade { display: none; }
 #railList { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain;
   -webkit-mask: linear-gradient(transparent, #000 6px, #000 calc(100% - 10px), transparent); mask: linear-gradient(transparent, #000 6px, #000 calc(100% - 10px), transparent); }
 #railList::-webkit-scrollbar { display: none; }
-/* the branches: cubic curves, thinner with depth (stroke-width from rail-panel.js); the lit path is the line brighter plus a wider faint line over it (.gl), no filter */
-#railWire { position: absolute; left: 0; top: 0; width: 100%; pointer-events: none; overflow: visible; }
-#railWire path { fill: none; stroke: var(--c, var(--lv1)); stroke-opacity: .65; stroke-linecap: round; }
-#railWire path.sp { stroke: var(--lv1); stroke-opacity: .22; stroke-width: 1.4; }
-#railWire path.gl { stroke-width: 5; stroke-opacity: 0; }
-#railWire path.hot { stroke-opacity: 1; stroke-width: 2.4; }
-#railWire path.hot + path.gl { stroke-opacity: .16; }
-/* a node: the name, the line number under it, quiet; each row a few px off the ruler of its level (--j) */
+/* a node: the name, the line number under it, quiet; --rc-nx, --rc-ds: the start of the names of the top level and the step of a level (rail-cocoon.js) */
 .rp-it { position: relative; display: flex; flex-direction: column; justify-content: flex-start; height: var(--row); box-sizing: border-box;
-  padding: 1px 6px 0 calc(var(--d) * 18px + 20px + var(--j, 0px)); white-space: nowrap; cursor: var(--mcp, pointer); }
-.rp-it .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 17px; color: #9fb4b6; font: calc((11.5px - var(--d) * .5px) * .935) var(--mono); letter-spacing: calc(.04em + var(--d) * .01em);
+  padding: 1px 6px 0 calc(var(--rc-nx, 40px) + var(--d) * var(--rc-ds, 12px)); white-space: nowrap; cursor: var(--mcp, pointer); }
+.rp-it .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 17px; color: #a5b5bc; font: calc((11.5px - var(--d) * .5px) * .935) var(--mono); letter-spacing: calc(.04em + var(--d) * .01em);
   transition: color .15s; }
-.rp-it[data-d="0"] .nm { font: 500 9.8px var(--caps); letter-spacing: .26em; text-transform: uppercase; color: #c3d6d5; }
-.rp-it .ln { line-height: 11.5px; font: 7.9px var(--mono); letter-spacing: .22em; color: #3f5260; transition: color .15s; }
-.rp-it::before { content: ""; position: absolute; left: calc(var(--d) * 18px + 6.5px + var(--j, 0px)); top: 6.5px; width: 4px; height: 4px; border-radius: 50%;
-  border: 1px solid var(--c); background: #070c12; z-index: 1; opacity: 1; }
-.rp-it:hover .nm { color: #e8f4f2; } .rp-it:hover .ln { color: #627a88; }
-.rp-it.anc .nm { color: #d4e5e3; }
-.rp-it.anc::before { background: color-mix(in srgb, var(--c) 40%, #070c12); opacity: 1; }
-.rp-it.cur::before { background: var(--c); transform: scale(1.4); box-shadow: 0 0 7px var(--c); opacity: 1; }
-.rp-it.cur .nm { color: #fff; text-shadow: 0 0 10px color-mix(in srgb, var(--c) 90%, transparent); } .rp-it.cur .ln { color: var(--c); }
+.rp-it[data-d="0"] .nm { font: 500 9.8px var(--caps); letter-spacing: .26em; text-transform: uppercase; }
+.rp-it .ln { line-height: 11.5px; font: 7.9px var(--mono); letter-spacing: .22em; color: #5d7079; transition: color .15s; }
+.rp-it:hover .nm { color: #fff; } .rp-it:hover .ln { color: #627a88; }
+.rp-it.anc .nm { color: #dbe6e9; }
+.rp-it.cur .nm { color: #fff; text-shadow: 0 0 10px color-mix(in srgb, var(--c) 90%, transparent); } .rp-it.cur .ln { color: #7fd6c8; }
 /* the two smaller views: a name is as wide as its text, it takes the mouse and has a dark edge, to be read over the menu */
 html:not(.edfull) .rp-it .nm, html:not(.edfull) .rp-it .ln { pointer-events: auto; align-self: flex-start; max-width: 100%; text-shadow: 0 0 3px #05080d, 0 1px 6px #05080d; }
 html:not(.edfull) .rp-it .ln { flex: 1; }   /* down to the next name: no holes for the wheel between the rows */

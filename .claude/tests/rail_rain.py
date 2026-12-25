@@ -30,10 +30,10 @@ INK = ";window.INK = c => { const d = c.getContext('2d').getImageData(0, 0, c.wi
 RIM = "(c => { const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data; let m = 0; for (let x = 0; x < w; x++) m = Math.max(m, d[x * 4 + 3], d[((h - 1) * w + x) * 4 + 3]); for (let y = 0; y < h; y++) m = Math.max(m, d[y * w * 4 + 3], d[(y * w + w - 1) * 4 + 3]); return m; })"
 
 # the alpha of the shade (0…255) along the middle of each whole row: the least one under a name, the largest one 100px and more right of its end and of its neighbours', the largest step per css px
-SHADE = """(() => { const c = $('railShade'); if (!c) return null; const w = c.width, d = c.getContext('2d').getImageData(0, 0, w, c.height).data, k = w / c.offsetWidth, b = c.getBoundingClientRect(), L = $('railList').getBoundingClientRect();
+SHADE = """(() => { const c = $('railShade'); if (!c) return null; const w = c.width, d = c.getContext('2d').getImageData(0, 0, w, c.height).data, k = w / c.offsetWidth, b = c.getBoundingClientRect(), L = $('railList').getBoundingClientRect(), X = $('railRows').getBoundingClientRect().left;
   let name = 255, free = 0, step = 0; const end = Math.max(...RP.ends);
   for (const r of RP.rows) { const q = r.getBoundingClientRect(); if (q.top < L.top || q.bottom > L.bottom) continue; const y = Math.round((q.top + 9 - b.top) * k), at = x => d[(y * w + Math.round((x - b.left) * k)) * 4 + 3];
-    const a = r.firstChild.getBoundingClientRect().left, e = L.left + end; for (let x = a; x < L.left + RP.ends[+r.dataset.i]; x += 2) name = Math.min(name, at(x)); for (let x = e + 100; x < b.right - 2; x += 2) free = Math.max(free, at(x)); for (let x = b.left + 2; x < b.right - 4; x += 2) step = Math.max(step, Math.abs(at(x + 2) - at(x)) / 2); }
+    const a = r.firstChild.getBoundingClientRect().left, e = X + end; for (let x = a; x < X + RP.ends[+r.dataset.i]; x += 2) name = Math.min(name, at(x)); for (let x = e + 100; x < b.right - 2; x += 2) free = Math.max(free, at(x)); for (let x = b.left + 2; x < b.right - 4; x += 2) step = Math.max(step, Math.abs(at(x + 2) - at(x)) / 2); }
   return { name, free, step, rim: """ + RIM + """(c) }; })()"""
 
 with browser() as br:
@@ -56,7 +56,7 @@ with browser() as br:
     css = re.sub(r'/\*.*?\*/', '', open(os.path.join(REPO, 'web/css/editor/rail-panel.css')).read(), flags=re.S)
     own = [r for r in re.findall(r'(?:#railVeil|#railShade|#railRain)[^{}]*\{[^}]*\}', css) if re.search(r'[{;\s](?:left|top)\s*:', r)]
     check('the css has no places of the canvases of its own', not own, own)
-    at = ev(pg, "['railVeil', 'railShade', 'railRain', 'railList'].map(i => i === 'railList' ? [$(i).offsetLeft, $(i).offsetTop] : [parseFloat($(i).style.left), parseFloat($(i).style.top)])")   # by the style: #railVeil is not laid out in this view
+    at = ev(pg, "['railVeil', 'railShade', 'railRain', 'railList'].map(i => i === 'railList' ? [$(i).offsetLeft + parseFloat($(i).style.paddingLeft), $(i).offsetTop] : [parseFloat($(i).style.left), parseFloat($(i).style.top)])")   # by the style: #railVeil is not laid out in this view
     check('the canvases and the list stand where the numbers say', at == ev(pg, "[[-RP_VM, -RP_VM], [-RP_VM, -RP_VM], [-RR.SIDE, RP.TOP - RR.UP], [RP.LEFT, RP.TOP]]") == [[-120, -120], [-120, -120], [-40, -195], [11, 35]], at)
     check('the rain is behind the names and over the dark; the canvases let the mouse through', ev(pg, "[...$('rail').children].map(e => e.id).join() === 'railVeil,railRain,railShade,railList' && ['railVeil', 'railRain', 'railShade'].every(i => getComputedStyle($(i)).pointerEvents === 'none')"))
     # the mouse
@@ -64,7 +64,7 @@ with browser() as br:
     check('a point of a row is the row', ev(pg, "(r => !!document.elementFromPoint(r.left + 6, r.top + 6).closest('.rp-it'))(RP.rows[2].firstChild.getBoundingClientRect())"))
     pg.click('#railRows .rp-it:nth-child(4) .nm'); check('a click goes to the function', waits(pg, "lineAt(ta.selectionStart) === RAIL.list[3].a", 'goto'))
     box = ev(pg, "(r => [r.left + 6, r.top + 6])(RP.rows[1].firstChild.getBoundingClientRect())"); pg.mouse.move(*box)
-    check('a hover lights the name', waits(pg, "getComputedStyle(document.querySelector('.rp-it:hover .nm')).color === 'rgb(232, 244, 242)'", 'hover', 3), ev(pg, "(e => e ? [e.className, e.dataset.i, getComputedStyle(e.firstChild).color] : 'none')(document.querySelector('.rp-it:hover'))"))
+    check('a hover lights the name', waits(pg, "getComputedStyle(document.querySelector('.rp-it:hover .nm')).color === 'rgb(255, 255, 255)'", 'hover', 3), ev(pg, "(e => e ? [e.className, e.dataset.i, getComputedStyle(e.firstChild).color] : 'none')(document.querySelector('.rp-it:hover'))"))
     v0, r0 = ev(pg, "RP.veils"), ev(pg, "$('railRain').getBoundingClientRect().top"); n0 = pg.evaluate("() => { window.__n = 0; const f = () => { __n++; window.__r = requestAnimationFrame(f); }; f(); }")
     AIM = "(() => { const l = $('railList').getBoundingClientRect(), r = RP.rows.find(q => q.getBoundingClientRect().top > l.top + 60).firstChild.getBoundingClientRect(); return [r.left + 6, r.top + 6]; })()"
     for _ in range(5): pg.mouse.move(*ev(pg, AIM)); pg.mouse.wheel(0, 60); time.sleep(.05)                  # onto a name each time: the wheel is taken by the names only

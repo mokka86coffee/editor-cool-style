@@ -75,22 +75,21 @@ with browser() as br:
     check('the panel is shown', waits(pg, SHOWN, 'panel'))
     check('the rows are the blocks with their line numbers', waits(pg, f"JSON.stringify({ROWS}) === JSON.stringify({LIST})", 'rows'), ev(pg, ROWS)[:6])
     check('a node: the line number under the name, from the same left edge', ev(pg, "(r => { const a = r.querySelector('.nm').getBoundingClientRect(), b = r.querySelector('.ln').getBoundingClientRect(); return b.top >= a.bottom - 2 && Math.abs(a.left - b.left) < 1; })(document.querySelectorAll('#railRows .rp-it')[2])"))
-    check('the names not on one ruler: rows of one level have different shifts', len(set(ev(pg, "Array.from(document.querySelectorAll('#railRows .rp-it[data-d=\"0\"]')).map(e => e.style.getPropertyValue('--j'))"))) > 1)
+    check('the names of one level on one ruler, right of the cocoons', len(set(ev(pg, "Array.from(document.querySelectorAll('#railRows .rp-it[data-d=\"0\"] .nm')).map(e => Math.round(e.getBoundingClientRect().left * 10))"))) == 1)
     check('no plate: no bar, caption or lights; no ground, frame, shadow or corners', ev(pg, "!$('railCap') && !document.querySelector('#rail .rp-bar, #rail .dots') && (c => c.backgroundImage === 'none' && c.backgroundColor === 'rgba(0, 0, 0, 0)' && c.borderTopWidth === '0px' && c.boxShadow === 'none')(getComputedStyle($('rail'))) && getComputedStyle($('rail'), '::after').content === 'none'"))
     check('nesting is seen: a deeper row starts further in', ev(pg, "(() => { const p = d => parseFloat(getComputedStyle(document.querySelector('#railRows .rp-it[data-d=\"' + d + '\"]')).paddingLeft); return p(0) < p(1) && p(1) < p(2) && p(2) < p(3); })()"))
-    check('the branches: one svg in the list, one path per nested row', ev(pg, "$('railWire').parentElement === $('railList') && $('railWire').querySelectorAll('path.br').length === RAIL.list.filter(o => o.p >= 0).length"))
+    check('the cocoons: two canvases in the list, under the rows; no branches', waits(pg, "!$('railWire') && $('rcArt').parentElement === $('railList') && $('rcArt').nextElementSibling === $('railRows') && $('rcDim').width > 0 && $('rcLit').width > 0", 'the cocoons'), ev(pg, "[RC.lw, RC.builds, RP.builds, $('rcDim').width]"))
     at(pg, 11)                                                                   # inside parseDate
     check('caret in parseDate: its row is the current one', waits(pg, f"{CURROW} === 'parseDate'", 'cur row'), ev(pg, CURROW))
-    check('the path up to it is lit', ev(pg, "Array.from(document.querySelectorAll('#railRows .rp-it.anc .nm')).map(e => e.textContent).join(',')") == 'OrderStore,load,normalize'
-          and ev(pg, "$('railWire').querySelectorAll('path.hot').length") == 3)
+    check('the path up to it is lit', ev(pg, "Array.from(document.querySelectorAll('#railRows .rp-it.anc .nm')).map(e => e.textContent).join(',')") == 'OrderStore,load,normalize')
     # the normal view: left of the code, over the menu; a long tree is as tall as the code window
     pg.evaluate("async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); }"); b = ev(pg, BOX); check('normal view: the panel left of the code, as tall as the code window at most', left_of_code(pg, b, 240) and abs(b['rail'][1] - b['code'][1]) <= 2 and abs(b['rail'][3] - b['code'][3]) <= 2, b)
-    wsvg = ev(pg, "window.__svg = $('railWire'); 1")
+    draws = ev(pg, "RC.draws")
     if SHOTS: time.sleep(.3); pg.screenshot(path=SHOTS + '/mm-1.png')
     # a long file: the caret in the last function, its row in view
     ln = ev(pg, "RAIL.list[RAIL.list.length - 1].a") + 1; at(pg, ln, 2)
     check('the last function: current and in the visible part of the panel', waits(pg, f"{CURROW} === 'step59' && {INVIEW}", 'in view'), [ev(pg, CURROW), ev(pg, INVIEW)])
-    check('a change of the current row keeps the same svg', ev(pg, "__svg === $('railWire')"))
+    check('a change of the current row: the common picture is not painted again', ev(pg, "RC.draws") == draws)
     # the tree is built again only when its content changes: not after typing in a body with a pause, not after Enter in a body
     b0 = ev(pg, "RP.builds"); p0 = ev(pg, "RAIL.parses"); at(pg, 12, 8)
     ev(pg, "document.execCommand('insertText', false, 'ab')")
@@ -101,23 +100,18 @@ with browser() as br:
     wait(pg, f"RAIL.parses > {p1}", 'parse after Enter'); ev(pg, "draw()")
     check('Enter in a body: not built again, the numbers below moved', ev(pg, "RP.builds") == b0 and ev(pg, "+document.querySelectorAll('#railRows .rp-it')[5].querySelector('.ln').textContent") == ln20 + 1
           and ev(pg, f"JSON.stringify({ROWS}) === JSON.stringify({LIST})"), [ev(pg, "RP.builds"), b0, ln20])
-    # the names alternate in colour: neighbours differ, a few hues, steady after typing; the dots half the size, the names 0.935 of the old size
-    NMC = "Array.from(document.querySelectorAll('#railRows .rp-it .nm')).map(e => getComputedStyle(e).color)"
-    nc0 = ev(pg, NMC)
+    # one colour of the names in a level, the colour of the cocoon by the depth, steady after typing; the names 0.935 of the old size
     cur = ev(pg, "document.querySelector('#railRows .rp-it.cur .nm')?.textContent")
     nm1 = ev(pg, "Array.from(document.querySelectorAll('#railRows .rp-it[data-d=\"1\"]:not(.cur):not(.anc) .nm')).map(e => getComputedStyle(e).color)")
     check('names: all of one level (not current, not ancestors) one colour', len(nm1) >= 2 and len(set(nm1)) == 1, nm1[:3])
-    DC = "Array.from(document.querySelectorAll('#railRows .rp-it')).map(e => getComputedStyle(e, '::before').borderTopColor)"
-    BC = "Array.from(document.querySelectorAll('#railWire path.br')).map(e => getComputedStyle(e).stroke)"
-    nc0 = ev(pg, DC); bc0 = ev(pg, BC)
-    check('dots: neighbours differ in stroke, a few hues', len(nc0) >= 6 and sum(nc0[i] != nc0[i+1] for i in range(len(nc0)-1)) >= len(nc0) - 3 and len(set(nc0)) >= 3, nc0[:4])
-    check('a branch has the colour of its dot', all(bc0[j] == ev(pg, f"getComputedStyle(document.querySelector('#railRows .rp-it[data-i=\"' + document.querySelectorAll('#railWire path.br')[{j}].dataset.i + '\"]'), '::before').borderTopColor") for j in range(min(4, len(bc0)))), bc0[:2])
-    DOT = "(() => { const c = getComputedStyle(document.querySelector('#railRows .rp-it:not(.cur)'), '::before'); return [parseFloat(c.width), parseFloat(getComputedStyle(document.querySelector('#railRows .rp-it[data-d=\"1\"] .nm')).fontSize)]; })()"
-    dw, fz = ev(pg, DOT)
-    check('the dots half the size (was 8px), the names 0.935 of the old size (was 11.5 - 0.5 per level)', abs(dw - 4) < .6 and abs(fz - 0.935 * 11) < .3, [dw, fz])
+    DC = "RP.rows.map(e => e.style.getPropertyValue('--c'))"
+    nc0 = ev(pg, DC)
+    check('the colour of a row is that of its depth, three in all', nc0 == ev(pg, "RAIL.list.map(o => 'rgb(' + RC.HUE[Math.min(2, o.d)] + ')')") and len(set(nc0)) == 3, nc0[:4])
+    fz = ev(pg, "parseFloat(getComputedStyle(document.querySelector('#railRows .rp-it[data-d=\"1\"] .nm')).fontSize)")
+    check('the names 0.935 of the old size (was 11.5 - 0.5 per level)', abs(fz - 0.935 * 11) < .3, fz)
     p2 = ev(pg, "RAIL.parses"); at(pg, 12, 8); ev(pg, "document.execCommand('insertText', false, 'q')"); ev(pg, "draw()")
     wait(pg, f"RAIL.parses > {p2}", 'parse after q'); ev(pg, "draw()")
-    check('after typing a letter the colours of dots and branches are the same', ev(pg, DC) == nc0 and ev(pg, BC) == bc0)
+    check('after typing a letter the colours are the same', ev(pg, DC) == nc0)
     check('no browser tooltips on the rows; the buttons keep theirs', ev(pg, "!document.querySelector('#railRows [title]') && !!$('hlBtn').title"))
     # a click on a row: the caret at the function, the focus in the code
     ev(pg, "document.querySelector('#railRows .rp-it .nm').closest('.rp-it').parentElement.scrollTop = 0; $('railList').scrollTop = 0")
