@@ -52,14 +52,15 @@ function dgFullHtml(m, head = true) {                                           
   if (!head) return `${names}<div class="raw">${raw}</div>`;
   return m.short === esc(text) ? `<div class="hd">${raw}</div>${names}` : `<div class="hd">${dgPhrase(m)}</div>${names}<div class="raw">${raw}</div>`;
 }
-function dgShade(boxes) {                                                                  // the dark under what stands in boxes (window px): one still node with a picture; up — little: the name of the project is there
-  const a = typeof dgInkArt === 'function' ? dgInkArt(boxes, { x: 100, y: 140, up: 40 }, innerWidth, innerHeight) : null;
-  return a ? `<div id="dgShade" style="left:${a.left}px;top:${a.top}px;width:${a.w}px;height:${a.h}px;background-image:url(${a.src})"></div>` : '';
+function dgShade(boxes) {                                                                  // the dark under what stands in boxes (window px): one still node with a picture, a spot of ink torn on every side. It is drawn round the boxes and stretched 1.5 times about its own middle — by the height as far as the window lets it, never above the window, so that its torn upper edge is seen
+  const a = typeof dgInkArt === 'function' ? dgInkArt(boxes, { x: 100, y: 140, up: 40 }, innerWidth, innerHeight * 1.5) : null; if (!a) return '';
+  const k = Math.min(1.5, Math.max(1, (innerHeight - 8) / a.h)), h = a.h * k;
+  return `<div id="dgShade" style="left:${a.left}px;top:${Math.max(0, a.top + (a.h - h) / 2)}px;width:${a.w * 1.5}px;height:${h}px;background-image:url(${a.src})"></div>`;
 }
 const dgSev = m => m.sev === 'warn' ? 'warn' : 'error';
 function dgLay(list) {                                                                     // the show: {html, items, live: the places and their threads, for the sparks and a scroll, ty: top of the texts}; reads first, the rest is arithmetic
   const h = hl.firstElementChild.getBoundingClientRect(), f = edBody.getBoundingClientRect(), dot = dgDot && dgDot.getBoundingClientRect(), d = dot || { left: f.left, top: f.bottom };
-  const free = f.left + GUT, over = free < 330, col = over ? 372 : free;                   // the column ends where the code begins; no room there: it lies over the code on a dark ground of its own
+  const free = f.left + GUT, over = free < 330, col = over ? 372 : free;                   // the column ends where the code begins; no room there: it lies over the code
   const x = (col - 40) / 2 + 14, y = Math.max(104, innerHeight * .17), ty = y + DG_R + 42;
   const lineY = m => h.top + (m.line - 1 - hlTop + .5) * LH, seen = m => { const Y = lineY(m); return Y > f.top && Y < f.bottom; };
   const items = [...list.filter(seen), ...list.filter(m => !seen(m))].slice(0, DG_MAX), st = Math.min(50, 250 / items.length);   // the lines in view first
@@ -78,7 +79,7 @@ function dgLay(list) {                                                          
   const sev = list.some(m => dgSev(m) === 'error') ? 'error' : 'warn', art = typeof dgRingArt === 'function' ? dgRingArt(sev) : {};
   const ring = { x, y, r: DG_R, h: innerHeight }, got = typeof dgWiresArt === 'function' ? dgWiresArt(spots, ring, col - 62, DG_WIRES) : { html: '', t: [] };
   if (list.length > items.length) texts += `<div class="dg-rest" style="top:${ty + items.length * DG_STEP}px">ещё ${list.length - items.length}</div>`;
-  const html = `<div style="--st:${st}ms;--dgw:${col - 116}px">` + (over ? '<div id="dgBack"></div>' : dgShade([[-300, y - DG_R - 16, x + DG_R + 34, ty], [-300, ty - 14, col - 66, ty + (items.length + (list.length > items.length ? 1 : 0)) * DG_STEP + 20]])) + `<div id="dgWay" style="transform-origin:${x}px ${y}px">${got.html}<div id="dgSp">${spots.map(() => '<div class="dg-sp"></div>').join('')}</div></div>` + dgFrame(f, ovals)
+  const html = `<div style="--st:${st}ms;--dgw:${col - 116}px">` + dgShade([[-300, y - DG_R - 16, x + DG_R + 34, ty], [-300, ty - 14, col - 66, ty + (items.length + (list.length > items.length ? 1 : 0)) * DG_STEP + 20]]) + `<div id="dgWay" style="transform-origin:${x}px ${y}px">${got.html}<div id="dgSp">${spots.map(() => '<div class="dg-sp"></div>').join('')}</div></div>` + dgFrame(f, ovals)
     + `<div id="dgRing" style="left:${x - DG_R}px;top:${y - DG_R}px;--fx:${(d.left + 11 - x).toFixed(0)}px;--fy:${(d.top + 11 - y).toFixed(0)}px"><em style="background:${art.glow || 'none'}"></em>${dgRingHtml(sev)}<b>${list.length}</b></div>` + texts
     + `<div id="dgPop"></div></div>`;
   return { html, live: { f, places: spots.map(o => o.place), t: got.t, right: col - 66 }, sev, items, ty };

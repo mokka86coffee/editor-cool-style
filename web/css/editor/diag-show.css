@@ -32,8 +32,7 @@ html.edfull #dgShow { z-index: 7; } html.dg-show #dgShow, #dgShow.pop { opacity:
 #dgRing em { position: absolute; left: -13px; top: 23px; width: 130px; height: 130px; }   /* the light under the ring: still */
 #dgRing i { animation: dgTurn 26s linear infinite; } #dgRing i + i { animation-duration: 38s; animation-direction: reverse; } #dgRing b { font-size: 30px; font-weight: 400; }
 .dg-sp { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; opacity: 0; background: radial-gradient(closest-side, #fff2e6, rgba(var(--c), .5) 40%, transparent); }
-#dgBack { position: absolute; left: 0; top: 0; bottom: 0; width: 420px; background: linear-gradient(90deg, rgba(4,7,11,.94) 82%, transparent); }   /* no column of its own beside the code */
-/* the dark under the ring and the phrases: it hides the running digits of the scene (#dg), the menu, the tree; a spot of ink with a torn edge, one picture (dgInkArt, js/editor/diag-ring.js); still, it comes with the layer */
+/* the one dark of the layer: it hides the running digits of the scene (#dg), the menu, the name of the project; a big spot of ink torn on every side; one still picture (dgShade, js/editor/diag-show.js; dgInkArt, diag-ring.js), it comes with the layer */
 #dgShade { position: absolute; background: 0 0 / 100% 100% no-repeat; }
 /* the text: an upright quiet face, the name alone in colour, code inside in the face of code */
 #dgPop { position: absolute; box-sizing: border-box; padding: 5px 12px 7px; overflow: auto; overscroll-behavior: contain; cursor: text; user-select: text; -webkit-user-select: text; scrollbar-width: none; border-radius: 6px; background: rgba(5,8,13,.96); box-shadow: inset 0 0 0 1px rgba(var(--c), .35), 0 4px 18px rgba(0,0,0,.6); font: 400 14px/20px var(--caps); animation: dgIn .12s ease-out; }
