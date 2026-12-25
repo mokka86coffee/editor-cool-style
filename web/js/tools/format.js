@@ -73,7 +73,7 @@ async function fmtAsk(d, text) {
     if (e.message === 'unknown command') { fmtGone = true; return [now(), 'сервер без формата']; }
     return [now(), e.message === 'cancelled' ? 'отменён более новым' : e.message];
   }
-  if (op === 'fix') diKeep(d.path, r.ask);
+  if (op === 'fix') { diKeep(d.path, r.ask); if (d.dg) d.dg.past = true; }                 // past: what is still on its way about the save before is old now (diag.js)
   const slow = fmtSlow(r.steps);
   if (r.same) return [now(), '', slow];
   if (typeof r.text !== 'string') return [now(), 'пустой ответ'];

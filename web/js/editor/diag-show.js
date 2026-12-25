@@ -117,18 +117,33 @@ function dgPop(m) {                                                             
   const x0 = Math.min(R, Math.max(f.left, wx)), x1 = Math.max(x0, Math.min(R, Math.max(wx + CHW, h.left + colX(l, b))));
   const seen = Y > f.top && Y < f.bottom && wx < R && h.left + colX(l, b) + CHW > f.left;
   const one = list.filter((o, i) => list.findIndex(q => q.short === o.short) === i).map(o => `<div class="one ${dgSev(o)}">${dgFullHtml(o.from || o)}</div>`).join('');
-  const asks = diAsk(list), html = !seen ? '' : (place ? dgOval(x0, x1, Y, dgSev(m), 0) : '') + `<div id="dgPop" style="${dgUnder(Math.max(L, x0 - DG_GAP[2]), x1, Y, L, R, T, B, diHigh(asks))}">${diHtml(one, asks)}</div>`;
+  const asks = dgAsks(list), html = !seen ? '' : (place ? dgOval(x0, x1, Y, dgSev(m), 0) : '') + `<div id="dgPop" style="${dgUnder(Math.max(L, x0 - DG_GAP[2]), x1, Y, L, R, T, B, diHigh(asks))}">${diHtml(one, asks)}</div>`;
   clearTimeout(dgTm); dgPut({ html: dgFrame(f, html), sev: dgSev(m), live: { f, y: Y } }, { m, list });
+}
+let dgBare = false, dgMouse = [-1, -1];                                                      // dgBare: the plate would have come up under the mouse, the window stays without it till it opens anew; dgMouse: where the mouse is, kept for this alone
+addEventListener('mousemove', e => { dgMouse = [e.clientX, e.clientY]; }, { passive: true, capture: true });
+const dgAsks = list => dgBare ? [] : diAsk(list);
+function dgOnPlate() {                                                                     // the mouse is on the plate of imports; 6: it comes in by a shift (dgIn, diag-show.css)
+  const e = $('dgPop') && $('dgPop').querySelector('.dg-im'), r = e && e.getBoundingClientRect(), [x, y] = dgMouse;
+  return !!r && x >= r.left - 6 && x <= r.right + 6 && y >= r.top && y <= r.bottom;
 }
 function dgGrow() {                                                                        // the places to import from have come after the errors (dgPlaces, diag.js): their plate goes under the error in the open window
   const o = dgOn, p = o && o.doc === cur && $('dgPop'), one = p && p.querySelector('.one'); if (!one || o.items && o.i < 0 || dgPick || p.contains(getSelection().anchorNode)) return;   // a text being selected is not written anew: the plate is there when the window opens again
+  const on = dgOnPlate(), html = (p.querySelector('.dg-er') || p).innerHTML, css = p.style.cssText, top = p.scrollTop; dgBare = false; dgPlate(o, p, one);
+  if (on || !dgOnPlate()) return;                                                          // on: he was at the list already
+  dgBare = true;                                                                           // he points at the code or at the error there: a click must not put an import in
+  if (dgOn !== o) return dgAgain(o.m);
+  p.innerHTML = html; p.style.cssText = css; p.scrollTop = top; o.html = null;
+}
+const dgAgain = m => { dgPop(m); if (!dgIn && m !== dgPin) dgWait(DG_T.linger, () => dgPin ? dgPop(dgPin) : dgOff()); };   // the window of m written anew, with the time it had
+function dgPlate(o, p, one) {                                                              // the plate is written into the window p
   o.html = null; if (o.items && !o.under) return dgSeat(o);                                // beside the phrase
   const er = p.querySelector('.dg-er'), f = edBody.getBoundingClientRect(), a = one.getBoundingClientRect(), w = p.getBoundingClientRect(), s = p.style, over = !!s.bottom, B = Math.min(f.bottom, innerHeight) - 4;
-  p.innerHTML = diHtml((er || p).innerHTML, diAsk(o.items ? [o.items[o.i]] : o.list));     // under its place the error stays where it is; a window over its place (low in the code) keeps its lower edge and grows up: the plate never lies on the word under the mouse
+  p.innerHTML = diHtml((er || p).innerHTML, dgAsks(o.items ? [o.items[o.i]] : o.list));     // under its place the error stays where it is; a window over its place (low in the code) keeps its lower edge and grows up: the plate never lies on the word under the mouse
   s.translate = 'none'; s.left = '0'; s.maxWidth = Math.min(DG_POP[0], Math.min(f.right, innerWidth) - 6 - w.left) + 'px'; s.left = a.left - p.querySelector('.one').getBoundingClientRect().left + 'px';
   if (over || p.scrollHeight <= p.clientHeight && p.getBoundingClientRect().bottom <= B) return;
   if (o.items) return dgSeat(o);                                                           // no room under it: over it, as when it opens
-  dgPop(o.m); if (!dgIn && o.m !== dgPin) dgWait(DG_T.linger, () => dgPin ? dgPop(dgPin) : dgOff());
+  dgAgain(o.m);
 }
 const dgAt = () => [edBody.scrollTop, edBody.scrollLeft], dgSize = () => edBody.clientWidth + ' ' + edBody.clientHeight;
 const dgSized = () => { if (dgOn && dgOn.size !== dgSize()) dgOff(); };                    // the notice of a scroll or a size may come late, about what was there before the picture: then it stays
@@ -196,7 +211,7 @@ function dgPut(lay, on) {                                                       
   dgSparks(dgOn); dgTell();
 }
 function dgOff() {                                                                         // one class; the empty layer follows when the fade is over
-  dgIn = dgPin = null; dgPick = false; if (!dgOn) return; dgOn = null;
+  dgIn = dgPin = null; dgPick = dgBare = false; if (!dgOn) return; dgOn = null;
   if (dgLayer.contains(getSelection().anchorNode)) { getSelection().removeAllRanges(); dgBack(); }   // the keys are back where they were
   dgFrom = null;
   document.documentElement.classList.remove('dg-show'); dgLayer.classList.remove('pop'); removeEventListener('keydown', dgEsc, true);
@@ -227,7 +242,7 @@ function dgPeek(at) {                                                           
   }
   if (m === dgHeld) return; dgHeld = null;
   if (dgOn && dgOn.list.includes(m)) { if (!dgIn) dgEnter(m); return; }
-  dgPop(m); dgIn = m;                                                                      // over several lines: at the line under the mouse
+  dgBare = false; dgPop(m); dgIn = m;                                                                      // over several lines: at the line under the mouse
 }
 function dgShowAll(list = dgList(cur && cur.dg)) {                                         // the whole show; list: after a save, the fresh answers
   if (!list.length) return;
@@ -244,12 +259,12 @@ function dgShowFresh(d, dg) {                                                   
 function dgOpen(i) {                                                                       // the window of phrase i, -1: none
   if (dgOn.i === i) return;
   for (const k of [dgOn.i, i]) if (k >= 0) for (const e of dgLayer.querySelectorAll(`[data-i="${k}"]`)) e.classList.toggle('on', k === i);
-  dgOn.i = i; dgLayer.classList.toggle('has', i >= 0); if (i >= 0) dgSeat(dgOn);
+  dgOn.i = i; dgBare = false; dgLayer.classList.toggle('has', i >= 0); if (i >= 0) dgSeat(dgOn);
 }
 function dgSeat(o) {                                                                       // where the window of the open phrase stands: under its error; the error is out of view — DG_GAP[0] right of the end of the phrase, level with it, on no other phrase
   const m = o.items[o.i], p = $('dgPop'), { f, places, right } = o.live, q = places[o.i], dx = o.at[1] - o.now[1], dy = o.at[0] - o.now[0], R = Math.min(f.right, innerWidth) - 6;
   o.under = !!q && !dgEnd(q, f, dx, dy).gone; o.seat = o.now;
-  const asks = diAsk([m]), html = diHtml(`<div class="one ${dgSev(m)}">${dgFullHtml(m, o.under)}</div>`, asks); if (o.html !== html) p.innerHTML = o.html = html;
+  const asks = dgAsks([m]), html = diHtml(`<div class="one ${dgSev(m)}">${dgFullHtml(m, o.under)}</div>`, asks); if (o.html !== html) p.innerHTML = o.html = html;
   if (o.under) { const L = Math.max(0, f.left + GUT, right), at = x => Math.min(R, Math.max(L, x + dx)); p.style.cssText = dgUnder(at(q.x + CHW * 2.2 - DG_GAP[2]), at(q.r), q.y + dy, L, R, Math.max(0, f.top) + 4, Math.min(f.bottom, innerHeight) - 4, diHigh(asks)); return; }
   p.style.cssText = `left:0;top:0;max-width:${Math.min(DG_POP[0], R - right - DG_GAP[0])}px;max-height:${innerHeight - 24}px`;   // it has room even beside the longest phrase
   const h = p.offsetHeight, row = k => o.ty + k * DG_STEP, y = Math.min(row(o.i) - 6, innerHeight - 12 - h);   // the one measure, when a phrase opens

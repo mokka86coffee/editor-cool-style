@@ -25,7 +25,7 @@ async function diPick(row) {                                                    
     const no = 'не получилось, сохрани ещё раз'; if (!row.isConnected) return flash(no);
     row.parentNode.innerHTML = `<u>${no}</u>`; if (dgOn) dgOn.html = null; return;          // the phrase opened again has its rows again
   }
-  diKeep(d.path, (FIX_ASK.get(d.path) || []).filter(x => x.name !== a.name));
+  diKeep(d.path, (FIX_ASK.get(d.path) || []).filter(x => x.name !== a.name)); if (d.dg) (d.dg.put = d.dg.put || new Set()).add(a.name);   // put: an answer still on its way does not bring the name back
   dgOff(); diPut(v, r.edits);
 }
 function diPut(v, edits) {                                                                 // the edits (places in v) as one step of undo; the caret and the lines in view stay where they were

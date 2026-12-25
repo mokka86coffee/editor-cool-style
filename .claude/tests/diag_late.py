@@ -1,6 +1,7 @@
 # D369: the errors of TypeScript come at once, the places to import a missing name from — later, by themselves (op `diag`, src "imports"). A stand-in for
 # tsserver, slow in getCodeFixes: the error is marked before the places are known; they grow under the open window, which neither closes nor moves; an
-# answer about an earlier save is dropped, one about a file he has left changes nothing on the screen.
+# answer about an earlier save is dropped, one about a file he has left changes nothing on the screen. D370: the plate never comes up right under the
+# mouse; an old answer does not replace what the formatter of a newer save has found; a name already imported by a click does not come back.
 #   python3 .claude/tests/diag_late.py
 from beacon_test import *
 
@@ -16,7 +17,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
 files = {'tsconfig.json': TSCONFIG, 'package.json': '{"name":"p"}', 'node_modules/typescript/package.json': '{"version":"5.9.0"}', 'node_modules/typescript/lib/tsserver.js': FAKE,
          'node_modules/typescript/lib/delay': '0', 'one.ts': 'export const twice = 1;\n', 'two.ts': 'export const twice = 2;\n', 'o1.ts': 'export const other = 1;\n', 'o2.ts': 'export const other = 2;\n',
          'long.ts': ''.join(f'export const v{i} = {i};\n' for i in range(120))}
-files.update({f'{n}.ts': '// начало\n' for n in ('warm', 'a', 'b', 'c', 'e', 'free')})
+files.update({f'{n}.ts': '// начало\n' for n in ('warm', 'a', 'b', 'c', 'e', 'f', 'g', 'h', 'k', 'free')})
 d = project(files)
 slow = lambda ms: open(os.path.join(d, 'node_modules/typescript/lib/delay'), 'w').write(str(ms))
 ROWS = "[...document.querySelectorAll('#dgPop .im-i')].map(e => e.textContent)"
@@ -29,7 +30,7 @@ def typed(pg, line):
 def error(pg): wait(pg, "!cur.dirty && cur.dg && cur.dg.by && cur.dg.by.size && cur.dg.ts.length && cur.dg.text === ta.value", 'the error', 10)
 def hover(pg):
     pg.mouse.move(5, 5); n = ev(pg, "cur.dg.ts[0].line"); at = f"(hl.children[{n} - 1 - hlTop] || hl).querySelector('.sp-u, .sp-line')"; wait(pg, at, 'the mark')
-    x, y = ev(pg, f"(() => {{ const r = {at}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()"); pg.mouse.move(x - 2, y); pg.mouse.move(x, y); wait(pg, "$('dgPop')", 'the window'); time.sleep(.25)
+    x, y = ev(pg, f"(() => {{ const r = {at}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()"); pg.mouse.move(x - 2, y); pg.mouse.move(x, y); wait(pg, "$('dgPop')", 'the window'); time.sleep(.25); wait(pg, "$('dgPop').getAnimations().every(a => a.playState === 'finished')", 'it has come in')
 
 with browser() as br:
     srv = start(build(), d, cwd=REPO); pg = page(br, srv.url, OPS); ready(pg); ev(pg, "$('fmtBtn').click()")   # «формат» off: the places come only after the errors
@@ -70,5 +71,31 @@ with browser() as br:
     check('the window of a phrase of the show: the same', w == [] and got and ev(pg, "!!dgOn.items && dgOn.i === 0") and abs(now['x'] - one['x']) < 1 and (abs(now['y'] - one['y']) < 1 or now['bottom'] >= now['lo'] - 6), [w, one, now])
     n = ops(pg, 'diag'); open_file(pg, 'free.ts'); typed(pg, 'export const m = 1;\n'); time.sleep(.6)
     check('no missing names: nothing more is asked', ops(pg, 'diag') == n + 2, ops(pg, 'diag') - n)
+    # D370
+    IM = "(() => { const e = document.querySelector('#dgPop .dg-im'); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()"
+    ev(pg, "(window.__hold = true)"); slow(0); open_file(pg, 'f.ts'); typed(pg, 'export const m = twice;\n'); error(pg); hover(pg); one = ev(pg, ONE); x, y = one['x'] + 30, one['bottom'] + 20
+    pg.mouse.move(x, y); time.sleep(.1); let(); wait(pg, ASK + " === 'twice'", 'the places'); time.sleep(.1); w = ev(pg, "[!!dgOn, " + ROWS + "]"); now = ev(pg, ONE) if w[0] else {}; was = text(pg)
+    check('the mouse is where the plate would lie: the window stays as it was', w == [True, []] and now == one, [w, one, now])
+    pg.mouse.click(x, y); time.sleep(.6); check('… a click there goes to the code, no import is put in', text(pg) == was, text(pg))
+    hover(pg); check('… the window opened again has the plate', ev(pg, ROWS) == TWO, ev(pg, ROWS))
+    open_file(pg, 'long.ts'); ev(pg, "(dgOff(), diKeep(cur.path), edBody.scrollTop = 61 * LH - edBody.clientHeight + 1.5 * LH, 0)"); time.sleep(.3); hover(pg)
+    x, y = ev(pg, "(() => { const r = $('dgPop').getBoundingClientRect(); return [r.left + 30, r.bottom - 6]; })()"); pg.mouse.move(x, y); time.sleep(.3)
+    ev(pg, "(diKeep(cur.path, [{ name: 'twice', line: 61, col: 18, sources: [{ source: './one', label: '' }] }]), dgGrow())"); check('the same in a window over its error, the mouse on its text', ev(pg, "!!$('dgPop')") and ev(pg, IM) is None, ev(pg, IM))
+
+    # a stand-in for the formatter that has found «other»; the save itself waits till __save()
+    ev(pg, """(() => { const real = call; window.call = (op, a) => {
+      if (op === 'fix') return Promise.resolve({ same: true, ask: [{ name: 'other', line: 1, col: 1, sources: [{ source: './o1', label: '' }] }] });
+      if (op === 'save' && window.__stop) return new Promise(ok => { window.__save = ok; }).then(() => real(op, a));
+      const r = real(op, a); return a && a.src === 'ts' && window.__holdTs ? new Promise(ok => { window.__letTs = () => ok(r); }) : r; }; })()""")
+    for name, src, first in (('g.ts', 'imports', 'twice'), ('h.ts', 'ts', '1')):
+        ev(pg, f"(window.__stop = false, window.__let = window.__letTs = null, window.__holdTs = {'true' if src == 'ts' else 'false'})"); pg.mouse.move(5, 5); open_file(pg, name); typed(pg, f'export const m = {first};\n')
+        go = '__letTs' if src == 'ts' else '__let'; wait(pg, '!!window.' + go, 'the held answer'); ev(pg, "(window.__stop = true, $('fmtBtn').click())"); typed(pg, 'export const n = other;\n'); wait(pg, ASK + " === 'other'", 'the answer of fix')
+        ev(pg, f"window.{go}()"); time.sleep(.5); check(f'the old answer «{src}» between the formatter and the save: the fresh places stay', ev(pg, ASK) == 'other', ev(pg, ASK))
+        ev(pg, "(window.__holdTs = false, window.__stop = false, window.__save(), $('fmtBtn').click())"); wait(pg, "!cur.dirty && !cur.fmting && cur.dg.text === ta.value", 'the save')
+
+    ev(pg, "(window.__let = null)"); open_file(pg, 'k.ts'); typed(pg, 'export const m = twice;\nexport const n = other;\n'); error(pg); wait(pg, "!!window.__let", 'the held answer')
+    ev(pg, "(diKeep(cur.path, [{ name: 'twice', line: 2, col: 18, sources: ['./one', './two'].map(source => ({ source, label: '' })) }]), 0)"); hover(pg); pg.locator('#dgPop .im-i').nth(1).click(); got = waits(pg, "/from ['\"]\\.\\/two/.test(ta.value)", 'import', 5)
+    let(); waits(pg, ASK + " !== ''", 'the late places', 3); check('a name imported by a click does not come back, the other one comes', got and ev(pg, ASK) == 'other', [got, ev(pg, ASK)])
+    ev(pg, "(window.__hold = false)")
     check('a clean console', not pg.errs, pg.errs); stop(srv)
 done('diag_late')

@@ -13,6 +13,7 @@ function dgSaved(d, text) {                                                     
   if (!DG_EXT.test(d.path)) return;
   const o = d.dg, keep = src => (o && o[src] || []).filter(m => o.edit < 0 || m.line - 1 < o.edit);   // what was in view stays until its answer comes
   d.dg = { text, mtime: d.mtime, ts: keep('ts'), lint: keep('lint'), edit: -1, at: o ? o.at : 0, by: null, show: d === cur, left: DG_SRC.length, t0: performance.now(),
+    put: o && d.dirty ? o.put : null, past: false,                                         // put: names a click has imported since (diPick), the saved text may be without them yet; past: the formatter of a newer save has said its own places (fmtAsk)
     got: [], had: !!o && !!(o.by || o.had && o.got.length < DG_SRC.length) };              // left: sources that have not answered; got: those with a fresh answer; show: he saved the file he looks at; had: there were errors before this save, or nobody has said yet that they are gone
   if (typeof dgMark === 'function') dgMark(d.dg);                                          // diag-show.js: where he is now
   dgIndex(d.dg); if (d === cur) queueDraw();
@@ -26,7 +27,7 @@ function dgAsk(d, dg, src, tries, full) {                                       
     if (r.state === 'starting' && tries < 3) { setTimeout(() => d.dg === dg && dgAsk(d, dg, src, tries + 1, full), 1500); return; }
     if (r.state === 'busy') return dgCame(d, dg);                                                        // no news: what is shown stays
     if (r.state !== 'starting' && r.state !== 'stale' && !r.err) dg.got.push(src);         // it has read the saved text: an empty list means no errors
-    if (src === 'ts' && r.state === 'ready') { if (r.more) dgPlaces(d, dg, full); else if (!r.askCut) diKeep(d.path); }   // more: some names are missing, where they can come from is a longer search, the errors do not wait for it
+    if (src === 'ts' && r.state === 'ready' && !dg.past) { if (r.more) dgPlaces(d, dg, full); else if (!r.askCut) diKeep(d.path); }   // more: some names are missing, where they can come from is a longer search, the errors do not wait for it
     dg[src] = r.items || []; dg.at = performance.now(); dgIndex(dg);
     if (d === cur) queueDraw();
     dgCame(d, dg);
@@ -34,10 +35,10 @@ function dgAsk(d, dg, src, tries, full) {                                       
 }
 function dgPlaces(d, dg, full) {                                                            // the places to import the missing names from (diag-import.js), into the open window too; the errors are on the screen by now
   call('diag', full ? { path: d.path, text: dg.text, src: 'imports' } : { path: d.path, mtime: dg.mtime, src: 'imports' }).then(r => {
-    if (d.dg !== dg) return;                                                               // a later save asks for its own
+    if (d.dg !== dg || dg.past) return;                                                    // a later save asks for its own, or its formatter has just told them
     if (!full && r.mtime !== dg.mtime) return dgPlaces(d, dg, true);
     if (r.state !== 'ready' || r.askCut && (FIX_ASK.get(d.path) || []).length) return;     // askCut: there was no time for all, what the save gave is better
-    if (diKeep(d.path, r.ask) && d === cur) dgGrow();
+    if (diKeep(d.path, dg.put && r.ask ? r.ask.filter(a => !dg.put.has(a.name)) : r.ask) && d === cur) dgGrow();
   }).catch(() => {});                                                                      // no answer: the errors stay as they are
 }
 const dgText = m => m.msg.replace(/\s*\n\s*/g, ' ');
