@@ -6,12 +6,12 @@
 // only for another list, and moves classes for another current one; rpDown is called by the layer when the show has gone. The cocoons left of the names: rail-cocoon.js.
 // It stands from the top of the window, at one distance from the left edge in every view of the code (rpLeft); as tall as its tree (--rph, capped by the css).
 // y: the top of each row in the list, and the end of the last one; pt: how much lower the name stands in its row (rpLayout; the numbers are in RC, rail-cocoon.js).
-const RP = { list: null, key: '', builds: 0, cur: -2, shown: false, rows: [], lit: [], h: 0, ROW: 34, TOP: 11, LEFT: 11, W: 284, tall: 0, y: [], pt: [] };   // TOP, LEFT: where the list starts in the box (its padding, set below); W: the width of the box; tall: the height of the tree
+const RP = { list: null, key: '', builds: 0, cur: -2, shown: false, rows: [], lit: [], h: 0, ROW: 34, TOP: 61, IN: [20, 50], LEFT: 11, W: 284, tall: 0, y: [], pt: [] };   // TOP, LEFT: where the list starts in the box (its padding, set below); IN: how much further from the left and the top of the window the tree stands than the dark counts on; W: the width of the box; tall: the height of the tree
 const rpEl = document.createElement('nav'); rpEl.id = 'rail'; rpEl.setAttribute('aria-label', 'Функции файла');
 rpEl.innerHTML = '<div id="railList"><div id="railRows"></div></div>';
 rpEl.style.paddingTop = RP.TOP + 'px'; rpEl.style.paddingLeft = RP.LEFT + 'px'; rpEl.style.width = RP.W + 'px';
 const rpList = rpEl.firstChild, rpRows = rpList.firstChild;
-const rpLeft = () => Math.round(Math.min(36, Math.max(16, innerWidth * .024))) + 10;
+const rpLeft = () => Math.round(Math.min(36, Math.max(16, innerWidth * .024))) + 10 + RP.IN[0];
 function rpLayout(L) {                                                                        // the rows inside one function of the top level stand close, the functions of the top level apart; returns the end of the last row
   const R = RP.ROW, end = rcEnds(L), step = Math.round(RC.STEP * R); let y = RC.AIR; RP.y = []; RP.pt = [];
   for (let i = 0, top = 0; i < L.length; i++) {
@@ -55,8 +55,8 @@ function rpSync() {                                                             
   if (!RP.shown) rpUp();
   if (RAIL.cur !== RP.cur) rpMark();
 }
-function rpUp() {                                                                             // into the layer, over the dark: the same spot as at the errors, whole under the names (it is stretched 1.5 times, dgShade) and to the end of the tree; no layout is read
-  const x = rpLeft(); dgShowTree(dgShade([[-300, 30, (x + RP.W - 12) / 1.5, Math.min(RP.tall, innerHeight)]]) + '<div id="dgTree"></div>', rpDown);
+function rpUp() {                                                                             // into the layer, over the dark: the same spot as at the errors, whole under the names (it is stretched 1.5 times, dgShade) and to the end of the tree; the tree stands lower and more to the right in it (RP.IN); no layout is read
+  const x = rpLeft(); dgShowTree(dgShade([[-300, 30, (x - RP.IN[0] + RP.W - 12) / 1.5, Math.min(RP.tall - RP.IN[1], innerHeight)]]) + '<div id="dgTree"></div>', rpDown);
   rpEl.style.left = x + 'px'; $('dgTree').appendChild(rpEl); RP.shown = true; RP.cur = -2;
 }
 function rpDown() { RAIL.mm = 0; RP.shown = false; rcSync(); }                                // the box itself leaves the document with the layer, when the fade is over

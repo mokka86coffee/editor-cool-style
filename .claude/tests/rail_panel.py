@@ -84,7 +84,7 @@ with browser() as br:
     TOP = "(e => { const r = e.getBoundingClientRect(); return !!(document.elementFromPoint(r.left + 6, r.top + 8) || hl).closest('#rail'); })"
     def place(label):
         ev(pg, "(rpList.scrollTop = 0, 0)"); r = rect(pg, "$('rail')"); check(f'{label}: from the top of the window, over the tabs: the first function is on top', r[1] == 0 and ev(pg, TOP + "(RP.rows[0].firstChild)"), r)
-        ax = ev(pg, "rcArt.getBoundingClientRect().left + RC.M + RC.geo.AX"); dark(pg, label, r[2] - 12, r[3]); return ax
+        check(f'{label}: the first cocoon starts 50 px lower than the dark counts on', abs(ev(pg, "rcArt.getBoundingClientRect().top") - 61) < 1); ax = ev(pg, "rcArt.getBoundingClientRect().left + RC.M + RC.geo.AX"); dark(pg, label, r[2] - 32, r[3] - 50); return ax
     x0 = place('normal view')
     if SHOTS: time.sleep(.4); pg.screenshot(path=SHOTS + '/tree-0.png')
     pg.keyboard.press('Alt+e'); check('Alt+E again closes it, the canvases are let go', waits(pg, SHUT + " && RC.raf === 0 && !rcLive.width", 'closed')); time.sleep(.3); check('... and it does not come back', ev(pg, SHUT) and text(pg) == v0)
@@ -114,7 +114,7 @@ with browser() as br:
     # the whole window
     open_file(pg, 'orders.ts'); at(pg, 11); ev(pg, "setEdH(EDH.length)"); wait(pg, "document.documentElement.classList.contains('edfull')", 'full'); time.sleep(.4)
     e0 = rect(pg, "edBody"); check('whole window: the code starts 30 px and its ruler from the edge', ev(pg, "parseFloat(getComputedStyle(document.querySelector('.ed')).paddingLeft) - (parseFloat(getComputedStyle(document.querySelector('.ed')).getPropertyValue('--gut')) || 22)") == 30, e0)
-    tree_open(pg); check('whole window: the code does not move', rect(pg, "edBody") == e0); x1 = place('whole window'); check('the tree at one distance from the left edge in both views, not pressed to it', abs(x0 - x1) < .6 and x0 >= 80, [x0, x1])
+    tree_open(pg); check('whole window: the code does not move', rect(pg, "edBody") == e0); x1 = place('whole window'); check('the tree at one distance from the left edge in both views, not pressed to it', abs(x0 - x1) < .6 and 103 <= x0 <= 106, [x0, x1])
     if SHOTS: time.sleep(.4); pg.screenshot(path=SHOTS + '/tree-full.png')
     ev(pg, "setEdH(0)"); check('another size of the code closes it', waits(pg, SHUT, 'size'))
     pg.set_viewport_size({'width': 820, 'height': 800}); time.sleep(.4); at(pg, 3); tree_open(pg); check('a narrow window: it opens too', ev(pg, TOP + "(RP.rows[0].firstChild)"))
