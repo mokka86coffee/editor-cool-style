@@ -42,6 +42,9 @@ html.edfull #dgShow { z-index: 7; } html.dg-show #dgShow, #dgShow.pop { opacity:
 #dgPop { color: #fff; overflow-wrap: anywhere; } #dgPop b { font-weight: 500; color: rgb(var(--c)); }
 #dgPop .nm { display: flex; flex-wrap: wrap; gap: 0 16px; padding-top: 5px; font: 13px/20px var(--mono); color: #f3dcd3; } #dgPop .nm u { text-decoration: none; color: #82949c; }
 #dgPop .raw { padding-top: 6px; font-size: 12.5px; line-height: 18px; color: #8fa2aa; } #dgPop q { quotes: none; font: .92em/1 var(--mono); color: #c3cfd3; } #dgPop .hd q { color: rgb(var(--c)); } #dgPop .one > :first-child { padding-top: 0; }
+/* the places to import the missing name from (js/editor/diag-import.js) */
+#dgPop .im { margin-top: 6px; padding-top: 2px; border-top: 1px solid rgba(255,255,255,.1); cursor: default; user-select: none; -webkit-user-select: none; font-size: 13px; line-height: 22px; color: #8fa2aa; }
+#dgPop .im-i { margin: 0 -12px; padding: 0 12px; cursor: pointer; } #dgPop .im-i:hover { background: rgba(var(--c), .16); color: #fff; } #dgPop .im u { text-decoration: none; }
 
 #dgShow:is(.pop, .has) #dgPop { pointer-events: auto; }   /* the mouse on the text holds the picture */
 /* the show: the code goes dim, the words of the errors stand bright in their ovals; all of it is there in 0.6 s, the ring in 0.2 */

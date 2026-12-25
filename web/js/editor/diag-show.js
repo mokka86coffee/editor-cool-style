@@ -107,8 +107,8 @@ function dgType(e) {                                                            
   if ((e.altKey || e.ctrlKey || e.metaKey) && !e.getModifierState('AltGraph')) return;     // a combination is never sent twice: the browser does the rest (paste, a character by Option)
   e.stopImmediatePropagation(); if (!to.dispatchEvent(new KeyboardEvent('keydown', e))) e.preventDefault();
 }
-function dgUnder(x0, x1, Y, L, R, T, B) {                                                  // the one place of the window: DG_GAP[1] under the oval of the line whose middle is Y, from x0, by the start of the error; it would pass R — its right edge at x1, the end of the error, but never left of L; low in the code — over the oval. Its size is not measured: `translate` knows its width (100%), × 999 makes a yes or no of «it passes R»
-  const off = dgOvalH() / 2 + DG_GAP[1], low = B - Y - off, high = Y - off - T, down = low >= DG_POP[1] || low >= high;
+function dgUnder(x0, x1, Y, L, R, T, B, more = 0) {                                                  // the one place of the window: DG_GAP[1] under the oval of the line whose middle is Y, from x0, by the start of the error; it would pass R — its right edge at x1, the end of the error, but never left of L; low in the code — over the oval; more: px of the list of imports in it. Its size is not measured: `translate` knows its width (100%), × 999 makes a yes or no of «it passes R»
+  const off = dgOvalH() / 2 + DG_GAP[1], low = B - Y - off, high = Y - off - T, down = low >= DG_POP[1] + more || low >= high;
   return `left:${x0.toFixed(1)}px;translate:max(${(L - x0).toFixed(1)}px, min(0px, max(${(x1 - x0).toFixed(1)}px - 100%, (${(R - x0).toFixed(1)}px - 100%) * 999)));${down ? `top:${(Y + off).toFixed(1)}px` : `bottom:${(innerHeight - Y + off).toFixed(1)}px`};width:max-content;max-width:${Math.min(DG_POP[0], R - L).toFixed(1)}px;max-height:${(down ? low : high).toFixed(1)}px`;
 }
 function dgPop(m) {                                                                        // the window of one error and the oval round its place, never out of the code window
@@ -117,7 +117,7 @@ function dgPop(m) {                                                             
   const x0 = Math.min(R, Math.max(f.left, wx)), x1 = Math.max(x0, Math.min(R, Math.max(wx + CHW, h.left + colX(l, b))));
   const seen = Y > f.top && Y < f.bottom && wx < R && h.left + colX(l, b) + CHW > f.left;
   const one = list.filter((o, i) => list.findIndex(q => q.short === o.short) === i).map(o => `<div class="one ${dgSev(o)}">${dgFullHtml(o.from || o)}</div>`).join('');
-  const html = !seen ? '' : (place ? dgOval(x0, x1, Y, dgSev(m), 0) : '') + `<div id="dgPop" style="${dgUnder(Math.max(L, x0 - DG_GAP[2]), x1, Y, L, R, T, B)}">${one}</div>`;
+  const asks = diAsk(list), html = !seen ? '' : (place ? dgOval(x0, x1, Y, dgSev(m), 0) : '') + `<div id="dgPop" style="${dgUnder(Math.max(L, x0 - DG_GAP[2]), x1, Y, L, R, T, B, diHigh(asks))}">${one}${diHtml(asks)}</div>`;
   clearTimeout(dgTm); dgPut({ html: dgFrame(f, html), sev: dgSev(m), live: { f, y: Y } }, { m, list });
 }
 const dgAt = () => [edBody.scrollTop, edBody.scrollLeft], dgSize = () => edBody.clientWidth + ' ' + edBody.clientHeight;
@@ -172,12 +172,12 @@ function dgPut(lay, on) {                                                       
     dgLayer.addEventListener('mouseover', e => { if (!dgOn || dgPick) return; const p = e.target.closest('.dg-ph'); if (p) dgEnter(dgOn.items[p.dataset.i]); else if (dgOn.tree) { if (e.target.closest('#dgTree')) dgEnter(dgOn); } else if (e.target.closest('#dgPop')) dgEnter(dgOn.m || dgOn.items[dgOn.i]); });
     dgLayer.addEventListener('mouseleave', dgLeave);
     dgLayer.addEventListener('mousedown', e => {                                           // the text of the window can be selected; elsewhere the focus stays where it is
-      if (!e.target.closest('#dgPop')) return e.preventDefault();
+      if (!e.target.closest('#dgPop') || e.target.closest('.im')) return e.preventDefault();
       dgPick = true; const a = document.activeElement; if (a !== document.body || !dgLayer.contains(getSelection().anchorNode)) dgFrom = a;
     });
     addEventListener('mouseup', e => { if (!dgPick) return; dgPick = false; if (dgOn && !dgLayer.contains(e.target)) dgLeave(); if (getSelection().isCollapsed) dgBack(); });
     dgLayer.addEventListener('wheel', e => { if (e.ctrlKey) return; const p = e.target.closest('#dgPop, #railList'); if (p && p.scrollHeight > p.clientHeight) return; const u = e.deltaMode === 1 ? LH : 1; edBody.scrollTop += e.deltaY * u; edBody.scrollLeft += e.deltaX * u; }, { passive: true });   // over the texts the wheel is the code's; the picture hears of it by the scroll (dgMoved); a text longer than its window scrolls by itself
-    dgLayer.addEventListener('click', e => { const p = dgOn && e.target.closest('.dg-ph'); if (p) dgGo(dgOn.items[p.dataset.i]); });
+    dgLayer.addEventListener('click', e => { const p = dgOn && e.target.closest('.dg-ph'); if (p) return dgGo(dgOn.items[p.dataset.i]); const im = dgOn && e.target.closest('.im-i'); if (im) diPick(im); });   // im: a place to import from (diag-import.js)
   }
   const root = document.documentElement.classList, at = dgAt(), size = dgSize();                          // read before the writes
   if (!dgOn) addEventListener('keydown', dgEsc, true); else if (dgOn.off) dgOn.off();      // another picture in the place of the tree
@@ -243,8 +243,8 @@ function dgOpen(i) {                                                            
 function dgSeat(o) {                                                                       // where the window of the open phrase stands: under its error; the error is out of view — DG_GAP[0] right of the end of the phrase, level with it, on no other phrase
   const m = o.items[o.i], p = $('dgPop'), { f, places, right } = o.live, q = places[o.i], dx = o.at[1] - o.now[1], dy = o.at[0] - o.now[0], R = Math.min(f.right, innerWidth) - 6;
   o.under = !!q && !dgEnd(q, f, dx, dy).gone; o.seat = o.now;
-  const html = `<div class="one ${dgSev(m)}">${dgFullHtml(m, o.under)}</div>`; if (o.html !== html) p.innerHTML = o.html = html;
-  if (o.under) { const L = Math.max(0, f.left + GUT, right), at = x => Math.min(R, Math.max(L, x + dx)); p.style.cssText = dgUnder(at(q.x + CHW * 2.2 - DG_GAP[2]), at(q.r), q.y + dy, L, R, Math.max(0, f.top) + 4, Math.min(f.bottom, innerHeight) - 4); return; }
+  const asks = diAsk([m]), html = `<div class="one ${dgSev(m)}">${dgFullHtml(m, o.under)}</div>${diHtml(asks)}`; if (o.html !== html) p.innerHTML = o.html = html;
+  if (o.under) { const L = Math.max(0, f.left + GUT, right), at = x => Math.min(R, Math.max(L, x + dx)); p.style.cssText = dgUnder(at(q.x + CHW * 2.2 - DG_GAP[2]), at(q.r), q.y + dy, L, R, Math.max(0, f.top) + 4, Math.min(f.bottom, innerHeight) - 4, diHigh(asks)); return; }
   p.style.cssText = `left:0;top:0;max-width:${Math.min(DG_POP[0], R - right - DG_GAP[0])}px;max-height:${innerHeight - 24}px`;   // it has room even beside the longest phrase
   const h = p.offsetHeight, row = k => o.ty + k * DG_STEP, y = Math.min(row(o.i) - 6, innerHeight - 12 - h);   // the one measure, when a phrase opens
   const ends = [...dgLayer.querySelectorAll('.dg-ph')].map(e => Math.max(...[...e.children].map(c => c.getBoundingClientRect().right)));   // where the text of each phrase ends, the number of its line too

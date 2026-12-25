@@ -134,7 +134,7 @@
 
 При несовпадении версий страница показывает «сервер старой версии». Когда меняется протокол, поднимаются оба числа: `serverVer` и `NEED_SERVER`.
 
-- `serverVer 55`: в ответе `fix` — `ask: [{name, line, col, sources: [{source, label}]}]` (поля нет, если спрашивать не о чем): недостающие имена с несколькими источниками, место первого использования в отданном тексте; страница держит его в `FIX_ASK` (`js/tools/format.js`, по пути файла). Команда `importApply {path, text, name, source}` → `{state, edits}`, правки как у `completeApply`.
+- `serverVer 55`: в ответе `fix` — `ask: [{name, line, col, sources: [{source, label}]}]` (поля нет, если спрашивать не о чем): недостающие имена с несколькими источниками, место первого использования в отданном тексте; страница держит его в `FIX_ASK` (`js/tools/format.js`, по пути файла) и показывает списком в окошке ошибки `#dgPop` (`js/editor/diag-import.js`: `diAsk` — запись по имени из текста ошибки, `diHtml` — строки, `diPick` — щелчок, `diPut` — правки одной записью отмены; тест `.claude/tests/import_pick.py`). Команда `importApply {path, text, name, source}` → `{state, edits}`, правки как у `completeApply`.
 - `serverVer 54` (Р74): `gitchanges` с `def` называет конфликты (`markers`/`markErr`, как `gitprep`) и отдаёт `rev` состояния после своего `git add`; `gitprep` при открытии окна идёт без `def`.
 - `serverVer 53` (Р73): в ответе `gitchanges` — `rev`: состояние, не старше которого список; событие `repo` с этим или меньшим `rev` список не сбрасывает.
 - `serverVer 52` (Н7): команды `prefs`/`prefssave` — настройки в `~/.beacon/prefs.json`; по SSH — `POST /prefs {op, items}` локальному `beacon ssh`.

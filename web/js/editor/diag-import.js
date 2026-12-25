@@ -1,0 +1,34 @@
+'use strict';
+// ---- «нет имени X» with several places to import X from: the list of them in the window of the error (#dgPop, diag-show.js) ----
+// The places come with the last save (`FIX_ASK`, tools/format.js), each name once, so an error finds its own by the name alone: ESLint and prettier may have
+// moved its line. A click on a row asks the server for the import (op importApply) and puts it into the buffer as one step of undo; nothing is saved.
+// At rest there is nothing here: the rows are a part of the window's html, the click and the press come from the layer's own listeners.
+const DI_ROWS = 6, DI_NAME = /^(?:Cannot find (?:name|namespace)|No value exists in scope for the shorthand property) '(.+?)'|^'(.+?)' is not defined/;
+let diBusy = false;                                                                        // a picked import is on its way: one at a time
+function diAsk(list) {                                                                     // what the errors of one window can import: records of FIX_ASK, each once
+  const all = cur && FIX_ASK.get(cur.path); if (!all || !all.length) return [];
+  const names = new Set(list.map(m => DI_NAME.exec(dgText(m.from || m))).map(x => x && (x[1] || x[2])));
+  return all.filter(a => names.has(a.name));
+}
+const diHigh = asks => asks.reduce((n, a) => n + 8 + 22 * Math.min(DI_ROWS + 1, a.sources.length), 0);   // px the lists take: the window wants so much more room
+const diHtml = asks => asks.map(a => `<div class="im">${a.sources.slice(0, DI_ROWS).map((s, i) => `<div class="im-i" data-n="${esc(a.name)}" data-s="${i}">импорт из <b>${esc(s.source)}</b></div>`).join('')}${a.sources.length > DI_ROWS ? `<u>ещё ${a.sources.length - DI_ROWS}</u>` : ''}</div>`).join('');
+async function diPick(row) {                                                               // a click on a row
+  const d = cur, a = (FIX_ASK.get(d.path) || []).find(x => x.name === row.dataset.n), s = a && a.sources[row.dataset.s]; if (!s || diBusy) return;
+  const v = ta.value; let r = null; diBusy = true;
+  try { r = await call('importApply', { path: d.path, text: v, name: a.name, source: s.source }); } catch { /* said below */ } finally { diBusy = false; }
+  if (cur !== d || ta.value !== v) return;                                                 // he has gone on: the answer is about another text
+  if (!r || r.state !== 'ready' || !r.edits || !r.edits.length) {
+    const no = 'не получилось, сохрани ещё раз'; if (!row.isConnected) return flash(no);
+    row.parentNode.innerHTML = `<u>${no}</u>`; if (dgOn) dgOn.html = null; return;          // the phrase opened again has its rows again
+  }
+  const left = FIX_ASK.get(d.path).filter(x => x.name !== a.name); if (left.length) FIX_ASK.set(d.path, left); else FIX_ASK.delete(d.path);
+  dgOff(); diPut(v, r.edits);
+}
+function diPut(v, edits) {                                                                 // the edits (places in v) as one step of undo; the caret and the lines in view stay where they were
+  const at = (l, c) => Math.min(v.length, (l <= starts.length ? starts[l - 1] : v.length) + c - 1), top = edBody.scrollTop, left = edBody.scrollLeft, n = nLines, sel = [ta.selectionStart, ta.selectionEnd];
+  const ch = edits.map(e => ({ p: at(e.line, e.col), q: at(e.endLine, e.endCol), t: e.text })).sort((a, b) => b.p - a.p);
+  let w = v; for (const e of ch) w = w.slice(0, e.p) + e.t + w.slice(e.q);
+  const above = lineAt(ch[ch.length - 1].p) * LH < top;
+  CMP.busy = true; swapText(w, (p, q) => sel.map(c => fmtCaret(v, w, p, q, c)), sel); CMP.busy = false;   // busy: no list of completions for it
+  edBody.scrollTop = above ? top + (nLines - n) * LH : top; edBody.scrollLeft = left; draw();   // insert() has gone to the import
+}
