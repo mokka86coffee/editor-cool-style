@@ -415,9 +415,24 @@ with browser() as br:
         check(f'plate, theme {t}: a dark plate without a blur, a 2 px strip in the colour of the state, names as they are, counts without a word',
               all(k['a'] >= .6 and k['bd'] == 'none' and k['w'] == '2px' and k['c'] == k['want'] and set(k['t']) == {'none'} for k in K)
               and [k['u'] for k in K] == ['+2', '+1', '−1'], K)
+    # «планета» is a light grey-green scene: its plate is in the tone of the scene, not black; the contrast is taken over pure white, the worst that can lie under it
+    TONE = """(() => { const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), px = (...cs) => { cv.fillStyle = '#fff'; cv.fillRect(0, 0, 1, 1); for (const c of cs) { cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); } return [...cv.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+      const L = p => { const [r, g, b] = p.map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+      return ['M', 'A', 'D'].map(st => { const l = rdLabEl(rd.lay.files.find(f => f.st === st)); rdLabs.appendChild(l); const s = getComputedStyle(l), bg = s.backgroundColor, k = q => (L(px(bg, getComputedStyle(l.querySelector(q)).color)) + .05) / (L(px(bg)) + .05);
+        const r = { st, bg, name: k('b'), path: k('i'), top: s.borderTopColor, bf: s.backdropFilter, f: s.filter }; l.remove(); return r; }); })()"""
+    BLACK = 'rgba(8, 12, 16, 0.93)'
+    for t in range(11):
+        ev(pg, f"setTheme({t})"); time.sleep(.2); K = ev(pg, TONE); nm = ev(pg, 'THEMES[themeI][0]')
+        if nm == 'планета':
+            rgb = [[float(x) for x in k['bg'][k['bg'].index('(') + 1:-1].split(',')][:3] for k in K]
+            check('plate, «планета»: grey-green in the tone of the scene, not black; the name at least 7:1, the path 4.5:1; no filter',
+                  all(min(c) >= 18 and c[1] > c[0] for c in rgb) and all(k['name'] >= 7 and k['path'] >= 4.5 and k['bf'] == k['f'] == 'none' for k in K), K)
+        else: check(f'plate, «{nm}»: the dark plate as it was', all(k['bg'] == BLACK and k['top'] == 'rgba(255, 255, 255, 0.09)' for k in K), K)
     end(srv, pg, 'plate look')
     srv, pg = fresh(br, repo(40, list(range(0, 32, 2)))); loaded(pg, 16)
     check('plate: the label of a group lies on the same plate', ev(pg, "(() => { const g = document.querySelector('.rd-fl'), l = document.querySelector('.rd-lab'), c = e => getComputedStyle(e).backgroundColor; return !!g && !!l && c(g) === c(l) && c(g) !== 'rgba(0, 0, 0, 0)'; })()"))
+    ev(pg, "setTheme(9)"); time.sleep(.5)
+    check('plate, «планета»: the label of a group lies on the same grey-green plate', ev(pg, "(() => { const g = document.querySelector('.rd-fl'), l = document.querySelector('.rd-lab'), c = e => getComputedStyle(e).backgroundColor; return !!g && !!l && c(g) === c(l) && c(g) !== 'rgba(8, 12, 16, 0.93)'; })()"))
     end(srv, pg, 'plate group')
     long = 'app/hoc/WithGridSelection/context/' + 'WithGridSelectionContextProviderValue' * 3 + '.tsx'
     d = project({long: 'x\n'}, git=True); open(os.path.join(d, long), 'a').write('// y\n' * 120)

@@ -24,7 +24,7 @@
 .rd-hv.on { opacity: 1; transform: none; }
 @keyframes rdBcCore { 0%, 100% { opacity: .6; transform: scale(.85); } 12% { opacity: 1; transform: scale(1.15); } }
 @keyframes rdBcRing { 0% { opacity: 0; transform: scale(.4); } 10% { opacity: .95; } 72%, 100% { opacity: 0; transform: scale(2.8); } }
-/* the plate of the labels: the same dark one in every theme, its own colours, no blur (cheap over the moving scene) */
+/* the plate of the labels: the same dark one in every theme but «планета» (below), its own colours, no blur (cheap over the moving scene) */
 .rd-lab, .rd-fl { position: absolute; z-index: 3; box-sizing: border-box; white-space: nowrap; pointer-events: auto; cursor: var(--mcp); padding: 6px 11px 7px; background: rgba(8,12,16,.93); border: 1px solid rgba(255,255,255,.09); border-radius: 3px; }
 /* a label is a hit target of its file: hover and click as on the light. The strip on the left and the count take the colour of the state (--c, rdLabEl);
    the name over the folder path and the count; the nodes stand in the order u, b, i */
@@ -46,6 +46,10 @@
 .rd-fl b { display: block; width: max-content; font: 400 13.5px var(--caps); letter-spacing: .2em; text-transform: uppercase; color: color-mix(in srgb, var(--rdc, #ff9a3c) 45%, #dfe8ee); }
 .rd-fl i { display: block; width: max-content; font: 11px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #a9bcc5; }
 .rd-lab.D b { text-decoration: line-through; text-decoration-color: rgba(255,107,112,.8); color: #c9d3d8; }
+/* «планета» is a light grey-green scene, the black plate is a brick on it: the tone of the scene, a thin frame in the colour of its lines, a soft shadow.
+   The frame's left side of a file's plate stays the strip of the state */
+[data-scene="planet"] :is(.rd-lab, .rd-fl) { background: rgba(27,40,42,.92); border-top-color: rgba(112,178,168,.3); border-right-color: rgba(112,178,168,.3); border-bottom-color: rgba(112,178,168,.3); box-shadow: 0 4px 18px rgba(6,14,16,.22); }
+[data-scene="planet"] .rd-fl { border-left-color: rgba(112,178,168,.3); }
 #rdPath { position: absolute; z-index: 3; transform: translateX(-50%); font-size: 9px; letter-spacing: .34em; color: var(--teal); pointer-events: none; text-shadow: 0 0 10px #05080d; }
 /* the folder chip: the path of the hovered arc, a short spark when it appears */
 #rdChip { position: absolute; z-index: 4; white-space: nowrap; pointer-events: auto; cursor: var(--mcp); padding: 2px 4px; font: italic 8.5px var(--mono); letter-spacing: .2em; color: #dfe8ee; color: color-mix(in srgb, var(--rdc, var(--hot)) 55%, #dfe8ee); text-shadow: 0 0 6px #05080d, 0 0 2px #05080d; }
