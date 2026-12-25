@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -23,6 +24,8 @@ const (
 	searchMaxSize  = 200 << 10
 )
 
+var searchRead = os.ReadFile // a variable for the tests
+
 // exportPlace is a file that exports the name; def: only as its default;
 // plain: as a declaration of a value (export const name), the one kind that
 // may be imported without asking.
@@ -31,7 +34,83 @@ type exportPlace struct {
 	def, plain bool
 }
 
-// exportSearch gives the files that export each of names, read from the disk:
+// fileExports is what is kept of a file read by exportSearch, good while the
+// file has the same mtime and size.
+type fileExports struct {
+	mtime time.Time
+	size  int64
+	lines string // exportLines of its code
+	sure  bool   // jsCode has read it to the end
+}
+
+// The files read by exportSearch, by path, at most searchMaxFiles: a search
+// that is out of time leaves here what it has read, and the next one goes on
+// from there (D349).
+var (
+	exportsMu  sync.Mutex
+	exportsAll = map[string]fileExports{}
+)
+
+// exportsOf gives the exports of the file f, read again only when st says it
+// has changed. When there are too many files, the ones the search has not
+// seen go. false: it cannot be read.
+func exportsOf(f string, st fs.FileInfo, seen map[string]bool) (fileExports, bool) {
+	exportsMu.Lock()
+	e, ok := exportsAll[f]
+	exportsMu.Unlock()
+	if ok && e.size == st.Size() && e.mtime.Equal(st.ModTime()) {
+		return e, true
+	}
+	b, err := searchRead(f)
+	if err != nil {
+		return e, false
+	}
+	e = fileExports{mtime: st.ModTime(), size: st.Size(), sure: true}
+	if bytes.Contains(b, []byte("export")) {
+		code, sure := jsCode(string(b))
+		e.lines, e.sure = exportLines(code), sure
+	}
+	exportsMu.Lock()
+	defer exportsMu.Unlock()
+	if _, ok := exportsAll[f]; !ok && len(exportsAll) >= searchMaxFiles {
+		for k := range exportsAll {
+			if !seen[k] {
+				delete(exportsAll, k)
+			}
+		}
+	}
+	exportsAll[f] = e
+	return e, true
+}
+
+// exportHead: an export up to where its names end: the braces of a list, or the
+// words and the one byte after them (with the parameters of a default one,
+// which tell a method from a call).
+var exportHead = regexp.MustCompile(`^export\s+(?:(?:type\s+)?\{[^}]*\}?|default\s+(?:[\w$\s*]|[^\x00-\x7F])*(?:\([^)]*\)\s*)?(?s:.?)|(?:[\w$\s*]|[^\x00-\x7F])*(?s:.?))`)
+
+// exportLines gives the exports of code, all that the expressions of
+// exportSearch look at, each from the start of its line.
+func exportLines(code string) string {
+	var out strings.Builder // a copy: the text of the file is not held
+	for i := 0; i < len(code); i++ {
+		if strings.HasPrefix(code[i:], "export") {
+			if h := exportHead.FindString(code[i:]); h != "" {
+				if out.Len() > 0 {
+					out.WriteByte('\n')
+				}
+				out.WriteString(h)
+			}
+		}
+		k := strings.IndexByte(code[i:], '\n')
+		if k < 0 {
+			break
+		}
+		i += k
+	}
+	return out.String()
+}
+
+// exportSearch gives the files that export each of names, as the disk has them:
 // those of the package p is in (the nearest package.json, else root), hidden
 // folders, skipDirs and other work trees left out. false: not every file was
 // looked at (end came, too many files, stop said so), there may be more.
@@ -60,7 +139,7 @@ func exportSearch(root, p string, names []string, end time.Time, stop func() boo
 	if top == "" {
 		top = root
 	}
-	files := 0
+	files, seen := 0, map[string]bool{}
 	_ = filepath.WalkDir(top, func(f string, d fs.DirEntry, err error) error {
 		n := ""
 		if err == nil {
@@ -82,29 +161,26 @@ func exportSearch(root, p string, names []string, end time.Time, stop func() boo
 		if f == p || !d.Type().IsRegular() || !fixExt[ext] || !js && strings.Contains(ext, "js") || strings.Contains(n, ".d.") {
 			return nil
 		}
-		if st, err := d.Info(); err != nil || st.Size() > searchMaxSize {
+		st, err := d.Info()
+		if err != nil || st.Size() > searchMaxSize {
 			return nil
 		}
 		files++
-		b, err := os.ReadFile(f)
-		if err != nil {
+		seen[f] = true
+		e, ok := exportsOf(f, st, seen)
+		if !ok {
 			return nil
 		}
-		code, sure, read := "", false, false
 		for _, w := range wants {
-			if !bytes.Contains(b, []byte(w.name)) {
+			if !strings.Contains(e.lines, w.name) {
 				continue
-			}
-			if !read {
-				code, sure = jsCode(string(b))
-				read = true
 			}
 			x := exportPlace{file: f}
 			switch {
-			case w.plain.MatchString(code):
-				x.plain = sure
-			case w.named.MatchString(code):
-			case w.def.MatchString(code):
+			case w.plain.MatchString(e.lines):
+				x.plain = e.sure
+			case w.named.MatchString(e.lines):
+			case w.def.MatchString(e.lines):
 				x.def = true
 			default:
 				continue

@@ -415,3 +415,72 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
 		t.Error("a large file was read")
 	}
 }
+
+// TestExportSearchMemory: a search out of time leaves what it has read, so the
+// save after it sees every file within the same time; only the files that have
+// changed since are read again (D349).
+func TestExportSearchMemory(t *testing.T) {
+	root := t.TempDir()
+	writeTo(t, filepath.Join(root, "package.json"), "{}")
+	for i := 0; i < 300; i++ {
+		writeTo(t, filepath.Join(root, fmt.Sprintf("d%d", i%10), fmt.Sprintf("f%03d.ts", i)), fmt.Sprintf("export const name%03d = 1;\n", i))
+	}
+	last, p := filepath.Join(root, "d9", "f299.ts"), filepath.Join(root, "a.ts")
+	reads := 0
+	defer func(f func(string) ([]byte, error)) { searchRead = f }(searchRead)
+	searchRead = func(f string) ([]byte, error) { // a slow disk
+		reads++
+		time.Sleep(3 * time.Millisecond)
+		return os.ReadFile(f)
+	}
+	find := func(name string, d time.Duration) ([]exportPlace, bool, int) {
+		reads = 0
+		t0 := time.Now()
+		got, whole := exportSearch(root, p, []string{name}, t0.Add(d), func() bool { return false })
+		t.Logf("%s: %v, %d read, whole %v", name, time.Since(t0).Round(time.Millisecond), reads, whole)
+		return got[name], whole, reads
+	}
+	const save = 250 * time.Millisecond
+	if got, whole, _ := find("name299", save); whole || len(got) != 0 {
+		t.Fatalf("cold: %v %v, want it cut", got, whole)
+	}
+	if got, whole, n := find("name299", time.Minute); !whole || len(got) != 1 || n >= 300 { // the list after the save goes on from there
+		t.Errorf("list: %v %v, %d read", got, whole, n)
+	}
+	if got, whole, n := find("name299", save); !whole || len(got) != 1 || !got[0].plain || got[0].file != last || n != 0 {
+		t.Errorf("warm: %v %v, %d read", got, whole, n)
+	}
+	writeTo(t, last, "export { x as other,\n  renamed };\n")
+	if got, whole, n := find("renamed", save); !whole || len(got) != 1 || got[0].plain || n != 1 {
+		t.Errorf("changed: %v %v, %d read", got, whole, n)
+	}
+	if got, whole, _ := find("name299", save); !whole || len(got) != 0 {
+		t.Errorf("the old text is still there: %v %v", got, whole)
+	}
+	if err := os.Remove(last); err != nil {
+		t.Fatal(err)
+	}
+	if got, whole, n := find("renamed", save); !whole || len(got) != 0 || n != 0 {
+		t.Errorf("removed: %v %v, %d read", got, whole, n)
+	}
+}
+
+// TestExportLines: what is kept of a file answers as its whole code does.
+func TestExportLines(t *testing.T) {
+	for _, q := range []struct{ text, want string }{
+		{"const a = 1;\nexport const x = { b: 1 };\nx();\n", "export const x ="},
+		{"export {\n  a,\n  x\n} from './b';\n", "export {\n  a,\n  x\n}"},
+		{"export type { x };", "export type { x }"},
+		{"export default x\nexport { y }\n", "export default x\nexport {\nexport { y }"},
+		{"export default x(a,\n b) {\n}\n", "export default x(a,\n b) {"},
+		{"export async function* x<T>() {}\n", "export async function* x<"},
+		{"export abstract class x", "export abstract class x"},
+		{"// export const x = 1;\nconst s = `\nexport const x = 1;\n`;\n", ""},
+		{"  export const x = 1;\n", ""},
+	} {
+		code, _ := jsCode(q.text)
+		if got := exportLines(code); got != q.want {
+			t.Errorf("%q: %q, want %q", q.text, got, q.want)
+		}
+	}
+}
