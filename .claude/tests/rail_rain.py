@@ -58,7 +58,7 @@ with browser() as br:
     check('the css has no places of the canvases of its own', not own, own)
     at = ev(pg, "['railVeil', 'railShade', 'railRain', 'railList'].map(i => i === 'railList' ? [$(i).offsetLeft + parseFloat($(i).style.paddingLeft), $(i).offsetTop] : [parseFloat($(i).style.left), parseFloat($(i).style.top)])")   # by the style: #railVeil is not laid out in this view
     check('the canvases and the list stand where the numbers say', at == ev(pg, "[[-RP_VM, -RP_VM], [-RP_VM, -RP_VM], [-RR.SIDE, RP.TOP - RR.UP], [RP.LEFT, RP.TOP]]") == [[-120, -120], [-120, -120], [-40, -219], [11, 11]], at)
-    check('the rain is behind the names and over the dark; the canvases let the mouse through', ev(pg, "[...$('rail').children].map(e => e.id).join() === 'railVeil,railRain,railShade,railList' && ['railVeil', 'railRain', 'railShade'].every(i => getComputedStyle($(i)).pointerEvents === 'none')"))
+    check('the rain is behind the names and over the dark; the canvases let the mouse through', ev(pg, "[...$('rail').children].slice(0, 4).map(e => e.id).join() === 'railVeil,railRain,railShade,railList' && ['railVeil', 'railRain', 'railShade'].every(i => getComputedStyle($(i)).pointerEvents === 'none')"))
     # the mouse
     ev(pg, "setEdH(0)"); rest(pg); ev(pg, "$('railList').scrollTop = 0"); rest(pg)
     check('a point of a row is the row', ev(pg, "(r => !!document.elementFromPoint(r.left + 6, r.top + 6).closest('.rp-it'))(RP.rows[2].firstChild.getBoundingClientRect())"))

@@ -5,3 +5,13 @@
 #rcSpark { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; background: radial-gradient(circle closest-side, rgba(255,226,190,.9), rgba(255,226,190,0)); transition: transform .12s ease-out; }
 #rcSpark::after { content: ""; position: absolute; left: 23.4px; top: 23.4px; width: 5.2px; height: 5.2px; border-radius: 50%; background: #fff; }
 @media (prefers-reduced-motion: reduce) { #rcSpark { transition: none; } }
+/* the thread to the code and the oval round the name there. .on is given by rcLink and taken by rcHush; the errors shown (the show, the window of one) put out both */
+#rcWay { position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity .12s; }
+#rcOval { position: absolute; left: 16px; top: 0; pointer-events: none; opacity: 0; transition: opacity .12s; }   /* left: that of the text in #hl (code.css) */
+#rcWay.on, #rcOval.on { opacity: 1; transition: opacity .3s; }
+html.dg-show :is(#rcWay, #rcOval) { opacity: 0; transition: opacity .12s; }
+.hero:has(> #dgShow.pop) :is(#rcWay, #rcOval) { opacity: 0; transition: opacity .12s; }
+#railLink { position: absolute; left: 0; top: 0; overflow: visible; fill: none; stroke: url(#rcInk); stroke-width: .9; }
+#rcOval img { display: block; }
+.rc-sp { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; opacity: 0; background: radial-gradient(circle closest-side, rgba(255,226,190,1), rgba(255,226,190,0)); }
+#railLink, #rcOval img { opacity: .16; } .hot > :is(#railLink, img) { opacity: 1; }   /* dim at rest, bright under the mouse; the way between them: rcFade */
