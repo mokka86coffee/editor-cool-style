@@ -63,7 +63,8 @@ function format(value) {
 '''
 MANY = ''.join(f'function g{i}(x) {{\n  const in{i} = (y) => {{\n    return y + {i};\n  }};\n  return in{i}(x);\n}}\n' for i in range(30))
 THIRTY = ''.join(f'function g{i}(x) {{\n  const in{i} = (y) => {{\n    return y + {i};\n  }};\n  return in{i}(x);\n}}\n' for i in range(15))
-FILES = {'thirty.ts': THIRTY, 'table.ts': TABLE, 'many.ts': MANY, 'plain.ts': 'export const a = 1;\nexport const b = 2;\n', 'notes.md': '# no functions\n\ntext\n'}
+FOUR = ''.join(f'export const {n} = (a) => {{\n' + '  a.x();\n' * k + '};\n\n' for n, k in (('isRefObject', 6), ('getCompositeId', 12), ('getBaseControlName', 14), ('copySelectedText', 10)))
+FILES = {'four.ts': 'import a from "a";\n\n' + FOUR, 'thirty.ts': THIRTY, 'table.ts': TABLE, 'many.ts': MANY, 'plain.ts': 'export const a = 1;\nexport const b = 2;\n', 'notes.md': '# no functions\n\ntext\n'}
 RAF = "(() => { window.__raf = 0; const r = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = f => { __raf++; return r(f); }; })()"
 LINE = lambda s: TABLE.split('\n').index(next(l for l in TABLE.split('\n') if s in l))
 def at(pg, line, col=4): ev(pg, f"ta.focus(); ta.setSelectionRange(starts[{line}] + {col}, starts[{line}] + {col}); draw()")
@@ -71,7 +72,7 @@ N3 = "[RC.draws, RC.lits]"
 # the ink of a canvas in the band of css pixels y0..y1 of the list: the sum of the alpha
 INK = "((id, y0, y1) => { const c = $(id); if (!c || !c.width || !c.height) return 0; const k = c.height / parseFloat(c.style.height), a = Math.max(0, Math.round(y0 * k)), b = Math.min(c.height, Math.round(y1 * k)); if (b <= a) return 0; const d = c.getContext('2d').getImageData(0, a, c.width, b - a).data; let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return s; })"
 CUR = "RAIL.cur >= 0 ? RAIL.list[RAIL.cur].name : ''"
-def rows(pg, i, id): return ev(pg, f"{INK}('{id}', {i} * RP.ROW + 2, {i} * RP.ROW + 32)")
+def rows(pg, i, id): return ev(pg, f"{INK}('{id}', RP.y[{i}] + 2, RP.y[{i}] + 32)")
 def frames(pg, n=6): pg.evaluate("async n => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); }", n)
 
 BIN = build()
@@ -103,7 +104,7 @@ with browser() as br:
     ev(pg, "ta.setSelectionRange(ta.value.length, ta.value.length); document.execCommand('insertText', false, 'function added() {\\n  return 1;\\n}\\n')")
     check('a new function: the picture once more', waits(pg, "RP.rows.length === 10 && RC.builds === RP.builds", 'added') and ev(pg, "RC.draws") == n2[0] + 1 and rows(pg, 9, 'rcDim') > 0, [n2, ev(pg, N3)])
     # the flow: in every cocoon the picture changes, and it goes up
-    GRAB = "(() => { const c = $('rcLive'), k = c.height / RC.H; return RP.rows.map((r, i) => { const y = i * RP.ROW + 2 - RC.y0; return Array.from(c.getContext('2d').getImageData(0, y * k, c.width, 30 * k).data).filter((v, i) => i % 4 === 3).join(); }); })()"
+    GRAB = "(() => { const c = $('rcLive'), k = c.height / RC.H; return RP.rows.map((r, i) => { const y = RP.y[i] + 2 - RC.y0; return Array.from(c.getContext('2d').getImageData(0, y * k, c.width, 30 * k).data).filter((v, i) => i % 4 === 3).join(); }); })()"
     a = ev(pg, GRAB); f0 = ev(pg, "RC.frames"); wait(pg, f"RC.frames > {f0} + 20", 'frames'); b = ev(pg, GRAB)
     check('the net moves in every cocoon', all(x != y for x, y in zip(a, b)), [x != y for x, y in zip(a, b)])
     # one thread by itself: where it crosses the axis, later is higher
@@ -135,7 +136,7 @@ with browser() as br:
     # a long tree: the cost of one picture; the canvas does not make the list longer
     open_file(pg, 'many.ts'); wait(pg, "RP.rows.length === 60 && RC.builds === RP.builds", '60 functions')
     print('ms of one picture, 60 functions:', ev(pg, "Array.from({ length: 5 }, () => { rcBuild(); return +RC.ms.toFixed(2); })"))
-    check('60 functions: the list ends where its rows end', ev(pg, "$('railList').scrollHeight - 60 * RP.ROW") <= 6, ev(pg, "$('railList').scrollHeight"))
+    check('60 functions: the list ends where its rows end', ev(pg, "$('railList').scrollHeight - RP.y[60] - RC.AIR") <= 1, ev(pg, "$('railList').scrollHeight"))
     check('the canvas has a limit', ev(pg, "$('rcDim').width * $('rcDim').height") <= 1.7e6)
     cost('60 functions')
     ev(pg, "$('railList').scrollTop = 99999"); check('scrolled: the live canvas is under the seen rows, its size is not that of the tree', waits(pg, "RC.y0 > 0 && RC.y0 <= $('railList').scrollTop && RC.y0 + RC.H >= $('railList').scrollTop + $('railList').clientHeight - 1 && RC.H < RC.h", 'the window'), ev(pg, "[RC.y0, RC.H, RC.h, $('railList').scrollTop]"))
@@ -144,12 +145,28 @@ with browser() as br:
         open_file(pg, f); check(f + ': no tree, the canvases let go', waits(pg, "$('rail').hidden && !$('rcDim').width && !$('rcLit').width && !$('rcLive').width && RC.raf === 0", f), ev(pg, "[$('rcDim').width, $('rcLit').width]"))
     open_file(pg, 'table.ts'); check('back to the functions: painted again', waits(pg, "RP.rows.length === 10 && $('rcDim').width > 0", 'back') and rows(pg, 0, 'rcDim') > 0)
     # 1280: the half width the owner is shown first
-    ev(pg, "setEdH(0)"); pg.set_viewport_size({'width': 1280, 'height': 800}); check('1280: the cocoon is 20..22 px to each side', waits(pg, "!document.documentElement.classList.contains('edfull') && RC.geo.W0 >= 20 && RC.geo.W0 <= 22", '1280'), ev(pg, "RC.geo"))
-    print('names cut at 1280:', ev(pg, "RP.rows.filter(r => r.firstChild.scrollWidth > r.firstChild.clientWidth).map(r => r.firstChild.textContent)"))
+    ev(pg, "setEdH(0)"); pg.set_viewport_size({'width': 1280, 'height': 800}); check('1280: the cocoon is 37..40 px to each side', waits(pg, "!document.documentElement.classList.contains('edfull') && RC.geo.W0 >= 37 && RC.geo.W0 <= 40", '1280'), ev(pg, "RC.geo"))
+    CUT = ev(pg, "RP.rows.filter(r => r.firstChild.scrollWidth > r.firstChild.clientWidth).map(r => r.firstChild.textContent)"); check('1280: no name is cut', not CUT, CUT)
     if SHOTS:
         pg.set_viewport_size({'width': 1440, 'height': 900}); ev(pg, f"gotoLine({LINE('saved.current = e.top') + 1})"); wait(pg, f"{CUR} === 'settle'", 'settle'); time.sleep(1.5); pg.screenshot(path=SHOTS + '/cocoon-1.png')
         print('ms of one picture, 10 functions:', ev(pg, "Array.from({ length: 5 }, () => { rcBuild(); return +RC.ms.toFixed(2); })"), 'of the bright layer:', ev(pg, "Array.from({ length: 5 }, () => { const t = performance.now(); rcLit(4); return +(performance.now() - t).toFixed(2); })"))
         ev(pg, "setEdH(EDH.length)"); wait(pg, "RC.geo.t > .9", 'full'); time.sleep(1); pg.screenshot(path=SHOTS + '/cocoon-1-full.png')
+    # the owner's case: four functions with nothing inside, the page loaded again, no click, no mouse
+    pg.set_viewport_size({'width': 1440, 'height': 900}); pg.reload(); ready(pg); ev(pg, "setEdH(0)"); open_file(pg, 'four.ts')
+    check('after a reload, no click: the net flows', waits(pg, "RP.rows.length === 4 && RC.frames > 2 && RC.raf !== 0", 'the flow'), ev(pg, "[RP.rows.length, RC.frames, RC.raf]"))
+    S4 = "(() => { rcThreads(0); const c = $('rcLive'), k = c.height / RC.H, g = c.getContext('2d'); return RC.T.map(o => [0, .3, .5, .7, 1].map(u => { const y = o.a0 + (o.h - 6) * u; if (y + 6 > RC.y0 + RC.H) return -1; return Array.from(g.getImageData(0, (y - RC.y0) * k, c.width, 6 * k).data).filter((v, i) => i % 4 === 3).reduce((a, b) => a + b); })); })()"
+    q = ev(pg, S4); check('the net is there from end to end of every cocoon', all(v != 0 for r in q for v in r), q)
+    q = ev(pg, "RC.T.map(o => [o.h, o.w])"); check('a function with nothing inside is at least three rows and 1.7 of its width tall, not a ball', all(125 <= h <= 136 and 1.6 <= h / (2 * w) <= 2.6 for h, w in q), q)
+    q = ev(pg, "[...'0123'].map(i => RP.rows[i].firstChild.getBoundingClientRect().top)"); check('functions of the top level stand apart', all(b - a >= 130 for a, b in zip(q, q[1:])), q)
+    first = "starts[RAIL.list[%d].a]"
+    for i in (0, 3):
+        ev(pg, f"ta.focus(); ta.setSelectionRange({first % i}, {first % i}); draw()"); waits(pg, f"RAIL.cur === {i}", 'the row')
+        q = ev(pg, "(() => { const o = RC.T[%d], y = +RC.at.match(/,([\\d.]+)px/)[1]; return [(y - o.a0) / o.h, y - 26, RC.h - y - 26]; })()" % i)
+        check(f'row {i}, the caret on the line of the declaration: the spark is in the body of the cocoon, its light whole', .14 <= q[0] <= .86 and q[1] >= 12 and q[2] >= 12, q)
+    g = ev(pg, "(() => { rcLit(0); const c = rcLitCv, a = c.getContext('2d').getImageData(0, 0, c.width, 2).data; let t = 0; for (let i = 3; i < a.length; i += 4) t = Math.max(t, a[i]); rcLit(3); const b = c.getContext('2d').getImageData(0, c.height - 2, c.width, 2).data; let u = 0; for (let i = 3; i < b.length; i += 4) u = Math.max(u, b[i]); rcLit(RAIL.cur); return [t, u]; })()")
+    check('the light of the first and of the last cocoon is not cut by the edge of the canvas', max(g) <= 3, g)
+    check('the caret outside the functions: no spark', ev(pg, "(ta.setSelectionRange(0, 0), draw(), $('rcSpark').style.opacity === '0')"))
+    if SHOTS: ev(pg, f"gotoLine(RAIL.list[0].a + 1)"); time.sleep(1.5); pg.screenshot(path=SHOTS + '/cocoon-four.png')
     check('no errors in the console', not pg.errs, pg.errs)
     pg.context.close(); p2 = page(br, srv.url, init=STILL); ready(p2); open_file(p2, 'table.ts'); check('reduced motion: the cocoons are painted and stand', waits(p2, "$('rcLive').width > 0 && RC.lits > 0 || RC.draws > 0", 'still') and ev(p2, "RC.frames === 0 && RC.raf === 0") and ev(p2, INK + "('rcLive', 0, 300)") > 0)
 done('rail_cocoon')

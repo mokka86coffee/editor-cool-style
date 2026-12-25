@@ -34,8 +34,8 @@ html:is(.side-open, .side-pin) #side > button, html:is(.side-open, .side-pin) #s
 html:is(.side-open, .side-pin) #sideStar { opacity: 0; visibility: hidden; } html:is(.side-open, .side-pin) #sideStar b::after { animation: none; }
 @media (prefers-reduced-motion: reduce) { #sideStar b::after { animation: none; } }
 html.edfull #sideStar { display: none; }
-/* folded: the star stands over the tree of functions and its dark (#rail, z 5), the tabs stay under them. So #side itself is no layer here, its children are */
-html:not(.side-open, .side-pin, .edfull) #side { z-index: auto; } html:not(.side-open, .side-pin, .edfull) #side > * { z-index: 4; } html:not(.side-open, .side-pin, .edfull) #side > #sideStar { z-index: 6; }
+/* folded: the star and the file tabs stand over the tree of functions and its dark (#rail, z 5). So #side itself is no layer here, its children are */
+html:not(.side-open, .side-pin, .edfull) #side { z-index: auto; } html:not(.side-open, .side-pin, .edfull) #side > * { z-index: 4; } html:not(.side-open, .side-pin, .edfull) #side > :is(#sideStar, #tabs) { z-index: 6; }
 /* unfolded by the mouse: over the tree of functions, which goes dim and lets the clicks through; not while the errors are shown (.dg-show: it puts out both) */
 html.side-open:not(.edfull, .dg-show) #side { z-index: 6; }
 html.side-open:not(.edfull, .dg-show) #rail { opacity: .25; transition: opacity .18s; }

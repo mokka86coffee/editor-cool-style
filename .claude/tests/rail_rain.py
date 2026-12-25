@@ -48,21 +48,22 @@ with browser() as br:
             check(f'{name}, {n}: the dark stands, no frames of our own', f['veils'] == 0 and f['own'] == 0, f)
             check(f'{name}, {n}: the dark has no edge', ev(pg, RIM + "($('railShade'))") <= 5 and ev(pg, "INK($('railShade'))") > 120, ev(pg, RIM + "($('railShade'))"))
             check(f'{name}, {n}: the rain has no edge', ev(pg, RIM + "($('railRain'))") <= 8, ev(pg, RIM + "($('railRain'))"))
-    # the shade: over the rain, under the names; the rain is quiet at the names and the same as before right of them
+    # the shade: over the rain, under the names; the rain is not seen through it
     ev(pg, "setEdH(0)"); open_file(pg, 'f11.ts'); wait(pg, "RP.rows.length === 11", 'rows'); rest(pg)
-    sh = ev(pg, SHADE); check('the shade: about half and more at every name, nothing on the free space on the right, soft between, no edge', sh and sh['name'] >= 120 and sh['free'] <= 8 and sh['step'] <= 12 and sh['rim'] <= 5, sh)
+    sh = ev(pg, SHADE); check('the shade: as dense as at the show of the errors (.96) at every name, no edge', sh and sh['name'] >= 230 and sh['rim'] <= 5, sh)
     open_file(pg, 'f80.ts'); wait(pg, "RP.rows.length === 80", 'rows'); rest(pg)
     # the places of the canvases and of the list have one source, the numbers in rail-panel.js: the css has none, the page follows them
     css = re.sub(r'/\*.*?\*/', '', open(os.path.join(REPO, 'web/css/editor/rail-panel.css')).read(), flags=re.S)
     own = [r for r in re.findall(r'(?:#railVeil|#railShade|#railRain)[^{}]*\{[^}]*\}', css) if re.search(r'[{;\s](?:left|top)\s*:', r)]
     check('the css has no places of the canvases of its own', not own, own)
     at = ev(pg, "['railVeil', 'railShade', 'railRain', 'railList'].map(i => i === 'railList' ? [$(i).offsetLeft + parseFloat($(i).style.paddingLeft), $(i).offsetTop] : [parseFloat($(i).style.left), parseFloat($(i).style.top)])")   # by the style: #railVeil is not laid out in this view
-    check('the canvases and the list stand where the numbers say', at == ev(pg, "[[-RP_VM, -RP_VM], [-RP_VM, -RP_VM], [-RR.SIDE, RP.TOP - RR.UP], [RP.LEFT, RP.TOP]]") == [[-120, -120], [-120, -120], [-40, -195], [11, 35]], at)
+    check('the canvases and the list stand where the numbers say', at == ev(pg, "[[-RP_VM, -RP_VM], [-RP_VM, -RP_VM], [-RR.SIDE, RP.TOP - RR.UP], [RP.LEFT, RP.TOP]]") == [[-120, -120], [-120, -120], [-40, -219], [11, 11]], at)
     check('the rain is behind the names and over the dark; the canvases let the mouse through', ev(pg, "[...$('rail').children].map(e => e.id).join() === 'railVeil,railRain,railShade,railList' && ['railVeil', 'railRain', 'railShade'].every(i => getComputedStyle($(i)).pointerEvents === 'none')"))
     # the mouse
     ev(pg, "setEdH(0)"); rest(pg); ev(pg, "$('railList').scrollTop = 0"); rest(pg)
     check('a point of a row is the row', ev(pg, "(r => !!document.elementFromPoint(r.left + 6, r.top + 6).closest('.rp-it'))(RP.rows[2].firstChild.getBoundingClientRect())"))
     pg.click('#railRows .rp-it:nth-child(4) .nm'); check('a click goes to the function', waits(pg, "lineAt(ta.selectionStart) === RAIL.list[3].a", 'goto'))
+    ev(pg, "$('railList').scrollTop = 0"); time.sleep(.2)
     box = ev(pg, "(r => [r.left + 6, r.top + 6])(RP.rows[1].firstChild.getBoundingClientRect())"); pg.mouse.move(*box)
     check('a hover lights the name', waits(pg, "getComputedStyle(document.querySelector('.rp-it:hover .nm')).color === 'rgb(255, 255, 255)'", 'hover', 3), ev(pg, "(e => e ? [e.className, e.dataset.i, getComputedStyle(e.firstChild).color] : 'none')(document.querySelector('.rp-it:hover'))"))
     v0, r0 = ev(pg, "RP.veils"), ev(pg, "$('railRain').getBoundingClientRect().top"); n0 = pg.evaluate("() => { window.__n = 0; const f = () => { __n++; window.__r = requestAnimationFrame(f); }; f(); }")
@@ -92,7 +93,7 @@ with browser() as br:
     pg.emulate_media(reduced_motion='reduce'); pg.reload(); ready(pg); open_file(pg, 'f11.ts'); wait(pg, "RP.rows.length === 11", 'rows'); time.sleep(.5); off(pg, 'reduced motion')
     check('reduced motion: the rain canvas is not even made', ev(pg, "!$('railRain')"))
     pg.evaluate("__m.take()"); v0 = ev(pg, "RP.veils"); open_file(pg, 'f3.ts'); wait(pg, "RP.rows.length === 3", 'rows'); time.sleep(.4)
-    own = sum(n for k, n in pg.evaluate("__m.take()")['raf'].items() if 'rail-panel' in k); check('reduced motion, another list: one frame of our own at most, the dark once', own <= 1 and ev(pg, "RP.veils") - v0 == 1, [own, ev(pg, "RP.veils") - v0])
+    own = sum(n for k, n in pg.evaluate("__m.take()")['raf'].items() if 'rail-panel' in k); check('reduced motion, another list: the dark once, and once more if the code window got another height', own <= 2 and 1 <= ev(pg, "RP.veils") - v0 <= 2, [own, ev(pg, "RP.veils") - v0])
     check('no console errors', not pg.errs, pg.errs)
     pg.context.close()
 done('rail_rain')

@@ -74,7 +74,7 @@ with browser() as br:
     check('there is no menu item «минимап»; the panel is on', ev(pg, "!$('rpBtn') && ![...document.querySelectorAll('#side button')].some(b => b.textContent === 'минимап') && !$('rail').hidden"))
     check('the panel is shown', waits(pg, SHOWN, 'panel'))
     check('the rows are the blocks with their line numbers', waits(pg, f"JSON.stringify({ROWS}) === JSON.stringify({LIST})", 'rows'), ev(pg, ROWS)[:6])
-    check('a node: the line number under the name, from the same left edge', ev(pg, "(r => { const a = r.querySelector('.nm').getBoundingClientRect(), b = r.querySelector('.ln').getBoundingClientRect(); return b.top >= a.bottom - 2 && Math.abs(a.left - b.left) < 1; })(document.querySelectorAll('#railRows .rp-it')[2])"))
+    check('a node: the line number right of the name, on its line', ev(pg, "(r => { const a = r.querySelector('.nm').getBoundingClientRect(), b = r.querySelector('.ln').getBoundingClientRect(); return b.left >= a.right + 4 && b.left <= a.right + 12 && Math.abs(a.top - b.top) < 2; })(document.querySelectorAll('#railRows .rp-it')[2])"))
     check('the names of one level on one ruler, right of the cocoons', len(set(ev(pg, "Array.from(document.querySelectorAll('#railRows .rp-it[data-d=\"0\"] .nm')).map(e => Math.round(e.getBoundingClientRect().left * 10))"))) == 1)
     check('no plate: no bar, caption or lights; no ground, frame, shadow or corners', ev(pg, "!$('railCap') && !document.querySelector('#rail .rp-bar, #rail .dots') && (c => c.backgroundImage === 'none' && c.backgroundColor === 'rgba(0, 0, 0, 0)' && c.borderTopWidth === '0px' && c.boxShadow === 'none')(getComputedStyle($('rail'))) && getComputedStyle($('rail'), '::after').content === 'none'"))
     check('nesting is seen: a deeper row starts further in', ev(pg, "(() => { const p = d => parseFloat(getComputedStyle(document.querySelector('#railRows .rp-it[data-d=\"' + d + '\"]')).paddingLeft); return p(0) < p(1) && p(1) < p(2) && p(2) < p(3); })()"))
@@ -108,7 +108,7 @@ with browser() as br:
     nc0 = ev(pg, DC)
     check('the colour of a row is that of its depth, three in all', nc0 == ev(pg, "RAIL.list.map(o => 'rgb(' + RC.HUE[Math.min(2, o.d)] + ')')") and len(set(nc0)) == 3, nc0[:4])
     fz = ev(pg, "parseFloat(getComputedStyle(document.querySelector('#railRows .rp-it[data-d=\"1\"] .nm')).fontSize)")
-    check('the names 0.935 of the old size (was 11.5 - 0.5 per level)', abs(fz - 0.935 * 11) < .3, fz)
+    check('the names inside a function: 13px, near to the phrases of the errors', fz == 13, fz)
     p2 = ev(pg, "RAIL.parses"); at(pg, 12, 8); ev(pg, "document.execCommand('insertText', false, 'q')"); ev(pg, "draw()")
     wait(pg, f"RAIL.parses > {p2}", 'parse after q'); ev(pg, "draw()")
     check('after typing a letter the colours are the same', ev(pg, DC) == nc0)
@@ -150,7 +150,7 @@ with browser() as br:
     # the height by the content: a few functions make a low panel; many: no taller than before, scrolled
     open_file(pg, 'few.ts'); wait(pg, f"{SHOWN} && RAIL.list.length === 5", 'few')
     hf = ev(pg, "$('rail').getBoundingClientRect().height")
-    check('full window, 5 functions: the panel lower than 45 % of the window', hf < ev(pg, "innerHeight") * .45, [hf, ev(pg, "innerHeight")])
+    check('full window, 5 functions: as tall as the tree, no taller than the window', hf == min(ev(pg, "RP.y[5] + RC.AIR + 22"), 782), [hf, ev(pg, "innerHeight")])
     open_file(pg, 'many.ts'); wait(pg, f"{SHOWN} && RAIL.list.length === 120", 'many')
     pr = ev(pg, RECT + "($('rail'))")
     check('full window, 120 functions: the panel within the window, the list scrolls', pr[3] <= ev(pg, "innerHeight") - 30 and ev(pg, "$('railList').scrollHeight > $('railList').clientHeight + 100"), pr)
@@ -159,14 +159,14 @@ with browser() as br:
     open_file(pg, 'orders.ts'); at(pg, 11); wait(pg, SHOWN, 'ts full')
     ev(pg, "setEdH(0)"); wait(pg, "!document.documentElement.classList.contains('edfull')", 'normal')
     # the whole window: the place, the width and the mouse are those of before the move of the normal view (D304); the dark is painted there
-    for n, h in ((3, 154), (8, 324), (40, 782)):
+    for n, h in ((3, 531), (8, 782), (40, 782)):
         b = tree(pg, n, 2); check(f'full window, {n} functions: the place of before', all(abs(x - y) < .6 for x, y in zip(b['rail'], (44.55, 74, 328.55, 74 + h))), b['rail'])
     b = tree(pg, 8); check('full window: the empty end of a row is the row', ev(pg, "(r => !!document.elementFromPoint(r.right - 4, r.top + 12).closest('.rp-it'))(RP.rows[2].getBoundingClientRect())"))
     INKAT = "(() => { const c = $('railVeil'); if (getComputedStyle(c).display === 'none') return -1; const q = RP.rows[2].firstChild.getBoundingClientRect(), b = c.getBoundingClientRect(), k = c.width / b.width; return c.getContext('2d').getImageData(Math.round((q.left + 5 - b.left) * k), Math.round((q.top + 6 - b.top) * k), 1, 1).data[3]; })()"
     tree(pg, 8, 0); check('normal view: the wide dark is not shown', ev(pg, INKAT) == -1); e0 = ev(pg, "RP.ends.slice()")
     # the dark under the names in the normal view is dense (the menu under it is not read): the alpha from the start to the end of every name and number
     UNDER = """(() => { const c = $('railShade'), b = c.getBoundingClientRect(), k = c.width / b.width, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, r = document.createRange(); let min = 255;
-      for (const row of RP.rows) for (const e of row.children) { r.selectNodeContents(e); const q = r.getBoundingClientRect(); for (const x of [q.left + 1, (q.left + q.right) / 2, q.right - 1])
+      const L = $('railList').getBoundingClientRect(); for (const row of RP.rows) for (const e of row.children) { if (row.getBoundingClientRect().top + 20 > L.bottom) continue; r.selectNodeContents(e); const q = r.getBoundingClientRect(); for (const x of [q.left + 1, (q.left + q.right) / 2, q.right - 1])
         min = Math.min(min, d[(Math.floor((q.top + q.height / 2 - b.top) * k) * c.width + Math.floor((x - b.left) * k)) * 4 + 3]); }
       return min; })()"""
     check('normal view: the dark under every name and number is dense (alpha .85)', waits(pg, UNDER + " >= 217", 'the dense dark', 2), ev(pg, UNDER))
@@ -183,10 +183,10 @@ with browser() as br:
     for v in (0, 1):
         b3, b8 = tree(pg, 3, v), tree(pg, 8)
         for n, b in ((3, b3), (8, b8)):
-            check(f'view {v}, {n} functions: the rows at the middle of the code window, no scroll', abs(mid(b['list']) - mid(b['code'])) <= 2 and b['sh'] <= b['ch'], [mid(b['list']) - mid(b['code']), b])
+            check(f'view {v}, {n} functions: the rows at the middle of the code window, scrolled only when it is full', abs(mid(b['list']) - mid(b['code'])) <= 2 and (b['sh'] <= b['ch'] or abs(b['rail'][3] - b['code'][3]) <= 2), [mid(b['list']) - mid(b['code']), b])
             check(f'view {v}, {n} functions: left of the code', left_of_code(pg, b, 240), b['rail'])
         g = [(b3['list'][1] - mid(b3['code'])) - (b8['list'][1] - mid(b8['code'])), (b8['list'][3] - mid(b8['code'])) - (b3['list'][3] - mid(b3['code']))]
-        check(f'view {v}: from 3 to 8 functions it grows up and down alike', g[0] > 60 and abs(g[0] - g[1]) <= 2, g)
+        check(f'view {v}: from 3 to 8 functions it grows up and down alike', g[0] > 8 and abs(g[0] - g[1]) <= 2, g)
         for n in (20, 40):
             b = tree(pg, n); check(f'view {v}, {n} functions: as tall as the code window, scrolled', abs(b['rail'][1] - b['code'][1]) <= 2 and abs(b['rail'][3] - b['code'][3]) <= 2 and b['sh'] > b['ch'], b)
     open_file(pg, 'arrows.ts'); 
@@ -199,6 +199,7 @@ with browser() as br:
     if p:
         ev(pg, f"document.getElementById('{p[2]}').addEventListener('click', e => {{ window.__hit = e.isTrusted; e.stopImmediatePropagation(); }}, {{ capture: true, once: true }})"); pg.mouse.click(p[0], p[1])
         check('a click there presses the menu', ev(pg, "window.__hit === true"))
+    ev(pg, "$('railList').scrollTop = RP.y[5] - RC.AIR"); time.sleep(.2)
     q = ev(pg, "(r => [r.left + 6, r.top + 6])(RP.rows[5].firstChild.getBoundingClientRect())")
     check('a point of a name is the row', ev(pg, f"document.elementFromPoint({q[0]}, {q[1]}).closest('.rp-it') === RP.rows[5]")); pg.mouse.click(*q)
     check('a click on a name goes to the function', waits(pg, "lineAt(ta.selectionStart) === RAIL.list[5].a && document.activeElement === ta", 'goto name'))

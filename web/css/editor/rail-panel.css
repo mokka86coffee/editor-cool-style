@@ -7,9 +7,9 @@
 #rail { --railw: 284px; --row: 34px; position: absolute; z-index: 5; width: var(--railw);
   display: flex; flex-direction: column; box-sizing: border-box; padding: 0 9px 11px 0; }   /* the top and left paddings: RP.TOP, RP.LEFT in rail-panel.js */
 /* the two smaller views. --edb: the height of the code window as it is (rail-panel.js; a short file has a lower one than --edh); --edt: its top (.ed, code.css). 19% - 22px is where the
-   ruler of the code starts; 6px are left free on both sides. 12px: the list stands 35px from the top of the box and 11px from its bottom, and it is the list that is centred */
+   ruler of the code starts; 6px are left free on both sides */
 html:not(.edfull) #rail { --railw: min(284px, calc(19% - 34px)); --edt: clamp(12px, 1.8vh, 20px); --h: min(var(--rph, 200px), var(--edb, var(--edh)));
-  --y: calc(var(--edt) + max(0px, (var(--edb, var(--edh)) - var(--h)) / 2 - 12px)); left: 6px; top: var(--y); height: var(--h); pointer-events: none; }
+  --y: calc(var(--edt) + max(0px, (var(--edb, var(--edh)) - var(--h)) / 2)); left: 6px; top: var(--y); height: var(--h); pointer-events: none; }
 @supports (top: round(1px, 1px)) { html:not(.edfull) #rail { top: round(var(--y), 1px); } }   /* a whole pixel: the canvases stay sharp */
 html:not(.edfull) #railList, html:not(.edfull) .rp-it { pointer-events: none; }
 /* the places of the three canvases are set by rail-panel.js (rpPlace: RP_VM, RR.UP, RR.SIDE). */
@@ -17,25 +17,23 @@ html:not(.edfull) #railList, html:not(.edfull) .rp-it { pointer-events: none; }
 html:not(.edfull) #railVeil { display: none; }
 #railRain { position: absolute; pointer-events: none; }
 #railRain[hidden], html.edfull #railRain { display: none; }
-#railShade { position: absolute; pointer-events: none; }   /* over the rain, under the names: quiets the rain at the names; the size of the dark */
+#railShade { position: absolute; pointer-events: none; }   /* over the rain, under the names: the dark of the whole column */
 html.edfull #railShade { display: none; }
 #rail[hidden] { display: none; }
 #railList { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain;
-  -webkit-mask: linear-gradient(transparent, #000 6px, #000 calc(100% - 10px), transparent); mask: linear-gradient(transparent, #000 6px, #000 calc(100% - 10px), transparent); }
+  -webkit-mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent); mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent); }
 #railList::-webkit-scrollbar { display: none; }
-/* a node: the name, the line number under it, quiet; --rc-nx, --rc-ds: the start of the names of the top level and the step of a level (rail-cocoon.js) */
-.rp-it { position: relative; display: flex; flex-direction: column; justify-content: flex-start; height: var(--row); box-sizing: border-box;
-  padding: 1px 6px 0 calc(var(--rc-nx, 40px) + var(--d) * var(--rc-ds, 12px)); white-space: nowrap; cursor: var(--mcp, pointer); }
-.rp-it .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 17px; color: #a5b5bc; font: calc((11.5px - var(--d) * .5px) * .935) var(--mono); letter-spacing: calc(.04em + var(--d) * .01em);
-  transition: color .15s; }
-.rp-it[data-d="0"] .nm { font: 500 9.8px var(--caps); letter-spacing: .26em; text-transform: uppercase; }
-.rp-it .ln { line-height: 11.5px; font: 7.9px var(--mono); letter-spacing: .22em; color: #5d7079; transition: color .15s; }
+/* a node: the name as it is in the code, right of it the line number, small and quiet; --rc-nx, --rc-ds: the start of the names of the top level and the step of a level (rail-cocoon.js) */
+.rp-it { position: relative; display: flex; height: var(--row); box-sizing: border-box;
+  padding: calc(1px + var(--pt, 0px)) 6px 0 calc(var(--rc-nx, 74px) + var(--d) * var(--rc-ds, 12px)); white-space: nowrap; cursor: var(--mcp, pointer); }
+.rp-it .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #a5b5bc; font: 400 13px/20px var(--caps); transition: color .15s; }
+.rp-it[data-d="0"] .nm { font-size: 14px; }
+.rp-it .ln { flex: none; margin-left: 7px; font: 400 10px/21px var(--caps); color: #5d7079; transition: color .15s; }
 .rp-it:hover .nm { color: #fff; } .rp-it:hover .ln { color: #627a88; }
 .rp-it.anc .nm { color: #dbe6e9; }
 .rp-it.cur .nm { color: #fff; text-shadow: 0 0 10px color-mix(in srgb, var(--c) 90%, transparent); } .rp-it.cur .ln { color: #7fd6c8; }
 /* the two smaller views: a name is as wide as its text, it takes the mouse and has a dark edge, to be read over the menu */
-html:not(.edfull) .rp-it .nm, html:not(.edfull) .rp-it .ln { pointer-events: auto; align-self: flex-start; max-width: 100%; text-shadow: 0 0 3px #05080d, 0 1px 6px #05080d; }
-html:not(.edfull) .rp-it .ln { flex: 1; }   /* down to the next name: no holes for the wheel between the rows */
+html:not(.edfull) .rp-it .nm, html:not(.edfull) .rp-it .ln { pointer-events: auto; text-shadow: 0 0 3px #05080d, 0 1px 6px #05080d; }
 html:not(.edfull) .rp-it.cur .nm { text-shadow: 0 0 3px #05080d, 0 0 10px color-mix(in srgb, var(--c) 90%, transparent); }
 /* the whole window: on the left under the tabs, over the opaque ground of the code; the code and its sticky headers move right by the panel */
 html.edfull #rail { position: fixed; z-index: 7; left: calc(var(--edpx) + 10px); top: calc(var(--edpt) + 16px); bottom: auto; height: min(var(--rph, 200px), calc(100vh - var(--edpt) - 60px)); }

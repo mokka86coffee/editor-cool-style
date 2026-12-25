@@ -9,23 +9,33 @@
 // drawFrame, stage.js) or, while the scene's loop is stopped, in one frame asked for here. Nothing on the key's path reads the layout for it.
 // Between the dark and the names falls the golden rain (#railRain): threads of light with a spark at the end, some with a star. It is painted from
 // the same rpTick and only while rpRainOn() holds; three sprites are drawn once, a frame is one clearRect and drawImage calls, no gradients.
-// Over the rain, under the names, lies a second still canvas (#railShade), a narrower shape of the same silhouette: it quiets the rain at the names
-// and leaves it as it is on the free space right of them. It is painted by the same mark as the dark, never by the rain.
+// Over the rain, under the names, lies a second still canvas (#railShade): the same dark box as at the show of the errors, over the whole left column up to
+// the ruler of the code. The scene and the rain are not seen through it. It is painted by the same mark as the dark, never by the rain.
+// y: the top of each row in the list, and the end of the last one; pt: how much lower the name stands in its row (rpLayout; the numbers are in RC, rail-cocoon.js).
 const RP = { list: null, key: '', builds: 0, cur: -2, shown: false, rows: [], lit: [], h: 0, ROW: 34,
-  w: 0, TOP: 35, LEFT: 11, due: false, raf: 0, ends: [], full: edFull, lw: 0, edb: 0, veils: 0, rain: false, rainDraws: 0 };   // TOP, LEFT: where the list starts in the box (its padding, set below); ends: the right end of each name, 0 until the row is first in view; full, lw: the view and the width of the list they are for; edb: the height of the code window
+  w: 0, TOP: 11, LEFT: 11, due: false, raf: 0, ends: [], y: [], pt: [], full: edFull, lw: 0, edb: 0, veils: 0, rain: false, rainDraws: 0 };   // TOP, LEFT: where the list starts in the box (its padding, set below); ends: the right end of each name, 0 until the row is first in view; full, lw: the view and the width of the list they are for; edb: the height of the code window
 const rpEl = document.createElement('nav'); rpEl.id = 'rail'; rpEl.hidden = true; rpEl.setAttribute('aria-label', 'Функции файла');
 rpEl.innerHTML = '<canvas id="railVeil" aria-hidden="true"></canvas><canvas id="railShade" aria-hidden="true"></canvas><div id="railList"><div id="railRows"></div></div>';
 rpEl.style.paddingTop = RP.TOP + 'px'; rpEl.style.paddingLeft = RP.LEFT + 'px';
 $('top').appendChild(rpEl);
 function rpPlace(c, x, y) { c.style.left = x + 'px'; c.style.top = y + 'px'; }                // where a canvas stands in the box: once, when it is made; the numbers are only here, not in the css
 const rpList = $('railList'), rpRows = $('railRows');
+function rpLayout(L) {                                                                        // the rows inside one function of the top level stand close, the functions of the top level apart; returns the end of the last row
+  const R = RP.ROW, end = rcEnds(L), step = Math.round(RC.STEP * R); let y = RC.AIR; RP.y = []; RP.pt = [];
+  for (let i = 0, top = 0; i < L.length; i++) {
+    if (!L[i].d) { top = i; if (i) y += RC.GAP; } const lone = !L[i].d && end[i] === i;
+    RP.y.push(y); RP.pt.push(lone ? 14 : 0); y += step; if (i === end[top]) y = Math.max(lone ? 0 : y + Math.round(RC.TAIL * R), RP.y[top] + RC.MINH + 4);
+  }
+  RP.y.push(y); return y;
+}
 function rpBuild() {                                                                          // the rows, once per new list
-  // a node is two lines: the name, the line number under it; the names of one level stand on one ruler, right of the cocoons (rail-cocoon.js), --c is the colour of the cocoon
-  const L = RAIL.list; let h = '';
+  // a node is the name and, right of it, the line number; the names of one level stand on one ruler, right of the cocoons (rail-cocoon.js), --c is the colour of the cocoon
+  const L = RAIL.list, y = rpLayout(L); let h = '';
+  rpRows.style.padding = RC.AIR + 'px 0';
   for (let i = 0; i < L.length; i++) { const o = L[i];
-    h += `<div class="rp-it" data-i="${i}" data-d="${o.d}" style="--d:${o.d};--c:rgb(${RC.HUE[Math.min(2, o.d)]})"><span class="nm">${esc(o.name)}</span><span class="ln">${o.a + 1}</span></div>`; }
+    h += `<div class="rp-it" data-i="${i}" data-d="${o.d}" style="height:${RP.y[i + 1] - RP.y[i]}px;--pt:${RP.pt[i]}px;--d:${o.d};--c:rgb(${RC.HUE[Math.min(2, o.d)]})"><span class="nm">${esc(o.name)}</span><span class="ln">${o.a + 1}</span></div>`; }
   rpRows.innerHTML = h; RP.rows = Array.from(rpRows.children);
-  rpEl.style.setProperty('--rph', (L.length * RP.ROW + 34 + 18) + 'px');                     // the panel as tall as its tree (the css caps it)
+  rpEl.style.setProperty('--rph', (y + RC.AIR + RP.TOP + 11) + 'px');                     // the panel as tall as its tree (the css caps it)
   RP.list = L; rpEndsNew(); RP.cur = -2; RP.lit = []; RP.builds++;
 }
 function rpEndsNew() { RP.ends = RP.rows.map(() => 0); rpVeilDue(); }                             // another list, view or width: the names are measured again, the dark is new
@@ -44,8 +54,8 @@ function rpMark() {                                                             
 }
 function rpReveal() {                                                                         // the current row in the visible part of the list, by numbers
   const c = RP.cur; if (c < 0 || !RP.shown) return;
-  const R = RP.ROW, h = RP.h || rpList.clientHeight, t = rpList.scrollTop, y = c * R;
-  if (y < t) rpList.scrollTop = Math.max(0, y - R); else if (y + R > t + h) rpList.scrollTop = y + 2 * R - h;
+  const R = RP.ROW, h = RP.h || rpList.clientHeight, t = rpList.scrollTop, y = RP.y[c], y1 = y + RP.pt[c] + R;
+  if (y < t) rpList.scrollTop = y - RC.AIR; else if (y1 > t + h) rpList.scrollTop = y1 + RC.AIR - h;
 }
 function rpSync() {                                                                           // after each draw(): is the panel shown, has the list or the current block changed
   if (edFull !== RP.full) { RP.full = edFull; rpEndsNew(); }
@@ -71,14 +81,12 @@ function rpVeilDue() {                                                          
   RP.due = true;
   if (!RP.raf && !running && rpSeen()) RP.raf = requestAnimationFrame(() => { RP.raf = 0; if (RP.due) rpVeilPaint(); });
 }
-function rpInView(h, st) { const R = RP.ROW, n = RP.ends.length, a = Math.max(0, Math.min(n - 1, Math.floor(st / R))); return [a, Math.max(a, Math.min(n - 1, Math.ceil((st + h) / R) - 1))]; }   // the first and the last row in view
-function rpOutline(h, st, m, coverEnds) {                                                            // the silhouette of the rows in view: down the right side m px past the end of each name, back up a wavy left side; coverEnds: the first and the last row covered as the others
-  const R = RP.ROW, X = RP.LEFT, Y = RP.TOP, [a, b] = rpInView(h, st), e = RP.ends;
-  const top = [X - 24, Y - 34], out = coverEnds ? [top, top] : [[X + 40, Y - 26]];
-  if (coverEnds) out.push([X + m + e[a], Y - 34], [X + m + e[a], Y - 34]);
-  for (let i = a; i <= b; i++) { const p = e[i], q = e[Math.max(a, i - 1)], s = e[Math.min(b, i + 1)]; out.push([X + m + Math.max(p, (p * 2 + q + s) / 4), Y + Math.max(0, Math.min(h, i * R - st + 14))]); }
-  if (coverEnds) { const y = Y + Math.min(h, (b + 1) * R - st) + 30, q = [X + m + e[b], y], l = [X - 24, y]; out.push(q, q, l, l); }
-  else out.push([X + 70, Y + h + 22]); for (let k = coverEnds ? 9 : 10; k >= (coverEnds ? 1 : 0); k--) out.push([X - 24 + Math.sin(k * 1.3) * 6, Y + h * k / 10]);
+function rpInView(h, st) { const n = RP.ends.length, y = RP.y; let a = 0; while (a < n - 1 && y[a + 1] <= st) a++; let b = a; while (b < n - 1 && y[b + 1] < st + h) b++; return [a, b]; }   // the first and the last row in view
+function rpOutline(h, st, m) {                                                            // the silhouette of the rows in view: down the right side m px past the end of each name, back up a wavy left side
+  const X = RP.LEFT, Y = RP.TOP, [a, b] = rpInView(h, st), e = RP.ends;
+  const out = [[X + 40, Y - 26]];
+  for (let i = a; i <= b; i++) { const p = e[i], q = e[Math.max(a, i - 1)], s = e[Math.min(b, i + 1)]; out.push([X + m + Math.max(p, (p * 2 + q + s) / 4), Y + Math.max(0, Math.min(h, RP.y[i] + RP.pt[i] - st + 14))]); }
+  out.push([X + 70, Y + h + 22]); for (let k = 10; k >= 0; k--) out.push([X - 24 + Math.sin(k * 1.3) * 6, Y + h * k / 10]);
   return out;
 }
 function rpShape(c, w, ht, p, color, blur, times) {                                            // one blurred shape by the points p, at half the resolution; more times: denser, the edge still soft
@@ -88,6 +96,12 @@ function rpShape(c, w, ht, p, color, blur, times) {                             
   g.shadowColor = color; g.shadowBlur = blur; g.shadowOffsetX = 2000; g.fillStyle = '#fff';
   g.beginPath(); g.moveTo(mx(p[n - 1], p[0]), my(p[n - 1], p[0])); for (let i = 0; i < n; i++) { const q = p[(i + 1) % n]; g.quadraticCurveTo(p[i][0], p[i][1], mx(p[i], q), my(p[i], q)); } g.closePath();
   for (let i = 0; i < times; i++) g.fill();
+}
+function rpBlock(c, w, ht, x0, y0, x1, y1) {                                                  // the dark as at the show of the errors (#dgShade, diag-show.css): a box of the same density with the same soft edge, 28px of blur after 14px of spread; at half the resolution
+  const cw = Math.ceil(w / 2), ch = Math.ceil(ht / 2), g = c.getContext('2d'); c.width = cw; c.height = ch; c.style.width = cw * 2 + 'px'; c.style.height = ch * 2 + 'px';
+  g.setTransform(.5, 0, 0, .5, RP_VM / 2 - 2000, RP_VM / 2); g.shadowColor = g.fillStyle = 'rgb(5,8,13)'; g.shadowBlur = 14; g.shadowOffsetX = 2000; g.globalAlpha = .96;
+  g.fillRect(x0 - 14, y0 - 14, x1 - x0 + 28, y1 - y0 + 28);
+  g.shadowColor = 'transparent'; g.setTransform(.5, 0, 0, .5, RP_VM / 2, RP_VM / 2); g.clearRect(x0, y0, x1 - x0, y1 - y0); g.fillRect(x0, y0, x1 - x0, y1 - y0);
 }
 function rpCut(c, x1, x2) {                                                                   // the drawn shape fades out from x1 to x2 (px from the canvas's left) and is gone right of it
   const g = c.getContext('2d'); g.save(); g.setTransform(.5, 0, 0, .5, 0, 0); g.shadowColor = 'transparent'; g.globalCompositeOperation = 'destination-in';
@@ -101,7 +115,7 @@ function rpVeilPaint() {                                                        
     RP.ends[i] = Math.min(x0.width - 6, rpR.getBoundingClientRect().right - x0.left); }
   const w = RP.w + 2 * RP_VM, ht = rpEl.offsetHeight + 2 * RP_VM;
   if (edFull) rpShape(rpVeil, w, ht, rpOutline(h, st, 44), 'rgba(5,8,13,.93)', 30, 3);
-  rpShape(rpShade, w, ht, rpOutline(h, st, 44, true), 'rgba(5,8,13,.92)', 20, 1); RP.veils++;
+  rpBlock(rpShade, w, ht, -60, 0, RP.w, ht - 2 * RP_VM); RP.veils++;                        // the whole column: from beyond the window's left edge to the ruler of the code, as tall as the box
   rpCut(rpShade, RP_VM + RP.w - 14, RP_VM + RP.w + 4);                                        // the ruler of the line numbers starts 6px right of the box
 }
 // ---- the golden rain ----
