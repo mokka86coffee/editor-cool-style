@@ -23,7 +23,7 @@ with browser() as br:
     pg = page(br, srv.url, SEEN + SPY); ready(pg); open_file(pg, 'a.ts'); pg.mouse.move(900, 400); time.sleep(1)
     folded = lambda: all(o == 0 and v == 'hidden' for _, o, v in ev(pg, LOOK))
     shown = lambda: all(o == 1 and v == 'visible' for _, o, v in ev(pg, LOOK))
-    def soon(f, t=3):                                                           # the rows go in and out over .18 s, longer on a busy machine
+    def soon(f, t=30):                                                          # conditions are waited for: headless under load draws a frame in seconds, and ResizeObserver and rAF come with frames
         end = time.time() + t
         while not f() and time.time() < end: time.sleep(.05)
         return f()
@@ -36,7 +36,7 @@ with browser() as br:
     star = ev(pg, STAR); top = ev(pg, "$('termBtn').getBoundingClientRect().top")
     check('the star is seen, in the place of the first row', bool(star) and abs(star[2] - top) <= 1, [star, top])
     if not star: stop(srv); done('menu_fold'); sys.exit(1)
-    r0, c0 = ev(pg, RECTS), ev(pg, CLIP); check('the running text starts under the star', abs(c0 - star[3] - 14) <= 1, [c0, star])
+    r0, c0 = ev(pg, RECTS), ev(pg, CLIP); check('the running text starts under the star', soon(lambda: abs(ev(pg, CLIP) - ev(pg, STAR)[3] - 14) <= 1), [ev(pg, CLIP), ev(pg, STAR)]); r0, c0, star = ev(pg, RECTS), ev(pg, CLIP), ev(pg, STAR)
     over = ev(pg, f"(e => e && (e.id || e.className || e.tagName))(document.elementFromPoint({star[0]}, {star[1]}))"); print('   on the star, 20 functions:', over)
     TOP = """(() => { const s = $('sideStar'), b = s.querySelector('b'), r = b.getBoundingClientRect(), all = ['rail', 'railShade', 'railRain', 'railList'].map($).filter(Boolean), was = all.map(e => e.style.pointerEvents);
       all.forEach(e => e.style.pointerEvents = 'auto'); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); all.forEach((e, i) => e.style.pointerEvents = was[i]);   // the canvases of the tree take no mouse: for the look at the layers they do
@@ -52,29 +52,30 @@ with browser() as br:
     n0, f0 = ev(pg, "__raf.length"), ev(pg, "sideFitRuns"); time.sleep(3)
     check('3 s at rest: no frame asked by the menu, no fit', ev(pg, "__raf.length") == n0 and ev(pg, "sideFitRuns") == f0)
     # 2. the mouse on the star
-    ev(pg, "void (SIDE_HOLD = 300)"); to(star); time.sleep(.4)
+    ev(pg, "void (SIDE_HOLD = 300)"); to(star)
     check('the mouse on the star unfolds the menu', ev(pg, OPEN) and soon(shown) and not ev(pg, STAR), ev(pg, LOOK)); f1 = ev(pg, "sideFitRuns")
     check('nothing has moved', ev(pg, RECTS) == r0); low = ev(pg, "$('side').getBoundingClientRect().bottom")
-    check('the running text starts under the menu', abs(ev(pg, CLIP) - low - 14) <= 1, [ev(pg, CLIP), low])
+    check('the running text starts under the menu', soon(lambda: abs(ev(pg, CLIP) - low - 14) <= 1), [ev(pg, CLIP), low])
     shot(pg, 'MENU_FOLD_SHOTS', 'menu-fold-open.png')
     h0 = ev(pg, "$('hlBtn').textContent"); to(ev(pg, MID + "('hlBtn')")); pg.click('#hlBtn'); check('a row takes a click', ev(pg, "$('hlBtn').textContent") != h0 or ev(pg, "localStorage.getItem('beacon-hlfn')") != '0')
     r1 = ev(pg, RECTS)                                                          # the click has changed the row's own text, the box is as wide as its rows
     # 3–4. the hold
     time.sleep(.9); check('the mouse in the menu keeps it unfolded', ev(pg, OPEN))
-    ev(pg, "void (SIDE_HOLD = 1500)"); p = ev(pg, MID + "('themeBtn')"); pg.mouse.move(900, 400); time.sleep(.12); pg.mouse.move(*p); time.sleep(1.7); ev(pg, "void (SIDE_HOLD = 300)"); check('back before the time is over: still unfolded', ev(pg, OPEN))
+    ev(pg, "void (SIDE_HOLD = 60000)"); p = ev(pg, MID + "('themeBtn')"); pg.mouse.move(900, 400); counting = soon(lambda: ev(pg, "sideT") != 0); pg.mouse.move(*p)
+    check('back before the time is over: the count is dropped, still unfolded', counting and soon(lambda: ev(pg, "sideT") == 0) and ev(pg, OPEN)); ev(pg, "void (SIDE_HOLD = 300)")
     ev(pg, "$('hlBtn').focus()"); f2 = ev(pg, "sideFitRuns"); ev(pg, "(__at = [], sideShut = (f => () => { f(); __at.push(performance.now()); })(sideShut), $('side').addEventListener('mouseout', () => __at = [performance.now()]), 1)"); pg.mouse.move(900, 400)
-    time.sleep(.75); at = ev(pg, "__at"); check('left: folded after the hold, not at once', len(at) == 2 and at[1] - at[0] >= 295, at); check('… all of it', not ev(pg, OPEN) and soon(folded) and bool(ev(pg, STAR)), ev(pg, LOOK))
+    soon(lambda: len(ev(pg, "__at")) == 2); at = ev(pg, "__at"); check('left: folded after the hold, not at once', len(at) == 2 and at[1] - at[0] >= 295, at); check('… all of it', not ev(pg, OPEN) and soon(folded) and bool(ev(pg, STAR)), ev(pg, LOOK))
     check('the focus goes from the row to the code', ev(pg, "document.activeElement.id") == 'ta', ev(pg, "document.activeElement.id"))
-    check('again nothing has moved, the text is back under the star', ev(pg, RECTS) == r1 and ev(pg, CLIP) == c0, [ev(pg, CLIP), c0, r1, ev(pg, RECTS)])
+    check('again nothing has moved, the text is back under the star', ev(pg, RECTS) == r1 and soon(lambda: ev(pg, CLIP) == c0), [ev(pg, CLIP), c0, r1, ev(pg, RECTS)])
     check('a cycle costs one fit at most', f1 - f0 <= 1 and ev(pg, "sideFitRuns") == f2, [f0, f1, f2, ev(pg, "sideFitRuns")])
     # a row that changes at rest waits for the unfolding
     f3 = ev(pg, "sideFitRuns"); ev(pg, "void ($('pomoBtn').textContent = 'фокус 24:59 и ещё')"); time.sleep(.3); a = ev(pg, "sideFitRuns") - f3
-    to(star); time.sleep(.3); b = ev(pg, "sideFitRuns") - f3; check('a row changed at rest: no fit then, one when unfolded', (a, b) == (0, 1), [a, b])
+    to(star); soon(lambda: ev(pg, "sideFitRuns") > f3); b = ev(pg, "sideFitRuns") - f3; check('a row changed at rest: no fit then, one when unfolded', (a, b) == (0, 1), [a, b])
     # the column goes out under a still mouse (the view of the errors: opacity 0, pointer-events none): the menu must still fold
-    ev(pg, "void ($('side').style.cssText += ';opacity: 0; pointer-events: none')"); time.sleep(.2); pg.mouse.move(star[0] + 2, star[1]); time.sleep(.9)
-    check('the column put out under the mouse: the menu folds', not ev(pg, OPEN)); ev(pg, "(s => { s.opacity = s.pointerEvents = ''; })($('side').style)")
+    ev(pg, "void ($('side').style.cssText += ';opacity: 0; pointer-events: none')"); time.sleep(.2); pg.mouse.move(star[0] + 2, star[1])
+    check('the column put out under the mouse: the menu folds', soon(lambda: not ev(pg, OPEN))); ev(pg, "(s => { s.opacity = s.pointerEvents = ''; })($('side').style)")
     # the tabs are not the menu
-    pg.mouse.move(900, 400); time.sleep(.6); to(ev(pg, "(r => [r.left + 30, r.top + r.height / 2])(document.querySelector('#tabs .tab').getBoundingClientRect())")); time.sleep(.2); check('the mouse on a tab does not unfold', not ev(pg, OPEN))
+    pg.mouse.move(900, 400); soon(lambda: not ev(pg, OPEN)); to(ev(pg, "(r => [r.left + 30, r.top + r.height / 2])(document.querySelector('#tabs .tab').getBoundingClientRect())")); time.sleep(.2); check('the mouse on a tab does not unfold', not ev(pg, OPEN))
     # 9. where the rows are not shown at all
     pg.mouse.move(900, 400); ev(pg, "setEdH(2)"); time.sleep(.3); check('the whole window: no star', ev(pg, "document.documentElement.classList.contains('edfull') && !$('sideStar').offsetParent")); ev(pg, "setEdH(0)")
     resize(pg, 800, 700); check('a window under 860 px: no star', ev(pg, "!$('sideStar').offsetParent")); resize(pg, 1440, 900)
@@ -83,8 +84,27 @@ with browser() as br:
     pg.context.close(); pg = page(br, srv.url); ready(pg); check('the first load: unfolded, the key is written', ev(pg, OPEN) and soon(shown) and ev(pg, "localStorage.getItem('beacon-sideseen')") == '1', ev(pg, "[document.documentElement.className, localStorage.getItem('beacon-sideseen'), JSON.stringify(" + LOOK + ")]"))
     pg.reload(); ready(pg); check('the next one: folded', not ev(pg, OPEN) and soon(folded))
     pg.context.close(); pg = page(br, srv.url); pg.mouse.move(900, 400); check('the first load folds by itself', waits(pg, f"!{OPEN}", 'the fold', 20))
+    # the place freed by the fold goes to the file tabs: 12 of them; unfolded by the mouse the list is as before and the rows stay where the star was
+    pg.context.close(); names = [f't{i:02}.ts' for i in range(12)]
+    for n in names: open(os.path.join(d, n), 'w').write(fns(2))
+    pg = page(br, srv.url, SEEN); ready(pg)
+    for n in names: open_file(pg, n)
+    pg.mouse.move(900, 400); wait(pg, "document.querySelectorAll('#tabs .tab').length >= 12", 'the tabs'); time.sleep(1); ev(pg, "void (SIDE_HOLD = 300, $('tabs').scrollTop = 0)")
+    SEEING = "(() => { const t = $('tabs'), r = t.getBoundingClientRect(); return { n: [...t.querySelectorAll('.tab')].filter(e => { const q = e.getBoundingClientRect(); return q.top >= r.top - 1 && q.bottom <= r.bottom + 1; }).length, max: getComputedStyle(t).maxHeight, bottom: r.bottom, over: t.scrollHeight > t.clientHeight, on: (e => { if (!e) return false; const q = e.getBoundingClientRect(); return q.top >= r.top - 1 && q.bottom <= r.bottom + 1; })(t.querySelector('.tab.on')), menu: $('termBtn').getBoundingClientRect().top, rail: JSON.stringify($('rail') && $('rail').getBoundingClientRect()) }; })()"
+    a = ev(pg, SEEING); star = ev(pg, STAR); q = ev(pg, TOP); shot(pg, 'MENU_FOLD_SHOTS', 'tabs-rest.png')
+    check('12 tabs, folded: the star under the list, the top element at its point', bool(star) and q['top'] and star[2] >= a['bottom'], [q, star, a])
+    to(star); soon(lambda: ev(pg, OPEN)); b = ev(pg, SEEING); shot(pg, 'MENU_FOLD_SHOTS', 'tabs-open.png')
+    check('folded shows more tabs than unfolded', a['n'] > b['n'] and a['max'] == '540px' and b['max'] == '360px', [a, b])
+    check('unfolded: the open file\'s tab stays seen', a['on'] and b['on'], [a, b])
+    check('unfolded: the list overflows and scrolls', b['over'] and ev(pg, "(t => (t.scrollTop = 999, t.scrollTop > 0 ? (t.scrollTop = 0, 1) : 0))($('tabs'))") == 1, b)
+    check('… the rows are where the star was, under the pointer', abs(b['menu'] - a['menu']) <= 1, [a['menu'], b['menu']])
+    covered = ev(pg, f"{ROWS}.filter(r => {{ const q = (r.matches('button') ? r : r.querySelector('button')).getBoundingClientRect(), e = document.elementFromPoint(q.left + 4, q.top + q.height / 2); return !(e && r.contains(e)); }}).map(r => r.id)")
+    check('… nothing covers them', covered == [] and b['bottom'] <= b['menu'], covered)
+    check('the tree of functions is not moved', a['rail'] == b['rail'], [a['rail'], b['rail']])
+    pg.mouse.move(900, 400); soon(lambda: not ev(pg, OPEN)); c = ev(pg, SEEING); check('folded again: the long list is back', (c['n'], c['max'], c['menu']) == (a['n'], a['max'], a['menu']), [a, c])
     # pinned, as the other tests see it
     pg.context.close(); pg = page(br, srv.url, "localStorage.setItem('beacon-sidepin', '1');"); ready(pg); ev(pg, "void (SIDE_HOLD = 300)"); to(ev(pg, MID + "('themeBtn')")); pg.mouse.move(900, 400); time.sleep(.7)
+    check('pinned: the list of tabs is as before', ev(pg, "getComputedStyle($('tabs')).maxHeight") == '360px')
     check('pinned: always unfolded, without side-open', not ev(pg, OPEN) and soon(shown) and not ev(pg, STAR)); check('a clean console there too', not pg.errs, pg.errs)
     stop(srv)
 done('menu_fold')

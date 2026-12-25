@@ -6,7 +6,8 @@ let SIDE_HOLD = 15000, sideT = 0;
 function sideOpen() {
   clearTimeout(sideT); sideT = 0;
   if (sideShown()) return;
-  document.documentElement.classList.add('side-open'); sideClip(); if (sideFitDue) sideFitSoon();
+  const t = $('tabs'), h = t.offsetHeight;
+  document.documentElement.classList.add('side-open'); $('side').style.setProperty('--tabgap', Math.max(0, h - t.offsetHeight) + 'px'); const on = t.querySelector('.tab.on'); if (on) on.scrollIntoView({ block: 'nearest' }); sideClip(); if (sideFitDue) sideFitSoon();
 }
 function sideShut() {
   sideT = 0; document.documentElement.classList.remove('side-open');

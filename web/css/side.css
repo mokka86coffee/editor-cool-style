@@ -40,3 +40,9 @@ html:not(.side-open, .side-pin, .edfull) #side { z-index: auto; } html:not(.side
 html.side-open:not(.edfull, .dg-peek, .dg-show) #side { z-index: 6; }
 html.side-open:not(.edfull, .dg-peek, .dg-show) #rail { opacity: .25; transition: opacity .18s; }
 html.side-open:not(.edfull) #rail :is(.nm, .ln) { pointer-events: none; }
+/* folded: the file tabs take the place of the rows. Unfolded by the mouse they are as tall as before, and what they gave up stays as a gap
+   (--tabgap, sideOpen), so the rows come where the star was, under the mouse. Pinned: as before. Narrow and edfull keep their own rules */
+@media (min-width: 861px) {
+  html:not(.side-open, .side-pin, .edfull) #tabs { max-height: 60vh; }
+  html.side-open:not(.edfull) #tabs { margin-bottom: calc(14px + min(var(--tabgap, 0px), 20vh)); }
+}
