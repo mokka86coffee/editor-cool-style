@@ -36,8 +36,8 @@ html:is(.side-open, .side-pin) #sideStar { opacity: 0; visibility: hidden; } htm
 html.edfull #sideStar { display: none; }
 /* folded: #side itself is no layer, its children are; the star and the file tabs over the rest */
 html:not(.side-open, .side-pin, .edfull) #side { z-index: auto; } html:not(.side-open, .side-pin, .edfull) #side > * { z-index: 4; } html:not(.side-open, .side-pin, .edfull) #side > :is(#sideStar, #tabs) { z-index: 6; }
-/* unfolded by the mouse; not while the errors or the tree of functions are shown (.dg-show puts it out) */
-html.side-open:not(.edfull, .dg-show) #side { z-index: 6; }
+/* unfolded by the mouse; not while the errors or the tree of functions are shown (.dg-show, .rp-show put it out) */
+html.side-open:not(.edfull, .dg-show, .rp-show) #side { z-index: 6; }
 /* folded: the file tabs take the place of the rows. Unfolded by the mouse they are as tall as before, and what they gave up stays as a gap
    (--tabgap, sideOpen), so the rows come where the star was, under the mouse. Pinned: as before. Narrow and edfull keep their own rules */
 @media (min-width: 861px) {

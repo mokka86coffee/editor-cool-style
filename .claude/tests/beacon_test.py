@@ -160,8 +160,8 @@ def type_text(pg, text, replace=True):
     if replace: key(pg, 'Meta+a', .05)
     pg.keyboard.insert_text(text); time.sleep(.2)
 def save(pg): pg.focus('#ta'); key(pg, 'Meta+s', .7)
-TREE_ON = "!!(dgOn && dgOn.tree) && !!$('rail') && !!$('rail').closest('#dgShow') && RP.shown"
-def tree_open(pg): ev(pg, "document.activeElement === ta || ta.focus()"); pg.keyboard.press('Alt+e'); wait(pg, TREE_ON + " && RC.H > 0", 'the tree of functions')   # it is a show: Alt+E opens it
+TREE_ON = "RAIL.mm === 1 && RP.shown && !!$('rail') && !!$('rail').closest('#rpLayer') && document.documentElement.classList.contains('rp-show')"
+def tree_open(pg): ev(pg, "document.activeElement === ta || ta.focus()"); pg.keyboard.press('Alt+e'); wait(pg, TREE_ON + " && RC.H > 0", 'the tree of functions')   # only when it is closed: Alt+E is the one key that opens and closes it
 def text(pg): return pg.evaluate("document.getElementById('ta').value")
 def line_classes(pg, n):
     """Classes of line n (from 1) in the painted layer: [line's own, [each span's]]; None when the line is not on screen."""

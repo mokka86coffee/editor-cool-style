@@ -94,17 +94,17 @@ def near(q, start=True): return q.get('n') == 4 and all(abs(v) <= 3 for v in q['
 def linked(pg, word, label): ok = waits(pg, SHOWN + f" && RL.s >= 0 && RP.list[RL.s].name === '{word}'", label, 25); q = ev(pg, LINK + f"('{word}')"); check(label, ok and near(q), q)
 def frames(pg, n=6): pg.evaluate("async n => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); }", n)
 
-# the show: opened if it is not, over the file f; it does not go by itself in the middle of the test
+# the show: opened if it is not, over the file f; it stays till Alt+E
 def tree(pg, f=None, n=None):
     if f: open_file(pg, f)
-    ev(pg, "(DG_T.hold = 1e9, 0)")
-    if not ev(pg, "!!RP.shown"): tree_open(pg)
+    if not ev(pg, "RAIL.mm === 1"): tree_open(pg)
     wait(pg, TREE_ON + " && RC.builds === RP.builds" + (f" && RP.rows.length === {n}" if n else ''), 'the tree')
-SHUT = "!dgOn && !RP.shown && !$('rail') && RAIL.mm === 0"
+AWAY = "!RP.shown && !$('rail')"; SHUT = AWAY + " && RAIL.mm === 0"
 IDLE = "[RC.raf, RL.raf, RL.tm, rcDim.width, rcLitCv.width, rcLive.width, +rcWay.classList.contains('on'), +rcOval.classList.contains('on'), +getComputedStyle(rcOval).opacity]"
 COUNT = "[RC.frames, RC.draws, RC.lits, RL.links]"
-def closed(pg, label):                                                       # the show has gone: nothing is left of it and nothing goes on
-    check(label + ': the show is closed, no thread, no oval, no canvas, no timer', waits(pg, SHUT + f" && {IDLE}.every(v => !v)", label, 4), ev(pg, IDLE))
+def shut(pg): pg.keyboard.press('Alt+e') if ev(pg, "RAIL.mm === 1") else None
+def closed(pg, label, how=SHUT):                                                       # the show has gone: nothing is left of it and nothing goes on
+    check(label + ': the show is closed, no thread, no oval, no canvas, no timer', waits(pg, how + f" && {IDLE}.every(v => !v)", label, 4), ev(pg, IDLE))
     a = ev(pg, COUNT); time.sleep(1); check(label + ': 1 s of rest, not a frame', ev(pg, COUNT) == a and ev(pg, "RC.raf === 0"), [a, ev(pg, COUNT)])
 
 BIN = build()
@@ -119,7 +119,7 @@ with browser() as br:
     check('every row has its cocoon', all(rows(pg, i, 'rcLive') > 0 and rows(pg, i, 'rcDim') > 0 for i in range(9)), [rows(pg, i, 'rcLive') for i in range(9)])
     g = ev(pg, "RC.geo"); check('the names stand right of the axis and of the widest cocoon', g['AX'] + g['W0'] < g['NX'] and ev(pg, "Math.abs(RP.rows[0].firstChild.getBoundingClientRect().left - RP.rows[0].getBoundingClientRect().left - RC.geo.NX) < 1"), g)
     # opened again, the thread counted before the observers have told the height of the list (a slow frame): it is there all the same
-    pg.keyboard.press('Escape'); wait(pg, SHUT + " && RP.h === 0", 'closed'); at(pg, LINE('saved.current = e.top')); q = ev(pg, "(railTreeToggle(), clearTimeout(RL.tm), RL.tm = 0, rcLink(), [RP.h, RL.way, RL.oval])"); check('opened again: the thread does not wait for the size of the list', q == [0, True, True], q)
+    shut(pg); wait(pg, SHUT + " && RP.h === 0", 'closed'); at(pg, LINE('saved.current = e.top')); q = ev(pg, "(railTreeToggle(), clearTimeout(RL.tm), RL.tm = 0, rcLink(), [RP.h, RL.way, RL.oval])"); check('opened again: the thread does not wait for the size of the list', q == [0, True, True], q)
     at(pg, 1, 0)
     # the thread and the oval; the pages of a loaded machine paint a few frames a second, so the 400 ms are counted from the class, not from the picture
     at(pg, LINE('saved.current = e.top')); check('the tree is open, the caret in a function, its name in the code not under the dark: the thread and the oval come', waits(pg, "RL.s === 4 && RL.way && RL.oval", 'the thread', 25) and near(ev(pg, LINK + "('settle')")), ev(pg, LINK + "('settle')")); at(pg, 1, 0)
@@ -130,7 +130,7 @@ with browser() as br:
         linked(pg, 'format', '... and come to it'); check('... the common canvas is not painted for it', ev(pg, "RC.draws") == n[0], [n, ev(pg, N3)])
         l = ev(pg, "RL.links"); at(pg, LINE("return value.toLocaleString")); frames(pg); check('another line of the same function: the thread is not touched', ev(pg, "RL.links === %d && RL.tm === 0" % l))
         ev(pg, "__reads.length = 0"); at(pg, LINE("saved.current = e.top")); ev(pg, "edBody.scrollTop = 0"); check('the change of the function reads no layout on the way of the key', ev(pg, "__reads.length") == 0, ev(pg, "__reads")); linked(pg, 'settle', 'back to settle')
-        pg.keyboard.type('a'); closed(pg, 'a letter'); check('... the letter is in the code', 'saved.current' in text(pg) and text(pg) != TABLE); pg.keyboard.press('Backspace'); check('... and only it', text(pg) == TABLE)
+        pg.keyboard.type('a'); time.sleep(.3); check('a letter: the tree stays', ev(pg, TREE_ON)); check('... the letter is in the code', 'saved.current' in text(pg) and text(pg) != TABLE); pg.keyboard.press('Backspace'); check('... and only it', text(pg) == TABLE); shut(pg); closed(pg, 'Alt+E')
         C1 = COUNT[:-1] + ', RAIL.parses]'; c = ev(pg, C1); pg.keyboard.type('ab'); time.sleep(.6); pg.keyboard.press('Backspace'); pg.keyboard.press('Backspace'); frames(pg); check('typing with the tree closed («подсветка» off): no parse, nothing painted, nothing counted', ev(pg, C1) == c, [c, ev(pg, C1)])
         tree(pg, n=9); linked(pg, 'settle', 'Alt+E again: the thread and the oval are back')
         # its place in the text: a line above, a letter before the name
@@ -147,17 +147,17 @@ with browser() as br:
         l = ev(pg, "RL.links"); linked(pg, 'settle', 'after the scroll the thread is there, at the new place'); check('... by one count', ev(pg, "RL.links") - l <= 1)
         # the errors in the place of the tree; then the tree again
         ev(pg, "(cur.dg = { text: ta.value, mtime: 0, ts: [{ line: 4, col: 11, endLine: 4, endCol: 16, sev: 'error', code: '1', msg: 'here' }], lint: [], edit: -1, at: 0, by: null }, dgIndex(cur.dg), draw(), dgShowAll(), 0)")
-        check('the show of the errors: no thread, no oval, the loop stands', waits(pg, f"!!$('dgRing') && {IDLE}.every(v => !v)", 'the errors', 4), ev(pg, IDLE)); pg.keyboard.press('Escape'); closed(pg, 'the errors are over')
-        ev(pg, "(cur.dg = null, draw(), 0)"); tree(pg, n=9); linked(pg, 'settle', 'Alt+E: they are there')
+        check('the show of the errors: no thread, no oval, the loop stands', waits(pg, f"!!$('dgRing') && {IDLE}.every(v => !v)", 'the errors', 4), ev(pg, IDLE)); ev(pg, "dgOff()"); linked(pg, 'settle', 'the errors are over: the tree, the thread and the oval are back')
+        ev(pg, "(cur.dg = null, draw(), 0)"); tree(pg, n=9)
         # rest: no timer, no frame, no running animation; the sparks have run a finite number of times
         wait(pg, "!document.getAnimations().some(a => a.effect.target && a.effect.target.closest('#rail, #rcOval'))", 'the sparks to end', 10); l = ev(pg, "RL.links"); time.sleep(.5); check('rest: the sparks are over, no timer, no frame, nothing counted', ev(pg, "[RL.tm, RL.raf, RL.links]") == [0, 0, l], ev(pg, "[RL.tm, RL.raf, RL.links]"))
-        ev(pg, "setEdH(EDH.length)"); wait(pg, "document.documentElement.classList.contains('edfull')", 'the whole window'); closed(pg, 'another size of the code'); tree(pg, 'wide.ts', 2)
+        ev(pg, "setEdH(EDH.length)"); wait(pg, "document.documentElement.classList.contains('edfull')", 'the whole window'); tree(pg, 'wide.ts', 2)
         at(pg, 4, 2); linked(pg, 'right', 'the whole window: the thread and the oval at a name right of the tree'); at(pg, 1, 2); check('... a name under the tree: neither', waits(pg, "RP.list[RL.s].name === 'near' && !RL.tm && !RL.raf && " + GONE, 'near'))
         ev(pg, "setEdH(0)"); time.sleep(.4); tree(pg, 'table.ts', 9)
         # they go dim by themselves; the mouse on a name calls them to it, bright as long as it is there
         DIM = "[+getComputedStyle($('railLink')).opacity, +getComputedStyle($('rcOval').firstChild).opacity]"; RUN = "document.getAnimations().filter(a => a.effect.target && a.effect.target.closest('#rail, #rcOval')).length"
         NM = "(i => { const r = RP.rows[i].firstChild.getBoundingClientRect(); return [r.left + 6, r.top + 6]; })"
-        pg.mouse.move(1000, 850); at(pg, LINE('return list.map') + 1); linked(pg, 'widths', 'widths'); check('fresh: bright', min(ev(pg, DIM)) > .9, ev(pg, DIM))
+        pg.mouse.move(1000, 850); at(pg, 1, 0); waits(pg, "RL.s < 0 || RP.list[RL.s].name !== 'widths'", 'another'); at(pg, LINE('return list.map') + 1); linked(pg, 'widths', 'widths'); check('fresh: bright', min(ev(pg, DIM)) > .9, ev(pg, DIM))
         check('... then dim, by itself, and nothing runs', waits(pg, f"{RUN} === 0", 'the end', 10) and all(abs(v - .16) < .01 for v in ev(pg, DIM)), [ev(pg, DIM), ev(pg, RUN)])
         n = ev(pg, N3); pg.mouse.move(*ev(pg, NM + "(2)")); linked(pg, 'total', 'the mouse on another name: they go to it'); n1 = ev(pg, N3); check('... the light too: the bright layer once, the common canvas not painted', n1 == [n[0], n[1] + 1] and rows(pg, 2, 'rcLit') > 0 and ev(pg, 'RC.sel') == 2, [n, n1])
         check('... bright while the mouse is there, with nothing running', waits(pg, f"{RUN} === 0", 'the end', 10) and ev(pg, DIM) == [1, 1], [ev(pg, DIM), ev(pg, RUN)]); l = ev(pg, "RL.links"); time.sleep(.5); check('... and nothing counted', ev(pg, "RL.links") == l and ev(pg, CUR) == 'widths')
@@ -168,9 +168,9 @@ with browser() as br:
         ev(pg, "edBody.scrollTop = LH * 40"); check('its declaration scrolled out: no thread, no oval', waits(pg, GONE + " && !RL.tm && !RL.raf", 'gone')); time.sleep(.4); check('... and they stay away', ev(pg, GONE))
         ev(pg, "edBody.scrollTop = 0"); linked(pg, 'top', '... scrolled back: they are there')
         ev(pg, "gotoLine(94)"); linked(pg, 'low', 'a jump to a far function: they come there')
-        for k in ('Alt+e', 'Escape'): pg.keyboard.press(k); closed(pg, k); tree(pg); linked(pg, 'low', k + ', opened again: they are back')
-        c = ev(pg, "(r => [r.right - 120, r.top + 80])(edBody.getBoundingClientRect())"); pg.mouse.click(*c); closed(pg, 'a click in the code')
-        ev(pg, "(edBody.scrollTop = 0, 0)"); time.sleep(.1); check('closed: a scroll sets no timer', ev(pg, "[RL.tm, RL.raf]") == [0, 0]); tree(pg); ev(pg, "gitToggle(true)"); closed(pg, 'the git screen'); ev(pg, "gitToggle(false)"); tree(pg); open_file(pg, 'notes.md'); closed(pg, 'a file with no functions')
+        shut(pg); closed(pg, 'Alt+E again'); tree(pg); linked(pg, 'low', 'opened again: they are back')
+        c = ev(pg, "(r => [r.right - 120, r.top + 80])(edBody.getBoundingClientRect())"); pg.mouse.click(*c); time.sleep(.3); check('a click in the code: the tree stays', ev(pg, TREE_ON)); shut(pg); closed(pg, 'Alt+E')
+        ev(pg, "(edBody.scrollTop = 0, 0)"); time.sleep(.1); check('closed: a scroll sets no timer', ev(pg, "[RL.tm, RL.raf]") == [0, 0]); tree(pg); ev(pg, "gitToggle(true)"); closed(pg, 'the git screen', AWAY); ev(pg, "gitToggle(false)"); tree(pg); open_file(pg, 'notes.md'); closed(pg, 'a file with no functions', AWAY)
         pg.context.close(); pg = page(br, srv.url, init=RAF); ready(pg); ev(pg, "setEdH(0)"); tree(pg, 'table.ts', 9)
     # the current function
     at(pg, LINE('saved.current = e.top')); check('caret in settle', waits(pg, f"{CUR} === 'settle'", 'settle'))
@@ -200,7 +200,7 @@ with browser() as br:
         frames(pg, 10); a = ev(pg, "[RC.draws, RC.lits, __mu, RC.frames]"); time.sleep(2); b = ev(pg, "[RC.draws, RC.lits, __mu, RC.frames]")
         check(label + ': 2 s of rest, only the threads are painted, no write', a[:3] == b[:3] and b[3] > a[3], [a, b])
     rest('usual view')
-    W = "RP.rows.map(r => r.firstChild.getBoundingClientRect().left)"; l1 = ev(pg, W); ev(pg, "setEdH(EDH.length)"); wait(pg, "document.documentElement.classList.contains('edfull')", 'the whole window'); wait(pg, SHUT, 'closed'); time.sleep(.4); tree(pg, n=10)
+    W = "RP.rows.map(r => r.firstChild.getBoundingClientRect().left)"; l1 = ev(pg, W); ev(pg, "setEdH(EDH.length)"); wait(pg, "document.documentElement.classList.contains('edfull')", 'the whole window'); time.sleep(.4); tree(pg, n=10)
     check('the whole window: the same cocoons at the same place', ev(pg, "RC.geo") == g and ev(pg, W) == l1, [g, ev(pg, "RC.geo")])
     rest('whole window')
     # the loop stands where there is nothing to see, and comes back
@@ -226,7 +226,7 @@ with browser() as br:
     cost('60 functions')
     ev(pg, "$('railList').scrollTop = 99999"); check('scrolled: the live canvas is under the seen rows, its size is not that of the tree', waits(pg, "RC.y0 > 0 && RC.y0 <= $('railList').scrollTop && RC.y0 + RC.H >= $('railList').scrollTop + $('railList').clientHeight - 1 && RC.H < RC.h", 'the window'), ev(pg, "[RC.y0, RC.H, RC.h, $('railList').scrollTop]"))
     # no functions
-    for f in ('plain.ts', 'notes.md'): open_file(pg, f); pg.focus('#ta'); pg.keyboard.press('Alt+e'); closed(pg, f + ', Alt+E')
+    for f in ('plain.ts', 'notes.md'): open_file(pg, f); closed(pg, f, AWAY)
     tree(pg, 'table.ts', 10); check('back to the functions: painted again', rows(pg, 0, 'rcDim') > 0)
     ev(pg, "setEdH(0)"); pg.set_viewport_size({'width': 1280, 'height': 800}); time.sleep(.4); tree(pg, n=10); check('1280: the same cocoons', ev(pg, "RC.geo") == g, [g, ev(pg, "RC.geo")])
     CUT = ev(pg, "RP.rows.filter(r => r.firstChild.scrollWidth > r.firstChild.clientWidth).map(r => r.firstChild.textContent)"); check('1280: no name is cut', not CUT, CUT)
