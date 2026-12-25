@@ -41,7 +41,7 @@ with browser() as br:
     check('the sign is a gear: one orange svg of 16×16 with a hole, no font sign', gear == {'n': 1, 'w': 16, 'h': 16, 'text': '', 'glow': '""', 'fill': 'rgb(255, 170, 90)', 'subs': 2}, gear)
     r0, c0 = ev(pg, RECTS), ev(pg, CLIP); check('the running text starts under the star', soon(lambda: abs(ev(pg, CLIP) - ev(pg, STAR)[3] - 14) <= 1), [ev(pg, CLIP), ev(pg, STAR)]); r0, c0, star = ev(pg, RECTS), ev(pg, CLIP), ev(pg, STAR)
     over = ev(pg, f"(e => e && (e.id || e.className || e.tagName))(document.elementFromPoint({star[0]}, {star[1]}))"); print('   on the star, 20 functions:', over)
-    TOP = """(() => { const s = $('sideStar'), b = s.querySelector('b'), r = b.getBoundingClientRect(), all = ['rail', 'railShade', 'railRain', 'railList'].map($).filter(Boolean), was = all.map(e => e.style.pointerEvents);
+    TOP = """(() => { const s = $('sideStar'), b = s.querySelector('b'), r = b.getBoundingClientRect(), all = ['rail', 'railList'].map($).filter(Boolean), was = all.map(e => e.style.pointerEvents);
       all.forEach(e => e.style.pointerEvents = 'auto'); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); all.forEach((e, i) => e.style.pointerEvents = was[i]);   // the canvases of the tree take no mouse: for the look at the layers they do
       let o = 1; for (let n = b; n; n = n.parentElement) o *= +getComputedStyle(n).opacity;
       const under = [...document.querySelectorAll('.rp-it .nm, .rp-it .ln, #tabs .tab')].filter(n => { const q = n.getBoundingClientRect(); return q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top; }).map(n => n.textContent);

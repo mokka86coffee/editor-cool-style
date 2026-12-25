@@ -46,7 +46,7 @@ WATCH = """() => { const raf = window.requestAnimationFrame; window.__raf = 0; w
 WORD = "n => { const r = hl.children[n - 1 - hlTop].querySelector('.sp-u, .sp-line').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }"
 TEXT = "n => { const l = dgLine(n - 1); return hl.getBoundingClientRect().left + 16 + colX(l, l.search(/\\S/)) + 4; }"   # x of the first letter of line n: a whole line is marked, its text is the place
 BOX = "s => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }"
-NEAR = "() => ['#ed', '.ed-body', '#hl', '#ta', '#nums', '#side', '#tag', '#rail', '#ring'].concat([...hl.children].map((_, i) => `#hl > :nth-child(${i + 1})`)).map(s => { const e = document.querySelector(s); if (!e) return 0; const r = e.getBoundingClientRect(); return [r.left, r.top, s === '#tag' ? 0 : r.width, r.height].map(x => x.toFixed(1)).join(); }).join(' ')"   # the caption's width is its text: a save writes there
+NEAR = "() => ['#ed', '.ed-body', '#hl', '#ta', '#nums', '#side', '#tag', '#ring'].concat([...hl.children].map((_, i) => `#hl > :nth-child(${i + 1})`)).map(s => { const e = document.querySelector(s); if (!e) return 0; const r = e.getBoundingClientRect(); return [r.left, r.top, s === '#tag' ? 0 : r.width, r.height].map(x => x.toFixed(1)).join(); }).join(' ')"   # the caption's width is its text: a save writes there
 SEEN = "() => { const s = document.getElementById('dgShow'), f = document.getElementById('dgPop'); return !!(s && f && document.querySelector('.dg-ov') && s.classList.contains('pop') && +getComputedStyle(s).opacity > .95 && s.getAnimations({ subtree: true }).every(a => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity)); }"
 GONE = "!document.querySelector('.dg-ov') && !document.getElementById('dgPop')"
 # the time inside the page, from the mouse event to the frame where the picture stands complete
@@ -192,11 +192,11 @@ with browser() as br:
     check('two errors in one place: a list in one window, the same phrase once, the neighbour not in it', ev(pg, "[...document.querySelectorAll('#dgPop > *')].map(e => e.textContent.trim())") == ['the first thing', 'the second thing'], ev(pg, "$('dgPop') && $('dgPop').innerHTML"))
     open_file(pg, 'b.tsx'); time.sleep(.5); put('[' + W % (1, 7, 1, 8, '1', LONG) + ']', '[]'); over(1); wait(pg, CALM, 'the window', 15); f, w, c = pg.evaluate(BOX, '#dgPop'), pg.evaluate(WORD, 1), pg.evaluate(BOX, '.ed-body'); check('a file of one line: inside, readable', INSIDE(f, c) and f[1] > w[3] and f[3] - f[1] > 30, [f, w, c])
 
-    # the tree of functions as tall as it gets: it stands left of the code and never on the ring
+    # the tree of functions in the same layer: Esc and the errors put it away and tell it
     open_file(pg, 'many.tsx'); time.sleep(.5); put("[{ line: 1, col: 10, endLine: 1, endCol: 12, sev: 'error', code: '1', msg: 'here' }]", '[]')
-    pg.evaluate("() => { RAIL.on = 1; RAIL.doc = null; RAIL.ln = -1; const p = starts[1]; ta.focus(); ta.setSelectionRange(p, p); draw(); }"); shown = waits(pg, "!document.getElementById('rail').hidden", 'the tree', 15); time.sleep(.6)
-    t, d = pg.evaluate(BOX, '#rail'), pg.evaluate(BOX, '#dgDot'); check('the ring is off the tree', shown and d and (d[0] >= t[2] or d[1] >= t[3] or d[2] <= t[0]), [t, d]); shot(pg, 'DIAG_SHOT', 'diag-show-tree.png')
-    over(1); time.sleep(.3); check('the tree stays with the window open', ev(pg, "getComputedStyle(document.getElementById('rail')).opacity === '1'")); pg.mouse.move(700, 850); wait(pg, GONE, 'gone'); pg.evaluate("() => { RAIL.on = 0; RAIL.doc = null; draw(); }")
+    TREE = "(() => { window.__off = 0; dgShowTree('<div id=\"dgTree\"></div>', () => __off++); return !!dgOn.tree; })()"
+    pg.focus('#ta'); ok = ev(pg, TREE); pg.keyboard.press('Escape'); check('the tree: Esc puts it away and tells it once', ok and ev(pg, '__off === 1 && !dgOn'))
+    check('... the errors in its place too', ev(pg, TREE) and ev(pg, "(dgShowAll(), __off === 1 && !!dgOn.items && !document.documentElement.classList.contains('dg-tree'))")); pg.keyboard.press('Escape'); wait(pg, "!document.documentElement.classList.contains('dg-show')", 'away')
 
     # the whole show: a save with errors, a click on the small ring
     def ring_click(): pg.mouse.move(700, 850); d = pg.evaluate(BOX, '#dgDot'); pg.mouse.click((d[0] + d[2]) / 2, (d[1] + d[3]) / 2); wait(pg, '(' + SHOWN + ')()', 'the show', 10); pg.mouse.move(700, 850)
@@ -214,7 +214,7 @@ with browser() as br:
     r = pg.evaluate(SHADE); print('      the dark:', r)
     check('the dark is whole under the ring and the phrases, no straight edge at its end', r and r['low'] >= .9 and r['rim'] <= .02, r)
     check('... it is one and a half times as big as drawn, goes well under the last phrase, not to the bottom, with a small gap at the top', r and r['big'][0] == 1.5 and r['big'][1] > 1.2 and r['last'] + 90 <= r['down'][2] <= 870 and 8 <= r['up'][2] <= 60, r)
-    check('... its edge is torn on every side: it wanders, nowhere straight for 36 px', r and min(r['right'][0], r['down'][0]) >= 30 and r['up'][0] >= 12 and max(r['right'][1], r['down'][1], r['up'][1]) < 36, r)
+    check('... its edge is torn on every side: it wanders, nowhere straight for 36 px (above, where the ink runs out by less, 48)', r and min(r['right'][0], r['down'][0]) >= 30 and r['up'][0] >= 12 and max(r['right'][1], r['down'][1]) < 36 and r['up'][1] < 48, r)
     q = pg.evaluate(BOX, '.dg-ph[data-i="3"]'); png = base64.b64encode(pg.screenshot(clip=dict(x=70, y=q[3] + 4, width=170, height=20))).decode()
     r = pg.evaluate("async b => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return Math.max(...x.getImageData(0, 0, c.width, c.height).data.filter((_, k) => k % 4 < 3)); }", png); check('the digits of the scene, the menu, the tree do not come through it', r <= 40, r)
     check('the code is dim, the menu is gone', waits(pg, "[getComputedStyle(hl).opacity, getComputedStyle($('nums')).opacity, getComputedStyle($('side')).opacity].join() === '0.13,0.13,0'", 'dim', 10))

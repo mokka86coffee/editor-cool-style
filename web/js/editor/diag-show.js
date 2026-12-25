@@ -22,7 +22,7 @@ function dgDotSync() {                                                          
   if (dgGreen !== dg) dgGreen = null;                                                        // another file, another save
   if (now && !dg.by && !matchMedia('(prefers-reduced-motion: reduce)').matches) dgGreen = dg;
   const key = list.length ? (list.some(m => m.sev === 'error') ? 'error ' : 'warn ') + list.length : dg && dg === dgGreen ? 'ok ' : '';
-  if (dgOn && (dgOn.doc !== cur || !dg || dgOn.by !== dg.by || dgOn.edit !== dg.edit)) {
+  if (dgOn && (dgOn.doc !== cur || !dgOn.tree && (!dg || dgOn.by !== dg.by || dgOn.edit !== dg.edit))) {   // new answers leave the tree
     const p = dgPin && dgOn.doc === cur && dg && dg.edit < 0 && list.find(m => dgSame(m, dgPin));   // new answers with the chosen error still among them: its window stays
     if (p) { dgPin = p; dgPop(p); } else dgOff();
   }
@@ -124,6 +124,7 @@ const dgAt = () => [edBody.scrollTop, edBody.scrollLeft], dgSize = () => edBody.
 const dgSized = () => { if (dgOn && dgOn.size !== dgSize()) dgOff(); };                    // the notice of a scroll or a size may come late, about what was there before the picture: then it stays
 function dgMoved() {                                                                       // a scroll of the code, once per frame: no layout is read but the scroll itself
   const o = dgOn; if (!o) return; const at = dgAt(); if (at.join() === o.now.join()) return;
+  if (o.tree) { o.now = at; return; }                                                      // the tree stands still
   if (!o.items && !dgPin) return dgOff();                                                  // the window of the error under the mouse goes at once
   const dx = o.at[1] - at[1], dy = o.at[0] - at[0], w = o.live; o.now = at; dgWait(o.items ? DG_T.back : DG_T.still, dgStill);
   if (!o.ride) { o.ride = true; dgLayer.classList.add('ride'); }
@@ -168,46 +169,47 @@ function dgSparks(o) {                                                          
 function dgPut(lay, on) {                                                                  // the picture is written, on: what it is
   if (!dgLayer) {
     dgLayer = dgEl('div', 'dgShow'); $('peek').before(dgLayer);
-    dgLayer.addEventListener('mouseover', e => { if (!dgOn || dgPick) return; const p = e.target.closest('.dg-ph'); if (p) dgEnter(dgOn.items[p.dataset.i]); else if (e.target.closest('#dgPop')) dgEnter(dgOn.m || dgOn.items[dgOn.i]); });
+    dgLayer.addEventListener('mouseover', e => { if (!dgOn || dgPick) return; const p = e.target.closest('.dg-ph'); if (p) dgEnter(dgOn.items[p.dataset.i]); else if (dgOn.tree) { if (e.target.closest('#dgTree')) dgEnter(dgOn); } else if (e.target.closest('#dgPop')) dgEnter(dgOn.m || dgOn.items[dgOn.i]); });
     dgLayer.addEventListener('mouseleave', dgLeave);
     dgLayer.addEventListener('mousedown', e => {                                           // the text of the window can be selected; elsewhere the focus stays where it is
       if (!e.target.closest('#dgPop')) return e.preventDefault();
       dgPick = true; const a = document.activeElement; if (a !== document.body || !dgLayer.contains(getSelection().anchorNode)) dgFrom = a;
     });
     addEventListener('mouseup', e => { if (!dgPick) return; dgPick = false; if (dgOn && !dgLayer.contains(e.target)) dgLeave(); if (getSelection().isCollapsed) dgBack(); });
-    dgLayer.addEventListener('wheel', e => { if (e.ctrlKey) return; const p = e.target.closest('#dgPop'); if (p && p.scrollHeight > p.clientHeight) return; const u = e.deltaMode === 1 ? LH : 1; edBody.scrollTop += e.deltaY * u; edBody.scrollLeft += e.deltaX * u; }, { passive: true });   // over the texts the wheel is the code's; the picture hears of it by the scroll (dgMoved); a text longer than its window scrolls by itself
+    dgLayer.addEventListener('wheel', e => { if (e.ctrlKey) return; const p = e.target.closest('#dgPop, #railList'); if (p && p.scrollHeight > p.clientHeight) return; const u = e.deltaMode === 1 ? LH : 1; edBody.scrollTop += e.deltaY * u; edBody.scrollLeft += e.deltaX * u; }, { passive: true });   // over the texts the wheel is the code's; the picture hears of it by the scroll (dgMoved); a text longer than its window scrolls by itself
     dgLayer.addEventListener('click', e => { const p = dgOn && e.target.closest('.dg-ph'); if (p) dgGo(dgOn.items[p.dataset.i]); });
   }
   const root = document.documentElement.classList, at = dgAt(), size = dgSize();                          // read before the writes
-  if (!dgOn) addEventListener('keydown', dgEsc, true);
-  dgLayer.className = lay.sev + (on.items ? ' all' : ' pop'); dgLayer.innerHTML = lay.html;
-  if (on.items) root.add('dg-show');
-  dgOn = Object.assign(on, { doc: cur, by: cur.dg.by, edit: cur.dg.edit, at, now: at, size, ride: false, live: lay.live });
+  if (!dgOn) addEventListener('keydown', dgEsc, true); else if (dgOn.off) dgOn.off();      // another picture in the place of the tree
+  dgLayer.className = lay.sev + (on.items ? ' all' : on.tree ? '' : ' pop'); dgLayer.innerHTML = lay.html;
+  if (on.items || on.tree) root.add('dg-show'); root.toggle('dg-tree', !!on.tree);
+  dgOn = Object.assign(on, { doc: cur, by: cur.dg && cur.dg.by, edit: cur.dg && cur.dg.edit, at, now: at, size, ride: false, live: lay.live });
   dgSparks(dgOn);
 }
 function dgOff() {                                                                         // one class; the empty layer follows when the fade is over
-  dgIn = dgPin = null; dgPick = false; if (!dgOn) return; dgOn = null;
+  dgIn = dgPin = null; dgPick = false; if (!dgOn) return; const { off } = dgOn; dgOn = null; if (off) off();
   if (dgLayer.contains(getSelection().anchorNode)) { getSelection().removeAllRanges(); dgBack(); }   // the keys are back where they were
   dgFrom = null;
-  document.documentElement.classList.remove('dg-show'); dgLayer.classList.remove('pop'); removeEventListener('keydown', dgEsc, true);
+  document.documentElement.classList.remove('dg-show', 'dg-tree'); dgLayer.classList.remove('pop'); removeEventListener('keydown', dgEsc, true);
   dgWait(140, () => { dgLayer.textContent = ''; });
 }
 const dgWait = (ms, f = dgOff) => { clearTimeout(dgTm); dgTm = setTimeout(f, ms); };
 const dgHush = () => { dgActs++; if (dgOn) { dgHeld = dgLayer.matches(':hover') ? null : dgIn; dgOff(); } };                             // a key or a click: he is at the code now
 const dgEsc = e => {                                                                       // on the window while a picture stands; the show and the chosen window take the key, but never from a program in the terminal or a field
-  if (e.key !== 'Escape') return dgType(e); const own = dgOn && (dgOn.items || dgPin) && [ta, document.body].includes(document.activeElement);
+  if (e.key !== 'Escape') return dgType(e); const own = dgOn && (dgOn.items || dgOn.tree || dgPin) && [ta, document.body].includes(document.activeElement);
   dgHush(); if (own) { e.preventDefault(); e.stopImmediatePropagation(); }
 };
 /* the mouse is on an error, in the code or by its text: the picture stays; it has left: a while more */
 function dgEnter(m) { dgIn = m; if (!dgOn.ride) clearTimeout(dgTm); if (dgOn.items) dgOpen(dgOn.items.indexOf(m)); }
 function dgLeave() {
   if (!dgIn || dgPick) return; dgIn = null; if (!dgOn) return;
-  if (dgOn.items) { if (!dgOn.ride) dgWait(DG_T.linger, dgShut); }
+  if (dgOn.tree) dgWait(DG_T.hold);
+  else if (dgOn.items) { if (!dgOn.ride) dgWait(DG_T.linger, dgShut); }
   else if (dgOn.m !== dgPin) dgWait(DG_T.linger, () => dgPin ? dgPop(dgPin) : dgOff());    // the window of another error over the chosen one: that one comes back
 }
 const dgShut = () => { dgOpen(-1); dgWait(Math.max(0, dgOn.till - performance.now())); };   // the window of a phrase goes, then the rest of the show's time
 function dgPeek(at) {                                                                      // from spotHover, once per frame: the mouse came to an error, went to another, left
-  if (dgPick) return;
+  if (dgPick || dgOn && dgOn.tree) return;
   const m = dgHit(at), src = m && (m.from || m);
   if (!m) { dgHeld = null; dgLeave(); return; }
   if (dgOn && dgOn.items) {                                                                // the show stands: the phrase of this error, if it has one
@@ -222,6 +224,9 @@ function dgShowAll(list = dgList(cur && cur.dg)) {                              
   if (!list.length) return;
   const lay = dgLay(list); dgPut(lay, { items: lay.items, i: -1, ty: lay.ty, till: performance.now() + DG_T.hold });
   dgIn = dgHeld = dgPin = null; dgWait(DG_T.hold);
+}
+function dgShowTree(html, off) {                                                           // the tree of functions (rail-panel.js) in the place of the errors: the same layer, dark, keys and time; off: it has gone or another picture came
+  dgPut({ html, sev: 'tree', live: null }, { tree: true, off }); dgIn = dgHeld = dgPin = null; dgWait(DG_T.hold);
 }
 /* has he stayed where he was at the save: no key or click in the code, no other file, no scroll; by what he does, the services may take seconds */
 let dgActs = 0, dgDoc = null;                                                              // dgActs: keys and clicks in the code, changes of the file
@@ -252,7 +257,7 @@ function dgGo(m) {                                                              
 }
 drawAfter.push(dgDotSync);
 spotHover.push(dgPeek);
-ta.addEventListener('keydown', e => { if (!DG_MOD.has(e.key) && !((e.metaKey || e.ctrlKey) && /^[sы]$/i.test(e.key))) dgHush(); });
+ta.addEventListener('keydown', e => { if (!DG_MOD.has(e.key) && !(e.altKey && e.code === 'KeyE') && !((e.metaKey || e.ctrlKey) && /^[sы]$/i.test(e.key))) dgHush(); });   // Alt+E has just opened or closed the tree in this very event (typing.js)
 ta.addEventListener('mousedown', dgHush);
 edBody.addEventListener('scroll', dgMoved, { passive: true, capture: true });               // before the others write their styles: the scroll is read with nothing to lay out
 addEventListener('resize', dgOff);

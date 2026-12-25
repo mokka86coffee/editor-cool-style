@@ -10,7 +10,7 @@ function lsSet(k, v) {
 // which the modules read while they load. net.js enter asks for the file once per load of the page (prefSync). No file: this address sends its whole
 // set. The file differs from what the page started with: the file goes to localStorage and the page is loaded again, once and never over an open
 // file. After that a change reads the file, puts its own key in and saves. An error or a file that cannot be read: nothing is written on either side.
-const PREFS = ['coins', 'wx', 'pomo', 'theme', 'font', 'syn', 'size', 'snd', 'fmt', 'fx', 'fx-idle', 'map', 'hlfn', 'rail', 'pocket', 'edh', 'sideseen'].map(k => 'beacon-' + k);
+const PREFS = ['coins', 'wx', 'pomo', 'theme', 'font', 'syn', 'size', 'snd', 'fmt', 'fx', 'fx-idle', 'map', 'hlfn', 'pocket', 'edh', 'sideseen'].map(k => 'beacon-' + k);
 function prefHere() { const o = {}; try { for (const k of PREFS) { const v = localStorage.getItem(k); if (v !== null) o[k] = v; } } catch (e) {} return o; }
 // at: the set the page started with; loaded: the file has answered; dirty: keys the file has not taken yet; saving: a save is on its way; again: this load is the second one
 const pf = { at: prefHere(), loaded: false, dirty: new Set(), saving: false, again: false };

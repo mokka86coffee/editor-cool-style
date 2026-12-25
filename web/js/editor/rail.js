@@ -4,7 +4,7 @@
 // draw() (view.js) asks railSync(ln) first: it notices a new text by a new `starts` array (made only by rescan), shifts the line numbers
 // at once when lines were added or removed, and parses again after 300 ms without typing. Nothing here runs per frame or reads the layout.
 function railMode(v) { return v === 2 ? 2 : v ? 1 : 0; }                                // beacon-hlfn: 1 and 0 as before the third state, 2 «тень»
-const RAIL = { list: [], doc: null, starts: null, n: 0, ok: true, cur: -1, hd: new Set(), ln: -1, key: '', ver: 0, t: 0, parses: 0, on: railMode(lsGet('beacon-hlfn', 1)), mm: lsGet('beacon-rail', 1) ? 1 : 0 };   // on: 1 the frame, 2 «тень» (no frame, the rest dims), 0 off; mm: the tree of functions is shown (the default), changed only by railPanelSet (rail-panel.js)
+const RAIL = { list: [], doc: null, starts: null, n: 0, ok: true, cur: -1, hd: new Set(), ln: -1, key: '', ver: 0, t: 0, parses: 0, on: railMode(lsGet('beacon-hlfn', 1)), mm: 0 };   // on: 1 the frame, 2 «тень» (no frame, the rest dims), 0 off; mm: the tree of functions is shown (rail-panel.js), changed only by railTreeToggle, rpSync and rpDown there
 const rlBox = document.createElement('div'); rlBox.id = 'rlBox'; rlBox.hidden = true;
 const rlN = document.createElement('b'); rlN.className = 'rl-n'; rlN.innerHTML = '<i></i><em></em>'; rlBox.appendChild(rlN);   // the lines of the block, top right in the frame
 edIn.insertBefore(rlBox, hl);
@@ -23,7 +23,7 @@ function railLate() {                                                           
   RAIL.list = was; railPaint(railCurO());                                                  // the same blocks: only the frame, its place also depends on the text of the lines it stands at
 }
 function railSync(ln) {
-  if (!(RAIL.on || RAIL.mm) || !cur) { railPaint(null); return null; }                   // the list is kept while «подсветка» or «минимап» (rail-panel.js) is on
+  if (!(RAIL.on || RAIL.mm) || !cur) { railPaint(null); return null; }                   // the list is kept while «подсветка» is on or the tree of functions is shown (rail-panel.js)
   if (cur !== RAIL.doc) {                                                                  // another document: its own list at once (kept by its text)
     RAIL.doc = cur; RAIL.starts = starts; RAIL.n = nLines; clearTimeout(RAIL.t);
     if (!railLangOf(cur.path)) RAIL.list = [];

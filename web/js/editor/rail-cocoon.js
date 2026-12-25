@@ -14,7 +14,7 @@ const RC = { NX: 74, STEP: 1.5, TAIL: 1, MINH: 135, GAP: 8, AIR: 38, M: 40, HUE:
   lw: 0, geo: null, hov: -1, builds: -1, end: [], w: 0, h: 0, dpr: 0, sel: -2, box: null, ln: -1, list: null,
   PAD: 150, vh: 0, st: 0, y0: 0, H: 0, T: [], ph: [], lit: [], up: new Set(), raf: 0, last: 0, draws: 0, lits: 0, ms: 0, frames: 0, ft: 0 };   // hov: the function under the mouse; vh, st: the height of the list and its scroll; y0, H: the place of the live canvas; T, ph, lit: the shape, the phase and the brightness of each cocoon; draws, lits, ms, frames, ft: the paintings and their time, for the tests
 rpList.insertAdjacentHTML('afterbegin', '<div id="rcArt" aria-hidden="true"><canvas id="rcDim" width="0" height="0"></canvas><canvas id="rcLit" width="0" height="0"></canvas><canvas id="rcLive" width="0" height="0"></canvas><i id="rcSpark"></i></div>');
-const rcArt = $('rcArt'), rcDim = $('rcDim'), rcLitCv = $('rcLit'), rcLive = $('rcLive'), rcSpark = $('rcSpark');
+const rcArt = rpList.firstChild, [rcDim, rcLitCv, rcLive, rcSpark] = rcArt.children;       // #rail is out of the document till it is shown
 rpList.style.marginLeft = -RC.M + 'px'; rpList.style.paddingLeft = RC.M + 'px';
 const rcMix = (a, b, t) => a + (b - a) * t, rcClamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const rcHash = i => { const q = Math.sin(i * 127.1 + 11.3) * 43758.5; return q - Math.floor(q); };
@@ -48,7 +48,7 @@ function rcStill(g, L, i, k, glow, hot) {                                       
 }
 function rcSize(c, D) { c.width = Math.round(RC.w * D); c.height = Math.round(RC.h * D); c.style.width = RC.w + 'px'; c.style.height = RC.h + 'px'; const g = c.getContext('2d'); g.setTransform(c.width / RC.w, 0, 0, c.height / RC.h, 0, 0); g.lineCap = 'round'; g.globalCompositeOperation = 'lighter'; return g; }   // a new size clears the canvas
 function rcBuild() {                                                                          // the common picture, whole; the bright layer is empty after it
-  const t0 = performance.now(), L = RP.list, { AX, NX, DS } = RC.geo;
+  const t0 = performance.now(), L = RP.list, { AX, NX, DS } = RC.geo; RC.st = rpList.scrollTop;   // a box put into the document again starts from its top
   RC.end = rcEnds(L); RC.w = Math.ceil(RC.M + NX + Math.max(3, ...L.map(o => o.d)) * DS + 10); RC.h = RP.y[L.length] + RC.AIR; RC.dpr = devicePixelRatio || 1;
   const D = Math.min(RC.dpr, 2, Math.sqrt(1.6e6 / (RC.w * RC.h)));                            // 1.6 Mpx at most: a very long tree gets a slightly softer picture
   RC.T = L.map((o, i) => rcShape(L, i)); RC.ph = L.map((o, i) => RC.ph[i] ?? .66); RC.lit = L.map(() => 0); RC.up = new Set(); RC.hov = -1;
@@ -85,10 +85,10 @@ function rcThreads(dt) {                                                        
       for (const f of set) { const s = Math.sin(f + p), q = Math.cos(f + p); g.beginPath(); g.moveTo(A[0] * s + B[0] * q, Y[0]); for (let m = 1; m < N; m++) g.lineTo(A[m] * s + B[m] * q, Y[m]); g.stroke(); } }
   }
 }
-const rcOn = () => RC.builds >= 0 && RC.H > 0 && rpSeen() && !gitOpen && !document.hidden && fxOn();   // the only place that decides whether the threads flow
+const rcOn = () => RC.builds >= 0 && RC.H > 0 && RP.shown && !document.hidden && fxOn();   // the only place that decides whether the threads flow
 function rcTick(now) {
   RC.raf = 0; if (!rcOn()) return; RC.raf = requestAnimationFrame(rcTick);
-  const dt = now - RC.last; if (dt < 12 || dgOn) return;                                       // a screen of 120 Hz: every second frame; under the show of an error the tree is not seen
+  const dt = now - RC.last; if (dt < 12) return;                                               // a screen of 120 Hz: every second frame
   const t0 = performance.now(); RC.last = now; rcThreads(Math.min(.05, dt / 1000)); RC.frames++; RC.ft = performance.now() - t0;
 }
 function rcWake() { if (!RC.raf && rcOn()) { RC.last = performance.now() - 16; RC.raf = requestAnimationFrame(rcTick); } }
@@ -105,15 +105,15 @@ function rcSparkAt(ln) {                                                        
 // ---- the thread to the code and the oval ----
 // #rcWay in #rail: an svg of four strands and two sparks. #rcOval in .ed-in: a ready picture (dgOvalArt, diag-ring.js), it rides with the code by itself. Both are
 // placed by rcLink alone, in a frame of its own; everything else only puts them out with one class (rcHush) and lets the timer bring them back when it has been quiet
-// for STILL ms, so there is never a jump: a scroll puts out the thread, another function both. Neither the key nor the scroll reads the layout. The errors shown hide
-// both by the css. Nothing runs at rest: the sparks and the drawing of the strands are finite. A while after they came both go dim (rcFade); the mouse on a name of the
+// for STILL ms, so there is never a jump: a scroll puts out the thread, another function both. Neither the key nor the scroll reads the layout. They are seen
+// only while the tree is shown. Nothing runs at rest: the sparks and the drawing of the strands are finite. A while after they came both go dim (rcFade); the mouse on a name of the
 // tree calls the light, the thread and the oval to that function (RC.hov), bright as long as it is there.
 const RL = { STILL: 150, N: 4, doc: null, s: -1, a: -1, starts: null, lh: 0, chw: 0, way: false, oval: false, why: 0, last: 0, tm: 0, raf: 0, links: 0, src: '', hot: false, dims: [] };   // s: the function they go to, a: its line; why: how they come back: 0 as they were, 1 with the sparks, 2 drawn anew; links: the countings, for the tests; hot: the mouse is on the name; dims: the two animations of the brightness
 Object.assign(DG_ART.rgb, { rc0: RC.HUE[0], rc1: RC.HUE[1], rc2: RC.HUE[2] });               // the colours of the levels for dgOvalArt
 rpEl.insertAdjacentHTML('beforeend', '<div id="rcWay" aria-hidden="true"><svg id="railLink" width="1" height="1"><defs><linearGradient id="rcInk" gradientUnits="userSpaceOnUse"><stop stop-color="currentColor" stop-opacity=".55"/><stop offset="1" stop-color="currentColor" stop-opacity=".75"/></linearGradient></defs>'
   + '<path pathLength="1"/>'.repeat(RL.N) + '</svg><i class="rc-sp"></i><i class="rc-sp"></i></div>');
 hl.insertAdjacentHTML('afterend', '<div id="rcOval" aria-hidden="true"><img alt="" decoding="sync" draggable="false"></div>');
-const rcWay = $('rcWay'), rcOval = $('rcOval'), rcOvalImg = rcOval.firstChild, rcInk = $('rcInk'), rcStrands = [...rcWay.querySelectorAll('path')], rcSparks = [...rcWay.querySelectorAll('.rc-sp')];
+const rcWay = rpEl.lastChild, rcOval = $('rcOval'), rcOvalImg = rcOval.firstChild, rcInk = rcWay.querySelector('#rcInk'), rcStrands = [...rcWay.querySelectorAll('path')], rcSparks = [...rcWay.querySelectorAll('.rc-sp')];
 const rcSel = () => RC.hov >= 0 ? RC.hov : RAIL.cur;                                                                 // the function the light is on
 function rcShow(way, oval) { if (way !== RL.way) rcWay.classList.toggle('on', RL.way = way); if (oval !== RL.oval) rcOval.classList.toggle('on', RL.oval = oval); }
 function rcHush(why, both) {                                                                  // out now, back when it is quiet
@@ -129,11 +129,11 @@ function rcCol(o) {                                                             
   return null;
 }
 function rcLink() {                                                                           // in a frame: first all the reads, then the writes
-  RL.raf = 0; if (RL.tm) return; const o = rpSeen() && RP.list && RP.list[RL.s], c = o && rcCol(o), row = c && hl.firstElementChild;
+  RL.raf = 0; if (RL.tm) return; const o = RP.shown && RP.list && RP.list[RL.s], c = o && rcCol(o), row = c && hl.firstElementChild;
   if (o && !c && RAIL.t) return;                                                              // the name is being typed: the list with the new one comes with the parse
   const why = RL.why, was = why ? rcBright() : 0; RL.why = 0; RL.links++; if (!row) return rcShow(false, false);
   const h = row.getBoundingClientRect(), f = edBody.getBoundingClientRect(), r = rpEl.getBoundingClientRect(), q = RP.rows[RL.s].lastChild.getBoundingClientRect(), top = stick.hidden ? f.top : stick.getBoundingClientRect().bottom;
-  const x = h.left + c.x, y = h.top + (o.a - hlTop + .5) * LH, seen = y > top && y < f.bottom - LH / 2 && x > f.left - 1 && x < f.right;   // the pinned headers cover the lines under them
+  const x = h.left + c.x, y = h.top + (o.a - hlTop + .5) * LH, seen = y > top && y < f.bottom - LH / 2 && x > Math.max(f.left - 1, r.right - 12) && x < f.right;   // the pinned headers cover the lines under them, the tree the start of the lines (the whole window)
   if (!seen) return rcShow(false, false);
   const A = [q.right + 8 - r.left, (q.top + q.bottom) / 2 - r.top], Z = [x - 17 - r.left, y - r.top], way = A[1] > RP.TOP && A[1] < RP.TOP + RP.h;   // from the end of the line number; the name scrolled out of the list: the oval only
   const d = Math.min(2, o.d), art = dgOvalArt(c.w, 'rc' + d), m = Math.max(A[0] + 24, h.left - 34 - r.left), n = v => v.toFixed(1);
@@ -162,7 +162,7 @@ function rcHover(i) {                                                           
   if (rcSel() === RL.s && !RL.tm) rcFade(rcBright()); else rcLinkSync(false);
 }
 function rcRun(p) {                                                                           // the two sparks go along the first strand, once
-  if (!fxOn() || dgOn) return; const at = u => [0, 1].map(k => { const v = 1 - u; return v * v * v * p[0][k] + 3 * v * v * u * p[1][k] + 3 * v * u * u * p[2][k] + u * u * u * p[3][k]; });
+  if (!fxOn()) return; const at = u => [0, 1].map(k => { const v = 1 - u; return v * v * v * p[0][k] + 3 * v * v * u * p[1][k] + 3 * v * u * u * p[2][k] + u * u * u * p[3][k]; });
   const keys = Array.from({ length: 13 }, (_, i) => { const [x, y] = at(i / 12); return { transform: `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`, opacity: .85 * Math.sin(Math.PI * i / 12) }; });
   rcSparks.forEach((e, i) => { for (const a of e.getAnimations()) a.cancel(); e.animate(keys, { duration: RL.hot ? 3100 : 1900, delay: 100 + i * 400 }); });
 }
@@ -178,17 +178,18 @@ rpRows.addEventListener('mouseover', e => { const r = e.target.closest('.rp-it')
 rpRows.addEventListener('mouseout', e => { if (!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest('.rp-it')) rcHover(-1); });
 new ResizeObserver(() => rcHush(0, false)).observe(edBody); addEventListener('resize', () => rcHush(0, false));   // the oval stays with its word
 function rcSync() {                                                                           // after each draw(), after rpSync: comparisons, no reading of the layout
-  if (!RP.shown) { rcShow(false, false); RL.doc = null; if (RC.builds >= 0) { RC.builds = -1; RC.H = 0; for (const c of [rcDim, rcLitCv, rcLive]) c.width = c.height = 0; } return; }   // no tree: the canvases are let go
+  if (!RP.shown) {                                                                            // the show is over: the oval goes with it, the canvases are let go when the box has left the document
+    rcShow(false, false); RL.doc = null; RC.hov = -1; if (RC.builds >= 0 && !rpEl.isConnected) { RC.builds = -1; RC.H = 0; for (const c of [rcDim, rcLitCv, rcLive]) c.width = c.height = 0; } return;
+  }
   if (!RC.geo) return;                                                                        // the first width comes from the observer below, before this frame is painted
   const built = RC.builds !== RP.builds; if (built) rcBuild(); rcLinkSync(built);
   if (RC.sel !== rcSel()) { rcLit(rcSel()); if (RC.H && !rcOn()) rcThreads(0); }
   if (RC.ln !== RAIL.ln || RC.list !== RP.list) { RC.ln = RAIL.ln; RC.list = RP.list; rcSparkAt(RC.ln); }
   rcWake();
 }
-new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width), h = Math.ceil(e.contentRect.height); if (!w || !h) return; RC.vh = h;
+new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width), h = Math.ceil(e.contentRect.height); if (!w || !h) return rcSync(); RC.vh = h;
   if (w !== RC.lw) { RC.lw = w; RC.geo = rcGeo(w); RC.builds = -1; } else if (RC.builds >= 0) rcWindow(); rcSync(); }).observe(rpList);
 rpList.addEventListener('scroll', () => { RC.st = rpList.scrollTop; if (RC.builds >= 0) rcWindow(); }, { passive: true });
 addEventListener('resize', () => { if (RC.builds >= 0 && (devicePixelRatio || 1) !== RC.dpr) { RC.builds = -1; rcSync(); } });   // another screen or page zoom
 document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(RC.raf); RC.raf = 0; } else rcWake(); });
-new ResizeObserver(rcWake).observe($('gitView'));                                              // the git screen closed
 drawAfter.push(rcSync);

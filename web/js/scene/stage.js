@@ -159,7 +159,6 @@ function drawFrame(ms) {                                   // per frame: only th
   if (!still) runDigits(t, dt, hud);
   typeof fxTick === 'function' && fxTick(t, dt);                                         // sparks and the screensaver, only while alive (scene/fx.js)
   typeof ocTick === 'function' && ocTick(t, dt);                                         // the octopus tree, nothing while closed (tools/octo.js)
-  typeof rpTick === 'function' && rpTick(t);                                             // the function tree: the dark under the names and the rain (editor/rail-panel.js)
   if (!still && strands.length && odd) {                                                  // light running along the bundle
     fl.clearRect(flBox[0], flBox[1], flBox[2], flBox[3]); fl.globalCompositeOperation = 'lighter';
     flowT += dt * 2 * (1 + energy * 3); while (flowT > .075) { flowT -= .075; flow.push({ c: strands[(Math.random() * strands.length) | 0], t: 0, v: (.36 + Math.random() * .42) * (1 + energy * .9) }); }
