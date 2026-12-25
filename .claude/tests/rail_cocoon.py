@@ -1,6 +1,6 @@
-# The cocoons of the tree of functions (js/editor/rail-cocoon.js) on the axis left of the names. #rcDim (axis, leads, dots) is painted once per new tree or
-# width, #rcLit (the light of the current function) once per other current function, #rcSpark is one transform; #rcLive, the threads, flows upwards all the time in every
-# cocoon by one loop: at most .5 ms of script a frame, 2 ms with the CPU 4 times slower on 30 functions. The tree is a show (Alt+E, rail_panel.py): the loop goes only
+# The spheres of the tree of functions (js/editor/rail-cocoon.js) on the axis left of the names. #rcDim (axis, leads, dots) is painted once per new tree or
+# width, #rcLit (the light of the current function) once per other current function, #rcSpark is one transform; #rcLive, the spheres, by one loop: the current one turns,
+# the others are ready pictures, copied: at most .5 ms of script a frame, 2 ms with the CPU 4 times slower on 30 functions. The tree is a show (Alt+E, rail_panel.py): the loop goes only
 # while it is seen; closed, by whatever, it leaves no frame, no timer, no canvas, no thread and no oval. It stands too for a hidden tab, effects off, reduced motion.
 # The thread (#rcWay) and the oval (#rcOval) from the current function to its name in the code: gone from the first event of a scroll, back after it at the new
 # place; the oval rides with the code; nothing of it is seen when the declaration is out of view or under the tree (the whole window).
@@ -113,11 +113,11 @@ with browser() as br:
     pg = page(br, srv.url, init=RAF + READS); ready(pg); ev(pg, "setEdH(0)"); open_file(pg, 'table.ts'); at(pg, LINE('saved.current = e.top')); time.sleep(.5)
     check('not asked for: no picture, no frame, no thread, no oval', ev(pg, SHUT) and ev(pg, COUNT) == [0, 0, 0, 0] and not any(ev(pg, IDLE)[i] for i in (0, 1, 2, 6, 7, 8)), [ev(pg, COUNT), ev(pg, IDLE)])
     at(pg, 1, 0); tree(pg, n=9)
-    if not check('the module of the cocoons is there', ev(pg, "typeof RC === 'object' && !!$('rcDim') && !!$('rcLit') && !!$('rcLive') && !!$('rcSpark')")): done('rail_cocoon')
+    if not check('the module of the spheres is there', ev(pg, "typeof RC === 'object' && !!$('rcDim') && !!$('rcLit') && !!$('rcLive') && !!$('rcSpark')")): done('rail_cocoon')
     check('the old branches are gone', ev(pg, "!$('railWire')"))
     check('the picture is painted once for the tree', waits(pg, "RC.draws === 1", 'the first picture', 30), ev(pg, N3))
-    check('every row has its cocoon', all(rows(pg, i, 'rcLive') > 0 and rows(pg, i, 'rcDim') > 0 for i in range(9)), [rows(pg, i, 'rcLive') for i in range(9)])
-    GEO = "RC.T.slice(0, 8).map(o => [o.h, o.w])"; g0 = ev(pg, GEO); g = ev(pg, "({ AX: RC.AX, W0: RC.W0, NX: RC.NX })"); check('the names stand right of the axis and of the widest cocoon', g['AX'] + g['W0'] < g['NX'] and ev(pg, "Math.abs(RP.rows[0].firstChild.getBoundingClientRect().left - RP.rows[0].getBoundingClientRect().left - RC.NX) < 1"), g)
+    check('every row has its sphere', all(rows(pg, i, 'rcLive') > 0 and rows(pg, i, 'rcDim') > 0 for i in range(9)), [rows(pg, i, 'rcLive') for i in range(9)])
+    GEO = "RC.T.slice(0, 8).map(o => [o.h, o.w])"; g0 = ev(pg, GEO); g = ev(pg, "({ AX: RC.AX, W0: RC.W0, NX: RC.NX })"); check('the names stand right of the axis and of the widest sphere', g['AX'] + g['W0'] < g['NX'] and ev(pg, "Math.abs(RP.rows[0].firstChild.getBoundingClientRect().left - RP.rows[0].getBoundingClientRect().left - RC.NX) < 1"), g)
     # opened again, the thread counted before the observers have told the height of the list (a slow frame): it is there all the same
     shut(pg); wait(pg, SHUT + " && RP.h === 0", 'closed'); at(pg, LINE('saved.current = e.top')); q = ev(pg, "(railTreeToggle(), clearTimeout(RL.tm), RL.tm = 0, rcLink(), [RP.h, RL.way, RL.oval])"); check('opened again: the thread does not wait for the size of the list', q == [0, True, True], q)
     at(pg, 1, 0)
@@ -157,7 +157,8 @@ with browser() as br:
         # they go dim by themselves; the mouse on a name calls them to it, bright as long as it is there
         DIM = "[+getComputedStyle($('railLink')).opacity, +getComputedStyle($('rcOval').firstChild).opacity]"; RUN = "document.getAnimations().filter(a => a.effect.target && a.effect.target.closest('#rail, #rcOval')).length"
         NM = "(i => { const r = RP.rows[i].firstChild.getBoundingClientRect(); return [r.left + 6, r.top + 6]; })"
-        pg.mouse.move(1000, 850); at(pg, 1, 0); waits(pg, "RL.s < 0 || RP.list[RL.s].name !== 'widths'", 'another'); at(pg, LINE('return list.map') + 1); linked(pg, 'widths', 'widths'); check('fresh: bright', min(ev(pg, DIM)) > .9, ev(pg, DIM))
+        pg.mouse.move(1000, 850); at(pg, 1, 0); waits(pg, "RL.s < 0 || RP.list[RL.s].name !== 'widths'", 'another'); at(pg, LINE('return list.map') + 1); q = pg.evaluate(("async () => { const end = performance.now() + 20000; while (!(RL.way && RL.oval && RL.s >= 0 && RP.list[RL.s].name === 'widths' && RL.dims.length) && performance.now() < end) await new Promise(requestAnimationFrame); for (const a of RL.dims) a.currentTime = 300; return " + DIM + "; }").replace('$(', G + '('))   # at 300 ms of their own time, in the frame they have come: a loaded machine measures too late
+        check('fresh: bright', min(q) > .9, q); linked(pg, 'widths', 'widths')
         check('... then dim, by itself, and nothing runs', waits(pg, f"{RUN} === 0", 'the end', 10) and all(abs(v - .16) < .01 for v in ev(pg, DIM)), [ev(pg, DIM), ev(pg, RUN)])
         n = ev(pg, N3); pg.mouse.move(*ev(pg, NM + "(2)")); linked(pg, 'total', 'the mouse on another name: they go to it'); n1 = ev(pg, N3); check('... the light too: the bright layer once, the common canvas not painted', n1 == [n[0], n[1] + 1] and rows(pg, 2, 'rcLit') > 0 and ev(pg, 'RC.sel') == 2, [n, n1])
         check('... bright while the mouse is there, with nothing running', waits(pg, f"{RUN} === 0", 'the end', 10) and ev(pg, DIM) == [1, 1], [ev(pg, DIM), ev(pg, RUN)]); l = ev(pg, "RL.links"); time.sleep(.5); check('... and nothing counted', ev(pg, "RL.links") == l and ev(pg, CUR) == 'widths')
@@ -181,39 +182,42 @@ with browser() as br:
     check('the bright layer moved to it', rows(pg, 8, 'rcLit') > 0 and rows(pg, 4, 'rcLit') == 0 and rows(pg, 0, 'rcLit') == 0, [rows(pg, i, 'rcLit') for i in range(9)])
     y1 = ev(pg, "$('rcSpark').style.transform"); check('the spark moved', y0 and y1 and y0 != y1, [y0, y1])
     at(pg, LINE("return value.toLocaleString")); check('another line of the same function: only the spark', ev(pg, N3) == n1 and ev(pg, "$('rcSpark').style.transform") != y1)
-    # the caret outside the functions: one cocoon is lit all the same: the nearest function of the top level above it, or the first
+    # the caret outside the functions: one sphere is lit all the same: the nearest function of the top level above it, or the first
     ONE = "[RC.sel, RC.up.size, document.querySelectorAll('#railRows .rp-it.cur').length, document.querySelectorAll('#railRows .rp-it.anc').length, RP.rows.findIndex(r => r.classList.contains('cur')), rcSpark.style.opacity]"
     for label, line, i in (('above them all', 1, 0), ('between Table and Cell', LINE('function Cell') - 1, 0), ('below them all', TABLE.count('\n'), 8)):
-        at(pg, line, 0); q = ev(pg, ONE); check(f'the caret outside the functions, {label}: one cocoon is lit, with its name and the spark', ev(pg, CUR) == '' and q == [i, 0, 1, 0, i, '1'] and rows(pg, i, 'rcLit') > 0, q)
-    # the price of a frame: 17 threads in a cocoon of the top level, 9 in one inside; the live canvas is only as wide as the widest cocoon
-    q = ev(pg, "(() => { const P = CanvasRenderingContext2D.prototype, f = P.stroke; let n = 0; P.stroke = function () { n++; return f.apply(this, arguments); }; rcThreads(0); P.stroke = f; return [n, RP.list.reduce((s, o) => s + (o.d ? 9 : 17), 0), rcLive.offsetWidth]; })()"); check('a frame: not more strokes and not a wider canvas than before', q[0] <= q[1] and q[2] <= 90, q)
-    q = ev(pg, "(() => { const w = rcLive.width, d = rcLive.getContext('2d').getImageData(0, 0, w, rcLive.height).data; let n = 0; for (let k = 3; k < d.length; k += 4) { const x = (k >> 2) % w; if ((x === 0 || x === w - 1) && d[k]) n++; } return n; })()"); check('... no cocoon is cut by its sides', q == 0, q)
-    # the look: the top level is sky blue, never green; what is inside stays blue and lilac
+        at(pg, line, 0); q = ev(pg, ONE); check(f'the caret outside the functions, {label}: one sphere is lit, with its name and the spark', ev(pg, CUR) == '' and q == [i, 0, 1, 0, i, '1'] and rows(pg, i, 'rcLit') > 0, q)
+    # the price of a frame: only the threads of the current sphere are drawn, 20 or 10; the others are copied, their pictures made once
+    PRICE = "(() => { const P = CanvasRenderingContext2D.prototype, n = {}, was = {}; for (const k of ['stroke', 'fill', 'arc', 'createRadialGradient', 'drawImage']) { const f = was[k] = P[k]; n[k] = 0; P[k] = function () { n[k]++; return f.apply(this, arguments); }; } rcThreads(.016); Object.assign(P, was); return [n.stroke, n.fill + n.arc + n.createRadialGradient, n.drawImage, rcLive.offsetWidth]; })()"
+    for line, n in ((TABLE.count('\n'), 20), (LINE('saved.current = e.top'), 10)):
+        at(pg, line); frames(pg); q = ev(pg, PRICE); check(f'a frame: {n} strokes, no gradient, the others are copied', q[0] == n and q[1] == 0 and 1 <= q[2] <= 8 and q[3] <= 70, q)
+    at(pg, TABLE.count('\n'), 0)
+    q = ev(pg, "(() => { const w = rcLive.width, d = rcLive.getContext('2d').getImageData(0, 0, w, rcLive.height).data; let n = 0; for (let k = 3; k < d.length; k += 4) { const x = (k >> 2) % w; if ((x === 0 || x === w - 1) && d[k]) n++; } return n; })()"); check('... no sphere is cut by its sides', q == 0, q)
+    # the look: the top level is teal, what is inside is blue and lilac
     RGB = "(i => { const c = $('rcLive'), k = c.height / RC.H, o = RC.T[i], d = c.getContext('2d').getImageData(0, (o.a0 - RC.y0) * k, c.width, o.h * k).data, s = [0, 0, 0]; for (let j = 0; j < d.length; j += 4) for (const n of [0, 1, 2]) s[n] += d[j + n] * d[j + 3] / 255; return s.map(Math.round); })"
-    q = ev(pg, RGB + "(8)"); check('no green in the threads of the top level: blue over green over red', q[2] > 1.1 * q[1] > 1.1 * q[0] > 0, q)
-    q = ev(pg, "RC.T.filter((o, i) => !RP.list[i].d).map(o => o.sets[1][1].match(/\\d+/g).map(Number))"); check('... nor in their colour', q and all([r, g, b] == [127, 190, 255] for r, g, b in q), q)
-    check('the colours of what is inside are as they were', ev(pg, "RC.HUE.slice(1).join(' ')") == '126,170,255 182,152,242' and ev(pg, "RC.T[4].sets[1][1]") == 'rgb(182,152,242)', ev(pg, "RC.HUE"))
-    q = ev(pg, "[RC.T[0].h / RC.T[0].w / 2, RC.T[0].w]"); check('the cocoon of the top level is narrow', q[0] >= 4.8 and q[1] <= 40, q)
+    q = ev(pg, RGB + "(8)"); check('the threads of the top level are teal: green over blue over red', q[1] > q[2] > 1.1 * q[0] > 0, q)
+    check('the colours of the levels', ev(pg, "[0, 1, 4].map(i => RC.T[i].sets[1][1]).join(' ')") == 'rgb(120,214,200) rgb(126,170,255) rgb(182,152,242)', ev(pg, "RC.HUE"))
+    q = ev(pg, "[0, 1].map(d => [...new Set(RC.T.filter((o, i) => !RP.list[i].d === !d).map(o => o.w))])"); check('one width for the top level, whatever the height and what is inside; one for all that is inside', q == [[33], [14]], q)
     # a new text under the shown tree (undo, a paste by the menu, the file from the disk): the still pictures are painted only for another tree
     at(pg, LINE("saved.current = e.top"), 6); n2 = ev(pg, N3)
     for what, t in (('letters in a body', 'abc'), ('a new line in a body', '\\n')):
         p = ev(pg, "RAIL.parses"); ev(pg, f"document.execCommand('insertText', false, '{t}')"); wait(pg, f"RAIL.parses > {p}", 'the parse'); frames(pg); check(what + ': nothing painted', ev(pg, N3) == n2 and ev(pg, TREE_ON), [n2, ev(pg, N3)])
     ev(pg, "ta.setSelectionRange(ta.value.length, ta.value.length); document.execCommand('insertText', false, 'function added() {\\n  return 1;\\n}\\n')")
     check('a new function: the picture once more', waits(pg, "RP.rows.length === 10 && RC.builds === RP.builds", 'added') and ev(pg, "RC.draws") == n2[0] + 1 and rows(pg, 9, 'rcDim') > 0, [n2, ev(pg, N3)])
-    # the flow: in every cocoon the picture changes, and it goes up
+    # the current sphere turns, the others stand
     GRAB = "(() => { const c = $('rcLive'), k = c.height / RC.H; return RP.rows.map((r, i) => { const y = RP.y[i] + 2 - RC.y0; return Array.from(c.getContext('2d').getImageData(0, y * k, c.width, 30 * k).data).filter((v, i) => i % 4 === 3).join(); }); })()"
-    a = ev(pg, GRAB); f0 = ev(pg, "RC.frames"); wait(pg, f"RC.frames > {f0} + 20", 'frames'); b = ev(pg, GRAB)
-    check('the net moves in every cocoon', all(x != y for x, y in zip(a, b)), [x != y for x, y in zip(a, b)])
-    # one thread by itself: where it crosses the axis, later is higher
-    UP = "(() => { const o = RC.T[0], y = p => { for (let m = 1; m < o.Y.length; m++) { const f = m => o.A[m] * Math.sin(p) + o.B[m] * Math.cos(p); if (f(m - 1) < 0 !== f(m) < 0 && m > 1) return o.Y[m]; } }; return [y(1.2), y(2)]; })()"
-    u = ev(pg, UP); check('it flows from the bottom to the top', u[0] > u[1] and ev(pg, "(async () => { const p = RC.ph[1]; const f = RC.frames; while (RC.frames < f + 3) await new Promise(r => setTimeout(r, 10)); return ((RC.ph[1] - p) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) < 1; })()"), u)
+    for name, i in (('settle', 4), ('total', 2)):
+        at(pg, LINE('saved.current = e.top' if i == 4 else 'let sum')); wait(pg, f"RC.sel === {i} && RC.lit[{i}] > .9999 && RC.lit.every((v, i) => i === RC.sel || Math.abs(v - (RC.up.has(i) ? .62 : 0)) < 1e-4)", name, 20)
+        a = ev(pg, f"[{GRAB}, [...RC.ph]]"); f0 = ev(pg, "RC.frames"); wait(pg, f"RC.frames > {f0} + 20", 'frames'); b = ev(pg, f"[{GRAB}, [...RC.ph]]"); q = [[k for k, (x, y) in enumerate(zip(a[j], b[j])) if x != y] for j in (0, 1)]
+        check(f'{name} is the current one: it turns, the others stand', q == [[i], [i]], q)
+    check('one that was the current stands as it had turned: its picture is made anew', ev(pg, "(() => { const o = RC.T[2], p = RC.ph[2], was = RC.T[4].img; rcLit(4); const gone = o.img === null; rcThreads(0); const r = gone && !!o.img && RC.ph[2] === p && !!was; rcLit(rcSel()); return r; })()"))
+    ev(pg, "ta.setSelectionRange(ta.value.length, ta.value.length); draw()"); frames(pg)
     ev(pg, "window.__mu = 0; new MutationObserver(l => { __mu += l.length; }).observe($('rail'), { subtree: true, attributes: true, childList: true, characterData: true }); 1"); frames(pg)
     def rest(label):
         frames(pg, 10); a = ev(pg, "[RC.draws, RC.lits, __mu, RC.frames]"); time.sleep(2); b = ev(pg, "[RC.draws, RC.lits, __mu, RC.frames]")
-        check(label + ': 2 s of rest, only the threads are painted, no write', a[:3] == b[:3] and b[3] > a[3], [a, b])
+        check(label + ': 2 s of rest, only the spheres are painted, no write', a[:3] == b[:3] and b[3] > a[3], [a, b])
     rest('usual view')
     W = "RP.rows.map(r => r.firstChild.getBoundingClientRect().left)"; l1 = ev(pg, W); ev(pg, "setEdH(EDH.length)"); wait(pg, "document.documentElement.classList.contains('edfull')", 'the whole window'); time.sleep(.4); tree(pg, n=10)
-    check('the whole window: the same cocoons at the same place', ev(pg, GEO) == g0 and ev(pg, W) == l1, [g0, ev(pg, GEO)])
+    check('the whole window: the same spheres at the same place', ev(pg, GEO) == g0 and ev(pg, W) == l1, [g0, ev(pg, GEO)])
     rest('whole window')
     # the loop stands where there is nothing to see, and comes back
     def stands(label, off, on):
@@ -240,29 +244,32 @@ with browser() as br:
     # no functions
     for f in ('plain.ts', 'notes.md'): open_file(pg, f); closed(pg, f, AWAY)
     tree(pg, 'table.ts', 10); check('back to the functions: painted again', rows(pg, 0, 'rcDim') > 0)
-    ev(pg, "setEdH(0)"); pg.set_viewport_size({'width': 1280, 'height': 800}); time.sleep(.4); tree(pg, n=10); check('1280: the same cocoons', ev(pg, GEO) == g0, [g0, ev(pg, GEO)])
+    ev(pg, "setEdH(0)"); pg.set_viewport_size({'width': 1280, 'height': 800}); time.sleep(.4); tree(pg, n=10); check('1280: the same spheres', ev(pg, GEO) == g0, [g0, ev(pg, GEO)])
     CUT = ev(pg, "RP.rows.filter(r => r.firstChild.scrollWidth > r.firstChild.clientWidth).map(r => r.firstChild.textContent)"); check('1280: no name is cut', not CUT, CUT)
     if SHOTS:
-        pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.4); tree(pg); ev(pg, f"gotoLine({LINE('saved.current = e.top') + 1})"); wait(pg, f"{CUR} === 'settle'", 'settle'); wait(pg, SHOWN, 'the thread'); time.sleep(.7); pg.screenshot(path=SHOTS + '/cocoon-2.png')
+        pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.4); tree(pg); ev(pg, f"gotoLine({LINE('saved.current = e.top') + 1})"); wait(pg, f"{CUR} === 'settle'", 'settle'); wait(pg, SHOWN, 'the thread'); time.sleep(.7); pg.screenshot(path=SHOTS + '/sphere-2.png')
         print('ms of one picture, 10 functions:', ev(pg, "Array.from({ length: 5 }, () => { rcBuild(); return +RC.ms.toFixed(2); })"), 'of the bright layer:', ev(pg, "Array.from({ length: 5 }, () => { const t = performance.now(); rcLit(4); return +(performance.now() - t).toFixed(2); })"))
-        ev(pg, "setEdH(EDH.length)"); time.sleep(.6); tree(pg); ev(pg, "gotoLine(1)"); time.sleep(.3); ev(pg, f"gotoLine({LINE('saved.current = e.top') + 1})"); time.sleep(1); pg.screenshot(path=SHOTS + '/cocoon-2-full.png')
+        ev(pg, "setEdH(EDH.length)"); time.sleep(.6); tree(pg); ev(pg, "gotoLine(1)"); time.sleep(.3); ev(pg, f"gotoLine({LINE('saved.current = e.top') + 1})"); time.sleep(1); pg.screenshot(path=SHOTS + '/sphere-2-full.png')
     # the owner's case: four functions with nothing inside, the page loaded again, no click, no mouse
     pg.set_viewport_size({'width': 1440, 'height': 900}); pg.reload(); ready(pg); ev(pg, "setEdH(0)"); tree(pg, 'four.ts', 4)
     check('after a reload, Alt+E and no click: the net flows', waits(pg, "RP.rows.length === 4 && RC.frames > 2 && RC.raf !== 0", 'the flow'), ev(pg, "[RP.rows.length, RC.frames, RC.raf]"))
     S4 = "(() => { rcThreads(0); const c = $('rcLive'), k = c.height / RC.H, g = c.getContext('2d'); return RC.T.map(o => [0, .3, .5, .7, 1].map(u => { const y = o.a0 + (o.h - 6) * u; if (y + 6 > RC.y0 + RC.H) return -1; return Array.from(g.getImageData(0, (y - RC.y0) * k, c.width, 6 * k).data).filter((v, i) => i % 4 === 3).reduce((a, b) => a + b); })); })()"
-    q = ev(pg, S4); check('the net is there from end to end of every cocoon', all(v != 0 for r in q for v in r), q)
-    q = ev(pg, "RC.T.map(o => [o.h, o.w])"); check('a function with nothing inside is about five rows and 2.8 of its width tall, not a ball', all(155 <= h <= 166 and 2.5 <= h / (2 * w) <= 3.2 for h, w in q), q)
+    q = ev(pg, S4); check('the net is there from end to end of every sphere', all(v != 0 for r in q for v in r), q)
+    WIDTH = "(() => { rcThreads(0); const c = rcLive, k = c.height / RC.H, g = c.getContext('2d'); return RC.T.filter(o => o.a1 < RC.y0 + RC.H).map(o => { const d = g.getImageData(0, (o.a0 - RC.y0) * k, c.width, o.h * k).data; let a = c.width, b = 0; for (let j = 3; j < d.length; j += 4) if (d[j] > 40) { const x = (j >> 2) % c.width; a = Math.min(a, x); b = Math.max(b, x); } return (b - a + 1) / k; }); })()"
+    q = ev(pg, WIDTH); check('the width of all the spheres of the top level is the same, ±1 px, the current one too', len(q) == 4 and max(q) - min(q) <= 1 and 64 <= min(q) <= 68, q)
+    open_file(pg, 'table.ts'); wait(pg, "RP.rows.length === 10 || RP.rows.length === 9", 'table'); tree(pg); q = ev(pg, WIDTH.replace("RC.T.filter(o =>", "RC.T.filter((o, i) => !RP.list[i].d &&")); check('... and with something inside, tall or low', len(q) >= 2 and max(q) - min(q) <= 1, q); tree(pg, 'four.ts', 4)
+    q = ev(pg, "RC.T.map(o => [o.h, o.w])"); check('a function with nothing inside is about five rows and 2.5 of its width tall, not a ball', all(155 <= h <= 166 and 2.5 <= h / (2 * w) <= 3.2 for h, w in q), q)
     q = ev(pg, "[...'0123'].map(i => RP.rows[i].firstChild.getBoundingClientRect().top)"); check('functions of the top level stand apart', all(b - a >= 160 for a, b in zip(q, q[1:])), q)
     first = "starts[RAIL.list[%d].a]"
     for i in (0, 3):
         ev(pg, f"ta.focus(); ta.setSelectionRange({first % i}, {first % i}); draw()"); waits(pg, f"RAIL.cur === {i}", 'the row')
-        q = ev(pg, "(() => { const o = RC.T[%d], y = +RC.at.match(/,([\\d.]+)px/)[1]; return [(y - o.a0) / o.h, y - 26, RC.h - y - 26]; })()" % i)
-        check(f'row {i}, the caret on the line of the declaration: the spark is in the body of the cocoon, its light whole', .14 <= q[0] <= .86 and q[1] >= 12 and q[2] >= 12, q)
+        q = ev(pg, "(() => { const o = RC.T[%d], y = +RC.at.match(/,([\\d.]+)px/)[1]; return [(y - o.a0) / o.h, y - 34, RC.h - y - 34]; })()" % i)
+        check(f'row {i}, the caret on the line of the declaration: the spark is in the body of the sphere, its light whole', .14 <= q[0] <= .86 and q[1] >= 4 and q[2] >= 4, q)
     g = ev(pg, "(() => { rcLit(0); const c = rcLitCv, a = c.getContext('2d').getImageData(0, 0, c.width, 2).data; let t = 0; for (let i = 3; i < a.length; i += 4) t = Math.max(t, a[i]); rcLit(3); const b = c.getContext('2d').getImageData(0, c.height - 2, c.width, 2).data; let u = 0; for (let i = 3; i < b.length; i += 4) u = Math.max(u, b[i]); rcLit(RAIL.cur); return [t, u]; })()")
-    check('the light of the first and of the last cocoon is not cut by the edge of the canvas', max(g) <= 3, g)
+    check('the light of the first and of the last sphere is not cut by the edge of the canvas', max(g) <= 3, g)
     check('the caret outside the functions: the spark is in the first one', ev(pg, "(ta.setSelectionRange(0, 0), draw(), $('rcSpark').style.opacity === '1' && (y => y > RC.T[0].a0 && y < RC.T[0].a1)(+RC.at.match(/,([\\d.]+)px/)[1]))"))
-    if SHOTS: ev(pg, f"gotoLine(RAIL.list[0].a + 1)"); time.sleep(1.5); pg.screenshot(path=SHOTS + '/cocoon-four.png')
+    if SHOTS: ev(pg, f"gotoLine(RAIL.list[0].a + 1)"); time.sleep(1.5); pg.screenshot(path=SHOTS + '/sphere-four.png')
     check('no errors in the console', not pg.errs, pg.errs)
-    pg.context.close(); p2 = page(br, srv.url, init=STILL); ready(p2); tree(p2, 'table.ts', 9); check('reduced motion: the cocoons are painted and stand', waits(p2, "$('rcLive').width > 0 && RC.lits > 0 || RC.draws > 0", 'still') and ev(p2, "RC.frames === 0 && RC.raf === 0") and ev(p2, INK + "('rcLive', 0, 300)") > 0)
+    pg.context.close(); p2 = page(br, srv.url, init=STILL); ready(p2); tree(p2, 'table.ts', 9); check('reduced motion: the spheres are painted and stand', waits(p2, "$('rcLive').width > 0 && RC.lits > 0 || RC.draws > 0", 'still') and ev(p2, "RC.frames === 0 && RC.raf === 0") and ev(p2, INK + "('rcLive', 0, 300)") > 0)
     at(p2, 5); check('reduced motion: the thread is there at once, nothing runs', waits(p2, SHOWN, 'the thread') and ev(p2, "$('rcWay').getAnimations({ subtree: true }).filter(a => !(a instanceof CSSTransition)).length") == 0)
 done('rail_cocoon')

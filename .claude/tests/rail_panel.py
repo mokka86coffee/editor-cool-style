@@ -94,12 +94,12 @@ with browser() as br:
     if not check('Alt+E opens it, nothing typed', waits(pg, OPEN, 'the show') and text(pg) == v0): done('rail_panel')
     check('the rows are the blocks with their line numbers', ev(pg, f"JSON.stringify({ROWS}) === JSON.stringify({LIST})"), ev(pg, ROWS)[:6])
     check('caret in parseDate: its row is the current one, the path to it is lit', ev(pg, CURROW) == 'parseDate' and ev(pg, "Array.from(document.querySelectorAll('#railRows .rp-it.anc .nm')).map(e => e.textContent).join(',')") == 'OrderStore,load,normalize')
-    q = waits(pg, "rcOn() && RC.raf !== 0", 'the loop') and ev(pg, "(() => { const f = RC.frames, p = RC.ph[0]; cancelAnimationFrame(RC.raf); rcTick(RC.last + 16); return [RC.frames - f, RC.ph[0] !== p, RC.raf !== 0]; })()"); check('the threads flow: a step of the loop paints one frame, moves the phase and asks for the next', q == [1, True, True], [q, ev(pg, "[RC.frames, RC.raf, RC.builds, RC.H, RP.shown, document.hidden, fxOn()]")])
+    q = waits(pg, "rcOn() && RC.raf !== 0", 'the loop') and ev(pg, "(() => { const f = RC.frames, i = RC.sel, p = RC.ph[i]; cancelAnimationFrame(RC.raf); rcTick(RC.last + 16); return [RC.frames - f, RC.ph[i] !== p, RC.raf !== 0]; })()"); check('the current sphere turns: a step of the loop paints one frame, moves the phase and asks for the next', q == [1, True, True], [q, ev(pg, "[RC.frames, RC.raf, RC.builds, RC.H, RP.shown, document.hidden, fxOn()]")])
     check('the code is not dimmed', ev(pg, "getComputedStyle(hl).opacity") == '1')
     TOP = "(e => { const r = e.getBoundingClientRect(); return !!(document.elementFromPoint(r.left + 6, r.top + 8) || hl).closest('#rail'); })"
     def place(label):
         ev(pg, "(rpList.scrollTop = 0, 0)"); r = rect(pg, "$('rail')"); check(f'{label}: from the top of the window, over the tabs: the first function is on top', r[1] == 0 and ev(pg, TOP + "(RP.rows[0].firstChild)"), r)
-        check(f'{label}: the first cocoon starts 50 px lower than the dark counts on', abs(ev(pg, "rcArt.getBoundingClientRect().top") - 61) < 1); ax = ev(pg, "rcArt.getBoundingClientRect().left + RC.M + RC.AX"); dark(pg, label, r[2] - 32, r[3] - 50); return ax
+        check(f'{label}: the first sphere starts 50 px lower than the dark counts on', abs(ev(pg, "rcArt.getBoundingClientRect().top") - 61) < 1); ax = ev(pg, "rcArt.getBoundingClientRect().left + RC.M + RC.AX"); dark(pg, label, r[2] - 32, r[3] - 50); return ax
     x0 = place('normal view')
     q = ev(pg, "[$('rail').offsetWidth, ...['.rp-it[data-d=\"0\"] .nm', '.rp-it[data-d=\"1\"] .nm'].map(s => getComputedStyle(document.querySelector('#railRows ' + s)).fontSize)]"); check('the box is 284 px wide, the names are 16 and 15 px', q == [284, '16px', '15px'], q)
     if SHOTS: time.sleep(.4); pg.screenshot(path=SHOTS + '/tree-0.png')
@@ -159,7 +159,7 @@ with browser() as br:
     ev(pg, "setEdH(0)"); time.sleep(.4); check('another size of the code leaves it', ev(pg, OPEN)); shut(pg)
     pg.set_viewport_size({'width': 820, 'height': 800}); time.sleep(.4); at(pg, 3); tree_open(pg); check('a narrow window: it opens too', ev(pg, TOP + "(RP.rows[0].firstChild)"))
     pg.reload(); ready(pg); check('after a reload it is closed, nothing is kept', ev(pg, SHUT) and ev(pg, "localStorage.getItem('beacon-rail')") is None)
-    # the thread to the code starts at the middle of the line of the name (of its text: the box of a row is as tall as its cocoon), right of the line number
+    # the thread to the code starts at the middle of the line of the name (of its text: the box of a row is as tall as its sphere), right of the line number
     pg.set_viewport_size({'width': 1440, 'height': 900}); open_file(pg, 'five.ts')
     FROM = "(() => { const t = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); }, e = RP.rows[RL.s], n = t(e.firstChild), k = t(e.lastChild), m = rcStrands[0].getScreenCTM(), P = rcStrands.map(p => p.getAttribute('d').match(/-?[\\d.]+/g).map(Number)); return [+(m.f + P.reduce((s, p) => s + p[1], 0) / P.length - (n.top + n.bottom) / 2).toFixed(1), +(m.e + P[0][0] - k.right).toFixed(1)]; })()"
     for size in ('0', 'EDH.length'):
