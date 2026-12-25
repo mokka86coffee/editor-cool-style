@@ -1,19 +1,21 @@
 'use strict';
-// ---- the cocoons of the tree (rail-panel.js): a function is wound with thread on one axis left of the names, over its own row and the rows of all that is in it ----
-// The net of threads flows from the bottom to the top all the time (in the sample too: each thread is a sine whose phase grows with time), faster in the current one.
-// #rcDim: the axis, the leads and the dots, painted once per new tree (RP.builds), width of the list or pixel ratio. #rcLit over it: the glow, the bright leads and dots of
-// the current function and those it is in, once per other current function. #rcLive: the threads, the only thing painted every frame, by one loop of our own (rcTick):
-// the canvas is as tall as the seen part of the list plus PAD on both sides, not as the tree; the sines of a cocoon are counted once (rcShape), a frame is two
-// multiplications a point. The loop stands while there is nothing to see (rcOn) and reads no layout. #rcSpark: the line of the caret, one transform.
+// ---- the spheres of the tree (rail-panel.js): a function is an egg of thin crossed threads on one axis left of the names, over its own row and the rows of all that is in it ----
+// The look is the owner's sample of 25.12, «только тоньше»: all the spheres of the top level are of one width, about .7 of the sample's, whatever their height; those inside are
+// of one width of their own. The threads are sines from one end to the other, half of them twisted one way, half the other; the current sphere turns, the others stand.
+// #rcDim: the axis, the leads, the dots and the faint light of the inner spheres, painted once per new tree (RP.builds), width of the list or pixel ratio. #rcLit over it:
+// the glow, the bright leads and dots of the current function and those it is in, once per other current function. #rcLive: the spheres, the only thing painted every
+// frame, by one loop of our own (rcTick): a sphere that stands is a ready picture (rcBall), copied; only the threads of the current one are drawn. The canvas is as tall as
+// the seen part of the list plus PAD on both sides, not as the tree; the sines are counted once (rcShape), a frame is two multiplications a point. The loop stands
+// while there is nothing to see (rcOn) and reads no layout. #rcSpark: the warm heart on the line of the caret, one transform.
 // All lie in #rcArt inside the scrolled list, under the rows, and go with it. The shape is the owner's sample (Документация/Модули/Дерево функций).
 // The thread from the current function to its name in the code and the oval round that name: the second half of the file (RL).
-// The look is the owner's choice of 25.12 («А»): the top level is sky blue and narrow; what is inside it is blue and lilac. One cocoon is always lit (rcNear).
-// AX: the axis; W0: half of the widest cocoon; LW: the width of the live canvas, just that cocoon; NX: where the names of the top level start; DS: the step of a level.
-// The heights, in rows (RP.ROW, 34px): STEP: from a name to the next one inside a function of the top level; TAIL: how far its cocoon goes on
-// below the last row of what is in it. In px: MINH: the lowest cocoon of the top level; GAP: between two cocoons of the top level; AIR: free room over the first and under the last one, for their light.
-const RC = { AX: 29, W0: 40, LW: 84, NX: 97, DS: 18, STEP: 1.75, TAIL: 1.7, MINH: 165, GAP: 12, AIR: 38, M: 76, HUE: ['127,190,255', '126,170,255', '182,152,242'], WARM: '255,226,190',      // M: how far the canvases go left of the list, room for the glow
+// The top level is teal, what is inside it is blue and lilac. One sphere is always lit (rcNear).
+// AX: the axis; W0, W1: half the width of a sphere of the top level and of one inside; LW: the width of the live canvas, just that of the sphere; K0, K1: the brightness of a sphere at rest and of the current one; NX: where the names of the top level start; DS: the step of a level.
+// The heights, in rows (RP.ROW, 34px): STEP: from a name to the next one inside a function of the top level; TAIL: how far its sphere goes on
+// below the last row of what is in it. In px: MINH: the lowest sphere of the top level; GAP: between two spheres of the top level; AIR: free room over the first and under the last one, for their light.
+const RC = { AX: 29, W0: 33, W1: 14, LW: 70, K0: .5, K1: 1.15, NX: 97, DS: 18, STEP: 1.75, TAIL: 1.7, MINH: 165, GAP: 12, AIR: 38, M: 76, HUE: ['120,214,200', '126,170,255', '182,152,242'], WARM: '255,226,190',      // M: how far the canvases go left of the list, room for the glow
   lw: 0, hov: -1, builds: -1, end: [], w: 0, h: 0, dpr: 0, sel: -2, box: null, ln: -1, list: null,
-  PAD: 150, vh: 0, st: 0, y0: 0, H: 0, T: [], ph: [], lit: [], up: new Set(), raf: 0, last: 0, draws: 0, lits: 0, ms: 0, frames: 0, ft: 0 };   // hov: the function under the mouse; vh, st: the height of the list and its scroll; y0, H: the place of the live canvas; T, ph, lit: the shape, the phase and the brightness of each cocoon; draws, lits, ms, frames, ft: the paintings and their time, for the tests
+  PAD: 150, vh: 0, st: 0, y0: 0, H: 0, T: [], ph: [], lit: [], up: new Set(), raf: 0, last: 0, draws: 0, lits: 0, ms: 0, frames: 0, ft: 0 };   // hov: the function under the mouse; vh, st: the height of the list and its scroll; y0, H: the place of the live canvas; T, ph, lit: the shape, the phase and the brightness of each sphere; draws, lits, ms, frames, ft: the paintings and their time, for the tests
 rpList.insertAdjacentHTML('afterbegin', '<div id="rcArt" aria-hidden="true"><canvas id="rcDim" width="0" height="0"></canvas><canvas id="rcLit" width="0" height="0"></canvas><canvas id="rcLive" width="0" height="0"></canvas><i id="rcSpark"></i></div>');
 const rcArt = rpList.firstChild, [rcDim, rcLitCv, rcLive, rcSpark] = rcArt.children;       // #rail is out of the document till it is shown
 rpList.style.marginLeft = -RC.M + 'px'; rpList.style.paddingLeft = RC.M + 'px';
@@ -22,27 +24,35 @@ const rcHash = i => { const q = Math.sin(i * 127.1 + 11.3) * 43758.5; return q -
 rpEl.style.setProperty('--rc-nx', RC.NX + 'px'); rpEl.style.setProperty('--rc-ds', RC.DS + 'px');
 const rcNear = () => { if (RAIL.cur >= 0) return RAIL.cur; let k = -1; RAIL.list.forEach((o, i) => { if (!o.d && (k < 0 || o.a <= RAIL.ln)) k = i; }); return k; };   // the function that is lit: that of the caret; the caret outside the functions: the nearest one of the top level above it, or the first
 function rcEnds(L) { const end = []; for (let i = L.length - 1; i >= 0; i--) { let e = i; while (e + 1 < L.length && L[e + 1].d > L[i].d) e = end[e + 1]; end[i] = e; } return end; }   // the last row of all that is in the function
-function rcGlow(g, x, y, rx, ry, c, a) {
-  g.save(); g.translate(x, y); g.scale(rx / ry, 1); const f = g.createRadialGradient(0, 0, 0, 0, 0, ry);
-  for (const [u, k] of [[0, 1], [.3, .55], [.6, .17], [1, 0]]) f.addColorStop(u, `rgba(${c},${a * k})`); g.fillStyle = f; g.fillRect(-ry, -ry, 2 * ry, 2 * ry); g.restore();
+function rcGlow(g, x, y, r, c, a) { const f = g.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, `rgba(${c},${a})`); f.addColorStop(1, `rgba(${c},0)`); g.fillStyle = f; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+const rcSpan = i => { const e = RC.end[i], d = RP.list[i].d, a0 = RP.y[i] + 2, a1 = d ? RP.y[e] + Math.round(RC.STEP * RP.ROW) - 2 : (e + 1 < RP.list.length ? RP.y[e + 1] - RC.GAP : RP.y[e + 1]) - 2; return [a0, a1]; };   // top, bottom
+function rcHalo(i) { const [a0, a1] = rcSpan(i), h = a1 - a0, y = (a0 + a1) / 2 + h * .12; return [y, Math.min(132, h * .55 + 22, y, RC.h - y)]; }   // the light of a lit sphere: its middle and radius, never cut by the canvas
+function rcShape(L, i) {                                                                       // the sphere i: the points of its threads as A·sin(phase) ± B·cos(phase) at the heights Y
+  const d = L[i].d, [a0, a1] = rcSpan(i), h = a1 - a0, w = d ? RC.W1 : RC.W0, n = d ? 10 : 20, N = rcClamp(Math.round(h / 5), 10, 46), A = [], B = [], Y = [], white = [], own = [];
+  for (let m = 0; m <= N; m++) { const u = m / N, e = w * Math.pow(Math.max(0, Math.sin(Math.PI * u)), .6); A.push(e * Math.cos(u * 1.9)); B.push(e * Math.sin(u * 1.9)); Y.push(rcMix(a0, a1, u)); }
+  for (let j = 0; j < n; j++) (rcHash(i * 31 + j) < .24 ? white : own).push([(j >> 1) / (n >> 1) * 2 * Math.PI, j % 2 ? 1 : -1]);   // a pair starts at one point and parts; about a quarter of the threads are nearly white
+  return { a0, a1, h, w, A, B, Y, img: null, sets: [[white, 'rgb(232,246,250)'], [own, `rgb(${RC.HUE[Math.min(2, d)]})`]] };
 }
-const rcSpan = i => { const e = RC.end[i], d = RP.list[i].d, a0 = RP.y[i] + 2, a1 = d ? RP.y[e] + Math.round(RC.STEP * RP.ROW) - 2 : (e + 1 < RP.list.length ? RP.y[e + 1] - RC.GAP : RP.y[e + 1]) - 2; return [a0, a1, Math.min(170, (a1 - a0) * .6 + 50, d ? 170 : (a1 - a0) / 2 + RC.AIR)]; };   // top, bottom, the radius of the glow
-function rcShape(L, i) {                                                                       // the cocoon i: the points of its threads as A·sin(phase) + B·cos(phase) at the heights Y
-  const d = L[i].d, [a0, a1] = rcSpan(i), h = a1 - a0, w = d ? Math.min(16.4, h * .32) : Math.min(RC.W0, 14 + h * .09);   // the top level is narrow: nearly three times as tall as wide, the tall ones five
-  const n = d ? 9 : 17, N = rcClamp(Math.round(h / 7.5), 12, 44), A = [], B = [], Y = [], white = [], own = [];
-  for (let m = 0; m <= N; m++) { const u = m / N, e = w * Math.pow(Math.max(0, Math.sin(Math.PI * u)), .62); A.push(e * Math.cos(u * 2.6)); B.push(e * Math.sin(u * 2.6)); Y.push(rcMix(a0, a1, u)); }
-  for (let j = 0; j < n; j++) (rcHash(i * 20 + j) < .22 ? white : own).push(j / n * 2 * Math.PI);   // about a fifth of the threads are nearly white
-  return { a0, a1, h, w, A, B, Y, sets: [[white, 'rgb(232,246,250)'], [own, `rgb(${RC.HUE[Math.min(2, d)]})`]] };
+function rcNet(g, o, p) {                                                                      // the threads of the sphere o at the phase p, round the axis x = 0
+  const { A, B, Y } = o, N = Y.length;
+  for (const [set, c] of o.sets) { g.strokeStyle = c;
+    for (const [f, dir] of set) { const s = Math.sin(f + p), q = dir * Math.cos(f + p); g.beginPath(); g.moveTo(A[0] * s + B[0] * q, Y[0]); for (let m = 1; m < N; m++) g.lineTo(A[m] * s + B[m] * q, Y[m]); g.stroke(); } }
 }
-function rcStill(g, L, i, k, glow, hot) {                                                      // what stands still of a cocoon: the light round it, the lead to the name, the dot; k: the brightness, glow: that of the light
-  const { AX, NX, DS } = RC, d = L[i].d, c = RC.HUE[Math.min(2, d)], X = RC.M + AX, [a0, a1, r] = rcSpan(i), { h, w } = RC.T[i];
-  if (glow) rcGlow(g, X, (a0 + a1) / 2, Math.min(r, X), r, c, glow);
-  const zx = RC.M + NX + d * DS - 12, zy = RP.y[i] + RP.pt[i] + 11, ax = X + w * .8, ay = rcClamp(zy, a0 + h * .2, a1 - h * .2), lx = zx - ax, f = g.createLinearGradient(ax, 0, zx, 0);
-  f.addColorStop(0, `rgba(${c},${.3 * k})`); f.addColorStop(1, `rgba(${c},${.8 * k})`); g.strokeStyle = f; g.lineWidth = 1;
-  g.beginPath(); g.moveTo(ax, ay); g.bezierCurveTo(ax + lx * .3, ay, zx - lx * .35, zy, zx, zy); g.stroke();
-  if (hot) rcGlow(g, zx, zy, 17, 17, c, .55 * k);
+const rcPen = g => { g.lineCap = 'round'; g.lineWidth = .8; g.globalCompositeOperation = 'lighter'; };
+function rcBall(i) {                                                                           // the picture of a sphere that stands, as bright as the current one; made when first seen, and again after it has turned
+  const o = RC.T[i]; if (o.img) return o.img;
+  const D = Math.min(RC.dpr, 2), c = o.img = document.createElement('canvas'), g = (c.width = Math.ceil(2 * (o.w + 2) * D), c.height = Math.ceil((o.h + 4) * D), c.getContext('2d'));
+  g.setTransform(D, 0, 0, D, (o.w + 2) * D, (2 - o.a0) * D); rcPen(g); g.globalAlpha = .5 * RC.K1; rcNet(g, o, RC.ph[i]); return c;
+}
+function rcStill(g, L, i, k, lit) {                                                            // what stands still of a sphere: the light round it, the lead to the name, the dot; k: the brightness, lit: 1 for the current one, less for those it is in, 0 at rest
+  const { AX, NX, DS } = RC, d = L[i].d, c = RC.HUE[Math.min(2, d)], X = RC.M + AX, { a0, a1, h, w } = RC.T[i], hot = lit === 1;
+  if (lit) { const [y, r] = rcHalo(i); rcGlow(g, X, y, r, c, .26 * lit); if (!d) rcGlow(g, X, y, Math.min(60, r), c, .22 * lit); } else if (d) rcGlow(g, X, (a0 + a1) / 2, h * .6 + 6, c, .13);
+  const zx = RC.M + NX + d * DS - 12, zy = RP.y[i] + RP.pt[i] + 11, ax = X + w * .86, ay = rcClamp(zy, a0 + h * .22, a1 - h * .2), lx = zx - ax, f = g.createLinearGradient(ax, 0, zx, 0);
+  f.addColorStop(0, `rgba(${c},${.25 * k})`); f.addColorStop(1, `rgba(${c},${Math.min(1, .85 * k)})`); g.strokeStyle = f; g.lineWidth = hot ? 1.5 : .9;
+  g.beginPath(); g.moveTo(ax, ay); g.bezierCurveTo(ax + lx * .45, ay, zx - lx * .55, zy, zx, zy); g.stroke();
+  if (hot) rcGlow(g, zx, zy, 17, c, .55 * k);
   g.beginPath(); g.arc(zx, zy, hot ? 3.6 : 2.7, 0, 7);
-  if (hot) { g.fillStyle = `rgba(${c},${Math.min(1, k)})`; g.fill(); } else { g.lineWidth = 1.2; g.strokeStyle = `rgba(${c},${Math.max(.5, k)})`; g.stroke(); }
+  if (hot) { g.fillStyle = `rgb(${c})`; g.fill(); } else { g.lineWidth = 1.2; g.strokeStyle = `rgba(${c},${Math.max(.6, k)})`; g.stroke(); }
 }
 function rcSize(c, D) { c.width = Math.round(RC.w * D); c.height = Math.round(RC.h * D); c.style.width = RC.w + 'px'; c.style.height = RC.h + 'px'; const g = c.getContext('2d'); g.setTransform(c.width / RC.w, 0, 0, c.height / RC.h, 0, 0); g.lineCap = 'round'; g.globalCompositeOperation = 'lighter'; return g; }   // a new size clears the canvas
 function rcBuild() {                                                                          // the common picture, whole; the bright layer is empty after it
@@ -51,46 +61,45 @@ function rcBuild() {                                                            
   const D = Math.min(RC.dpr, 2, Math.sqrt(1.6e6 / (RC.w * RC.h)));                            // 1.6 Mpx at most: a very long tree gets a slightly softer picture
   RC.T = L.map((o, i) => rcShape(L, i)); RC.ph = L.map((o, i) => RC.ph[i] ?? .66); RC.lit = L.map(() => 0); RC.up = new Set(); RC.hov = -1;
   rcArt.style.width = RC.w + 'px'; rcArt.style.height = RC.h + 'px'; rcSize(rcLitCv, D);
-  const g = rcSize(rcDim, D); g.lineWidth = .8; g.strokeStyle = `rgba(${RC.HUE[0]},.25)`; g.beginPath(); g.moveTo(RC.M + AX, 0); g.lineTo(RC.M + AX, RC.h); g.stroke();
-  for (let i = 0; i < L.length; i++) rcStill(g, L, i, .3, 0, false);
+  const g = rcSize(rcDim, D); g.lineWidth = .8; g.strokeStyle = `rgba(${RC.HUE[0]},.28)`; g.beginPath(); g.moveTo(RC.M + AX, 0); g.lineTo(RC.M + AX, RC.h); g.stroke();
+  for (let i = 0; i < L.length; i++) rcStill(g, L, i, RC.K0, 0);
   RC.H = 0; rcWindow();
   RC.builds = RP.builds; RC.sel = -2; RC.box = null; RC.list = null; RC.draws++; RC.ms = performance.now() - t0;
 }
 function rcLit(s) {                                                                           // the current function s and those it is in; only the band of the last ones is cleared
-  const g = rcLitCv.getContext('2d'), L = RP.list; RC.sel = s;
+  const g = rcLitCv.getContext('2d'), L = RP.list; if (RC.T[RC.sel]) RC.T[RC.sel].img = null; RC.sel = s;   // the last one stops where it has turned to
   if (RC.box) { g.clearRect(0, RC.box[0], RC.w, RC.box[1] - RC.box[0]); RC.box = null; } RC.up = new Set();
   if (s < 0 || s >= L.length) return;
   let y0 = Infinity, y1 = 0; const up = []; for (let p = L[s].p; p >= 0; p = L[p].p) up.unshift(p); RC.up = new Set(up);
-  const one = (i, k, glow, hot) => { const [a0, a1, r] = rcSpan(i), m = (a0 + a1) / 2; y0 = Math.min(y0, a0 - 12, m - r - 1); y1 = Math.max(y1, a1 + 1, m + r + 1); rcStill(g, L, i, k, glow, hot); };
-  for (const p of up) one(p, .95, .26, false); one(s, 1.1, .42, true);
+  const one = (i, k, lit) => { const [a0, a1] = rcSpan(i), [y, r] = rcHalo(i); y0 = Math.min(y0, a0 - 12, y - r - 1); y1 = Math.max(y1, a1 + 1, y + r + 1); rcStill(g, L, i, k, lit); };
+  for (const p of up) one(p, .9, .62); one(s, RC.K1, 1);
   RC.box = [y0, y1]; RC.lits++;
   if (!still) rcLitCv.animate([{ opacity: .35 }, { opacity: 1 }], { duration: 250, easing: 'ease-out' });
 }
 function rcWindow() {                                                                         // the live canvas over the seen part of the list: moved only when the scroll comes to its edge
   const H = Math.min(RC.h, RC.vh + 2 * RC.PAD), out = RC.st < RC.y0 || RC.st + RC.vh > RC.y0 + RC.H; if (!RC.vh || H === RC.H && (!out || H === RC.h)) return;
   if (H !== RC.H) { const D = Math.min(RC.dpr, 2), g = (rcLive.width = Math.round(RC.LW * D), rcLive.height = Math.round(H * D), rcLive.getContext('2d')); RC.H = H;
-    rcLive.style.width = RC.LW + 'px'; rcLive.style.left = RC.M + RC.AX - RC.LW / 2 + 'px'; rcLive.style.height = H + 'px'; g.lineCap = 'round'; g.lineWidth = .65; g.globalCompositeOperation = 'lighter'; }
+    rcLive.style.width = RC.LW + 'px'; rcLive.style.left = RC.M + RC.AX - RC.LW / 2 + 'px'; rcLive.style.height = H + 'px'; rcPen(g); }
   RC.y0 = Math.round(rcClamp(RC.st - RC.PAD, 0, RC.h - H)); rcLive.style.top = RC.y0 + 'px'; rcThreads(0);
 }
-function rcThreads(dt) {                                                                      // the threads of the cocoons in the live canvas, dt seconds later; 0: as they stand, the brightness at once
+function rcThreads(dt) {                                                                      // the spheres in the live canvas, dt seconds later: the current one turns, the others are copied; 0: as they stand, the brightness at once
   const g = rcLive.getContext('2d'), X = RC.LW / 2, e = dt ? 1 - Math.exp(-dt * 9) : 1, kx = rcLive.width / RC.LW, ky = rcLive.height / RC.H, b = RC.y0 + RC.H;
   g.setTransform(kx, 0, 0, ky, 0, 0); g.clearRect(0, 0, RC.LW, RC.H); g.setTransform(kx, 0, 0, ky, X * kx, -RC.y0 * ky);
   for (let i = 0; i < RC.T.length; i++) {
-    const o = RC.T[i], z = i === RC.sel ? 1 : RC.up.has(i) ? .62 : 0; if (o.a0 > b) break; if (o.a1 < RC.y0) { RC.lit[i] = z; continue; }
-    const k = RC.lit[i] = rcMix(RC.lit[i], z, e), p = RC.ph[i] = (RC.ph[i] + dt * (i === RC.sel ? .52 : .22)) % (2 * Math.PI), { A, B, Y } = o, N = Y.length;
-    g.globalAlpha = .6 * rcMix(.27, 1.25, k);
-    for (const [set, c] of o.sets) { g.strokeStyle = c;
-      for (const f of set) { const s = Math.sin(f + p), q = Math.cos(f + p); g.beginPath(); g.moveTo(A[0] * s + B[0] * q, Y[0]); for (let m = 1; m < N; m++) g.lineTo(A[m] * s + B[m] * q, Y[m]); g.stroke(); } }
+    const o = RC.T[i], hot = i === RC.sel, z = hot ? 1 : RC.up.has(i) ? .62 : 0; if (o.a0 > b) break; if (o.a1 < RC.y0) { RC.lit[i] = z; continue; }
+    const k = rcMix(RC.K0, RC.K1, RC.lit[i] = rcMix(RC.lit[i], z, e));
+    if (hot) { g.globalAlpha = .5 * k; rcNet(g, o, RC.ph[i] = (RC.ph[i] + dt * .42) % (2 * Math.PI)); }
+    else { g.globalAlpha = k / RC.K1; g.drawImage(rcBall(i), -o.w - 2, o.a0 - 2, 2 * (o.w + 2), o.h + 4); }
   }
 }
-const rcOn = () => RC.builds >= 0 && RC.H > 0 && RP.shown && !document.hidden && fxOn();   // the only place that decides whether the threads flow
+const rcOn = () => RC.builds >= 0 && RC.H > 0 && RP.shown && !document.hidden && fxOn();   // the only place that decides whether the current sphere turns
 function rcTick(now) {
   RC.raf = 0; if (!rcOn()) return; RC.raf = requestAnimationFrame(rcTick);
   const dt = now - RC.last; if (dt < 12) return;                                               // a screen of 120 Hz: every second frame
   const t0 = performance.now(); RC.last = now; rcThreads(Math.min(.05, dt / 1000)); RC.frames++; RC.ft = performance.now() - t0;
 }
 function rcWake() { if (!RC.raf && rcOn()) { RC.last = performance.now() - 16; RC.raf = requestAnimationFrame(rcTick); } }
-function rcSparkAt(ln) {                                                                      // the line of the caret on the axis, in the body of the cocoon of its function, not on its ends; outside the functions: of the one that is lit
+function rcSparkAt(ln) {                                                                      // the line of the caret on the axis, in the body of the sphere of its function, not on its ends; outside the functions: of the one that is lit
   const L = RP.list, R = RP.ROW, c = rcNear(); rcSpark.style.opacity = c < 0 ? 0 : 1; if (c < 0) return;
   const [top, bot] = rcSpan(c), h = bot - top, m = Math.min(26, h * .15); let y;
   if (RC.end[c] === c) y = top + h * (.3 + .4 * rcClamp((ln - L[c].a + .5) / (L[c].b - L[c].a + 1), 0, 1));   // nothing inside: about its heart
@@ -177,7 +186,7 @@ rpRows.addEventListener('mouseout', e => { if (!e.relatedTarget || !e.relatedTar
 new ResizeObserver(() => rcHush(0, false)).observe(edBody); addEventListener('resize', () => rcHush(0, false));   // the oval stays with its word
 function rcSync() {                                                                           // after each draw(), after rpSync: comparisons, no reading of the layout
   if (!RP.shown) {                                                                            // the show is over: the oval goes with it, the canvases are let go when the box has left the document
-    rcShow(false, false); RL.doc = null; RC.hov = -1; if (RC.builds >= 0 && !rpEl.isConnected) { RC.builds = -1; RC.H = 0; for (const c of [rcDim, rcLitCv, rcLive]) c.width = c.height = 0; } return;
+    rcShow(false, false); RL.doc = null; RC.hov = -1; if (RC.builds >= 0 && !rpEl.isConnected) { RC.builds = -1; RC.H = 0; RC.T = []; for (const c of [rcDim, rcLitCv, rcLive]) c.width = c.height = 0; } return;
   }
   if (!RC.vh) return;                                                                         // the first size comes from the observer below, before this frame is painted
   const built = RC.builds !== RP.builds; if (built) rcBuild(); rcLinkSync(built);

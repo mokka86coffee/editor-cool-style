@@ -1,9 +1,9 @@
-/* the cocoons of the tree (js/editor/rail-cocoon.js): two still canvases and the spark of the caret's line, in the scrolled list under the rows.
+/* the spheres of the tree (js/editor/rail-cocoon.js): two still canvases, the live one and the warm heart on the caret's line, in the scrolled list under the rows.
    The sizes and the margin of the list for the glow are set by the script; the box is clipped, so the spark never makes the list longer. */
 #rcArt { position: absolute; left: 0; top: 0; overflow: hidden; pointer-events: none; }
 #rcArt canvas { position: absolute; left: 0; top: 0; }
-#rcSpark { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; background: radial-gradient(circle closest-side, rgba(255,226,190,.9), rgba(255,226,190,0)); transition: transform .12s ease-out; }
-#rcSpark::after { content: ""; position: absolute; left: 23.4px; top: 23.4px; width: 5.2px; height: 5.2px; border-radius: 50%; background: #fff; }
+#rcSpark { position: absolute; left: -34px; top: -34px; width: 68px; height: 68px; transition: transform .12s ease-out;
+  background: radial-gradient(circle, #fff 2.2px, rgba(255,250,240,.96) 3px, rgba(255,250,240,0) 11px), radial-gradient(circle closest-side, rgba(255,226,190,.75), rgba(255,226,190,0)); }
 @media (prefers-reduced-motion: reduce) { #rcSpark { transition: none; } }
 /* the thread to the code and the oval round the name there. .on is given by rcLink and taken by rcHush; they go with the show of the tree */
 #rcWay { position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity .12s; }
