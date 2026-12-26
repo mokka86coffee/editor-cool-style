@@ -26,8 +26,8 @@ BIN = build()
 with browser() as br:
     srv = start(BIN, d); pg = page(br, srv.url); ready(pg); open_file(pg, 'saveFile.ts'); wait(pg, 'rd.lay && rd.chg.length === 5', 'the radar')
     names = ev(pg, 'THEMES.map(t => t[0])')
-    check('eleven themes, the first nine as before', names[:9] == OLD and names[9:] == ['планета', 'кольцо'], names)
-    if len(names) < 11: done('own_theme')
+    check('twelve themes, the first nine as before', names[:9] == OLD and names[9:] == ['планета', 'кольцо', 'пыль'], names)
+    if len(names) < 12: done('own_theme')
     arcs0 = ev(pg, "$('rdHit').querySelectorAll('path').length"); old = ev(pg, "[$('gitBtn').style.left, $('gitBtn').style.top, $('cmBtn').style.top, $('tag').style.left, $('tag').style.top, glC.width]")
     check('an old theme: no mark, the ring is there, the arcs are targets', not ev(pg, OWN) and ev(pg, SHOWN) == 5 and arcs0 > 0, (ev(pg, SHOWN), arcs0))
 

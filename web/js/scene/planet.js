@@ -2,12 +2,13 @@
 // ---- «планета»: a grey planet in the place of the beacon's ring: snow above, embers below, smoke torn off along the diagonal; a save sends gold round its edge ----
 // Loaded before scenes.js, which takes PLANET into SCENES (what the fields mean is said there): the saved theme is compiled while scenes.js runs.
 // The picture is drawn for a radius of .19 of the height; k brings any RAD to it, so the floor, the glow and the smoke grow with the planet.
-const PLANET_FS = `uniform float V;                             // seconds since the save, -1: none
+const OWN_NOISE = `uniform float V;                             // seconds since the save, -1: none
 float h1(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 // h1 at the four corners of the cell in one go: its x and y parts are shared by the corners
 float ns(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec2 X=fract(vec2(i.x,i.x+1.)*123.34), Y=fract(vec2(i.y,i.y+1.)*456.21), p0=vec2(X.x,Y.x), p1=vec2(X.y,Y.x), p2=vec2(X.x,Y.y), p3=vec2(X.y,Y.y);
   vec4 D=vec4(dot(p0,p0+45.32),dot(p1,p1+45.32),dot(p2,p2+45.32),dot(p3,p3+45.32)), h=fract((X.xyxy+D)*(Y.xxyy+D)); vec2 m=mix(h.xz,h.yw,f.x); return mix(m.x,m.y,f.y); }
-float fb3(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*ns(p); p=mat2(1.6,1.2,-1.2,1.6)*p+9.; a*=.5; } return s/.94; }
+float fb3(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*ns(p); p=mat2(1.6,1.2,-1.2,1.6)*p+9.; a*=.5; } return s/.94; }`;                             // shared with dust.js
+const PLANET_FS = OWN_NOISE + `
 float rdg(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*(1.-abs(2.*ns(p)-1.)); p=mat2(1.6,1.2,-1.2,1.6)*p+5.; a*=.5; } return s/.97; }
 // the smoke is there where smoke() > -.01. Its noise is at most 1, so far from the band, and where the ridges are low, the answer is known before all 17 octaves are counted
 vec2 W;

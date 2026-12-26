@@ -10,3 +10,10 @@ html[data-own-row] #tag .m { font-size: 13px; line-height: 20px; letter-spacing:
 html[data-own-row] #tag .c { font-size: 10px; line-height: 15px; letter-spacing: 0; text-transform: none; font-style: normal; color: #a9bab8; margin: 0; }
 html[data-own-row] .gitmark { transform: translateY(-50%); }
 html[data-own-row] .gitmark:not(:hover):not(:focus-visible) { border-color: color-mix(in srgb, var(--hot) 45%, transparent); background: rgba(13,19,21,.72); }
+
+/* ---------- a light scene (SC().light, «пыль»): the main screen is drawn for a dark ground and inverted whole, each layer by itself, the hue turned back; the object, its ground and the windows are not, and the scene's canvases are drawn in ink at once (ink, stage.js) ---------- */
+html[data-light] .hero { background: #dfe3e2; }
+html[data-light] .hero > :not(#gl, #own, #dg, #hud, #fl, #rd, #cm, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket), html[data-light] #rd > * { filter: invert(1) hue-rotate(180deg); }
+html[data-light] .hero > :is(#ed, #term, #side) { filter: brightness(1.3) invert(1) hue-rotate(180deg); }   /* the text a step darker; its black shadow stays the light halo */
+html[data-light] .hero > #ring:is(#ring) { filter: hue-rotate(var(--rdh, 0deg)) invert(1) hue-rotate(180deg); }   /* only the project's name is left in it; over the radar's own turn of the hue (radar.css) */
+html[data-light] :is(#pal, #cm, #oc) { background-color: rgba(7,11,16,.9); }   /* their own dark thins out to the edges, and the light page would show through the words */

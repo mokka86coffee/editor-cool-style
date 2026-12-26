@@ -13,6 +13,14 @@ function drawCell(ctx, cl, color, alpha) {
   if (cl.big) { ctx.beginPath(); ctx.arc(cl.x, cl.y, cw * .36, 0, 6.283); ctx.lineWidth = 1.2; ctx.strokeStyle = color; ctx.stroke(); }
   else { ctx.fillStyle = color; ctx.fillText(cl.d, cl.x, cl.y); }
 }
+// the colour «r,g,b» of a line on the scene's own canvases: in a light scene its inversion with the hue turned back, the same as the filter of own.css gives the other layers.
+// These canvases are the size of the window or change in every second frame, so they are drawn in it at once and need no filter
+function ink(c) {
+  if (!SC().light) return c;
+  const [r, g, b] = c.split(',').map(v => 255 - v), f = v => Math.round(Math.min(255, Math.max(0, v)));
+  return [f(-.574 * r + 1.43 * g + .144 * b), f(.426 * r + .43 * g + .144 * b), f(.426 * r + 1.43 * g - .856 * b)].join();
+}
+const inkMix = () => SC().light ? 'source-over' : 'lighter';                  // light on the dark adds up, ink on the light covers
 function buildDigits() {
   const r = mulberry(11), chars = '01{}[]();:=<>/_.-#$%&*abcdefxyz'; words = []; flick = []; cells = []; rowLen = []; ripples = [];
   // ---- raw text down the left edge ----
@@ -23,7 +31,7 @@ function buildDigits() {
       let x = 6, n = 1 + (r() * 5 | 0);
       for (let k = 0; k < n && x < tw; k++) {
         let wd = ''; const len = 2 + (r() * 9 | 0); for (let i = 0; i < len; i++) wd += chars[(r() * chars.length) | 0];
-        const w = { x, y, n: len, s: wd, w: 0, col: r() < .08 ? 'rgba(255,170,90,.8)' : `rgba(170,205,210,${(.2 + r() * .4) * (1 - x / tw * .6)})` };
+        const w = { x, y, n: len, s: wd, w: 0, col: r() < .08 ? `rgba(${ink('255,170,90')},.8)` : `rgba(${ink('170,205,210')},${(.2 + r() * .4) * (1 - x / tw * .6)})` };
         w.w = dg.measureText(wd).width; words.push(w); x += w.w + fs * (.6 + r() * 1.6);
       }
     }
@@ -51,7 +59,7 @@ function runDigits(t, dt, h) {
     dg.clearRect(w.x - 1, w.y - tlh / 2, w.w + 2, tlh);
     if (done) { dg.fillStyle = w.col; dg.fillText(w.s, w.x, w.y); w.busy = false; flick.splice(i, 1); continue; }
     let s2 = ''; for (let k = 0; k < w.n; k++) s2 += Math.random() < .5 ? '0' : '1';
-    dg.fillStyle = f.hot ? 'rgba(255,180,100,.95)' : 'rgba(235,248,250,.95)'; dg.fillText(s2, w.x, w.y);
+    dg.fillStyle = `rgba(${ink(f.hot ? '255,180,100' : '235,248,250')},.95)`; dg.fillText(s2, w.x, w.y);
   }
 }
 // the name of the file, GIT and COMMIT: beside the object of the theme where there is room (ownPlace, scene/own.js), else inside the ring
@@ -87,18 +95,18 @@ function build() {
   if (!narrow) {
     // small wire volumes scattered in the depth, tied together with hairlines
     const u = Math.min(W * .075, H * .14), pts = [];
-    const box = (ox, oy, s, al) => { const dx = s * .34, dy = -s * .22, A = [[0, 0], [s, 0], [s, s * .8], [0, s * .8]]; g.strokeStyle = `rgba(79,209,197,${al})`; g.beginPath();
+    const box = (ox, oy, s, al) => { const dx = s * .34, dy = -s * .22, A = [[0, 0], [s, 0], [s, s * .8], [0, s * .8]]; g.strokeStyle = `rgba(${ink('79,209,197')},${al})`; g.beginPath();
       for (const o of [[0, 0], [dx, dy]]) { A.forEach(([x, y], i) => (i ? g.lineTo : g.moveTo).call(g, ox + x + o[0], oy + y + o[1])); g.closePath(); }
       A.forEach(([x, y]) => { g.moveTo(ox + x, oy + y); g.lineTo(ox + x + dx, oy + y + dy); }); g.stroke(); pts.push([ox + s + dx, oy + dy], [ox, oy + s * .8]); };
-    const mesh = (ox, oy, s, al) => { g.strokeStyle = `rgba(79,209,197,${al})`; g.beginPath(); for (let i = 0; i <= 5; i++) { g.moveTo(ox + s * i / 5, oy); g.lineTo(ox + s * i / 5, oy + s); g.moveTo(ox, oy + s * i / 5); g.lineTo(ox + s, oy + s * i / 5); } g.stroke(); pts.push([ox, oy], [ox + s, oy + s]); };
+    const mesh = (ox, oy, s, al) => { g.strokeStyle = `rgba(${ink('79,209,197')},${al})`; g.beginPath(); for (let i = 0; i <= 5; i++) { g.moveTo(ox + s * i / 5, oy); g.lineTo(ox + s * i / 5, oy + s); g.moveTo(ox, oy + s * i / 5); g.lineTo(ox + s, oy + s * i / 5); } g.stroke(); pts.push([ox, oy], [ox + s, oy + s]); };
     g.lineWidth = .8;
     box(W * .66, H * .3, u, .32); box(W * .8, H * .5, u * .8, .26); box(W * .56, H * .68, u * .7, .22); box(W * .9, H * .22, u * .6, .22); box(W * .25, H * .12, u * .6, .18);
     mesh(W * .74, H * .68, u * .8, .22); mesh(W * .88, H * .74, u * .6, .18); mesh(W * .6, H * .16, u * .55, .18); mesh(W * .1, H * .72, u * .6, .14);
-    g.strokeStyle = 'rgba(79,209,197,.16)'; g.beginPath();
+    g.strokeStyle = `rgba(${ink('79,209,197')},.16)`; g.beginPath();
     [[0, 3], [1, 10], [2, 11], [5, 13], [6, 12], [4, 15]].forEach(([i, j]) => { g.moveTo(pts[i][0], pts[i][1]); g.lineTo(pts[j][0], pts[j][1]); });
     g.moveTo(pts[1][0], pts[1][1]); g.lineTo(bx + RAD * 1.08, by + RAD * .2); g.stroke();
     g.font = '8px ui-monospace, Menlo, monospace';
-    [[.5, .88, 'rgba(79,209,197,.6)'], [.9, .16, 'rgba(200,225,120,.6)']].forEach(([fx, fy, col]) => {
+    [[.5, .88, `rgba(${ink('79,209,197')},.6)`], [.9, .16, `rgba(${ink('200,225,120')},.6)`]].forEach(([fx, fy, col]) => {
       for (let i = 0; i < 4; i++) { g.fillStyle = col; g.globalAlpha = 1 - i * .22; let t = ''; const n = 10 + (r() * 14 | 0); for (let j = 0; j < n; j++) t += r() < .2 ? ' ' : '0123456789ABCDEF.:'[(r() * 18) | 0]; g.fillText(t, W * fx, H * fy + i * 11); } });
     g.globalAlpha = 1;
   }
@@ -106,13 +114,13 @@ function build() {
   // static layer, painted once
   hud.clearRect(0, 0, W, H); hud.save(); if (own) off(hud);
   hud.drawImage(statics, 0, 0, W, H);
-  tiles.forEach(q => { hud.fillStyle = 'rgba(150,180,195,.1)'; hud.fillRect(q.x, q.y, q.s, q.s); hud.strokeStyle = 'rgba(200,220,230,.16)'; hud.lineWidth = 1; hud.strokeRect(q.x + .5, q.y + .5, q.s, q.s); });
+  tiles.forEach(q => { hud.fillStyle = `rgba(${ink('150,180,195')},.1)`; hud.fillRect(q.x, q.y, q.s, q.s); hud.strokeStyle = `rgba(${ink('200,220,230')},.16)`; hud.lineWidth = 1; hud.strokeRect(q.x + .5, q.y + .5, q.s, q.s); });
   // the bundle, painted once on the static layer
   strands = []; flow = [];
   if (narrow) { flC.width = flC.height = 0; flC.style.display = 'none'; }                          // no bundle in a narrow window
   else {
     const strip = document.getElementById('strip'), sr = mulberry(5), R2 = (a, b) => a + sr() * (b - a), tx = bx - RAD * 1.42, ty = by, ex = own ? x => tx + (x - tx) * .39 / 1.38 : x => x;   // ex: the second half of a strand ends at the object's edge, not at the centre
-    hud.globalCompositeOperation = 'lighter'; hud.lineWidth = .8;
+    hud.globalCompositeOperation = inkMix(); hud.lineWidth = .8;
     // the left ends: the lowest at the top of the coin's name (#coins), the fan .32 of the height tall, but starting under the first height of the code area (EDH[0]);
     // a strand strays up to .035 H from the middle of its group
     const jit = H * .035, low = strip.offsetTop + strip.querySelector('#coins').offsetTop - jit, high = Math.min(low, Math.max(low - H * .25, H * .54 + jit));
@@ -122,12 +130,15 @@ function build() {
         const sy = y0 + R2(-.035, .035) * H, sx = x0 + R2(-.02, .05) * W, tyy = ty + R2(-.022, .022) * H, j = R2(-.012, .012) * H;
         const a = [sx, sy, sx + reach + R2(-.02, .02) * W, sy + lift + j, tx - W * R2(.035, .06), tyy + (sy - ty) * (.3 + Math.abs(far) * .9) + j, tx, tyy];
         const b = [tx, tyy, ex(tx + RAD * .5), tyy - (a[5] - tyy) * .25, ex(bx - RAD * .5), by + R2(-.3, .3) * RAD, ex(bx - RAD * .04), by + R2(-.06, .06) * RAD];
-        strands.push({ a, b }); hud.strokeStyle = `rgba(210,224,255,${R2(.14, .38)})`;
+        strands.push({ a, b }); hud.strokeStyle = `rgba(${ink('210,224,255')},${R2(.14, .38)})`;
         hud.beginPath(); hud.moveTo(a[0], a[1]); hud.bezierCurveTo(a[2], a[3], a[4], a[5], a[6], a[7]); hud.bezierCurveTo(b[2], b[3], b[4], b[5], b[6], b[7]); hud.stroke();
       }
     }
+    if (!SC().light) {                                                                         // the glow of the knot: inverted, it would be a dirty spot
     const g = hud.createRadialGradient(tx, ty, 0, tx, ty, RAD * .5); g.addColorStop(0, 'rgba(235,242,255,.5)'); g.addColorStop(.3, 'rgba(190,210,255,.14)'); g.addColorStop(1, 'rgba(190,210,255,0)');
-    hud.fillStyle = g; hud.beginPath(); hud.arc(tx, ty, RAD * .5, 0, 6.283); hud.fill(); hud.globalCompositeOperation = 'source-over';
+    hud.fillStyle = g; hud.beginPath(); hud.arc(tx, ty, RAD * .5, 0, 6.283); hud.fill();
+    }
+    hud.globalCompositeOperation = 'source-over';
     flBox = [0, H * .3, bx + 12, H * .7];                                                         // from .3 H to the scene's bottom
     // the canvas covers only flBox, down to the bottom, its top on a 4 px grid so that every dot lands on the same pixels as on a full-scene canvas;
     // the top is taken from the highest dot along the strands (radius 1.4) with 4 px to spare, never below flBox's own top
@@ -171,11 +182,11 @@ function drawFrame(ms) {                                   // per frame: only th
   typeof fxTick === 'function' && fxTick(t, dt);                                         // sparks and the screensaver, only while alive (scene/fx.js)
   typeof ocTick === 'function' && ocTick(t, dt);                                         // the octopus tree, nothing while closed (tools/octo.js)
   if (!still && strands.length && odd) {                                                  // light running along the bundle
-    fl.clearRect(flBox[0], flBox[1], flBox[2], flBox[3]); fl.globalCompositeOperation = 'lighter';
+    fl.clearRect(flBox[0], flBox[1], flBox[2], flBox[3]); fl.globalCompositeOperation = inkMix(); const fc = ink('220,232,255');
     flowT += dt * 2 * (1 + energy * 3); while (flowT > .075) { flowT -= .075; flow.push({ c: strands[(Math.random() * strands.length) | 0], t: 0, v: (.36 + Math.random() * .42) * (1 + energy * .9) }); }
     for (let i = flow.length - 1; i >= 0; i--) {
       const p = flow[i]; p.t += p.v * dt * 2; if (p.t >= 1) { flow.splice(i, 1); continue; }
-      for (let j = 0; j < 4; j++) { const q = strandPt(p.c, Math.max(0, p.t - j * .013)); fl.fillStyle = `rgba(220,232,255,${(.9 - j * .22) * Math.min(1, p.t * 6)})`; fl.beginPath(); fl.arc(q[0], q[1], 1.4 - j * .25, 0, 6.283); fl.fill(); }
+      for (let j = 0; j < 4; j++) { const q = strandPt(p.c, Math.max(0, p.t - j * .013)); fl.fillStyle = `rgba(${fc},${(.9 - j * .22) * Math.min(1, p.t * 6)})`; fl.beginPath(); fl.arc(q[0], q[1], 1.4 - j * .25, 0, 6.283); fl.fill(); }
     }
     fl.globalCompositeOperation = 'source-over';
   }
