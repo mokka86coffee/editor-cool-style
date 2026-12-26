@@ -16,7 +16,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 )
 
@@ -117,7 +116,7 @@ func (s *server) reqsWrite(key string, raw json.RawMessage) map[string]any {
 	if err != nil && !os.IsNotExist(err) {
 		return fail("write failed") // there, but not to be read: not written over
 	}
-	now := reqsSites(was, sites, filepath.Dir(own))
+	now := reqsSites(was.Sites, sites)
 	a, _ := json.Marshal(was.Sites)
 	if b, _ := json.Marshal(now); string(a) == string(b) {
 		return map[string]any{"ok": true} // also when there is nothing to keep and no file, or a broken one
@@ -149,81 +148,39 @@ func reqsAside(p string) {
 	}
 }
 
-// reqsSites are the logins to keep: those sent take the place of the ones of the same site. The page sends only the
-// logins its own requests need; one it did not send stays while a request of another project (a file in dir) or of
-// the common list goes to that site, or while that cannot be told, and is dropped otherwise.
-func reqsSites(was reqsKept, sent []json.RawMessage, dir string) []json.RawMessage {
+// reqsSites are the logins to keep: those sent take the place of the ones of the same site, those not sent stay (the
+// page sends only what its own requests need). A login goes only when it is sent empty: the owner cleared it.
+func reqsSites(was, sent []json.RawMessage) []json.RawMessage {
 	fresh := map[string]json.RawMessage{}
 	for _, s := range sent {
-		fresh[reqsOrigin(s)] = s
+		o, _ := reqsOrigin(s)
+		fresh[o] = s
 	}
-	var need map[string]bool // read only when there is a login to decide on
-	sure := true
 	var out []json.RawMessage
-	for _, s := range was.Sites {
-		o := reqsOrigin(s)
+	for _, s := range append(append([]json.RawMessage{}, was...), sent...) {
+		o, _ := reqsOrigin(s)
 		if f, ok := fresh[o]; ok {
-			if f != nil {
-				out = append(out, f)
-				fresh[o] = nil // it has its place
-			}
+			s = f
+			fresh[o] = nil // it has its place
+		}
+		if s == nil {
 			continue
 		}
-		if need == nil {
-			need, sure = reqsNeed(was, dir)
-		}
-		if need[o] || !sure {
+		if _, empty := reqsOrigin(s); !empty {
 			out = append(out, s)
-		}
-	}
-	for _, s := range sent {
-		if o := reqsOrigin(s); fresh[o] != nil {
-			out = append(out, fresh[o])
-			fresh[o] = nil
 		}
 	}
 	return out
 }
 
-func reqsOrigin(site json.RawMessage) string {
+// reqsOrigin is the origin of a kept login; empty: it has no headers left.
+func reqsOrigin(site json.RawMessage) (origin string, empty bool) {
 	var s struct {
-		Origin string `json:"origin"`
+		Origin  string            `json:"origin"`
+		Headers []json.RawMessage `json:"headers"`
 	}
-	_ = json.Unmarshal(site, &s)
-	return s.Origin
-}
-
-// reqsNeed are the sites the requests of the common list and of every project go to; !sure: a file was not read.
-func reqsNeed(common reqsKept, dir string) (need map[string]bool, sure bool) {
-	need, sure = map[string]bool{}, true
-	add := func(k reqsKept) {
-		var items []struct {
-			URL string `json:"url"`
-		}
-		if k.Items != nil && json.Unmarshal(k.Items, &items) != nil {
-			sure = false
-		}
-		for _, q := range items {
-			need[reqOrigin(q.URL)] = true
-		}
-	}
-	add(common)
-	ents, err := os.ReadDir(dir)
-	if err != nil {
-		return need, false
-	}
-	for _, e := range ents {
-		if !strings.HasSuffix(e.Name(), ".json") {
-			continue
-		}
-		k, ok, err := reqsLoad(filepath.Join(dir, e.Name()))
-		if err != nil || !ok {
-			sure = false
-			continue
-		}
-		add(k)
-	}
-	return need, sure
+	err := json.Unmarshal(site, &s)
+	return s.Origin, err == nil && len(s.Headers) == 0
 }
 
 // opReqCurl answers op "reqcurl": the parts of the pasted command (reqcurl.go). It keeps nothing: the page puts

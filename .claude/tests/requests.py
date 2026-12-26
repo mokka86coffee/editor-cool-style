@@ -31,7 +31,7 @@ def heads(pg): return pg.evaluate("Object.fromEntries([...document.querySelector
 def opened(pg): pg.evaluate('rqOpen()'); wait(pg, "!$('rq').hidden", 'the window')
 def own(srv, d): return os.path.join(srv.home, '.beacon', 'requests', re.sub(r'[^\w-]', '_', os.path.basename(d).lower()) + '.json')   # tasksKey in tasks.go
 def kept():                                                                   # the requests of the project and the logins common to all, as the page gets them
-    return dict(json.load(open(OWN, encoding='utf-8'))[0], sites=(json.load(open(FILE, encoding='utf-8'))[0] if os.path.exists(FILE) else {}).get('sites', []))
+    return dict(json.load(open(OWN, encoding='utf-8'))[0], sites=sorted((json.load(open(FILE, encoding='utf-8'))[0] if os.path.exists(FILE) else {}).get('sites', []), key=lambda s: s['origin'] != SITE))   # the test's own site first: logins of sites with no requests left are kept, too
 def saved(pg, cond):
     end = time.time() + 5
     while time.time() < end:
@@ -173,7 +173,7 @@ with browser() as br:
     pg.click('#rqAdd'); r = pg.locator('#rqList .row').first; r.hover(); r.locator('.del').click(); r.locator('.del').click(); check('deleting on the screen of adding leaves it there', ev(pg, big) and len(rows(pg)) == 3, rows(pg))
     pg.keyboard.press('Escape'); check('the one before is deleted: Esc leads to its neighbour', ev(pg, "!$('rq').hidden && $('rqReq').hidden === false && !!document.querySelector('#rqList .row.on')"))
     for _ in range(2): r = pg.locator('#rqList .row').first; r.hover(); r.locator('.del').click(); r.locator('.del').click()
-    check('the last one deleted: empty again, no login left on the disk', ev(pg, "!$('rqZero').hidden") and saved(pg, lambda k: k['items'] == [] and k['sites'] == []) and S not in open(FILE).read() + open(OWN).read())
+    check('the last one deleted: empty again, the login stays for the other projects', ev(pg, "!$('rqZero').hidden") and saved(pg, lambda k: k['items'] == [] and 'https://api.example.test' in [s['origin'] for s in k['sites']])); os.remove(FILE)   # what follows has the disk to itself
 
     # 7: a full list, both sites
     names = ['Создать заявку', 'Список заявок', 'Карточка клиента', 'Пересчитать лимит', 'Закрыть смену', 'Справочник городов с очень длинным названием']
@@ -380,5 +380,7 @@ with browser() as br:
     # an edit that could not be saved is not written into the project opened next
     opened(pg); ev(pg, "(() => { const c = call; window.__call = c; call = (op, a) => op === 'reqssave' ? Promise.reject(new Error('offline')) : c(op, a); })()"); pg.fill('#rqName', 'Чужой'); pg.keyboard.press('Escape'); wait(pg, 'RQ.dirty && !RQ.saving', 'the failure'); ev(pg, 'call = __call; 0')
     was = open(OWN).read(); go('two'); opened(pg); check('a list not saved does not go to another project', 'Чужой' not in ev(pg, names) and 'Второй' in ev(pg, names)); pg.keyboard.press('Escape'); time.sleep(.6); check('nor to its file', open(OWN).read() == was)
+    go('one'); opened(pg); pg.fill('#rqUrl', ORDERS); pg.keyboard.press('Tab'); ev(pg, "RQ.heads || $('rqFold').click(); 0"); pg.click('#rqHeads .hid >> nth=0'); pg.click('#rqHeads .hid >> nth=0'); pg.keyboard.press('Meta+a'); pg.keyboard.press('Delete'); pg.keyboard.press('Enter'); OWN = own(srv, 'one')
+    check('a login cleared by hand is gone from the disk, the other one stays', saved(pg, lambda k: [s['origin'] for s in k['sites']] == ['https://two.example.test'])); pg.keyboard.press('Escape')
     common = json.load(open(FILE, encoding='utf-8'))[0]; check('the list from before is as it was', common['items'] == old['items'] and common['last'] == 'old'); check('two projects: no errors', not pg.errs, pg.errs); pg.context.close()
 done('requests')

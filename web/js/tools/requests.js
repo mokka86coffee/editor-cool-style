@@ -56,7 +56,7 @@ function rqKeep() { RQ.dirty = true; clearTimeout(RQ.t); RQ.t = setTimeout(rqFlu
 async function rqFlush(leave) {                                                             // leave: the page goes away, so a save on its way is not waited for
   clearTimeout(RQ.t); if (!RQ.dirty || RQ.saving && !leave) return;
   RQ.dirty = false; RQ.saving = true; let ok = true; const root = RQ.root;
-  const live = new Set(RQ.items.map(q => rqAt(q.url, 'origin')));                           // a site with no requests is not written: no login of a deleted site stays on the disk. In memory it stays, or typing in the address would lose it
+  const live = new Set(RQ.items.map(q => rqAt(q.url, 'origin')));                           // only the logins of these sites are sent; the server keeps the others as they are and drops a login only when it comes with no headers (cleared in rqHeadDone)
   const items = RQ.items.map(q => ({ id: q.id, name: q.name, method: q.method, url: q.url, body: q.body, headers: q.headers, insecure: q.insecure }));
   const all = { root, items: [{ v: 1, sites: RQ.sites.filter(s => live.has(s.origin)), items, last: RQ.cur || RQ.back }] };
   try { await (leave && tkFar ? rqLast(all) : keptCall('/reqs', 'reqssave', all)); }

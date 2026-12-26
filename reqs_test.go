@@ -189,9 +189,13 @@ func TestReqsProjects(t *testing.T) {
 	save(two, []string{x + " x2"}, []string{"b " + x + "/b"}, "b")
 	show(two, x+" x2; "+y+" y1; b "+x+"/b; last b")
 	show(one, x+" x2; "+y+" y1; a "+y+"/a; old "+x+"/old; last a")
-	// the last request to y is gone: so is its login. The one to x stays for the common list, which is as it was
+	// the last request to y is gone, its login is not
 	save(one, nil, nil, "")
-	show(one, x+" x2; last ")
+	show(one, x+" x2; "+y+" y1; last ")
+	// only a login the owner emptied goes, and the common list of requests is as it was
+	if r := two("reqssave", json.RawMessage(`[{"v":1,"sites":[{"origin":"`+y+`","headers":[]}],"items":[],"last":""}]`)); r["ok"] != true {
+		t.Fatalf("save: %v", r)
+	}
 	show(at("three"), x+" x2; old "+x+"/old; last old")
 	if b, _ := os.ReadFile(p); string(b) != strings.Replace(before, "x1", "x2", 1) {
 		t.Fatalf("the common file: %s", b)
@@ -199,6 +203,41 @@ func TestReqsProjects(t *testing.T) {
 	if _, err := os.Stat(reqsOwn(p, "one")); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// A save never takes away a login it does not name, however the page and the server spell the site, and with the
+// file of the other project broken: a login goes only when it is sent empty.
+func TestReqsLoginStays(t *testing.T) {
+	p := reqsHome(t)
+	const (
+		cyr   = `{"origin":"https://xn--e1afmkfd.test","headers":[["Cookie","c1"]]}`
+		plain = `{"origin":"https://x.example.test","headers":[["Cookie","x1"]]}`
+	)
+	save := func(key, sites, items string) {
+		t.Helper()
+		if r := (&server{}).reqsWrite(key, json.RawMessage(`[{"v":1,"sites":[`+sites+`],"items":[`+items+`],"last":""}]`)); r["ok"] != true {
+			t.Fatalf("save: %v", r)
+		}
+	}
+	common := func(want string) {
+		t.Helper()
+		if b, _ := os.ReadFile(p); string(b) != `[{"v":1`+want+`}]` {
+			t.Fatalf("got  %s\nwant %s", b, want)
+		}
+	}
+	both := `,"sites":[` + cyr + `,` + plain + `]`
+	save("b.json", cyr+`,`+plain, `{"id":"1","url":"https://пример.test/a"},{"id":"2","url":" https://x.example.test/b"}`)
+	common(both)
+	save("a.json", ``, `{"id":"3","url":"https://other.example.test/"}`)
+	common(both)
+	put(t, reqsOwn(p, "b"), `[{"v":1`)
+	save("b.json", ``, ``) // the broken file is put aside
+	save("a.json", ``, ``)
+	common(both)
+	save("b.json", `{"origin":"https://xn--e1afmkfd.test","headers":[]},`+plain, ``)
+	common(`,"sites":[` + plain + `]`)
+	save("b.json", `{"origin":"https://x.example.test","headers":[]}`, ``)
+	common(``)
 }
 
 type reqsKeep struct {
