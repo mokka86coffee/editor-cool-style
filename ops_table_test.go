@@ -18,7 +18,7 @@ const (
 		"pocketsave prefs prefssave reqcurl reqs reqsend reqssave reqstop save search seen tasks taskssave tcomplete term termack terminput termkeys termkill termopen termsize tree"
 	wasSlow = "branch complete completeApply def diag fix fmt gitbranchdel gitchanges gitdiff gitfetch gitfind githead gitlog gitprep gitpush " +
 		"gitpushdel gitsheet gitshow importApply peek reqsend search tcomplete tree"
-	wasFree = "chroot close commitkill dirs hello livestop seen termack termkill"
+	wasFree = "chroot close commitkill dirs hello livestop reqstop seen termack termkill"
 	wasRepo = "gitbranchdel gitfetch gitpushdel gitstage save"
 )
 

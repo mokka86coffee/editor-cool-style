@@ -21,14 +21,16 @@ function ownTick(t) {
   ownG.clearRect(ownBox[0], ownBox[1], ownBox[2], ownBox[3]); S.draw(ownG, t, dt, ownSv(t));
 }
 function ownSaved() { if (!SC().own) return; ownAt = performance.now() / 1000; if (still) drawFrame(performance.now()); else kick(); }
-// the name to the right of the object and GIT, COMMIT in one row under it. GIT gives way when the row is too wide; where there is no room
+// the name to the right of the object and GIT, COMMIT in one row under it; ЗАПРОСЫ ends the row where there is room for it, else it stands under GIT, so it
+// never moves or narrows the two. GIT gives way when the row is too wide; where there is no room
 // for it at all the answer is false, and placeTag (stage.js) puts them where the other themes have them
 function ownPlace() {
-  const S = SC(), root = document.documentElement, tag = $('tag'), gm = $('gitBtn'), cb = $('cmBtn'), x = bx + (S.tagX || 0) * RAD, y = by + RAD * .1;
+  const S = SC(), root = document.documentElement, tag = $('tag'), gm = $('gitBtn'), cb = $('cmBtn'), rq = $('rqBtn'), x = bx + (S.tagX || 0) * RAD, y = by + RAD * .1;
   const max = S.own && !narrow ? W - 12 - x - 8 - cb.offsetWidth : 0;
   if (max < 90) { if ('ownRow' in root.dataset) { delete root.dataset.ownRow; tag.style.maxWidth = gm.style.maxWidth = ''; } return false; }
   root.dataset.ownRow = ''; tag.style.left = gm.style.left = x + 'px'; tag.style.top = y + 'px'; tag.style.maxWidth = W - 12 - x + 'px';
   gm.style.maxWidth = max + 'px'; cb.style.left = x + gm.offsetWidth + 8 + 'px'; gm.style.top = cb.style.top = y + 27 + 'px';
+  const end = x + gm.offsetWidth + cb.offsetWidth + 16, fits = end + rq.offsetWidth <= W - 12; rq.style.left = (fits ? end : x) + 'px'; rq.style.top = y + (fits ? 27 : 65) + 'px';
   return true;
 }
-{ const ro = new ResizeObserver(() => { if (SC().own && W) placeTag(); }); ro.observe($('gitBtn')); ro.observe($('cmBtn')); }   // another branch, other counters: another width. Whether the row fits does not depend on the width of GIT, so placing never calls itself back and forth
+{ const ro = new ResizeObserver(() => { if (SC().own && W) placeTag(); }); ro.observe($('gitBtn')); ro.observe($('cmBtn')); ro.observe($('rqBtn')); }   // another branch, other counters: another width. Whether the row fits does not depend on the width of GIT, so placing never calls itself back and forth

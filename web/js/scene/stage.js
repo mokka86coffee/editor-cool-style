@@ -62,11 +62,11 @@ function runDigits(t, dt, h) {
     dg.fillStyle = `rgba(${ink(f.hot ? '255,180,100' : '235,248,250')},.95)`; dg.fillText(s2, w.x, w.y);
   }
 }
-// the name of the file, GIT and COMMIT: beside the object of the theme where there is room (ownPlace, scene/own.js), else inside the ring
+// the name of the file, GIT, COMMIT and ЗАПРОСЫ: beside the object of the theme where there is room (ownPlace, scene/own.js), else inside the ring
 function placeTag() {
   if (ownPlace()) return;
   const tag = document.getElementById('tag'); tag.style.left = bx + 16 + 'px'; tag.style.top = by + 'px';
-  const gm = document.getElementById('gitBtn'), cb = document.getElementById('cmBtn'); gm.style.left = cb.style.left = bx + 'px'; gm.style.top = by + RAD * .46 + 'px'; cb.style.top = by + RAD * .46 + 42 + 'px';
+  const gm = document.getElementById('gitBtn'), cb = document.getElementById('cmBtn'), rq = document.getElementById('rqBtn'); gm.style.left = cb.style.left = rq.style.left = bx + 'px'; gm.style.top = by + RAD * .46 + 'px'; cb.style.top = by + RAD * .46 + 42 + 'px'; rq.style.top = by + RAD * .46 + 84 + 'px';
 }
 // the places kept for what changes with the open file, by selector: the code field (and the terminal in it) at its full height, the column of the tabs, the caption's
 // whole row, the line and column. The radar's labels and the folder name on the ring stay off these, not off the boxes of the moment, so opening a file moves neither (D356)

@@ -87,7 +87,7 @@ const (
 	// that was compared, whatever chroot does meanwhile.
 	inFolder opPlace = false
 	// anywhere: does not depend on the opened folder: hello enters the session, dirs and chroot choose a folder by their own path,
-	// termkill commitkill livestop stop this socket's own process, close forgets a watched file, termack confirms what this socket's own
+	// termkill commitkill livestop reqstop stop this socket's own process, close forgets a watched file, termack confirms what this socket's own
 	// shell has printed, seen tells whether the tab is on the screen. The page keeps the same list as AWAY_OPS (web/js/net.js);
 	// .claude/tests/root_check.py compares the two.
 	anywhere opPlace = true
@@ -342,7 +342,7 @@ var commands = map[string]command{
 		return opReqSend(c, r)
 	}},
 	// no fields
-	"reqstop": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+	"reqstop": {inOrder, anywhere, func(s *server, c *conn, r *request, root string) map[string]any {
 		c.stopReq()
 		return map[string]any{"ok": true}
 	}},

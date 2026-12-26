@@ -16,7 +16,7 @@ const CMP_KIND = { property: 'prop', getter: 'prop', setter: 'prop', 'enum membe
   enum: 'enum', module: 'module', alias: 'module', keyword: 'kw' };
 const CMP_FAM = { prop: 'f', member: 'f', method: 'm', fn: 'm', class: 't', type: 't', enum: 't', module: 't' };
 const cmpW = /[\w$Ѐ-ӿ]/, cmpHead = /[A-Za-z_$Ѐ-ӿ]/, cmpRe = /[A-Za-z_$Ѐ-ӿ][\w$Ѐ-ӿ]*/g;
-const CMP_BLOCK = ['pal', 'peek', 'df', 'rv', 'cm', 'gitView', 'ses', 'wPop'];   // a window over the code: no box
+const CMP_BLOCK = ['pal', 'peek', 'df', 'rv', 'cm', 'rq', 'gitView', 'ses', 'wPop'];   // a window over the code: no box
 
 function cmpBuild(text, at) {                                                             // names of 3+ characters → the lines they stand on, sorted by lower case
   let a = 0, b = text.length, ln = 0;

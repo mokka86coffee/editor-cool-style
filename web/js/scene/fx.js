@@ -18,7 +18,7 @@
 const FX_IDLE = 8 * 60e3, FX_IDLES = [1, 8, 15];                                         // ms without input before the screensaver by default; the choices in minutes (`beacon-fx-idle`); a test may set window.__fxIdle
 const FX_CAP = 180, FX_GL = '01<>/\\[]{}=+*#%$:;01', FX_BACK = .7, FX_MAX_CH = 5000;       // particles at most, glyphs, seconds to assemble, characters taken at most
 const FX_MOVE = 500;                                                                        // ms: the mouse is looked at once in so long, not on every move
-const FX_WINDOWS = '#peek, #cm, #pal, #gitView, #df, #rv, #ses, #wPop';                    // any of them open: no screensaver
+const FX_WINDOWS = '#peek, #cm, #rq, #pal, #gitView, #df, #rv, #ses, #wPop';                    // any of them open: no screensaver
 const fx = { mode: [0, 1, 2].includes(+lsGet('beacon-fx', 0)) ? +lsGet('beacon-fx', 0) : 0, cv: null, cx: null, k: 1, geo: null, P: [], wave: null, away: null, flares: [],
   pend: { n: 0, dust: 0, puff: false, wave: false }, live: false, drawn: false, last: 0, kd: null, act: performance.now(), timer: 0,
   idle: FX_IDLES.includes(+lsGet('beacon-fx-idle', 8)) ? +lsGet('beacon-fx-idle', 8) : FX_IDLE / 60e3, eatK: new Set(), eatT: 0, eatM: 0, mx: -1, my: -1, rgb: new Map(), draws: 0, waves: 0, puffs: 0, sparks: 0, dusts: 0, max: 0, leaves: 0 };

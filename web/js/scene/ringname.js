@@ -7,7 +7,7 @@
 // the strip, the side column, the git marks or the window edge, the arc slides along the ring to the nearest free stretch; with none free,
 // it stays where the fewest letters cross and only those letters are dimmed (D118). Now and then (4–8 s) one or two letters spin through
 // the wake line's glyphs for half a second, drawn over their own cell so nothing shifts (not with reduced motion, a hidden tab, the git screen or edfull).
-const RN_NS = 'http://www.w3.org/2000/svg', RN_MID = -Math.PI * .73, RN_FS = 12, RN_MIN = 7, RN_SP = .42, RN_SP2 = .16, RN_SPAN = .32, RN_BUSY = ['.ed', '.nav', '#strip', '#side', '#tag', '#gitBtn', '#cmBtn', '#term'];
+const RN_NS = 'http://www.w3.org/2000/svg', RN_MID = -Math.PI * .73, RN_FS = 12, RN_MIN = 7, RN_SP = .42, RN_SP2 = .16, RN_SPAN = .32, RN_BUSY = ['.ed', '.nav', '#strip', '#side', '#tag', '#gitBtn', '#cmBtn', '#rqBtn', '#term'];
 const rnSvg = document.createElementNS(RN_NS, 'svg'), rnPath = document.createElementNS(RN_NS, 'path'), rnText = document.createElementNS(RN_NS, 'text'), rnTP = document.createElementNS(RN_NS, 'textPath');
 rnSvg.id = 'ringName'; rnSvg.setAttribute('aria-hidden', 'true'); rnPath.id = 'ringNameArc';
 rnTP.setAttribute('href', '#ringNameArc'); rnTP.setAttribute('startOffset', '50%'); rnText.setAttribute('text-anchor', 'middle');
@@ -100,4 +100,4 @@ let rnRz = 0; addEventListener('resize', () => { clearTimeout(rnRz); rnRz = setT
 document.addEventListener('visibilitychange', rnSpinRun); if (window.ResizeObserver) new ResizeObserver(rnSpinRun).observe(document.getElementById('gitView'));
 // the git marks (another branch, the commit button) and the side column change their size by themselves: the name looks for its place then, in the same frame
 if (window.ResizeObserver) { const ro = new ResizeObserver(() => { const at = () => rnBoxes.map(g => Math.round(g.left) + ',' + Math.round(g.top)).join(), k = at(); ringName(); if (k !== at() && typeof rd === 'object' && rd.lay && rdOn()) rdPaint(); });   // the name moved: the radar's labels keep off its letters
-  for (const id of ['gitBtn', 'cmBtn', 'side', 'ed']) ro.observe(document.getElementById(id), { box: 'border-box' }); }
+  for (const id of ['gitBtn', 'cmBtn', 'rqBtn', 'side', 'ed']) ro.observe(document.getElementById(id), { box: 'border-box' }); }

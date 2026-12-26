@@ -241,10 +241,10 @@ function rdBeacons(L) {
 // a file keeps the side and the step it had last time while that place is free, so a label does not jump on a repaint.
 // The labels stay off the places kept for the code field, the tabs and the caption (sceneHold, stage.js), whatever file is open, and do not look at the windows that open over them (RD_OVER): D356.
 // The bottom row is taken by its items: its own box is wide and tall (the coins stand upright) and mostly empty
-const RD_BUSY = ['.ed', '#side', '.nav', '#tag', '#gitBtn', '#cmBtn', '#strip > *','#term', '.ghost', '#pos', '#rdPath', '#peek', '.pal-in', '#df', '#rv', '#cm', '#wPop', '#ses', '#gitView'];
+const RD_BUSY = ['.ed', '#side', '.nav', '#tag', '#gitBtn', '#cmBtn', '#rqBtn', '#strip > *','#term', '.ghost', '#pos', '#rdPath', '#peek', '.pal-in', '#df', '#rv', '#cm', '#rq', '#wPop', '#ses', '#gitView'];
 const RD_TRY = 40, RD_MISS = 12;                                                    // at most this many files are tried per paint; this many misses in a row end the search
-const RD_NAME = ['#tag', '#gitBtn', '#cmBtn'], RD_PAD = 20;                         // a label keeps this much more off the folder name and its buttons (24 px with rdPlace's own 4), so the two do not read as one column
-const RD_OVER = ['#peek', '.pal-in', '#df', '#rv', '#cm', '#wPop', '#ses', '#gitView'];
+const RD_NAME = ['#tag', '#gitBtn', '#cmBtn', '#rqBtn'], RD_PAD = 20;                         // a label keeps this much more off the folder name and its buttons (24 px with rdPlace's own 4), so the two do not read as one column
+const RD_OVER = ['#peek', '.pal-in', '#df', '#rv', '#cm', '#rq', '#wPop', '#ses', '#gitView'];
 function rdBusy(pad = 0, hold = null) {                                             // hold: for the labels that stay; without it the boxes of the moment (the hover label, the chip)
   const out = [], add = (s, r) => out.push(pad && RD_NAME.includes(s) ? { left: r.left - pad, top: r.top - pad, right: r.right + pad, bottom: r.bottom + pad } : r);
   for (const s of RD_BUSY) if (hold && hold[s]) add(s, hold[s]); else if (!hold || !RD_OVER.includes(s)) for (const e of document.querySelectorAll(s)) {

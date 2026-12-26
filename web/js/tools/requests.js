@@ -262,4 +262,4 @@ $('rqAns').addEventListener('click', e => {
   else if (b.id === 'rqCopy') navigator.clipboard.writeText(rqNow().ans.text).then(() => { b.textContent = 'скопировано'; }, () => { b.textContent = 'не вышло'; });
 });
 for (const t of ['mouseout', 'focusout']) $('rqAns').addEventListener(t, e => { if (e.target.id === 'rqCopy') e.target.textContent = 'копировать'; });   // no timer: back when the mouse or the focus goes
-$('rqClose').addEventListener('click', rqClose);
+$('rqBtn').addEventListener('click', rqOpen); $('rqClose').addEventListener('click', rqClose);
