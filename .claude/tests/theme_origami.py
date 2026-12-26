@@ -16,7 +16,7 @@ d = project({'src/a.ts': 'export const a = 1;\n', 'src/b.ts': 'export const b = 
 BIN = build()
 with browser() as br:
     srv = start(BIN, d); pg = page(br, srv.url); ready(pg); open_file(pg, 'a.ts'); wait(pg, 'rd.lay && rd.chg.length === 1', 'the radar')
-    names = ev(pg, 'THEMES.map(t => t[0])'); check('«оригами» is the thirteenth, after «пыль»', names[11:13] == ['пыль', 'оригами'], names)
+    names = ev(pg, 'THEMES.map(t => t[0])'); check('«оригами» is the last, it does not stand between the white themes; «закат» before it', names[-2:] == ['закат', 'оригами'], names)
     if 'оригами' not in names: done('theme_origami')
     SIZE = '(k => glC.width === Math.round(W * k) && glC.height === Math.round(H * k))(Math.min(1, 1100 / W) * glScale)'
     for _ in range(20):
@@ -84,7 +84,13 @@ with browser() as br:
 
     ev(pg, 'setTheme(11)'); time.sleep(.3); du = ev(pg, "[scene, getComputedStyle(hero).backgroundColor, $('lightCss').textContent.includes('176,64,42'), " + SIZE + ']')
     check('to «пыль»: its own colours and the usual size of the shader', du == ['dust', 'rgb(223, 227, 226)', False, True], du)
-    ev(pg, 'setTheme(12)'); time.sleep(.3); pg.reload(); ready(pg); check('after a reload: «оригами» from the start', ev(pg, f"scene === 'origami' && $('own').width > 0 && {LIGHT} && glC.width === Math.round(W * DPR)"))
+    # the choice is kept by the name; a number was kept before, when «оригами» was the 13th and «закат» the 14th: the same theme opens, and from then on by its name
+    was = {}   # marked as not saved yet, else the set of the machine puts its own theme back
+    for raw in ('12', '13', '11', '3', '14', '-1', '"нет такой"', '"пыль"'):
+        ev(pg, f"(localStorage.setItem('beacon-theme', '{raw}'), pf.dirty.add('beacon-theme'), prefKeep(), true)"); pg.reload(); ready(pg); was[raw] = ev(pg, "[THEMES[themeI][0], localStorage.getItem('beacon-theme')]")
+    want = {'12': 'оригами', '13': 'закат', '11': 'пыль', '3': 'янтарь', '14': 'маяк', '-1': 'маяк', '"нет такой"': 'маяк', '"пыль"': 'пыль'}
+    check('a stored number of the old order opens the theme it meant, a name its own, junk the first', was == {k: [v, f'"{v}"'] for k, v in want.items()}, was)
+    ev(pg, "setTheme(THEMES.findIndex(t => t[0] === 'оригами'))"); time.sleep(.3); pg.reload(); ready(pg); check('after a reload: «оригами» from the start', ev(pg, f"scene === 'origami' && $('own').width > 0 && {LIGHT} && glC.width === Math.round(W * DPR)"))
     ev(pg, 'setTheme(0)'); time.sleep(.4); left = ev(pg, "[...document.documentElement.style].filter(k => k.startsWith('--lt-'))")
     check('back to «маяк»: no mark, no colour left, the canvas let go, the shader of the old size', not left and not ev(pg, LIGHT) and ev(pg, "$('own').width === 0 && ownGl === null") and ev(pg, SIZE), (left, ev(pg, '[glC.width, glC.height, glScale]')))
     check('no errors', not pg.errs, pg.errs[:3]); stop(srv)

@@ -119,8 +119,8 @@ const THEMES = [['маяк', '#ff9a3c', [1, .48, .14], [1, 1, 1], 0], ['лёд',
   ['янтарь', '#ffc94a', [1, .7, .16], [1.12, 1.02, .82], 16], ['пурпур', '#d58cff', [.72, .32, 1], [1.06, .92, 1.2], 248], ['уголь', '#ff5a5f', [1, .16, .12], [1.1, .92, .9], -28],
   ['космос', '#9fc4ff', [.3, .55, 1], [1, 1, 1], 190, 'space'], ['океан', '#ffd58a', [1, .84, .55], [1, 1, 1], 12, 'ocean'], ['гроза', '#bcd4ff', [1, .6, .28], [1, 1, 1], 0, 'storm'], ['планета', '#f3b46a', [1, .6, .24], [1, 1, 1], 0, 'planet'],
   ['кольцо', '#e9eefb', [.9, .93, 1], [1, 1, 1], 0, 'ring'], ['пыль', '#ff896e', [1, .54, .43], [1, 1, 1], 0, 'dust'],
-  ['оригами', '#ff927c', [1, .57, .49], [1, 1, 1], 0, 'origami', ['#ff927c', '#ad7c55', '#73866d', '#7e92a4']],
-  ['закат', '#fd9865', [1, .6, .4], [1, 1, 1], 0, 'zakat', ['#fd9865', '#b78253', '#728a7c', '#8193a6']]];   // the light themes: #ff896e is #be482d after the inversion, #ff927c is #b0402a; the windows have those at once (light.js)
+  ['закат', '#fd9865', [1, .6, .4], [1, 1, 1], 0, 'zakat', ['#fd9865', '#b78253', '#728a7c', '#8193a6']],
+  ['оригами', '#ff927c', [1, .57, .49], [1, 1, 1], 0, 'origami', ['#ff927c', '#ad7c55', '#73866d', '#7e92a4']]];   // the light themes: #ff896e is #be482d after the inversion, #ff927c is #b0402a; the windows have those at once (light.js)
 // the 7th item: the colours of the levels of «подсветка» (rail.js), outermost first; a theme without its own takes the palette of the mock-up
 for (const t of THEMES) if (!t[6]) t[6] = ['#4fd1c5', '#6aa8ff', '#b48cff', '#ffa04a'];
 // the 8th item: the tone of the scene behind the code, left: at the top, the middle and the bottom of the window (measured on the screen); the spot under the tree of functions has it
@@ -137,7 +137,9 @@ for (const t of THEMES) {
 function slot(raw, len) { const n = Math.trunc(+raw); return Number.isInteger(n) && n >= 0 && n < len ? n : 0; }   // a stored index outside the list (-1, 1.5, junk) is the first item, so it cannot index off the array
 function clampIx(raw, len) { const n = Math.trunc(+raw); return Number.isFinite(n) ? Math.min(len - 1, Math.max(0, n)) : 0; }
 function wrap(i, len) { i = Math.trunc(+i); return Number.isFinite(i) ? ((i % len) + len) % len : 0; }             // the next and previous step, including the step past either end
-let themeI = 0; try { themeI = slot(localStorage.getItem('beacon-theme'), THEMES.length); } catch (e) {}
+// the chosen theme is kept by its name (setTheme), so a new theme in the middle of the list moves nobody's choice. A number is what was kept before: by the order of that time, «оригами» 12 and «закат» 13
+function themeAt(raw) { const n = { 12: 'оригами', 13: 'закат' }[raw], i = THEMES.findIndex(t => t[0] === n || JSON.stringify(t[0]) === raw); return i < 0 ? slot(raw, 12) : i; }
+let themeI = 0; try { themeI = themeAt(localStorage.getItem('beacon-theme')); } catch (e) {}
 function glProgram(name) {                                                                 // compiled on first use; a scene that fails to compile falls back to the matter. The failure is kept (null) and reported once
   if (name in progs) return progs[name];
   try { return progs[name] = glBuild(name); } catch (e) { console.warn('scene ' + name + ': ' + e.message); return progs[name] = null; }

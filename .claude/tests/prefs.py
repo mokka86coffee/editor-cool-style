@@ -31,26 +31,26 @@ C = start(binary, project(), cwd=REPO, home=HOME)          # one page at a time 
 OLD = ";if (!localStorage.getItem('beacon-coins')) { localStorage.setItem('beacon-coins', '[\"BTC\"]'); localStorage.setItem('beacon-theme', '2'); localStorage.setItem('beacon-commit-msg', '\"черновик\"'); }"
 with browser() as br:
     a = page(br, A.url, OLD + CNT); ready(a)
-    check('the first transfer: the whole set goes to the file', until(lambda: kept().get('beacon-coins') == '["BTC"]' and kept().get('beacon-theme') == '2'), kept())
+    check('the first transfer: the whole set goes to the file', until(lambda: kept().get('beacon-coins') == '["BTC"]' and kept().get('beacon-theme') == '"кислота"'), kept())
     check('what belongs to the address stays there', 'beacon-commit-msg' not in kept(), kept())
     check('the transfer: one save, no reload', ops(a).count('prefssave') == 1 and loads(a) == 1, (ops(a), loads(a)))
     a.reload(); ready(a); time.sleep(.5)
     check('the transfer happens once', ops(a).count('prefssave') == 1 and loads(a) == 2, (ops(a), loads(a)))
-    ev(a, 'setTheme(3)'); check('a change goes to the file', until(lambda: kept().get('beacon-theme') == '3'), kept())
+    ev(a, 'setTheme(3)'); check('a change goes to the file', until(lambda: kept().get('beacon-theme') == '"янтарь"'), kept())
 
     b = page(br, B.url, CNT, keep=True); check('another port: the theme and the coins of the first', waits(b, "themeI === 3 && coins.join() === 'BTC' && " + IDLE, 'the settings', 30), ev(b, '[themeI, coins]'))
     ready(b); time.sleep(1); check('one reload, no loop', loads(b) == 2, loads(b))
     n = loads(b); b.reload(); ready(b); time.sleep(.5); check('the next opening: no reload of its own', loads(b) == n + 1, loads(b))
 
-    ev(a, 'setTheme(5)'); until(lambda: kept().get('beacon-theme') == '5')
-    ev(b, 'setFont(4)'); check('the font from a stale page does not take the theme back', until(lambda: kept().get('beacon-font') == '4') and kept().get('beacon-theme') == '5', kept())
+    ev(a, 'setTheme(5)'); until(lambda: kept().get('beacon-theme') == '"уголь"')
+    ev(b, 'setFont(4)'); check('the font from a stale page does not take the theme back', until(lambda: kept().get('beacon-font') == '4') and kept().get('beacon-theme') == '"уголь"', kept())
     ev(b, '(setSyn(1), setSize(2), sndToggle())'); check('quick changes all arrive', until(lambda: (kept().get('beacon-syn'), kept().get('beacon-size'), kept().get('beacon-snd')) == ('1', '2', '0')), kept())
     ev(b, 'pomoToggle()'); check('the focus too', until(lambda: 't0' in kept().get('beacon-pomo', '')), kept())
     a.reload(); check('back on the first port: all of it', waits(a, "themeI === 5 && fi === 4 && synI === 1 && szI === 2 && !sndOn && !!pomo && " + IDLE, 'the settings', 30), ev(a, '[themeI, fi, synI, szI, sndOn, pomo]'))
 
     # the page is loaded again before the change has left it: the change is kept, not taken back by the file
-    ev(a, "(WebSocket.prototype.send = () => {}, setTheme(7), location.reload())"); check('a change and a reload at once: the change stays', waits(a, "themeI === 7 && " + IDLE, 'the change', 30) and until(lambda: kept().get('beacon-theme') == '7'), (ev(a, 'themeI'), kept().get('beacon-theme')))
-    ready(a); ev(a, 'setTheme(5)'); until(lambda: kept().get('beacon-theme') == '5')
+    ev(a, "(WebSocket.prototype.send = () => {}, setTheme(7), location.reload())"); check('a change and a reload at once: the change stays', waits(a, "themeI === 7 && " + IDLE, 'the change', 30) and until(lambda: kept().get('beacon-theme') == '"океан"'), (ev(a, 'themeI'), kept().get('beacon-theme')))
+    ready(a); ev(a, 'setTheme(5)'); until(lambda: kept().get('beacon-theme') == '"уголь"')
 
     # the end of an old focus on a page left open is nobody's click: the new focus of the other address stays in the file
     b.reload(); ready(b); wait(b, IDLE, 'the settings'); OLDF = '{ t0: Date.now() - 25 * 60e3 - 1000, rest: 0 }'
@@ -87,7 +87,7 @@ with browser() as br:
     # over SSH: POST /prefs to the page's own address
     s = page(br, C.url, CNT, keep=True); ready(s); wait(s, IDLE, 'the set'); got = []
     s.route('**/prefs', lambda r: (got.append(r.request.post_data_json), r.fulfill(json={'ok': True, 'items': [was], 'has': True})))
-    ev(s, '(tkFar = true, setTheme(1))'); check('SSH: read, one key changed, saved', waits(s, IDLE, 'the save', 30) and len(got) == 2 and got[0] == {'op': 'prefs'} and got[1]['items'] == [{**was, 'beacon-theme': '1'}], json.dumps(got)[:900])
+    ev(s, '(tkFar = true, setTheme(1))'); check('SSH: read, one key changed, saved', waits(s, IDLE, 'the save', 30) and len(got) == 2 and got[0] == {'op': 'prefs'} and got[1]['items'] == [{**was, 'beacon-theme': '"лёд"'}], json.dumps(got)[:900])
 
     wait(a, IDLE, 'quiet'); a.bring_to_front(); time.sleep(.5); ev(a, '(window.__sent = 0)'); n = len(ops(a)); time.sleep(5)
     check('idle: no requests', len(ops(a)) == n and ev(a, '__sent') == 0, (ops(a)[n:], ev(a, '__sent')))

@@ -9,7 +9,7 @@ SHOTS = os.environ.get('DUST_SHOTS')
 # a light theme by its scene: its name and number, the paper as seen and before the filter (--lt-full), the terminal's letters, and how much its first palette is let off: the colours of «оригами»'s
 # are those of the owner's mock-up (only its comment is a step darker, 4.5 on the paper)
 LIGHTED = {'dust': {'name': '«пыль»', 'n': 11, 'page': (223, 227, 226), 'full': (20, 23, 22), 'term': 'rgb(138, 146, 148)', 'sx': [138, 146, 149], 'k': 1, 'first': {}},
-           'origami': {'name': '«оригами»', 'n': 12, 'page': (237, 231, 221), 'full': (22, 18, 10), 'term': 'rgb(153, 144, 138)', 'sx': [181, 176, 173], 'k': 1, 'first': {'c': 4.5, 'comment': 4.5, 'word': 4.6, 'near': 30}}}
+           'origami': {'name': '«оригами»', 'n': 13, 'page': (237, 231, 221), 'full': (22, 18, 10), 'term': 'rgb(153, 144, 138)', 'sx': [181, 176, 173], 'k': 1, 'first': {'c': 4.5, 'comment': 4.5, 'word': 4.6, 'near': 30}}}
 SC_ = sys.argv[1] if len(sys.argv) > 1 else 'dust'; TH = LIGHTED[SC_]; ON = f"setTheme({TH['n']})"
 _check = check
 def check(name, *a): _check(name.replace('«пыль»', TH['name']).replace('«пыли»', TH['name']), *a)

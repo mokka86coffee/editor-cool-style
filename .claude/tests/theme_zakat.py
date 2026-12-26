@@ -19,12 +19,12 @@ BIN = build()
 with browser() as br:
     srv = start(BIN, d); pg = page(br, srv.url); asked = []; pg.on('request', lambda r: '/img/' in r.url and asked.append(r.url.split('/img/')[1]))
     pg.reload(); ready(pg); open_file(pg, 'a.ts'); wait(pg, 'rd.lay && rd.chg.length === 1', 'the radar')
-    names = ev(pg, 'THEMES.map(t => t[0])'); check('«закат» is the fourteenth, after «оригами»', names[12:14] == ['оригами', 'закат'], names)
+    names = ev(pg, 'THEMES.map(t => t[0])'); check('«закат» is right after «пыль»', names[11:13] == ['пыль', 'закат'], names)
     if 'закат' not in names: done('theme_zakat')
     for _ in range(20):
-        if 'оригами' in ev(pg, "$('themeBtn').textContent"): break
+        if 'пыль' in ev(pg, "$('themeBtn').textContent"): break
         ev(pg, "$('themeBtn').click()"); time.sleep(.1)
-    time.sleep(.3); check('the thirteen themes before it ask for no picture', not asked, asked)
+    time.sleep(.3); check('the twelve themes before it ask for no picture', not asked, asked)
     ev(pg, "$('themeBtn').click()"); ok = waits(pg, 'picsGot && ownGl && ownGl.u', 'the pictures', 8)
     check('the menu turns it on: its scene, the light mark, the object in place of the ring', ev(pg, f"scene === 'zakat' && {LIGHT} && 'own' in document.documentElement.dataset && SC().light === LIGHTS.zakat"), ev(pg, 'scene'))
     check('its five pictures are asked for, once', ok and sorted(asked) == sorted(f'zakat/{n}.webp' for n in ('in1', 'in2', 'out', 'town', 'soft')), asked)
@@ -63,10 +63,10 @@ with browser() as br:
     cut = ev(pg, "(() => { const w = ownC.width, h = ownC.height; let top = 0; for (let i = 0; i < 40; i++) { const d = " + OBJ + "(i * 31.7, i % 2 ? -1 : 3); for (let x = 0; x < w; x++) top = Math.max(top, d[x * 4 + 3], d[((h - 1) * w + x) * 4 + 3]); for (let y = 0; y < h; y++) top = Math.max(top, d[y * w * 4 + 3], d[(y * w + w - 1) * 4 + 3]); } return { top, box: ownBox, H }; })()")
     check('nothing is cut by the box', cut['top'] <= 2 and cut['box'][1] + cut['box'][3] < cut['H'], cut); pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.6)
 
-    ev(pg, 'setTheme(12)'); time.sleep(.4); og = ev(pg, "[scene, getComputedStyle(hero).backgroundColor, picsOf, picsGot, $('lightCss').textContent.includes('168,67,16')]")
+    ev(pg, 'setTheme(THEMES.length - 1)'); time.sleep(.4); og = ev(pg, "[scene, getComputedStyle(hero).backgroundColor, picsOf, picsGot, $('lightCss').textContent.includes('168,67,16')]")
     check('to «оригами»: its own colours, the pictures let go', og == ['origami', 'rgb(237, 231, 221)', '', None, False], og)
     # one picture does not come: the paper, no sun, no error
-    ev(pg, "(PICS.zakat.push('nope'), setTheme(13), true)"); time.sleep(1); p = ev(pg, SKY + '(3, [[.13, -.24], [.6, .3], [-1.6, .9]])')
+    ev(pg, "(PICS.zakat.push('nope'), setTheme(12), true)"); time.sleep(1); p = ev(pg, SKY + '(3, [[.13, -.24], [.6, .3], [-1.6, .9]])')
     check('a picture did not come: plain paper, after a save too', ev(pg, "scene === 'zakat' && picsGot === null") and all(max(c) - min(c) < 30 and min(c) > 180 for c in p) and ev(pg, INK) == 0, p)
     pg.reload(); ready(pg); check('after a reload: «закат» from the start', waits(pg, f"scene === 'zakat' && picsGot && ownGl && {LIGHT} && {INK} > .3", 'the town', 8))
     ev(pg, 'setTheme(0)'); time.sleep(.4); left = ev(pg, "[...document.documentElement.style].filter(k => k.startsWith('--lt-'))")
