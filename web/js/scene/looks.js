@@ -15,8 +15,8 @@ const FONTS = [
   ['JetBrains капитель', '"JetBrains Code", "JetBrains Mono", monospace', 400, .86, '.24em', 'uppercase'],
   ['Major Mono', '"Major Mono Display", monospace', 400, 1, '.12em'],
 ];
-// on a light scene on a Mac the thin faces are brought near the second font, the measure: the letter's own colour aside and a stroke round it, px (own.css). The others: .15 and none
-const EDGE = { 'IBM Plex Mono': [.3, .5], 'Azeret Mono': [.15, .3], 'DM Mono': [.15, .2], 'Space Mono': [.15, .4], 'JetBrains тонкий': [.15, .4], 'JetBrains капитель': [.15, .5], 'Major Mono': [.45, .5] };
+// on a light scene on a Mac the thin faces are brought near the second font, the measure, and stay a little under it: the letter's own colour aside and a stroke round it, px (own.css). The others: .15 and none
+const EDGE = { 'IBM Plex Mono': [.3, .33], 'Azeret Mono': [.15, .22], 'DM Mono': [.15, .18], 'Space Mono': [.15, .32], 'JetBrains тонкий': [.15, .34], 'JetBrains капитель': [.15, .38], 'Major Mono': [.45, .25] };
 let fi = 0; try { fi = slot(localStorage.getItem('beacon-font'), FONTS.length); } catch (e) {}
 function setFont(i) {
   fi = wrap(i, FONTS.length); const [name, fam, w, sz, sp, tr] = FONTS[fi], st = $('ed').style;

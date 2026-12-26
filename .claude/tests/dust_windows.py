@@ -174,16 +174,20 @@ with browser() as br:
     ev(pg, '(SCENES.ring.light = 1, DUST.light = 0, setTheme(9), setTheme(10))'); time.sleep(.3); a = ev(pg, mark); ev(pg, 'setTheme(11)'); time.sleep(.3); b = ev(pg, mark); ev(pg, '(delete SCENES.ring.light, DUST.light = 1, setTheme(9), setTheme(11))'); time.sleep(.3); c = ev(pg, mark)
     check('the mark of the Mac follows the light flag of the scene, whatever the theme', (a, b, c) == ([True, True], [False, False], [True, True]), (a, b, c))
     check('no errors', not pg.errs, pg.errs[:3]); pg.close()
-    # the strokes on a screen of two pixels to one: the second font is the measure (the owner finds it right), the thin ones come near it and do not go over; the second itself has no edge beyond that of D409
+    # the strokes on a screen of two pixels to one: the second font is the measure, the thin ones come near it. Each stands between the bare edge of D409 (thin to the owner) and that of D412 (a little too dense), about a quarter of the way back from D412
     INK = '''async b => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); const c = document.createElement('canvas'), w = c.width = i.width, h = c.height = i.height, g = c.getContext('2d'); g.drawImage(i, 0, 0);
       const d = g.getImageData(0, 0, w, h).data, y = Array.from({ length: w * h }, (_, k) => .2126 * d[k * 4] + .7152 * d[k * 4 + 1] + .0722 * d[k * 4 + 2]), s = [...y].sort((a, b) => a - b), bg = s[Math.floor(s.length * .9)], top = bg - s[Math.floor(s.length * .003)], runs = [];
       for (let q = 0; q < h; q++) for (let x = 0, sum = 0, n = 0; x <= w; x++) { const v = x < w ? Math.min(1, Math.max(0, bg - y[q * w + x]) / top) : 0; if (v > .12) { sum += v; n++; } else { if (n && n < 7) runs.push(sum); sum = n = 0; } }
       return runs.sort((a, b) => a - b)[runs.length >> 1]; }'''
     cx = br.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=2); cx.add_init_script(INIT); give(cx, srv.url); p2 = cx.new_page(); p2.goto(origin(srv.url) + '/'); ready(p2); open_file(p2, 'save.ts'); ev(p2, '(setTheme(11), setSyn(8), setEdH(EDH.length), true)')
     ev(p2, "(() => { const e = document.createElement('span'); e.id = 'zzInk'; e.className = 'x'; e.textContent = 'parcels moved from shelf'; e.style.cssText = 'position:absolute;left:0;top:300px;white-space:pre'; $('hl').appendChild(e); return true; })()")
-    stem = {}
-    for f in (1, 3, 4, 5, 6, 7, 8): ev(p2, f'(setFont({f}), true)'); time.sleep(.6); stem[f + 1] = round(p2.evaluate(INK, base64.b64encode(p2.locator('#zzInk').screenshot()).decode()), 2)
-    off = {f: v for f, v in stem.items() if not .92 <= v / stem[2] <= 1.06}; check('«пыль» on a Mac: the strokes of the thin fonts are near those of the second', not off, stem)
+    ink = lambda: (time.sleep(.35), round(p2.evaluate(INK, base64.b64encode(p2.locator('#zzInk').screenshot()).decode()), 3))[1]
+    edge = lambda es, ew: ev(p2, f"($('ed').style.setProperty('--es', '{es}px'), $('ed').style.setProperty('--ew', '{ew}px'), true)")
+    ev(p2, '(setFont(1), true)'); time.sleep(.6); two = ink(); stem = {}
+    for f, dense in {3: (.3, .5), 4: (.15, .3), 5: (.15, .2), 6: (.15, .4), 7: (.15, .4), 8: (.15, .5), 9: (.45, .5)}.items():
+        ev(p2, f'(setFont({f}), true)'); time.sleep(.6); now = ink(); edge(.15, 0); lo = ink(); edge(*dense); hi = ink(); stem[f + 1] = (lo, now, hi, round((now - lo) / (hi - lo), 2))
+    off = {f: v for f, v in stem.items() if not .6 <= v[3] <= .88}; check('«пыль» on a Mac: the strokes of the thin fonts are a little under those of D412 and well over those of D409', not off, stem)
+    off = {f: v for f, v in stem.items() if f != 10 and not .88 <= v[1] / two <= 1.0}; check('and near those of the second font', not off, (two, stem))
     EDGE = "[$('hl'), $('term'), $('side')].map(e => parseFloat(getComputedStyle(e).webkitTextStrokeWidth))"
     ev(p2, 'setFont(1)'); e2 = ev(p2, EDGE); ev(p2, 'setFont(3)'); e4 = ev(p2, EDGE); check('the second font has no stroke of its own, the fourth has, the terminal and the menu too', e2[0] == 0 and 0 < e4[0] <= .5 and e4[1] > 0 and e4[2] > 0, (e2, e4))
     sh = ev(p2, "getComputedStyle($('term')).textShadow"); check('and the letters of the terminal have the edge of their own colour', sh.startswith('rgb(138, 146, 148) 0.3px'), sh)
