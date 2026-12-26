@@ -36,3 +36,14 @@ html[data-light][data-syn="5"] { --sx: #8c8c85; --sk: #9b7648; --sf: #b2a9a0; --
 html[data-light][data-syn="6"] { --sx: #878b9e; --sk: #7379bd; --sf: #afb2c3; --sd: #a97240; --sp: #b56a7d; --st: #8f6fb4; --sq: #4684b7; --sv: #959bb6; --ss: #b56a82; --sn: #957633; --sc: #5c6173; --so: #6a7aab; --sb0: #957633; --sb1: #b56a7d; --sb2: #7379bd; --sz: #6e748c; }   /* полночь и роза */
 html[data-light][data-syn="7"] { --sx: #858c7c; --sk: #698330; --sf: #a7ad9e; --sd: #987634; --sp: #b66f54; --st: #3d9079; --sq: #4c866f; --sv: #899477; --ss: #8f7832; --sn: #ba704a; --sc: #5a6354; --so: #558264; --sb0: #987634; --sb1: #3d9079; --sb2: #698330; --sz: #6f7767; }   /* мох */
 html[data-light] :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .k.mi { color: var(--sv); }   /* over the marks of palettes 2 and 3 in code.css */
+/* the same light scene on a Mac (html[data-light-mac], glScene): the letters are drawn thinner there than on Windows, so the neutral colours, plain text, signs, brackets and comments, are a step darker, each of its own hue:
+   on the paper (#dfe3e2) a contrast over 9, 5, 5 and 4.5. The accents are not touched, and Windows keeps the set above: the owner finds it right there */
+html[data-light-mac]:not([data-syn]) { --sx: #969ea2; --so: #778283; --sz: #798485; --sc: #6f7b79; }
+html[data-light-mac][data-syn="1"] { --sx: #939fa5; --so: #817dc6; --sz: #798485; --sc: #717d86; }
+html[data-light-mac][data-syn="2"] { --sx: #929fa6; --so: #9b8246; --sz: #78848a; --sc: #717d83; }
+html[data-light-mac][data-syn="3"] { --sx: #979da7; --so: #449da8; --sz: #7c838e; --sc: #767c86; }
+html[data-light-mac][data-syn="4"] { --sx: #91a0a6; --so: #439ea5; --sz: #73868a; --sc: #6c7f83; }
+html[data-light-mac][data-syn="5"] { --sx: #9d9d95; --so: #5d8f87; --sz: #7b847d; --sc: #747e76; }
+html[data-light-mac][data-syn="6"] { --sx: #989cb2; --so: #7182b6; --sz: #7b829d; --sc: #757b92; }
+html[data-light-mac][data-syn="7"] { --sx: #98a08d; --so: #5f916f; --sz: #7c8573; --sc: #747f6c; }
+html[data-light-mac][data-syn="8"] { --sz: #9e9289; --sc: #87796e; }

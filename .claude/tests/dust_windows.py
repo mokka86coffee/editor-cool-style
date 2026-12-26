@@ -20,7 +20,7 @@ LOOK = """(([id, box, letters]) => { const w = document.getElementById(id); if (
   w.hidden = was; return out; })"""
 CLS = {'x': 'x', 'k': 'k', 'f': 'f2', 't': 't2', 'v': 'v', 's': 's', 'n': 'n', 'c': 'c'}
 CODE = """(([id, cls]) => { const b = document.getElementById(id); if (!b) return null; const o = {}; for (const k in cls) { const s = document.createElement('span'); s.className = cls[k]; b.appendChild(s); o[k] = getComputedStyle(s).color.match(/[\\d.]+/g).slice(0, 3).map(Number); s.remove(); } return o; })"""
-NINTH = {'x': 'c4bcb5', 'k': 'ff8a50', 'f': 'fff6e6', 't': 'ffc95f', 'v': 'eee0d2', 's': 'a3c8e2', 'n': 'ffb35c', 'c': '7d7066'}
+NINTH = {'x': 'c4bcb5', 'k': 'ff8a50', 'f': 'fff6e6', 't': 'ffc95f', 'v': 'eee0d2', 's': 'a3c8e2', 'n': 'ffb35c', 'c': '87796e'}   # the comment is a step darker on the paper on a Mac (7d7066 elsewhere); the rest is as in the dark themes
 Y = lambda c: .213 * c[0] + .715 * c[1] + .072 * c[2]
 def seen(c):                                                                  # the filter of #ed in «пыль»: brightness(1.3) invert(1) hue-rotate(180deg)
     i = [255 - min(255, v * 1.3) for v in c]; y = 2 * Y(i); return [min(255, max(0, y - v)) for v in i]
@@ -40,7 +40,8 @@ export async function saveAll(rows: Row[], at = 0): Promise<number> {
   return rows.length;
 }
 '''
-files = {'src/save.ts': SRC, 'src/rows.ts': 'export type Row = { path: string; size: number; body: string };\nexport const readFile = async (p: string, e: string) => p + e;\n', 'lib/list.ts': 'export const saveAll = 1;\n', 'readme.md': '# one\n'}
+LONG = '// a long file: a class with a long method\nexport class Depot {\n  sendAll(list: string[]): number {\n' + ''.join(f'    const n{i} = list.filter(a => a.length > {i}).length + 1;\n' for i in range(80)) + '    return 0;\n  }\n}\n'
+files = {'src/long.ts': LONG, 'src/save.ts': SRC, 'src/rows.ts': 'export type Row = { path: string; size: number; body: string };\nexport const readFile = async (p: string, e: string) => p + e;\n', 'lib/list.ts': 'export const saveAll = 1;\n', 'readme.md': '# one\n'}
 d = project(files, git=True); open(os.path.join(d, 'readme.md'), 'a').write('two\n'); open(os.path.join(d, 'src/rows.ts'), 'a').write('// changed\n')
 def snap(pg, name):
     if SHOTS: time.sleep(.5); pg.screenshot(path=os.path.join(SHOTS, name + '.png'))
@@ -71,7 +72,7 @@ with browser() as br:
     twins = [(i + 1, j + 1) for i, j in itertools.combinations(range(8), 2) if sum(dist(P[i][k], P[j][k]) > 40 for k in 'ksntv') < 2]
     check('palettes 1–8 in «пыль» differ from each other', not twins, twins)
     check('the first: red keywords and green strings, as in the sample', P[0]['k'][0] - P[0]['k'][1] > 90 and P[0]['s'][1] - P[0]['s'][0] > 40, P[0])
-    nine = pals(8); check('the ninth is what it was', all(nine[k] == [int(h[i:i + 2], 16) for i in (0, 2, 4)] for k, h in NINTH.items()), nine)
+    nine = pals(8); check('the ninth: its colours are what they were', all(nine[k] == [int(h[i:i + 2], 16) for i in (0, 2, 4)] for k, h in NINTH.items()), nine)
     for i in (0, 1, 2, 3, 7, 8):
         ev(pg, f'setSyn({i})'); got = {w: pg.evaluate(CODE, [w, CLS]) for w in ('pkPrev', 'dfCode', 'rvCode', 'pocket')}
         off = [(w, k, c, [round(v) for v in P[i][k]]) for w, m in got.items() for k, c in m.items() if dist(c, P[i][k]) > 3]; check(f'palette {i + 1}: the code in the windows is as in the editor', not off, off[:4])
@@ -111,6 +112,38 @@ with browser() as br:
     check('a rule under a media condition that stops an animation stops its renamed copy too', still == 'none', still)
     check('a sheet that cannot be read is passed over', ev(pg, "(() => { const shut = { get cssRules() { throw new DOMException('no', 'SecurityError'); } }, all = [...document.styleSheets]; try { return ltTwins([shut, ...all], LT_WIN) === ltTwins(all, LT_WIN); } catch (e) { return String(e); } })()") is True)
 
+    # the code itself on the paper of the main screen: its ground is one tone from top to bottom, in the usual view and over the whole window; the letters are not thinned; the neutral colours read
+    PXJS = "async ([b, x, ys]) => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return ys.map(y => [...g.getImageData(x, y, 1, 1).data].slice(0, 3)); }"
+    def column(x, ys): return pg.evaluate(PXJS, [base64.b64encode(pg.screenshot()).decode(), x, ys])
+    INKED = "(q => { const e = document.querySelector(q), b = document.createElement('span'); let t = e; if (!e) return null; const g = getComputedStyle(t); return { c: g.color.match(/[\\d.]+/g).map(Number), w: g.fontWeight, sm: g.webkitFontSmoothing, sh: g.textShadow }; })"
+    PARTS = {'text': ('#hl .x', 9), 'bracket': ('#hl .o.br', 5), 'sign': ('#hl .o:not(.br)', 5), 'dot': ('#hl .p', 5), 'comment': ('#hl .c', 4.5), 'five': ('#nums :is(.t5, .m5)', 4.5), 'ten': ('#nums :is(.t10, .m10)', 4.5)}
+    open_file(pg, 'long.ts'); x = round(ev(pg, "$('hl').getBoundingClientRect().left")) + 760
+    ev(pg, 'setTheme(9)'); ev(pg, 'setSyn(8)'); time.sleep(.5); pl = {k: pg.evaluate(INKED, q) for k, (q, _) in PARTS.items()}; hl9 = pg.evaluate(INKED, '#hl')
+    check('«планета»: the code is thinned, engraved and coloured as before', hl9['sm'] == 'antialiased' and hl9['sh'].startswith('rgba(0, 0, 0, 0.9) 0px -1px 0px') and pl['text']['c'] == [196, 188, 181] and pl['bracket']['c'] == [150, 138, 130] and pl['comment']['c'] == [125, 112, 102] and pl['five'] and pl['five']['c'][:3] == [150, 190, 210], (hl9, pl))
+    ev(pg, 'setEdH(EDH.length)'); time.sleep(.5); g9 = column(x, [300])[0]; check('«планета», the whole window: the ground is dark as before', max(g9) < 20, g9); ev(pg, 'setEdH(0)')
+    ev(pg, 'setTheme(11)'); time.sleep(.6)
+    for w in ('#ed', '#term', '#side'): check(f'«пыль»: {w}: the letters are not thinned', ev(pg, f"getComputedStyle(document.querySelector('{w}')).webkitFontSmoothing") == 'auto')
+    own = {q: pg.evaluate(INKED, q) for q in ('#hl .k', '#hl .c', '#hl .n')}; check('«пыль»: the edge of a letter has the colour of the letter', all(v['sh'].startswith('rgb({:g}, {:g}, {:g})'.format(*v['c'])) for v in own.values()), own)
+    hl11 = pg.evaluate(INKED, '#hl'); check('«пыль»: no white edge over the letters', 'rgba(0, 0, 0' not in hl11['sh'] and hl11['w'] == hl9['w'], hl11)
+    for i in range(9):
+        ev(pg, f'setSyn({i})'); low = {}
+        for k, (q, need) in PARTS.items():
+            v = pg.evaluate(INKED, q); a = v['c'][3] if v and len(v['c']) > 3 else 1; r = v and contrast(seen([p * a + u * (1 - a) for p, u in zip(v['c'], (20, 23, 22))]), PAGE)
+            if not r or r < need: low[k] = r and round(r, 1)
+        check(f'palette {i + 1} on the paper: text 9, signs 5, comments and numbers 4.5 and more', not low, low)
+    ys = list(range(12, 420, 4)); usual = column(x, ys); mid = lambda P: [sorted(c)[len(c) // 2] for c in zip(*P)]; m = mid(usual); full = None
+    white = [(y, p) for y, p in zip(ys, usual) if min(p) > max(m) + 8]; check('«пыль», the usual view: nothing white behind the code', not white, white[:4])
+    ev(pg, 'setEdH(EDH.length)'); time.sleep(.5); ys = list(range(12, 890, 4)); full = column(x, ys); off = [(y, p) for y, p in zip(ys, full) if max(abs(a - b) for a, b in zip(p, PAGE)) > 3]
+    check('«пыль», the whole window: the paper of the theme from top to bottom', len(off) <= 3 and all(max(p) < 230 for _, p in off), off[:5])
+    check('and the same tone as in the usual view', max(abs(a - b) for a, b in zip(mid(full), m)) <= 3, (mid(full), m))
+    if os.environ.get('DUST_TABLE'): print('column, usual', usual[::8], '\ncolumn, whole', full[::16])
+    STICK = "[$('stick'), $('stick').querySelector('.sl')].map((e, i) => { const g = i ? getComputedStyle(e) : getComputedStyle(e, '::before'); return { c: g.backgroundColor.match(/[\\d.]+/g).map(Number), f: g.backdropFilter }; })"
+    for full in (True, False):
+        ev(pg, f"setEdH({'EDH.length' if full else 0})"); time.sleep(.3); ev(pg, "(document.querySelector('.ed-body').scrollTop = 500, true)"); wait(pg, "!$('stick').hidden && $('stick').querySelector('.sl')", 'the pinned headers'); time.sleep(.3)
+        st = ev(pg, STICK); c = [seen(v['c']) for v in st]
+        check(f"the pinned headers ({'the whole window' if full else 'the usual view'}): solid, no blur, a step darker than the paper", all(len(v['c']) == 3 and v['f'] == 'none' for v in st) and all(6 < PAGE[k] - v[k] < 24 for v in c for k in range(3)), (st, c)); snap(pg, 'pinned' + str(int(full)))
+    ev(pg, 'setSyn(0)'); open_file(pg, 'save.ts')
+
     ev(pg, 'setSyn(0)')
     key(pg, 'Meta+p'); wait(pg, "!$('pal').hidden && $('palList').children.length", 'the files'); snap(pg, 'files'); key(pg, 'Escape')
     ev(pg, "(palette('dirs'), true)"); time.sleep(.3); snap(pg, 'folders'); key(pg, 'Escape')
@@ -135,5 +168,11 @@ with browser() as br:
         sheet = br.new_context(viewport={'width': 1440, 'height': 900}).new_page()
         sheet.set_content('<body style="margin:0;display:grid;grid-template-columns:repeat(3,480px)">' + ''.join(f'<div style="font:12px sans-serif">{i + 1}<br><img width=476 src="data:image/png;base64,{base64.b64encode(p).decode()}"></div>' for i, p in enumerate(parts)))
         time.sleep(.5); sheet.screenshot(path=os.path.join(SHOTS, 'palettes.png'))
-    check('no errors', not pg.errs, pg.errs[:3]); stop(srv)
+    check('no errors', not pg.errs, pg.errs[:3]); pg.close()
+    # Windows: the letters and the colours of the code are what they were in D403, only the ground is new
+    pw = page(br, srv.url, "Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'Win32' })"); ready(pw); open_file(pw, 'long.ts'); ev(pw, 'setTheme(11)'); ev(pw, 'setSyn(8)'); time.sleep(.4)
+    v = {k: pw.evaluate(INKED, q) for k, (q, _) in PARTS.items()}; h = pw.evaluate(INKED, '#hl')
+    check('«пыль» on Windows: the letters and their colours are not touched', h['sh'].startswith('rgba(0, 0, 0, 0.9) 0px -1px 0px') and [v[k]['c'] for k in ('text', 'bracket', 'comment')] == [[196, 188, 181], [150, 138, 130], [125, 112, 102]] and v['five']['c'][3] < .95 and not ev(pw, "document.documentElement.hasAttribute('data-light-mac')"), (h, v))
+    ev(pw, 'setSyn(0)'); c = pw.evaluate(INKED, '#hl .x')['c']; check('the same, the first palette', c == [138, 146, 149], c)
+    ev(pw, 'setEdH(EDH.length)'); time.sleep(.3); c = ev(pw, "getComputedStyle($('ed')).backgroundColor"); check('and the paper over the whole window', c == 'rgb(20, 23, 22)', c); stop(srv)
 done('dust_windows')

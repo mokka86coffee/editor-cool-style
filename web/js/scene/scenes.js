@@ -126,6 +126,7 @@ const toneAs = (s, to) => { const y = c => .2126 * c[0] ** 2.2 + .7152 * c[1] **
 for (const t of THEMES) {
   const s = TONES[t[0]] ? t[7][1] : [1, 3, 5].map(i => parseInt(t[1].slice(i, i + 2), 16) + 40), g = toneAs(s, [5, 8, 13]);
   t[8] = [g, toneAs(s, [8, 15, 24]), g]; t[9] = [toneAs(s, [11, 20, 32]), toneAs(s, [11, 31, 34])];
+  if (t[0] === 'пыль') t[8] = [t[7][0], t[7][0], t[7][0]];   // light: the same paper there as behind the scene, no black (own.css)
 }
 function slot(raw, len) { const n = Math.trunc(+raw); return Number.isInteger(n) && n >= 0 && n < len ? n : 0; }   // a stored index outside the list (-1, 1.5, junk) is the first item, so it cannot index off the array
 function clampIx(raw, len) { const n = Math.trunc(+raw); return Number.isFinite(n) ? Math.min(len - 1, Math.max(0, n)) : 0; }
@@ -145,7 +146,7 @@ function glScene(name) {
   if (name === scene) return;
   const p = glProgram(name); if (!p) return name === 'matter' ? undefined : glScene('matter');
   prog = p; scene = name; gl.useProgram(p); document.documentElement.dataset.scene = name; if (SC().own) document.documentElement.dataset.own = ''; else delete document.documentElement.dataset.own;
-  document.documentElement.toggleAttribute('data-light', !!SC().light); lightWindows(!!SC().light, LT_WIN);
+  document.documentElement.toggleAttribute('data-light', !!SC().light); document.documentElement.toggleAttribute('data-light-mac', !!SC().light && /Mac|iP/.test(navigator.platform)); lightWindows(!!SC().light, LT_WIN);
   const u = k => gl.getUniformLocation(p, k); uR = u('R'); uT = u('T'); uB = u('B'); uS = u('S'); uE = u('E'); uC = u('C'); uM = u('M'); uQ = u('Q'); uF = u('F'); uL = u('L'); uV = u('V');
   if (glSized) glUniforms();
 }
