@@ -19,6 +19,15 @@ const LIGHTS = {
       num: '150,190,210', strip: '#aab5b8', term: '#8a9294', cmd: '#c4cccd',                // before: the small numbers of the ruler; the bottom line; the terminal, its commands
     },
   },
+  origami: {
+    acc: [176, 64, 42], red: '#c4123c', tint: [.93, .885, .835], shade: [58, 44, 34], grid: '110,90,74', oc: { file: '140,122,108', up: '50,40,34' }, ink: '75,64,56',
+    css: {
+      paper: '#e8ddd0', veil: '240,231,220', 'veil-far': '234,223,210',
+      card: '243,235,225', line: '78,62,50', note: '#5c4d42', old: '#1c7a70',
+      full: '#20180e', pin: '#2b2115', 'pin-on': '#362a1c', rule: '255,146,124',
+      num: '190,165,140', strip: '#c6bbb3', term: '#99908a', cmd: '#b5b0ad',
+    },
+  },
 };
 let LT = null;                                                                             // the row of the light scene that is on, or was the last
 const LT_PROP = /^(--|color$|background|border|outline|box-shadow$|text-shadow$|fill$|stroke$|caret-color$|scrollbar-color$|text-decoration)/;

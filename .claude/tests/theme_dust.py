@@ -1,5 +1,5 @@
-# «пыль» (scene/dust.js): the third theme with an object of its own, and the only light one. It is in the list and turns on; the shader and the dust draw;
-# html[data-light] stands in it alone; the layers of the main screen are inverted, the object and the windows are not; the lights of the changed files,
+# «пыль» (scene/dust.js): the third theme with an object of its own, one of the light ones. It is in the list and turns on; the shader and the dust draw;
+# html[data-light] stands in the light themes alone; the layers of the main screen are inverted, the object and the windows are not; the lights of the changed files,
 # the name, GIT and COMMIT are round and beside the object; a save gathers the dust; no work while the scene is not seen.
 #   python3 .claude/tests/theme_dust.py
 from beacon_test import *
@@ -29,7 +29,7 @@ check('no colour of «пыль» is written outside its row of LIGHTS', row and 
 BIN = build()
 with browser() as br:
     srv = start(BIN, d); pg = page(br, srv.url); ready(pg); open_file(pg, 'saveFile.ts'); wait(pg, 'rd.lay && rd.chg.length === 5', 'the radar')
-    names = ev(pg, 'THEMES.map(t => t[0])'); check('«пыль» is in the list, right after «кольцо»', names[10:] == ['кольцо', 'пыль'], names)
+    names = ev(pg, 'THEMES.map(t => t[0])'); check('«пыль» is in the list, right after «кольцо»', names[10:12] == ['кольцо', 'пыль'], names)
     if 'пыль' not in names: done('theme_dust')
     on = []
     for i in range(len(names)): ev(pg, f'setTheme({i})'); time.sleep(.1); on.append(ev(pg, f"[{LIGHT}, {INV}('ed') || {INV}('side') || {INV}('tag')]"))

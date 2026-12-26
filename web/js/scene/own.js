@@ -37,7 +37,7 @@ function ownTick(t) {
   const dt = ownT ? Math.min(.1, Math.max(0, t - ownT)) : 0; ownT = t;
   ownG.clearRect(ownBox[0], ownBox[1], ownBox[2], ownBox[3]); S.draw(ownG, t, dt, ownSv(t));
 }
-function ownSaved() { if (!SC().own) return; ownAt = performance.now() / 1000; if (still) drawFrame(performance.now()); else kick(); }
+function ownSaved() { const S = SC(), t = performance.now() / 1000; if (!S.own) return; if (S.saved) S.saved(ownSv(t)); ownAt = t; if (still) drawFrame(performance.now()); else kick(); }
 // the name to the right of the object and GIT, COMMIT in one row under it; ЗАПРОСЫ ends the row where there is room for it, else it stands under GIT, so it
 // never moves or narrows the two. GIT gives way when the row is too wide; where there is no room
 // for it at all the answer is false, and placeTag (stage.js) puts them where the other themes have them
