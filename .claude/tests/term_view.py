@@ -143,6 +143,17 @@ def main():
           return { bad, cut }; })()""")
         check('150 random steps: the page is the end of the model, line by line', r['bad'] == [] and r['cut'] > 0, r)
         if os.environ.get('SHOT'): shots(pg, j, os.environ['SHOT'])
+        # ---- the place: a full terminal ends above the name of the file (or of the project) by the beacon, in both heights of the code area
+        j("(async () => { await mk(40, 12); v.feed('строка\\r\\n'.repeat(80)); await frames(6); })()"); got = []
+        for w, h in ((1920, 1080), (1440, 900)):
+            resize(pg, w, h)
+            for name in ('маяк', 'пыль'):
+                for i in (0, 1):
+                    j("([n, i]) => { setTheme(THEMES.findIndex(t => t[0] === n)); setEdH(i); }", [name, i]); time.sleep(.4)
+                    b = j("(() => { const t = document.getElementById('term'), r = t.getBoundingClientRect(); return [r.bottom, document.getElementById('tag').getBoundingClientRect().top, t.scrollHeight > t.clientHeight].map(x => typeof x === 'number' ? Math.round(x) : x); })()")
+                    got.append([w, name, j('EDH[edHi]'), *b])
+        check('a full terminal ends above the name by the beacon: an old theme and one with its own object, two windows, both heights', len(got) == 8 and all(full and low + 4 <= top for *_, low, top, full in got), got)
+        j("setEdH(0); setTheme(0)"); resize(pg, 1440, 900)
         j("v.stop()"); check('stop() leaves nothing', j("$$t('.tv, .tp').length") == 0)
         check('no errors on the page', pg.errs == [], pg.errs)
     done('term_view')
