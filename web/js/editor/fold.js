@@ -7,7 +7,7 @@
 // Beside a and n a block keeps where its hidden text is in doc: s — the offset of the first hidden line, len — its length, the last line break
 // included; so s - 1 is the end of the header and s + len the start of the row after the block. The list is the `folds` of the document d on
 // screen (docs.js), a new array at every change; foldDoc of a document out of sight is the text its folds were counted for.
-// Only foldToggle folds; the signs and the plates a mouse presses are in fold-mark.js. A file with a merge conflict is never folded: foldToggle refuses, and
+// Only foldClose folds: for a click (foldToggle) and after the formatter (foldBack); the signs and the plates a mouse presses are in fold-mark.js. A file with a merge conflict is never folded: foldClose refuses, and
 // cfBlocks (tools/conflict.js) opens all when the blocks come. The plan: Документация/Архитектура/Сворачивание кода — план.md. A layer over the
 // code stands at rowOf(line) * LH and reads the line under the mouse by lineOf; one that keeps its place has FOLD.ver in its key. Loaded before view.js,
 // whose draw() asks for the rows, and before conflict.js, which puts its own `value` over the one of here.
@@ -82,11 +82,31 @@ function foldEnd(i, far = Infinity) {
 // the hidden lines to the end of the header. The answer: whether anything changed
 function foldToggle(i) {
   foldCarry(); const b = foldAt(i); if (b) { foldOpen(b.s, b.s); draw(); return true; }
-  if (!cur || cfBlocks().length || i < 0 || i >= nLines || FOLD.list.some(b => i > b.a && i <= b.a + b.n)) return false;
-  const e = foldEnd(i); if (e < 0) return false;
-  const doc = ta.value, sel = [ta.selectionStart, ta.selectionEnd], dir = ta.selectionDirection, nb = { a: i, n: e - i - 1, s: starts[i + 1], len: starts[e] - starts[i + 1] };
-  FOLD.d = cur; foldList([...FOLD.list.filter(b => b.a < i || b.a >= e), nb].sort((x, y) => x.a - y.a)); FOLD.doc = doc;
-  foldPut(); foldSel(...sel, dir); draw(); return true;
+  if (!foldClose([i])) return false; draw(); return true;
+}
+function foldClose(lines) {                                                                // folds the blocks of these lines, those that can be; draws nothing
+  if (!cur || cfBlocks().length) return false; let l = FOLD.list;
+  for (const i of lines) {
+    if (i < 0 || i >= nLines || l.some(b => i >= b.a && i <= b.a + b.n)) continue; const e = foldEnd(i); if (e < 0) continue;
+    l = [...l.filter(b => b.a < i || b.a >= e), { a: i, n: e - i - 1, s: starts[i + 1], len: starts[e] - starts[i + 1] }].sort((x, y) => x.a - y.a);
+  }
+  if (l === FOLD.list) return false;
+  const doc = ta.value, sel = [ta.selectionStart, ta.selectionEnd], dir = ta.selectionDirection;
+  FOLD.d = cur; foldList(l); FOLD.doc = doc; foldPut(); foldSel(...sel, dir); return true;
+}
+// The formatter's text comes as an edit, and that opens what it touches: foldKeep remembers the headers before it, foldBack folds them again after it. A header above
+// or below the changed lines is found by its place; one among them by its text, the indent aside: of several alike the one of the same number, and when there are more
+// or fewer of them now, the nearest to where it would stand. A header the formatter wrote anew stays open
+function foldKeep() { return FOLD.list.length ? { was: ta.value, at: FOLD.list.map(b => b.a) } : null; }
+function foldBack(k) {
+  if (!k) return; const A = k.was.split('\n'), B = ta.value.split('\n'), m = Math.min(A.length, B.length); let p = 0, q = 0;
+  while (p < m && A[p] === B[p]) p++; while (q < m - p && A[A.length - 1 - q] === B[B.length - 1 - q]) q++;
+  const ea = A.length - q, eb = B.length - q, like = (L, t, e) => { const o = []; for (let i = p; i < e; i++) if (L[i].trim() === t) o.push(i); return o; };
+  foldClose(k.at.map(i => {
+    if (i < p) return i; if (i >= ea) return i + eb - ea;
+    const t = A[i].trim(), a = like(A, t, ea), b = like(B, t, eb), y = p + (i - p) * (eb - p) / (ea - p);
+    return a.length === b.length ? b[a.indexOf(i)] : b.length ? b.reduce((x, j) => Math.abs(j - y) < Math.abs(x - y) ? j : x) : -1;
+  }));
 }
 function foldOpen(p, q) {                                                                  // opens the blocks whose hidden text meets the places p…q of the document
   foldCarry(); const l = FOLD.list.filter(b => p >= b.s + b.len || q < b.s); if (l.length === FOLD.list.length) return;

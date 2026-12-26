@@ -79,7 +79,7 @@ async function fmtAsk(d, text) {
   if (typeof r.text !== 'string') return [now(), 'пустой ответ'];
   if (d !== cur || ta.value !== text) return [now(), 'текст изменился, пока шёл формат'];
   const v = ta.value, w = r.text, s0 = [ta.selectionStart, ta.selectionEnd];
-  swapText(w, (p, q) => [fmtCaret(v, w, p, q, s0[0]), fmtCaret(v, w, p, q, s0[1])], s0);   // history.js
+  swapText(w, (p, q) => [fmtCaret(v, w, p, q, s0[0]), fmtCaret(v, w, p, q, s0[1])], s0, true);   // history.js; true: what is folded stays folded
   reveal(); draw();
   return [ta.value, '', slow];
 }
