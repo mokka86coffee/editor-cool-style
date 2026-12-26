@@ -9,7 +9,9 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
@@ -261,12 +263,17 @@ func TestReqSendStopAndSecrets(t *testing.T) {
 		t.Fatal("the request did not come")
 	}
 	var cmd *exec.Cmd
-	termLive.Range(func(k, _ any) bool {
-		if c := k.(*exec.Cmd); len(c.Args) > 1 && reflect.DeepEqual(c.Args[1:], reqArgs()) {
-			cmd = c
+	for i := 0; i < 200 && cmd == nil; i++ { // startGroup lists it right after the start: the request may be here a moment before
+		if i > 0 {
+			time.Sleep(10 * time.Millisecond)
 		}
-		return cmd == nil
-	})
+		termLive.Range(func(k, _ any) bool {
+			if c := k.(*exec.Cmd); len(c.Args) > 1 && reflect.DeepEqual(c.Args[1:], reqArgs()) {
+				cmd = c
+			}
+			return cmd == nil
+		})
+	}
 	if cmd == nil {
 		t.Fatal("the running curl is not listed")
 	}
@@ -353,6 +360,60 @@ func TestReqSendDown(t *testing.T) {
 	}
 }
 
+// The settings of curl on this machine (~/.curlrc) have no say: they could write the answer with its cookies to the
+// disk or take the headers to another host.
+func TestReqSendCurlrc(t *testing.T) {
+	reqTestCurl(t)
+	dump := filepath.Join(t.TempDir(), "dump")
+	rc := "location\ndump-header = \"" + filepath.ToSlash(dump) + "\"\n"
+	for _, name := range []string{".curlrc", "_curlrc"} {
+		put(t, filepath.Join(os.Getenv("HOME"), name), rc)
+	}
+	var followed atomic.Int32
+	s := reqTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/login" {
+			followed.Add(1)
+			return
+		}
+		http.Redirect(w, r, "/login", http.StatusFound)
+	})
+	m := reqRun(context.Background(), reqQuery{URL: s.URL + "/x", Headers: [][2]string{{"Cookie", reqDemo}}})
+	if m["status"] != 302 || followed.Load() != 0 {
+		t.Errorf("followed %d: %v", followed.Load(), m)
+	}
+	if _, err := os.Stat(dump); !os.IsNotExist(err) {
+		t.Errorf("curl wrote a file: %v", err)
+	}
+}
+
+// What cannot be sent as it is, is refused before curl is started (there is none here): a method that is not one
+// word, and the bytes at which curl ends a line of its configuration or the whole of it.
+func TestReqSendRefused(t *testing.T) {
+	empty := t.TempDir()
+	t.Setenv("PATH", empty)
+	t.Setenv("SystemRoot", empty)
+	const u = "http://127.0.0.1:1/"
+	for _, m := range []string{"GET x", "GET\r", "GET\nX: 1", " ", "ПОСТ", "GET\x00"} {
+		if r := reqRun(context.Background(), reqQuery{Method: m, URL: u}); r["ok"] != true || r["down"] != reqBadMethod {
+			t.Errorf("method %q: %v", m, r)
+		}
+	}
+	for _, c := range []string{"\x00", "\x1a"} {
+		for name, q := range map[string]reqQuery{
+			"address": {URL: u + c + reqDemo}, "header": {URL: u, Headers: [][2]string{{"Cookie", "a" + c + reqDemo}}}, "body": {URL: u, Body: "a" + c + reqDemo},
+		} {
+			if r := reqRun(context.Background(), q); r["ok"] != true || r["down"] != reqBadByte {
+				t.Errorf("%s with %q: %v", name, c, r)
+			}
+		}
+	}
+	for _, m := range []string{"", "PATCH", "M-SEARCH"} {
+		if r := reqRun(context.Background(), reqQuery{Method: m, URL: u, Body: "a\r\n\tя"}); r["down"] != reqNoCurl {
+			t.Errorf("method %q: %v", m, r)
+		}
+	}
+}
+
 func TestReqSendConfig(t *testing.T) {
 	got := string(reqConfig(reqQuery{Method: "POST", URL: "https://example.test/a\"\nproxy = \"x", Insecure: true,
 		Headers: [][2]string{{"Cookie", "a\"b\\"}}, Body: "@f\r\n\t\"\\n"}))
@@ -366,7 +427,7 @@ func TestReqSendConfig(t *testing.T) {
 			t.Fatalf("default method: %s", reqConfig(c.q))
 		}
 	}
-	if a := strings.Join(reqArgs(), " "); a != "-sS -i --suppress-connect-headers --max-time 120 -K -" {
+	if a := strings.Join(reqArgs(), " "); a != "-q -sS -i --suppress-connect-headers --max-time 120 -K -" {
 		t.Fatalf("args: %s", a)
 	}
 }

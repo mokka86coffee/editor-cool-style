@@ -23,7 +23,7 @@ type server struct {
 	jar   string // the cookie's name, one per port: two servers on one machine must not sign each other out
 	hosts map[string]bool
 	label string // set when this server runs on another machine: the name it was reached by
-	far   bool   // the far end of 'beacon ssh': keeps no tasks or meetings, they stay where beacon ssh runs (kept.go)
+	far   bool   // the far end of 'beacon ssh': keeps no tasks, meetings, settings, coins or requests, they stay where beacon ssh runs (kept.go)
 	tmp   string // where a file is written before it replaces the real one; "" = next to that file
 
 	ses      sync.Mutex
@@ -113,6 +113,7 @@ func (c *conn) evict() {
 	_ = c.send(map[string]any{"ev": "session", "k": "moved"})
 	c.stopLive()
 	c.stopFmt()
+	c.stopReq()
 	c.stopTerm()
 	go c.closeShell() // the new tab does not wait for it
 	c.commitCancel()

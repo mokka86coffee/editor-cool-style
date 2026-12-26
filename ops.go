@@ -35,8 +35,8 @@ type request struct {
 	Prefix string          `json:"prefix"` // complete: the part of the name before the caret
 	Name   string          `json:"name"`   // completeApply: the chosen item's name, source and data as complete gave them
 	Source string          `json:"source"`
-	Data   json.RawMessage `json:"data"`
-	Items  json.RawMessage `json:"items"` // taskssave: the project's whole list of tasks; meetssave: the whole list of meetings; prefssave: the set of settings; coinssave: the positions of the coins
+	Data   json.RawMessage `json:"data"`  // reqsend: the request to send (reqQuery in reqsend.go)
+	Items  json.RawMessage `json:"items"` // taskssave: the project's whole list of tasks; meetssave: the whole list of meetings; prefssave: the set of settings; coinssave: the positions of the coins; reqssave: the requests and the logins of their sites
 	Cwd    string          `json:"cwd"`   // tcomplete: the terminal's folder as the page has it
 	Word   string          `json:"word"`  // tcomplete: the word to complete, unquoted
 	Kind   string          `json:"kind"`  // tcomplete: path, dir, branch, rbranch, npm or root
@@ -52,7 +52,8 @@ type request struct {
 
 	NoHook bool `json:"noHook"` // gitprep: "git commit --no-verify", the pre-commit and commit-msg hooks do not run
 
-	gen [2]int64 // termGen and commitGen of the socket when the request was read: see runSteps
+	gen    [2]int64 // termGen and commitGen of the socket when the request was read: see runSteps
+	reqGen int64    // the same for reqGen: see opReqSend
 }
 
 func fail(msg string) map[string]any { return map[string]any{"ok": false, "err": msg} }
@@ -320,6 +321,30 @@ var commands = map[string]command{
 	// items
 	"coinssave": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
 		return s.coinsSave(r)
+	}},
+
+	// ---------- the window of requests (reqs.go) ----------
+
+	// no fields
+	"reqs": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.reqsGet()
+	}},
+	// items
+	"reqssave": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.reqsSave(r)
+	}},
+	// text
+	"reqcurl": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return opReqCurl(r)
+	}},
+	// data
+	"reqsend": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return opReqSend(c, r)
+	}},
+	// no fields
+	"reqstop": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		c.stopReq()
+		return map[string]any{"ok": true}
 	}},
 }
 

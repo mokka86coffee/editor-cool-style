@@ -41,6 +41,9 @@ type conn struct {
 	fmtStop func() // stops the formatter in progress, if any
 	fmtSeq  int64
 
+	reqStop func() // stops the request of the requests window in progress, if any (reqs.go)
+	reqGen  int64  // how many times stopReq was called
+
 	termStop   func()        // stops the terminal command in progress, if any
 	commitStop func()        // the same for a commit
 	commitDir  string        // where the waiting git editor looks for the message
@@ -96,6 +99,7 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 	defer s.leave(c)
 	defer c.stopLive()
 	defer c.stopFmt()
+	defer c.stopReq()
 	defer c.closeShell()
 	defer c.stopTerm()
 	defer c.commitCancel()
@@ -112,7 +116,7 @@ func (s *server) serveWS(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		c.mu.Lock() // here, in the order of arrival, not in the goroutine of a slow op
-		req.gen = [2]int64{c.termGen, c.commitGen}
+		req.gen, req.reqGen = [2]int64{c.termGen, c.commitGen}, c.reqGen
 		c.mu.Unlock()
 		if commands[req.Op].turn == beside { // must not hold up what is asked next on this connection: a fetch can wait on the network for most of a minute
 			go func(req request) {

@@ -2,8 +2,8 @@ package main
 
 // Sends one request of the requests window with the curl of this machine. The
 // whole request (address, method, headers, body) goes to curl through its
-// standard input as a configuration ("-K -"): the arguments are always the
-// same, and no value of the request is put into them, into the environment,
+// standard input as a configuration ("-K -"), and the settings of curl on the
+// machine (curlrc) are not read ("-q"): the arguments are always the same, and no value of the request is put into them, into the environment,
 // into a file or into the log. Redirects are not followed, a packed answer is
 // not asked for, cookies of the answer are not kept.
 
@@ -26,6 +26,9 @@ const (
 	reqNoCurl = "на этой машине нет curl"
 	reqBadURL = "адрес должен начинаться с http:// или https://"
 	reqLate   = "сайт не ответил вовремя"
+
+	reqBadMethod = "метод — одно слово латинскими буквами"
+	reqBadByte   = "в запросе есть служебный знак (код 0 или 26), так он не уйдёт"
 )
 
 var reqWait = 125 * time.Second // a little longer than curl's own --max-time; the tests shorten it
@@ -53,8 +56,11 @@ func reqProg() string {
 	return ""
 }
 
+// reqArgs are the arguments of curl, the same for every request. -q has to be
+// the first: a curlrc could follow redirects with the login in the headers,
+// add an address or write the answer or a trace to the disk.
 func reqArgs() []string {
-	return []string{"-sS", "-i", "--suppress-connect-headers", "--max-time", "120", "-K", "-"}
+	return []string{"-q", "-sS", "-i", "--suppress-connect-headers", "--max-time", "120", "-K", "-"}
 }
 
 var reqQuote = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\r", `\r`, "\t", `\t`)
@@ -112,6 +118,18 @@ func reqToken(s string) bool {
 	return s != ""
 }
 
+// broken tells whether the request has a byte at which curl would stop reading
+// the line of its configuration (0) or, on Windows, the whole of it (Ctrl+Z).
+func (q reqQuery) broken() bool {
+	const bad = "\x00\x1a"
+	for _, h := range q.Headers {
+		if strings.ContainsAny(h[1], bad) {
+			return true
+		}
+	}
+	return strings.ContainsAny(q.URL, bad) || strings.ContainsAny(q.Body, bad)
+}
+
 // headBuf keeps the first max bytes of what is written; at the first byte past
 // them it calls over. (cappedBuf keeps nothing then, and here the start is wanted.)
 type headBuf struct {
@@ -148,6 +166,12 @@ func reqRun(ctx context.Context, q reqQuery) map[string]any {
 	q.URL = strings.TrimSpace(q.URL)
 	if u := strings.ToLower(q.URL); !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
 		return reqDown(reqBadURL) // curl would read a file:// address, too
+	}
+	if q.Method != "" && !reqToken(q.Method) {
+		return reqDown(reqBadMethod)
+	}
+	if q.broken() {
+		return reqDown(reqBadByte)
 	}
 	prog := reqProg()
 	if prog == "" {

@@ -298,8 +298,8 @@ func sshMain(args []string) {
 }
 
 // sshFront is what the page of 'beacon ssh' talks to on this machine, at 127.0.0.1:port: POST
-// /tasks, /meets, /prefs and /coins it answers itself (keptHTTP in kept.go), so the tasks stay on this machine under
-// the key of host and the folder's name and the meetings, the settings and the positions of the coins are this machine's own; everything else, the socket included, goes on unchanged through the tunnel to
+// /tasks, /meets, /prefs, /coins and /reqs it answers itself (keptHTTP in kept.go), so the tasks stay on this machine under
+// the key of host and the folder's name and the meetings, the settings, the positions of the coins and the requests are this machine's own; everything else, the socket included, goes on unchanged through the tunnel to
 // the far server (far), with the page's own Host, so its checks and cookie stay as they are. token
 // is the far server's cookie value ("" until it has printed it): the page's cookie is checked
 // against it. When the tunnel is not there the page's connection is dropped, as with no server.
@@ -311,7 +311,7 @@ func sshFront(port int, host string, far *url.URL, token func() string) http.Han
 		ErrorHandler: func(http.ResponseWriter, *http.Request, error) { panic(http.ErrAbortHandler) },
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/tasks" || r.URL.Path == "/meets" || r.URL.Path == "/prefs" || r.URL.Path == "/coins" {
+		if r.URL.Path == "/tasks" || r.URL.Path == "/meets" || r.URL.Path == "/prefs" || r.URL.Path == "/coins" || r.URL.Path == "/reqs" {
 			keptHTTP(w, r, hosts, jar, token(), host)
 			return
 		}
