@@ -1,6 +1,6 @@
 'use strict';
 // ---- typing ----
-function insert(text) { ta.focus({ preventScroll: true }); if (!document.execCommand('insertText', false, text)) { ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); } }
+function insert(text) { ta.focus({ preventScroll: true }); foldTouch(); if (!document.execCommand('insertText', false, text)) { ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); } }
 const PAIR = { '(': ')', '[': ']', '{': '}' };
 const CLOSE = { ...PAIR, '"': '"', "'": "'", '`': '`' };   // what each opener pairs with: a quote closes with itself
 const single = (c, before) => CLOSE[c] === c && (/[\p{L}\p{N}_\\]/u.test(before || '') || before === c);   // a quote after a letter (don't), a backslash or the same quote is not an opening one

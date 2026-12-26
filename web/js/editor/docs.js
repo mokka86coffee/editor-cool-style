@@ -23,7 +23,7 @@ function show(d) {
   rescan(); edBody.scrollTop = d ? d.scroll[0] : 0; edBody.scrollLeft = d ? d.scroll[1] : 0; draw(); paintTabs(); paintTag(); paintLive(); if (d && $('pal').hidden) ta.focus({ preventScroll: true });
   if (d && d.headStale) headFetch(d);                                                       // HEAD moved while the tab was out of sight (history.js)
 }
-function addDoc(path, text, mtime, crlf) { const d = { path, text, saved: text, mtime, crlf, sel: [0, 0], scroll: [0, 0], dirty: false, conflict: false, unit: unitOf(text), last: text, hist: [], redo: [], marks: null, head: undefined }; docs.set(path, d); order.push(d); return d; }
+function addDoc(path, text, mtime, crlf) { const d = { path, text, saved: text, mtime, crlf, sel: [0, 0], scroll: [0, 0], dirty: false, conflict: false, unit: unitOf(text), last: text, hist: [], redo: [], folds: [], marks: null, head: undefined }; docs.set(path, d); order.push(d); return d; }
 const opening = new Set();                                                                  // a second open of the same path before the first answer must not add a second tab
 // quiet: a status line for a file that cannot be opened, in place of the error. The answer: whether the file is now the current one.
 async function openFile(path, quiet) {
