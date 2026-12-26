@@ -66,7 +66,7 @@ function bmMark() {                                                             
   if (bmStarts !== starts || bmAt !== ta.selectionStart + ':' + ta.selectionEnd || bmLang !== lang) { bmStarts = starts; bmAt = ta.selectionStart + ':' + ta.selectionEnd; bmLang = lang; bmPair = bmFind(); }
   const was = bmOn; bmOn = [];
   for (const [i, c] of bmPair || []) {
-    const le = hl.children[i - hlTop]; if (!le || i < hlTop) continue;
+    const r = rowOf(i), le = hl.children[r - hlTop]; if (!le || lineOf(r) !== i) continue;       // a bracket in a folded block is not seen (fold.js)
     const w = document.createTreeWalker(le, NodeFilter.SHOW_TEXT); let n, k = 0;
     while ((n = w.nextNode()) && k + n.data.length <= c) k += n.data.length;
     const e = n && n.parentElement;

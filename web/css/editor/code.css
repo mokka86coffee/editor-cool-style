@@ -27,13 +27,14 @@ html.edfull #tag { position: fixed; z-index: 7; left: auto !important; top: auto
 .ed-body { margin-left: calc(-1 * var(--gut, 22px)); padding-left: var(--gut, 22px); }
 #nums { --u: calc(var(--lh, 18px) / 24); --tk: 1px; position: absolute; left: calc(-1 * var(--gut, 22px)); top: 0; width: var(--gut, 22px); pointer-events: none; user-select: none; -webkit-user-select: none;
   font: 400 10px/var(--lh, 18px) var(--mono); font-variant-numeric: tabular-nums; letter-spacing: .04em; white-space: pre; text-align: right; }
-/* the still part, only as high as the blocks of lines in view (from line --a0): the ticks are its background; the 15 lines around the caret (--c) are cut out, .n stand there */
-#nums .rs { --t: calc(var(--a0) * var(--lh)); --on: color-mix(in srgb, var(--hot) 45%, transparent); --y: calc((var(--c) - var(--a0) - 7) * var(--lh)); --y2: calc(var(--y) + 15 * var(--lh));
+/* the still part, only as high as the blocks of lines in view (from row --a0; --p: the lines folded above it): the ticks are its background; the 15 lines around the caret (--c) are cut out, .n stand there */
+#nums .rs { --t: calc(var(--a0) * var(--lh)); --tp: calc((var(--a0) + var(--p, 0)) * var(--lh)); --on: color-mix(in srgb, var(--hot) 45%, transparent); --y: calc((var(--c) - var(--a0) - 7) * var(--lh)); --y2: calc(var(--y) + 15 * var(--lh));
   position: absolute; left: 0; right: calc(var(--u) * 8); top: var(--t);
-  background: linear-gradient(transparent calc(9 * var(--lh) + var(--lhm)), var(--hot) 0 calc(9 * var(--lh) + var(--lhm) + var(--tk)), transparent 0) right 0 top calc(-1 * var(--t)) / calc(var(--u) * 20) calc(10 * var(--lh)) repeat-y,
-    linear-gradient(transparent calc(4 * var(--lh) + var(--lhm)), var(--on) 0 calc(4 * var(--lh) + var(--lhm) + var(--tk)), transparent 0) right calc(var(--u) * 6) top calc(-1 * var(--t)) / calc(var(--u) * 6) calc(5 * var(--lh)) repeat-y,
+  background: linear-gradient(transparent calc(9 * var(--lh) + var(--lhm)), var(--hot) 0 calc(9 * var(--lh) + var(--lhm) + var(--tk)), transparent 0) right 0 top calc(-1 * var(--tp)) / calc(var(--u) * 20) calc(10 * var(--lh)) repeat-y,
+    linear-gradient(transparent calc(4 * var(--lh) + var(--lhm)), var(--on) 0 calc(4 * var(--lh) + var(--lhm) + var(--tk)), transparent 0) right calc(var(--u) * 6) top calc(-1 * var(--tp)) / calc(var(--u) * 6) calc(5 * var(--lh)) repeat-y,
     linear-gradient(transparent var(--lhm), var(--on) 0 calc(var(--lhm) + var(--tk)), transparent 0) right 0 top 0 / calc(var(--u) * 6) var(--lh) repeat-y;
   clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 0 var(--y), 100% var(--y), 100% var(--y2), 0 var(--y2), 0 var(--y)); }
+#nums .rs.fd { background: linear-gradient(transparent var(--lhm), var(--on) 0 calc(var(--lhm) + var(--tk)), transparent 0) right 0 top 0 / calc(var(--u) * 6) var(--lh) repeat-y; }   /* a folded block inside: no even step of fives (numsPut, view.js) */
 #nums .rs span { position: absolute; top: 0; right: calc(var(--u) * 30); }
 #nums .t5 { font-size: calc(var(--u) * 11.5); color: rgba(150,190,210,.5); } #nums .t10 { font-size: calc(var(--u) * 13); color: rgba(200,228,240,.75); }
 /* the bend. Only transforms move (.28s), so a step of the caret lays nothing out: `translate` puts a node on its line at once, `transform` bends it; the lengths and the sizes are scales */
@@ -43,6 +44,7 @@ html.edfull #tag { position: fixed; z-index: 7; left: auto !important; top: auto
 #nums .n b { position: absolute; top: 0; right: calc(var(--u) * 30); font-weight: 400; font-size: calc(var(--u) * 20); transform-origin: 100% 50%; transform: translateX(var(--x)) scale(var(--s)); }
 #nums .m5 { --k: calc((12 + var(--n) * 5) / 33); --s: calc((11.5 + var(--n) * 2) / 20); color: rgba(150,190,210,calc(.5 + var(--n) * .4)); }
 #nums .m10 { --k: calc(20 / 33); --s: calc((13 + var(--n) * 2) / 20); color: rgba(200,228,240,calc(.75 + var(--n) * .25)); } #nums .m10::after { background: var(--hot); }
+#nums .mf { --s: calc((11.5 + var(--n) * 2) / 20); color: rgba(150,190,210,calc(.5 + var(--n) * .4)); }   /* a number at a folded block: the size of a five, the tick of a plain line */
 #nums .cur { --k: 1; --s: 1; --x: calc(var(--u) * -12); color: #fff; text-shadow: 0 0 8px var(--hot), 0 0 3px var(--hot); }
 #nums .cur::after { height: 2px; margin-top: -1px; background: linear-gradient(90deg, #fff, var(--hot)); box-shadow: 0 0 8px var(--hot); }
 #rim, #nums .n, #nums .n b, #nums .n::after { transition: transform .28s cubic-bezier(.2,.8,.2,1); }

@@ -7,9 +7,9 @@
 // Beside a and n a block keeps where its hidden text is in doc: s — the offset of the first hidden line, len — its length, the last line break
 // included; so s - 1 is the end of the header and s + len the start of the row after the block. The list is the `folds` of the document d on
 // screen (docs.js), a new array at every change; foldDoc of a document out of sight is the text its folds were counted for.
-// Only foldToggle folds, and nothing on the page calls it yet (Ш2 of the plan, Документация/Архитектура/Сворачивание кода — план.md): the rows
-// of the screen do not know of the blocks before Ш3. Loaded before view.js, whose draw() asks for the rows, and before conflict.js, which puts
-// its own `value` over the one of here.
+// Only foldToggle folds, and nothing on the page calls it yet (Ш3 of the plan, Документация/Архитектура/Сворачивание кода — план.md): the lines, the
+// ruler, the brackets and the minimap know of the blocks, the other layers over the code do not before Ш4. Loaded before view.js, whose draw() asks
+// for the rows, and before conflict.js, which puts its own `value` over the one of here.
 const FOLD = { list: [], ver: 0, doc: '', nat: '', moves: 0, d: null };
 // a line of the document ↔ a row of the screen, both from 0; a hidden line has the row of its header
 function rowOf(i) {
@@ -36,8 +36,8 @@ function foldNatAt(x) {                                                         
   return x - hid;
 }
 function foldList(l) {
-  if (l.length !== FOLD.list.length || l.some((b, i) => b.a !== FOLD.list[i].a || b.n !== FOLD.list[i].n)) FOLD.ver++;
-  FOLD.list = l; if (FOLD.d) FOLD.d.folds = l;
+  const was = FOLD.ver; if (l.length !== FOLD.list.length || l.some((b, i) => b.a !== FOLD.list[i].a || b.n !== FOLD.list[i].n)) FOLD.ver++;
+  FOLD.list = l; if (FOLD.d) FOLD.d.folds = l; if (was !== FOLD.ver) edHeight();
 }
 // The blocks after [p, e) of the text `was` is replaced with ins: those below are moved, those the change touches are gone. A line break put in
 // at the end of a header touches the block too: the hidden lines would hang on another line

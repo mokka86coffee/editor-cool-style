@@ -121,9 +121,11 @@ function mapDgGo(line, col) {                                                   
 }
 // the part on screen: moved, never painted. The scroll is the one `draw()` has read (drawTop, editor/view.js), the code area's height (B) is the one
 // `mapSize` keeps from the ResizeObserver: reading scrollTop or clientHeight right after `draw()` rewrote the highlight would force a layout on every keystroke and scroll frame. Scrolled to the end, the frame's bottom is
-// the last line's dot, so it stays inside the strip, which is shorter than the code area
+// the last line's dot, so it stays inside the strip, which is shorter than the code area. The strip shows the whole file, folded lines too (fold.js):
+// the frame goes from the line of the top row to that of the bottom one
 function mapFrame() {
-  const p = mmap.pitch, top = MAP_PAD + drawTop / LH * p, h = Math.max(4, mmap.B / LH * p);
+  const p = mmap.pitch, r0 = drawTop / LH, r1 = r0 + mmap.B / LH, hid = r => lineOf(r) - r;       // hid: the lines hidden above row r
+  const top = MAP_PAD + (r0 + hid(Math.floor(r0))) * p, h = Math.max(4, (mmap.B / LH + hid(Math.ceil(r1) - 1) - hid(Math.floor(r0))) * p);
   const a = Math.max(0, Math.min(mmap.H - 4, top)), b = Math.min(mmap.H, Math.max(a + 4, top + h));
   mapBox.style.transform = `translateY(${a}px)`; mapBox.style.height = (b - a) + 'px';
 }
@@ -147,8 +149,8 @@ function mapLayout() {                                                          
 }
 // pointer: a click puts the clicked line in the middle of the readable part, a drag keeps scrolling, also outside the strip; no text selection starts from here
 function mapGo(e) {
-  const r = mapCv.getBoundingClientRect(), i = Math.max(0, Math.min(mmap.n - 1, (e.clientY - r.top - MAP_PAD) / mmap.pitch - .5));
-  edBody.scrollTop = (i + .5) * LH - mmap.H / 2;
+  const r = mapCv.getBoundingClientRect(), i = Math.max(0, Math.min(mmap.n - 1, (e.clientY - r.top - MAP_PAD) / mmap.pitch - .5)), l = Math.floor(i + .5);
+  edBody.scrollTop = (i + .5 - l + rowOf(l)) * LH - mmap.H / 2;                            // a folded line: its header
 }
 mapEl.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault();
   const bk = e.target.closest && e.target.closest('.mdg'); if (bk) { mapDgGo(+bk.dataset.line, +bk.dataset.col); return; }   // a beacon: to its line, no scroll drag
