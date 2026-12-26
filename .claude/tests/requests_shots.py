@@ -23,10 +23,10 @@ binary = build(); srv = start(binary, project(), home=tempfile.mkdtemp(prefix='h
 with browser() as br:
     def state(items):
         os.makedirs(os.path.dirname(FILE), exist_ok=True); json.dump([{'v': 1, 'sites': [{'origin': s, 'headers': LOGIN} for s in (API, PORTAL)], 'items': items, 'last': items[0]['id'] if items else ''}], open(FILE, 'w', encoding='utf-8'), ensure_ascii=False)
-        pg = page(br, srv.url); ready(pg); open_file(pg, 'app.ts'); pg.evaluate(STUB); pg.evaluate('rqOpen()'); wait(pg, "!$('rq').hidden", 'the window'); pg.wait_for_timeout(500); return pg
+        pg = page(br, srv.url); ready(pg); open_file(pg, 'app.ts'); pg.evaluate(STUB); pg.evaluate('rqOpen()'); wait(pg, "!$('rq').hidden", 'the window'); wait(pg, "$('rqFx').width > 0 && getComputedStyle($('rq')).opacity === '1'", 'the first frames', 30); pg.wait_for_timeout(300); return pg
     def send(pg, a): pg.evaluate('a => { window.__ans = a; }', a); pg.click('#rqGo'); a and wait(pg, '!RQ.sending', 'the answer'); pg.mouse.move(1430, 890)
     def snap(pg, name, close=True):
-        pg.wait_for_timeout(250); shot(pg, 'REQ_SHOTS', name + '.png'); check(name, not pg.errs, pg.errs); close and pg.context.close()
+        pg.wait_for_timeout(1900); shot(pg, 'REQ_SHOTS', name + '.png'); check(name, not pg.errs, pg.errs); close and pg.context.close()
     snap(state([]), '1')
     pg = state([]); pg.focus('#rqCurl0'); pg.evaluate("t => { const d = new DataTransfer(); d.setData('text/plain', t); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }", f"curl '{API}/v1/orders' " + ' '.join(f"-H '{n}: {v}'" for n, v in some[0]['headers'] + LOGIN) + f" --data-raw '{BODY}'")
     wait(pg, "!$('rqReq').hidden", 'the request'); snap(pg, '2')

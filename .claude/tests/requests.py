@@ -6,8 +6,9 @@ import http.server, json, select, socket, stat, threading
 from beacon_test import *
 
 PROBE = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'meter', 'probe.js'), encoding='utf-8').read()
-# window.__own: listeners on window and document and timers and frames asked for from requests.js
-MINE = """;(() => { window.__own = []; const mine = w => { if ((new Error().stack || '').includes('requests.js')) __own.push(w); };
+# window.__own: listeners on window and document and timers and frames asked for from requests.js and requests-light.js
+MINE = r""";(() => { window.__own = []; const mine = w => { if (/\/requests(-light)?\.js/.test(new Error().stack || '')) __own.push(w); };
+  window.__live = {}; for (const t of [window, document]) for (const [k, d] of [['addEventListener', 1], ['removeEventListener', -1]]) { const f = t[k]; t[k] = function (n, ...r) { if (/\/requests(-light)?\.js/.test(new Error().stack || '')) __live[n] = (__live[n] || 0) + d; return f.call(t, n, ...r); }; }   // its listeners on window and document that are on now
   for (const t of [window, document]) { const a = t.addEventListener; t.addEventListener = function (n, ...r) { mine('listener ' + n); return a.call(t, n, ...r); }; }
   for (const n of ['setTimeout', 'setInterval', 'requestAnimationFrame']) { const f = window[n]; window[n] = function (...r) { mine(n); return f.apply(window, r); }; }
   window.__ph = 0; for (const [k, d] of [['addEventListener', 1], ['removeEventListener', -1]]) { const f = window[k]; window[k] = function (t, ...r) { if (t === 'pagehide' && (new Error().stack || '').includes('requests.js')) __ph += d; return f.call(window, t, ...r); }; }   // its listeners of leaving the page
@@ -76,6 +77,9 @@ def until(f, t=5):
         if f(): return True
         time.sleep(.05)
     return False
+def lit(pg, box, cond='true'):
+    """How many points of the canvas of the light are not empty in box, [x, y, w, h] on the screen, and fit cond, of r, g, b."""
+    return pg.evaluate("([box, cond]) => { const c = document.getElementById('rqFx'); if (!c || !c.width) return 0; const o = c.getBoundingClientRect(), k = c.width / o.width, [x, y, w, h] = eval(box), d = c.getContext('2d').getImageData((x - o.left) * k, (y - o.top) * k, w * k, h * k).data; let n = 0; for (let i = 3; i < d.length; i += 4) { const [r, g, b] = [d[i - 3], d[i - 2], d[i - 1]]; if (d[i] && eval(cond)) n++; } return n; }", [box, cond])
 STAT = "(b => b ? b.textContent + ' ' + b.className : '')(document.querySelector('#rqAnsIn .stat b'))"
 BIG = "((document.querySelector('#rqAnsIn .none') || {}).textContent || '')"
 def go(pg, path, want, cond=None):
@@ -89,8 +93,10 @@ with browser() as br:
     check('closed: nothing asked, no timers, no listeners on the window', ops(pg, 'reqs') == 0 and pg.evaluate('__own') == [], pg.evaluate('__own'))
 
     # 1: empty
-    opened(pg); pg.wait_for_timeout(400); check('the size and the columns of the mock-up', pg.evaluate("['rqWin', 'rqTop', 'rqSide'].map(i => (r => [r.width, r.height].map(Math.round).join('x'))(document.getElementById(i).getBoundingClientRect())).join(' ')") == '1280x790 1278x44 230x744')
-    check('empty: the big field has the focus, no columns', ev(pg, "document.activeElement === $('rqCurl0') && $('rqReq').hidden && $('rqAns').hidden && !$('rqZero').hidden")); check('one reading', ops(pg, 'reqs') == 1)
+    opened(pg); pg.wait_for_timeout(400); check('the size and the columns of the mock-up', pg.evaluate("['rqWin', 'rqTop', 'rqSide'].map(i => (r => [r.width, r.height].map(Math.round).join('x'))(document.getElementById(i).getBoundingClientRect())).join(' ')") == '1280x790 1278x46 252x742')
+    check('four columns: 252, the request, 190, the answer', ev(pg, "getComputedStyle($('rqCols')).gridTemplateColumns") == '252px 418px 190px 418px', ev(pg, "getComputedStyle($('rqCols')).gridTemplateColumns"))
+    waits(pg, "$('rqFx').width > 0", 'the first frame', 20); check('empty: the light is drawn over the field', lit(pg, "(r => [r.left + r.width / 2 - 80, r.top - 200, 160, 160])($('rqCurl0').getBoundingClientRect())") > 500)
+    check('empty: the big field has the focus, no columns', ev(pg, "document.activeElement === $('rqCurl0') && $('rqReq').hidden && $('rqMid').hidden && $('rqAns').hidden && !$('rqZero').hidden")); check('one reading', ops(pg, 'reqs') == 1)
     pg.wait_for_timeout(400)
     paste(pg, 'rqCurl0', 'wget something'); check('no cURL: said so, the text stays', waits(pg, "/это не похоже на cURL/.test($('rqBad0').textContent) && $('rqCurl0').value === 'wget something'", 'the message'))
     pg.keyboard.type('x'); check('typing takes the message away', ev(pg, "$('rqBad0').textContent === ''"))
@@ -161,6 +167,22 @@ with browser() as br:
     pg.fill('#rqName', 'x'); pg.keyboard.press('Escape'); time.sleep(.6); pg.evaluate('__own.length = 0; __m.take()'); time.sleep(3); t = pg.evaluate('__m.take()')
     check('closed: nothing of it runs', pg.evaluate('__own') == [] and not [k for k in (*t['timer'], *t['raf']) if 'requests.js' in k], t['timer']); pg.context.close()
 
+    # the light of the window: a canvas that is drawn once per event, and by frames only on the way and for 1.6 s after an answer (it comes from the page here)
+    pg = page(br, srv.url, init=MINE); ready(pg); live = lambda: {k: v for k, v in pg.evaluate('__live').items() if v}; raf = lambda: pg.evaluate("__own.filter(w => w === 'requestAnimationFrame').length")
+    pg.evaluate("(() => { const c = call; call = (op, a) => op === 'reqsend' ? new Promise(f => setTimeout(() => f({ ok: true, status: 200, ms: 5, size: 9, headers: [], body: '{\"a\": 1,\"b\": 2}' }), 1500)) : op === 'reqstop' ? Promise.resolve({ ok: true }) : c(op, a); })()")
+    was = live(); check('closed: nothing listens on the window or the document', was == {}, was); opened(pg); pg.wait_for_timeout(500); check('open: they are there', {'resize', 'selectionchange', 'pagehide'} <= set(live()), live())
+    b = ev(pg, "(r => [r.width, r.height, getComputedStyle($('rqGo')).borderRadius])($('rqGo').getBoundingClientRect())"); check('the button is a circle of 136 between the request and the answer', b == [136, 136, '50%'] and ev(pg, "$('rqMid').contains($('rqGo')) && $('rqGoT').textContent") == 'Отправить', b)
+    c = ev(pg, "(c => [c.width, c.height, $('rqCols').clientWidth, $('rqCols').clientHeight, getComputedStyle(c).pointerEvents])($('rqFx'))"); check('the canvas is of the size of the columns and takes no clicks', c[:2] == c[2:4] and c[4] == 'none', c)
+    mid = "(r => [r.left - 60, r.top, 50, r.height])($('rqGo').getBoundingClientRect())"; ans = "(r => [r.right + 4, r.top - 200, 90, 400])($('rqGo').getBoundingClientRect())"
+    check('threads go from the lines of the body to the button', lit(pg, mid) > 100); check('the row shown has a branch', lit(pg, "(r => [r.left + 20, r.top, 34, r.height])(document.querySelector('#rqList .row.on').getBoundingClientRect())") > 50)
+    pg.mouse.move(1300, 760); pg.wait_for_timeout(300); pg.evaluate('__own.length = 0'); pg.wait_for_timeout(1000); check('at rest: not one frame', raf() == 0, raf())
+    pg.evaluate("$('rqBody').dispatchEvent(new Event('scroll'))"); pg.wait_for_timeout(400); check('a scroll: one frame', raf() == 1, raf()); pg.evaluate('__own.length = 0'); pg.hover('#rqGo'); pg.wait_for_timeout(500); check('the mouse over the button: one frame', raf() == 1, raf())
+    was = lit(pg, ans, 'g > r + 20'); pg.evaluate('__own.length = 0'); pg.click('#rqGo'); pg.wait_for_timeout(1100); n = raf(); check('on the way frames go', n > 3, n); wait(pg, '!RQ.sending', 'the answer'); pg.evaluate('__own.length = 0'); pg.wait_for_timeout(1000); check('and after the answer', raf() > 2, raf())
+    pg.wait_for_timeout(1000); pg.evaluate('__own.length = 0'); pg.wait_for_timeout(1000); check('two seconds after the answer: not one', raf() == 0, raf()); check('threads go from the button to the answer', lit(pg, ans, 'g > r + 20') > was + 100, [was, lit(pg, ans, 'g > r + 20')])
+    pg.click('#rqGo'); pg.wait_for_timeout(200); pg.click('#rqGo'); pg.wait_for_timeout(200); pg.evaluate('__own.length = 0'); pg.wait_for_timeout(500); check('«СТОП»: they end at once', raf() == 0 and pg.evaluate('!RQ.sending'), raf())
+    pg.click('#rqGo'); pg.wait_for_timeout(200); pg.keyboard.press('Escape'); pg.wait_for_timeout(100); pg.evaluate('__own.length = 0'); pg.wait_for_timeout(1500); check('closed on the way: no frames, no listeners, no memory of the canvas', pg.evaluate('__own') == [] and live() == {} and ev(pg, "$('rqFx').width") == 0, [pg.evaluate('__own'), live()])
+    pg.evaluate("dispatchEvent(new Event('resize'))"); check('closed: a resize asks for nothing', raf() == 0); check('no errors of the light', not pg.errs, pg.errs); pg.context.close()
+
     # ---- sending, to the made-up site ----
     pg = page(br, srv.url, init=OPS + MINE); ready(pg); pg.context.grant_permissions(['clipboard-read', 'clipboard-write']); open_file(pg, 'app.ts'); opened(pg)
     for r in range(pg.locator('#rqList .row').count()): x = pg.locator('#rqList .row').first; x.hover(); x.locator('.del').click(); x.locator('.del').click()
@@ -180,9 +202,9 @@ with browser() as br:
     check('the counter is gone with the answer', pg.evaluate('__iv.size') == 0 and ev(pg, "$('rqSec').hidden"))
 
     # 3: on its way, «СТОП»
-    pg.fill('#rqUrl', SITE + '/slow'); pg.click('#rqGo'); check('sent: the button is «Стоп», the seconds run, the answer before is dimmed', waits(pg, "$('rqGo').textContent === 'Стоп' && !$('rqSec').hidden && /^0,[3-9] с$/.test($('rqSec').textContent)", 'the seconds') and until(lambda: ev(pg, "getComputedStyle($('rqAnsIn')).opacity") == '0.34') and ev(pg, "$('rqAnsBody').textContent") == b)
+    pg.fill('#rqUrl', SITE + '/slow'); pg.click('#rqGo'); check('sent: the button is «Стоп», the seconds run, the answer before is dimmed', waits(pg, "$('rqGoT').textContent === 'Стоп' && !$('rqSec').hidden && $('rqGo').contains($('rqSec')) && /^0,[3-9]$/.test($('rqSec').textContent)", 'the seconds') and until(lambda: ev(pg, "getComputedStyle($('rqAnsIn')).opacity") == '0.3') and ev(pg, "$('rqAnsBody').textContent") == b)
     check('one interval while it runs', pg.evaluate('__iv.size') == 1); until(lambda: HITS[-1]['path'] == '/slow'); n = len(HITS); pg.click('#rqGo')
-    check('«СТОП»: at once as before, the old answer is bright', ev(pg, "$('rqGo').textContent === 'Отправить' && $('rqSec').hidden && !$('rqWin').classList.contains('sending') && $('rqAnsBody').textContent") == b and pg.evaluate('__iv.size') == 0)
+    check('«СТОП»: at once as before, the old answer is bright', ev(pg, "$('rqGoT').textContent === 'Отправить' && $('rqSec').hidden && !$('rqWin').classList.contains('sending') && $('rqAnsBody').textContent") == b and pg.evaluate('__iv.size') == 0)
     check('curl is gone', until(lambda: len(GONE) == 1) and ops(pg, 'reqstop') == 1, GONE); time.sleep(.6); check('and nothing went again', len(HITS) == n and ev(pg, STAT) == '200 ')
     pg.click('#rqGo'); until(lambda: len(HITS) == n + 1); pg.click('#rqList .row >> nth=0'); check('another request chosen: stopped', until(lambda: len(GONE) == 2) and pg.evaluate('__iv.size') == 0 and ev(pg, "$('rqAnsIn').textContent") == 'ответа пока нет')
     pg.click('#rqList .row >> nth=1'); check('back: its last answer is there', ev(pg, STAT) == '200 '); pg.click('#rqGo'); until(lambda: len(HITS) == n + 2); pg.keyboard.press('Escape')
@@ -245,7 +267,7 @@ with browser() as br:
     # what stays behind
     store = pg.evaluate("JSON.stringify([{...localStorage}, {...sessionStorage}])"); disk = open(FILE, encoding='utf-8').read()
     check('no answer on the disk, no secret or answer in the browser and the log', '77015' not in disk and 'unauthorized' not in disk and not [w for w in (S, '77015') if w in store or w in open(srv.log).read()]); check('no errors', not pg.errs, pg.errs)
-    n = len(HITS); pg.evaluate('__own.length = 0'); time.sleep(2); check('at rest with an answer shown: no timers, nothing sent', pg.evaluate('__own') == [] and pg.evaluate('__iv.size') == 0 and len(HITS) == n, pg.evaluate('__own')); time.sleep(.3)
+    time.sleep(2); n = len(HITS); pg.evaluate('__own.length = 0'); time.sleep(2); check('at rest with an answer shown: no timers, no frames, nothing sent', pg.evaluate('__own') == [] and pg.evaluate('__iv.size') == 0 and len(HITS) == n, pg.evaluate('__own')); time.sleep(.3)
     pg.focus('#rqGo'); pg.keyboard.down('Enter'); [pg.keyboard.down('Enter') for _ in range(4)]; pg.keyboard.up('Enter'); wait(pg, '!RQ.sending', 'sent'); time.sleep(.3); check('Enter held on the button sends once', len(HITS) == n + 1, len(HITS) - n)
     pg.fill('#rqUrl', SITE + '/slow'); pg.click('#rqGo'); until(lambda: HITS[-1]['path'] == '/slow'); pg.context.close(); check('the tab closed: curl is gone', until(lambda: len(GONE) == 4), GONE)
 
@@ -264,7 +286,7 @@ with browser() as br:
 
     # over SSH: the list only by POST /reqs to the page's own address, never by the socket; the cURL is read by the far server
     pg = page(br, srv.url, init=OPS); ready(pg); got = []; pg.route('**/reqs', lambda r: (got.append(r.request.post_data_json), r.fulfill(json={'ok': True, 'items': [], 'has': False})))
-    pg.evaluate('tkFar = true'); opened(pg); paste(pg, 'rqCurl0', curl(ORDERS)); wait(pg, "!$('rqReq').hidden", 'the request'); pg.wait_for_timeout(900)
+    pg.evaluate('tkFar = true'); opened(pg); paste(pg, 'rqCurl0', curl(ORDERS)); wait(pg, "!$('rqReq').hidden", 'the request'); wait(pg, '!RQ.dirty && !RQ.saving', 'the saving'); pg.wait_for_timeout(300)
     check('SSH: read and saved by POST /reqs', [g['op'] for g in got] == ['reqs', 'reqssave'] and ['Cookie', S] in got[1]['items'][0]['sites'][0]['headers'], json.dumps(got)[:300])
     check('SSH: nothing of the list by the socket, reqcurl by it', ops(pg, 'reqs') == 0 and ops(pg, 'reqssave') == 0 and ops(pg, 'reqcurl') == 1)
     pg.fill('#rqUrl', SITE + '/v1/orders'); pg.click('#rqGo'); check('SSH: the request itself goes by the socket', waits(pg, STAT + " === '200 '", '200') and ops(pg, 'reqsend') == 1 and [g['op'] for g in got][0] == 'reqs' and set(g['op'] for g in got[1:]) == {'reqssave'}); pg.context.close()

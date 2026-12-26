@@ -70,16 +70,17 @@
   </form></div>
   <div id="rq" hidden><section id="rqWin" role="dialog" aria-label="Запросы">
     <div id="rqTop"><h1>ЗАПРОСЫ</h1><span>Esc — назад в код</span><button id="rqClose" type="button" aria-label="Закрыть"><svg viewBox="0 0 12 12"><path d="M1 1l10 10M11 1L1 11"/></svg></button></div>
-    <div id="rqCols">
+    <div id="rqCols"><canvas id="rqFx" width="0" height="0" aria-hidden="true"></canvas>
       <nav id="rqSide" aria-label="Сохранённые запросы"><div id="rqList"></div><button id="rqAdd" type="button">+ пустой</button></nav>
       <div id="rqZero" hidden><input class="curl" id="rqCurl0" type="text" spellcheck="false" autocomplete="off" placeholder="вставь cURL из браузера" aria-label="Вставь cURL из браузера"><div id="rqBad0"></div><p>Скопируй запрос в браузере: DevTools → Network → Copy as cURL</p></div>
       <div id="rqReq"><input class="curl" id="rqCurl1" type="text" spellcheck="false" autocomplete="off" placeholder="вставь cURL из браузера" aria-label="Вставь cURL из браузера"><div id="rqBad1"></div>
         <input id="rqName" type="text" spellcheck="false" autocomplete="off" aria-label="Название запроса" placeholder="название">
-        <div id="rqSend"><div id="rqAdr"><select id="rqMethod" aria-label="Метод"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select><input id="rqUrl" type="text" spellcheck="false" autocomplete="off" aria-label="Адрес" placeholder="адрес"><span id="rqSec" hidden></span></div><button id="rqGo" type="button">Отправить</button></div>
+        <div id="rqAdr"><select id="rqMethod" aria-label="Метод"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select><input id="rqUrl" type="text" spellcheck="false" autocomplete="off" aria-label="Адрес" placeholder="адрес"></div>
         <div class="pit"><pre id="rqPaint" aria-hidden="true"></pre><textarea id="rqBody" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off" aria-label="Тело запроса" placeholder="тела нет"></textarea></div>
         <div id="rqLoginReq"></div>
         <div class="foot"><button class="fold" id="rqFold" type="button" aria-expanded="false"></button><button id="rqRelog" type="button">обновить вход</button></div>
         <dl class="heads" id="rqHeads" hidden></dl></div>
+      <div id="rqMid"><button id="rqGo" type="button"><span id="rqSec" hidden></span><span id="rqGoT">Отправить</span></button></div>
       <div id="rqAns"><div id="rqLoginAns"></div><div id="rqAnsIn" aria-live="polite"></div></div>
     </div>
   </section></div>
@@ -161,6 +162,7 @@
 <script src="js/scene/wake.js"></script>
 <script src="js/editor/height.js"></script>
 <script src="js/tools/commit.js"></script>
+<script src="js/tools/requests-light.js"></script>
 <script src="js/tools/requests.js"></script>
 <script src="js/scene/sounds.js"></script>
 <script src="js/tools/format.js"></script>
