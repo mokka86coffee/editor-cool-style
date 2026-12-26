@@ -39,8 +39,15 @@ const DS_FS = `precision highp float; uniform vec3 win; varying float al, z; var
 void main(){ vec2 d=abs(gl_FragCoord.xy-o); float k; if(z<1.7*win.z){ vec2 c=clamp(min(d+.5,z*.5)-max(d-.5,-z*.5),0.,1.); k=c.x*c.y; } else k=clamp(z*.7+.5-length(d),0.,1.); k*=al; gl_FragColor=vec4(vec3(.106,.125,.133)*k,k); }`;
 const dsEase = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 const dsGather = sv => sv >= 0 && sv < 14 ? dsEase(0, 1.6, sv) * (1 - dsEase(5, 13, sv)) : 0;
+// No context: one try, the next after the page's own picture comes back (below) or a change of the theme (dsDrop). A lost one is waited for on the same canvas
 function dsMake() {
-  const c = document.createElement('canvas'), g = c.getContext('webgl', { antialias: false, depth: false, premultipliedAlpha: true }); if (!g) return { c, g: null };
+  const c = document.createElement('canvas'), g = c.getContext('webgl', { antialias: false, depth: false, premultipliedAlpha: true }), o = { c, g, u: null }; if (!g) return o;
+  c.addEventListener('webglcontextlost', e => { if (dsGl === o) e.preventDefault(); });   // without it the browser never gives it back
+  c.addEventListener('webglcontextrestored', () => { if (dsGl !== o) return; o.u = dsSetup(g); if (still) drawFrame(performance.now()); });
+  if (!g.isContextLost()) o.u = dsSetup(g); return o;
+}
+document.getElementById('gl').addEventListener('webglcontextrestored', () => { if (dsGl && !dsGl.g) dsGl = null; });
+function dsSetup(g) {
   const pr = g.createProgram(); for (const [k, s] of [[g.VERTEX_SHADER, DS_VS], [g.FRAGMENT_SHADER, DS_FS]]) { const o = g.createShader(k); g.shaderSource(o, s); g.compileShader(o); if (!g.getShaderParameter(o, g.COMPILE_STATUS) && !g.isContextLost()) console.warn('dust: ' + g.getShaderInfoLog(o)); g.attachShader(pr, o); }
   g.bindAttribLocation(pr, 0, 'p'); g.bindAttribLocation(pr, 1, 'q'); g.linkProgram(pr); g.useProgram(pr);
   let s = 8; const r = () => (s = Math.imul(s ^ s >>> 15, 1 | s), s = s + Math.imul(s ^ s >>> 7, 61 | s) ^ s, ((s ^ s >>> 14) >>> 0) / 4294967296), P = new Float32Array(DS_N * 7);
@@ -51,10 +58,10 @@ function dsMake() {
   g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, P, g.STATIC_DRAW);
   g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 4, g.FLOAT, false, 28, 0); g.enableVertexAttribArray(1); g.vertexAttribPointer(1, 3, g.FLOAT, false, 28, 16);
   g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
-  const u = {}; for (const n of ['box', 'at', 'win', 't', 'sway', 'G']) u[n] = g.getUniformLocation(pr, n); return { c, g, u };
+  const u = {}; for (const n of ['box', 'at', 'win', 't', 'sway', 'G']) u[n] = g.getUniformLocation(pr, n); return u;
 }
 function dsDraw(out, t, dt, sv) {
-  if (!dsGl || dsGl.g && dsGl.g.isContextLost()) dsGl = dsMake(); const { c, g, u } = dsGl, [x, y, w, h] = ownBox; if (!g) return;
+  if (!dsGl) dsGl = dsMake(); const { c, g, u } = dsGl, [x, y, w, h] = ownBox; if (!u || g.isContextLost()) return;
   if (c.width !== ownC.width || c.height !== ownC.height) { c.width = ownC.width; c.height = ownC.height; }
   g.viewport(0, 0, c.width, c.height); g.clear(g.COLOR_BUFFER_BIT);
   g.uniform4f(u.box, x, y, w, h); g.uniform4f(u.at, bx, by, RAD, 0); g.uniform3f(u.win, W, H, c.width / w); g.uniform1f(u.t, t % DS_LOOP); g.uniform1f(u.sway, t * .22 % (Math.PI * 2)); g.uniform1f(u.G, 1 - dsGather(sv));
@@ -62,4 +69,4 @@ function dsDraw(out, t, dt, sv) {
 }
 function dsDrop() { if (SC() === DUST || !dsGl) return; const x = dsGl.g && dsGl.g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); dsGl = null; }   // a new layout of the same theme keeps them
 // the box: how far a speck gets before it fades, to the left and down; rdCol is the colour before the inversion
-const DUST = { fs: DUST_FS, own: 1, realT: 1, light: 1, rdIn: 1.12, rdCol: '#ffb04a', tagX: 1.55, box: [2.7, .9, .6, 2.7], draw: dsDraw, drop: dsDrop };
+const DUST = { fs: DUST_FS, own: 1, realT: 1, light: 1, rdIn: 1.12, rdCol: '#ffb04a', lamps: { M: '#e8860c', A: '#0fa35a', D: '#d81e3c' }, tagX: 1.55, box: [2.7, .9, .6, 2.7], draw: dsDraw, drop: dsDrop };

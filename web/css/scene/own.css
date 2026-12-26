@@ -11,12 +11,26 @@ html[data-own-row] #tag .c { font-size: 10px; line-height: 15px; letter-spacing:
 html[data-own-row] .gitmark { transform: translateY(-50%); }
 html[data-own-row] .gitmark:not(:hover):not(:focus-visible) { border-color: color-mix(in srgb, var(--hot) 45%, transparent); background: rgba(13,19,21,.72); }
 
-/* ---------- a light scene (SC().light, «пыль»): the main screen is drawn for a dark ground and inverted whole, each layer by itself, the hue turned back; the object, its ground and the windows are not, and the scene's canvases are drawn in ink at once (ink, stage.js) ---------- */
+/* ---------- a light scene (SC().light, «пыль»): the main screen is drawn for a dark ground and inverted whole, each layer by itself, the hue turned back; the object, its ground and the windows are not, the scene's canvases are drawn in ink at once (ink, stage.js), the lights of the changed files in colours of their own (SC().lamps, radar.js) ---------- */
 html[data-light] .hero { background: #dfe3e2; }
-html[data-light] .hero > :not(#gl, #own, #dg, #hud, #fl, #rd, #cm, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket), html[data-light] #rd > * { filter: invert(1) hue-rotate(180deg); }
+html[data-light] .hero > :not(#gl, #own, #dg, #hud, #fl, #rdC, #rdH, #rd, #cm, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket), html[data-light] #rd > :not(#rdBc) { filter: invert(1) hue-rotate(180deg); }
 html[data-light] .hero > :is(#ed, #term, #side) { filter: brightness(1.3) invert(1) hue-rotate(180deg); }   /* the text a step darker; its black shadow stays the light halo */
 /* folded, side.css leaves #side no layer, but the filter makes it one: without a number it lies under #rdC, and the gear and the tabs are not reached. Its empty box lets the mouse through to the fold column */
 html[data-light]:not(.side-open, .side-pin, .edfull) #side { z-index: 6; pointer-events: none; }
 html[data-light]:not(.side-open, .side-pin, .edfull, .dg-show, .rp-show) #side > :is(#sideStar, #tabs) { pointer-events: auto; }
 html[data-light] .hero > #ring:is(#ring) { filter: hue-rotate(var(--rdh, 0deg)) invert(1) hue-rotate(180deg); }   /* only the project's name is left in it; over the radar's own turn of the hue (radar.css) */
 html[data-light] :is(#pal, #cm, #oc) { background-color: rgba(7,11,16,.9); }   /* their own dark thins out to the edges, and the light page would show through the words */
+html[data-light] .hero > #ring.err:is(#ring) { filter: hue-rotate(-15deg) saturate(1.9) invert(1) hue-rotate(180deg); }   /* the error look (tabs-palette.css) under the same inversion: a brighter red than the accent */
+/* the accent is one, the red of the theme, where the dark themes have teal; every colour here is the one before the inversion */
+html[data-light] .hero > :is(.nav, #tag, .gitmark) { --teal: var(--hot); }
+html[data-light] .gitmark b { border-right-color: color-mix(in srgb, var(--hot) 35%, transparent); }
+html[data-light] .gitmark:is(:hover, :focus-visible) { border-color: var(--hot); background: color-mix(in srgb, var(--hot) 10%, transparent); box-shadow: none; }
+html[data-light] #ringName { filter: none; } html[data-light] #ringName text { fill: var(--hot); }   /* its orange glow would be a brown smear on the light */
+:where(html[data-light]) #strip button, html[data-light] .cnm { color: #aab5b8; } html[data-light] #strip #wxBtn { color: #aab5b8 !important; }   /* :where: the states of the buttons keep their colours */
+/* the terminal: grey letters in place of the green ones; #term is a step brighter before the inversion (above) */
+html[data-light] #term { color: #8a9294; text-shadow: none; } html[data-light] #term .tl.new { animation-name: tmnewInk; } @keyframes tmnewInk { 0% { color: #f0f5f4; } }
+html[data-light] :is(#tmRow, #term .tc, #term .tl.cmd) { color: #c4cccd; } html[data-light] #tmRow { text-shadow: none; } html[data-light] #term .v-di { color: color-mix(in srgb, var(--c, #8a9294) 60%, transparent); }
+html[data-light] #rdChip.spark { animation-name: rdSparkInk; } @keyframes rdSparkInk { 0% { opacity: 0; transform: scale(.7); } 55% { opacity: 1; transform: scale(1.06); } 100% { transform: none; } }   /* rdSpark without its filter, which would take the inversion off */
+/* the tree of functions: the heart on the line of the caret inside its sphere and the sparks of the thread to the code; their warm white comes out of the inversion brown */
+html[data-light] #rcSpark { background: radial-gradient(circle, var(--hot) 3px, color-mix(in srgb, var(--hot) 45%, transparent) 4px, transparent 11px), radial-gradient(circle closest-side, color-mix(in srgb, var(--hot) 30%, transparent), transparent); }
+html[data-light] .rc-sp { background: radial-gradient(circle closest-side, var(--hot), transparent); }

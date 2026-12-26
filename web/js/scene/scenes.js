@@ -102,6 +102,7 @@ const SCENE_FS = {
 //   rdIn    the inner radius of the radar's lights, in RAD          rdCol   the radar's colour          tagX    the left edge of the name and the buttons, in RAD
 //   flat    its shader does not move: drawn only after a layout or a change of theme          gov     false: a slow frame is not the shader's fault, the governor leaves its size alone
 //   light   the scene is light: html[data-light], the layers of the main screen are inverted (own.css); the colours of the theme and rdCol are those before the inversion
+//   lamps   the lights of the changed files in a light scene, { M, A, D }: they are not inverted, these are the colours on the screen
 //   box     the object's 2D canvas in RAD: the side of a square, or [left, top, right, bottom] from the centre, cut at the window          px      the most pixels it may have
 //                   draw(g, t, dt, sv)   its frame, sv: seconds since a save or -1          drop()   lets its arrays go
 const SCENES = { planet: PLANET, ring: RING, dust: DUST }, SC_NONE = {};

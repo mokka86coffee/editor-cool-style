@@ -77,11 +77,13 @@ ta.addEventListener('input', e => {
   if (p.n || p.dust || p.puff) fxWant();
 });
 function fxSaved() { if (fxOn() && fxFrames() && !fx.wave && !fx.pend.wave) { fx.pend.wave = true; fxWant(); } }   // docs.js after a save: one wave at a time
+// the accent of the sparks and the wave. In a light scene #ed is brightened by 1.3 and inverted (own.css): this much darker it comes out as the accent, not brown
+function fxAcc() { const c = fxRGB(fxCss('--hot')); return SC().light ? c.split(',').map(v => Math.round(v / 1.3)).join() : c; }
 function fxSpawn() {
   const p = fx.pend, P = fx.P; fxCanvas(); const at = fxCaret();
   fx.at = at;                                                                                 // where the last ones started (read by the test)
   if (at) {
-    const [x, y] = at, A = fxRGB(fxCss('--hot')), D = fxRGB(fxCss('--ink') || '#aac3cd');
+    const [x, y] = at, A = fxAcc(), D = fxRGB(fxCss('--ink') || '#aac3cd');
     for (let i = 0; i < p.n && P.length < FX_CAP; i++, fx.sparks++)
       P.push({ x: x + (Math.random() - .5) * 3, y: y - 4, vx: 14 + Math.random() * 70, vy: -(22 + Math.random() * 82), life: 0, max: .4 + Math.random() * .5, r: .9 + Math.random() * 1.1, c: Math.random() < .25 ? '255,255,255' : A, a: 1 });
     for (let i = 0; i < p.dust && P.length < FX_CAP; i++, fx.dusts++)
@@ -121,7 +123,7 @@ function fxFrame(t, dt) {
   if (w) {
     w.t += dt; const f = w.t / .6;
     if (f >= 1) { fx.wave = null; hl.classList.remove('fx-saved'); }
-    else { g.globalCompositeOperation = 'lighter'; g.strokeStyle = `rgba(${w.c},${(1 - f) * .45})`; g.lineWidth = 2 + f * 10; g.beginPath(); g.ellipse(w.x, w.y, 30 + f * 700, 8 + f * 150, 0, 0, 6.283); g.stroke(); g.globalCompositeOperation = 'source-over'; }
+    else { g.globalCompositeOperation = 'lighter'; g.strokeStyle = `rgba(${w.c},${(1 - f) * .45})`; g.lineWidth = SC().light ? 1.4 : 2 + f * 10; g.beginPath(); g.ellipse(w.x, w.y, 30 + f * 700, 8 + f * 150, 0, 0, 6.283); g.stroke(); g.globalCompositeOperation = 'source-over'; }
   }
   if (a) fxAwayDraw(g, t, dt);
   for (let i = fx.flares.length - 1; i >= 0; i--) {                                         // a word of the digits flares where a character arrived

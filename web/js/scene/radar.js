@@ -119,6 +119,7 @@ function rdColors() {
   hero.style.setProperty('--rds', RD_TINT[t[0]] || '');
   return { M: own || RD_DEF, A: RD_NEW, D: RD_DEL };
 }
+const rdLamps = C => SC().lamps || C;                                               // the lights themselves: in a light scene they are not inverted and have colours for a light ground
 const rdRGB = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(',');
 const rdSprites = new Map();                                                        // one soft light per colour, drawn once
 function rdSprite(c) {
@@ -154,10 +155,10 @@ function rdPaint() {
   rdLabs.textContent = ''; rd.tmp = null; rd.labs.clear(); rdHit.textContent = ''; rdBox.hidden = rdHit.hidden = !rdOn(); rdC.classList.toggle('off', !rdOn());   // no full-screen layer while nothing is on it (П1)
   if (!rdOn()) { rdHoverPaint(); return; }
   rdPathPaint(); const shown = rdLabels();
-  const C = rd.cols = rdColors(), M = rdRGB(C.M), col = f => rdRGB(C[f.st]);
+  const C = rd.cols = rdColors(), M = rdRGB(C.M), lamp = rdLamps(C), col = f => rdRGB(lamp[f.st]);
   if (L) {
     // folders: thin arcs with end ticks; the name shows only on hover, as the chip
-    g.save(); g.globalCompositeOperation = 'lighter';
+    g.save(); g.globalCompositeOperation = inkMix();
     if (!own) for (const fd of L.folds) rdArc(g, fd, false, M);
     // threads from the beacon: a bundle to the labelled files, a single thread to the rest
     g.lineWidth = .8; g.strokeStyle = 'rgba(210,224,255,.1)'; g.beginPath();
@@ -187,8 +188,8 @@ function rdHoverPaint() {
   for (const el of rdLabs.querySelectorAll('.rd-lab.on')) if (el.rdF !== hf) { el.classList.remove('on'); if (el !== rd.tmp) rdHint(el, false); }
   if (rd.tmp && rd.tmp.rdF !== hf) { rdTmpOut(rd.tmp); rd.tmp = null; }
   if (!L || !hv || !rdOn()) { rdRing(null); return; }
-  const C = rd.cols || rdColors(), M = rdRGB(C.M), col = f => rdRGB(C[f.st]);
-  g.save(); g.globalCompositeOperation = 'lighter';
+  const C = rd.cols || rdColors(), M = rdRGB(C.M), lamp = rdLamps(C), col = f => rdRGB(lamp[f.st]);
+  g.save(); g.globalCompositeOperation = inkMix();
   const own = SC().own; if (!own) for (const fd of L.folds) if (hd === fd || (hf && hf.path.startsWith(fd.path + '/'))) rdArc(g, fd, true, M);
   if (!own) for (const f of hf ? [hf] : L.files.filter(f => rd.labs.has(f.path) && f.path.startsWith(hd.path + '/'))) rdThreads(g, f, col(f), 26, .34);
   if (hf) g.drawImage(rdSprite(col(hf)), hf.x - 26, hf.y - 26, 52, 52);
@@ -224,7 +225,7 @@ function rdTmpOut(el) {
 // an element lives while its file stays modified, so a repaint (resize, theme) does not restart it; each file has its own phase; at most RD_BC of them
 const RD_BC = 60;
 function rdBeacons(L) {
-  const keep = new Set(), M = rd.cols ? rdRGB(rd.cols.M) : '';
+  const keep = new Set(), M = rd.cols ? rdRGB(rdLamps(rd.cols).M) : '';
   if (L) for (const f of L.files) {
     if (f.st !== 'M' || keep.size >= RD_BC) continue;
     let e = rd.bc.get(f.path);
