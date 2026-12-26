@@ -46,7 +46,8 @@ function rpMark() {                                                             
 function rpReveal() {                                                                         // the current row in the visible part of the list, by numbers
   const c = RP.cur; if (c < 0 || !RP.shown) return;
   const h = RP.h || rpList.clientHeight, t = rpList.scrollTop, y = RP.y[c], y1 = y + RP.row;
-  if (y < t) rpList.scrollTop = y - RC.AIR; else if (y1 > t + h) rpList.scrollTop = y1 + RC.AIR - h;
+  if (y >= t && y1 <= t + h) return;
+  rpList.scrollTop = y < t ? y - RC.AIR : y1 + RC.AIR - h; RC.st = rpList.scrollTop;           // the fan is painted in its place at once, not after the event of the scroll, which would cut off the light just started
 }
 const rpWant = () => !!(RAIL.mm && cur && RAIL.doc === cur && railLangOf(cur.path) && RAIL.list.length && !gitOpen && $('cm').hidden && !(dgOn && dgOn.items));
 function rpSync() {                                                                           // after each draw() and when what stood in its way has come or gone
