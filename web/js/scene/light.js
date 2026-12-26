@@ -29,6 +29,15 @@ const LIGHTS = {
       num: '222,197,172', strip: '#c6bbb3', term: '#99908a', cmd: '#b5b0ad',
     },
   },
+  zakat: {
+    acc: [168, 67, 16], red: '#c4123c', tint: [.945, .930, .906], shade: [54, 46, 40], grid: '104,96,88', oc: { file: '130,122,115', up: '46,42,39' }, ink: '67,64,64', warm: [253, 152, 101],
+    css: {
+      paper: '#d9d5cf', veil: '231,227,221', 'veil-far': '223,219,213',
+      card: '236,233,228', line: '70,64,60', note: '#524e4b', old: '#3c5b49', wake: '#9c9590',
+      full: '#23201b', pin: '#2e2a24', 'pin-on': '#39352e', rule: '253,152,101',
+      num: '214,203,192', strip: '#bfbcbc', term: '#949292', cmd: '#b3b2b1',
+    },
+  },
 };
 let LT = null;                                                                             // the row of the light scene that is on, or was the last
 const LT_PROP = /^(--|color$|background|border|outline|box-shadow$|text-shadow$|fill$|stroke$|caret-color$|scrollbar-color$|text-decoration)/;

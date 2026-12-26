@@ -103,10 +103,13 @@ const SCENE_FS = {
 //   flat    its shader does not move: drawn only after a layout or a change of theme          gov     false: a slow frame is not the shader's fault, the governor leaves its size alone
 //   sharp   its shader is drawn in the pixels of the window, not of a smaller picture stretched over it: for a flat one, the governor does not touch it
 //   light   the scene is light, its row of LIGHTS (light.js), its own colours: html[data-light], the layers of the main screen are inverted (own.css); the colours of the theme and rdCol are those before the inversion
+//   pics    the name of its pictures (pics.js): asked for when the theme comes on, let go when it is left
+//   disc    a spot of the paper under each light of the radar, where the object has the colours of the lights
+//   bare    [left, top, right] in RAD, y down: from there to the bottom no frames and wires of the scene are drawn over the object, besides the circle of the ring, which is kept bare in every theme with an object
 //   lamps   the lights of the changed files in a light scene, { M, A, D }: they are not inverted, these are the colours on the screen
 //   box     the object's 2D canvas in RAD: the side of a square, or [left, top, right, bottom] from the centre, cut at the window          px      the most pixels it may have
 //                   draw(g, t, dt, sv)   its frame, sv: seconds since a save or -1          saved(sv)   a save, before its time is set: sv as it was          drop()   lets its arrays go; a WebGL canvas of the object is kept and let go by own.js (ownGlFor)
-const SCENES = { planet: PLANET, ring: RING, dust: DUST, origami: ORIGAMI }, SC_NONE = {};
+const SCENES = { planet: PLANET, ring: RING, dust: DUST, origami: ORIGAMI, zakat: ZAKAT }, SC_NONE = {};
 function SC() { return SCENES[scene] || SC_NONE; }
 let prog = null, uR, uT, uB, uS, uE, uC, uM, uQ, uF, uL, uV, glScale = 1, glDirty = true, scene = '', glAttr = 0;   // glDirty: a flat shader has to be drawn again
 const progs = {}; let glSized = false;
@@ -116,11 +119,12 @@ const THEMES = [['маяк', '#ff9a3c', [1, .48, .14], [1, 1, 1], 0], ['лёд',
   ['янтарь', '#ffc94a', [1, .7, .16], [1.12, 1.02, .82], 16], ['пурпур', '#d58cff', [.72, .32, 1], [1.06, .92, 1.2], 248], ['уголь', '#ff5a5f', [1, .16, .12], [1.1, .92, .9], -28],
   ['космос', '#9fc4ff', [.3, .55, 1], [1, 1, 1], 190, 'space'], ['океан', '#ffd58a', [1, .84, .55], [1, 1, 1], 12, 'ocean'], ['гроза', '#bcd4ff', [1, .6, .28], [1, 1, 1], 0, 'storm'], ['планета', '#f3b46a', [1, .6, .24], [1, 1, 1], 0, 'planet'],
   ['кольцо', '#e9eefb', [.9, .93, 1], [1, 1, 1], 0, 'ring'], ['пыль', '#ff896e', [1, .54, .43], [1, 1, 1], 0, 'dust'],
-  ['оригами', '#ff927c', [1, .57, .49], [1, 1, 1], 0, 'origami', ['#ff927c', '#ad7c55', '#73866d', '#7e92a4']]];   // the light themes: #ff896e is #be482d after the inversion, #ff927c is #b0402a; the windows have those at once (light.js)
+  ['оригами', '#ff927c', [1, .57, .49], [1, 1, 1], 0, 'origami', ['#ff927c', '#ad7c55', '#73866d', '#7e92a4']],
+  ['закат', '#fd9865', [1, .6, .4], [1, 1, 1], 0, 'zakat', ['#fd9865', '#b78253', '#728a7c', '#8193a6']]];   // the light themes: #ff896e is #be482d after the inversion, #ff927c is #b0402a; the windows have those at once (light.js)
 // the 7th item: the colours of the levels of «подсветка» (rail.js), outermost first; a theme without its own takes the palette of the mock-up
 for (const t of THEMES) if (!t[6]) t[6] = ['#4fd1c5', '#6aa8ff', '#b48cff', '#ffa04a'];
 // the 8th item: the tone of the scene behind the code, left: at the top, the middle and the bottom of the window (measured on the screen); the spot under the tree of functions has it
-const TONES = { космос: [[2, 1, 3], [6, 6, 12], [6, 7, 13]], океан: [[1, 1, 1], [9, 13, 20], [8, 14, 20]], гроза: [[2, 2, 3], [7, 9, 12], [10, 12, 17]], планета: [[14, 20, 22], [20, 27, 29], [21, 28, 30]], кольцо: [[14, 15, 17], [15, 16, 18], [15, 16, 18]], пыль: [[27, 30, 30], [30, 34, 34], [31, 35, 35]], оригами: [[42, 31, 18], [42, 31, 18], [42, 31, 18]] };
+const TONES = { космос: [[2, 1, 3], [6, 6, 12], [6, 7, 13]], океан: [[1, 1, 1], [9, 13, 20], [8, 14, 20]], гроза: [[2, 2, 3], [7, 9, 12], [10, 12, 17]], планета: [[14, 20, 22], [20, 27, 29], [21, 28, 30]], кольцо: [[14, 15, 17], [15, 16, 18], [15, 16, 18]], пыль: [[27, 30, 30], [30, 34, 34], [31, 35, 35]], оригами: [[42, 31, 18], [42, 31, 18], [42, 31, 18]], закат: [[45, 41, 35], [45, 41, 35], [45, 41, 35]] };
 for (const t of THEMES) t[7] = TONES[t[0]] || [[6, 10, 14], [7, 10, 15], [6, 9, 14]];
 // the 9th item: the ground of the whole-window code (html.edfull, code.css): at the left, top, middle and bottom, as in the 8th (the first is its colour); the 10th: its two glows, at the middle and in the corner.
 // The hue is that of the 8th, or of the accent, paler, where the scene is the common matter; each is as light as the blue it is made from, so the code reads the same on all

@@ -2,9 +2,9 @@
 // ---- «оригами»: the second light theme. A ball folded from 320 sheets of paper; those on its dark side let go one after another, whirl in a belt round it with 520 scraps and come back;
 // a save puts every sheet in its place and for a few seconds the ball is whole ----
 // Loaded before scenes.js, after light.js (its colours) and planet.js (the noise). The page over it is inverted, like that of «пыль» (dust.js).
-// The haze under the code, the menu and the bottom line, in the colour of the paper: u is the place in the window, y down. Counted in both shaders, so there is no layer for it over the window
-const OG_HAZE = `vec3 haze(vec3 c, vec2 u){ float a=u.x<.28? mix(.84,.72,u.x/.28):.72*(1.-min(1.,(u.x-.28)/.19)), b=u.y<.34? mix(.82,.74,u.y/.34):.74*(1.-min(1.,(u.y-.34)/.22)), d=.8*(1.-min(1.,(1.-u.y)/.10));
-  return mix(vec3(.9098,.8667,.8157),c,(1.-a)*(1.-b)*(1.-d)); }`;
+// The haze under the code, the menu and the bottom line, in the colour of the paper (c0): u is the place in the window, y down. Counted in both shaders, so there is no layer for it over the window. «закат» has the same one (zakat.js)
+const hazeOf = c0 => `vec3 haze(vec3 c, vec2 u){ float a=u.x<.28? mix(.84,.72,u.x/.28):.72*(1.-min(1.,(u.x-.28)/.19)), b=u.y<.34? mix(.82,.74,u.y/.34):.74*(1.-min(1.,(u.y-.34)/.22)), d=.8*(1.-min(1.,(1.-u.y)/.10));
+  return mix(${c0},c,(1.-a)*(1.-b)*(1.-d)); }`, OG_HAZE = hazeOf('vec3(.9098,.8667,.8157)');
 // the paper does not move: drawn once after a layout (flat), in the pixels of the window (sharp), else the fibres and the edges of the folds are blurred. The sizes are those of a radius of .185 of the height
 const ORIGAMI_FS = OWN_NOISE + OG_HAZE + `
 float fb2(vec2 p){ return ns(p)*.62+ns(p*2.1+7.)*.38; }

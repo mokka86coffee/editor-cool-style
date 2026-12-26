@@ -90,7 +90,7 @@ function build() {
 
   // ---- things that never change, drawn once: sample frames, wire volumes, columns of readouts ----
   statics = document.createElement('canvas'); statics.width = hudC.width; statics.height = hudC.height;
-  const g = statics.getContext('2d'), own = SC().own, off = c => { c.beginPath(); c.rect(0, 0, W, H); c.arc(bx, by, RAD * 1.03, 0, 6.2832); c.clip('evenodd'); };   // off: nothing is drawn over the object of the theme
+  const g = statics.getContext('2d'), own = SC().own, off = c => { c.beginPath(); c.rect(0, 0, W, H); c.arc(bx, by, RAD * 1.03, 0, 6.2832); c.clip('evenodd'); const b = SC().bare; if (b) { c.beginPath(); c.rect(0, 0, W, H); c.rect(bx + b[0] * RAD, by + b[1] * RAD, (b[2] - b[0]) * RAD, H); c.clip('evenodd'); } };   // off: nothing is drawn over the object of the theme
   g.setTransform(DPR, 0, 0, DPR, 0, 0); if (own) off(g); const r = mulberry(31);
   tiles = []; for (let i = 0; i < (narrow ? 5 : 9); i++) { const s = RAD * (.2 + r() * .34); tiles.push({ x: bx + (r() * 2 - 1) * RAD * 3 - s / 2, y: by + (r() * 2 - 1) * RAD * 1.5 - s / 2, s }); }
   if (!narrow) {

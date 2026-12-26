@@ -6,7 +6,7 @@ let ownNow = null, ownAt = -1e9, ownT = 0, ownBox = [0, 0, 0, 0];               
 // seconds since the save, -1 when it is over
 function ownSv(t) { const a = t - ownAt; return a >= 0 && a < 20 ? a : -1; }
 function ownFit() {                                                          // a box round the beacon's point; 0 × 0 where there is no object
-  const S = SC(); if (ownNow && ownNow.drop) ownNow.drop(); if (ownNow !== S) { ownAt = -1e9; ownGlFree(); }
+  const S = SC(); if (ownNow && ownNow.drop) ownNow.drop(); if (ownNow !== S) { ownAt = -1e9; ownGlFree(); picsFor(S.pics || ''); }   // the pictures come with the theme and go with it (pics.js)
   ownNow = S; ownT = 0;
   if (!S.own || !S.box) { ownC.width = ownC.height = 0; return; }
   const s = Math.ceil(S.box * RAD / 4) * 4, b = S.box; let x = Math.round(bx - s / 2), y = Math.round(by - s / 2), w = s, h = s;
