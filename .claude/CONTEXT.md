@@ -42,6 +42,7 @@
 | `commit.go` | весь коммит: `gitChanges`, `addAll`, `markerFiles`, `gitStage`, `gitIndex` (git add/reset), `gitCmd` (git commit/push для `runSteps`), `gitPrep`, `traceSteps`, `gitMsg`, `gitPush`, `beaconEditor`; место в репозитории — `gitTop`, `gitPlace` |
 | `term_unix.go`, `term_windows.go` | запуск команд под конкретную систему, `shellPath()` |
 | `guard.go`, `guard_unix.go`, `guard_windows.go` | `startGroup`/`endGroup` для всех внешних процессов (терминал, commit/push, Live, `shellPath`), `lateKill`, сторож `beacon guard` (`guardMain`); на Windows заглушка |
+| `rsrc_windows_amd64.syso`, `web/favicon.ico`, `tools/winicon/` | значок Beacon: `.syso` компоновщик Go сам вшивает в `beacon.exe` (только windows/amd64), `.ico` отдаётся вкладке по `/favicon.ico` (без cookie — 204). Оба файла пишет `go run ./tools/winicon`, руками не править; проверка — `winicon_test.go` (готовый exe: `BEACON_EXE=<путь>`) |
 | `web/index.html` | разметка страницы редактора и список её стилей и скриптов |
 | `web/css/`, `web/js/` | стили и скрипты страницы; `scene/` — всё декоративное, `editor/` — поле кода, `tools/` — окна и инструменты (карта ниже) |
 | `web/git.html` | экран git, живёт во фрейме поверх редактора, со своим сокетом |

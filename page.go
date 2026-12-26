@@ -27,6 +27,11 @@ var webFS embed.FS
 //go:embed web/git.html
 var gitHTML []byte
 
+// favicon is the tab's icon, the same as beacon.exe's; tools/winicon makes both.
+//
+//go:embed web/favicon.ico
+var favicon []byte
+
 // page returns the page to serve and a short stamp of its contents. When
 // Beacon's own source folder is known (srcDir), web/ is read from there on
 // every request, so an updated page only needs a refresh of the tab; else the
@@ -234,7 +239,13 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		s.serveWS(w, r)
 	case "/favicon.ico":
-		w.WriteHeader(http.StatusNoContent)
+		if !authed { // as before the icon: other sites cannot tell by it that Beacon is here
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.Header().Set("Content-Type", "image/x-icon")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		_, _ = w.Write(favicon)
 	default:
 		if name, ok := strings.CutPrefix(r.URL.Path, "/fonts/"); ok && authed { // the page's and the git screen's fonts (css/fonts.css)
 			if d := fontFile(name); len(d) > 0 {
