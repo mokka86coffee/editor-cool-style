@@ -108,6 +108,17 @@ with browser() as br:
     for name, line, gone in [('above the blocks', 1, []), ('next to a folded one', F(1) + 2, [F(1)])]:
         js("t => { ta.value = t; rescan(); draw(); }", SRC); shut(); caret(F(10) + 5, 2); y0 = js("i => box(rowEl(i)).y", F(10)); js("l => diPut(ta.value, [{ line: l, col: 1, endLine: l, endCol: 1, text: \"import { q } from './q';\\n\" }])", line); fr()
         y1 = js("i => box(rowEl(i)).y", F(10) + 1); check('an import ' + name + ' leaves the lines in view where they were', abs(y1 - y0) < 1 and [x - 1 for x in folds()] == [x for x in FOLDS if x not in gone] and js("caret()") == [F(10) + 6, 2], [y1 - y0, folds(), js("caret()")])
+    # an import over the view, a folded block it touches: one above the top, one below it, one in view. The top row stays; nothing folded: the scroll goes by the added lines
+    TWO = "([l, m]) => diPut(ta.value, [l, m].filter(x => x).map(x => ({ line: x, col: 1, endLine: x, endCol: 1, text: \"import { q } from './q';\\n\" })))"
+    for name, shutAt, lines, by in [('nothing folded', [], [1, 0], 1), ('nothing folded, below the top', [], [F(20) + 1, 0], 0), ('a block opened below the top', [F(12)], [1, F(12) + 11], None), ('one opened above it, one below', [F(1), F(12)], [F(1) + 2, F(12) + 11], None)]:
+        js("t => { ta.value = t; rescan(); foldOpen(0, Infinity); draw(); }", SRC); js("l => { for (const i of l) foldToggle(i); }", shutAt); js("i => { ta.focus(); ta.setSelectionRange(starts[i], starts[i]); edBody.scrollTop = rowOf(i) * LH + 5; draw(); }", F(10)); fr()
+        y0, t0, n0 = js("i => box(rowEl(i)).y", F(10) + 1), js("edBody.scrollTop"), len(folds()); js(TWO, lines); fr(); up = sum(1 for x in lines if 0 < x <= F(10)); y1 = js("i => rowEl(i) && box(rowEl(i)).y", F(10) + 1 + (up if by is None else by))
+        r = [y0, y1, js("edBody.scrollTop") - t0, folds()]
+        check('an import, ' + name + ': the row at the top stays', y1 is not None and (by is None and len(folds()) < n0 or by is not None and abs(r[2] - by * LH) < 1) and abs(y1 - y0) < 1, r)
+    # a drag that comes over the code and goes away without a drop: everything is drawn by the opened text
+    js("t => { ta.value = t; rescan(); foldOpen(0, Infinity); draw(); }", SRC); shut(); caret(F(3) + 5, 2); js("() => { ta.blur(); ta.dispatchEvent(new DragEvent('dragenter', { bubbles: true })); ta.dispatchEvent(new DragEvent('dragleave', { bubbles: true })); }"); fr()
+    r = [folds(), dist('#rlBox', F(3)), js("document.querySelectorAll('#hl .fold-n, #foldCol .shut').length"), js("[...hl.children].every((e, k) => e.textContent.trimEnd() === line(hlTop + k))")]
+    check('a drag without a drop: all is opened and drawn', r == [[], a['the frame: its top'], 0, True], r)
     js("t => { ta.value = t; rescan(); marksNow(); draw(); }", SRC); js("() => { foldOpen(0, Infinity); draw(); }"); js("i => { foldToggle(i); view(i); }", F(3)); fr()
     js("() => rvOpen(cur.hunks[0])"); fr(); r = dist('#rv', F(3), 'y', 'b'); js("rvGo()"); time.sleep(.9); q = js("i => [line(i), inView(i)]", F(3) + 9); check('a change in the hidden text: the card is by the header, the revert opens the block', isinstance(r, (int, float)) and abs(r) < 30 and q == ['  return t3 + name3;', True] and not folds(), [r, q, folds()])
     check('nothing in the console', not pg.errs, pg.errs[:3])

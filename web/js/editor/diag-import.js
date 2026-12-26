@@ -29,10 +29,10 @@ async function diPick(row) {                                                    
   dgOff(); diPut(v, r.edits);
 }
 function diPut(v, edits) {                                                                 // the edits (places in v) as one step of undo; the caret and the lines in view stay where they were
-  const at = (l, c) => Math.min(v.length, (l <= starts.length ? starts[l - 1] : v.length) + c - 1), top = edBody.scrollTop, left = edBody.scrollLeft, n = nRows(), sel = [ta.selectionStart, ta.selectionEnd];
+  const at = (l, c) => Math.min(v.length, (l <= starts.length ? starts[l - 1] : v.length) + c - 1), top = edBody.scrollTop, left = edBody.scrollLeft, l0 = lineOf(Math.floor(top / LH)), r0 = rowOf(l0), sel = [ta.selectionStart, ta.selectionEnd];
   const ch = edits.map(e => ({ p: at(e.line, e.col), q: at(e.endLine, e.endCol), t: e.text })).sort((a, b) => b.p - a.p);
   let w = v; for (const e of ch) w = w.slice(0, e.p) + e.t + w.slice(e.q);
-  const above = rowOf(lineAt(ch[ch.length - 1].p)) * LH < top;
+  const up = ch.filter(e => rowOf(lineAt(e.p)) * LH < top), by = (up.length && !FOLD.list.length ? ch : up).reduce((k, e) => k + foldLf(e.t) - foldLf(v.slice(e.p, e.q)), 0);   // the lines put in above the view; nothing folded: all, when any is above
   CMP.busy = true; swapText(w, (p, q) => sel.map(c => fmtCaret(v, w, p, q, c)), sel); CMP.busy = false;   // busy: no list of completions for it
-  edBody.scrollTop = above ? top + (nRows() - n) * LH : top; edBody.scrollLeft = left; draw();   // insert() has gone to the import
+  edBody.scrollTop = top + (rowOf(l0 + by) - r0) * LH; edBody.scrollLeft = left; draw();   // insert() has gone to the import; l0, the line at the top, stays there, whichever blocks it opened (fold.js)
 }

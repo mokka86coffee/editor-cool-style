@@ -104,7 +104,7 @@ ta.addEventListener('beforeinput', e => {
 });
 ta.addEventListener('compositionstart', foldAll);                                          // a composition cannot be cancelled, and the box must not be written during it
 ta.addEventListener('cut', foldTouch);                                                     // before the browser copies: the whole text goes to the clipboard, and the rest is a plain edit
-ta.addEventListener('dragenter', foldAll);                                                 // text dragged with the mouse: all is opened before the place of the drop is known
+ta.addEventListener('dragenter', () => { if (FOLD.list.length) { foldAll(); queueDraw(); } });   // text dragged with the mouse: all is opened before the place of the drop is known; the drop may never come, so it is drawn here
 ta.addEventListener('copy', e => {                                                         // П6: through a block the whole text is copied, and nothing is opened
   const a = ta.selectionStart, b = ta.selectionEnd; if (!FOLD.list.some(f => a < f.s && b >= f.s + f.len) || !e.clipboardData) return;
   e.preventDefault(); e.clipboardData.setData('text/plain', ta.value.slice(a, b));

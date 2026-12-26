@@ -79,6 +79,12 @@ with browser() as br:
     # ---- another tab and back; a file with a conflict ----
     keep = folds(); open_file(pg, 'b.ts'); fr(); check('another file: no sign of this one', signs() == {} and folds() == []); open_file(pg, 'a.ts'); fr(); check('back: folded as it was', folds() == keep and len(keep) == 2 and sorted(signs()) == [F(1), F(2)] and plate(F(1)) is not None, folds())
     open_file(pg, 'w.ts'); fr(); over(); click(signs()[0]); p = plate(0); r = js("() => { const q = edBody.getBoundingClientRect(); return [q.left, q.right]; }")
+    # the text of a long header goes out before the plate: `end` is where the mask is empty; the plate is inside the frame of the function
+    CUT = """() => { const e = hl.children[0], p = e.querySelector('.fold-n').getBoundingClientRect(), h = e.querySelector('.fold-h'), q = edBody.getBoundingClientRect(), t = document.createRange(); t.setStart(e, 0); t.setEndBefore(e.querySelector('.fold-n'));
+      const m = h && getComputedStyle(h).maskImage.match(/([\\d.]+)px\\)$/); return { end: m ? h.getBoundingClientRect().left + +m[1] : null, text: t.getBoundingClientRect().right, left: p.left, right: q.right - p.right, h: e.offsetHeight }; }"""
+    c = js(CUT); check('no text under the plate or right of it, the plate is clear of the edge', c['end'] is not None and c['left'] - 12 < c['end'] <= c['left'] and c['text'] > c['left'] and c['right'] > 24 and c['h'] == LH, c)
+    js("() => { edBody.scrollLeft = 90; }"); fr(); c = js(CUT); check('scrolled aside: too', c['end'] is not None and c['left'] - 12 < c['end'] <= c['left'], c)
+    js("() => { edBody.scrollLeft = 1e6; }"); fr(); c = js(CUT); check('scrolled to the end of the header: the whole of it, the plate after it', c['end'] is None and c['text'] < c['left'], c); js("() => { edBody.scrollLeft = 0; }"); fr()
     if check('a header longer than the field: the plate stands at its right edge, in view', p and r[0] < p['x'] < r[1] - 10, [p and p['x'], r]): pg.mouse.click(p['x'], p['y']); fr(); check('and a click on it opens', folds() == [], folds())
     open_file(pg, 'c.ts'); fr(); over(); check('a file with a conflict: no signs', signs() == {}, signs()); check('nor does it fold', js("() => foldToggle(0)") is False and folds() == [])
     open_file(pg, 'a.ts'); fr(); check('folded before the conflict', len(folds()) == 2)

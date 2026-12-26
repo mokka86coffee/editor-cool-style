@@ -26,8 +26,22 @@ function foldSev(b) {                                                           
   return s;
 }
 function foldTail(i) { const b = foldAt(i); return b ? `<em class="fold-n${foldSev(b)}" data-n="${b.n}"></em>` : ''; }
+// A header longer than the field: its plate is held at the right edge (sticky, fold.css), and the text goes out before it: .fold-h, put round the text of such a row
+// alone, has a mask up to --fx, --fw wide. Counted when the row, the scroll aside or the size is another, so typing beside a folded block measures no rectangle.
+function foldFade() {
+  const at = [edBody.scrollLeft, edBody.clientWidth, LH, CHW].join();
+  for (const b of FOLD.list) {
+    const e = hl.children[rowOf(b.a) - hlTop], p = e && e.querySelector('.fold-n'); if (!p || p._at === at) continue;
+    p._at = at; const t = document.createRange(); t.setStart(e, 0); t.setEndBefore(p);
+    const r = t.getBoundingClientRect(), x = p.getBoundingClientRect().left, by = r.right + parseFloat(getComputedStyle(p).marginLeft) - x; let h = e.querySelector('.fold-h');   // by: how far the plate stands over the text
+    if (by < 1) { if (h) h.classList.remove('cut'); continue; }
+    if (!h) { h = document.createElement('span'); h.className = 'fold-h'; h.append(t.extractContents()); e.insertBefore(h, p); }
+    h.classList.add('cut'); h.style.setProperty('--fx', (x - r.left - 4).toFixed(1) + 'px'); h.style.setProperty('--fw', Math.min(4 * CHW, by).toFixed(1) + 'px');
+  }
+}
+edBody.addEventListener('scroll', () => { if (FOLD.list.length) foldFade(); }, { passive: true });
 function foldGut() {                                                                       // the signs of the painted rows; a sign lives on while its line has one
-  FM.raf = 0; if (!FM.over && !FOLD.list.length && !FM.els.size) return;
+  FM.raf = 0; if (!FM.over && !FOLD.list.length && !FM.els.size) return; if (FOLD.list.length) foldFade();
   const was = FM.els, els = FM.els = new Map(), on = cur && !cfBlocks().length;
   if (on) for (let r = hlTop; r < hlTop + hlRows.length; r++) {
     const i = lineOf(r), b = foldAt(i); if (!b && !(FM.over && foldCan(i))) continue;
