@@ -124,7 +124,7 @@ addEventListener('keydown', e => {
   else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyE') { e.preventDefault(); altClean(); railTreeToggle(); }   // the show of the tree of functions (rail-panel.js); Option+E is a dead accent key on a Mac, so always cancelled
   else if (e.altKey && !mod && e.code === 'KeyK') { e.preventDefault(); cmOpen(); }
   else if (e.key === 'Escape' && !$('cm').hidden) { e.preventDefault(); cmClose(); }
-  else if (e.key === 'Escape' && !$('rq').hidden && !gitOpen && !e.isComposing) { e.preventDefault(); rqClose(); }
+  else if (e.key === 'Escape' && !$('rq').hidden && !gitOpen && !e.isComposing) { e.preventDefault(); rqEsc(); }
   else if (e.altKey && !mod && e.code === 'KeyM') { e.preventDefault(); wOpen($('wPop').dataset.m === 'meet' && !$('wPop').hidden ? '' : 'meet'); }
   else if (mod && !e.altKey && e.code === 'KeyS') { e.preventDefault(); save(); }
   else if (mod && !e.altKey && e.code === 'KeyF') { e.preventDefault(); peekOpen(e.shiftKey ? 'proj' : 'file'); }

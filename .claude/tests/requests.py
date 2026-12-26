@@ -1,14 +1,18 @@
-# З16, step 4: the window of requests (web/js/tools/requests.js): the list, a pasted cURL, edits kept by themselves, the headers with their values
-# covered, nothing at rest. Only made-up data; no request leaves the page: only the ops reqs, reqssave and reqcurl (over SSH POST /reqs to the page's own address).
-#   python3 .claude/tests/requests.py        REQ_SHOTS=<folder>: pictures of the states 1, 2, 7 and 8 of the owner's mock-up
-import json, stat
+# З16: the window of requests (web/js/tools/requests.js): the list, a pasted cURL, edits kept by themselves, the headers with their values covered,
+# sending and stopping, the answers, a login gone old, nothing at rest. Only made-up data. A request is sent only by a click on «ОТПРАВИТЬ» and only to
+# the made-up site below, on 127.0.0.1; the names at example.test are never asked for. All the states as pictures: requests_shots.py.
+#   python3 .claude/tests/requests.py
+import http.server, json, select, socket, stat, threading
 from beacon_test import *
 
 PROBE = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'meter', 'probe.js'), encoding='utf-8').read()
 # window.__own: listeners on window and document and timers and frames asked for from requests.js
 MINE = """;(() => { window.__own = []; const mine = w => { if ((new Error().stack || '').includes('requests.js')) __own.push(w); };
   for (const t of [window, document]) { const a = t.addEventListener; t.addEventListener = function (n, ...r) { mine('listener ' + n); return a.call(t, n, ...r); }; }
-  for (const n of ['setTimeout', 'setInterval', 'requestAnimationFrame']) { const f = window[n]; window[n] = function (...r) { mine(n); return f.apply(window, r); }; } })()"""
+  for (const n of ['setTimeout', 'setInterval', 'requestAnimationFrame']) { const f = window[n]; window[n] = function (...r) { mine(n); return f.apply(window, r); }; }
+  window.__ph = 0; for (const [k, d] of [['addEventListener', 1], ['removeEventListener', -1]]) { const f = window[k]; window[k] = function (t, ...r) { if (t === 'pagehide' && (new Error().stack || '').includes('requests.js')) __ph += d; return f.call(window, t, ...r); }; }   // its listeners of leaving the page
+  window.__iv = new Set(); const si = window.setInterval, ci = window.clearInterval;      // the intervals of requests.js that run now
+  window.setInterval = function (...r) { const id = si.apply(window, r); if ((new Error().stack || '').includes('requests.js')) __iv.add(id); return id; }; window.clearInterval = function (id) { __iv.delete(id); return ci.call(window, id); }; })()"""
 S = 'demo-value-not-real'
 BODY = '{"clientId": 1042, "product": "demo-card", "amount": 15000, "currency": "RUB", "options": {"notify": false, "comment": "проверка"}}'
 def curl(url, sec=S, body=BODY, extra=''):
@@ -34,6 +38,50 @@ def saved(pg, cond):
         time.sleep(.05)
     return False
 
+# the made-up site: HITS has every request it got, GONE the slow ones whose curl went away before the answer
+HITS, GONE = [], []
+OK = '{"orderId": 77015000000000000001, "status": "created", "client": {"id": 1042, "name": "Тестовый Клиент"}, "steps": [{"code": "check", "ok": true}]}'
+class Site(http.server.BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+    def log_message(self, *a): pass
+    def out(self, code, body, kind='application/json; charset=utf-8', **h):
+        b = body if isinstance(body, bytes) else body.encode(); self.send_response(code); self.send_header('Content-Type', kind); self.send_header('Content-Length', str(len(b)))
+        for k, v in h.items(): self.send_header(k, v)
+        self.end_headers(); self.wfile.write(b)
+    def do(self):
+        body = self.rfile.read(int(self.headers.get('Content-Length') or 0)).decode(); HITS.append({'path': self.path, 'method': self.command, 'body': body, 'headers': dict(self.headers.items())}); p = self.path
+        if p == '/slow':
+            for _ in range(200):
+                if select.select([self.connection], [], [], .05)[0] and not self.connection.recv(1, socket.MSG_PEEK): GONE.append(p); self.close_connection = True; return
+            self.out(200, OK)
+        elif p == '/cut': self.close_connection = True; self.connection.shutdown(socket.SHUT_RDWR)
+        elif p == '/bad': self.out(422, '{"error": "validation", "message": "Сумма больше лимита"}')
+        elif p == '/login': self.out(200, OK) if 'fresh' in self.headers.get('Cookie', '') else self.out(401, '{"error": "unauthorized"}')
+        elif p == '/html': self.out(200, '<html><b onclick="x">вход</b></html>', 'text/html; charset=utf-8')
+        elif p == '/go': self.out(302, '', Location='/login')
+        elif p == '/cookies': self.out(200, OK, **{'Set-Cookie': 'sid=' + S + '-set', 'X-Auth-Token': S + '-tok', 'X-Note': 'plain'})
+        elif p == '/wait': time.sleep(1.2); self.out(401, '{"error": "unauthorized"}')
+        elif p == '/text': self.out(200, 'просто <b>текст</b> 12', 'text/plain; charset=utf-8')
+        elif p == '/bin': self.out(200, b'\x89PNG\xff\xfe' * 300, 'image/png')
+        elif p == '/large': self.out(200, json.dumps({'rows': ['x' * 90] * 4000}))
+        else: self.out(200, OK)
+    do_GET = do_POST = do_PUT = do_DELETE = do
+class Quiet(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    def handle_error(self, *a): pass
+web = Quiet(('127.0.0.1', 0), Site); threading.Thread(target=web.serve_forever, daemon=True).start(); SITE = f'http://127.0.0.1:{web.server_port}'
+def until(f, t=5):
+    end = time.time() + t
+    while time.time() < end:
+        if f(): return True
+        time.sleep(.05)
+    return False
+STAT = "(b => b ? b.textContent + ' ' + b.className : '')(document.querySelector('#rqAnsIn .stat b'))"
+BIG = "((document.querySelector('#rqAnsIn .none') || {}).textContent || '')"
+def go(pg, path, want, cond=None):
+    """The address of the shown request becomes path on the made-up site, one click on «ОТПРАВИТЬ», then the answer is waited for."""
+    pg.fill('#rqUrl', path if path.startswith('http') else SITE + path); pg.click('#rqGo'); return waits(pg, f"!RQ.sending && ({cond or STAT + ' === ' + json.dumps(want)})", want)
+
 binary = build(); srv = start(binary, project(), home=tempfile.mkdtemp(prefix='home-', dir=TMP)); FILE = os.path.join(srv.home, '.beacon', 'requests.json')
 with browser() as br:
     pg = page(br, srv.url, init=OPS + MINE); ready(pg); open_file(pg, 'app.ts')
@@ -43,7 +91,7 @@ with browser() as br:
     # 1: empty
     opened(pg); pg.wait_for_timeout(400); check('the size and the columns of the mock-up', pg.evaluate("['rqWin', 'rqTop', 'rqSide'].map(i => (r => [r.width, r.height].map(Math.round).join('x'))(document.getElementById(i).getBoundingClientRect())).join(' ')") == '1280x790 1278x44 230x744')
     check('empty: the big field has the focus, no columns', ev(pg, "document.activeElement === $('rqCurl0') && $('rqReq').hidden && $('rqAns').hidden && !$('rqZero').hidden")); check('one reading', ops(pg, 'reqs') == 1)
-    pg.wait_for_timeout(400); shot(pg, 'REQ_SHOTS', '1.png')
+    pg.wait_for_timeout(400)
     paste(pg, 'rqCurl0', 'wget something'); check('no cURL: said so, the text stays', waits(pg, "/это не похоже на cURL/.test($('rqBad0').textContent) && $('rqCurl0').value === 'wget something'", 'the message'))
     pg.keyboard.type('x'); check('typing takes the message away', ev(pg, "$('rqBad0').textContent === ''"))
 
@@ -52,7 +100,7 @@ with browser() as br:
     check('the field is empty, the name has the focus and is selected', ev(pg, "$('rqCurl0').value === '' && $('rqCurl1').value === '' && document.activeElement === $('rqName') && getSelection().toString() === 'orders'"))
     check('method, address, body by lines', ev(pg, "$('rqMethod').value === 'POST' && $('rqUrl').value") == ORDERS and ev(pg, "$('rqBody').value").startswith('{\n  "clientId": 1042,\n  "product"') and ev(pg, "$('rqPaint').textContent === $('rqBody').value + '\\n' && !!document.querySelector('#rqPaint .jn')"))
     check('no answer yet, headers folded', ev(pg, "$('rqAnsIn').textContent === 'ответа пока нет' && $('rqHeads').hidden && $('rqFold').textContent") == 'заголовки · 6', ev(pg, "$('rqFold').textContent"))
-    pg.keyboard.type('Создать заявку'); check('the name goes to the list', rows(pg)[1] == 'POST Создать заявку', rows(pg)); pg.wait_for_timeout(300); pg.evaluate('document.activeElement.select()'); shot(pg, 'REQ_SHOTS', '2.png')
+    pg.keyboard.type('Создать заявку'); check('the name goes to the list', rows(pg)[1] == 'POST Создать заявку', rows(pg))
     check('on the disk, for the owner only', saved(pg, lambda k: k['items'][0]['name'] == 'Создать заявку') and stat.S_IMODE(os.stat(FILE).st_mode) == 0o600)
     k = kept(); check('own headers apart from the login of the site', [h[0] for h in k['items'][0]['headers']] == ['Accept', 'Content-Type'] and k['sites'][0]['origin'] == 'https://api.example.test' and ['Cookie', S] in k['sites'][0]['headers'], k)
 
@@ -69,18 +117,19 @@ with browser() as br:
     # 8: the headers
     pg.click('#rqFold'); h = heads(pg); check('unfolded: names and plain values', h.get('Accept') == 'application/json' and h.get('Origin') == 'https://portal.example.test', h)
     check('secrets are covered, also in the hints', h['Cookie'] == '•••••• 21 знак' and h['X-Session'] == '•••••• 21 знак' and S not in ev(pg, "$('rq').outerHTML"), h)
-    pg.click('#rqHeads button >> nth=0'); h = heads(pg); check('a click opens one', h['Cookie'] == S + '-2' and h['X-Session'].startswith('••'), h)
-    pg.click('#rqHeads button >> nth=1'); h = heads(pg); check('the next click opens the other and covers the first', h['X-Session'] == S + '-2' and h['Cookie'].startswith('••'), h); pg.wait_for_timeout(200); shot(pg, 'REQ_SHOTS', '8.png')
-    pg.click('#rqHeads button >> nth=1'); check('a second click covers', S not in ev(pg, "$('rqHeads').innerHTML"))
-    pg.click('#rqHeads button >> nth=0'); pg.click('#rqList .row:nth-of-type(1) .go'); pg.click('#rqList .row:nth-of-type(2) .go'); check('another request covers', S not in ev(pg, "$('rqHeads').innerHTML"))
-    pg.click('#rqHeads button >> nth=0'); pg.click('#rqFold'); pg.click('#rqFold'); check('folding covers', S not in ev(pg, "$('rqHeads').innerHTML"))
+    pg.click('#rqHeads .hid >> nth=0'); h = heads(pg); check('a click opens one', h['Cookie'] == S + '-2' and h['X-Session'].startswith('••'), h)
+    pg.click('#rqHeads .hid >> nth=1'); h = heads(pg); check('the next click opens the other and covers the first', h['X-Session'] == S + '-2' and h['Cookie'].startswith('••'), h); pg.wait_for_timeout(200)
+    pg.click('#rqHeads .hid >> nth=1'); check('a click on the open one: a field with the value', ev(pg, "document.activeElement.id === 'rqHeadIn' && $('rqHeadIn').value") == S + '-2')
+    pg.keyboard.press('Escape'); check('Esc covers it, the window stays', S not in ev(pg, "$('rqHeads').innerHTML") and ev(pg, "!$('rqHeadIn') && !$('rq').hidden"))
+    pg.click('#rqHeads .hid >> nth=0'); pg.click('#rqList .row:nth-of-type(1) .go'); pg.click('#rqList .row:nth-of-type(2) .go'); check('another request covers', S not in ev(pg, "$('rqHeads').innerHTML"))
+    pg.click('#rqHeads .hid >> nth=0'); pg.click('#rqFold'); pg.click('#rqFold'); check('folding covers', S not in ev(pg, "$('rqHeads').innerHTML"))
     add(pg, curl(ORDERS + '/long', S + '-2', extra="-H 'X-Plain: " + 'a' * 45 + "'"), 'Длинный'); check('a long value is covered under any name', heads(pg)['X-Plain'] == '•••••• 45 знаков', heads(pg))
     pg.click('#rqList .row:nth-of-type(3) .go')
 
     # closing, reload
-    pg.click('#rqHeads button >> nth=0'); pg.focus('#rqName'); pg.keyboard.press('End'); pg.keyboard.type('!'); n = ops(pg, 'reqssave'); pg.keyboard.press('Escape')
-    check('Esc closes, the edit is saved at once, the focus is in the code', ev(pg, "$('rq').hidden && document.activeElement === $('ta')") and ops(pg, 'reqssave') == n + 1); check('closing covers', S not in ev(pg, "$('rq').innerHTML"))
-    opened(pg); check('opened again: the same request, no second reading', ev(pg, "$('rqName').value") == 'Создать заявку!' and ops(pg, 'reqs') == 1); pg.click('#rqClose'); check('the cross closes', ev(pg, "$('rq').hidden && document.activeElement === $('ta')"))
+    pg.click('#rqHeads .hid >> nth=0'); wait(pg, '!RQ.saving && !RQ.dirty', 'the saving before'); n = ops(pg, 'reqssave'); pg.focus('#rqName'); pg.keyboard.press('End'); pg.keyboard.type('!'); pg.keyboard.press('Escape')
+    check('Esc closes, the edit is saved at once, the focus is in the code', ev(pg, "$('rq').hidden && document.activeElement === $('ta')") and ops(pg, 'reqssave') == n + 1, [ops(pg, 'reqssave') - n, ev(pg, "[$('rq').hidden, document.activeElement.id]")]); check('closing covers', S not in ev(pg, "$('rq').innerHTML"))
+    wait(pg, '!RQ.saving && !RQ.dirty', 'the saving'); opened(pg); check('opened again: the same request, the list is read again', ev(pg, "$('rqName').value") == 'Создать заявку!' and ops(pg, 'reqs') == 2); pg.click('#rqClose'); check('the cross closes', ev(pg, "$('rq').hidden && document.activeElement === $('ta')"))
     store = pg.evaluate("JSON.stringify([{...localStorage}, {...sessionStorage}])"); prefs = os.path.join(srv.home, '.beacon', 'prefs.json')
     check('no secret in the browser, the prefs, the log', S not in store and not (os.path.exists(prefs) and S in open(prefs).read()) and S not in open(srv.log).read())
     saved(pg, lambda k: k['items'][2]['name'].endswith('!')); pg.reload(); ready(pg); opened(pg)
@@ -94,8 +143,7 @@ with browser() as br:
     # deleting
     r = pg.locator('#rqList .row').last; r.hover(); r.locator('.del').click(); check('the first click asks', r.locator('.del').text_content() == 'удалить?' and len(rows(pg)) == 6)
     pg.mouse.move(900, 500); check('the mouse is away: not asked any more', ev(pg, "!document.querySelector('#rqList .ask')")); r.hover(); r.locator('.del').click(); r.locator('.del').click()
-    check('the second click deletes', len(rows(pg)) == 4 and saved(pg, lambda k: len(k['items']) == 3), rows(pg)); check('no answer and no sending in this step', ops(pg, 'reqsend') == 0)
-    pg.click('#rqGo'); pg.click('#rqRelog'); check('«отправить» sends nothing yet', ops(pg, 'reqsend') == 0)
+    check('the second click deletes', len(rows(pg)) == 4 and saved(pg, lambda k: len(k['items']) == 3), rows(pg)); check('opening, pasting, choosing and editing sent nothing', ops(pg, 'reqsend') == 0 and HITS == [])
     for _ in range(3): r = pg.locator('#rqList .row').first; r.hover(); r.locator('.del').click(); r.locator('.del').click()
     check('the last one deleted: empty again, no login left on the disk', ev(pg, "!$('rqZero').hidden") and saved(pg, lambda k: k['items'] == [] and k['sites'] == []) and S not in open(FILE).read())
 
@@ -103,8 +151,7 @@ with browser() as br:
     names = ['Создать заявку', 'Список заявок', 'Карточка клиента', 'Пересчитать лимит', 'Закрыть смену', 'Справочник городов с очень длинным названием']
     for site in ('portal', 'api'):
         for i, name in reversed(list(enumerate(names))): add(pg, curl(f'https://{site}.example.test/v1/{i}', body=BODY if i % 3 == 0 else ''), name)
-    check('two groups', [x for x in rows(pg) if x[0] == '#'] == ['# api.example.test', '# portal.example.test'] and len(rows(pg)) == 14); r = pg.locator('#rqList .row').nth(3); r.hover(); r.locator('.del').click(); pg.wait_for_timeout(200); shot(pg, 'REQ_SHOTS', '7.png')
-    if os.environ.get('REQ_SHOTS'): ev(pg, 'setTheme(11)'); pg.wait_for_timeout(1500); shot(pg, 'REQ_SHOTS', '7-light.png'); ev(pg, 'setTheme(0)')
+    check('two groups', [x for x in rows(pg) if x[0] == '#'] == ['# api.example.test', '# portal.example.test'] and len(rows(pg)) == 14); r = pg.locator('#rqList .row').nth(3); r.hover(); r.locator('.del').click(); pg.wait_for_timeout(200)
     check('nothing went to an outside address, no errors', not pg.errs, pg.errs)
     time.sleep(.8); pg.keyboard.press('Escape'); pg.context.close()
 
@@ -114,11 +161,118 @@ with browser() as br:
     pg.fill('#rqName', 'x'); pg.keyboard.press('Escape'); time.sleep(.6); pg.evaluate('__own.length = 0; __m.take()'); time.sleep(3); t = pg.evaluate('__m.take()')
     check('closed: nothing of it runs', pg.evaluate('__own') == [] and not [k for k in (*t['timer'], *t['raf']) if 'requests.js' in k], t['timer']); pg.context.close()
 
+    # ---- sending, to the made-up site ----
+    pg = page(br, srv.url, init=OPS + MINE); ready(pg); pg.context.grant_permissions(['clipboard-read', 'clipboard-write']); open_file(pg, 'app.ts'); opened(pg)
+    for r in range(pg.locator('#rqList .row').count()): x = pg.locator('#rqList .row').first; x.hover(); x.locator('.del').click(); x.locator('.del').click()
+    paste(pg, 'rqCurl0', curl(SITE + '/v1/orders')); wait(pg, "!$('rqReq').hidden", 'the request'); add(pg, curl(SITE + '/login', body='{"n": 2}'), 'Второй'); pg.click('#rqList .row >> nth=1'); time.sleep(.5)
+    check('two requests pasted: the site got nothing', HITS == [] and ops(pg, 'reqsend') == 0, HITS)
+
+    # 4: 200
+    pg.fill('#rqBody', '{"clientId": 7, "comment": "Правка"}'); pg.dblclick('#rqGo'); check('200, in the colour of the accent', waits(pg, STAT + " === '200 '", '200'), ev(pg, STAT)); time.sleep(.5)
+    check('a double click sent one request, the edited body whole', len(HITS) == 1 and HITS[0]['body'] == '{"clientId": 7, "comment": "Правка"}' and HITS[0]['method'] == 'POST', HITS)
+    check('with its own headers and the login of the site', HITS[0]['headers'].get('Cookie') == S and HITS[0]['headers'].get('Accept') == 'application/json' and HITS[0]['headers'].get('X-Session') == S, HITS[0]['headers'])
+    b = ev(pg, "$('rqAnsBody').textContent"); check('JSON with indents and colour, a long number as it came', b.startswith('{\n  "orderId": 77015000000000000001,\n') and json.loads(b) == json.loads(OK) and ev(pg, "!!document.querySelector('#rqAnsBody .jk') && !!document.querySelector('#rqAnsBody .jn')"), b[:80])
+    t = ev(pg, "[...document.querySelectorAll('#rqAnsIn .stat span')].map(e => e.textContent)"); check('time and size', len(t) == 2 and re.match(r'^\d+ мс$', t[0]) and t[1] == f'{len(OK.encode())} Б', t)
+    pg.click('#rqCopy'); check('«копировать» copies the body', waits(pg, "$('rqCopy').textContent === 'скопировано'", 'copied') and pg.evaluate('navigator.clipboard.readText()') == b)
+    pg.mouse.move(700, 80); check('the mouse is away: «копировать» again', ev(pg, "$('rqCopy').textContent") == 'копировать')
+    check('the headers of the answer are folded', ev(pg, "$('rqAnsHeads').hidden && $('rqAnsFold').textContent") == 'заголовки ответа · ' + str(ev(pg, "RQ.items[1].ans.headers.length")))
+    pg.click('#rqAnsFold'); check('a click unfolds them', ev(pg, "!$('rqAnsHeads').hidden && $('rqAnsFold').getAttribute('aria-expanded') === 'true' && $('rqAnsHeads').textContent.includes('application/json; charset=utf-8')")); pg.click('#rqAnsFold')
+    check('the counter is gone with the answer', pg.evaluate('__iv.size') == 0 and ev(pg, "$('rqSec').hidden"))
+
+    # 3: on its way, «СТОП»
+    pg.fill('#rqUrl', SITE + '/slow'); pg.click('#rqGo'); check('sent: the button is «Стоп», the seconds run, the answer before is dimmed', waits(pg, "$('rqGo').textContent === 'Стоп' && !$('rqSec').hidden && /^0,[3-9] с$/.test($('rqSec').textContent)", 'the seconds') and until(lambda: ev(pg, "getComputedStyle($('rqAnsIn')).opacity") == '0.34') and ev(pg, "$('rqAnsBody').textContent") == b)
+    check('one interval while it runs', pg.evaluate('__iv.size') == 1); until(lambda: HITS[-1]['path'] == '/slow'); n = len(HITS); pg.click('#rqGo')
+    check('«СТОП»: at once as before, the old answer is bright', ev(pg, "$('rqGo').textContent === 'Отправить' && $('rqSec').hidden && !$('rqWin').classList.contains('sending') && $('rqAnsBody').textContent") == b and pg.evaluate('__iv.size') == 0)
+    check('curl is gone', until(lambda: len(GONE) == 1) and ops(pg, 'reqstop') == 1, GONE); time.sleep(.6); check('and nothing went again', len(HITS) == n and ev(pg, STAT) == '200 ')
+    pg.click('#rqGo'); until(lambda: len(HITS) == n + 1); pg.click('#rqList .row >> nth=0'); check('another request chosen: stopped', until(lambda: len(GONE) == 2) and pg.evaluate('__iv.size') == 0 and ev(pg, "$('rqAnsIn').textContent") == 'ответа пока нет')
+    pg.click('#rqList .row >> nth=1'); check('back: its last answer is there', ev(pg, STAT) == '200 '); pg.click('#rqGo'); until(lambda: len(HITS) == n + 2); pg.keyboard.press('Escape')
+    check('the window closed: stopped', ev(pg, "$('rq').hidden") and until(lambda: len(GONE) == 3) and pg.evaluate('__iv.size') == 0); opened(pg)
+
+    # 5: an error, no answer
+    check('422: red, its body is shown', go(pg, '/bad', '422 err') and 'Сумма больше лимита' in ev(pg, "$('rqAnsBody').textContent") and ev(pg, "!document.querySelector('#rqLoginAns .login')"))
+    with socket.socket() as k: k.bind(('127.0.0.1', 0)); shut = k.getsockname()[1]
+    body = ev(pg, "$('rqBody').value"); check('a closed port: «сайт не отвечает» and the reason', go(pg, f'http://127.0.0.1:{shut}/x', 'down', BIG + ".startsWith('сайт не отвечаетcurl: (7)')"), ev(pg, BIG))
+    check('the heading is red, the request is in place', ev(pg, "getComputedStyle(document.querySelector('#rqAnsIn .none strong')).color") == 'rgb(255, 122, 108)' and ev(pg, "$('rqBody').value") == body)
+    check('a connection cut off: the same', go(pg, '/cut', 'down', BIG + ".startsWith('сайт не отвечаетcurl: (')"), ev(pg, BIG))
+
+    # what is not JSON
+    check('a text is shown as it is', go(pg, '/text', '200 ') and ev(pg, "$('rqAnsBody').innerHTML") == 'просто &lt;b&gt;текст&lt;/b&gt; 12', ev(pg, "$('rqAnsBody') && $('rqAnsBody').innerHTML"))
+    check('no text: a line about it', go(pg, '/bin', '200 ') and ev(pg, BIG) == 'не текст · image/png · 1,8 КБ' and ev(pg, "!$('rqCopy') && !$('rqAnsBody')"), ev(pg, BIG))
+    check('over 300 KB: indents and no colour', go(pg, '/large', '200 ') and ev(pg, "$('rqAnsBody').textContent.startsWith('{\\n  \"rows\": [\\n    \"x') && !$('rqAnsBody').children.length"))
+
+    # 6: the login is old
+    for path, code in (('/html', '200'), ('/go', '302'), ('/login', '401')):
+        check(f'{path}: amber, «похоже, вход устарел»', go(pg, path, code + ' warn') and ev(pg, "$('rqLoginAns').textContent") == 'похоже, вход устарелобновить вход' and ev(pg, "$('rqRelog').hidden"), ev(pg, "$('rqLoginAns').textContent"))
+    check('a redirect was not followed', [h['path'] for h in HITS[-2:]] == ['/go', '/login'] and HITS[-1]['method'] == 'POST'); check('the answer is under the line', 'unauthorized' in ev(pg, "$('rqAnsBody').textContent"))
+    pg.click('#rqRelogBig'); check('the button opens the field', ev(pg, "document.activeElement === $('rqCurl2') && $('rqCurl2').placeholder") == 'вставь свежий cURL любого запроса этого сайта')
+    n = len(HITS); was = pg.evaluate('JSON.stringify([RQ.sites, RQ.items.map(q => [q.method, q.url, q.body, q.name, q.headers])])'); same = lambda: pg.evaluate('JSON.stringify([RQ.sites, RQ.items.map(q => [q.method, q.url, q.body, q.name, q.headers])])') == was
+    for text, why in (('wget x', 'это не похоже на cURL: он начинается со слова curl и содержит адрес'), (curl(ORDERS, 'fresh'), f'это другой сайт, api.example.test. Нужен запрос с {SITE[7:]}'), (f"curl '{SITE}/x' -H 'Accept: a/b'", 'в этом cURL нет данных входа, возьми запрос после входа на сайт')):
+        paste(pg, 'rqCurl2', text); check(f'«{why[:22]}…», nothing changed', waits(pg, f"(document.querySelector('#rqLoginAns .bad') || {{}}).textContent === {json.dumps(why)}", why[:22]) and same(), ev(pg, "$('rqLoginAns').textContent"))
+    pg.keyboard.press('Escape'); check('Esc closes the field, not the window', ev(pg, "!$('rqCurl2') && !$('rq').hidden && !!$('rqRelogBig')")); pg.click('#rqRelogBig')
+    paste(pg, 'rqCurl2', curl(SITE + '/any', S + '-fresh', '{"other": 1}')); check('a fresh one: said so', waits(pg, "$('rqLoginAns').textContent === 'вход обновлён для всех запросов сайта'", 'the login') and ev(pg, "!$('rqRelog').hidden"))
+    now = json.loads(pg.evaluate('JSON.stringify([RQ.sites, RQ.items.map(q => [q.method, q.url, q.body, q.name, q.headers])])')); check('only the login of the site is new', now[1] == json.loads(was)[1] and ['Cookie', S + '-fresh'] in now[0][-1]['headers'], now[0])
+    check('it is kept, nothing was sent by itself', saved(pg, lambda k: ['Cookie', S + '-fresh'] in k['sites'][0]['headers']) and len(HITS) == n)
+    pg.click('#rqList .row >> nth=0'); pg.click('#rqGo'); check('the other request of the site goes with the new login, its address and body as they were', waits(pg, STAT + " === '200 '", '200') and HITS[-1]['headers']['Cookie'] == S + '-fresh' and HITS[-1]['path'] == '/login' and json.loads(HITS[-1]['body']) == {'n': 2}, HITS[-1])
+    pg.click('#rqRelog'); check('«обновить вход» under the body, with no refusal', ev(pg, "document.activeElement === $('rqCurl2') && !!$('rqLoginReq').firstChild && !$('rqLoginAns').firstChild")); pg.click('#rqRelog'); check('the second click closes it', ev(pg, "!$('rqCurl2')"))
+
+    # the headers by hand
+    pg.click('#rqFold'); pg.click('#rqNewHead'); pg.keyboard.type('X-Trace: one'); pg.keyboard.press('Enter'); check('a header added by hand', heads(pg).get('X-Trace') == 'one' and ev(pg, "document.activeElement === $('rqNewHead') && $('rqNewHead').value === ''"), heads(pg))
+    paste(pg, 'rqNewHead', 'X-A: 1\r\nX-Trace: two\r\n:path: /x\r\nUser-Agent: mine'); h = heads(pg); check('several lines at once, the same name is replaced', h['X-A'] == '1' and h['X-Trace'] == 'two' and h['User-Agent'] == 'mine' and ':path' not in h, h)
+    pg.click('#rqNewHead'); pg.keyboard.type('nonsense'); pg.keyboard.press('Enter'); check('not a header: said so, the text stays', ev(pg, "document.querySelector('#rqHeads .bad').textContent") == 'нужно так: «Имя: значение»' and ev(pg, "$('rqNewHead').value") == 'nonsense'); pg.fill('#rqNewHead', '')
+    pg.click('#rqHeads button:text-is("1")'); pg.keyboard.press('Meta+a'); pg.keyboard.type('changed'); ev(pg, "$('rqHeadIn').dispatchEvent(new FocusEvent('focusout', { bubbles: true }))"); check('the browser window lost the focus: the field stays', ev(pg, "!!$('rqHeadIn')")); pg.click('#rqGo')
+    check('an edited value and the added ones reach the site', waits(pg, "!RQ.sending", 'sent') and until(lambda: HITS[-1]['headers'].get('X-A') == 'changed') and HITS[-1]['headers'].get('X-Trace') == 'two' and HITS[-1]['headers'].get('User-Agent') == 'mine', HITS[-1]['headers'])
+    pg.click('#rqHeads button:text-is("changed")'); pg.keyboard.press('Meta+a'); pg.keyboard.press('Delete'); pg.keyboard.press('Enter'); check('an emptied value takes the header away', 'X-A' not in heads(pg) and saved(pg, lambda k: 'X-A' not in [h[0] for h in k['items'][0]['headers']]))
+    pg.click('#rqHeads .hid >> nth=0'); pg.click('#rqHeads .hid >> nth=0'); pg.keyboard.press('Meta+a'); pg.keyboard.type(S + '-hand'); pg.keyboard.press('Enter'); check('the login edited by hand is of the site, and covered again', saved(pg, lambda k: ['Cookie', S + '-hand'] in k['sites'][0]['headers']) and S not in ev(pg, "$('rqHeads').innerHTML"))
+
+    pg.click('#rqNewHead'); pg.keyboard.type('X-Last: 5'); pg.keyboard.press('Escape'); check('a header typed and not entered is kept when the window closes', ev(pg, "$('rq').hidden") and saved(pg, lambda k: ['X-Last', '5'] in k['items'][0]['headers'])); opened(pg)
+    pg.click('#rqHeads button:text-is("5")'); pg.keyboard.type('6'); pg.click('#rqHeads .hid >> nth=0'); check('one click from a field to a covered value: kept, and that one opens', heads(pg)['X-Last'] == '56' and ev(pg, "!!document.querySelector('#rqHeads .hid.open')"), heads(pg)); pg.click('#rqFold'); pg.click('#rqFold')
+
+    # the headers of the answer: secrets covered as in the request, none in the page of a closed window
+    check('an answer with Set-Cookie', go(pg, '/cookies', '200 ')); ah = lambda: ev(pg, "Object.fromEntries([...document.querySelectorAll('#rqAnsHeads dt')].map(t => [t.textContent, t.nextElementSibling.textContent]))")
+    check('folded: no value of it in the page', S not in ev(pg, "$('rqAns').innerHTML")); pg.click('#rqAnsFold'); h = ah()
+    check('unfolded: covered by the name, others plain, nothing in the hints', h.get('Set-Cookie') == '•••••• 27 знаков' and h.get('X-Auth-Token') == '•••••• 23 знака' and h.get('X-Note') == 'plain' and S not in ev(pg, "$('rqAns').innerHTML") and ev(pg, "!document.querySelector('#rqAns [title]')"), h)
+    pg.click('#rqAnsHeads .hid >> nth=0'); h = ah(); check('a click opens one', h.get('Set-Cookie') == 'sid=' + S + '-set' and h.get('X-Auth-Token', '').startswith('••'), h); pg.click('#rqAnsHeads .hid >> nth=0'); check('the second covers it', S not in ev(pg, "$('rqAns').innerHTML"))
+    pg.click('#rqAnsHeads .hid >> nth=0'); pg.click('#rqClose'); check('closed: no answer and no value of it in the page', ev(pg, "$('rqAnsIn').innerHTML") == '' and S not in ev(pg, "$('rq').innerHTML"))
+    opened(pg); check('opened again: the answer is there, covered', ev(pg, STAT) == '200 ' and ah().get('Set-Cookie', '').startswith('••') and S not in ev(pg, "$('rqAns').innerHTML")); pg.click('#rqAnsFold')
+
+    # an answer that comes while a fresh login is put in: the field stays, with what is in it
+    pg.fill('#rqUrl', SITE + '/wait'); pg.click('#rqGo'); pg.click('#rqRelog'); pg.keyboard.type('cur'); wait(pg, '!RQ.sending', 'the answer'); check('the field for a login stays through an answer', ev(pg, STAT) == '401 warn' and ev(pg, "!!$('rqCurl2') && $('rqCurl2').value === 'cur' && document.activeElement === $('rqCurl2')"))
+    pg.focus('#rqBody'); pg.click('#rqGo'); pg.focus('#rqBody'); wait(pg, '!RQ.sending', 'the answer'); check('and takes no focus from the body', ev(pg, "!!$('rqCurl2') && document.activeElement === $('rqBody')"))
+    ev(pg, "(() => { const c = call; window.__call = c; call = async (op, a) => { const r = await c(op, a); if (op === 'reqcurl') await new Promise(f => setTimeout(f, 2000)); return r; }; })()"); pg.click('#rqGo')
+    if ev(pg, "!!$('rqCurl2')"): paste(pg, 'rqCurl2', curl(SITE + '/any', S + '-midway'))
+    wait(pg, '!RQ.sending', 'the answer'); check('a cURL pasted before the answer is not thrown away', waits(pg, "!!document.querySelector('#rq .login.done')", 'the login') and saved(pg, lambda k: ['Cookie', S + '-midway'] in k['sites'][0]['headers'])); ev(pg, 'call = __call; 0')
+
+    # what stays behind
+    store = pg.evaluate("JSON.stringify([{...localStorage}, {...sessionStorage}])"); disk = open(FILE, encoding='utf-8').read()
+    check('no answer on the disk, no secret or answer in the browser and the log', '77015' not in disk and 'unauthorized' not in disk and not [w for w in (S, '77015') if w in store or w in open(srv.log).read()]); check('no errors', not pg.errs, pg.errs)
+    n = len(HITS); pg.evaluate('__own.length = 0'); time.sleep(2); check('at rest with an answer shown: no timers, nothing sent', pg.evaluate('__own') == [] and pg.evaluate('__iv.size') == 0 and len(HITS) == n, pg.evaluate('__own')); time.sleep(.3)
+    pg.focus('#rqGo'); pg.keyboard.down('Enter'); [pg.keyboard.down('Enter') for _ in range(4)]; pg.keyboard.up('Enter'); wait(pg, '!RQ.sending', 'sent'); time.sleep(.3); check('Enter held on the button sends once', len(HITS) == n + 1, len(HITS) - n)
+    pg.fill('#rqUrl', SITE + '/slow'); pg.click('#rqGo'); until(lambda: HITS[-1]['path'] == '/slow'); pg.context.close(); check('the tab closed: curl is gone', until(lambda: len(GONE) == 4), GONE)
+
+    # the page is left right after an edit: nothing is lost
+    pg = page(br, srv.url, init=OPS + MINE); ready(pg); check('closed: no listener of leaving', pg.evaluate('__ph') == 0); opened(pg); check('open: one', pg.evaluate('__ph') == 1); pg.keyboard.press('Escape'); check('closed again: none', pg.evaluate('__ph') == 0); opened(pg)
+    pg.fill('#rqBody', '{"left": 1}'); pg.reload(); check('an edit and a reload at once: kept', saved(pg, lambda k: k['items'][0]['body'] == '{"left": 1}')); ready(pg); opened(pg); check('and shown', ev(pg, "$('rqBody').value") == '{"left": 1}')
+    pg.click('#rqFold'); pg.click('#rqNewHead'); pg.keyboard.type('X-Left: 1'); pg.reload(); check('a header typed and not entered: kept', saved(pg, lambda k: ['X-Left', '1'] in k['items'][0]['headers'])); ready(pg); opened(pg)
+    pg.click('#rqFold'); pg.click('#rqHeads .hid >> nth=0'); pg.click('#rqHeads .hid >> nth=0'); pg.keyboard.press('Meta+a'); pg.keyboard.type(S + '-left'); pg.reload(); check('a login typed into its field: kept', saved(pg, lambda k: ['Cookie', S + '-left'] in k['sites'][0]['headers'])); ready(pg); opened(pg)
+    pg.click('#rqFold'); pg.click('#rqHeads .hid >> nth=0'); pg.click('#rqHeads .hid >> nth=0'); pg.keyboard.press('Meta+a'); pg.keyboard.press('Delete'); pg.reload(); time.sleep(.6); check('an emptied field does not take the login away', ['Cookie', S + '-left'] in kept()['sites'][0]['headers']); ready(pg); opened(pg)
+
+    # the list was changed elsewhere while the window was closed
+    pg.fill('#rqUrl', SITE + '/v1/orders'); pg.click('#rqGo'); wait(pg, STAT + " === '200 '", '200'); pg.keyboard.press('Escape'); saved(pg, lambda k: k['items'][0]['url'].endswith('/v1/orders')); time.sleep(.3); k = kept()
+    k['items'][0]['name'] = 'Снаружи'; k['items'].append(dict(k['items'][0], id='other', name='Второй Beacon')); k['last'] = 'other'; k['sites'][0]['headers'] = [['Cookie', S + '-outside']]; json.dump([k], open(FILE, 'w', encoding='utf-8'), ensure_ascii=False)
+    opened(pg); r = rows(pg); check('changed outside: the new list is shown, the same request and its answer stay', any(x.endswith(' Снаружи') for x in r) and any(x.endswith(' Второй Beacon') for x in r) and ev(pg, "$('rqName').value") == 'Снаружи' and ev(pg, STAT) == '200 ', r)
+    pg.fill('#rqName', 'Мой'); pg.keyboard.press('Escape'); check('the next edit writes nothing over', saved(pg, lambda k: k['items'][0]['name'] == 'Мой') and kept()['items'][-1]['id'] == 'other' and ['Cookie', S + '-outside'] in kept()['sites'][0]['headers']); check('no errors on leaving', not pg.errs, pg.errs); pg.context.close()
+
     # over SSH: the list only by POST /reqs to the page's own address, never by the socket; the cURL is read by the far server
     pg = page(br, srv.url, init=OPS); ready(pg); got = []; pg.route('**/reqs', lambda r: (got.append(r.request.post_data_json), r.fulfill(json={'ok': True, 'items': [], 'has': False})))
     pg.evaluate('tkFar = true'); opened(pg); paste(pg, 'rqCurl0', curl(ORDERS)); wait(pg, "!$('rqReq').hidden", 'the request'); pg.wait_for_timeout(900)
     check('SSH: read and saved by POST /reqs', [g['op'] for g in got] == ['reqs', 'reqssave'] and ['Cookie', S] in got[1]['items'][0]['sites'][0]['headers'], json.dumps(got)[:300])
-    check('SSH: nothing of the list by the socket, reqcurl by it', ops(pg, 'reqs') == 0 and ops(pg, 'reqssave') == 0 and ops(pg, 'reqcurl') == 1); pg.context.close()
+    check('SSH: nothing of the list by the socket, reqcurl by it', ops(pg, 'reqs') == 0 and ops(pg, 'reqssave') == 0 and ops(pg, 'reqcurl') == 1)
+    pg.fill('#rqUrl', SITE + '/v1/orders'); pg.click('#rqGo'); check('SSH: the request itself goes by the socket', waits(pg, STAT + " === '200 '", '200') and ops(pg, 'reqsend') == 1 and [g['op'] for g in got][0] == 'reqs' and set(g['op'] for g in got[1:]) == {'reqssave'}); pg.context.close()
+
+    # over SSH the page is left right after an edit: a POST that outlives it
+    pg = page(br, srv.url); ready(pg); far = []; pg.context.route('**/reqs', lambda r: (far.append(r.request.post_data_json), r.fulfill(json={'ok': True, 'items': [{'items': [{'id': 'a', 'name': 'n', 'url': ORDERS}]}], 'has': True})))
+    pg.evaluate("tkFar = true; { const f = fetch; fetch = (u, o) => { if (String(u) === '/reqs') sessionStorage.setItem('test-ka', String(!!o.keepalive)); return f(u, o); }; }"); opened(pg); pg.fill('#rqBody', 'left'); pg.reload(); ready(pg)
+    check('SSH: an edit and a reload at once: sent by a keepalive POST', pg.evaluate("sessionStorage.getItem('test-ka')") == 'true', [far[-1:], pg.evaluate("sessionStorage.getItem('test-ka')")]); pg.context.close()
 
     # a list that cannot be read is not written over
     pg = page(br, srv.url, init=OPS); ready(pg); was = open(FILE).read(); pg.route('**/reqs', lambda r: r.abort()); pg.evaluate('tkFar = true; rqOpen()'); pg.wait_for_timeout(500)

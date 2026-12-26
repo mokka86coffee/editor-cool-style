@@ -43,6 +43,8 @@ html[data-light] .hero > #rq#rq { filter: none; }   /* a light scene inverts its
 #rq #rqMethod { flex: none; appearance: none; -webkit-appearance: none; width: 60px; padding: 0 0 0 10px; font-size: 12.5px; background: none; border: 0; border-right: 1px solid var(--line-soft); border-radius: 0; color: var(--teal); cursor: var(--mcp); } #rqMethod option { font-size: 13px; background: var(--panel); color: var(--text); } #rq #rqMethod:focus { outline: none; background: color-mix(in srgb, var(--teal) 10%, transparent); }
 #rq #rqUrl { flex: 1; min-width: 0; padding: 0 9px; font-size: 12.5px; background: none; border: 0; outline: none; text-overflow: ellipsis; }
 #rq #rqGo { flex: none; width: 108px; height: 36px; border-radius: 4px; background: var(--amber); color: #1a0f02; font: 600 12px/16px var(--caps); letter-spacing: .1em; text-transform: uppercase; } #rq #rqGo:hover { background: #ffad55; } #rq #rqGo:active { transform: translateY(1px); } #rq #rqGo:focus-visible { outline-color: var(--amber); }
+#rq #rqGo.stop { background: none; box-shadow: inset 0 0 0 1px var(--amber); color: var(--amber); }
+#rqSec { position: absolute; right: 0; top: 0; bottom: 0; padding: 7px 12px 0 26px; background: linear-gradient(90deg, transparent, var(--well) 20px); color: var(--amber); font-variant-numeric: tabular-nums; pointer-events: none; }
 #rq .pit { position: relative; flex: 1; min-height: 120px; margin-top: 10px; background: var(--well); border: 1px solid var(--line-soft); border-radius: 4px; overflow: hidden; } #rqReq .pit:focus-within { border-color: var(--teal); }
 #rq .pit :is(pre, textarea) { margin: 0; padding: 12px 14px; font: 13px/21px var(--mono); font-variant-ligatures: none; letter-spacing: 0; tab-size: 2; white-space: pre; }
 #rqPaint { position: absolute; left: 0; top: 0; min-width: 100%; pointer-events: none; will-change: transform; }
@@ -55,10 +57,24 @@ html[data-light] .hero > #rq#rq { filter: none; }   /* a light scene inverts its
 #rq .heads { flex: 0 1 auto; min-height: 76px; max-height: 236px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; margin: 0; padding: 2px 0 4px; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 18px; font: 12px/24px var(--mono); }
 #rq .heads dt { color: var(--text-lo); } #rq .heads dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #rq .heads dd button { max-width: 100%; height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-lo); text-align: left; } #rq .heads dd button:hover { color: var(--teal); } #rq .heads dd button.open { color: var(--amber); } #rq .heads dd button:focus-visible { outline-offset: -1px; }
+#rq .heads dd button.plain { width: 100%; color: inherit; }
+#rq #rqHeadIn { display: block; width: 100%; height: 22px; margin: 1px 0; padding: 0 6px; background: var(--well); border: 1px solid var(--teal); border-radius: 3px; outline: none; }
+#rq #rqHeads { max-height: 264px; } #rq #rqAnsHeads dd, #rq #rqAnsHeads .open { height: auto; white-space: normal; overflow-wrap: anywhere; } #rq .heads dd.new { grid-column: 1 / -1; padding-top: 6px; } #rq #rqNewHead { height: 28px; }
 
-/* the answer; nothing yet */
-#rqAnsIn { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-#rq .none { flex: 1; display: grid; place-content: center; text-align: center; font: 400 15px/24px var(--caps); color: var(--text-lo); }
+/* the answer */
+#rqAnsIn { flex: 1; min-height: 0; display: flex; flex-direction: column; transition: opacity .15s; } #rqWin.sending #rqAnsIn { opacity: .34; }
+#rq .stat { flex: none; display: flex; align-items: baseline; gap: 16px; height: 30px; color: var(--text-lo); } #rq .stat b { font: 400 22px/30px var(--mono); color: var(--teal); } #rq .stat b.err { color: var(--red-text); } #rq .stat b.warn { color: var(--amber); }
+#rq .stat button { margin-left: auto; font: 400 13px/20px var(--caps); color: var(--text-lo); } #rq .stat button:hover { color: var(--teal); }
+#rqAnsBody { height: 100%; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; } #rq #rqAnsBody:focus-visible { outline-offset: -2px; }
+#rq .none { flex: 1; display: grid; place-content: center; text-align: center; font: 400 15px/24px var(--caps); color: var(--text-lo); overflow-wrap: anywhere; } #rq .none strong { display: block; margin-bottom: 6px; font-weight: 400; font-size: 20px; line-height: 28px; color: var(--red-text); }
+
+/* the login of the site is old, a fresh one */
+#rq .login { flex: none; margin: 0 0 12px; padding: 10px 14px 12px; border: 1px solid color-mix(in srgb, var(--amber) 50%, transparent); border-left-width: 3px; border-radius: 4px; background: color-mix(in srgb, var(--amber) 7%, transparent); font: 400 13px/20px var(--caps); color: var(--text); } #rqReq .login { margin: 10px 0 0; }
+#rq .login.done { padding-bottom: 10px; border-color: color-mix(in srgb, var(--teal) 50%, transparent); background: color-mix(in srgb, var(--teal) 7%, transparent); color: var(--teal); }
+#rq .login .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; color: var(--amber); } #rq .login .top button { height: 30px; padding: 0 14px; border: 1px solid var(--amber); border-radius: 4px; color: var(--amber); } #rq .login .top button:hover { background: color-mix(in srgb, var(--amber) 16%, transparent); }
+#rq .login .curl { margin-top: 8px; background: var(--well); border-style: solid; } #rq .login p { margin: 7px 0 0; color: var(--text-lo); }
+
+/* no requests */
 #rqZero { grid-column: 2 / -1; display: grid; place-content: center; justify-items: center; padding: 0 40px 40px; } #rq #rqZero .curl { width: min(620px, 60vw); height: 52px; padding: 0 18px; font-size: 15px; background: var(--well); border: 1px solid var(--teal); } #rqZero p { margin: 18px 0 0; font: 400 14px/22px var(--caps); color: var(--text-lo); text-align: center; }
 @media (max-width: 1100px) { #rqCols { grid-template-columns: 190px minmax(0, 1fr) minmax(0, 1fr); } #rq #rqGo { width: 100px; letter-spacing: .06em; } }
 @media (prefers-reduced-motion: reduce) { #rq, #rq *, #rq *::before { transition: none !important; } }
