@@ -4,14 +4,14 @@
 // Loaded before scenes.js, after light.js (its colours) and planet.js (the noise). The page over it is inverted, like that of «пыль» (dust.js).
 // The haze under the code, the menu and the bottom line, in the colour of the paper (c0): u is the place in the window, y down. Counted in both shaders, so there is no layer for it over the window. «закат» has the same one (zakat.js)
 const hazeOf = c0 => `vec3 haze(vec3 c, vec2 u){ float a=u.x<.28? mix(.84,.72,u.x/.28):.72*(1.-min(1.,(u.x-.28)/.19)), b=u.y<.34? mix(.82,.74,u.y/.34):.74*(1.-min(1.,(u.y-.34)/.22)), d=.8*(1.-min(1.,(1.-u.y)/.10));
-  return mix(${c0},c,(1.-a)*(1.-b)*(1.-d)); }`, OG_HAZE = hazeOf('vec3(.9098,.8667,.8157)');
+  return mix(${c0},c,(1.-a)*(1.-b)*(1.-d)); }`, OG_HAZE = hazeOf('vec3(.9294,.9059,.8667)');
 // the paper does not move: drawn once after a layout (flat), in the pixels of the window (sharp), else the fibres and the edges of the folds are blurred. The sizes are those of a radius of .185 of the height
 const ORIGAMI_FS = OWN_NOISE + OG_HAZE + `
 float fb2(vec2 p){ return ns(p)*.62+ns(p*2.1+7.)*.38; }
 float edge(float f){ return smoothstep(-.004,.004,f); }
-void main(){ vec2 q=(gl_FragCoord.xy-B*R)/R.y*(.185/Q), p=q+vec2(.128,-.2); vec3 c=vec3(.9098,.8667,.8157)*(1.+.05*(fb3(p*2.3+3.)-.5));
+void main(){ vec2 q=(gl_FragCoord.xy-B*R)/R.y*(.185/Q), p=q+vec2(.128,-.2); vec3 c=vec3(.9294,.9059,.8667)*(1.+.05*(fb3(p*2.3+3.)-.5));
   float a=ns(p*vec2(38.,300.)+fb2(p*9.)*6.), b=ns(p.yx*vec2(30.,260.)+fb2(p*7.+4.)*7.); c*=1.-.045*.45*(smoothstep(.80,.97,a)+smoothstep(.83,.98,b)); c+=(h1(gl_FragCoord.xy)-.5)*.028;   // long fibres and tooth
-  c=mix(c*1.045,c*vec3(.90,.885,.87),smoothstep(.05,1.05,length(q-vec2(-.10,.16))));
+  c=mix(c*1.045,c*vec3(.90,.893,.886),smoothstep(.05,1.05,length(q-vec2(-.10,.16))));
   float f1=dot(q,normalize(vec2(.5,-.86)))+.13, f2=dot(q,normalize(vec2(.94,.34)))-.33, f3=dot(q,normalize(vec2(-.80,.60)))-.40;   // three large soft folds
   c*=1.+.040*edge(f1)*(1.-smoothstep(0.,.55,f1))-.045*edge(-f1)*(1.-smoothstep(0.,.35,-f1)); c*=1.+.035*edge(f2)*(1.-smoothstep(0.,.5,f2))-.030*edge(-f2)*(1.-smoothstep(0.,.3,-f2)); c*=1.-.04*edge(f3)*(1.-smoothstep(0.,.4,f3));
   c*=1.-.38*exp(-pow((q.x-.055)/.17,2.)-pow((q.y+.222)/.017,2.)); c*=1.-.16*exp(-pow((q.x-.08)/.28,2.)-pow((q.y+.225)/.042,2.));   // the shadow on the floor
@@ -91,4 +91,4 @@ function ogDraw(out, t, dt, sv) {
   out.drawImage(c, x, y, w, h);
 }
 // the box: how far a scrap gets, theme_origami.py looks at its edges through the whole hour; rdCol is the colour before the inversion
-const ORIGAMI = { fs: ORIGAMI_FS, own: 1, realT: 1, flat: 1, sharp: 1, gov: false, light: LIGHTS.origami, disc: 'rgba(232,221,208,.88)', rdIn: 1.12, rdCol: '#ffb04a', lamps: { M: '#e8860c', A: '#0fa35a', D: '#d81e3c' }, tagX: 1.73, box: [2.55, 1.35, 2.5, 1.75], px: 2e6, draw: ogDraw, saved(sv) { ogAt = ogGather(sv); } };
+const ORIGAMI = { fs: ORIGAMI_FS, own: 1, realT: 1, flat: 1, sharp: 1, gov: false, light: LIGHTS.origami, disc: 'rgba(237,231,221,.88)', rdIn: 1.12, rdCol: '#ffb04a', lamps: { M: '#e8860c', A: '#0fa35a', D: '#d81e3c' }, tagX: 1.73, box: [2.55, 1.35, 2.5, 1.75], px: 2e6, draw: ogDraw, saved(sv) { ogAt = ogGather(sv); } };

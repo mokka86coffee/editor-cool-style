@@ -21,11 +21,11 @@ const LIGHTS = {
     },
   },
   origami: {
-    acc: [176, 64, 42], red: '#c4123c', tint: [.96, .915, .861], shade: [58, 44, 34], grid: '110,90,74', oc: { file: '140,122,108', up: '50,40,34' }, ink: '75,64,56', warm: [255, 146, 124],
+    acc: [176, 64, 42], red: '#c4123c', tint: [1, .977, .94], shade: [58, 44, 34], grid: '104,92,80', oc: { file: '136,125,114', up: '48,41,36' }, ink: '72,65,58', warm: [255, 146, 124],
     css: {
-      paper: '#e8ddd0', veil: '240,231,220', 'veil-far': '234,223,210',
-      card: '243,235,225', line: '78,62,50', note: '#5c4d42', old: '#47603f', wake: '#a3907f',
-      full: '#20180e', pin: '#2b2115', 'pin-on': '#362a1c', rule: '255,146,124',
+      paper: '#ede7dd', veil: '242,236,226', 'veil-far': '239,233,223',
+      card: '244,239,230', line: '78,62,50', note: '#5c4d42', old: '#47603f', wake: '#a3907f',
+      full: '#16120a', pin: '#211c13', 'pin-on': '#2c261c', rule: '255,146,124',
       num: '222,197,172', strip: '#c6bbb3', term: '#99908a', cmd: '#b5b0ad',
     },
   },
@@ -56,15 +56,15 @@ function ltBack(c) {                                                            
   if (ltDot(c)) return c; if (ltTeal(c) || ltHot(c)) return LT.acc;
   const o = ltTurn(c, 1); return ltY(c) < 45 ? o.map((v, i) => ltFit(v * LT.tint[i])) : o;
 }
-// a warm scene, colours before the inversion: a greyish or bluish tone turns to brown of the same lightness, the darker the browner; clear greens, blues and reds stay, they mean something (added, a type, an error)
+// a warm scene, colours before the inversion: a greyish or bluish tone gets the warmth of the paper at the same lightness, the darker the warmer; clear greens, blues and reds stay, they mean something (added, a type, an error)
 function ltWarm(c) {
   const y = ltY(c), k = Math.min(1, Math.max(0, (255 - y) / 130)); if (Math.max(...c) - Math.min(...c) >= 75 || c[0] - c[2] > 12) return c;
-  return [10, -1, -13].map(v => ltFit(y + v * k));
+  return [6, 0, -9].map(v => ltFit(y + v * k));
 }
 const ltGlow = c => Math.min(c[1], c[2]) - c[0] > 55 && Math.max(...c) - Math.min(...c) >= 75 && Math.abs(c[1] - c[2]) < 50 || c[1] > 235 && c[1] - Math.max(c[0], c[2]) > 60 || c.join() === '255,170,90';   // teal, the green of a screen, the orange of the menu
 function ltMain(prop, c) {                                                                 // the main screen of a warm scene: teal is the accent, near black the paper
   if (LT_SYN.test(prop)) return c; if (ltGlow(c)) return LT.warm;
-  return ltY(c) < 30 && Math.max(...c) - Math.min(...c) < 25 ? [32, 24, 14] : ltWarm(c);
+  return ltY(c) < 30 && Math.max(...c) - Math.min(...c) < 25 ? [22, 18, 10] : ltWarm(c);
 }
 function ltColour(prop, c, a) {
   if (LT.warm && !LT_SYN.test(prop)) c = ltY(c) >= 45 ? ltWarm(c) : Math.max(...c) - Math.min(...c) < 45 && c[0] <= c[2] ? Array(3).fill(ltFit(ltY(c))) : c;   // a dark one loses its blue: tint makes the paper of it

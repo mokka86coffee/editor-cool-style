@@ -64,7 +64,7 @@ with browser() as br:
     check('nothing is cut by the box', cut['top'] <= 2 and cut['box'][1] + cut['box'][3] < cut['H'], cut); pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.6)
 
     ev(pg, 'setTheme(12)'); time.sleep(.4); og = ev(pg, "[scene, getComputedStyle(hero).backgroundColor, picsOf, picsGot, $('lightCss').textContent.includes('168,67,16')]")
-    check('to «оригами»: its own colours, the pictures let go', og == ['origami', 'rgb(232, 221, 208)', '', None, False], og)
+    check('to «оригами»: its own colours, the pictures let go', og == ['origami', 'rgb(237, 231, 221)', '', None, False], og)
     # one picture does not come: the paper, no sun, no error
     ev(pg, "(PICS.zakat.push('nope'), setTheme(13), true)"); time.sleep(1); p = ev(pg, SKY + '(3, [[.13, -.24], [.6, .3], [-1.6, .9]])')
     check('a picture did not come: plain paper, after a save too', ev(pg, "scene === 'zakat' && picsGot === null") and all(max(c) - min(c) < 30 and min(c) > 180 for c in p) and ev(pg, INK) == 0, p)

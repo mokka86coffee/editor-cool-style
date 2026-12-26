@@ -2,6 +2,7 @@
 # second frame, never cut by its box; a save puts the sheets in their places, a second save on a whole ball does not throw them about; the sheets turn no faster after ten hours;
 # no work while the scene is not seen; a lost context comes back; the canvas is let go with the theme and the size of the other scenes' shader is what it was.
 #   python3 .claude/tests/theme_origami.py
+import base64
 from beacon_test import *
 
 LIGHT = "document.documentElement.hasAttribute('data-light')"
@@ -24,21 +25,29 @@ with browser() as br:
     time.sleep(.5)
     check('the menu turns it on: its scene, the light mark, the object in place of the ring', ev(pg, f"scene === 'origami' && {LIGHT} && 'own' in document.documentElement.dataset && SC().light === LIGHTS.origami"), ev(pg, 'scene'))
     row = ev(pg, "(() => { const a = Object.keys(LIGHTS.dust.css), b = LIGHTS.origami.css; return [a.filter(k => !(k in b)), Object.keys(LIGHTS.dust).filter(k => !(k in LIGHTS.origami)), getComputedStyle(hero).backgroundColor]; })()")
-    check('its row of LIGHTS is whole, the ground is its paper', row == [[], [], 'rgb(232, 221, 208)'], row)
+    check('its row of LIGHTS is whole, the ground is its paper', row == [[], [], 'rgb(237, 231, 221)'], row)
     ink = ev(pg, "[ink('79,209,197'), ink('255,170,90')]"); a = [int(v) for v in ink[1].split(',')]
-    check('the lines are warm ink, the warm accents stay apart', ink[0] == '75,64,56' and a[0] - a[2] > 80, ink)
+    check('the lines are warm ink, the warm accents stay apart', ink[0] == '72,65,58' and a[0] - a[2] > 80, ink)
     time.sleep(1.6)   # the transitions of the colours
+    # the ground as it is on the screen: the paper was too beige for the owner («not baked milk, just milk»): r-b was 24…27, g nearer to b than to r
+    def at(*pts):
+        b = base64.b64encode(pg.screenshot()).decode()
+        return pg.evaluate("""async ([b, pts]) => { const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + b)).blob()), g = new OffscreenCanvas(i.width, i.height).getContext('2d'), k = i.width / W; g.drawImage(i, 0, 0);
+          return pts.map(([x, y]) => { const d = g.getImageData(Math.round(x * k) - 8, Math.round(y * k) - 8, 17, 17).data; return [0, 1, 2].map(c => { const a = []; for (let j = c; j < d.length; j += 4) a.push(d[j]); return a.sort((x, y) => x - y)[a.length >> 1]; }); }); }""", [b, [list(p) for p in pts]])
+    gr = {'the main screen': at((14, 450), (300, 500), (500, 300))}; ev(pg, 'setEdH(EDH.length)'); time.sleep(.6); gr['the editor over the whole window'] = at((700, 600), (1300, 500)); ev(pg, 'setEdH(0)'); time.sleep(.5)
+    key(pg, 'Meta+p'); time.sleep(.7); gr['the window of files'] = at((40, 450), (1400, 450)); key(pg, 'Escape'); time.sleep(.4)
+    for k, v in gr.items(): check(f'{k}: the ground is milk, not baked milk', all(12 <= c[0] - c[2] <= 19 and 3 <= c[0] - c[1] <= 8 and sum(c) > 670 for c in v), v)
     # the main screen: before the filter no colour of its layers is cold; the first palette is that of the mock-up as it comes out of the filter
     cold = ev(pg, """(() => { const out = {}, add = (e, p, s) => { for (const m of s.matchAll(/rgba?\\(([^)]*)\\)/g)) { const [r, g, b, a = 1] = m[1].split(',').map(Number); if (a > .02 && b - r > 2) out[(e.id || e.className.baseVal || e.className || e.tagName) + ' ' + p] = m[0]; } };
       for (const l of document.querySelectorAll('.hero > :not(canvas, ' + LT_WIN + ')')) for (const e of [l, ...l.querySelectorAll('*')]) { if (e.closest('#hl, #stick') || !e.getClientRects().length) continue; for (const q of ['', '::before', '::after']) { const s = getComputedStyle(e, q || null); if (q && s.content === 'none') continue;
         add(e, q + 'color', s.color); add(e, q + 'ground', s.backgroundColor + s.backgroundImage.replace(/url\\([^)]*\\)/g, '')); for (const k of ['Top', 'Right', 'Bottom', 'Left']) if (parseFloat(s['border' + k + 'Width'])) add(e, q + 'border', s['border' + k + 'Color']); if (e instanceof SVGElement && !q) add(e, 'svg', s.fill + s.stroke); add(e, q + 'shadow', s.boxShadow + s.textShadow); } } return out; })()""")
     check('the main screen: no cold colour in its layers', not cold, (len(cold), dict(list(cold.items())[:12])))
     seen = lambda h: (lambda i: [round(min(255, max(0, 2 * (.213 * i[0] + .715 * i[1] + .072 * i[2]) - v))) for v in i])([255 - min(255, v * 1.3) for v in (map(int, re.findall(r'\d+', h)) if h[0] == 'r' else [int(h[j:j + 2], 16) for j in (1, 3, 5)])])
-    MOCK = {'--sx': '1f1814', '--sk': 'a33a25', '--ss': '47603f', '--sf': '2f4960', '--st': '654616', '--sn': '8a4a18', '--sc': '786a5e', '--so': '4b4038'}
+    MOCK = {'--sx': '1f1814', '--sk': 'a33a25', '--ss': '47603f', '--sf': '2f4960', '--st': '654616', '--sn': '8a4a18', '--sc': '736559', '--so': '4b4038'}
     ev(pg, 'setSyn(0)'); got = {k: seen(ev(pg, f"getComputedStyle(document.documentElement).getPropertyValue('{k}').trim()")) for k in MOCK}
-    check('the first palette: the colours of the mock-up', all(max(abs(v - int(MOCK[k][i:i + 2], 16)) for v, i in zip(c, (0, 2, 4))) <= 4 for k, c in got.items()), got)
+    check('the first palette: the colours of the mock-up (the comment a step darker, 4.5 on this paper)', all(max(abs(v - int(MOCK[k][i:i + 2], 16)) for v, i in zip(c, (0, 2, 4))) <= 4 for k, c in got.items()), got)
     p = ev(pg, PIX + '([[W * .97, H * .4], [20, H * .5], [W * .3, H * .1], [bx + RAD * .3, by + RAD * 1.2]])')
-    check('the paper: warm and light, the shadow under the ball', all(min(c) > 170 and 10 < c[0] - c[2] < 50 for c in p[:3]) and sum(p[3]) < sum(p[0]) - 100, p)
+    check('the paper: warm and light, the shadow under the ball', all(min(c) > 170 and 9 < c[0] - c[2] < 22 for c in p[:3]) and sum(p[3]) < sum(p[0]) - 100, p)
     check('the paper is drawn at the size of the window', ev(pg, '[glC.width, glC.height]') == ev(pg, '[Math.round(W * DPR), Math.round(H * DPR)]'), ev(pg, '[glC.width, W, DPR]'))
     check('the ball and the sheets are drawn', .2 < ev(pg, INK) < .7, ev(pg, INK))
     c = ev(pg, "(() => { const d = " + OBJ + "(20, 3), k = ownC.width / ownBox[2], at = (x, y) => { const i = (Math.round((by + y * RAD - ownBox[1]) * k) * ownC.width + Math.round((bx + x * RAD - ownBox[0]) * k)) * 4; return [d[i], d[i + 1], d[i + 2], d[i + 3]]; }; let whole = 0, n = 0; for (let y = -.8; y <= .8; y += .05) for (let x = -.8; x <= .8; x += .05) if (x * x + y * y < .6) { n++; const c = at(x, y); if (c[3] === 255) whole++; } return whole / n; })()")
