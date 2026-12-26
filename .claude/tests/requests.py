@@ -29,7 +29,9 @@ def add(pg, text, name):
 def rows(pg): return pg.evaluate("[...document.querySelectorAll('#rqList h2, #rqList .row')].map(e => e.tagName === 'H2' ? '# ' + e.textContent : e.querySelector('b').textContent + ' ' + e.querySelector('span').textContent)")
 def heads(pg): return pg.evaluate("Object.fromEntries([...document.querySelectorAll('#rqHeads dt')].map(t => [t.textContent, t.nextElementSibling.textContent]))")
 def opened(pg): pg.evaluate('rqOpen()'); wait(pg, "!$('rq').hidden", 'the window')
-def kept(): return json.load(open(FILE, encoding='utf-8'))[0]
+def own(srv, d): return os.path.join(srv.home, '.beacon', 'requests', re.sub(r'[^\w-]', '_', os.path.basename(d).lower()) + '.json')   # tasksKey in tasks.go
+def kept():                                                                   # the requests of the project and the logins common to all, as the page gets them
+    return dict(json.load(open(OWN, encoding='utf-8'))[0], sites=(json.load(open(FILE, encoding='utf-8'))[0] if os.path.exists(FILE) else {}).get('sites', []))
 def saved(pg, cond):
     end = time.time() + 5
     while time.time() < end:
@@ -91,7 +93,7 @@ def go(pg, path, want, cond=None):
     """The address of the shown request becomes path on the made-up site, one click on «ОТПРАВИТЬ», then the answer is waited for."""
     pg.fill('#rqUrl', path if path.startswith('http') else SITE + path); pg.click('#rqGo'); return waits(pg, f"!RQ.sending && ({cond or STAT + ' === ' + json.dumps(want)})", want)
 
-binary = build(); srv = start(binary, project(), home=tempfile.mkdtemp(prefix='home-', dir=TMP)); FILE = os.path.join(srv.home, '.beacon', 'requests.json')
+binary = build(); srv = start(binary, project(), home=tempfile.mkdtemp(prefix='home-', dir=TMP)); FILE = os.path.join(srv.home, '.beacon', 'requests.json'); OWN = own(srv, srv.dir)
 with browser() as br:
     pg = page(br, srv.url, init=OPS + MINE); ready(pg); open_file(pg, 'app.ts')
     if not check('the window is in the page', pg.evaluate("typeof rqOpen === 'function' && !!document.getElementById('rq')")): done('requests')
@@ -112,7 +114,7 @@ with browser() as br:
     check('method, address, body by lines', ev(pg, "$('rqMethod').value === 'POST' && $('rqUrl').value") == ORDERS and ev(pg, "$('rqBody').value").startswith('{\n  "clientId": 1042,\n  "product"') and ev(pg, "$('rqPaint').textContent === $('rqBody').value + '\\n' && !!document.querySelector('#rqPaint .jn')"))
     check('no answer yet, headers folded', ev(pg, "$('rqAnsIn').textContent === 'ответа пока нет' && $('rqHeads').hidden && $('rqFold').textContent") == 'заголовки · 6', ev(pg, "$('rqFold').textContent"))
     pg.keyboard.type('Создать заявку'); check('the name goes to the list', rows(pg)[1] == 'POST Создать заявку', rows(pg))
-    check('on the disk, for the owner only', saved(pg, lambda k: k['items'][0]['name'] == 'Создать заявку') and stat.S_IMODE(os.stat(FILE).st_mode) == 0o600)
+    check('on the disk, for the owner only', saved(pg, lambda k: k['items'][0]['name'] == 'Создать заявку') and [stat.S_IMODE(os.stat(f).st_mode) for f in (FILE, OWN)] == [0o600] * 2); check('the login is not in the file of the project', S not in open(OWN).read())
     k = kept(); check('own headers apart from the login of the site', [h[0] for h in k['items'][0]['headers']] == ['Accept', 'Content-Type'] and k['sites'][0]['origin'] == 'https://api.example.test' and ['Cookie', S] in k['sites'][0]['headers'], k)
 
     # edits
@@ -171,7 +173,7 @@ with browser() as br:
     pg.click('#rqAdd'); r = pg.locator('#rqList .row').first; r.hover(); r.locator('.del').click(); r.locator('.del').click(); check('deleting on the screen of adding leaves it there', ev(pg, big) and len(rows(pg)) == 3, rows(pg))
     pg.keyboard.press('Escape'); check('the one before is deleted: Esc leads to its neighbour', ev(pg, "!$('rq').hidden && $('rqReq').hidden === false && !!document.querySelector('#rqList .row.on')"))
     for _ in range(2): r = pg.locator('#rqList .row').first; r.hover(); r.locator('.del').click(); r.locator('.del').click()
-    check('the last one deleted: empty again, no login left on the disk', ev(pg, "!$('rqZero').hidden") and saved(pg, lambda k: k['items'] == [] and k['sites'] == []) and S not in open(FILE).read())
+    check('the last one deleted: empty again, no login left on the disk', ev(pg, "!$('rqZero').hidden") and saved(pg, lambda k: k['items'] == [] and k['sites'] == []) and S not in open(FILE).read() + open(OWN).read())
 
     # 7: a full list, both sites
     names = ['Создать заявку', 'Список заявок', 'Карточка клиента', 'Пересчитать лимит', 'Закрыть смену', 'Справочник городов с очень длинным названием']
@@ -331,7 +333,7 @@ with browser() as br:
     wait(pg, '!RQ.sending', 'the answer'); check('a cURL pasted before the answer is not thrown away', waits(pg, "!!document.querySelector('#rq .login.done')", 'the login') and saved(pg, lambda k: ['Cookie', S + '-midway'] in k['sites'][0]['headers'])); ev(pg, 'call = __call; 0')
 
     # what stays behind
-    store = pg.evaluate("JSON.stringify([{...localStorage}, {...sessionStorage}])"); disk = open(FILE, encoding='utf-8').read()
+    store = pg.evaluate("JSON.stringify([{...localStorage}, {...sessionStorage}])"); disk = open(FILE, encoding='utf-8').read() + open(OWN, encoding='utf-8').read()
     check('no answer on the disk, no secret or answer in the browser and the log', '77015' not in disk and 'unauthorized' not in disk and not [w for w in (S, '77015') if w in store or w in open(srv.log).read()]); check('no errors', not pg.errs, pg.errs)
     time.sleep(2); n = len(HITS); pg.evaluate('__own.length = 0'); time.sleep(2); check('at rest with an answer shown: no timers, no frames, nothing sent', pg.evaluate('__own') == [] and pg.evaluate('__iv.size') == 0 and len(HITS) == n, pg.evaluate('__own')); time.sleep(.3)
     pg.focus('#rqGo'); pg.keyboard.down('Enter'); [pg.keyboard.down('Enter') for _ in range(4)]; pg.keyboard.up('Enter'); wait(pg, '!RQ.sending', 'sent'); time.sleep(.3); check('Enter held on the button sends once', len(HITS) == n + 1, len(HITS) - n)
@@ -346,14 +348,14 @@ with browser() as br:
 
     # the list was changed elsewhere while the window was closed
     pg.fill('#rqUrl', SITE + '/v1/orders'); pg.click('#rqGo'); wait(pg, STAT + " === '200 '", '200'); pg.keyboard.press('Escape'); saved(pg, lambda k: k['items'][0]['url'].endswith('/v1/orders')); time.sleep(.3); k = kept()
-    k['items'][0]['name'] = 'Снаружи'; k['items'].append(dict(k['items'][0], id='other', name='Второй Beacon')); k['last'] = 'other'; k['sites'][0]['headers'] = [['Cookie', S + '-outside']]; json.dump([k], open(FILE, 'w', encoding='utf-8'), ensure_ascii=False)
+    k['items'][0]['name'] = 'Снаружи'; k['items'].append(dict(k['items'][0], id='other', name='Второй Beacon')); k['last'] = 'other'; k['sites'][0]['headers'] = [['Cookie', S + '-outside']]; sites = k.pop('sites'); [json.dump([o], open(f, 'w', encoding='utf-8'), ensure_ascii=False) for f, o in ((OWN, k), (FILE, {'v': 1, 'sites': sites}))]
     opened(pg); r = rows(pg); check('changed outside: the new list is shown, the same request and its answer stay', any(x.endswith(' Снаружи') for x in r) and any(x.endswith(' Второй Beacon') for x in r) and ev(pg, "$('rqName').value") == 'Снаружи' and ev(pg, STAT) == '200 ', r)
     pg.fill('#rqName', 'Мой'); pg.keyboard.press('Escape'); check('the next edit writes nothing over', saved(pg, lambda k: k['items'][0]['name'] == 'Мой') and kept()['items'][-1]['id'] == 'other' and ['Cookie', S + '-outside'] in kept()['sites'][0]['headers']); check('no errors on leaving', not pg.errs, pg.errs); pg.context.close()
 
     # over SSH: the list only by POST /reqs to the page's own address, never by the socket; the cURL is read by the far server
     pg = page(br, srv.url, init=OPS); ready(pg); got = []; pg.route('**/reqs', lambda r: (got.append(r.request.post_data_json), r.fulfill(json={'ok': True, 'items': [], 'has': False})))
     pg.evaluate('tkFar = true'); opened(pg); paste(pg, 'rqCurl0', curl(ORDERS)); wait(pg, "!$('rqReq').hidden", 'the request'); wait(pg, '!RQ.dirty && !RQ.saving', 'the saving'); pg.wait_for_timeout(300)
-    check('SSH: read and saved by POST /reqs', [g['op'] for g in got] == ['reqs', 'reqssave'] and ['Cookie', S] in got[1]['items'][0]['sites'][0]['headers'], json.dumps(got)[:300])
+    check('SSH: read and saved by POST /reqs', [g['op'] for g in got] == ['reqs', 'reqssave'] and ['Cookie', S] in got[1]['items'][0]['sites'][0]['headers'] and all(g['root'] == pg.evaluate('myDir') for g in got), json.dumps(got)[:300])
     check('SSH: nothing of the list by the socket, reqcurl by it', ops(pg, 'reqs') == 0 and ops(pg, 'reqssave') == 0 and ops(pg, 'reqcurl') == 1)
     pg.fill('#rqUrl', SITE + '/v1/orders'); pg.click('#rqGo'); check('SSH: the request itself goes by the socket', waits(pg, STAT + " === '200 '", '200') and ops(pg, 'reqsend') == 1 and [g['op'] for g in got][0] == 'reqs' and set(g['op'] for g in got[1:]) == {'reqssave'}); pg.context.close()
 
@@ -363,6 +365,20 @@ with browser() as br:
     check('SSH: an edit and a reload at once: sent by a keepalive POST', pg.evaluate("sessionStorage.getItem('test-ka')") == 'true', [far[-1:], pg.evaluate("sessionStorage.getItem('test-ka')")]); pg.context.close()
 
     # a list that cannot be read is not written over
-    pg = page(br, srv.url, init=OPS); ready(pg); was = open(FILE).read(); pg.route('**/reqs', lambda r: r.abort()); pg.evaluate('tkFar = true; rqOpen()'); pg.wait_for_timeout(500)
-    check('not read: the window does not open and nothing is saved', ev(pg, "$('rq').hidden") and open(FILE).read() == was); pg.context.close()
+    pg = page(br, srv.url, init=OPS); ready(pg); was = open(FILE).read() + open(OWN).read(); pg.route('**/reqs', lambda r: r.abort()); pg.evaluate('tkFar = true; rqOpen()'); pg.wait_for_timeout(500)
+    check('not read: the window does not open and nothing is saved', ev(pg, "$('rq').hidden") and open(FILE).read() + open(OWN).read() == was); pg.context.close()
+
+    # two projects: a list for each, the logins for both; what was kept as one list before is where both start
+    H = tempfile.mkdtemp(prefix='home-', dir=TMP); FILE = os.path.join(H, '.beacon', 'requests.json'); [os.makedirs(os.path.join(H, d)) for d in ('one', 'two', '.beacon')]; [open(os.path.join(H, d, 'app.ts'), 'w').write('const a = 1;\n') for d in ('one', 'two')]
+    old = {'v': 1, 'sites': [{'origin': 'https://api.example.test', 'headers': [['Cookie', S]]}], 'items': [{'id': 'old', 'name': 'Прежний', 'method': 'GET', 'url': ORDERS, 'body': '', 'headers': [], 'insecure': False}], 'last': 'old'}; json.dump([old], open(FILE, 'w', encoding='utf-8'), ensure_ascii=False)
+    srv = start(binary, os.path.join(H, 'one'), home=H); pg = page(br, srv.url, init=OPS); ready(pg); names = "RQ.items.map(q => q.name).join()"
+    def go(d): pg.evaluate("d => chroot(d)", '~/' + d); wait(pg, f"myDir === '~/{d}'", d); pg.keyboard.press('Escape')
+    opened(pg); check('the first project starts with the list from before', ev(pg, names) == 'Прежний'); pg.fill('#rqName', 'Первый'); pg.keyboard.press('Escape'); OWN = own(srv, 'one'); check('saved as its own', saved(pg, lambda k: k['items'][0]['name'] == 'Первый'))
+    go('two'); opened(pg); check('the second one starts with the list from before, too', ev(pg, names) == 'Прежний'); pg.click('#rqAdd'); paste(pg, 'rqCurl0', curl('https://two.example.test/x', S + '-two')); wait(pg, 'RQ.items.length === 2', 'the request'); pg.keyboard.type('Второй'); pg.keyboard.press('Escape'); OWN = own(srv, 'two')
+    check('its list is saved, the logins are common', saved(pg, lambda k: k['items'][0]['name'] == 'Второй' and [s['origin'] for s in k['sites']] == ['https://api.example.test', 'https://two.example.test']))
+    go('one'); opened(pg); check('back in the first: its own list', ev(pg, names) == 'Первый'); pg.fill('#rqUrl', 'https://two.example.test/y'); check('and the login given in the second serves it', ev(pg, f"rqMerge(rqNow()).some(h => h[1] === '{S}-two')")); pg.keyboard.press('Escape'); wait(pg, '!RQ.dirty && !RQ.saving', 'the saving')
+    # an edit that could not be saved is not written into the project opened next
+    opened(pg); ev(pg, "(() => { const c = call; window.__call = c; call = (op, a) => op === 'reqssave' ? Promise.reject(new Error('offline')) : c(op, a); })()"); pg.fill('#rqName', 'Чужой'); pg.keyboard.press('Escape'); wait(pg, 'RQ.dirty && !RQ.saving', 'the failure'); ev(pg, 'call = __call; 0')
+    was = open(OWN).read(); go('two'); opened(pg); check('a list not saved does not go to another project', 'Чужой' not in ev(pg, names) and 'Второй' in ev(pg, names)); pg.keyboard.press('Escape'); time.sleep(.6); check('nor to its file', open(OWN).read() == was)
+    common = json.load(open(FILE, encoding='utf-8'))[0]; check('the list from before is as it was', common['items'] == old['items'] and common['last'] == 'old'); check('two projects: no errors', not pg.errs, pg.errs); pg.context.close()
 done('requests')

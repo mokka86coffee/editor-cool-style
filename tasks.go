@@ -29,7 +29,7 @@ func tasksDir() string {
 	return ""
 }
 
-// tasksKey names a project's file: the last element of root (a path of this machine or, over ssh,
+// tasksKey names a project's file (here and in reqs.go): the last element of root (a path of this machine or, over ssh,
 // of the far one: both / and \ split it), lower case, everything but letters, digits, '-' and '_'
 // made '_'. host is "" locally; over ssh it is the host as given to beacon ssh, put in front as
 // ssh-<host>-, so a folder of the same name on another machine keeps its own list.

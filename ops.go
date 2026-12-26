@@ -36,7 +36,7 @@ type request struct {
 	Name   string          `json:"name"`   // completeApply: the chosen item's name, source and data as complete gave them
 	Source string          `json:"source"`
 	Data   json.RawMessage `json:"data"`  // reqsend: the request to send (reqQuery in reqsend.go)
-	Items  json.RawMessage `json:"items"` // taskssave: the project's whole list of tasks; meetssave: the whole list of meetings; prefssave: the set of settings; coinssave: the positions of the coins; reqssave: the requests and the logins of their sites
+	Items  json.RawMessage `json:"items"` // taskssave: the project's whole list of tasks; meetssave: the whole list of meetings; prefssave: the set of settings; coinssave: the positions of the coins; reqssave: the requests of the project and the logins of their sites
 	Cwd    string          `json:"cwd"`   // tcomplete: the terminal's folder as the page has it
 	Word   string          `json:"word"`  // tcomplete: the word to complete, unquoted
 	Kind   string          `json:"kind"`  // tcomplete: path, dir, branch, rbranch, npm or root
@@ -327,11 +327,11 @@ var commands = map[string]command{
 
 	// no fields
 	"reqs": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
-		return s.reqsGet()
+		return s.reqsGet(root)
 	}},
 	// items
 	"reqssave": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
-		return s.reqsSave(r)
+		return s.reqsSave(r, root)
 	}},
 	// text
 	"reqcurl": {inOrder, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {

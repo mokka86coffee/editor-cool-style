@@ -2,8 +2,8 @@ package main
 
 // Kept lists: what the page keeps in ~/.beacon on the machine beacon was started on, never in a project and
 // never on the far machine of 'beacon ssh': the tasks (tasks.go, a file per project), the meetings (meets.go,
-// one file), the settings (prefs.go, one file), the positions of the coins (coins.go, one file) and the requests with
-// the logins of their sites (reqs.go, one file). Each is a JSON array of objects, kept exactly as the page sent it after a check that it is one and
+// one file), the settings (prefs.go, one file), the positions of the coins (coins.go, one file) and the requests
+// (reqs.go, a file per project, and one file with the logins of their sites). Each is a JSON array of objects, kept exactly as the page sent it after a check that it is one and
 // is not too big, written whole through a temporary file and a rename (folder 0700, file 0600). Locally the page
 // reads and writes them with ops over the socket; the far server of beacon ssh refuses those ops, and the local
 // beacon ssh process answers the page's POST /tasks, /meets, /prefs, /coins and /reqs on its own address itself (keptHTTP, sshFront in
@@ -87,7 +87,7 @@ func (s *server) keptWrite(dir, p string, raw json.RawMessage, what string) map[
 }
 
 // keptHTTP answers the page's POST /tasks, /meets, /prefs, /coins and /reqs on the local end of beacon ssh: {op, root, items} as the
-// ops would get them; the tasks are kept under the key of host and root. Only for a request to the page's own
+// ops would get them; the tasks and the requests are kept under the key of host and root. Only for a request to the page's own
 // address (hosts), from the page itself (Origin), with the cookie jar holding token; anything else, and anything
 // before token is known, is 403. An op that is not of the path is a bad request.
 func keptHTTP(w http.ResponseWriter, r *http.Request, hosts map[string]bool, jar, token, host string) {
@@ -126,9 +126,13 @@ func keptHTTP(w http.ResponseWriter, r *http.Request, hosts map[string]bool, jar
 		case "/coins coinssave":
 			ans = (&server{}).coinsWrite(q.Items)
 		case "/reqs reqs":
-			ans = reqsRead()
+			if q.Root != "" {
+				ans = reqsRead(tasksKey(host, q.Root))
+			}
 		case "/reqs reqssave":
-			ans = (&server{}).reqsWrite(q.Items)
+			if q.Root != "" {
+				ans = (&server{}).reqsWrite(tasksKey(host, q.Root), q.Items)
+			}
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")

@@ -1,6 +1,6 @@
 'use strict';
 // ---- the window of requests (#rq): a layer over the editor. On the left the saved requests by site, then the request, the round button that sends it, its answer; the drawn light of the window is requests-light.js ----
-// The list and the logins of the sites (cookies, tokens) are kept in ~/.beacon/requests.json (reqs.go) and in this page's memory, nowhere else: this file
+// The list is the project's, the logins of the sites (cookies, tokens) are common to all projects; the server keeps them in ~/.beacon (reqs.go), this page in its memory, nowhere else: this file
 // writes nothing to localStorage, the settings or the console. Read at every opening (another tab or Beacon may have changed it); saved 400 ms after the last
 // edit, at closing and when the page is left. Both by
 // keptCall (tasks.js): over SSH POST /reqs to the local beacon ssh process, so the kept values never go to the far machine.
@@ -10,11 +10,11 @@
 const rqEl = $('rq'), RQ_SECRET = /cookie|session|token|csrf|xsrf|auth|secret|api-?key/i, RQ_NOT = 'это не похоже на cURL: он начинается со слова curl и содержит адрес', RQ_PRETTY = 2e6;
 const RQ_X = '<svg viewBox="0 0 12 12"><path d="M1 1l10 10M11 1L1 11"/></svg>';
 // items: { id, name, method, url, body, headers (its own), insecure }; sites: { origin, headers }; cur: the id of the one shown, '' on the screen with the one big field; back: the one to go back to from that screen (rqAdding); ask: the id of the row that
-// asks «удалить?»; heads: the headers are unfolded; shown: the number of the one covered value that is open, -1 none; raw: a paste that failed, as it was
+// asks «удалить?»; root: the folder the list is of (myDir when it was read), every save names it, so a list never goes to another project; heads: the headers are unfolded; shown: the number of the one covered value that is open, -1 none; raw: a paste that failed, as it was
 // (the field shows it in one line); dirty: an edit not saved yet; saving: a save is on its way, one at a time; edit: the number of the header whose value
 // is in a field, -1 none; ansHeads: the headers of the answer are unfolded; ansShown: as shown, for them; sending: { id, t0, tick } of the request on its way; login: the place for a
 // fresh login { at: 'ans' | 'req', open, bad, done }. An item has ans, its last answer (see rqTake)
-const RQ = { opening: false, items: [], sites: [], cur: '', back: '', ask: '', heads: false, shown: -1, raw: null, dirty: false, saving: false, t: 0, edit: -1, ansHeads: false, ansShown: -1, sending: null, login: null };
+const RQ = { opening: false, root: '', items: [], sites: [], cur: '', back: '', ask: '', heads: false, shown: -1, raw: null, dirty: false, saving: false, t: 0, edit: -1, ansHeads: false, ansShown: -1, sending: null, login: null };
 const rqNow = () => RQ.items.find(r => r.id === RQ.cur) || null;
 function rqAt(u, part) { try { const a = new URL(u); return /^https?:$/.test(a.protocol) ? a[part] : ''; } catch (e) { return ''; } }
 const rqId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -42,8 +42,10 @@ function rqColor(s) {
 
 // ---- kept on the disk ----
 async function rqLoad() {
-  if (RQ.dirty || RQ.saving) return;                                                        // what is here is newer
-  const r = await keptCall('/reqs', 'reqs'); if (RQ.dirty || RQ.saving) return;
+  const root = myDir, other = RQ.root !== root;                                             // other: another project was opened since, its list has nothing of the one here
+  if (!other && (RQ.dirty || RQ.saving)) return;                                            // what is here is newer
+  const r = await keptCall('/reqs', 'reqs', { root }); if (!other && (RQ.dirty || RQ.saving)) return;
+  if (other) { clearTimeout(RQ.t); RQ.root = root; RQ.items = []; RQ.cur = RQ.back = ''; RQ.dirty = RQ.saving = false; }
   const was = new Map(RQ.items.map(q => [q.id, q.ans])), o = (Array.isArray(r.items) && r.items[0]) || {}, str = v => typeof v === 'string' ? v : '';
   const pairs = l => (Array.isArray(l) ? l : []).filter(h => Array.isArray(h) && h[0] && typeof h[0] === 'string').map(h => [h[0], str(h[1])]);
   RQ.sites = (Array.isArray(o.sites) ? o.sites : []).filter(s => s && s.origin).map(s => ({ origin: s.origin, headers: pairs(s.headers) }));
@@ -53,13 +55,13 @@ async function rqLoad() {
 function rqKeep() { RQ.dirty = true; clearTimeout(RQ.t); RQ.t = setTimeout(rqFlush, 400); }
 async function rqFlush(leave) {                                                             // leave: the page goes away, so a save on its way is not waited for
   clearTimeout(RQ.t); if (!RQ.dirty || RQ.saving && !leave) return;
-  RQ.dirty = false; RQ.saving = true; let ok = true;
+  RQ.dirty = false; RQ.saving = true; let ok = true; const root = RQ.root;
   const live = new Set(RQ.items.map(q => rqAt(q.url, 'origin')));                           // a site with no requests is not written: no login of a deleted site stays on the disk. In memory it stays, or typing in the address would lose it
   const items = RQ.items.map(q => ({ id: q.id, name: q.name, method: q.method, url: q.url, body: q.body, headers: q.headers, insecure: q.insecure }));
-  const all = { items: [{ v: 1, sites: RQ.sites.filter(s => live.has(s.origin)), items, last: RQ.cur || RQ.back }] };
+  const all = { root, items: [{ v: 1, sites: RQ.sites.filter(s => live.has(s.origin)), items, last: RQ.cur || RQ.back }] };
   try { await (leave && tkFar ? rqLast(all) : keptCall('/reqs', 'reqssave', all)); }
-  catch (e) { ok = false; RQ.dirty = true; flash('запросы не сохранены: ' + (ERR[e.message] || e.message), true); }   // goes again with the next edit, closing or opening
-  RQ.saving = false; if (ok && RQ.dirty) rqFlush();
+  catch (e) { ok = false; if (RQ.root === root) RQ.dirty = true; flash('запросы не сохранены: ' + (ERR[e.message] || e.message), true); }   // goes again with the next edit, closing or opening
+  if (RQ.root !== root) return; RQ.saving = false; if (ok && RQ.dirty) rqFlush();
 }
 function rqLast(all) {                                                                      // over SSH: a POST the browser finishes after the page is gone; it takes no more than 64 KB so, a longer one goes as usual
   const body = JSON.stringify(Object.assign({ op: 'reqssave' }, all)); return fetch('/reqs', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body, keepalive: new Blob([body]).size < 60e3 });

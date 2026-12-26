@@ -22,7 +22,7 @@ STUB = "(() => { const c = call; call = (op, a) => op === 'reqsend' ? (__ans ? P
 binary = build(); srv = start(binary, project(), home=tempfile.mkdtemp(prefix='home-', dir=TMP)); FILE = os.path.join(srv.home, '.beacon', 'requests.json')
 with browser() as br:
     def state(items):
-        os.makedirs(os.path.dirname(FILE), exist_ok=True); json.dump([{'v': 1, 'sites': [{'origin': s, 'headers': LOGIN} for s in (API, PORTAL)], 'items': items, 'last': items[0]['id'] if items else ''}], open(FILE, 'w', encoding='utf-8'), ensure_ascii=False)
+        shutil.rmtree(FILE[:-5], ignore_errors=True); os.makedirs(os.path.dirname(FILE), exist_ok=True); json.dump([{'v': 1, 'sites': [{'origin': s, 'headers': LOGIN} for s in (API, PORTAL)], 'items': items, 'last': items[0]['id'] if items else ''}], open(FILE, 'w', encoding='utf-8'), ensure_ascii=False)
         pg = page(br, srv.url); ready(pg); open_file(pg, 'app.ts'); pg.evaluate(STUB); pg.evaluate('rqOpen()'); wait(pg, "!$('rq').hidden", 'the window'); wait(pg, "$('rqFx').width > 0 && getComputedStyle($('rq')).opacity === '1'", 'the first frames', 30); pg.wait_for_timeout(300); return pg
     def send(pg, a): pg.evaluate('a => { window.__ans = a; }', a); pg.click('#rqGo'); a and wait(pg, '!RQ.sending', 'the answer'); pg.mouse.move(1430, 890)
     def snap(pg, name, close=True):
