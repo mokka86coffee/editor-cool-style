@@ -29,6 +29,7 @@
 <link rel="stylesheet" href="css/side.css">
 <link rel="stylesheet" href="css/editor/context.css">
 <link rel="stylesheet" href="css/tools/commit.css">
+<link rel="stylesheet" href="css/tools/requests.css">
 <link rel="stylesheet" href="css/tools/peek.css">
 <link rel="stylesheet" href="css/tools/revert.css">
 <link rel="stylesheet" href="css/tools/pocket.css">
@@ -66,6 +67,20 @@
     <div class="cm-hub"><i class="cm-lk l"></i><div class="col"><button type="submit" id="cmGo" title="Сохранить коммит · Cmd/Ctrl + Enter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12.5L20 7.5V20H4z"/><path d="M8 4v5h7V4M7.5 20v-6.5h9V20"/></svg></button><span class="cm-st"><span class="cap" id="cmState"></span><span id="cmDots" aria-hidden="true"><i></i><i></i><i></i></span></span><label class="cm-push cap" title="После коммита сразу git push"><input type="checkbox" id="cmPush">и push</label><button type="button" id="cmStop" class="cap" title="Остановить git">стоп</button></div><i class="cm-lk r"></i></div>
     <div class="cm-box cm-msg"><div class="cm-h cap"><span>коммит</span><em id="cmBranch"></em></div><textarea id="cmMsg" rows="2" spellcheck="false" placeholder="что сделано…  (Cmd/Ctrl + Enter — сохранить)" aria-label="Сообщение коммита"></textarea><div class="cm-sub"><span id="cmCount"></span><button type="button" id="cmAll"></button></div><div id="cmFiles"></div><div id="cmNote"></div></div>
   </form></div>
+  <div id="rq" hidden><section id="rqWin" role="dialog" aria-label="Запросы">
+    <div id="rqTop"><h1>ЗАПРОСЫ</h1><span>Esc — назад в код</span><button id="rqClose" type="button" aria-label="Закрыть"><svg viewBox="0 0 12 12"><path d="M1 1l10 10M11 1L1 11"/></svg></button></div>
+    <div id="rqCols">
+      <nav id="rqSide" aria-label="Сохранённые запросы"><div id="rqList"></div><button id="rqAdd" type="button">+ пустой</button></nav>
+      <div id="rqZero" hidden><input class="curl" id="rqCurl0" type="text" spellcheck="false" autocomplete="off" placeholder="вставь cURL из браузера" aria-label="Вставь cURL из браузера"><div id="rqBad0"></div><p>Скопируй запрос в браузере: DevTools → Network → Copy as cURL</p></div>
+      <div id="rqReq"><input class="curl" id="rqCurl1" type="text" spellcheck="false" autocomplete="off" placeholder="вставь cURL из браузера" aria-label="Вставь cURL из браузера"><div id="rqBad1"></div>
+        <input id="rqName" type="text" spellcheck="false" autocomplete="off" aria-label="Название запроса" placeholder="название">
+        <div id="rqSend"><div id="rqAdr"><select id="rqMethod" aria-label="Метод"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select><input id="rqUrl" type="text" spellcheck="false" autocomplete="off" aria-label="Адрес" placeholder="адрес"></div><button id="rqGo" type="button">Отправить</button></div>
+        <div class="pit"><pre id="rqPaint" aria-hidden="true"></pre><textarea id="rqBody" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off" aria-label="Тело запроса" placeholder="тела нет"></textarea></div>
+        <div class="foot"><button class="fold" id="rqFold" type="button" aria-expanded="false"></button><button id="rqRelog" type="button">обновить вход</button></div>
+        <dl class="heads" id="rqHeads" hidden></dl></div>
+      <div id="rqAns"><div id="rqAnsIn" aria-live="polite"></div></div>
+    </div>
+  </section></div>
   <div id="gitView" hidden><iframe></iframe></div>
   <div id="ses" hidden><div class="cm-box ses-box" role="alertdialog" aria-labelledby="sesT" aria-describedby="sesD"><div class="cm-h cap"><span id="sesC"></span></div><p id="sesT"></p><p id="sesD"></p><div class="ses-act"><button type="button" id="sesGo" class="cap"></button><button type="button" id="sesNo" class="cap"></button></div></div></div>
   <div id="term" hidden><div id="tmLog"></div><div id="tmRow"><b id="tmPs"></b><span id="tmA"></span><span id="tmCur"> </span><span id="tmB"></span><input id="tmIn" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="Командная строка"></div></div>
@@ -143,6 +158,7 @@
 <script src="js/scene/wake.js"></script>
 <script src="js/editor/height.js"></script>
 <script src="js/tools/commit.js"></script>
+<script src="js/tools/requests.js"></script>
 <script src="js/scene/sounds.js"></script>
 <script src="js/tools/format.js"></script>
 <script src="js/scene/themes.js"></script>
