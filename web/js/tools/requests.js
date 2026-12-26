@@ -7,7 +7,7 @@
 // A pasted cURL is taken apart by the server (reqcurl). Its login (all headers but Accept and Content-Type) belongs to the site: the newest one
 // serves all the requests of that origin. The window never goes to a site by itself: only a click on «ОТПРАВИТЬ» sends (rqSend, op reqsend). An answer is
 // kept in memory only, and is out of the page while the window is closed. Closed: no timers, no frames, no listeners but those on its own elements; the one interval counts the seconds while a request is on its way.
-const rqEl = $('rq'), RQ_SECRET = /cookie|session|token|csrf|xsrf|auth|secret|api-?key/i, RQ_NOT = 'это не похоже на cURL: он начинается со слова curl и содержит адрес', RQ_COLOR = 300e3, RQ_PRETTY = 2e6;
+const rqEl = $('rq'), RQ_SECRET = /cookie|session|token|csrf|xsrf|auth|secret|api-?key/i, RQ_NOT = 'это не похоже на cURL: он начинается со слова curl и содержит адрес', RQ_PRETTY = 2e6;
 const RQ_X = '<svg viewBox="0 0 12 12"><path d="M1 1l10 10M11 1L1 11"/></svg>';
 // items: { id, name, method, url, body, headers (its own), insecure }; sites: { origin, headers }; cur: the id of the one shown, '' on the screen with the one big field; back: the one to go back to from that screen (rqAdding); ask: the id of the row that
 // asks «удалить?»; heads: the headers are unfolded; shown: the number of the one covered value that is open, -1 none; raw: a paste that failed, as it was
@@ -107,7 +107,7 @@ function rqDrawAns() { rqLight();
   el.innerHTML = `<div class="stat"><b class="${a.tone}">${a.status}</b><span>${a.ms} мс</span><span>${rqSize(a.size)}${a.cut ? ' · обрезано' : ''}</span>${none ? '' : '<button type="button" id="rqCopy">копировать</button>'}</div>`
     + (none ? `<div class="none">${none}</div>` : '<div class="pit"><pre id="rqAnsBody" tabindex="0" aria-label="Тело ответа"></pre></div>')
     + `<div class="foot"><button class="fold" id="rqAnsFold" type="button" aria-expanded="${RQ.ansHeads}">заголовки ответа · ${a.headers.length}</button></div><dl class="heads" id="rqAnsHeads"></dl>`;
-  rqDrawAnsHeads(); if (none) return; if (a.color) $('rqAnsBody').innerHTML = rqColor(a.text); else $('rqAnsBody').textContent = a.text;
+  rqDrawAnsHeads(); if (none) return; if (a.json) rqTree($('rqAnsBody'), a.text); else $('rqAnsBody').textContent = a.text;
 }
 function rqDrawAnsHeads() { rqLight();                                                         // folded: no values in the page
   $('rqAnsFold').setAttribute('aria-expanded', RQ.ansHeads); $('rqAnsHeads').hidden = !RQ.ansHeads;
@@ -167,11 +167,11 @@ async function rqSend() {
 }
 function rqSent() { clearInterval(RQ.sending.tick); RQ.sending = null; rqDrawSend(); }
 function rqStop() { if (!RQ.sending) return; rqSent(); call('reqstop').catch(() => {}); }
-// what of an answer is kept: text, as it is shown and copied; color: with colour; old: it looks like a refusal of the login; tone: the colour of the status
+// what of an answer is kept: text, as it is copied; json: shown as a tree (requests-tree.js); old: it looks like a refusal of the login; tone: the colour of the status
 function rqTake(a, sent) {
   const type = ((a.headers.find(h => /^content-type$/i.test(h[0])) || [])[1] || '').split(';')[0].trim(), n = a.body.length, old = rqStale(a.status, type, sent); let json = false;
   if (n <= RQ_PRETTY) try { JSON.parse(a.body); json = true; } catch (e) {}
-  return { status: a.status, ms: a.ms, size: a.size, headers: a.headers, bin: a.bin, cut: a.cut, type, text: json ? rqPretty(a.body) : a.body, color: json && n <= RQ_COLOR, old, tone: old ? 'warn' : a.status >= 200 && a.status < 300 ? '' : 'err' };
+  return { status: a.status, ms: a.ms, size: a.size, headers: a.headers, bin: a.bin, cut: a.cut, type, text: json ? rqPretty(a.body) : a.body, json, old, tone: old ? 'warn' : a.status >= 200 && a.status < 300 ? '' : 'err' };
 }
 function rqStale(status, type, sent) { return status === 401 || status === 403 || status >= 300 && status < 400 || /^text\/html$/i.test(type) && sent.some(h => /^(accept|content-type)$/i.test(h[0]) && /json/i.test(h[1])); }
 
@@ -261,6 +261,7 @@ $('rqGo').addEventListener('click', e => { if (e.detail > 1) return; if (RQ.send
 $('rqGo').addEventListener('keydown', e => { if (e.repeat) e.preventDefault(); });
 $('rqRelog').addEventListener('click', () => { RQ.login = RQ.login && RQ.login.open ? null : { at: 'req', open: true }; rqDrawLogin(); });
 $('rqAns').addEventListener('click', e => {
+  if (e.target.closest('.tree')) return void rqTreeClick(e, rqNow().ans.text);
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'rqRelogBig') { RQ.login = { at: 'ans', open: true }; rqDrawLogin(); }
   else if (b.id === 'rqAnsFold') { RQ.ansHeads = !RQ.ansHeads; RQ.ansShown = -1; rqDrawAnsHeads(); }

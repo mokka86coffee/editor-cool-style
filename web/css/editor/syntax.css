@@ -10,20 +10,20 @@
 [data-syn="7"] { --sx: #bac3ae; --sk: #a5dc6c; --sf: #fbfde9; --sd: #f2c572; --sp: #f0926e; --st: #6fd0b2; --sq: #5fb89a; --sv: #dfe9c8; --ss: #d6cf86; --sn: #ffb074; --sc: #6d7b65; --so: #8fc7a0; --sb0: #f2c572; --sb1: #6fd0b2; --sb2: #a5dc6c; --sz: #8b957d; }   /* мох */
 [data-syn="8"] { --sx: #c4bcb5; --sk: #ff8a50; --sf: #fff6e6; --sd: #ffd28c; --sp: #ff7d78; --st: #ffc95f; --sq: #e8a0c0; --sv: #eee0d2; --ss: #a3c8e2; --sn: #ffb35c; --sc: #7d7066; --so: #c9a78f; --sb0: #ffc95f; --sb1: #ff7d78; --sb2: #a3c8e2; --sz: #968a82; }   /* раскалённый металл */
 html:is(.syn-deep, [data-light]) #hl { color: var(--sx); }
-html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .x { color: var(--sx); }
-html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .k { color: var(--sk); }
-html.syn-deep :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .k { font-style: italic; }
-html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .t2 { color: var(--st); }
-html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .t { color: var(--sq); }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) .x { color: var(--sx); }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) .k { color: var(--sk); }
+html.syn-deep :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) .k { font-style: italic; }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) .t2 { color: var(--st); }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) .t { color: var(--sq); }
 /* the marks of a name after a dot (memberMark in languages.js): .mb the last of a chain, .mi inside it, .mc a call the chain goes on after. A call stays a call, also the last one (.f2.mb): that rule comes later */
-html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) :is(.v, .mb, .mi) { color: var(--sv); font-style: normal; }
-html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) :is(.f2, .mc) { color: var(--sf); font-style: normal; }
-html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .s { color: var(--ss); }
-html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) :is(.n, .u) { color: var(--sn); }
-html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .c { color: var(--sc); }
-html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) :is(.o, .p) { color: var(--so); }
-html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .o { text-shadow: inherit; }
-html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .o.br { color: var(--sz); }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) :is(.v, .mb, .mi) { color: var(--sv); font-style: normal; }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) :is(.f2, .mc) { color: var(--sf); font-style: normal; }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) .s { color: var(--ss); }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) :is(.n, .u) { color: var(--sn); }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) .c { color: var(--sc); }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) :is(.o, .p) { color: var(--so); }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) .o { text-shadow: inherit; }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) .o.br { color: var(--sz); }
 /* a light scene (html[data-light], own.css): #ed is brightened by 1.3 and inverted there, and pale colours made for the dark all end in the same near black. So palettes 1–8 have a second set:
    dark clear tones on the screen, written here as they are before the inversion; the same rules above put them on the words (in this scene for the first three palettes too). The ninth has no second set: the owner keeps it as it is.
    A tone darker than about a third cannot be saturated after the turn of the hue: no pure dark red or blue here */
@@ -35,7 +35,7 @@ html[data-light][data-syn="4"] { --sx: #808d92; --sk: #3c916c; --sf: #9fb0ad; --
 html[data-light][data-syn="5"] { --sx: #8c8c85; --sk: #9b7648; --sf: #b2a9a0; --sd: #947730; --sp: #b16f53; --st: #8b7938; --sq: #627d65; --sv: #9e9386; --ss: #3e8d83; --sn: #ba6e54; --sc: #5b635d; --so: #538079; --sb0: #947730; --sb1: #b16f53; --sb2: #3e8d83; --sz: #6e7670; }   /* медь и патина */
 html[data-light][data-syn="6"] { --sx: #878b9e; --sk: #7379bd; --sf: #afb2c3; --sd: #a97240; --sp: #b56a7d; --st: #8f6fb4; --sq: #4684b7; --sv: #959bb6; --ss: #b56a82; --sn: #957633; --sc: #5c6173; --so: #6a7aab; --sb0: #957633; --sb1: #b56a7d; --sb2: #7379bd; --sz: #6e748c; }   /* полночь и роза */
 html[data-light][data-syn="7"] { --sx: #858c7c; --sk: #698330; --sf: #a7ad9e; --sd: #987634; --sp: #b66f54; --st: #3d9079; --sq: #4c866f; --sv: #899477; --ss: #8f7832; --sn: #ba704a; --sc: #5a6354; --so: #558264; --sb0: #987634; --sb1: #3d9079; --sb2: #698330; --sz: #6f7767; }   /* мох */
-html[data-light] :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .k.mi { color: var(--sv); }   /* over the marks of palettes 2 and 3 in code.css */
+html[data-light] :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) .k.mi { color: var(--sv); }   /* over the marks of palettes 2 and 3 in code.css */
 /* any light scene on a Mac (html[data-light-mac], glScene: by the light flag of the scene, not by its name): the letters are drawn thinner there than on Windows, so the colours are a step darker, each of its own hue:
    on the paper (#dfe3e2) a contrast over 9 for plain text, 7 for signs and brackets, 5.5 for comments and every coloured word; what was over it is not touched (in the ninth all but the comment). Where two words of
    a palette would come too near, one is a step darker still. Windows keeps the set above: the owner finds it right there */

@@ -83,7 +83,7 @@ function rqFrameIn(at, X, Y, R, run, t, AMB, PALE) {                            
   });
 }
 function rqFrameOut(at, a, X, Y, R, run, fresh, since, hue) {                               // out of the ring to the lines of the answer and to its code; a fresh one grows
-  const el = $('rqAnsBody'), box = el && at(el), L = el ? rqLines(el, a.text, box) : [], st = at($('rqAnsIn').querySelector('.stat b')), g = run ? 1 : 1 - Math.pow(1 - rqClamp(since / .7), 3), dim = run ? .22 : 1;
+  const el = $('rqAnsBody'), box = el && at(el), L = !el ? [] : a.json ? rqTreeLines(el, box) : rqLines(el, a.text, box), st = at($('rqAnsIn').querySelector('.stat b')), g = run ? 1 : 1 - Math.pow(1 - rqClamp(since / .7), 3), dim = run ? .22 : 1;
   const out = (x, y, u, k, w, al) => {
     const an = -u * .9, S = [X + Math.cos(an) * R, Y - Math.sin(an) * R], p = rqCurve(S, [S[0] + 44, S[1]], [x - 62, y], [x, y], rqClamp(g * 1.25 - k * .01)); rqLine(p, hue, w, al * dim, al * .30 * dim);
     if (fresh) { const f = rqClamp(since * 1.3 - k * .02), z = p[Math.round(f * (p.length - 1))]; rqGlow(z[0], z[1], 9, '240,255,250', Math.sin(f * Math.PI)); }

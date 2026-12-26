@@ -7,8 +7,8 @@ from beacon_test import *
 
 PROBE = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'meter', 'probe.js'), encoding='utf-8').read()
 # window.__own: listeners on window and document and timers and frames asked for from requests.js and requests-light.js
-MINE = r""";(() => { window.__own = []; const mine = w => { if (/\/requests(-light)?\.js/.test(new Error().stack || '')) __own.push(w); };
-  window.__live = {}; for (const t of [window, document]) for (const [k, d] of [['addEventListener', 1], ['removeEventListener', -1]]) { const f = t[k]; t[k] = function (n, ...r) { if (/\/requests(-light)?\.js/.test(new Error().stack || '')) __live[n] = (__live[n] || 0) + d; return f.call(t, n, ...r); }; }   // its listeners on window and document that are on now
+MINE = r""";(() => { window.__own = []; const mine = w => { if (/\/requests(-light|-tree)?\.js/.test(new Error().stack || '')) __own.push(w); };
+  window.__live = {}; for (const t of [window, document]) for (const [k, d] of [['addEventListener', 1], ['removeEventListener', -1]]) { const f = t[k]; t[k] = function (n, ...r) { if (/\/requests(-light|-tree)?\.js/.test(new Error().stack || '')) __live[n] = (__live[n] || 0) + d; return f.call(t, n, ...r); }; }   // its listeners on window and document that are on now
   for (const t of [window, document]) { const a = t.addEventListener; t.addEventListener = function (n, ...r) { mine('listener ' + n); return a.call(t, n, ...r); }; }
   for (const n of ['setTimeout', 'setInterval', 'requestAnimationFrame']) { const f = window[n]; window[n] = function (...r) { mine(n); return f.apply(window, r); }; }
   window.__ph = 0; for (const [k, d] of [['addEventListener', 1], ['removeEventListener', -1]]) { const f = window[k]; window[k] = function (t, ...r) { if (t === 'pagehide' && (new Error().stack || '').includes('requests.js')) __ph += d; return f.call(window, t, ...r); }; }   // its listeners of leaving the page
@@ -42,6 +42,8 @@ def saved(pg, cond):
 # the made-up site: HITS has every request it got, GONE the slow ones whose curl went away before the answer
 HITS, GONE = [], []
 OK = '{"orderId": 77015000000000000001, "status": "created", "client": {"id": 1042, "name": "Тестовый Клиент"}, "steps": [{"code": "check", "ok": true}]}'
+TREE = json.dumps({'id': 7, 'note': 'a "b" <img src=x onerror="window.__x = 1"> {', 'ok': True, 'none': None, 'content-type': 'x,', 'empty': {}, 'nil': [], 'client': {'name': 'Анна', 'home': {'city': 'Тверь', 'geo': {'lat': 1.5}}, 'tags': [1, 2, 3], **{f'field{i}': 'значение ' * 6 for i in range(30)}}, 'list': [{'n': i, 's': f'<{i}>'} for i in range(2000)], 'last': -2.5e-7}, ensure_ascii=False)
+MANY = json.dumps([{'id': i, 'name': 'Имя ' + str(i), 'tags': ['a', 'b'], 'sub': {'x': i, 'y': [1, 2, {'z': None}]}} for i in range(14000)], ensure_ascii=False)
 class Site(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     def log_message(self, *a): pass
@@ -65,6 +67,9 @@ class Site(http.server.BaseHTTPRequestHandler):
         elif p == '/text': self.out(200, 'просто <b>текст</b> 12', 'text/plain; charset=utf-8')
         elif p == '/bin': self.out(200, b'\x89PNG\xff\xfe' * 300, 'image/png')
         elif p == '/large': self.out(200, json.dumps({'rows': ['x' * 90] * 4000}))
+        elif p == '/tree': self.out(200, TREE)
+        elif p == '/many': self.out(200, MANY)
+        elif p == '/torn': self.out(200, TREE[:-1])
         else: self.out(200, OK)
     do_GET = do_POST = do_PUT = do_DELETE = do
 class Quiet(http.server.ThreadingHTTPServer):
@@ -212,18 +217,18 @@ with browser() as br:
     pg.fill('#rqBody', '{"clientId": 7, "comment": "Правка"}'); pg.dblclick('#rqGo'); check('200, in the colour of the accent', waits(pg, STAT + " === '200 '", '200'), ev(pg, STAT)); time.sleep(.5)
     check('a double click sent one request, the edited body whole', len(HITS) == 1 and HITS[0]['body'] == '{"clientId": 7, "comment": "Правка"}' and HITS[0]['method'] == 'POST', HITS)
     check('with its own headers and the login of the site', HITS[0]['headers'].get('Cookie') == S and HITS[0]['headers'].get('Accept') == 'application/json' and HITS[0]['headers'].get('X-Session') == S, HITS[0]['headers'])
-    b = ev(pg, "$('rqAnsBody').textContent"); check('JSON with indents and colour, a long number as it came', b.startswith('{\n  "orderId": 77015000000000000001,\n') and json.loads(b) == json.loads(OK) and ev(pg, "!!document.querySelector('#rqAnsBody .jk') && !!document.querySelector('#rqAnsBody .jn')"), b[:80])
+    b = ev(pg, "$('rqAnsBody').innerText"); check('JSON as a tree: the top is open, what is inside is one line each, a long number as it came', b == '  {\n    orderId: 77015000000000000001\n    status: "created"\n    client: {id: 1042, name: "Тестовый Клиент"}\n    steps: [1]\n  }', b)
     t = ev(pg, "[...document.querySelectorAll('#rqAnsIn .stat span')].map(e => e.textContent)"); check('time and size', len(t) == 2 and re.match(r'^\d+ мс$', t[0]) and t[1] == f'{len(OK.encode())} Б', t)
-    pg.click('#rqCopy'); check('«копировать» copies the body', waits(pg, "$('rqCopy').textContent === 'скопировано'", 'copied') and pg.evaluate('navigator.clipboard.readText()') == b)
+    pg.click('#rqCopy'); check('«копировать» copies the body', waits(pg, "$('rqCopy').textContent === 'скопировано'", 'copied') and (lambda c: c.startswith('{\n  "orderId": 77015000000000000001,\n') and json.loads(c) == json.loads(OK))(pg.evaluate('navigator.clipboard.readText()')))
     pg.mouse.move(700, 80); check('the mouse is away: «копировать» again', ev(pg, "$('rqCopy').textContent") == 'копировать')
     check('the headers of the answer are folded', ev(pg, "$('rqAnsHeads').hidden && $('rqAnsFold').textContent") == 'заголовки ответа · ' + str(ev(pg, "RQ.items[1].ans.headers.length")))
     pg.click('#rqAnsFold'); check('a click unfolds them', ev(pg, "!$('rqAnsHeads').hidden && $('rqAnsFold').getAttribute('aria-expanded') === 'true' && $('rqAnsHeads').textContent.includes('application/json; charset=utf-8')")); pg.click('#rqAnsFold')
     check('the counter is gone with the answer', pg.evaluate('__iv.size') == 0 and ev(pg, "$('rqSec').hidden"))
 
     # 3: on its way, «СТОП»
-    pg.fill('#rqUrl', SITE + '/slow'); pg.click('#rqGo'); check('sent: the button is «Стоп», the seconds run, the answer before is dimmed', waits(pg, "$('rqGoT').textContent === 'Стоп' && !$('rqSec').hidden && $('rqGo').contains($('rqSec')) && /^0,[3-9]$/.test($('rqSec').textContent)", 'the seconds') and until(lambda: ev(pg, "getComputedStyle($('rqAnsIn')).opacity") == '0.3') and ev(pg, "$('rqAnsBody').textContent") == b)
+    pg.fill('#rqUrl', SITE + '/slow'); pg.click('#rqGo'); check('sent: the button is «Стоп», the seconds run, the answer before is dimmed', waits(pg, "$('rqGoT').textContent === 'Стоп' && !$('rqSec').hidden && $('rqGo').contains($('rqSec')) && /^0,[3-9]$/.test($('rqSec').textContent)", 'the seconds') and until(lambda: ev(pg, "getComputedStyle($('rqAnsIn')).opacity") == '0.3') and ev(pg, "$('rqAnsBody').innerText") == b)
     check('one interval while it runs', pg.evaluate('__iv.size') == 1); until(lambda: HITS[-1]['path'] == '/slow'); n = len(HITS); pg.click('#rqGo')
-    check('«СТОП»: at once as before, the old answer is bright', ev(pg, "$('rqGoT').textContent === 'Отправить' && $('rqSec').hidden && !$('rqWin').classList.contains('sending') && $('rqAnsBody').textContent") == b and pg.evaluate('__iv.size') == 0)
+    check('«СТОП»: at once as before, the old answer is bright', ev(pg, "$('rqGoT').textContent === 'Отправить' && $('rqSec').hidden && !$('rqWin').classList.contains('sending') && $('rqAnsBody').innerText") == b and pg.evaluate('__iv.size') == 0)
     check('curl is gone', until(lambda: len(GONE) == 1) and ops(pg, 'reqstop') == 1, GONE); time.sleep(.6); check('and nothing went again', len(HITS) == n and ev(pg, STAT) == '200 ')
     pg.click('#rqGo'); until(lambda: len(HITS) == n + 1); pg.click('#rqList .row >> nth=0'); check('another request chosen: stopped', until(lambda: len(GONE) == 2) and pg.evaluate('__iv.size') == 0 and ev(pg, "$('rqAnsIn').textContent") == 'ответа пока нет')
     pg.click('#rqList .row >> nth=1'); check('back: its last answer is there', ev(pg, STAT) == '200 '); pg.click('#rqGo'); until(lambda: len(HITS) == n + 2); pg.keyboard.press('Escape')
@@ -239,7 +244,49 @@ with browser() as br:
     # what is not JSON
     check('a text is shown as it is', go(pg, '/text', '200 ') and ev(pg, "$('rqAnsBody').innerHTML") == 'просто &lt;b&gt;текст&lt;/b&gt; 12', ev(pg, "$('rqAnsBody') && $('rqAnsBody').innerHTML"))
     check('no text: a line about it', go(pg, '/bin', '200 ') and ev(pg, BIG) == 'не текст · image/png · 1,8 КБ' and ev(pg, "!$('rqCopy') && !$('rqAnsBody')"), ev(pg, BIG))
-    check('over 300 KB: indents and no colour', go(pg, '/large', '200 ') and ev(pg, "$('rqAnsBody').textContent.startsWith('{\\n  \"rows\": [\\n    \"x') && !$('rqAnsBody').children.length"))
+    check('over 300 KB: a tree too', go(pg, '/large', '200 ') and ev(pg, "$('rqAnsBody').innerText") == '  {\n    rows: [4000]\n  }', ev(pg, "$('rqAnsBody').innerText.slice(0, 80)"))
+    check('a torn JSON is shown as it is', go(pg, '/torn', '200 ') and ev(pg, "$('rqAnsBody').textContent") == TREE[:-1] and ev(pg, "!$('rqAnsBody').children.length"))
+
+    # the tree of the answer
+    check('the tree is there', go(pg, '/tree', '200 ')); T = lambda: ev(pg, "$('rqAnsBody').innerText").split('\n'); L = T()
+    row = lambda t: pg.locator('#rqAnsBody .nh').filter(has_text=re.compile(r'^\s*' + t)).first
+    sign = lambda t: row(t).evaluate("e => getComputedStyle(e.querySelector('i'), '::before').content")
+    check('plain values, a name with a dash in its quotes, empty ones without a sign', L[1:8] == ['    id: 7', '    note: "a \\"b\\" <img src=x onerror=\\"window.__x = 1\\"> {"', '    ok: true', '    none: null', '    "content-type": "x,"', '    empty: {}', '    nil: []'] and L[-2:] == ['    last: -2.5e-07', '  }'], L[:8] + L[-2:])
+    check('a folded object: its first fields, inner ones as {…}; an array: its length', L[8].startswith('    client: {name: "Анна", home: {…}, tags: […], field0: "') and L[8].endswith(', …}') and len(L[8]) < 260 and L[9] == '    list: [2000]' and len(L) == 12, L[8:])
+    check('the text of a value is text: no element of it, nothing ran', ev(pg, "!$('rqAnsBody').querySelector('img') && !window.__x && [...$('rqAnsBody').querySelectorAll('*')].every(e => /^(DIV|SPAN|I)$/.test(e.tagName))"))
+    check('no children of a folded node in the page', ev(pg, "!$('rqAnsBody').textContent.includes('Тверь') && $('rqAnsBody').querySelectorAll('*').length < 120"), ev(pg, "$('rqAnsBody').querySelectorAll('*').length"))
+    check('«−» at the open one, «+» at the folded', sign(r'\{') == '"−"' and sign('client') == '"+"' and sign('list') == '"+"' and '+' not in ''.join(L) and '−' not in ''.join(L), [sign(r'\{'), sign('client')])
+    check('a folded line is cut by the width', row('client').evaluate("e => e.scrollWidth > e.clientWidth && getComputedStyle(e).textOverflow === 'ellipsis'") and ev(pg, "$('rqAnsBody').scrollWidth") < 900)
+    x = row('client').locator('.v').first.bounding_box()['x']; pg.wait_for_timeout(1800); pg.evaluate('__own.length = 0'); row('client').click(position={'x': 60, 'y': 8}); pg.wait_for_timeout(500)
+    L = T(); check('a click unfolds it, one level', L[8:12] == ['    client: {', '      name: "Анна"', '      home: {city: "Тверь", geo: {…}}', '      tags: [3]'] and sign('client') == '"−"' and row('client').get_attribute('aria-expanded') == 'true' and row('client').locator('.v').first.bounding_box()['x'] == x, L[8:12])
+    check('one frame for a click, no timers', pg.evaluate('__own') == ['requestAnimationFrame'], pg.evaluate('__own'))
+    row('home').click(position={'x': 60, 'y': 8}); row('tags').click(position={'x': 60, 'y': 8}); L = T(); check('deeper; the numbers of an array', L[10:19] == ['      home: {', '        city: "Тверь"', '        geo: {lat: 1.5}', '      }', '      tags: [', '        0: 1', '        1: 2', '        2: 3', '      ]'], L[10:19])
+    # the threads end at the rows in sight: just left of each there is light, as many as rows
+    ENDS = "(() => { const b = $('rqAnsBody'), B = b.getBoundingClientRect(), O = $('rqCols').getBoundingClientRect(), rows = [...b.querySelectorAll('.nh, .nr')].map(e => e.getBoundingClientRect()).filter(r => r.height && r.top + r.height / 2 >= B.top + 4 && r.top + r.height / 2 <= B.bottom - 6).map(r => Math.round(r.top + r.height / 2 - O.top)); const box = { x: B.left - O.left, y: B.top - O.top, h: B.height }; return JSON.stringify([rows, rqTreeLines(b, box).map(l => Math.round(l.y))]); })()"
+    a, c = json.loads(ev(pg, ENDS)); check('a thread to every row in sight', len(a) > 8 and a == c, [a, c])
+    ev(pg, "$('rqAnsBody').scrollTop = 200"); pg.wait_for_timeout(200); a, c = json.loads(ev(pg, ENDS)); check('scrolled: the same', len(a) > 8 and a == c, [a, c]); ev(pg, "$('rqAnsBody').scrollTop = 0")
+    row('client').click(position={'x': 60, 'y': 8}); pg.wait_for_timeout(200); a, c = json.loads(ev(pg, ENDS)); check('folded back: one line, and the threads', len(T()) == 12 and sign('client') == '"+"' and a == c and len(a) == 12, [a, c])
+    row('client').click(position={'x': 60, 'y': 8}); check('unfolded again: what was open inside is open', '        geo: {lat: 1.5}' in T()); row('client').click(position={'x': 60, 'y': 8})
+    # selecting is not a click
+    w = row('client').bounding_box(); pg.mouse.move(w['x'] + 40, w['y'] + 10); pg.mouse.down(); pg.mouse.move(w['x'] + 200, w['y'] + 10, steps=4); pg.mouse.up(); check('a selection by the mouse does not unfold', len(T()) == 12 and len(ev(pg, 'getSelection().toString()')) > 4); pg.mouse.click(w['x'] + 40, w['y'] - 40); ev(pg, 'getSelection().removeAllRanges()')
+    # a long array comes by parts
+    row('list').click(position={'x': 40, 'y': 8}); L = T(); check('2000 elements: the first 500 and how many are left', L[10] == '      0: {n: 0, s: "<0>"}' and L[509] == '      499: {n: 499, s: "<499>"}' and L[510].strip() == 'ещё 1500' and len(L) == 514, L[508:])
+    pg.locator('#rqAnsBody .nm').click(); L = T(); check('a click brings the next ones', L[510] == '      500: {n: 500, s: "<500>"}' and L[1010].strip() == 'ещё 1000', L[1008:]); check('no errors in the tree', not pg.errs, pg.errs)
+    # the colours are those of the code, by the palette chosen now, with no drawing anew
+    HUES = "(() => { const c = e => getComputedStyle(e).color, q = s => c(document.querySelector('#rqAnsBody ' + s)), hl = k => { const e = document.createElement('span'); e.className = k; $('hl').appendChild(e); const v = c(e); e.remove(); return v; }; return ['v', 's', 'n'].map(k => [q('.' + k), hl(k)]); })()"
+    pg.evaluate("document.querySelector('#rqAnsBody').__same = 1"); seen = [];
+    for i in range(9): pg.evaluate('i => setSyn(i)', i); seen.append(ev(pg, HUES))
+    check('nine palettes: a key, a string, a number as in the code', all(a == b for h in seen for a, b in h) and all(len({a for a, _ in h}) == 3 for h in seen) and len({str(h) for h in seen}) == 9 and ev(pg, "$('rqAnsBody').__same") == 1, seen); pg.evaluate('setSyn(0)')
+    was = pg.evaluate('themeI'); pg.evaluate('setTheme(11)'); pg.wait_for_timeout(400); bad = []   # «пыль»: as the filter of the editor makes them
+    for i in range(9):
+        pg.evaluate('i => setSyn(i)', i); num = lambda c: [float(x) for x in re.findall(r'[\d.]+', c)][:3]
+        for a, b in json.loads(ev(pg, 'JSON.stringify(' + HUES + ')')):
+            if max(abs(x - y) for x, y in zip(num(a), pg.evaluate('c => ltTurn(c, 1.3)', num(b)))) > 2 or max(num(a)) > 150: bad.append([i, a, b])
+    check('«пыль», nine palettes: the colours of the code there, dark on the paper', not bad, bad); pg.evaluate('i => { setSyn(0); setTheme(i); }', was)
+    check('true and null are as a number', ev(pg, "[...document.querySelectorAll('#rqAnsBody .n')].slice(0, 3).map(e => e.textContent).join()") == '7,true,null')
+    # over 1 MB
+    check('over 1 MB: shown by parts', len(MANY.encode()) > 1e6 and go(pg, '/many', '200 ') and T()[501].strip() == 'ещё 13500' and T()[1] == '    0: {id: 0, name: "Имя 0", tags: […], sub: {…}}', T()[:2] + T()[500:])
+    print('  1 MB:', ev(pg, "(() => { const body = JSON.stringify(JSON.parse(rqNow().ans.text)), t = performance.now(); rqTake({ status: 200, headers: [], body }, []); const t1 = performance.now(); rqDrawAns(); $('rqAnsBody').offsetHeight; return [Math.round(t1 - t) + ' ms to take', Math.round(performance.now() - t1) + ' ms to show', $('rqAnsBody').querySelectorAll('*').length + ' elements', rqNow().ans.size + ' B'].join(', '); })()"))
 
     # 6: the login is old
     for path, code in (('/html', '200'), ('/go', '302'), ('/login', '401')):
