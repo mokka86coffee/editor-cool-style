@@ -19,9 +19,10 @@ import (
 
 // The editor's page: index.html holds the markup and names its style sheets
 // (web/css) and scripts (web/js) in the order they apply; web/fonts holds the
-// font files that css/fonts.css names, served at /fonts/<name>.woff2.
+// font files that css/fonts.css names, served at /fonts/<name>.woff2; web/img
+// holds the pictures of the scenes, served at /img/<theme>/<name>.webp.
 //
-//go:embed web/index.html web/css web/js web/fonts
+//go:embed web/index.html web/css web/js web/fonts web/img
 var webFS embed.FS
 
 //go:embed web/git.html
@@ -100,12 +101,30 @@ func fontFile(name string) []byte {
 	if !fontName.MatchString(name) {
 		return nil
 	}
+	return webFile("web/fonts/" + name)
+}
+
+// imgName: the only names /img/ answers for, a theme's folder and a picture in it.
+var imgName = regexp.MustCompile(`^[a-z0-9-]+/[a-z0-9-]+\.webp$`)
+
+// imgFile is web/img/name, found as fontFile finds a font; nil when the name
+// is not a picture Beacon has.
+func imgFile(name string) []byte {
+	if !imgName.MatchString(name) {
+		return nil
+	}
+	return webFile("web/img/" + name)
+}
+
+// webFile reads one of the page's own files (a checked name that starts with
+// web/) from the source folder when there is one, else the embedded copy.
+func webFile(name string) []byte {
 	if dir := srcDir(); dir != "" {
-		if d, err := os.ReadFile(filepath.Join(dir, "web", "fonts", name)); err == nil {
+		if d, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name))); err == nil {
 			return d
 		}
 	}
-	d, _ := webFS.ReadFile("web/fonts/" + name)
+	d, _ := webFS.ReadFile(name)
 	return d
 }
 
@@ -191,7 +210,7 @@ var pagePart = regexp.MustCompile(`<link rel="stylesheet" href="(css/[a-z0-9/-]+
 // DNS rebinding) from a browser that holds this process's cookie. The cookie is
 // given once, for the one-time key of the printed link (see spendKey), and is
 // then good for the life of the process. Without it the page, /git and /ws
-// answer 403, the same as a wrong or spent key; /fonts/ and other paths are 404.
+// answer 403, the same as a wrong or spent key; /fonts/, /img/ and other paths are 404.
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !s.hosts[r.Host] {
 		http.Error(w, "forbidden", http.StatusForbidden)
@@ -250,6 +269,14 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if name, ok := strings.CutPrefix(r.URL.Path, "/fonts/"); ok && authed { // the page's and the git screen's fonts (css/fonts.css)
 			if d := fontFile(name); len(d) > 0 {
 				w.Header().Set("Content-Type", "font/woff2")
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				_, _ = w.Write(d)
+				return
+			}
+		}
+		if name, ok := strings.CutPrefix(r.URL.Path, "/img/"); ok && authed { // the pictures of the scenes (js/scene/pics.js)
+			if d := imgFile(name); len(d) > 0 {
+				w.Header().Set("Content-Type", "image/webp")
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 				_, _ = w.Write(d)
 				return
