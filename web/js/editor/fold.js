@@ -93,14 +93,15 @@ function foldOpen(p, q) {                                                       
 // after. The browser takes the box as it is after `beforeinput`, so the edit itself needs no repeating; document.execCommand sends no such event,
 // so insert() (typing.js) calls it too
 function foldTouch() { if (FOLD.list.length) foldOpen(ta.selectionStart - 1, ta.selectionEnd + 1); }
+// a word, a line, a replacement by the browser (the spelling), a composition: how far it goes is not known here, in Safari a word may end over the seam. All is opened
+function foldAll() { if (FOLD.list.length) foldOpen(0, Infinity); }
 ta.addEventListener('beforeinput', e => {
   if (!FOLD.list.length || e.inputType.startsWith('history')) return;
-  if (!e.inputType.startsWith('deleteWord')) return foldTouch();
-  const v = ta.value, z = v.indexOf('\n', ta.selectionEnd); foldOpen(v.lastIndexOf('\n', ta.selectionStart - 1), z < 0 ? v.length : z + 1);   // a word may end on the next line: the seams at both ends of this one
+  if (/^delete(Word|(Entire)?SoftLine|HardLine)|^insertReplacement/.test(e.inputType)) foldAll(); else foldTouch();
 });
-ta.addEventListener('compositionstart', foldTouch);                                        // a composition cannot be cancelled, and the box must not be written during it
+ta.addEventListener('compositionstart', foldAll);                                          // a composition cannot be cancelled, and the box must not be written during it
 ta.addEventListener('cut', foldTouch);                                                     // before the browser copies: the whole text goes to the clipboard, and the rest is a plain edit
-ta.addEventListener('dragenter', () => { if (FOLD.list.length) foldOpen(0, Infinity); });  // text dragged with the mouse: all is opened before the place of the drop is known
+ta.addEventListener('dragenter', foldAll);                                                 // text dragged with the mouse: all is opened before the place of the drop is known
 ta.addEventListener('copy', e => {                                                         // П6: through a block the whole text is copied, and nothing is opened
   const a = ta.selectionStart, b = ta.selectionEnd; if (!FOLD.list.some(f => a < f.s && b >= f.s + f.len) || !e.clipboardData) return;
   e.preventDefault(); e.clipboardData.setData('text/plain', ta.value.slice(a, b));

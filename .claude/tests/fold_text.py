@@ -80,7 +80,7 @@ with browser() as br:
     ty = lambda t: lambda: pg.keyboard.type(t); at = lambda s, o=0: A.index(s) + o; cl = lambda t: (lambda: (pg.evaluate("t => navigator.clipboard.writeText(t)", t), k('Meta+v')))
     both('typing above', at('top'), None, ty('x')); both('Enter above', E(0), None, lambda: k('Enter')); both('a line above deleted', 0, S(1), lambda: k('Backspace'))
     both('typing inside the header', at('one'), None, ty('x')); both('delete inside the header', at('ction one', 1), None, lambda: k('Backspace')); both('typing between the blocks', at('mid ='), None, ty('x'))
-    both('typing below', at('end ='), None, ty('x')); both('in the row after, not at its start', at('}, [mid]', 1), None, ty('x')); both('Cmd+Backspace in the row after', at('}, [mid]', 3), None, lambda: k('Meta+Backspace'))
+    both('typing below', at('end ='), None, ty('x')); both('in the row after, not at its start', at('}, [mid]', 1), None, ty('x')); both('Cmd+Backspace in the row after', at('}, [mid]', 3), None, lambda: k('Meta+Backspace'), F)
     both('a paste of the row like the row after', at('same = {'), None, cl('same = {\n};\nconst '), loose=True)
     both('typing at the end of the header', E(1), None, ty('x'), [1]); both('Enter at the end of the header', E(15), None, lambda: k('Enter'), [15]); both('Delete at the end of the header', E(15), None, lambda: k('Delete'), [15])
     both('Backspace at the start of the row after', S(17), None, lambda: k('Backspace'), [15]); both('typing at the start of the row after', S(17), None, ty('x'), [15]); both('a paste at the end of the header', E(18), None, cl(' // a\n  b'), [18])
@@ -89,7 +89,14 @@ with browser() as br:
     both('pasted over a block', E(14), E(17), cl('one\ntwo'), [15]); both('Cmd+D on a line below', at('end ='), None, lambda: k('Meta+d')); both('Cmd+X on a line above', 3, None, lambda: k('Meta+x'))
     both('Alt+ArrowDown on a line above', 3, None, lambda: k('Alt+ArrowDown'), [1]); both('Cmd+/ above', 3, None, lambda: k('Meta+/')); both('all is deleted', 0, len(A), lambda: k('Backspace'), F)
     cd = pg.context.new_cdp_session(pg); word = lambda c: lambda: cd.send('Input.dispatchKeyEvent', {'type': 'rawKeyDown', 'key': 'F13', 'commands': [c]})   # the browser's own command, as Ctrl+Delete on Windows
-    both('a word deleted forward at the end of the header', E(15) - 1, None, word('deleteWordForward'), [15]); both('a word deleted back in the row after', S(17) + 1, None, word('deleteWordBackward'), [15])
+    both('a word deleted forward at the end of the header', E(15) - 1, None, word('deleteWordForward'), F); both('a word deleted back in the row after', S(17) + 1, None, word('deleteWordBackward'), F)
+    # by the event alone: how far these go is up to the browser (Safari joins the lines of the box over a seam), so all is opened before them, wherever the caret is; Alt+Backspace is the page's own (typing.js) and goes by insert()
+    for name, a in [('at the end of the header', E(15)), ('at the start of the row after', S(17)), ('far from the seams', at('mid ='))]:
+        bad = []
+        for t in ['deleteWordBackward', 'deleteWordForward', 'deleteSoftLineBackward', 'deleteSoftLineForward', 'deleteHardLineBackward', 'deleteHardLineForward', 'insertReplacementText', 'compositionstart']:
+            put(F, a); pg.evaluate("t => ta.dispatchEvent(t === 'compositionstart' ? new CompositionEvent(t) : new InputEvent('beforeinput', { inputType: t, bubbles: true, cancelable: true }))", t); r = pg.evaluate(NOW)
+            if folds() or r != [A, [a, a]] or pg.evaluate(INV): bad.append([t, folds(), r[1]])
+        check('all is opened before a large deletion, a replacement, a composition, ' + name, not bad, bad)
     both('insert() by setRangeText', at('mid ='), None, lambda: pg.evaluate("() => { const e = document.execCommand; document.execCommand = () => false; try { insert('!'); } finally { document.execCommand = e; } }"), F)
     m = pg.evaluate("() => FOLD.moves"); put(F, at('mid =')); m = pg.evaluate("() => FOLD.moves"); pg.keyboard.type('abcde'); m = pg.evaluate("() => FOLD.moves") - m; check('one carry a key', m == 5, m)
     # an edit made in the text before it was folded
@@ -117,9 +124,9 @@ with browser() as br:
     open_file(pg, 'a.ts')
 
     # ---- a dead key at a seam, a drag ----
-    for name, a, want in [('at the end of the header', E(1), [15, 18]), ('between the blocks', at('mid ='), F)]:
+    for name, a in [('at the end of the header', E(1)), ('between the blocks', at('mid ='))]:
         put(F, a); cd.send('Input.imeSetComposition', {'text': '´', 'selectionStart': 1, 'selectionEnd': 1}); cd.send('Input.insertText', {'text': 'é'}); time.sleep(.2)
-        check('a dead key ' + name, pg.evaluate(NOW)[0] == A[:a] + 'é' + A[a:] and folds() == want, [folds(), pg.evaluate(NOW)[0][:60]]); inv('a dead key')
+        check('a dead key ' + name, pg.evaluate(NOW)[0] == A[:a] + 'é' + A[a:] and folds() == [], [folds(), pg.evaluate(NOW)[0][:60]]); inv('a dead key')
     # the word end is taken by the mouse into the word mid; the rows are those of the box
     p = at('end ='); put(F, p, p + 3); time.sleep(.2); x, y, H, C = pg.evaluate("() => { const r = ta.getBoundingClientRect(), s = getComputedStyle(ta); return [r.left + parseFloat(s.paddingLeft), r.top + parseFloat(s.paddingTop), LH, CHW]; }")
     row = lambda l: y + (pg.evaluate("l => rowOf(l)", l) + .5) * H; y1, y2 = row(A[:p].count('\n')), row(14)
