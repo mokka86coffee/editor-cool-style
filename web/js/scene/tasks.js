@@ -81,7 +81,7 @@ function tkPaint() {
       + `<div class="tk-scroll"><div class="tk-slide${tk.dir > 0 ? ' tk-go-f' : tk.dir < 0 ? ' tk-go-b' : ''}"><em class="tk-ghost" aria-hidden="true">0${s + 1}</em>`
       + (s === 0 ? `<div class="tk-pair"><label class="tk-f tk-f-num"><span>номер</span><input data-f="num" type="text" maxlength="40" spellcheck="false" autocomplete="off" placeholder="DEMO-1"></label>`
           + `<label class="tk-f"><span>заголовок</span><input data-f="title" type="text" maxlength="200" spellcheck="false" autocomplete="off" placeholder="коротко, о чём задача"></label></div>`
-        : `<label class="tk-f"><span>${st[0]}</span><textarea data-f="${st[1]}" rows="3" spellcheck="false" placeholder="${st[2]} · можно пропустить"></textarea></label>`)
+        : `<label class="tk-f"><span>${st[0]}</span><textarea data-f="${st[1]}" rows="3" spellcheck="false" autocomplete="off" placeholder="${st[2]} · можно пропустить"></textarea></label>`)
       + `</div></div><div class="tk-nav"><button type="button" data-tk="back" aria-label="Назад" title="${s ? 'Предыдущая карточка' : 'К списку · Esc'}">←</button>`
       + `<span class="tk-hint">${s ? TK_MOD + ' Enter — дальше' : 'Enter — дальше'}</span><button type="button" data-tk="next" class="tk-go">${s === 3 ? 'сохранить' : 'дальше'} →</button></div>`
       + `<div class="msg">${esc(tk.msg)}</div>`;

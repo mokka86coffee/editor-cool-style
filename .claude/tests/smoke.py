@@ -22,7 +22,9 @@ def served(br, mode, cwd):
     c('page loads and connects, nothing in the console', up and not pg.errs and ev(pg, SHOWN), pg.errs)
     c('no function is read before its file has run', ev(pg, "__early.length === 0"), ev(pg, "__early.join(' ')"))
     if not up: pg.context.close(); stop(srv); return
-    key(pg, 'Escape'); key(pg, 'Meta+p'); c('Cmd+P lists the folder', waits(pg, "!$('pal').hidden && document.querySelectorAll('#palList .pi').length >= 2", 'palette')); key(pg, 'Escape')
+    key(pg, 'Escape'); key(pg, 'Meta+p'); c('Cmd+P lists the folder', waits(pg, "!$('pal').hidden && document.querySelectorAll('#palList .pi').length >= 2", 'palette'))
+    bad = ev(pg, "[...document.querySelectorAll('input, textarea')].filter(e => !/^(checkbox|radio|range|color|file|hidden|button|password)$/.test(e.type) && e.autocomplete !== 'off').map(e => e.id || e.outerHTML.slice(0, 80))")
+    c('no text field asks the browser for autofill; the Cmd+P field neither, nor by the word «имя»', bad == [] and ev(pg, "$('palIn').autocomplete === 'off' && !/имя/i.test($('palIn').placeholder + $('palIn').getAttribute('aria-label'))"), bad); key(pg, 'Escape')
     open_file(pg, 'app.ts'); c('a file opens with the text on disk', text(pg) == FILES['app.ts'])
     c('the code is painted', (line_classes(pg, 1) or [0, []])[1] != [])
     type_text(pg, '// edited\n', replace=False); save(pg)

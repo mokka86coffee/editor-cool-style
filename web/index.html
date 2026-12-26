@@ -66,7 +66,7 @@
   <div id="cm" hidden><form class="cm-wrap" id="cmForm">
     <div class="cm-box cm-out"><div class="cm-h cap"><span>консоль · хуки и git</span><b id="cmStep" aria-live="polite"></b><em id="cmRun"></em></div><div id="cmOut" aria-live="polite"></div></div>
     <div class="cm-hub"><i class="cm-lk l"></i><div class="col"><button type="submit" id="cmGo" title="Сохранить коммит · Cmd/Ctrl + Enter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12.5L20 7.5V20H4z"/><path d="M8 4v5h7V4M7.5 20v-6.5h9V20"/></svg></button><span class="cm-st"><span class="cap" id="cmState"></span><span id="cmDots" aria-hidden="true"><i></i><i></i><i></i></span></span><label class="cm-push cap" title="После коммита сразу git push"><input type="checkbox" id="cmPush">и push</label><button type="button" id="cmStop" class="cap" title="Остановить git">стоп</button></div><i class="cm-lk r"></i></div>
-    <div class="cm-box cm-msg"><div class="cm-h cap"><span>коммит</span><em id="cmBranch"></em></div><textarea id="cmMsg" rows="2" spellcheck="false" placeholder="что сделано…  (Cmd/Ctrl + Enter — сохранить)" aria-label="Сообщение коммита"></textarea><div class="cm-sub"><span id="cmCount"></span><button type="button" id="cmAll"></button></div><div id="cmFiles"></div><div id="cmNote"></div></div>
+    <div class="cm-box cm-msg"><div class="cm-h cap"><span>коммит</span><em id="cmBranch"></em></div><textarea id="cmMsg" rows="2" spellcheck="false" autocomplete="off" placeholder="что сделано…  (Cmd/Ctrl + Enter — сохранить)" aria-label="Сообщение коммита"></textarea><div class="cm-sub"><span id="cmCount"></span><button type="button" id="cmAll"></button></div><div id="cmFiles"></div><div id="cmNote"></div></div>
   </form></div>
   <div id="rq" hidden><section id="rqWin" role="dialog" aria-label="Запросы">
     <div id="rqTop"><h1>ЗАПРОСЫ</h1><span>Esc — назад в код</span><button id="rqClose" type="button" aria-label="Закрыть"><svg viewBox="0 0 12 12"><path d="M1 1l10 10M11 1L1 11"/></svg></button></div>
@@ -93,7 +93,7 @@
   <div id="wPos" role="dialog" tabindex="-1" hidden></div>
   <div id="peek" hidden>
     <div class="pk-bar"><span class="dots"><button type="button" id="pkX" aria-label="Закрыть поиск" title="Закрыть · Esc"></button><i></i><i></i></span><span id="pkPath"></span><span class="cap" id="pkCount"></span></div>
-    <div class="pk-top"><button class="cap" id="pkScope" type="button" title="Tab переключает: в файле / в проекте"></button><input id="pkIn" type="text" spellcheck="false" autocomplete="off" aria-label="Поиск"></div>
+    <div class="pk-top"><button class="cap" id="pkScope" type="button" title="Tab переключает: в файле / в проекте"></button><input id="pkIn" type="text" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-label="Поиск"></div>
     <div class="pk-body"><div id="pkList"></div><pre id="pkPrev" aria-hidden="true"></pre></div>
     <div class="pk-foot cap">↑ ↓ по найденному · колесо или Shift+↑ ↓ листает окно · Enter перейти · Tab файл / проект · Esc закрыть</div>
   </div>
@@ -108,9 +108,9 @@
     <div class="pk-foot cap" id="rvFoot"><span id="rvHint"></span><button type="button" class="rv-go" id="rvGo" tabindex="-1" title="Вернуть как в последнем коммите · Enter"><span class="ar" aria-hidden="true">←</span>откатить</button></div>
   </div>
   <div id="pal" hidden>
-    <div class="pal-in"><input id="palIn" type="text" spellcheck="false" autocomplete="off" placeholder="имя файла…" aria-label="Открыть файл"><div id="palList"></div></div>
+    <div class="pal-in"><input id="palIn" type="text" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="файл…" aria-label="Открыть файл"><div id="palList"></div></div>
   </div>
-  <div id="oc" hidden><canvas id="ocC" aria-hidden="true"></canvas><div id="ocLabs"></div><div id="ocMid"></div><div id="ocQ"></div><input id="ocIn" type="text" spellcheck="false" autocomplete="off" aria-label="Дерево файлов"></div>
+  <div id="oc" hidden><canvas id="ocC" aria-hidden="true"></canvas><div id="ocLabs"></div><div id="ocMid"></div><div id="ocQ"></div><input id="ocIn" type="text" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-label="Дерево файлов"></div>
 </header>
 
 <script src="js/scene/matter.js"></script>

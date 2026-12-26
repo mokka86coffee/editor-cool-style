@@ -86,7 +86,7 @@ function palette(mode) {
   if (mode && toolStop(mode === 'dirs', true)) return;   // away: the server's folder is not this tab's, only the folder picker is open
   const el = $('pal'); el.hidden = !mode;
   if (!mode) { if (cur) ta.focus({ preventScroll: true }); return; }
-  palMode = mode; $('palIn').placeholder = mode === 'tree' ? (rootName || 'папка') + ' · имя файла…' : 'папка…';
+  palMode = mode; $('palIn').placeholder = mode === 'tree' ? (rootName || 'папка') + ' · файл…' : 'папка…';
   $('palIn').value = mode === 'dirs' ? (myDir.startsWith('~/') ? myDir.slice(0, myDir.lastIndexOf('/') + 1) : '~/') : '';                      // the picker starts next to the folder that is open now
   if (cur) for (let d = dirOf(cur.path); d; d = dirOf(d)) expanded.add(d);
   palRender(); $('palIn').focus();
