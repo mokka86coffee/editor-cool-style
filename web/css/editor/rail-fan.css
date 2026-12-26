@@ -1,9 +1,15 @@
 /* the fan of the tree (js/editor/rail-fan.js): one canvas under the seen part of the list, its places and sizes are set by the script; it fades at both ends as the names do */
 #rcFan { position: absolute; pointer-events: none;
   -webkit-mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent); mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent); }
-/* the lights under the root and under the current ring: they breathe by their opacity alone, a layer of the compositor; no script, no painting. «эффекты: выключено» — they stand (rcDraw) */
+/* the lights under the root and under the current ring: they breathe by their opacity alone, a layer of the compositor; no script, no painting. «эффекты: выключено» or reduced motion — they stand (html.fx-off, fx.js) */
 .rc-gl { position: absolute; width: 0; height: 0; pointer-events: none; will-change: opacity; animation: rcBreath 3.4s ease-in-out infinite alternate; }
 .rc-gl::before { content: ''; position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; background: radial-gradient(circle closest-side, color-mix(in srgb, var(--hot) 42%, transparent), transparent); }
 .rc-gl + .rc-gl::before { left: -17px; top: -17px; width: 34px; height: 34px; }
 @keyframes rcBreath { from { opacity: 1; } to { opacity: .66; } }
-@media (prefers-reduced-motion: reduce) { .rc-gl { animation: none; } }
+html.fx-off .rc-gl { animation: none; }
+/* in a light scene they lie here, over #rpLayer and outside its filter (own.css); the filter of their own is on what does not move, so it is painted once */
+#rpGlow { position: fixed; top: 0; z-index: 6; pointer-events: none; opacity: 0; transition: opacity .12s; } html.edfull #rpGlow { z-index: 7; } html.rp-show #rpGlow { opacity: 1; }
+#rpGlow .rc-gl::before { filter: invert(1) hue-rotate(180deg); }
+/* the light that runs along the bundle of the function the caret has come to, once (rcRunLight) */
+.rc-run { position: absolute; width: 0; height: 0; pointer-events: none; opacity: 0; }
+.rc-run::before { content: ''; position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; background: radial-gradient(circle, var(--hot) 1.6px, color-mix(in srgb, var(--hot) 50%, transparent) 2.1px, transparent 9px); }

@@ -58,11 +58,11 @@ function rpSync() {                                                             
   rpHold();
 }
 const rpTell = () => { rpSync(); rcSync(); };
-const rpLayer = document.createElement('div'); rpLayer.id = 'rpLayer'; $('peek').before(rpLayer);
+const rpLayer = document.createElement('div'); rpLayer.id = 'rpLayer'; const rpGlow = document.createElement('div'); rpGlow.id = 'rpGlow'; $('peek').before(rpLayer, rpGlow);   // rpGlow: over it, for the breathing lights of a light scene (rcDraw)
 let rpTm = 0, rpSz = 0;                                                                       // the end of the fade; the end of a change of the window's size
 function rpPlace() {                                                                          // the box and the spot under it, of the tone of the theme (it only takes the code away from under the names): whole under the names (it is stretched 1.5 times, dgShade) and to the end of the tree; the tree stands lower and more to the right in it (RP.IN); no layout is read
   const x = rpLeft(), was = $('rpShade'), html = dgShade([[-300, 30, (x - RP.IN[0] + RP.W + RP.over - 12) / 1.5, Math.min(RP.tall - RP.IN[1], innerHeight)]], 'rpShade', RP.tone = themeTone());
-  RP.at = [RP.tall, innerWidth, innerHeight, RP.over]; if (was) was.remove(); rpLayer.insertAdjacentHTML('afterbegin', html); rpEl.style.left = x + 'px';
+  RP.at = [RP.tall, innerWidth, innerHeight, RP.over]; if (was) was.remove(); rpLayer.insertAdjacentHTML('afterbegin', html); rpEl.style.left = rpGlow.style.left = x + 'px';
 }
 function rpUp() {                                                                             // closed a moment ago, it may still be in the document: then it goes on as it stood
   clearTimeout(rpTm); if (!rpEl.isConnected) rpLayer.appendChild(rpEl);
@@ -71,7 +71,7 @@ function rpUp() {                                                               
 }
 function rpDown() {                                                                           // one class; the empty layer and the canvas follow when the fade is over
   if (!RP.shown) return; RP.shown = false; rpHold(); document.documentElement.classList.remove('rp-show');
-  clearTimeout(rpTm); rpTm = setTimeout(() => { rpLayer.textContent = ''; rcSync(); }, 140);
+  clearTimeout(rpTm); rpTm = setTimeout(() => { rpLayer.textContent = rpGlow.textContent = ''; rcSync(); }, 140);
 }
 rpRows.addEventListener('wheel', e => {                                                       // the wheel on a name: that of a tree taller than the window is the tree's (rpWheel), a short one gives it to the code
   if (e.ctrlKey || RP.long) return; const u = e.deltaMode === 1 ? LH : 1; edBody.scrollTop += e.deltaY * u; edBody.scrollLeft += e.deltaX * u;

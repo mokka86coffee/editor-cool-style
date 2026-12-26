@@ -269,7 +269,7 @@ const fxBtn = document.createElement('button'); fxBtn.id = 'fxBtn'; fxBtn.type =
 const fxIdleBtn = document.createElement('button'); fxIdleBtn.id = 'fxIdleBtn'; fxIdleBtn.type = 'button'; fxIdleBtn.dataset.n = '_.·.'; fxIdleBtn.title = 'Через сколько минут без клавиш и мыши код уходит в цифры';
 $('mapBtn').after(fxBtn); fxBtn.after(fxIdleBtn);
 function fxPaintBtn() {
-  const m = still ? 2 : fx.mode; fxBtn.textContent = m === 1 ? 'искры' : 'эффекты'; fxBtn.classList.toggle('off', m === 2);
+  const m = still ? 2 : fx.mode; fxBtn.textContent = m === 1 ? 'искры' : 'эффекты'; fxBtn.classList.toggle('off', m === 2); document.documentElement.classList.toggle('fx-off', m === 2);   // fx-off: for the endless animations of the css (rail-fan.css)
   fxIdleBtn.textContent = m === 0 ? `заставка ${fx.idle} мин` : '';                        // shown only with «всё»: an empty button is hidden by side.css
   fxBtn.title = still ? 'Эффекты выключены: система просит меньше движения' : `Эффекты: ${FX_NAMES[fx.mode]}`;
 }
