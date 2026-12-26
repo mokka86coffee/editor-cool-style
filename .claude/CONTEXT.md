@@ -69,6 +69,7 @@
 | порядок запуска: первые вызовы, черновик или `connect()`, `vis`, `resize` | `js/boot.js` |
 | языки и раскраска (`langOf`, `scan`, `paint`) | `js/editor/languages.js` |
 | видимые строки, `draw`, `rescan`, плитки контекста (`stick`) | `js/editor/view.js` |
+| сворачивание кода (З13), пока каркас (Ш1 плана «Документация/Архитектура/Сворачивание кода — план.md»): список свёрнутого `FOLD`, строка документа ↔ ряд экрана `rowOf`/`lineOf`/`nRows`, обёртка `value`, `selectionStart/End`, `setSelectionRange`, `setRangeText` на самом `#ta` (пустой список — прямой проход к родным). Подключён перед `view.js`; `tools/conflict.js` кладёт свой `value` поверх этой обёртки, а не вместо неё. Проверка `.claude/tests/fold_idle.py` | `js/editor/fold.js` |
 | открытые файлы: `docs`, `cur`, `show`, `openFile`, `save`, `closeDoc` | `js/editor/docs.js` |
 | вкладки слева, подпись у маяка, `flash` | `js/editor/captions.js` |
 | ввод и все горячие клавиши (`insert`, обработчики `keydown`) | `js/editor/typing.js` |

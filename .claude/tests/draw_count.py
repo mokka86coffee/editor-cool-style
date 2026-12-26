@@ -9,12 +9,6 @@ import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
 
 SRC = ''.join(f'export function f{i}(a: number, b: string) {{\n  if (a > {i}) {{\n    const s = "x{i}" + b;\n    return s;\n  }}\n  return "";\n}}\n\n' for i in range(30))
-WRAP = """() => { const real = draw, raf = window.requestAnimationFrame; window.__d = []; window.__by = '';
-  window.requestAnimationFrame = cb => { if (cb !== window.draw) return raf.call(window, cb);
-    const by = window.event ? window.event.type : 'other';
-    return raf.call(window, t => { window.__by = by; try { cb(t); } finally { window.__by = ''; } }); };
-  window.draw = function () { window.__d.push(window.__by || 'now'); return real(); }; }"""
-FRAMES = "async n => { for (let i = 0; i < n; i++) await new Promise(r => setTimeout(() => requestAnimationFrame(() => r()), 0)); }"
 SNAP = """() => { return { hl: hl.innerHTML, at: hl.style.transform, stick: stick.hidden ? '' : stick.innerHTML, pos: posEl.textContent,
   caret: caret().join(':'), sel: [ta.selectionStart, ta.selectionEnd, ta.selectionDirection].join(), scroll: [edBody.scrollTop, edBody.scrollLeft].join(),
   top: hlTop, on: caret()[0] >= hlTop && caret()[0] < hlTop + hl.children.length, cur: [...hl.children].findIndex(e => e.classList.contains('cur')) + hlTop, dot: $('dgDot') ? $('dgDot').textContent : '', rail: rlBox.hidden ? '' : rlBox.style.cssText.replace(/--c:[^;]*;?/, '') }; }"""

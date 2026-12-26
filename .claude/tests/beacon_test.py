@@ -214,5 +214,12 @@ LIVE = "(l => l ? {on: !!l.on, busy: !!l.busy, jestBusy: !!l.jestBusy, halted: !
 def live_state(pg):
     """Live of the open file from cur.lv, not from the button's text: {on, busy, jestBusy, halted, items (lines with notes)}."""
     return pg.evaluate(LIVE)
+# draw() of the code wrapped: every call goes to __d, put down to the event that queued it ('now': called at once). FRAMES: n frames, each after a timer
+WRAP = """() => { const real = draw, raf = window.requestAnimationFrame; window.__d = []; window.__by = '';
+  window.requestAnimationFrame = cb => { if (cb !== window.draw) return raf.call(window, cb);
+    const by = window.event ? window.event.type : 'other';
+    return raf.call(window, t => { window.__by = by; try { cb(t); } finally { window.__by = ''; } }); };
+  window.draw = function () { window.__d.push(window.__by || 'now'); return real(); }; }"""
+FRAMES = "async n => { for (let i = 0; i < n; i++) await new Promise(r => setTimeout(() => requestAnimationFrame(() => r()), 0)); }"
 def restore_socket(pg):
     pg.evaluate("__block = false"); wait(pg, lambda s: s['ws'] == 1 and s['tag'] != 'нет связи', 'the connection back', 12)   # the page retries by itself every 1.5 s

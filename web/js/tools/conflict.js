@@ -29,7 +29,7 @@
 // the lines of the blocks in the deletion colour (`cfLineSet`).
 const cf = { dirty: true, blocks: [], set: null, ver: 0, sig: '', hot: null, flash: null, tabs: false, wired: false, picked: 0 };
 {
-  const p = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+  const p = Object.getOwnPropertyDescriptor(ta, 'value') || Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');   // over the wrapper of editor/fold.js, not instead of it
   Object.defineProperty(ta, 'value', { configurable: true, get() { return p.get.call(this); }, set(x) { cf.dirty = true; p.set.call(this, x); } });
 }
 addEventListener('input', e => { if (e.target === ta) cf.dirty = true; }, true);
