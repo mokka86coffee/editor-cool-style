@@ -22,6 +22,8 @@ def tree_files():
     for i in range(80): f[f'many/m{i:02d}.ts'] = 'x\n'
     for i in range(120): f[f'huge/h{i:03d}.ts'] = 'x\n'
     for d in ('api', 'assets', 'components', 'hooks', 'utils'): f[f'pic/{d}/x.ts'] = 'x\n'
+    for i in range(21): f[f'pkgs/service-{i:02d}/x.ts'] = 'x\n'
+    f['pkgs/service-with-a-name-far-too-long-for-the-left-half-of-the-window-so-it-is-cut-with-dots-before-its-edge/x.ts'] = 'x\n'
     for n in ('actions.js', 'api.ts', 'bootstrap.js', 'config.json', 'constants.ts', 'dispatcher.js', 'events.js', 'helpers.ts', 'index.js', 'logger.js', 'README.md', 'router.ts', 'store.js', 'styles.css'): f[f'pic/{n}'] = 'x\n'
     for i in range(int(os.environ.get('OCTO_MIX', '30'))): f[f'mix/a.e{i:02d}'] = f[f'mix/b.e{i:02d}'] = 'x\n'
     return f
@@ -237,8 +239,17 @@ with browser() as br:
     check('mix (60 files) at 1440×900 folds into groups', ev(pg, "ocGo('mix'), oc.items.some(it => it.t === 'grp')"))
     ev(pg, "setFiles([...fileList, 'pic/<b>x&y.md']); ocGo('pic')"); time.sleep(.5)
     check('folder name: only a left border in the folder colour, no fill', ev(pg, "(() => { const e = document.querySelector('#ocLabs .oc-lab.dir .oc-nm'), c = getComputedStyle(e); return !!e && c.borderTopWidth === '0px' && c.borderRightWidth === '0px' && c.borderBottomWidth === '0px' && c.borderLeftWidth === '1px' && c.borderLeftColor.startsWith('rgba') && c.backgroundColor === 'rgba(0, 0, 0, 0)'; })()"))
-    fw = ev(pg, "(() => { const e = document.querySelector('#ocLabs .oc-lab.dir .oc-nm'); if (!e) return null; const c = getComputedStyle(e), sm = e.querySelector('small'), g = document.createRange(); g.selectNodeContents(e); if (sm) g.setEndBefore(sm); const s = g.toString(); return [s, ocMeasure('cap', s.toUpperCase()) - 6, g.getBoundingClientRect().width, c.fontSize]; })()")   # [text, measured, real, font size]; the count is measured apart
-    check('folder name: 9.35px, and the measured width matches the real one', bool(fw) and fw[3] == '9.35px' and abs(fw[1] - fw[2]) < 2, fw)
+    fw = ev(pg, "(() => { const e = document.querySelector('#ocLabs .oc-lab.dir .oc-nm'); if (!e) return null; const c = getComputedStyle(e), sm = e.querySelector('small'), g = document.createRange(); g.selectNodeContents(e); if (sm) g.setEndBefore(sm); const s = g.toString(); return [s, ocMeasure('dir', s.toUpperCase()) - 6, g.getBoundingClientRect().width, c.fontSize]; })()")   # [text, measured, real, font size]; the count is measured apart
+    OLD_PX = 9.35                                                                # the owner, 26.12: the folders' names 1 px bigger than this
+    check('folder name: 1 px bigger than 9.35, and the measured width matches the real one', bool(fw) and abs(float(fw[3][:-2]) - OLD_PX - 1) < .01 and abs(fw[1] - fw[2]) < 2, fw)
+    NAMES = """(() => { const L = [...document.querySelectorAll('#ocLabs .oc-lab.dir')].map(e => ({ s: e.textContent, n: e.querySelector('.oc-nm').getBoundingClientRect(), r: e.querySelector('.oc-ring').getBoundingClientRect(), c: e.querySelector('small').getBoundingClientRect() }));
+      const x = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom, bad = [];
+      L.forEach((a, i) => { if (a.n.left < 0 || a.c.right > a.n.right + .5) bad.push('cut ' + a.s); L.forEach((b, j) => { if (x(a.n, b.r) || i < j && x(a.n, b.n)) bad.push(a.s + ' × ' + b.s); }); });
+      return [L.length, bad, L.filter(a => a.s.includes('…')).length]; })()"""
+    for d, least in (('', 6), ('src', 5), ('pkgs', 22)):
+        ev(pg, f"ocGo({d!r})"); time.sleep(.7); nb = ev(pg, NAMES)
+        check(f'{nb[0]} folders in {d or "root"}: no name on another name or a ring, none cut by the window', nb[0] >= least and not nb[1] and (d != 'pkgs' or nb[2] == 1), nb)
+    ev(pg, "ocGo('pic')"); time.sleep(.5)
     check('a name with < and & is shown as text', ev(pg, "!document.querySelector('#ocLabs .oc-nm b') && [...document.querySelectorAll('#ocLabs .oc-lab')].some(e => e.textContent === '<b>x&y.md')"), ev(pg, "$('ocLabs').textContent"))
     ev(pg, "setFiles(fileList.filter(p => p !== 'pic/<b>x&y.md')); ocGo('pic')"); time.sleep(.7)
     if os.environ.get('OCTO_CLEAN'): ev(pg, "oc.sel = -1; ocMark(); ocDraw()"); time.sleep(.3); pg.screenshot(path=os.environ['OCTO_CLEAN'])

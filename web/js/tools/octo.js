@@ -19,12 +19,12 @@ const ocCv = $('ocC'), ocLabs = $('ocLabs');
 const ocG = () => oc.gs[oc.gs.length - 1] || null;
 const ocLive = () => !still && vis && !gitOpen && !edFull && !document.hidden;           // the scene's loop runs: sway and grow
 const ocMc = document.createElement('canvas').getContext('2d'), ocWid = new Map();        // label widths, measured once per text
-// the labels' fonts and letter spacing by kind (cap: a folder or a group, file, n: the count): read from octo.css once, at the first opening
+// the labels' fonts and letter spacing by kind (dir: a folder, grp: a group, file, n: the count): read from octo.css once, at the first opening
 const OC_FONT = {}, OC_LS = {};
 function ocFonts() {
   if (OC_FONT.file) return;
-  ocLabs.innerHTML = '<div class="oc-lab dir"><span class="oc-nm"><small></small></span></div><div class="oc-lab file"></div>';
-  for (const [k, q] of [['cap', '.oc-nm'], ['file', '.file'], ['n', 'small']]) {
+  ocLabs.innerHTML = '<div class="oc-lab dir"><span class="oc-nm"><small></small></span></div><div class="oc-lab grp"><span class="oc-nm"></span></div><div class="oc-lab file"></div>';
+  for (const [k, q] of [['dir', '.dir .oc-nm'], ['grp', '.grp .oc-nm'], ['file', '.file'], ['n', 'small']]) {
     const c = getComputedStyle(ocLabs.querySelector(q)); OC_FONT[k] = `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`; OC_LS[k] = parseFloat(c.letterSpacing) || 0;
   }
   ocLabs.innerHTML = '';
@@ -36,8 +36,9 @@ function ocMeasure(k, s) {
   return w + 6;                                                                            // a little air: the browser's font may be a pixel wider
 }
 // the longest start of the name that fits `room` px, with «…» and the extension kept
-function ocFit(s, cap, room, file) {
-  const W = t => cap ? ocMeasure('cap', t.toUpperCase()) : ocMeasure('file', t); if (W(s) <= room) return s;
+function ocFit(s, k, room) {
+  const file = k === 'file';
+  const W = t => ocMeasure(k, file ? t : t.toUpperCase()); if (W(s) <= room) return s;
   const d = file ? s.lastIndexOf('.') : -1, ex = d > 0 && s.length - d <= 6 ? s.slice(d) : '', b = ex ? s.slice(0, d) : s;
   let lo = 1, hi = b.length - 1;
   while (lo < hi) { const m = (lo + hi + 1) >> 1; if (W(b.slice(0, m) + '…' + ex) <= room) lo = m; else hi = m - 1; }
@@ -134,7 +135,7 @@ function ocPlace(its, force) {
       it.x = k === 'l' ? -D : D; it.side = k; Rx = Math.max(Rx, D + OC_RING + 10);
       const cap = it.t !== 'file', name = it.t === 'grp' ? it.title : it.name;
       const extra = cap ? 12 + ocMeasure('n', String(it.t === 'dir' ? it.n.dirs.size + it.n.files.length : it.files.length)) : 0;
-      it.lab = ocFit(name, cap, half - D - OC_RING - 10 - 14 - extra, it.t === 'file');
+      it.lab = ocFit(name, it.t, half - D - OC_RING - 10 - 14 - extra);
       const p = ocSplit(name, it.t === 'file'); it.mono = (p.hd || name.slice(0, 2)).toLowerCase();
     }
   }
