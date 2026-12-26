@@ -26,7 +26,8 @@ SIGNS = """() => [...document.querySelectorAll('#foldCol .fs')].map(e => { const
   return { line: lineOf(Math.floor((m - T.top) / LH)), off: Math.abs((m - T.top) / LH % 1 - .5) * LH, shut: e.classList.contains('shut'), x: (r.left + r.right) / 2, y: m, gap: T.left - r.right, left: r.left - R.left, seen: m > R.top && m < R.bottom }; })"""
 PLATE = """i => { const e = hl.children[rowOf(i) - hlTop], p = e && e.querySelector('.fold-n'); if (!p) return null; const r = p.getBoundingClientRect(), t = document.createRange(); t.selectNodeContents(e.firstChild);
   return { txt: getComputedStyle(p, '::before').content.replace(/^"|"$/g, '').replace('" attr(data-n) "', p.dataset.n), n: p.dataset.n, cls: p.className, x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, h: e.offsetHeight, row: e.textContent }; }"""
-d = project({'a.ts': SRC, 'b.ts': 'const b = 1;\n', 'w.ts': 'const long = (' + ', '.join(f'argument{i}: number' for i in range(40)) + ') => {\n  one();\n  two();\n};\n', 'c.ts': SRC + BLOCK}, git=True); srv = start(build(), d, cwd=REPO)
+d = project({'a.ts': SRC, 'b.ts': 'const b = 1;\n', 'w.ts': 'const long = (' + ', '.join(f'argument{i}: number' for i in range(40)) + ') => {\n  one();\n  two();\n};\nfunction other() {\n  x();\n  y();\n}\n', 'c.ts': SRC + BLOCK,
+             'z.ts': ''.join('function z() {\n' if i == 9 else f'const z{i} = {i};\n' for i in range(1600))}, git=True); srv = start(build(), d, cwd=REPO)
 open(os.path.join(d, 'a.ts'), 'w').write(SRC.replace('const u = a;', 'const u = a + 0;', 1))
 with browser() as br:
     pg = page(br, srv.url); ready(pg); open_file(pg, 'b.ts'); open_file(pg, 'a.ts'); time.sleep(.8); pg.focus('#ta'); pg.evaluate(WRAP); js = pg.evaluate; LH = js('LH')
@@ -85,6 +86,13 @@ with browser() as br:
     c = js(CUT); check('no text under the plate or right of it, the plate is clear of the edge', c['end'] is not None and c['left'] - 12 < c['end'] <= c['left'] and c['text'] > c['left'] and c['right'] > 24 and c['h'] == LH, c)
     js("() => { edBody.scrollLeft = 90; }"); fr(); c = js(CUT); check('scrolled aside: too', c['end'] is not None and c['left'] - 12 < c['end'] <= c['left'], c)
     js("() => { edBody.scrollLeft = 1e6; }"); fr(); c = js(CUT); check('scrolled to the end of the header: the whole of it, the plate after it', c['end'] is None and c['text'] < c['left'], c); js("() => { edBody.scrollLeft = 0; }"); fr()
+    # «подсветка»: the caret outside the block, so its header is dimmed as any row: the wrapper is not, its spans are
+    js("() => { ta.selectionStart = ta.selectionEnd = ta.value.indexOf('x();'); }"); pg.click('#hlBtn'); js("() => draw()"); fr(6)
+    DIM = """() => { const o = e => e && +getComputedStyle(e).opacity, h = hl.querySelector('.fold-h'), row = h && h.parentElement, plain = [...hl.querySelectorAll('.l.dm')].find(e => e !== row && e.querySelector(':scope > span'));
+      return { dm: !!row && row.classList.contains('dm'), wrap: o(h), span: o(h && h.querySelector(':scope > span')), plain: o(plain && plain.querySelector(':scope > span')) }; }"""
+    q = js(DIM); check('«подсветка»: a long folded header is dimmed as the rows around it', q['dm'] and q['wrap'] == 1 and q['plain'] is not None and q['plain'] < 1 and q['span'] == q['plain'], q)
+    while js('RAIL.on'): pg.click('#hlBtn')
+    fr(); p = plate(0)
     if check('a header longer than the field: the plate stands at its right edge, in view', p and r[0] < p['x'] < r[1] - 10, [p and p['x'], r]): pg.mouse.click(p['x'], p['y']); fr(); check('and a click on it opens', folds() == [], folds())
     open_file(pg, 'c.ts'); fr(); over(); check('a file with a conflict: no signs', signs() == {}, signs()); check('nor does it fold', js("() => foldToggle(0)") is False and folds() == [])
     open_file(pg, 'a.ts'); fr(); check('folded before the conflict', len(folds()) == 2)
@@ -98,5 +106,8 @@ with browser() as br:
     if check('a narrow window: the sign is in the margin', q and q['gap'] >= 0 and q['left'] >= 0, q): click(q); check('and folds', folds() == [[F(1), 10]], folds())
     pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.4)
     pg.reload(); ready(pg); open_file(pg, 'a.ts'); time.sleep(.5); check('a reload forgets the folded', js("() => FOLD.list.length") == 0 and js("cur.folds.length === 0"))
+    # ---- a long file, a bracket with no pair: the sign is there (the pair is looked for 1500 lines down), a click finds none ----
+    pg.evaluate(WRAP); open_file(pg, 'z.ts'); fr(6); z = js('ta.value'); over(); q = signs().get(9)
+    if check('a bracket with no pair far down: a sign at its line', q, sorted(signs())): click(q); check('a click folds nothing and the sign goes', folds() == [] and 9 not in signs() and js('ta.value') == z, [folds(), sorted(signs())])
     check('a clean console', not pg.errs, pg.errs[:3])
 stop(srv); done()

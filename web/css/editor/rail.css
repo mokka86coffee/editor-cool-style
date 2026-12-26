@@ -2,6 +2,7 @@
    code dimmed hard, so the eye stays in the block. Static: no animation, no blur, nothing moves the text. Errors (<s>), the caret dot (<i>) and the edit marks
    (::before) are not spans and stay bright; the selection and the search have their own layers. */
 #hl .l.dm > span { opacity: .34; }   /* dimmed as in the original: the code around is a quiet background, the block is what is read */
+#hl .l.dm > .fold-h { opacity: 1; } #hl .l.dm > .fold-h > span { opacity: .34; }   /* a long folded header is wrapped (fold-mark.js): dimmed as any row, not as one span */
 #rlBox { position: absolute; pointer-events: none; box-sizing: border-box; }
 /* #rlBox keeps the exact lines of the block (top/height from rail.js); the frame (::before) stands a little outside them, so no line moves.
    The fill is one dark colour for every theme: the colour of the level only tints the quiet grey-blue frame and corners. Nothing in the block is brighter: the rest is dimmed. */

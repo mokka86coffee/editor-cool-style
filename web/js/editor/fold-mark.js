@@ -61,7 +61,9 @@ foldCol.addEventListener('mouseenter', () => foldOver(true));
 foldCol.addEventListener('mouseleave', e => foldOver(e.relatedTarget === ta));             // on to the code: the next line says in the same frame whether it is still its left edge
 spotHover.push(at => { foldOver(!!at && at.left <= 16); const h = !!at && !!foldHit(at.line, at.x, at.y); if (h !== ta.classList.contains('on-fold')) ta.classList.toggle('on-fold', h); });
 foldCol.addEventListener('mousedown', e => { if (e.target.closest('.fs')) e.preventDefault(); });   // the focus and the caret stay
-foldCol.addEventListener('click', e => { const s = e.target.closest('.fs'); if (!s || !s._fold) return; ta.focus({ preventScroll: true }); foldToggle(s._fold.line); });
+foldCol.addEventListener('click', e => { const s = e.target.closest('.fs'); if (!s || !s._fold) return; ta.focus({ preventScroll: true }); const i = s._fold.line;
+  if (!foldToggle(i)) { FM.can.set(i, false); foldGut(); }   // the sign was a guess (FOLD_FAR): there is no pair
+});
 let foldPress = false;                                                                     // the last press opened a block: the second one of a double click selects no word there
 ta.addEventListener('mousedown', e => {
   if (foldPress && e.detail > 1) { e.preventDefault(); e.stopImmediatePropagation(); return; }
