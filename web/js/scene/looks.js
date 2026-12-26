@@ -15,10 +15,13 @@ const FONTS = [
   ['JetBrains капитель', '"JetBrains Code", "JetBrains Mono", monospace', 400, .86, '.24em', 'uppercase'],
   ['Major Mono', '"Major Mono Display", monospace', 400, 1, '.12em'],
 ];
+// on a light scene on a Mac the thin faces are brought near the second font, the measure: the letter's own colour aside and a stroke round it, px (own.css). The others: .15 and none
+const EDGE = { 'IBM Plex Mono': [.3, .5], 'Azeret Mono': [.15, .3], 'DM Mono': [.15, .2], 'Space Mono': [.15, .4], 'JetBrains тонкий': [.15, .4], 'JetBrains капитель': [.15, .5], 'Major Mono': [.45, .5] };
 let fi = 0; try { fi = slot(localStorage.getItem('beacon-font'), FONTS.length); } catch (e) {}
 function setFont(i) {
   fi = wrap(i, FONTS.length); const [name, fam, w, sz, sp, tr] = FONTS[fi], st = $('ed').style;
   st.setProperty('--cf', fam); st.setProperty('--cw', w); st.setProperty('--cs', sz); st.setProperty('--cl', sp); st.setProperty('--ct', tr || 'none'); for (const k of ['--cf', '--cs', '--cl']) $('term').style.setProperty(k, st.getPropertyValue(k).replace(/"\w+ Code", /, ''));
+  const [es, ew] = EDGE[name] || [.15, 0]; for (const e of [$('ed'), $('term')]) { e.style.setProperty('--es', es + 'px'); e.style.setProperty('--ew', ew + 'px'); }
   $('fontBtn').innerHTML = `шрифт ${fi + 1}/${FONTS.length} · <b>${name}</b>`;
   lsSet('beacon-font', fi);
   relayout();

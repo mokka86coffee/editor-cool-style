@@ -20,7 +20,7 @@ LOOK = """(([id, box, letters]) => { const w = document.getElementById(id); if (
   w.hidden = was; return out; })"""
 CLS = {'x': 'x', 'k': 'k', 'f': 'f2', 't': 't2', 'v': 'v', 's': 's', 'n': 'n', 'c': 'c'}
 CODE = """(([id, cls]) => { const b = document.getElementById(id); if (!b) return null; const o = {}; for (const k in cls) { const s = document.createElement('span'); s.className = cls[k]; b.appendChild(s); o[k] = getComputedStyle(s).color.match(/[\\d.]+/g).slice(0, 3).map(Number); s.remove(); } return o; })"""
-NINTH = {'x': 'c4bcb5', 'k': 'ff8a50', 'f': 'fff6e6', 't': 'ffc95f', 'v': 'eee0d2', 's': 'a3c8e2', 'n': 'ffb35c', 'c': '87796e'}   # the comment is a step darker on the paper on a Mac (7d7066 elsewhere); the rest is as in the dark themes
+NINTH = {'x': 'c4bcb5', 'k': 'ff8a50', 'f': 'fff6e6', 't': 'ffc95f', 'v': 'eee0d2', 's': 'a3c8e2', 'n': 'ffb35c', 'c': '8c8076'}   # the comment is a step darker on the paper on a Mac (7d7066 elsewhere); the rest is as in the dark themes
 Y = lambda c: .213 * c[0] + .715 * c[1] + .072 * c[2]
 def seen(c):                                                                  # the filter of #ed in «пыль»: brightness(1.3) invert(1) hue-rotate(180deg)
     i = [255 - min(255, v * 1.3) for v in c]; y = 2 * Y(i); return [min(255, max(0, y - v)) for v in i]
@@ -116,7 +116,7 @@ with browser() as br:
     PXJS = "async ([b, x, ys]) => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return ys.map(y => [...g.getImageData(x, y, 1, 1).data].slice(0, 3)); }"
     def column(x, ys): return pg.evaluate(PXJS, [base64.b64encode(pg.screenshot()).decode(), x, ys])
     INKED = "(q => { const e = document.querySelector(q), b = document.createElement('span'); let t = e; if (!e) return null; const g = getComputedStyle(t); return { c: g.color.match(/[\\d.]+/g).map(Number), w: g.fontWeight, sm: g.webkitFontSmoothing, sh: g.textShadow }; })"
-    PARTS = {'text': ('#hl .x', 9), 'bracket': ('#hl .o.br', 5), 'sign': ('#hl .o:not(.br)', 5), 'dot': ('#hl .p', 5), 'comment': ('#hl .c', 4.5), 'five': ('#nums :is(.t5, .m5)', 4.5), 'ten': ('#nums :is(.t10, .m10)', 4.5)}
+    PARTS = {'text': ('#hl .x', 9), 'bracket': ('#hl .o.br', 7), 'sign': ('#hl .o:not(.br)', 7), 'dot': ('#hl .p', 7), 'comment': ('#hl .c', 5.5), 'five': ('#nums :is(.t5, .m5)', 5.5), 'ten': ('#nums :is(.t10, .m10)', 5.5)}
     open_file(pg, 'long.ts'); x = round(ev(pg, "$('hl').getBoundingClientRect().left")) + 760
     ev(pg, 'setTheme(9)'); ev(pg, 'setSyn(8)'); time.sleep(.5); pl = {k: pg.evaluate(INKED, q) for k, (q, _) in PARTS.items()}; hl9 = pg.evaluate(INKED, '#hl')
     check('«планета»: the code is thinned, engraved and coloured as before', hl9['sm'] == 'antialiased' and hl9['sh'].startswith('rgba(0, 0, 0, 0.9) 0px -1px 0px') and pl['text']['c'] == [196, 188, 181] and pl['bracket']['c'] == [150, 138, 130] and pl['comment']['c'] == [125, 112, 102] and pl['five'] and pl['five']['c'][:3] == [150, 190, 210], (hl9, pl))
@@ -130,7 +130,8 @@ with browser() as br:
         for k, (q, need) in PARTS.items():
             v = pg.evaluate(INKED, q); a = v['c'][3] if v and len(v['c']) > 3 else 1; r = v and contrast(seen([p * a + u * (1 - a) for p, u in zip(v['c'], (20, 23, 22))]), PAGE)
             if not r or r < need: low[k] = r and round(r, 1)
-        check(f'palette {i + 1} on the paper: text 9, signs 5, comments and numbers 4.5 and more', not low, low)
+        check(f'palette {i + 1} on the paper: text 9, signs 7, comments and numbers 5.5 and more', not low, low)
+        pale = {k: round(contrast(P[i][k], PAGE), 1) for k in P[i] if contrast(P[i][k], PAGE) < 5.5}; check(f'palette {i + 1} on the paper: every coloured word 5.5 and more', not pale, pale)
     ys = list(range(12, 420, 4)); usual = column(x, ys); mid = lambda P: [sorted(c)[len(c) // 2] for c in zip(*P)]; m = mid(usual); full = None
     white = [(y, p) for y, p in zip(ys, usual) if min(p) > max(m) + 8]; check('«пыль», the usual view: nothing white behind the code', not white, white[:4])
     ev(pg, 'setEdH(EDH.length)'); time.sleep(.5); ys = list(range(12, 890, 4)); full = column(x, ys); off = [(y, p) for y, p in zip(ys, full) if max(abs(a - b) for a, b in zip(p, PAGE)) > 3]
@@ -168,11 +169,30 @@ with browser() as br:
         sheet = br.new_context(viewport={'width': 1440, 'height': 900}).new_page()
         sheet.set_content('<body style="margin:0;display:grid;grid-template-columns:repeat(3,480px)">' + ''.join(f'<div style="font:12px sans-serif">{i + 1}<br><img width=476 src="data:image/png;base64,{base64.b64encode(p).decode()}"></div>' for i, p in enumerate(parts)))
         time.sleep(.5); sheet.screenshot(path=os.path.join(SHOTS, 'palettes.png'))
+    # the mark of the Mac goes by the flag of the scene, not by the name or the number of the theme: another scene made light has it, «пыль» with the flag off has not
+    mark = "['data-light', 'data-light-mac'].map(a => document.documentElement.hasAttribute(a))"
+    ev(pg, '(SCENES.ring.light = 1, DUST.light = 0, setTheme(9), setTheme(10))'); time.sleep(.3); a = ev(pg, mark); ev(pg, 'setTheme(11)'); time.sleep(.3); b = ev(pg, mark); ev(pg, '(delete SCENES.ring.light, DUST.light = 1, setTheme(9), setTheme(11))'); time.sleep(.3); c = ev(pg, mark)
+    check('the mark of the Mac follows the light flag of the scene, whatever the theme', (a, b, c) == ([True, True], [False, False], [True, True]), (a, b, c))
     check('no errors', not pg.errs, pg.errs[:3]); pg.close()
+    # the strokes on a screen of two pixels to one: the second font is the measure (the owner finds it right), the thin ones come near it and do not go over; the second itself has no edge beyond that of D409
+    INK = '''async b => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); const c = document.createElement('canvas'), w = c.width = i.width, h = c.height = i.height, g = c.getContext('2d'); g.drawImage(i, 0, 0);
+      const d = g.getImageData(0, 0, w, h).data, y = Array.from({ length: w * h }, (_, k) => .2126 * d[k * 4] + .7152 * d[k * 4 + 1] + .0722 * d[k * 4 + 2]), s = [...y].sort((a, b) => a - b), bg = s[Math.floor(s.length * .9)], top = bg - s[Math.floor(s.length * .003)], runs = [];
+      for (let q = 0; q < h; q++) for (let x = 0, sum = 0, n = 0; x <= w; x++) { const v = x < w ? Math.min(1, Math.max(0, bg - y[q * w + x]) / top) : 0; if (v > .12) { sum += v; n++; } else { if (n && n < 7) runs.push(sum); sum = n = 0; } }
+      return runs.sort((a, b) => a - b)[runs.length >> 1]; }'''
+    cx = br.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=2); cx.add_init_script(INIT); give(cx, srv.url); p2 = cx.new_page(); p2.goto(origin(srv.url) + '/'); ready(p2); open_file(p2, 'save.ts'); ev(p2, '(setTheme(11), setSyn(8), setEdH(EDH.length), true)')
+    ev(p2, "(() => { const e = document.createElement('span'); e.id = 'zzInk'; e.className = 'x'; e.textContent = 'parcels moved from shelf'; e.style.cssText = 'position:absolute;left:0;top:300px;white-space:pre'; $('hl').appendChild(e); return true; })()")
+    stem = {}
+    for f in (1, 3, 4, 5, 6, 7, 8): ev(p2, f'(setFont({f}), true)'); time.sleep(.6); stem[f + 1] = round(p2.evaluate(INK, base64.b64encode(p2.locator('#zzInk').screenshot()).decode()), 2)
+    off = {f: v for f, v in stem.items() if not .92 <= v / stem[2] <= 1.06}; check('«пыль» on a Mac: the strokes of the thin fonts are near those of the second', not off, stem)
+    EDGE = "[$('hl'), $('term'), $('side')].map(e => parseFloat(getComputedStyle(e).webkitTextStrokeWidth))"
+    ev(p2, 'setFont(1)'); e2 = ev(p2, EDGE); ev(p2, 'setFont(3)'); e4 = ev(p2, EDGE); check('the second font has no stroke of its own, the fourth has, the terminal and the menu too', e2[0] == 0 and 0 < e4[0] <= .5 and e4[1] > 0 and e4[2] > 0, (e2, e4))
+    sh = ev(p2, "getComputedStyle($('term')).textShadow"); check('and the letters of the terminal have the edge of their own colour', sh.startswith('rgb(138, 146, 148) 0.3px'), sh)
+    ev(p2, 'setTheme(9)'); time.sleep(.3); e = ev(p2, EDGE); check('«планета»: no stroke round the letters', e == [0, 0, 0], e); cx.close()
     # Windows: the letters and the colours of the code are what they were in D403, only the ground is new
     pw = page(br, srv.url, "Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'Win32' })"); ready(pw); open_file(pw, 'long.ts'); ev(pw, 'setTheme(11)'); ev(pw, 'setSyn(8)'); time.sleep(.4)
     v = {k: pw.evaluate(INKED, q) for k, (q, _) in PARTS.items()}; h = pw.evaluate(INKED, '#hl')
     check('«пыль» on Windows: the letters and their colours are not touched', h['sh'].startswith('rgba(0, 0, 0, 0.9) 0px -1px 0px') and [v[k]['c'] for k in ('text', 'bracket', 'comment')] == [[196, 188, 181], [150, 138, 130], [125, 112, 102]] and v['five']['c'][3] < .95 and not ev(pw, "document.documentElement.hasAttribute('data-light-mac')"), (h, v))
+    ev(pw, 'setFont(3)'); e = ev(pw, "[$('hl'), $('term'), $('side')].map(e => parseFloat(getComputedStyle(e).webkitTextStrokeWidth))"); check('the same: no stroke round the letters', e == [0, 0, 0], e)
     ev(pw, 'setSyn(0)'); c = pw.evaluate(INKED, '#hl .x')['c']; check('the same, the first palette', c == [138, 146, 149], c)
     ev(pw, 'setEdH(EDH.length)'); time.sleep(.3); c = ev(pw, "getComputedStyle($('ed')).backgroundColor"); check('and the paper over the whole window', c == 'rgb(20, 23, 22)', c); stop(srv)
 done('dust_windows')

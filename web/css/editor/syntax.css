@@ -36,14 +36,15 @@ html[data-light][data-syn="5"] { --sx: #8c8c85; --sk: #9b7648; --sf: #b2a9a0; --
 html[data-light][data-syn="6"] { --sx: #878b9e; --sk: #7379bd; --sf: #afb2c3; --sd: #a97240; --sp: #b56a7d; --st: #8f6fb4; --sq: #4684b7; --sv: #959bb6; --ss: #b56a82; --sn: #957633; --sc: #5c6173; --so: #6a7aab; --sb0: #957633; --sb1: #b56a7d; --sb2: #7379bd; --sz: #6e748c; }   /* полночь и роза */
 html[data-light][data-syn="7"] { --sx: #858c7c; --sk: #698330; --sf: #a7ad9e; --sd: #987634; --sp: #b66f54; --st: #3d9079; --sq: #4c866f; --sv: #899477; --ss: #8f7832; --sn: #ba704a; --sc: #5a6354; --so: #558264; --sb0: #987634; --sb1: #3d9079; --sb2: #698330; --sz: #6f7767; }   /* мох */
 html[data-light] :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .k.mi { color: var(--sv); }   /* over the marks of palettes 2 and 3 in code.css */
-/* the same light scene on a Mac (html[data-light-mac], glScene): the letters are drawn thinner there than on Windows, so the neutral colours, plain text, signs, brackets and comments, are a step darker, each of its own hue:
-   on the paper (#dfe3e2) a contrast over 9, 5, 5 and 4.5. The accents are not touched, and Windows keeps the set above: the owner finds it right there */
-html[data-light-mac]:not([data-syn]) { --sx: #969ea2; --so: #778283; --sz: #798485; --sc: #6f7b79; }
-html[data-light-mac][data-syn="1"] { --sx: #939fa5; --so: #817dc6; --sz: #798485; --sc: #717d86; }
-html[data-light-mac][data-syn="2"] { --sx: #929fa6; --so: #9b8246; --sz: #78848a; --sc: #717d83; }
-html[data-light-mac][data-syn="3"] { --sx: #979da7; --so: #449da8; --sz: #7c838e; --sc: #767c86; }
-html[data-light-mac][data-syn="4"] { --sx: #91a0a6; --so: #439ea5; --sz: #73868a; --sc: #6c7f83; }
-html[data-light-mac][data-syn="5"] { --sx: #9d9d95; --so: #5d8f87; --sz: #7b847d; --sc: #747e76; }
-html[data-light-mac][data-syn="6"] { --sx: #989cb2; --so: #7182b6; --sz: #7b829d; --sc: #757b92; }
-html[data-light-mac][data-syn="7"] { --sx: #98a08d; --so: #5f916f; --sz: #7c8573; --sc: #747f6c; }
-html[data-light-mac][data-syn="8"] { --sz: #9e9289; --sc: #87796e; }
+/* any light scene on a Mac (html[data-light-mac], glScene: by the light flag of the scene, not by its name): the letters are drawn thinner there than on Windows, so the colours are a step darker, each of its own hue:
+   on the paper (#dfe3e2) a contrast over 9 for plain text, 7 for signs and brackets, 5.5 for comments and every coloured word; what was over it is not touched (in the ninth all but the comment). Where two words of
+   a palette would come too near, one is a step darker still. Windows keeps the set above: the owner finds it right there */
+html[data-light-mac]:not([data-syn]) { --sx: #969ea2; --sk: #c47c6e; --st: #77839f; --sq: #77839f; --ss: #76988d; --sn: #a3814f; --sc: #798482; --so: #868f90; --sb1: #c47c6e; --sb2: #76988d; --sz: #858f8f; }
+html[data-light-mac][data-syn="1"] { --sx: #939fa5; --sk: #4e999e; --sd: #6689be; --sp: #618e86; --st: #6689be; --sq: #6689be; --sv: #718781; --ss: #a9916b; --sn: #bc7d66; --sc: #78838b; --so: #8e8bc4; --sb1: #6689be; --sb2: #4e999e; --sz: #858f8f; }
+html[data-light-mac][data-syn="2"] { --sx: #929fa6; --sk: #5f8dc2; --sd: #5395a9; --sp: #718696; --st: #5395a9; --sq: #5395a9; --sv: #718696; --ss: #a18b5a; --sn: #c27e62; --sc: #798489; --so: #a38f5e; --sb1: #5f8dc2; --sb2: #998449; --sz: #848f94; }
+html[data-light-mac][data-syn="3"] { --sx: #979da7; --sk: #a978c0; --sf: #648abf; --sd: #a6814e; --sp: #bf7a81; --st: #988448; --sq: #53959d; --ss: #6b9059; --sn: #b68053; --sc: #7c828b; --so: #62a0a8; --sb0: #988448; --sb1: #a978c0; --sb2: #648abf; --sz: #888e97; }
+html[data-light-mac][data-syn="4"] { --sx: #91a0a6; --sk: #539a7b; --sd: #5692af; --sp: #b87895; --st: #8e7cbb; --sq: #7483bb; --ss: #608cb7; --sn: #b27f5a; --sc: #748589; --so: #62a0a5; --sb0: #539a7b; --sb1: #8e7cbb; --sb2: #b87895; --sz: #819094; }
+html[data-light-mac][data-syn="5"] { --sx: #9d9d95; --sk: #a89071; --sd: #9c8448; --sp: #b47d65; --st: #93844d; --sq: #728874; --ss: #54968e; --sn: #bc7d67; --sc: #7a847c; --so: #709992; --sb0: #9c8448; --sb1: #b47d65; --sb2: #54968e; --sz: #878f89; }
+html[data-light-mac][data-syn="6"] { --sx: #989cb2; --sk: #7b81be; --sd: #ad7f56; --sp: #b77989; --st: #967ab6; --sq: #5b8fb9; --ss: #b7798d; --sn: #9d834a; --sc: #7c8196; --so: #818fb9; --sb0: #9d834a; --sb1: #b77989; --sb2: #7b81be; --sz: #878da3; }
+html[data-light-mac][data-syn="7"] { --sx: #98a08d; --sk: #788e48; --sd: #9f834b; --sp: #b87d66; --st: #539885; --sq: #60907d; --ss: #978448; --sn: #bc7e5e; --sc: #7a8573; --so: #729b7f; --sb0: #9f834b; --sb1: #539885; --sb2: #788e48; --sz: #889081; }
+html[data-light-mac][data-syn="8"] { --sc: #8c8076; --sz: #9e9289; }

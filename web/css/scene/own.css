@@ -17,8 +17,11 @@ html[data-light] .hero > :not(#gl, #own, #dg, #hud, #fl, #rdC, #rdH, #rd, #cm, #
 html[data-light] .hero > :is(#ed, #term, #side) { filter: brightness(1.3) invert(1) hue-rotate(180deg); }   /* the text a step darker; its black shadow stays the light halo */
 /* macOS only, Windows has no such smoothing: antialiased (base.css) thins the letters; light ones on the dark need it, dark ones on the paper come out hairlines */
 html[data-light] .hero > :is(#ed, #term, #side) { -webkit-font-smoothing: auto; }
-/* the rest of the way to an even stroke, on a Mac only (data-light-mac, glScene): in place of the engraving, white on the paper, the letter's own colour a fraction of a pixel aside; the small numbers of the ruler darker */
-html[data-light-mac] :is(#hl, #stick) { text-shadow: .15px 0 0 currentColor; } html[data-light-mac] #hl .o.br.bm { text-shadow: inherit; }
+/* the rest of the way to an even stroke, on a Mac only (data-light-mac, glScene): in place of the engraving, white on the paper, the letter's own colour a fraction of a pixel aside (--es), and for a thin font a stroke round it (--ew): both by the font, EDGE in looks.js.
+   The terminal has the lighter faces of the same fonts and the menu a small one: a stroke of .3px there at the least */
+html[data-light-mac] :is(#hl, #stick) { text-shadow: var(--es, .15px) 0 0 currentColor; -webkit-text-stroke: var(--ew, 0px) currentColor; }
+html[data-light][data-light-mac] #term { text-shadow: var(--es, .15px) 0 0 currentColor; -webkit-text-stroke: max(var(--ew, 0px), .3px) currentColor; } html[data-light-mac] #side { -webkit-text-stroke: .3px currentColor; }
+html[data-light-mac] #hl .o.br.bm { text-shadow: inherit; }
 html[data-light-mac] #nums .t5 { color: rgba(150,190,210,.68); } html[data-light-mac] #nums :is(.m5, .mf) { color: rgba(150,190,210,calc(.68 + var(--n) * .22)); }
 /* under the code the paper of the theme, #dfe3e2 after the filter, over the whole window too: the near black ground of code.css came out white. The pinned headers are a step darker than it and solid: no line is read through them */
 html[data-light].edfull .ed { background: #141716; }
