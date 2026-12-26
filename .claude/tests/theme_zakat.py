@@ -3,6 +3,7 @@
 # without the pictures; no work while the scene is not seen; a lost context comes back.
 #   python3 .claude/tests/theme_zakat.py
 from beacon_test import *
+import re
 
 LIGHT = "document.documentElement.hasAttribute('data-light')"
 SIZE = '(k => glC.width === Math.round(W * k) && glC.height === Math.round(H * k))(Math.min(1, 1100 / W) * glScale)'
@@ -31,6 +32,20 @@ with browser() as br:
     row = ev(pg, "(() => { const a = Object.keys(LIGHTS.origami.css), b = LIGHTS.zakat.css; return [a.filter(k => !(k in b)), Object.keys(LIGHTS.origami).filter(k => !(k in LIGHTS.zakat)), getComputedStyle(hero).backgroundColor]; })()")
     check('its row of LIGHTS is whole, the ground is its paper', row == [[], [], 'rgb(217, 213, 207)'], row)
     time.sleep(1)
+    time.sleep(1.6)   # the transitions of the colours
+    # the main screen: before the filter no colour of its layers is cold; the first palette is that of the mock-up as it comes out of the filter
+    cold = ev(pg, """(() => { const out = {}, add = (e, p, s) => { for (const m of s.matchAll(/rgba?\\(([^)]*)\\)/g)) { const [r, g, b, a = 1] = m[1].split(',').map(Number); if (a > .02 && b - r > 2) out[(e.id || e.className.baseVal || e.className || e.tagName) + ' ' + p] = m[0]; } };
+      for (const l of document.querySelectorAll('.hero > :not(canvas, ' + LT_WIN + ')')) for (const e of [l, ...l.querySelectorAll('*')]) { if (e.closest('#hl, #stick') || !e.getClientRects().length) continue; for (const q of ['', '::before', '::after']) { const s = getComputedStyle(e, q || null); if (q && s.content === 'none') continue;
+        add(e, q + 'color', s.color); add(e, q + 'ground', s.backgroundColor + s.backgroundImage.replace(/url\\([^)]*\\)/g, '')); for (const k of ['Top', 'Right', 'Bottom', 'Left']) if (parseFloat(s['border' + k + 'Width'])) add(e, q + 'border', s['border' + k + 'Color']); if (e instanceof SVGElement && !q) add(e, 'svg', s.fill + s.stroke); add(e, q + 'shadow', s.boxShadow + s.textShadow); } } return out; })()""")
+    check('the main screen: no cold colour in its layers', not cold, (len(cold), dict(list(cold.items())[:12])))
+    seen = lambda h: (lambda i: [round(min(255, max(0, 2 * (.213 * i[0] + .715 * i[1] + .072 * i[2]) - v))) for v in i])([255 - min(255, v * 1.3) for v in (map(int, re.findall(r'\d+', h)) if h[0] == 'r' else [int(h[j:j + 2], 16) for j in (1, 3, 5)])])
+    MOCK = {'--sx': '191716', '--sk': '9c3b0e', '--ss': '3c5b49', '--sf': '2f465f', '--st': '584519', '--sn': '874205', '--sc': '5e5a57', '--so': '434040'}
+    ev(pg, 'setSyn(0)'); got = {k: seen(ev(pg, f"getComputedStyle(document.documentElement).getPropertyValue('{k}').trim()")) for k in MOCK}
+    check('the first palette: the colours of the mock-up, the comment darker', all(max(abs(v - int(MOCK[k][i:i + 2], 16)) for v, i in zip(c, (0, 2, 4))) <= 4 for k, c in got.items()), got)
+    con = lambda h: (lambda L: (max(L) + .05) / (min(L) + .05))([sum(k * ((v / 255 / 12.92) if v / 255 <= .04045 else ((v / 255 + .055) / 1.055) ** 2.4) for k, v in zip((.2126, .7152, .0722), c)) for c in (h, (217, 213, 207))])
+    low = {k: round(con(c), 2) for k, c in got.items() if con(c) < (7 if k in ('--sx', '--so') else 4.5)}; check('and they read on the paper: text and signs 7, the rest 4.5', not low, low)
+    near = ev(pg, "[...$('lightCss').sheet.cssRules].filter(r => /22, 18, 10/.test(r.cssText)).length"); check('no ground of «оригами» in its twins', near == 0, near)
+    halo = ev(pg, "(() => { const s = getComputedStyle(document.querySelector('#ringName text')); return [s.paintOrder.split(' ')[0], s.stroke, parseFloat(s.strokeWidth) >= 3]; })()"); check('the name along the ring has an edge of the paper under its letters', halo[0] == 'stroke' and halo[2] and all(abs(v - m) <= 4 for v, m in zip(map(int, re.findall(r'\d+', halo[1])), (45, 41, 35))), halo)
 
     PTS = '[[.13, -.24], [.6, .3], [-1.6, .9], [1.10, .5]]'
     a, b = ev(pg, SKY + f'(-1, {PTS})'), ev(pg, SKY + f'(3, {PTS})')

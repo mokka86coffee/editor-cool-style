@@ -48,6 +48,8 @@ html[data-light] .hero > :is(.nav, #tag, .gitmark) { --teal: var(--hot); }
 html[data-light] .gitmark b { border-right-color: color-mix(in srgb, var(--hot) 35%, transparent); }
 html[data-light] .gitmark:is(:hover, :focus-visible) { border-color: var(--hot); background: color-mix(in srgb, var(--hot) 10%, transparent); box-shadow: none; }
 html[data-light] #ringName { filter: none; } html[data-light] #ringName text { fill: var(--hot); }   /* its orange glow would be a brown smear on the light */
+html[data-scene="zakat"] #ringName text { stroke: #2d2923; stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }   /* the name lies over the clouds and the glass: an edge of the paper under the letters (#d9d5cf before the inversion) */
+html[data-scene="zakat"] #ringName tspan.rn-dim { stroke-opacity: .22; } html[data-scene="zakat"] #ringName tspan.rn-off { stroke-opacity: 0; }
 :where(html[data-light]) #strip button, html[data-light] .cnm { color: var(--lt-strip); } html[data-light] #strip #wxBtn { color: var(--lt-strip) !important; }   /* :where: the states of the buttons keep their colours */
 /* the terminal: grey letters in place of the green ones; #term is a step brighter before the inversion (above) */
 html[data-light] #term { color: var(--lt-term); text-shadow: none; } html[data-light] #term .tl.new { animation-name: tmnewInk; } @keyframes tmnewInk { 0% { color: #f0f5f4; } }

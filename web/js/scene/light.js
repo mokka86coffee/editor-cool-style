@@ -30,10 +30,10 @@ const LIGHTS = {
     },
   },
   zakat: {
-    acc: [168, 67, 16], red: '#c4123c', tint: [.945, .930, .906], shade: [54, 46, 40], grid: '104,96,88', oc: { file: '130,122,115', up: '46,42,39' }, ink: '67,64,64', warm: [253, 152, 101],
+    acc: [168, 67, 16], red: '#c4123c', tint: [.900, .884, .859], shade: [54, 46, 40], grid: '104,96,88', oc: { file: '130,122,115', up: '46,42,39' }, ink: '67,64,64', warm: [253, 152, 101],
     css: {
-      paper: '#d9d5cf', veil: '231,227,221', 'veil-far': '223,219,213',
-      card: '236,233,228', line: '70,64,60', note: '#524e4b', old: '#3c5b49', wake: '#9c9590',
+      paper: '#d9d5cf', veil: '222,218,212', 'veil-far': '217,213,207',
+      card: '227,223,217', line: '70,64,60', note: '#524e4b', old: '#3c5b49', wake: '#9c9590',
       full: '#23201b', pin: '#2e2a24', 'pin-on': '#39352e', rule: '253,152,101',
       num: '214,203,192', strip: '#bfbcbc', term: '#949292', cmd: '#b3b2b1',
     },
@@ -64,7 +64,7 @@ function ltWarm(c) {
 const ltGlow = c => Math.min(c[1], c[2]) - c[0] > 55 && Math.max(...c) - Math.min(...c) >= 75 && Math.abs(c[1] - c[2]) < 50 || c[1] > 235 && c[1] - Math.max(c[0], c[2]) > 60 || c.join() === '255,170,90';   // teal, the green of a screen, the orange of the menu
 function ltMain(prop, c) {                                                                 // the main screen of a warm scene: teal is the accent, near black the paper
   if (LT_SYN.test(prop)) return c; if (ltGlow(c)) return LT.warm;
-  return ltY(c) < 30 && Math.max(...c) - Math.min(...c) < 25 ? [22, 18, 10] : ltWarm(c);
+  return ltY(c) < 30 && Math.max(...c) - Math.min(...c) < 25 ? [1, 3, 5].map(i => parseInt(LT.css.full.slice(i, i + 2), 16)) : ltWarm(c);
 }
 function ltColour(prop, c, a) {
   if (LT.warm && !LT_SYN.test(prop)) c = ltY(c) >= 45 ? ltWarm(c) : Math.max(...c) - Math.min(...c) < 45 && c[0] <= c[2] ? Array(3).fill(ltFit(ltY(c))) : c;   // a dark one loses its blue: tint makes the paper of it
