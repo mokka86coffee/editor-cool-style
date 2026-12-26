@@ -73,7 +73,7 @@ html[data-light] .hero > #rq#rq { filter: none; }   /* a light scene inverts its
 #rq .login .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 30px; font-size: 15px; color: var(--amber); } #rq .login .top button { height: 30px; font-weight: 500; color: var(--text-hi); border-bottom: 1px solid var(--amber); text-shadow: 0 0 14px color-mix(in srgb, var(--amber) 90%, transparent); } #rq .login .top button:hover { color: var(--amber); }
 #rq .login .curl { margin-top: 4px; border-color: var(--amber); } #rq .login p { margin: 7px 0 0; color: var(--text-lo); }
 
-/* no requests: the ring is over the field */
+/* no requests, or «+ добавить»: the ring is over the field */
 #rqZero { grid-column: 2 / -1; display: grid; place-content: center; justify-items: center; padding: 190px 252px 0 0; } #rq #rqZero .curl { width: min(520px, 50vw); height: 48px; font-size: 17px; text-align: center; border-color: var(--teal); } #rqZero p { margin: 18px 0 0; font: 400 14px/22px var(--caps); color: var(--text-lo); text-align: center; }
 @media (max-width: 1260px) { #rqCols { grid-template-columns: 246px minmax(0, 1fr) 160px minmax(0, 1fr); } #rq #rqGo { width: 124px; height: 124px; } #rqReq { padding-left: 22px; } }
 @media (max-height: 780px) { #rq #rqName { margin-top: 8px; } #rq .pit :is(pre, textarea) { font-size: 13px; line-height: 22px; } }

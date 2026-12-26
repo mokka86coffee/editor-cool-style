@@ -141,16 +141,31 @@ with browser() as br:
     saved(pg, lambda k: k['items'][2]['name'].endswith('!')); pg.reload(); ready(pg); opened(pg)
     check('after a reload all is in place', ev(pg, "$('rqName').value === 'Создать заявку!' && $('rqBody').value") == body and len(rows(pg)) == 4, rows(pg))
 
-    # «+ пустой», the address moves it to another site; a click on a row right after typing works at once
-    pg.click('#rqAdd'); check('an empty one: the address has the focus', ev(pg, "document.activeElement === $('rqUrl')") and rows(pg)[-2:] == ['# без адреса', 'GET без названия'], rows(pg))
-    pg.keyboard.type('https://portal.example.test/v1/x'); check('it goes under its site', rows(pg)[-2:] == ['# portal.example.test', 'GET без названия'], rows(pg))
-    pg.click('#rqList .row >> nth=0'); check('one click on another row is enough', ev(pg, "$('rqName').value") == 'Длинный')
+    # «+ добавить»: the screen of the empty window beside the list, nothing is chosen; Esc and a click on a row go back, a cURL makes a request
+    big = "!$('rqZero').hidden && document.activeElement === $('rqCurl0') && $('rqCurl0').value === '' && $('rqReq').hidden && $('rqMid').hidden && $('rqAns').hidden && $('rqList').offsetHeight > 0 && !document.querySelector('#rqList .on, #rqList [aria-current]') && !$('rq').hidden"
+    if not ev(pg, "RQ.heads"): pg.click('#rqFold')
+    pg.click('#rqHeads .hid >> nth=0'); was = rows(pg); check('the button says «+ добавить»', ev(pg, "$('rqAdd').textContent") == '+ добавить')
+    pg.click('#rqAdd'); check('«+ добавить»: the big field has the focus, the list is in place, nothing is chosen', ev(pg, big) and rows(pg) == was, rows(pg)); check('the open secret is out of the page', S not in ev(pg, "$('rq').outerHTML"))
+    pg.click('#rqAdd'); check('a second click changes nothing', ev(pg, big) and rows(pg) == was)
+    pg.keyboard.press('Escape'); check('Esc: the request before is back, the window stays', ev(pg, "!$('rq').hidden && $('rqZero').hidden && !$('rqReq').hidden && document.querySelector('#rqList .row.on span').textContent === 'Создать заявку!' && $('rqName').value") == 'Создать заявку!')
+    pg.click('#rqAdd'); pg.click('#rqList .row >> nth=0'); check('a click on a row leads out', ev(pg, "$('rqZero').hidden && $('rqName').value") == 'Длинный')
+    pg.click('#rqAdd'); pg.click('#rqClose'); opened(pg); check('closed on that screen and opened again: the request before', ev(pg, "$('rqZero').hidden && $('rqName').value") == 'Длинный')
+    pg.click('#rqAdd'); paste(pg, 'rqCurl0', 'wget something'); waits(pg, "!!$('rqBad0').firstChild", 'the message'); pg.keyboard.press('Escape'); pg.click('#rqAdd'); check('a text that is no cURL is gone after Esc', ev(pg, big + " && !$('rqBad0').firstChild"))
+    paste(pg, 'rqCurl0', curl('https://portal.example.test/v1/x', body='')); check('a cURL there: a new request, chosen, its name has the focus', waits(pg, "document.querySelectorAll('#rqList .row').length === 4", 'the row') and rows(pg)[:2] == ['# portal.example.test', 'GET x'] and ev(pg, "$('rqZero').hidden && document.activeElement === $('rqName') && document.querySelector('#rqList .row.on span').textContent") == 'x', rows(pg))
+    check('it is kept', saved(pg, lambda k: len(k['items']) == 4 and k['last'] == k['items'][0]['id']))
+
+    # the address moves a request to another site; a click on a row right after typing works at once
+    pg.fill('#rqUrl', ''); check('with no address: a group of its own', rows(pg)[0] == '# без адреса', rows(pg)); pg.focus('#rqUrl')
+    pg.keyboard.type('https://portal.example.test/v1/y'); check('it goes under its site', rows(pg)[:2] == ['# portal.example.test', 'GET x'], rows(pg))
+    pg.click('#rqList .row >> nth=1'); check('one click on another row is enough', ev(pg, "$('rqName').value") == 'Длинный')
 
     # deleting
-    r = pg.locator('#rqList .row').last; r.hover(); r.locator('.del').click(); check('the first click asks', r.locator('.del').text_content() == 'удалить?' and len(rows(pg)) == 6)
+    r = pg.locator('#rqList .row').first; r.hover(); r.locator('.del').click(); check('the first click asks', r.locator('.del').text_content() == 'удалить?' and len(rows(pg)) == 6)
     pg.mouse.move(900, 500); check('the mouse is away: not asked any more', ev(pg, "!document.querySelector('#rqList .ask')")); r.hover(); r.locator('.del').click(); r.locator('.del').click()
     check('the second click deletes', len(rows(pg)) == 4 and saved(pg, lambda k: len(k['items']) == 3), rows(pg)); check('opening, pasting, choosing and editing sent nothing', ops(pg, 'reqsend') == 0 and HITS == [])
-    for _ in range(3): r = pg.locator('#rqList .row').first; r.hover(); r.locator('.del').click(); r.locator('.del').click()
+    pg.click('#rqAdd'); r = pg.locator('#rqList .row').first; r.hover(); r.locator('.del').click(); r.locator('.del').click(); check('deleting on the screen of adding leaves it there', ev(pg, big) and len(rows(pg)) == 3, rows(pg))
+    pg.keyboard.press('Escape'); check('the one before is deleted: Esc leads to its neighbour', ev(pg, "!$('rq').hidden && $('rqReq').hidden === false && !!document.querySelector('#rqList .row.on')"))
+    for _ in range(2): r = pg.locator('#rqList .row').first; r.hover(); r.locator('.del').click(); r.locator('.del').click()
     check('the last one deleted: empty again, no login left on the disk', ev(pg, "!$('rqZero').hidden") and saved(pg, lambda k: k['items'] == [] and k['sites'] == []) and S not in open(FILE).read())
 
     # 7: a full list, both sites
@@ -164,6 +179,9 @@ with browser() as br:
     # at rest: open and closed
     pg = page(br, srv.url, init=PROBE + MINE + ';' + OPS); ready(pg); opened(pg); time.sleep(1); pg.evaluate('__own.length = 0'); n = len(pg.evaluate('__ops')); time.sleep(3)
     check('open and still: no timers, frames or listeners of its own, no commands', pg.evaluate('__own') == [] and len(pg.evaluate('__ops')) == n and ev(pg, "$('rq').getAnimations({ subtree: true }).length") == 0, pg.evaluate('__own'))
+    raf = lambda: pg.evaluate("__own.filter(w => w === 'requestAnimationFrame').length"); pg.mouse.move(700, 820); time.sleep(.3); pg.evaluate('__own.length = 0'); pg.evaluate("$('rqAdd').click()"); time.sleep(.5); check('«+ добавить»: one frame', raf() == 1, raf())
+    check('the light is drawn over the field', lit(pg, "(r => [r.left + r.width / 2 - 80, r.top - 200, 160, 160])($('rqCurl0').getBoundingClientRect())") > 500); pg.evaluate('__own.length = 0'); time.sleep(1); check('there at rest: no frames, timers or listeners', pg.evaluate('__own') == [], pg.evaluate('__own'))
+    pg.keyboard.press('Escape'); time.sleep(.5); check('Esc back: one frame', raf() == 1 and ev(pg, "!$('rq').hidden && !$('rqReq').hidden"), raf())
     pg.fill('#rqName', 'x'); pg.keyboard.press('Escape'); time.sleep(.6); pg.evaluate('__own.length = 0; __m.take()'); time.sleep(3); t = pg.evaluate('__m.take()')
     check('closed: nothing of it runs', pg.evaluate('__own') == [] and not [k for k in (*t['timer'], *t['raf']) if 'requests.js' in k], t['timer']); pg.context.close()
 

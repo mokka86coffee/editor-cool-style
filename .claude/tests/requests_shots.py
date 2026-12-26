@@ -27,7 +27,7 @@ with browser() as br:
     def send(pg, a): pg.evaluate('a => { window.__ans = a; }', a); pg.click('#rqGo'); a and wait(pg, '!RQ.sending', 'the answer'); pg.mouse.move(1430, 890)
     def snap(pg, name, close=True):
         pg.wait_for_timeout(1900); shot(pg, 'REQ_SHOTS', name + '.png'); check(name, not pg.errs, pg.errs); close and pg.context.close()
-    snap(state([]), '1')
+    snap(state([]), '1'); pg = state(some); pg.click('#rqAdd'); pg.mouse.move(1430, 890); snap(pg, 'add')
     pg = state([]); pg.focus('#rqCurl0'); pg.evaluate("t => { const d = new DataTransfer(); d.setData('text/plain', t); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }", f"curl '{API}/v1/orders' " + ' '.join(f"-H '{n}: {v}'" for n, v in some[0]['headers'] + LOGIN) + f" --data-raw '{BODY}'")
     wait(pg, "!$('rqReq').hidden", 'the request'); snap(pg, '2')
     pg = state(some); send(pg, OK); snap(pg, '4', False); pg.wait_for_timeout(600); send(pg, None); pg.wait_for_timeout(1200); snap(pg, '3')
