@@ -11,8 +11,8 @@ html[data-own-row] #tag .c { font-size: 10px; line-height: 15px; letter-spacing:
 html[data-own-row] .gitmark { transform: translateY(-50%); }
 html[data-own-row] .gitmark:not(:hover):not(:focus-visible) { border-color: color-mix(in srgb, var(--hot) 45%, transparent); background: rgba(13,19,21,.72); }
 
-/* ---------- a light scene (SC().light, «пыль»): the main screen is drawn for a dark ground and inverted whole, each layer by itself, the hue turned back; the object, its ground and the windows (light.js) are not, the scene's canvases are drawn in ink at once (ink, stage.js), the lights of the changed files in colours of their own (SC().lamps, radar.js) ---------- */
-html[data-light] .hero { background: #dfe3e2; }
+/* ---------- a light scene (SC().light): the main screen is drawn for a dark ground and inverted whole, each layer by itself, the hue turned back; the object, its ground and the windows (light.js) are not, the scene's canvases are drawn in ink at once (ink, stage.js), the lights of the changed files in colours of their own (SC().lamps, radar.js). The colours a light scene has of its own are the variables --lt-…, from its row of LIGHTS (light.js): no numbers of one theme here ---------- */
+html[data-light] .hero { background: var(--lt-paper); }
 html[data-light] .hero > :not(#gl, #own, #dg, #hud, #fl, #rdC, #rdH, #rd, #cm, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #rpGlow), html[data-light] #rd > :not(#rdBc) { filter: invert(1) hue-rotate(180deg); }
 html[data-light] .hero > :is(#ed, #term, #side) { filter: brightness(1.3) invert(1) hue-rotate(180deg); }   /* the text a step darker; its black shadow stays the light halo */
 /* macOS only, Windows has no such smoothing: antialiased (base.css) thins the letters; light ones on the dark need it, dark ones on the paper come out hairlines */
@@ -22,32 +22,32 @@ html[data-light] .hero > :is(#ed, #term, #side) { -webkit-font-smoothing: auto; 
 html[data-light-mac] :is(#hl, #stick) { text-shadow: var(--es, .15px) 0 0 currentColor; -webkit-text-stroke: var(--ew, 0px) currentColor; }
 html[data-light][data-light-mac] #term { text-shadow: var(--es, .15px) 0 0 currentColor; -webkit-text-stroke: max(var(--ew, 0px), .3px) currentColor; } html[data-light-mac] #side { -webkit-text-stroke: .3px currentColor; }
 html[data-light-mac] #hl .o.br.bm { text-shadow: inherit; }
-html[data-light-mac] #nums .t5 { color: rgba(150,190,210,.68); } html[data-light-mac] #nums :is(.m5, .mf) { color: rgba(150,190,210,calc(.68 + var(--n) * .22)); }
-/* under the code the paper of the theme, #dfe3e2 after the filter, over the whole window too: the near black ground of code.css came out white. The pinned headers are a step darker than it and solid: no line is read through them */
-html[data-light].edfull .ed { background: #141716; }
-html[data-light] #stick .sl, html[data-light] #stick::before { background: #1c201f; -webkit-backdrop-filter: none; backdrop-filter: none; } html[data-light] #stick .sl:hover { background: #262b2a; }
-html[data-light] #stick .sl:last-child { box-shadow: 0 6px 10px -8px rgba(255,255,255,.35), inset 0 -1px 0 rgba(79,209,197,.3); }
+html[data-light-mac] #nums .t5 { color: rgba(var(--lt-num),.68); } html[data-light-mac] #nums :is(.m5, .mf) { color: rgba(var(--lt-num),calc(.68 + var(--n) * .22)); }
+/* under the code the paper of the theme (--lt-full is --lt-paper before the filter), over the whole window too: the near black ground of code.css came out white. The pinned headers are a step darker than it and solid: no line is read through them */
+html[data-light].edfull .ed { background: var(--lt-full); }
+html[data-light] #stick .sl, html[data-light] #stick::before { background: var(--lt-pin); -webkit-backdrop-filter: none; backdrop-filter: none; } html[data-light] #stick .sl:hover { background: var(--lt-pin-on); }
+html[data-light] #stick .sl:last-child { box-shadow: 0 6px 10px -8px rgba(255,255,255,.35), inset 0 -1px 0 rgba(var(--lt-rule),.3); }
 /* folded, side.css leaves #side no layer, but the filter makes it one: without a number it lies under #rdC, and the gear and the tabs are not reached. Its empty box lets the mouse through to the fold column */
 html[data-light]:not(.side-open, .side-pin, .edfull) #side { z-index: 6; pointer-events: none; }
 html[data-light]:not(.side-open, .side-pin, .edfull, .dg-show, .rp-show) #side > :is(#sideStar, #tabs) { pointer-events: auto; }
 html[data-light] #rdLabs { z-index: 3; }   /* the same for the plates of the files: the filter shuts their own 3 (radar.css) inside #rdLabs, and without a number it lies under #rdC */
 html[data-light] .hero > #ring:is(#ring) { filter: hue-rotate(var(--rdh, 0deg)) invert(1) hue-rotate(180deg); }   /* only the project's name is left in it; over the radar's own turn of the hue (radar.css) */
 /* the windows: their light colours are made from their own rules (light.js); here only what differs. Under a window without a box the page fades into a light veil, not into the dark */
-html[data-light] :is(#pal, #cm, #oc) { background: radial-gradient(70% 70% at 50% 40%, rgba(232,235,234,.97), rgba(226,230,229,.9)); }
-html[data-light] #ses.ask { background: rgba(226,230,229,.88); } html[data-light] #uiErr { background: rgba(226,230,229,.5); }
-html[data-light] #rv { --teal: #1c7a70; }   /* the lines that were stay teal beside the red ones that are: with one accent for both they looked the same */
-html[data-light] #fpsMeter { color: #4a5a60 !important; }
-html[data-light] #cmp { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(238,241,239,.96); box-shadow: inset 0 0 0 1px rgba(60,72,75,.22); }
+html[data-light] :is(#pal, #cm, #oc) { background: radial-gradient(70% 70% at 50% 40%, rgba(var(--lt-veil),.97), rgba(var(--lt-veil-far),.9)); }
+html[data-light] #ses.ask { background: rgba(var(--lt-veil-far),.88); } html[data-light] #uiErr { background: rgba(var(--lt-veil-far),.5); }
+html[data-light] #rv { --teal: var(--lt-old); }   /* the lines that were stay teal beside the red ones that are: with one accent for both they looked the same */
+html[data-light] #fpsMeter { color: var(--lt-note) !important; }
+html[data-light] #cmp { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(var(--lt-card),.96); box-shadow: inset 0 0 0 1px rgba(var(--lt-line),.22); }
 html[data-light] .hero > #ring.err:is(#ring) { filter: hue-rotate(-15deg) saturate(1.9) invert(1) hue-rotate(180deg); }   /* the error look (tabs-palette.css) under the same inversion: a brighter red than the accent */
 /* the accent is one, the red of the theme, where the dark themes have teal; every colour here is the one before the inversion */
 html[data-light] .hero > :is(.nav, #tag, .gitmark) { --teal: var(--hot); }
 html[data-light] .gitmark b { border-right-color: color-mix(in srgb, var(--hot) 35%, transparent); }
 html[data-light] .gitmark:is(:hover, :focus-visible) { border-color: var(--hot); background: color-mix(in srgb, var(--hot) 10%, transparent); box-shadow: none; }
 html[data-light] #ringName { filter: none; } html[data-light] #ringName text { fill: var(--hot); }   /* its orange glow would be a brown smear on the light */
-:where(html[data-light]) #strip button, html[data-light] .cnm { color: #aab5b8; } html[data-light] #strip #wxBtn { color: #aab5b8 !important; }   /* :where: the states of the buttons keep their colours */
+:where(html[data-light]) #strip button, html[data-light] .cnm { color: var(--lt-strip); } html[data-light] #strip #wxBtn { color: var(--lt-strip) !important; }   /* :where: the states of the buttons keep their colours */
 /* the terminal: grey letters in place of the green ones; #term is a step brighter before the inversion (above) */
-html[data-light] #term { color: #8a9294; text-shadow: none; } html[data-light] #term .tl.new { animation-name: tmnewInk; } @keyframes tmnewInk { 0% { color: #f0f5f4; } }
-html[data-light] :is(#tmRow, #term .tc, #term .tl.cmd) { color: #c4cccd; } html[data-light] #tmRow { text-shadow: none; } html[data-light] #term .v-di { color: color-mix(in srgb, var(--c, #8a9294) 60%, transparent); }
+html[data-light] #term { color: var(--lt-term); text-shadow: none; } html[data-light] #term .tl.new { animation-name: tmnewInk; } @keyframes tmnewInk { 0% { color: #f0f5f4; } }
+html[data-light] :is(#tmRow, #term .tc, #term .tl.cmd) { color: var(--lt-cmd); } html[data-light] #tmRow { text-shadow: none; } html[data-light] #term .v-di { color: color-mix(in srgb, var(--c, var(--lt-term)) 60%, transparent); }
 html[data-light] #rdChip.spark { animation-name: rdSparkInk; } @keyframes rdSparkInk { 0% { opacity: 0; transform: scale(.7); } 55% { opacity: 1; transform: scale(1.06); } 100% { transform: none; } }   /* rdSpark without its filter, which would take the inversion off */
 /* the tree of functions: the sparks of the thread to the code, their warm white comes out of the inversion brown */
 html[data-light] .rc-sp { background: radial-gradient(circle closest-side, var(--hot), transparent); }

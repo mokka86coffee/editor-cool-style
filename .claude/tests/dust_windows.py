@@ -171,7 +171,7 @@ with browser() as br:
         time.sleep(.5); sheet.screenshot(path=os.path.join(SHOTS, 'palettes.png'))
     # the mark of the Mac goes by the flag of the scene, not by the name or the number of the theme: another scene made light has it, «пыль» with the flag off has not
     mark = "['data-light', 'data-light-mac'].map(a => document.documentElement.hasAttribute(a))"
-    ev(pg, '(SCENES.ring.light = 1, DUST.light = 0, setTheme(9), setTheme(10))'); time.sleep(.3); a = ev(pg, mark); ev(pg, 'setTheme(11)'); time.sleep(.3); b = ev(pg, mark); ev(pg, '(delete SCENES.ring.light, DUST.light = 1, setTheme(9), setTheme(11))'); time.sleep(.3); c = ev(pg, mark)
+    ev(pg, '(SCENES.ring.light = LIGHTS.dust, DUST.light = null, setTheme(9), setTheme(10))'); time.sleep(.3); a = ev(pg, mark); ev(pg, 'setTheme(11)'); time.sleep(.3); b = ev(pg, mark); ev(pg, '(delete SCENES.ring.light, DUST.light = LIGHTS.dust, setTheme(9), setTheme(11))'); time.sleep(.3); c = ev(pg, mark)
     check('the mark of the Mac follows the light flag of the scene, whatever the theme', (a, b, c) == ([True, True], [False, False], [True, True]), (a, b, c))
     check('no errors', not pg.errs, pg.errs[:3]); pg.close()
     # the strokes on a screen of two pixels to one: the second font is the measure, the thin ones come near it. Each stands between the bare edge of D409 (thin to the owner) and that of D412 (a little too dense), about a quarter of the way back from D412

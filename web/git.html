@@ -209,11 +209,12 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const LANE_DARK = ['79,209,197', '255,154,60', '157,184,255', '214,140,255', '255,214,102', '120,220,140', '255,120,150'];
 // the theme is the editor's: under its light scene this page is light too (light.js). Read when the page loads and at every opening: the theme does not change while the screen is open
-let light = false, LANE = LANE_DARK;
+let lit = null, light = false, LANE = LANE_DARK;                              // lit: the row of LIGHTS
 function theme() {
-  try { light = parent !== window && parent.document.documentElement.hasAttribute('data-light'); } catch (e) { light = false; }
+  try { const r = parent.document.documentElement; lit = parent !== window && r.hasAttribute('data-light') && LIGHTS[r.dataset.scene] || null; } catch (e) { lit = null; }
+  light = !!lit;
   LANE = light ? LANE_DARK.map(c => ltTurn(c.split(',').map(Number), 1.15).join()) : LANE_DARK;
-  document.documentElement.toggleAttribute('data-light', light); lightWindows(light);
+  document.documentElement.toggleAttribute('data-light', light); lightWindows(lit);
 }
 theme();
 const bez = (c, t) => { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, d = 3 * u * t * t, e = t * t * t; return [a * c[0] + b * c[2] + d * c[4] + e * c[6], a * c[1] + b * c[3] + d * c[5] + e * c[7]]; };
@@ -360,7 +361,7 @@ function place() {
     gr.addColorStop(0, light ? `rgba(${col},1)` : 'rgba(255,255,255,1)'); gr.addColorStop(.22, `rgba(${col},.9)`); gr.addColorStop(.5, `rgba(${col},.18)`); gr.addColorStop(1, `rgba(${col},0)`);
     g.fillStyle = gr; g.beginPath(); g.arc(x, y, 11, 0, 6.283); g.fill();
     if (c.p.length > 1) { g.strokeStyle = `rgba(${col},.8)`; g.lineWidth = 1; g.beginPath(); g.arc(x, y, 6.5, 0, 6.283); g.stroke(); }
-    if (c.wt) { g.strokeStyle = light ? `rgba(${LT_ACC},.9)` : 'rgba(255,154,60,.9)'; g.lineWidth = 1; g.setLineDash([2, 3]); g.beginPath(); g.arc(x, y, 8, 0, 6.283); g.stroke(); g.setLineDash([]); }
+    if (c.wt) { g.strokeStyle = light ? `rgba(${lit.acc},.9)` : 'rgba(255,154,60,.9)'; g.lineWidth = 1; g.setLineDash([2, 3]); g.beginPath(); g.arc(x, y, 8, 0, 6.283); g.stroke(); g.setLineDash([]); }
   });
   g.globalCompositeOperation = 'source-over';
   mark(); backdrop();
@@ -368,7 +369,7 @@ function place() {
 // the fixed backdrop: dot grid, and a strand from each recent branch to its commit (redrawn as the graph scrolls)
 function backdrop() {
   const g = bg; g.clearRect(0, 0, W, H);
-  const st = Math.max(14, Math.round(W / 96)); g.fillStyle = light ? 'rgba(60,80,85,.2)' : 'rgba(120,170,180,.13)';
+  const st = Math.max(14, Math.round(W / 96)); g.fillStyle = light ? `rgba(${lit.grid},.2)` : 'rgba(120,170,180,.13)';
   for (let y = st / 2; y < H; y += st) for (let x = st / 2; x < W; x += st) g.fillRect(x, y, 1, 1);
   strands = []; bgC.dataset.strands = 0; if (!GEO || !brEl.classList.contains('fold')) return;
   const el = brEl.querySelector('.br.pick[data-i]'), b = el && BR[+el.dataset.i], ti = b ? CM.findIndex(c => c.h === b.h) : -1; if (ti < 0 || (qHid && qHid[ti])) return;   // the tip hidden by the search: no strand to some other row
@@ -743,7 +744,7 @@ addEventListener('keydown', e => {
 $('back').addEventListener('click', back);
 $('fetchB').addEventListener('click', () => fetchNow(true));
 addEventListener('message', e => { if (e.data !== 'beacon-git-open' || e.source !== parent) return;
-  const was = light; theme(); if (light !== was) render();
+  const was = lit; theme(); if (lit !== was) render();
   disarm();   // nothing stays armed; the lists and the chosen commit go only when the tab's folder is another one now, before load answers
   if (!demo && myDir() !== shownDir) { BR = []; CM = []; sel = -1; render(); empty('…'); }
   wake(); if (demo || online) refresh(); else if (out) connect(); });

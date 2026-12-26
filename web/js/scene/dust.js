@@ -1,6 +1,6 @@
 'use strict';
 // ---- «пыль»: the light theme. Half of the planet is always coming apart into ink dust, a small moon goes round it, coral ink runs along the cut; a save pulls the dust back and for a few seconds the planet is whole ----
-// Loaded before scenes.js, like planet.js, whose noise it shares. The picture is drawn for a radius of .185 of the height; k brings any RAD to it.
+// Loaded before scenes.js and after light.js (its colours), like planet.js, whose noise it shares. The picture is drawn for a radius of .185 of the height; k brings any RAD to it.
 // The page over it is dark by nature: SC().light puts html[data-light], and own.css inverts the layers of the main screen.
 const DUST_FS = OWN_NOISE + `
 void main(){ float k=.185/Q; vec2 pc=(gl_FragCoord.xy-B*R)/R.y*k, q=pc/.185; float d=length(q), g=V>=0.? smoothstep(0.,1.6,V)*(1.-smoothstep(5.,13.,V)):0.;   // g: how far the dust is gathered, dsGather below
@@ -26,7 +26,7 @@ void main(){ float k=.185/Q; vec2 pc=(gl_FragCoord.xy-B*R)/R.y*k, q=pc/.185; flo
 
 // the dust: 4400 specks, the place of each a pure function of time: it leaves its place on the lost half, drifts off across the cut and fades.
 // The video card counts and draws them (one drawArrays on a canvas of its own, in full sharpness), the page only copies the result on #own; drawn one by one in 2D they cost more than the rest of the scene
-const DS_N = 4400, DS_LOOP = 3600; let dsGl = null;                          // DS_LOOP, s: every life is a whole number of times in it, so the time stays small and exact however long the page is open
+const DS_N = 4400, DS_LOOP = 3600, DS_GL = { antialias: false, depth: false, premultipliedAlpha: true };                         // DS_LOOP, s: every life is a whole number of times in it, so the time stays small and exact however long the page is open
 const DS_VS = `attribute vec4 p; attribute vec3 q; uniform vec4 box, at; uniform vec3 win; uniform float t, sway, G; varying float al, z; varying vec2 o;
 float ez(float a, float b, float x){ x=clamp((x-a)/(b-a),0.,1.); return x*x*(3.-2.*x); }
 void main(){ float life=fract(t*q.z+p.z), far=pow(life,1.25)*(.55+p.w*1.5)*G, RAD=at.z; al=ez(0.,.06,life+1.-G)*(1.-ez(.55,1.,life)*G)*(.9-far*.32); if(al<.02) al=0.;
@@ -39,14 +39,6 @@ const DS_FS = `precision highp float; uniform vec3 win; varying float al, z; var
 void main(){ vec2 d=abs(gl_FragCoord.xy-o); float k; if(z<1.7*win.z){ vec2 c=clamp(min(d+.5,z*.5)-max(d-.5,-z*.5),0.,1.); k=c.x*c.y; } else k=clamp(z*.7+.5-length(d),0.,1.); k*=al; gl_FragColor=vec4(vec3(.106,.125,.133)*k,k); }`;
 const dsEase = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 const dsGather = sv => sv >= 0 && sv < 14 ? dsEase(0, 1.6, sv) * (1 - dsEase(5, 13, sv)) : 0;
-// No context: one try, the next after the page's own picture comes back (below) or a change of the theme (dsDrop). A lost one is waited for on the same canvas
-function dsMake() {
-  const c = document.createElement('canvas'), g = c.getContext('webgl', { antialias: false, depth: false, premultipliedAlpha: true }), o = { c, g, u: null }; if (!g) return o;
-  c.addEventListener('webglcontextlost', e => { if (dsGl === o) e.preventDefault(); });   // without it the browser never gives it back
-  c.addEventListener('webglcontextrestored', () => { if (dsGl !== o) return; o.u = dsSetup(g); if (still) drawFrame(performance.now()); });
-  if (!g.isContextLost()) o.u = dsSetup(g); return o;
-}
-document.getElementById('gl').addEventListener('webglcontextrestored', () => { if (dsGl && !dsGl.g) dsGl = null; });
 function dsSetup(g) {
   const pr = g.createProgram(); for (const [k, s] of [[g.VERTEX_SHADER, DS_VS], [g.FRAGMENT_SHADER, DS_FS]]) { const o = g.createShader(k); g.shaderSource(o, s); g.compileShader(o); if (!g.getShaderParameter(o, g.COMPILE_STATUS) && !g.isContextLost()) console.warn('dust: ' + g.getShaderInfoLog(o)); g.attachShader(pr, o); }
   g.bindAttribLocation(pr, 0, 'p'); g.bindAttribLocation(pr, 1, 'q'); g.linkProgram(pr); g.useProgram(pr);
@@ -61,12 +53,10 @@ function dsSetup(g) {
   const u = {}; for (const n of ['box', 'at', 'win', 't', 'sway', 'G']) u[n] = g.getUniformLocation(pr, n); return u;
 }
 function dsDraw(out, t, dt, sv) {
-  if (!dsGl) dsGl = dsMake(); const { c, g, u } = dsGl, [x, y, w, h] = ownBox; if (!u || g.isContextLost()) return;
-  if (c.width !== ownC.width || c.height !== ownC.height) { c.width = ownC.width; c.height = ownC.height; }
+  const o = ownGlFor(DS_GL, dsSetup); if (!o) return; const { c, g, u } = o, [x, y, w, h] = ownBox;
   g.viewport(0, 0, c.width, c.height); g.clear(g.COLOR_BUFFER_BIT);
   g.uniform4f(u.box, x, y, w, h); g.uniform4f(u.at, bx, by, RAD, 0); g.uniform3f(u.win, W, H, c.width / w); g.uniform1f(u.t, t % DS_LOOP); g.uniform1f(u.sway, t * .22 % (Math.PI * 2)); g.uniform1f(u.G, 1 - dsGather(sv));
   g.drawArrays(g.POINTS, 0, DS_N); out.drawImage(c, x, y, w, h);
 }
-function dsDrop() { if (SC() === DUST || !dsGl) return; const x = dsGl.g && dsGl.g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); dsGl = null; }   // a new layout of the same theme keeps them
 // the box: how far a speck gets before it fades, to the left and down; rdCol is the colour before the inversion
-const DUST = { fs: DUST_FS, own: 1, realT: 1, light: 1, rdIn: 1.12, rdCol: '#ffb04a', lamps: { M: '#e8860c', A: '#0fa35a', D: '#d81e3c' }, tagX: 1.55, box: [2.7, .9, .6, 2.7], draw: dsDraw, drop: dsDrop };
+const DUST = { fs: DUST_FS, own: 1, realT: 1, light: LIGHTS.dust, rdIn: 1.12, rdCol: '#ffb04a', lamps: { M: '#e8860c', A: '#0fa35a', D: '#d81e3c' }, tagX: 1.55, box: [2.7, .9, .6, 2.7], draw: dsDraw };

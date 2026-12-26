@@ -19,6 +19,13 @@ for i in (0, 1, 5): open(os.path.join(d, f'src/part{i % 3}/f{i}.ts'), 'a').write
 open(os.path.join(d, 'src/fresh.ts'), 'w').write('export {};\n')
 os.remove(os.path.join(d, 'src/part2/f8.ts'))
 
+# the colours of «пыль» are data: one row of LIGHTS (light.js); the code that uses them has no number of its own and does not ask the name of the theme
+src = {f: open(os.path.join(REPO, 'web', f)).read() for f in ('js/scene/light.js', 'css/scene/own.css', 'js/tools/octo.js', 'js/scene/scenes.js', 'js/scene/stage.js', 'git.html')}
+row = re.search(r"\nconst LIGHTS = \{\n.*?\n\};\n", src['js/scene/light.js'], re.S); src['js/scene/light.js'] = src['js/scene/light.js'].replace(row.group(0) if row else '\0', '')
+OWN = ['190,72,45', '#c4123c', '40,48,50', '60,80,85', '120,134,140', '#dfe3e2', '232,235,234', '226,230,229', '238,241,239', '60,72,75', '#4a5a60', '#1c7a70', '#141716', '#1c201f', '#262b2a', '150,190,210', '#aab5b8', '#8a9294', '#c4cccd', '.985', "=== 'пыль'", 'LT_ACC']
+hard = [(f, n) for f, t in src.items() for n in OWN if n in re.sub(r', +', ',', t)]
+check('no colour of «пыль» is written outside its row of LIGHTS', row and not hard, hard)
+
 BIN = build()
 with browser() as br:
     srv = start(BIN, d); pg = page(br, srv.url); ready(pg); open_file(pg, 'saveFile.ts'); wait(pg, 'rd.lay && rd.chg.length === 5', 'the radar')
@@ -26,8 +33,19 @@ with browser() as br:
     if 'пыль' not in names: done('theme_dust')
     on = []
     for i in range(len(names)): ev(pg, f'setTheme({i})'); time.sleep(.1); on.append(ev(pg, f"[{LIGHT}, {INV}('ed') || {INV}('side') || {INV}('tag')]"))
-    check('the light mark and the inversion stand in «пыль» alone', on == [[False, False]] * 11 + [[True, True]], on)
+    lit = ev(pg, 'THEMES.map(t => !!(SCENES[t[5]] || {}).light)')
+    check('the light mark and the inversion stand in the light scenes alone, «пыль» is one', lit[11] and not any(lit[:11]) and on == [[v, v] for v in lit], on)
     ev(pg, 'setTheme(11)'); time.sleep(.6)
+    # another light scene, made up for a moment: the windows, the ground and the ink take its colours, none of «пыль» is left; then «пыль» is to the letter what it was
+    TRY = """(() => { const el = $('lightCss'), one = el.textContent, bg = () => getComputedStyle(hero).backgroundColor, acc = () => getComputedStyle($('pal')).getPropertyValue('--teal').trim(), a = [bg(), acc()], D = LIGHTS.dust, ink0 = ink('79,209,197');
+      lightWindows({ ...D, acc: [10, 20, 200], css: { ...D.css, paper: '#102030' } }, LT_WIN); const two = el.textContent, b = [bg(), acc()];
+      D.ink = '75,64,56'; const ink1 = ink('79,209,197'); delete D.ink;
+      lightWindows(D, LT_WIN); const c = [bg(), acc()], same = el.textContent === one, sheets = document.querySelectorAll('#lightCss').length;
+      return { a, b, c, same, sheets, rest: two.includes('190,72,45'), len: [one.length, two.length], ink: [ink0, ink1, ink('79,209,197')] }; })()"""
+    r = ev(pg, TRY)
+    check('another light scene: its own ground and accent, a sheet not made from the twins of the first', r['b'] == ['rgb(16, 32, 48)', 'rgb(10,20,200)'] and not r['rest'] and abs(r['len'][0] - r['len'][1]) < r['len'][0] * .02, r)
+    check('and back: «пыль» to the letter, one sheet', r['a'] == r['c'] == ['rgb(223, 227, 226)', 'rgb(190,72,45)'] and r['same'] and r['sheets'] == 1, r)
+    check('the ink of the lines: the inversion, or the one the scene names', r['ink'][0] == r['ink'][2] and r['ink'][1] == '75,64,56' != r['ink'][0], r['ink'])
     check('its scene, the object in place of the ring', ev(pg, "scene === 'dust' && 'own' in document.documentElement.dataset && getComputedStyle(document.querySelector('#ring canvas')).display === 'none'"), ev(pg, 'scene'))
     p = ev(pg, PIX + '([[bx + RAD * .3, by - RAD * .1], [W * .97, H * .4], [20, H * .5], [bx - RAD * .8, by + RAD * .45]])')
     check('the picture: a dark planet on a light ground, its lost half is light', max(p[0]) < 110 and min(p[1]) > 170 and min(p[2]) > 200 and min(p[3]) > 150, p)
@@ -57,10 +75,10 @@ with browser() as br:
     check('an error: the name on the arc turns another red', 'invert(1)' in er['f'] and red(er['b']) and sum(abs(x - y) for x, y in zip(er['a'], er['b'])) > 50, er)
     warm = ev(pg, "(() => { const was = rpEl.isConnected; if (!was) rpLayer.appendChild(rpEl); const v = [rcSparks[0]].map(e => getComputedStyle(e).backgroundImage); if (!was) rpEl.remove(); return v; })()")
     check('the sparks of the thread of the tree are the accent, no warm white that turns brown', all('255, 137, 110' in w and '226, 190' not in w for w in warm), warm)
-    gone = ev(pg, "(() => { const was = dsGl, real = HTMLCanvasElement.prototype.getContext; let n = 0; HTMLCanvasElement.prototype.getContext = function (k) { if (k === 'webgl') { n++; return null; } return real.apply(this, arguments); }; dsGl = null; for (let i = 0; i < 5; i++) dsDraw(ownG, 1, .02, -1); HTMLCanvasElement.prototype.getContext = real; $('gl').dispatchEvent(new Event('webglcontextrestored')); dsDraw(ownG, 1, .02, -1); return [n, !!(dsGl && dsGl.g)]; })()")
+    gone = ev(pg, "(() => { const was = ownGl, real = HTMLCanvasElement.prototype.getContext; let n = 0; HTMLCanvasElement.prototype.getContext = function (k) { if (k === 'webgl') { n++; return null; } return real.apply(this, arguments); }; ownGl = null; for (let i = 0; i < 5; i++) dsDraw(ownG, 1, .02, -1); HTMLCanvasElement.prototype.getContext = real; $('gl').dispatchEvent(new Event('webglcontextrestored')); dsDraw(ownG, 1, .02, -1); return [n, !!(ownGl && ownGl.g)]; })()")
     check('no context for the dust: one try, another after the restore event', gone == [1, True], gone)
-    ev(pg, "(() => { window.__l = dsGl; window.__x = dsGl.g.getExtension('WEBGL_lose_context'); __x.loseContext(); return true; })()"); time.sleep(.5)
-    lost = ev(pg, "dsGl === __l && dsGl.g.isContextLost()"); ev(pg, "__x.restoreContext()"); ok = waits(pg, f"!dsGl.g.isContextLost() && {INK} > 1500", 'the dust again', 5)
+    ev(pg, "(() => { window.__l = ownGl; window.__x = ownGl.g.getExtension('WEBGL_lose_context'); __x.loseContext(); return true; })()"); time.sleep(.5)
+    lost = ev(pg, "ownGl === __l && ownGl.g.isContextLost()"); ev(pg, "__x.restoreContext()"); ok = waits(pg, f"!ownGl.g.isContextLost() && {INK} > 1500", 'the dust again', 5)
     check('a lost context: no new canvas every frame, the dust is back after the restore', lost and ok, (lost, ok))
     r = ev(pg, ROW)
     check('the name over GIT and COMMIT, one row to the right of the object', r['vis'] and 'saveFile' in r['name'] and r['g']['r'] < r['c']['l'] and abs(r['g']['t'] + r['g']['b'] - r['c']['t'] - r['c']['b']) < 2 and r['g']['l'] >= r['bx'] + 1.5 * r['RAD'] and r['c']['r'] <= r['W'] and r['t']['b'] <= r['g']['t'] + 1, r)
@@ -79,6 +97,7 @@ with browser() as br:
     check('the scene is not seen: no frames, no draws', all(v == 0 for x in (a, b) for v in x.values()), (a, b))
     pg.reload(); ready(pg); check('after a reload: «пыль» from the start', ev(pg, "scene === 'dust' && $('own').width > 0 && " + LIGHT))
     ev(pg, 'setTheme(0)'); time.sleep(.4)
-    check('back to «маяк»: no mark, no filter, the canvas 0 × 0, the specks let go', not ev(pg, LIGHT) and not ev(pg, INV + "('ed')") and ev(pg, "$('own').width === 0 && dsGl === null"))
+    left = ev(pg, "[...document.documentElement.style].filter(k => k.startsWith('--lt-'))"); check('back to «маяк»: no colour of the light scene is left on html', not left, left)
+    check('back to «маяк»: no mark, no filter, the canvas 0 × 0, the specks let go', not ev(pg, LIGHT) and not ev(pg, INV + "('ed')") and ev(pg, "$('own').width === 0 && ownGl === null"))
     check('no errors', not pg.errs, pg.errs[:3]); stop(srv)
 done('theme_dust')

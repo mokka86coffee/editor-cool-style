@@ -101,10 +101,10 @@ const SCENE_FS = {
 //   realT   the shader gets the real time, not the one typing speeds up
 //   rdIn    the inner radius of the radar's lights, in RAD          rdCol   the radar's colour          tagX    the left edge of the name and the buttons, in RAD
 //   flat    its shader does not move: drawn only after a layout or a change of theme          gov     false: a slow frame is not the shader's fault, the governor leaves its size alone
-//   light   the scene is light: html[data-light], the layers of the main screen are inverted (own.css); the colours of the theme and rdCol are those before the inversion
+//   light   the scene is light, its row of LIGHTS (light.js), its own colours: html[data-light], the layers of the main screen are inverted (own.css); the colours of the theme and rdCol are those before the inversion
 //   lamps   the lights of the changed files in a light scene, { M, A, D }: they are not inverted, these are the colours on the screen
 //   box     the object's 2D canvas in RAD: the side of a square, or [left, top, right, bottom] from the centre, cut at the window          px      the most pixels it may have
-//                   draw(g, t, dt, sv)   its frame, sv: seconds since a save or -1          drop()   lets its arrays go
+//                   draw(g, t, dt, sv)   its frame, sv: seconds since a save or -1          drop()   lets its arrays go; a WebGL canvas of the object is kept and let go by own.js (ownGlFor)
 const SCENES = { planet: PLANET, ring: RING, dust: DUST }, SC_NONE = {};
 function SC() { return SCENES[scene] || SC_NONE; }
 let prog = null, uR, uT, uB, uS, uE, uC, uM, uQ, uF, uL, uV, glScale = 1, glDirty = true, scene = '', glAttr = 0;   // glDirty: a flat shader has to be drawn again
@@ -146,7 +146,7 @@ function glScene(name) {
   if (name === scene) return;
   const p = glProgram(name); if (!p) return name === 'matter' ? undefined : glScene('matter');
   prog = p; scene = name; gl.useProgram(p); document.documentElement.dataset.scene = name; if (SC().own) document.documentElement.dataset.own = ''; else delete document.documentElement.dataset.own;
-  document.documentElement.toggleAttribute('data-light', !!SC().light); document.documentElement.toggleAttribute('data-light-mac', !!SC().light && /Mac|iP/.test(navigator.platform)); lightWindows(!!SC().light, LT_WIN);
+  document.documentElement.toggleAttribute('data-light', !!SC().light); document.documentElement.toggleAttribute('data-light-mac', !!SC().light && /Mac|iP/.test(navigator.platform)); lightWindows(SC().light, LT_WIN);
   const u = k => gl.getUniformLocation(p, k); uR = u('R'); uT = u('T'); uB = u('B'); uS = u('S'); uE = u('E'); uC = u('C'); uM = u('M'); uQ = u('Q'); uF = u('F'); uL = u('L'); uV = u('V');
   if (glSized) glUniforms();
 }

@@ -62,8 +62,8 @@ function ocStatus() {
   for (const f of rd.chg) if ((f.st === 'M' || f.st === 'A') && oc.have.has(f.path)) oc.st.set(f.path, f.st);   // deleted files are not in the tree
   const C = rdColors();
   oc.cols = { dir: rdRGB(C.M), file: '159,179,196', up: '255,255,255' };                  // the octopus takes the radar's colour of the theme (radar.js rdColors)
-  if (SC().light) { oc.cols = { dir: LT_ACC.join(), file: '120,134,140', up: '40,48,50' }; }   // on the light veil: ink and the accent
-  $('oc').style.setProperty('--ocM', SC().light ? SC().lamps.M : C.M); $('oc').style.setProperty('--ocA', oc.cols.dir); // the dot of a changed file; the octopus colour for css
+  const L = SC().light; if (L) oc.cols = { dir: L.acc.join(), ...L.oc };   // on the light veil: ink and the accent
+  $('oc').style.setProperty('--ocM', L ? SC().lamps.M : C.M); $('oc').style.setProperty('--ocA', oc.cols.dir); // the dot of a changed file; the octopus colour for css
 }
 function ocSig() {
   const n = ocNode(oc.dir), G = ocG(); if (!n) return '';

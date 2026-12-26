@@ -16,7 +16,7 @@ function drawCell(ctx, cl, color, alpha) {
 // the colour «r,g,b» of a line on the scene's own canvases: in a light scene its inversion with the hue turned back, the same as the filter of own.css gives the other layers.
 // These canvases are the size of the window or change in every second frame, so they are drawn in it at once and need no filter
 function ink(c) {
-  if (!SC().light) return c;
+  const L = SC().light; if (!L) return c; if (L.ink) return L.ink;             // the theme's own ink (LIGHTS, light.js)
   const [r, g, b] = c.split(',').map(v => 255 - v), f = v => Math.round(Math.min(255, Math.max(0, v)));
   return [f(-.574 * r + 1.43 * g + .144 * b), f(.426 * r + .43 * g + .144 * b), f(.426 * r + 1.43 * g - .856 * b)].join();
 }

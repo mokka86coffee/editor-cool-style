@@ -1,10 +1,26 @@
 'use strict';
-// ---- the windows of a light scene (SC().light, «пыль»). The windows are written for a dark ground, like the whole page; the layers of the main screen are inverted by a filter (own.css),
+// ---- the windows of a light scene (SC().light). The windows are written for a dark ground, like the whole page; the layers of the main screen are inverted by a filter (own.css),
 // a window is not: a filter over a big scrolled box costs a repaint of it all. In its place every rule that gives a window a colour gets a light twin, once, when the theme comes on:
 // the same selector (it only matches inside LT_WIN), the same order, the colours turned by ltText / ltBack. The twins stand in one sheet, #lightCss, off in the other themes and not made before
-// the first light one. So a new window needs its name in LT_WIN (and in the list of own.css) and no colours of its own. git.html loads this file too: there the whole page is a window ----
+// the first light one; each light scene has a text of its own, made once. So a new window needs its name in LT_WIN (and in the list of own.css) and no colours of its own. git.html loads this file too: there the whole page is a window ----
 const LT_WIN = '#cm, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #cmp, #uiErr, #fpsMeter, #rq';
-const LT_ACC = [190, 72, 45], LT_RED = '#c4123c';                                         // the accent as it is on the screen; an error is another red
+// every light scene by its name (html[data-scene]): all the colours that are its own, here and nowhere else. SC().light is its row (dust.js), git.html takes it by the name.
+// On the screen as written here, but for those of css marked «before»: they stand in the layers own.css inverts, so they are the colours before the inversion
+//   acc   the accent, a triplet          red   an error, another red          tint   what near black turns into, as parts of white: the paper of the windows          shade   their shadow
+//   grid  the dots behind the git screen          oc   the ring of files (octo.js): a plain file, the way up          ink   not given: ink() of stage.js inverts the colour of a line; given («r,g,b»): every line is drawn in it
+//   css   the variables --lt-… of own.css, set on html while the scene is on
+const LIGHTS = {
+  dust: {
+    acc: [190, 72, 45], red: '#c4123c', tint: [.985, .985, .955], shade: [40, 48, 50], grid: '60,80,85', oc: { file: '120,134,140', up: '40,48,50' },
+    css: {
+      paper: '#dfe3e2', veil: '232,235,234', 'veil-far': '226,230,229',                     // the ground of the main screen; the veil under a window without a box, its middle and its edge
+      card: '238,241,239', line: '60,72,75', note: '#4a5a60', old: '#1c7a70',              // #cmp and its edge; the meter of frames; the lines that were (#rv)
+      full: '#141716', pin: '#1c201f', 'pin-on': '#262b2a', rule: '79,209,197',             // before: the paper under the code over the whole window; the pinned headers, under the mouse, the line under them
+      num: '150,190,210', strip: '#aab5b8', term: '#8a9294', cmd: '#c4cccd',                // before: the small numbers of the ruler; the bottom line; the terminal, its commands
+    },
+  },
+};
+let LT = null;                                                                             // the row of the light scene that is on, or was the last
 const LT_PROP = /^(--|color$|background|border|outline|box-shadow$|text-shadow$|fill$|stroke$|caret-color$|scrollbar-color$|text-decoration)/;
 const LT_SYN = /^--s([xkfdptqvsnczo]|b\d)$/;                                               // the palette of the code (syntax.css)
 const ltY = c => .213 * c[0] + .715 * c[1] + .072 * c[2], ltFit = v => Math.round(Math.min(255, Math.max(0, v)));
@@ -13,17 +29,17 @@ function ltTurn(c, k) { const i = c.map(v => 255 - Math.min(255, v * k)), y = 2 
 const ltTeal = c => c[1] > 200 && c[2] > 190 && c[0] < 155 && c[1] - c[0] > 100, ltHot = c => c[0] > 239 && c[1] > 109 && c[1] < 181 && c[2] < 112;
 const ltDot = c => ['255,95,87', '254,188,46', '40,200,64'].includes(c.join());            // the three lights of a title bar stay
 function ltText(c) {                                                                       // letters: dark ink, the pale hints not paler than a middle grey
-  if (ltTeal(c) || ltHot(c)) return LT_ACC;
+  if (ltTeal(c) || ltHot(c)) return LT.acc;
   const o = ltTurn(c, 1.3); if (ltY(c) < 45) return ltBack(c);
   const y = ltY(o), k = y > 95 ? (95 + (y - 95) * .4) / y : 1; return o.map(v => ltFit((18 + v * .93) * k));
 }
 function ltBack(c) {                                                                       // grounds and lines: near black is paper, a tone keeps its hue
-  if (ltDot(c)) return c; if (ltTeal(c) || ltHot(c)) return LT_ACC;
-  const o = ltTurn(c, 1); return ltY(c) < 45 ? [o[0] * .985, o[1] * .985, o[2] * .955].map(ltFit) : o;
+  if (ltDot(c)) return c; if (ltTeal(c) || ltHot(c)) return LT.acc;
+  const o = ltTurn(c, 1); return ltY(c) < 45 ? o.map((v, i) => ltFit(v * LT.tint[i])) : o;
 }
 function ltColour(prop, c, a) {
   if (LT_SYN.test(prop)) return [ltTurn(c, 1.3), a];                                        // to the letter what the editor shows
-  if (prop === 'box-shadow') return ltY(c) < 45 ? [[40, 48, 50], a * .28] : ltY(c) > 230 ? [c, a] : [ltBack(c), a * .5];
+  if (prop === 'box-shadow') return ltY(c) < 45 ? [LT.shade, a * .28] : ltY(c) > 230 ? [c, a] : [ltBack(c), a * .5];
   if (/^(border|outline)/.test(prop)) return [ltBack(c), ltY(c) > 90 ? Math.min(1, a * 1.7) : a];
   return [/^background/.test(prop) || prop === '--bg' ? ltBack(c) : ltText(c), a];
 }
@@ -73,10 +89,16 @@ function ltTwins(sheets, win) {
   let css = ''; for (const l of lists) css += walk(l);
   for (const [n, r] of frames) css += `@keyframes ${n}-lt { ${[...r.cssRules].map(k => `${k.keyText} { ${ltDecls(k.style).map(([p, v]) => `${p}: ${LT_PROP.test(p) ? ltValue(p, v) : v};`).join(' ')} }`).join(' ')} }\n`;
   const top = win ? `:root :where(${win})` : ':root';
-  return css + `${top} { --hot: rgb(${LT_ACC}); --teal: rgb(${LT_ACC}); --red: ${LT_RED}; }\n` + (win ? `:where(${win}) { color: var(--ink); }\n` : '');   // the last: a window without a colour of its own has the page's letters, already counted for the dark
+  return css + `${top} { --hot: rgb(${LT.acc}); --teal: rgb(${LT.acc}); --red: ${LT.red}; }\n` + (win ? `:where(${win}) { color: var(--ink); }\n` : '');   // the last: a window without a colour of its own has the page's letters, already counted for the dark
 }
-let ltEl = null;
-function lightWindows(on, win) {
-  if (!ltEl && on) { const css = ltTwins([...document.styleSheets], win); ltEl = document.createElement('style'); ltEl.id = 'lightCss'; ltEl.textContent = css; document.head.appendChild(ltEl); }
-  if (ltEl) ltEl.disabled = !on;
+let ltEl = null, ltOn = null; const ltCss = new Map();                                      // the sheet; the row its text is of; row -> text
+function lightWindows(row, win) {                                                          // row: of LIGHTS, or nothing for a dark scene
+  const st = document.documentElement.style; if (LT) for (const k in LT.css) st.removeProperty('--lt-' + k);
+  if (row) {
+    LT = row; for (const k in row.css) st.setProperty('--lt-' + k, row.css[k]);
+    if (!ltCss.has(row)) ltCss.set(row, ltTwins([...document.styleSheets].filter(s => !ltEl || s.ownerNode !== ltEl), win));   // not from the twins of another light scene
+    if (!ltEl) { ltEl = document.createElement('style'); ltEl.id = 'lightCss'; document.head.appendChild(ltEl); }
+    if (ltOn !== row) { ltEl.textContent = ltCss.get(row); ltOn = row; }
+  }
+  if (ltEl) ltEl.disabled = !row;
 }

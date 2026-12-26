@@ -6,7 +6,7 @@ let ownNow = null, ownAt = -1e9, ownT = 0, ownBox = [0, 0, 0, 0];               
 // seconds since the save, -1 when it is over
 function ownSv(t) { const a = t - ownAt; return a >= 0 && a < 20 ? a : -1; }
 function ownFit() {                                                          // a box round the beacon's point; 0 × 0 where there is no object
-  const S = SC(); if (ownNow && ownNow.drop) ownNow.drop(); if (ownNow !== S) ownAt = -1e9;
+  const S = SC(); if (ownNow && ownNow.drop) ownNow.drop(); if (ownNow !== S) { ownAt = -1e9; ownGlFree(); }
   ownNow = S; ownT = 0;
   if (!S.own || !S.box) { ownC.width = ownC.height = 0; return; }
   const s = Math.ceil(S.box * RAD / 4) * 4, b = S.box; let x = Math.round(bx - s / 2), y = Math.round(by - s / 2), w = s, h = s;
@@ -15,6 +15,23 @@ function ownFit() {                                                          // 
   Object.assign(ownC.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
   ownC.width = Math.round(w * k); ownC.height = Math.round(h * k); ownG.setTransform(k, 0, 0, k, -x * k, -y * k);
 }
+// the second canvas, WebGL, of an object the video card draws (dust.js): not in the page, its picture is copied on #own. One at a time, made in the first frame, let go with the theme;
+// setup(g) builds what the card holds and gives its uniforms, again after a lost context, which is waited for on the same canvas. No context at all: one try, the next after the page's
+// own picture comes back or a change of the theme. The answer: { c, g, u } in the size of #own, or null when there is nothing to draw with now
+let ownGl = null;
+function ownGlFor(attrs, setup) {
+  if (!ownGl) {
+    const c = document.createElement('canvas'), g = c.getContext('webgl', attrs), o = ownGl = { c, g, u: null }; if (!g) return null;
+    c.addEventListener('webglcontextlost', e => { if (ownGl === o) e.preventDefault(); });   // without it the browser never gives it back
+    c.addEventListener('webglcontextrestored', () => { if (ownGl !== o) return; o.u = setup(g); if (still) drawFrame(performance.now()); });
+    if (!g.isContextLost()) o.u = setup(g);
+  }
+  const { c, g, u } = ownGl; if (!u || g.isContextLost()) return null;
+  if (c.width !== ownC.width || c.height !== ownC.height) { c.width = ownC.width; c.height = ownC.height; }
+  return ownGl;
+}
+function ownGlFree() { const x = ownGl && ownGl.g && ownGl.g.getExtension('WEBGL_lose_context'); ownGl = null; if (x) x.loseContext(); }
+$('gl').addEventListener('webglcontextrestored', () => { if (ownGl && !ownGl.g) ownGl = null; }, true);   // true: before the handler of scenes.js, which draws a frame
 function ownTick(t) {
   const S = SC(); if (!S.draw || !ownC.width) return;
   const dt = ownT ? Math.min(.1, Math.max(0, t - ownT)) : 0; ownT = t;
