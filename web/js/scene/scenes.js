@@ -114,7 +114,7 @@ const bolt = { at: 4, seed: .37 }; let boltF = 0;
 const THEMES = [['маяк', '#ff9a3c', [1, .48, .14], [1, 1, 1], 0], ['лёд', '#6fd6ff', [.2, .62, 1], [.82, 1, 1.18], 172], ['кислота', '#9dff5a', [.42, 1, .18], [.8, 1.12, .84], 72],
   ['янтарь', '#ffc94a', [1, .7, .16], [1.12, 1.02, .82], 16], ['пурпур', '#d58cff', [.72, .32, 1], [1.06, .92, 1.2], 248], ['уголь', '#ff5a5f', [1, .16, .12], [1.1, .92, .9], -28],
   ['космос', '#9fc4ff', [.3, .55, 1], [1, 1, 1], 190, 'space'], ['океан', '#ffd58a', [1, .84, .55], [1, 1, 1], 12, 'ocean'], ['гроза', '#bcd4ff', [1, .6, .28], [1, 1, 1], 0, 'storm'], ['планета', '#f3b46a', [1, .6, .24], [1, 1, 1], 0, 'planet'],
-  ['кольцо', '#e9eefb', [.9, .93, 1], [1, 1, 1], 0, 'ring'], ['пыль', '#ff896e', [1, .54, .43], [1, 1, 1], 0, 'dust']];   // «пыль»: #ff896e is #be482d after the inversion, and light enough for the windows, which stay dark
+  ['кольцо', '#e9eefb', [.9, .93, 1], [1, 1, 1], 0, 'ring'], ['пыль', '#ff896e', [1, .54, .43], [1, 1, 1], 0, 'dust']];   // «пыль»: #ff896e is #be482d after the inversion; the windows have that one at once (light.js)
 // the 7th item: the colours of the levels of «подсветка» (rail.js), outermost first; a theme without its own takes the palette of the mock-up
 for (const t of THEMES) if (!t[6]) t[6] = ['#4fd1c5', '#6aa8ff', '#b48cff', '#ffa04a'];
 // the 8th item: the tone of the scene behind the code, left: at the top, the middle and the bottom of the window (measured on the screen); the spot under the tree of functions has it
@@ -145,7 +145,7 @@ function glScene(name) {
   if (name === scene) return;
   const p = glProgram(name); if (!p) return name === 'matter' ? undefined : glScene('matter');
   prog = p; scene = name; gl.useProgram(p); document.documentElement.dataset.scene = name; if (SC().own) document.documentElement.dataset.own = ''; else delete document.documentElement.dataset.own;
-  document.documentElement.toggleAttribute('data-light', !!SC().light);
+  document.documentElement.toggleAttribute('data-light', !!SC().light); lightWindows(!!SC().light, LT_WIN);
   const u = k => gl.getUniformLocation(p, k); uR = u('R'); uT = u('T'); uB = u('B'); uS = u('S'); uE = u('E'); uC = u('C'); uM = u('M'); uQ = u('Q'); uF = u('F'); uL = u('L'); uV = u('V');
   if (glSized) glUniforms();
 }

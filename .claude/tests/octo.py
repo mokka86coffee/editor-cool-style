@@ -174,8 +174,8 @@ with browser() as br:
     th = ev(pg, 'THEMES.length'); tf = []; cols = []
     for i in range(th):
         ev(pg, f"setTheme({i})"); time.sleep(.3); ev(pg, "ocFresh()")
-        ok = ev(pg, """(() => { const C = rdColors(), r = rdRGB(C.M); return oc.cols.dir === r && $('oc').style.getPropertyValue('--ocA') === r && $('oc').style.getPropertyValue('--ocM') === C.M; })()""")
-        check(f'theme {i + 1}: the octopus takes the radar colour of the theme', ok, ev(pg, "[oc.cols.dir, rdColors().M]"))
+        ok = ev(pg, """(() => { const L = SC().light, C = L ? { M: SC().lamps.M } : rdColors(), r = L ? LT_ACC.join() : rdRGB(C.M); return oc.cols.dir === r && $('oc').style.getPropertyValue('--ocA') === r && $('oc').style.getPropertyValue('--ocM') === C.M; })()""")
+        check(f'theme {i + 1}: the octopus takes the radar colour of the theme (the light one: the accent)', ok, ev(pg, "[oc.cols.dir, rdColors().M]"))
         cols.append(ev(pg, "oc.cols.dir"))
         c = ev(pg, CENTRE); shot(pg, f'theme{i}.png', {'x': c[0] - 330, 'y': c[1] - 300, 'width': 660, 'height': 600}); tf.append(f'theme{i}.png')
     check('the octopus colour changes with the theme (лёд ≠ маяк)', len(set(cols)) > 1, cols)

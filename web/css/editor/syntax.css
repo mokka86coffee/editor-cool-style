@@ -9,17 +9,30 @@
 [data-syn="6"] { --sx: #b8bdd2; --sk: #98a4ff; --sf: #ffffff; --sd: #ffc79a; --sp: #ff8fab; --st: #d3b8ff; --sq: #86c8ff; --sv: #dfe3ff; --ss: #ffaebd; --sn: #ffd28a; --sc: #6a7394; --so: #9fb0e8; --sb0: #ffd28a; --sb1: #ff8fab; --sb2: #98a4ff; --sz: #858dad; }   /* полночь и роза */
 [data-syn="7"] { --sx: #bac3ae; --sk: #a5dc6c; --sf: #fbfde9; --sd: #f2c572; --sp: #f0926e; --st: #6fd0b2; --sq: #5fb89a; --sv: #dfe9c8; --ss: #d6cf86; --sn: #ffb074; --sc: #6d7b65; --so: #8fc7a0; --sb0: #f2c572; --sb1: #6fd0b2; --sb2: #a5dc6c; --sz: #8b957d; }   /* мох */
 [data-syn="8"] { --sx: #c4bcb5; --sk: #ff8a50; --sf: #fff6e6; --sd: #ffd28c; --sp: #ff7d78; --st: #ffc95f; --sq: #e8a0c0; --sv: #eee0d2; --ss: #a3c8e2; --sn: #ffb35c; --sc: #7d7066; --so: #c9a78f; --sb0: #ffc95f; --sb1: #ff7d78; --sb2: #a3c8e2; --sz: #968a82; }   /* раскалённый металл */
-html.syn-deep #hl { color: var(--sx); }
-html.syn-deep :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .x { color: var(--sx); }
-html.syn-deep :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .k { color: var(--sk); font-style: italic; }
-html.syn-deep :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .t2 { color: var(--st); }
-html.syn-deep :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .t { color: var(--sq); }
+html:is(.syn-deep, [data-light]) #hl { color: var(--sx); }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .x { color: var(--sx); }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .k { color: var(--sk); }
+html.syn-deep :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .k { font-style: italic; }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .t2 { color: var(--st); }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .t { color: var(--sq); }
 /* the marks of a name after a dot (memberMark in languages.js): .mb the last of a chain, .mi inside it, .mc a call the chain goes on after. A call stays a call, also the last one (.f2.mb): that rule comes later */
-html.syn-deep :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) :is(.v, .mb, .mi) { color: var(--sv); font-style: normal; }
-html.syn-deep :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) :is(.f2, .mc) { color: var(--sf); font-style: normal; }
-html.syn-deep :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .s { color: var(--ss); }
-html.syn-deep :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) :is(.n, .u) { color: var(--sn); }
-html.syn-deep :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .c { color: var(--sc); }
-html.syn-deep :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) :is(.o, .p) { color: var(--so); }
-html.syn-deep :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .o { text-shadow: inherit; }
-html.syn-deep :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .o.br { color: var(--sz); }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) :is(.v, .mb, .mi) { color: var(--sv); font-style: normal; }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) :is(.f2, .mc) { color: var(--sf); font-style: normal; }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .s { color: var(--ss); }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) :is(.n, .u) { color: var(--sn); }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .c { color: var(--sc); }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) :is(.o, .p) { color: var(--so); }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .o { text-shadow: inherit; }
+html:is(.syn-deep, [data-light]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .o.br { color: var(--sz); }
+/* a light scene (html[data-light], own.css): #ed is brightened by 1.3 and inverted there, and pale colours made for the dark all end in the same near black. So palettes 1–8 have a second set:
+   dark clear tones on the screen, written here as they are before the inversion; the same rules above put them on the words (in this scene for the first three palettes too). The ninth has no second set: the owner keeps it as it is.
+   A tone darker than about a third cannot be saturated after the turn of the hue: no pure dark red or blue here */
+html[data-light]:not([data-syn]) { --sx: #8a9295; --sk: #c46e5d; --sf: #aeb2b4; --sd: #aeb2b4; --sp: #8a9295; --st: #74809d; --sq: #74809d; --sv: #8a9295; --ss: #598879; --sn: #9b7233; --sc: #606a68; --so: #6d7778; --sb0: #aeb2b4; --sb1: #c46e5d; --sb2: #598879; --sz: #6d7778; }   /* гравировка: красные ключевые слова и зелёные строки образца */
+html[data-light][data-syn="1"] { --sx: #89959a; --sk: #379096; --sf: #abb3b6; --sd: #5d84bd; --sp: #4e837a; --st: #5d84bd; --sq: #5d84bd; --sv: #647e77; --ss: #9c773e; --sn: #b9694c; --sc: #5b656c; --so: #7b77bd; --sb0: #abb3b6; --sb1: #5d84bd; --sb2: #379096; --sz: #6d7778; }   /* гравировка+ */
+html[data-light][data-syn="2"] { --sx: #869298; --sk: #5386c2; --sf: #aeb4b7; --sd: #2f86a1; --sp: #687f91; --st: #2f86a1; --sq: #2f86a1; --sv: #687f91; --ss: #93742f; --sn: #c16c49; --sc: #5e686d; --so: #897037; --sb0: #aeb4b7; --sb1: #5386c2; --sb2: #8a6d1e; --sz: #6c767c; }   /* янтарь и лёд */
+html[data-light][data-syn="3"] { --sx: #868b94; --sk: #a56cbf; --sf: #5782be; --sd: #9d6e2e; --sp: #be6b74; --st: #8c7328; --sq: #358893; --sv: #a4a9b2; --ss: #53823c; --sn: #b26d34; --sc: #5d626a; --so: #358893; --sb0: #8c7328; --sb1: #a56cbf; --sb2: #5782be; --sz: #747a85; }   /* сирень */
+html[data-light][data-syn="4"] { --sx: #808d92; --sk: #348e67; --sf: #9fb0ad; --sd: #3984a9; --sp: #b5658a; --st: #8570ba; --sq: #6778b9; --sv: #899b98; --ss: #4f83b5; --sn: #ac6a3a; --sc: #546366; --so: #368b91; --sb0: #348e67; --sb1: #8570ba; --sb2: #b5658a; --sz: #607277; }   /* полярное сияние */
+html[data-light][data-syn="5"] { --sx: #8c8c85; --sk: #9b7648; --sf: #b2a9a0; --sd: #907024; --sp: #b16e52; --st: #8b7938; --sq: #627d65; --sv: #9e9386; --ss: #398b80; --sn: #b9694d; --sc: #5b635d; --so: #4c7c74; --sb0: #907024; --sb1: #b16e52; --sb2: #398b80; --sz: #676f69; }   /* медь и патина */
+html[data-light][data-syn="6"] { --sx: #878b9e; --sk: #7379bd; --sf: #afb2c3; --sd: #a66831; --sp: #b5677b; --st: #8f6fb4; --sq: #4684b7; --sv: #959bb6; --ss: #b56881; --sn: #927028; --sc: #5c6173; --so: #6a7aab; --sb0: #927028; --sb1: #b5677b; --sb2: #7379bd; --sz: #6a7089; }   /* полночь и роза */
+html[data-light][data-syn="7"] { --sx: #858c7c; --sk: #637f27; --sf: #a7ad9e; --sd: #957029; --sp: #b56b4f; --st: #3d9079; --sq: #47836c; --sv: #899477; --ss: #8e762f; --sn: #b96c44; --sc: #5a6354; --so: #528061; --sb0: #957029; --sb1: #3d9079; --sb2: #637f27; --sz: #6c7463; }   /* мох */
+html[data-light] :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick) .k.mi { color: var(--sv); }   /* over the marks of palettes 2 and 3 in code.css */

@@ -11,16 +11,20 @@ html[data-own-row] #tag .c { font-size: 10px; line-height: 15px; letter-spacing:
 html[data-own-row] .gitmark { transform: translateY(-50%); }
 html[data-own-row] .gitmark:not(:hover):not(:focus-visible) { border-color: color-mix(in srgb, var(--hot) 45%, transparent); background: rgba(13,19,21,.72); }
 
-/* ---------- a light scene (SC().light, «пыль»): the main screen is drawn for a dark ground and inverted whole, each layer by itself, the hue turned back; the object, its ground and the windows are not, the scene's canvases are drawn in ink at once (ink, stage.js), the lights of the changed files in colours of their own (SC().lamps, radar.js) ---------- */
+/* ---------- a light scene (SC().light, «пыль»): the main screen is drawn for a dark ground and inverted whole, each layer by itself, the hue turned back; the object, its ground and the windows (light.js) are not, the scene's canvases are drawn in ink at once (ink, stage.js), the lights of the changed files in colours of their own (SC().lamps, radar.js) ---------- */
 html[data-light] .hero { background: #dfe3e2; }
-html[data-light] .hero > :not(#gl, #own, #dg, #hud, #fl, #rdC, #rdH, #rd, #cm, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket), html[data-light] #rd > :not(#rdBc) { filter: invert(1) hue-rotate(180deg); }
+html[data-light] .hero > :not(#gl, #own, #dg, #hud, #fl, #rdC, #rdH, #rd, #cm, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq), html[data-light] #rd > :not(#rdBc) { filter: invert(1) hue-rotate(180deg); }
 html[data-light] .hero > :is(#ed, #term, #side) { filter: brightness(1.3) invert(1) hue-rotate(180deg); }   /* the text a step darker; its black shadow stays the light halo */
 /* folded, side.css leaves #side no layer, but the filter makes it one: without a number it lies under #rdC, and the gear and the tabs are not reached. Its empty box lets the mouse through to the fold column */
 html[data-light]:not(.side-open, .side-pin, .edfull) #side { z-index: 6; pointer-events: none; }
 html[data-light]:not(.side-open, .side-pin, .edfull, .dg-show, .rp-show) #side > :is(#sideStar, #tabs) { pointer-events: auto; }
 html[data-light] #rdLabs { z-index: 3; }   /* the same for the plates of the files: the filter shuts their own 3 (radar.css) inside #rdLabs, and without a number it lies under #rdC */
 html[data-light] .hero > #ring:is(#ring) { filter: hue-rotate(var(--rdh, 0deg)) invert(1) hue-rotate(180deg); }   /* only the project's name is left in it; over the radar's own turn of the hue (radar.css) */
-html[data-light] :is(#pal, #cm, #oc) { background-color: rgba(7,11,16,.9); }   /* their own dark thins out to the edges, and the light page would show through the words */
+/* the windows: their light colours are made from their own rules (light.js); here only what differs. Under a window without a box the page fades into a light veil, not into the dark */
+html[data-light] :is(#pal, #cm, #oc) { background: radial-gradient(70% 70% at 50% 40%, rgba(232,235,234,.97), rgba(226,230,229,.9)); }
+html[data-light] #ses.ask { background: rgba(226,230,229,.88); } html[data-light] #uiErr { background: rgba(226,230,229,.5); }
+html[data-light] #fpsMeter { color: #4a5a60 !important; }
+html[data-light] #cmp { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(238,241,239,.96); box-shadow: inset 0 0 0 1px rgba(60,72,75,.22); }
 html[data-light] .hero > #ring.err:is(#ring) { filter: hue-rotate(-15deg) saturate(1.9) invert(1) hue-rotate(180deg); }   /* the error look (tabs-palette.css) under the same inversion: a brighter red than the accent */
 /* the accent is one, the red of the theme, where the dark themes have teal; every colour here is the one before the inversion */
 html[data-light] .hero > :is(.nav, #tag, .gitmark) { --teal: var(--hot); }
