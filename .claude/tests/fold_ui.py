@@ -1,0 +1,96 @@
+# З13, Ш5: folding by the mouse (js/editor/fold.js, fold-mark.js, css/editor/fold.css). Everything is done with a real mouse at what is on the screen.
+#   signs    — none without the mouse; over the ruler or the left edge of the code one at each line that opens a block of two lines or more, at the row of that line,
+#              clear of the change marks; the mouse coming and going paints no code;
+#   a click  — folds: the lines are gone, `⋯ n` after the header, the sign stays; a click on the sign or on `⋯ n` opens; one draw each;
+#   also     — an error inside, a file with a conflict, blocks one in another, another tab and back, a reload, a narrow window.
+#   python3 .claude/tests/fold_ui.py
+import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from beacon_test import *
+
+SRC = ''.join(f'''export function f{i}(a: number) {{
+  const s{i} = "{{ [ (";
+  if (a > {i}) {{
+    const u = a;
+    return u * {i};
+  }}
+  [1, 2].map(x => {{
+    return x;
+  }});
+  call{i}(a, {{ b: 1 }});
+  return s{i};
+}}
+''' for i in range(30))
+F = lambda i: 12 * i                                                                       # f(i) starts here (lines from 0); its `if` two lines below; the body of .map is one line: no sign
+BLOCK = "<<<<<<< HEAD\nconst ours = 1;\n=======\nconst theirs = 1;\n>>>>>>> feature\n"
+SIGNS = """() => [...document.querySelectorAll('#foldCol .fs')].map(e => { const r = e.getBoundingClientRect(), T = ta.getBoundingClientRect(), R = edBody.getBoundingClientRect(), m = (r.top + r.bottom) / 2;
+  return { line: lineOf(Math.floor((m - T.top) / LH)), off: Math.abs((m - T.top) / LH % 1 - .5) * LH, shut: e.classList.contains('shut'), x: (r.left + r.right) / 2, y: m, gap: T.left - r.right, left: r.left - R.left, seen: m > R.top && m < R.bottom }; })"""
+PLATE = """i => { const e = hl.children[rowOf(i) - hlTop], p = e && e.querySelector('.fold-n'); if (!p) return null; const r = p.getBoundingClientRect(), t = document.createRange(); t.selectNodeContents(e.firstChild);
+  return { txt: getComputedStyle(p, '::before').content.replace(/^"|"$/g, '').replace('" attr(data-n) "', p.dataset.n), n: p.dataset.n, cls: p.className, x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, h: e.offsetHeight, row: e.textContent }; }"""
+d = project({'a.ts': SRC, 'b.ts': 'const b = 1;\n', 'w.ts': 'const long = (' + ', '.join(f'argument{i}: number' for i in range(40)) + ') => {\n  one();\n  two();\n};\n', 'c.ts': SRC + BLOCK}, git=True); srv = start(build(), d, cwd=REPO)
+open(os.path.join(d, 'a.ts'), 'w').write(SRC.replace('const u = a;', 'const u = a + 0;', 1))
+with browser() as br:
+    pg = page(br, srv.url); ready(pg); open_file(pg, 'b.ts'); open_file(pg, 'a.ts'); time.sleep(.8); pg.focus('#ta'); pg.evaluate(WRAP); js = pg.evaluate; LH = js('LH')
+    fr = lambda n=4: js(FRAMES, n); folds = lambda: js("() => FOLD.list.map(b => [b.a, b.n])"); text0 = js("ta.value")
+    signs = lambda: {s['line']: s for s in js("() => document.getElementById('foldCol') ? (" + SIGNS + ")() : []")}
+    plate = lambda i: js(PLATE, i)
+    def over(x=-20): b = js("() => { const r = ta.getBoundingClientRect(), q = edBody.getBoundingClientRect(); return [r.left, q.top]; }"); pg.mouse.move(b[0] + x, b[1] + 60); fr()
+    def away(): b = js("() => { const r = ta.getBoundingClientRect(), q = edBody.getBoundingClientRect(); return [r.left, q.top]; }"); pg.mouse.move(b[0] + 300, b[1] + 60); fr()
+    def draws(f): fr(); js("() => { __d.length = 0; }"); f(); time.sleep(.12); fr(6); return js("__d")
+    def click(p): pg.mouse.move(p['x'], p['y']); fr(); return draws(lambda: pg.mouse.click(p['x'], p['y']))
+    LOOK = "() => [hl.innerHTML, document.getElementById('nums').innerHTML, edIn.style.height, edIn.scrollWidth]"
+
+    # ---- without the mouse, over the strip, away again ----
+    away(); was = js(LOOK); check('no sign without the mouse', signs() == {} and js("!!document.getElementById('foldCol')"))
+    n = draws(over); s = signs(); shown = js("() => [lineOf(hlTop), lineOf(hlTop + hl.children.length - 1)]")
+    if not check('the mouse over the ruler: the signs come', len(s) > 3, s): done()
+    want = [i for k in range(30) for i in (F(k), F(k) + 2) if shown[0] <= i <= shown[1]]
+    check('at each line that opens a block of two lines or more, and at no other', sorted(s) == want, [sorted(s), want])
+    check('each at the middle of its row', all(q['off'] < 1 for q in s.values()), [q['off'] for q in s.values()])
+    check('left of the code, clear of the change marks, inside the strip', all(q['gap'] >= 0 and q['left'] >= 0 for q in s.values()), list(s.values())[:1])
+    check('the mouse coming over the strip paints no code', n == [], n); check('and changes nothing in it', js(LOOK) == was)
+    n = draws(lambda: over(5)); check('the left edge of the code: the signs stay, no draw', sorted(signs()) == want and n == [], n)
+    n = draws(away); check('the mouse away: no sign, no draw', signs() == {} and n == [], n)
+
+    # ---- a click on the sign ----
+    over(); n = click(signs()[F(1)]); check('a click folds the block', folds() == [[F(1), 10]], folds()); check('one draw', len(n) == 1, n)
+    p = plate(F(1)); check('`⋯ 10` stands after the header', p and p['n'] == '10' and '⋯' in p['txt'], p); check('it is no part of the text of the row, the row is as high as before', p and p['row'] == f'export function f1(a: number) {{' and abs(p['h'] - LH) < 1, p)
+    check('the next row is the closing bracket', js("i => hl.children[rowOf(i) + 1 - hlTop].textContent", F(1)) == '}' and js("ta.value") == text0)
+    away(); s = signs(); check('the sign of the folded block stays without the mouse, in another state', sorted(s) == [F(1)] and s[F(1)]['shut'], s)
+    n = click(s[F(1)]); check('a click on it opens, one draw', folds() == [] and len(n) == 1, [folds(), n]); away(); check('all is as before', js("hl.querySelector('.fold-n')") is None and signs() == {} and js("edIn.style.height") == was[2])
+
+    # ---- the plate ----
+    over(); click(signs()[F(1)]); js("() => { ta.focus(); ta.setSelectionRange(3, 3); draw(); }"); p = plate(F(1)); pg.mouse.move(p['x'], p['y']); pg.mouse.move(p['x'] + 1, p['y']); fr(); check('the hand over the plate', js("ta.classList.contains('on-fold')"))
+    n = draws(lambda: pg.mouse.click(p['x'], p['y'])); check('a click on the plate opens, one draw, the caret stays', folds() == [] and len(n) == 1 and js("[ta.selectionStart, ta.selectionEnd]") == [3, 3], [folds(), n, js("[ta.selectionStart, ta.selectionEnd]")])
+    pg.mouse.move(p['x'] + 1, p['y'] + 2); fr(); check('no hand after it', not js("ta.classList.contains('on-fold')"))
+    over(); click(signs()[F(1)]); p = plate(F(1)); pg.mouse.dblclick(p['x'], p['y']); fr(); check('a double click: the same, no word is selected', folds() == [] and js("ta.selectionStart === ta.selectionEnd"), folds())
+    js("() => document.activeElement.blur()"); over(); n = click(signs()[F(1)]); check('without the caret in the code: folds with one draw too', folds() == [[F(1), 10]] and len(n) == 1, [folds(), n]); click(signs()[F(1)]); pg.focus('#ta')
+
+    # ---- one in another ----
+    over(); click(signs()[F(1) + 2]); check('the inner block', folds() == [[F(1) + 2, 2]], folds()); click(signs()[F(1)]); check('the outer one takes it in', folds() == [[F(1), 10]], folds())
+    click(signs()[F(1)]); check('the outer one opened: the inner one is open', folds() == [], folds())
+
+    # ---- an error inside ----
+    ERR = "([l, sev]) => { cur.dg = { text: ta.value, mtime: 0, ts: l.map(i => ({ line: i + 1, col: 3, endLine: i + 1, endCol: 6, sev, code: '1', msg: 'wrong' })), lint: [], edit: -1, at: 0, by: null }; dgIndex(cur.dg); draw(); }"
+    over(); click(signs()[F(1)]); click(signs()[F(2)]); away(); js(ERR, [[F(1) + 3], 'error']); fr()
+    check('an error inside: a class on the plate and on the sign', 'er' in plate(F(1))['cls'].split() and js("document.querySelectorAll('#foldCol .fs.er').length") == 1, plate(F(1))); check('none on the block without one', plate(F(2))['cls'] == 'fold-n', plate(F(2)))
+    js(ERR, [[F(1) + 3], 'warn']); fr(); check('a warning: its own class', 'wr' in plate(F(1))['cls'].split(), plate(F(1)))
+    js("() => { cur.dg = null; draw(); }"); fr(); check('the error is gone: so is the class', plate(F(1))['cls'] == 'fold-n' and js("document.querySelectorAll('#foldCol .er, #foldCol .wr').length") == 0)
+
+    # ---- another tab and back; a file with a conflict ----
+    keep = folds(); open_file(pg, 'b.ts'); fr(); check('another file: no sign of this one', signs() == {} and folds() == []); open_file(pg, 'a.ts'); fr(); check('back: folded as it was', folds() == keep and len(keep) == 2 and sorted(signs()) == [F(1), F(2)] and plate(F(1)) is not None, folds())
+    open_file(pg, 'w.ts'); fr(); over(); click(signs()[0]); p = plate(0); r = js("() => { const q = edBody.getBoundingClientRect(); return [q.left, q.right]; }")
+    if check('a header longer than the field: the plate stands at its right edge, in view', p and r[0] < p['x'] < r[1] - 10, [p and p['x'], r]): pg.mouse.click(p['x'], p['y']); fr(); check('and a click on it opens', folds() == [], folds())
+    open_file(pg, 'c.ts'); fr(); over(); check('a file with a conflict: no signs', signs() == {}, signs()); check('nor does it fold', js("() => foldToggle(0)") is False and folds() == [])
+    open_file(pg, 'a.ts'); fr(); check('folded before the conflict', len(folds()) == 2)
+    js("t => { ta.value = ta.value + t; rescan(); draw(); }", BLOCK); time.sleep(.2); fr(); over(); r = js("() => [cfBlocks().length, hl.querySelectorAll('.fold-n').length, hl.children[Math.min(13, hl.children.length - 1)].textContent]")
+    check('the conflict comes: all is opened, no signs', folds() == [] and signs() == {} and r[:2] == [1, 0] and 'const s1' in r[2], [folds(), r])
+    js("t => { ta.value = t; rescan(); draw(); }", text0); fr(); over(); check('the conflict is gone: the signs are back', len(signs()) > 3)
+
+    # ---- scrolled, narrow, after a reload ----
+    js("() => { edBody.scrollTop = 130 * LH; }"); fr(6); s = signs(); check('scrolled under the mouse: the signs of the new lines', all(q['off'] < 1 for q in s.values()) and all(i % 12 in (0, 2) for i in s) and min(s) > 100, sorted(s))
+    pg.set_viewport_size({'width': 800, 'height': 900}); time.sleep(.5); js("() => { edBody.scrollTop = 0; draw(); }"); over(-11); s = signs(); q = s.get(F(1))
+    if check('a narrow window: the sign is in the margin', q and q['gap'] >= 0 and q['left'] >= 0, q): click(q); check('and folds', folds() == [[F(1), 10]], folds())
+    pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.4)
+    pg.reload(); ready(pg); open_file(pg, 'a.ts'); time.sleep(.5); check('a reload forgets the folded', js("() => FOLD.list.length") == 0 and js("cur.folds.length === 0"))
+    check('a clean console', not pg.errs, pg.errs[:3])
+stop(srv); done()

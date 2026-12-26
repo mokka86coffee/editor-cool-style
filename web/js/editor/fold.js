@@ -7,7 +7,8 @@
 // Beside a and n a block keeps where its hidden text is in doc: s — the offset of the first hidden line, len — its length, the last line break
 // included; so s - 1 is the end of the header and s + len the start of the row after the block. The list is the `folds` of the document d on
 // screen (docs.js), a new array at every change; foldDoc of a document out of sight is the text its folds were counted for.
-// Only foldToggle folds, and nothing on the page calls it yet (Ш5 of the plan, Документация/Архитектура/Сворачивание кода — план.md). A layer over the
+// Only foldToggle folds; the signs and the plates a mouse presses are in fold-mark.js. A file with a merge conflict is never folded: foldToggle refuses, and
+// cfBlocks (tools/conflict.js) opens all when the blocks come. The plan: Документация/Архитектура/Сворачивание кода — план.md. A layer over the
 // code stands at rowOf(line) * LH and reads the line under the mouse by lineOf; one that keeps its place has FOLD.ver in its key. Loaded before view.js,
 // whose draw() asks for the rows, and before conflict.js, which puts its own `value` over the one of here.
 const FOLD = { list: [], ver: 0, doc: '', nat: '', moves: 0, d: null };
@@ -69,17 +70,19 @@ function foldCarry() {
 }
 // ---- folding ----
 const foldAt = i => FOLD.list.find(b => b.a === i) || null;
-function foldEnd(i) {                                                                      // the line that closes the last bracket line i leaves open; -1: no such bracket, no pair, or nothing between
-  const st = []; for (const [, c] of bmLine(i)) if ('([{'.includes(c)) st.push(c); else if (BM_MATE[c] === st[st.length - 1]) st.pop();
+// the line that closes the last bracket line i leaves open; -1: no such bracket, no pair, or nothing between. far: how many lines to look through; the
+// pair not met in them is taken to be there, and the answer is the last of them
+function foldEnd(i, far = Infinity) {
+  const v = ta.value, st = []; for (const [, c] of bmLine(i, v)) if ('([{'.includes(c)) st.push(c); else if (BM_MATE[c] === st[st.length - 1]) st.pop();
   const o = st.pop(), z = BM_MATE[o]; if (!o) return -1;
-  for (let j = i + 1, d = 1; j < nLines; j++) for (const [, c] of bmLine(j)) if (c === o) d++; else if (c === z && !--d) return j > i + 1 ? j : -1;
-  return -1;
+  for (let j = i + 1, d = 1, m = Math.min(nLines, i + far); j < m; j++) for (const [, c] of bmLine(j, v)) if (c === o) d++; else if (c === z && !--d) return j > i + 1 ? j : -1;
+  return i + far < nLines ? i + far : -1;
 }
 // folds the block of line i, or opens it. Folded blocks inside go from the list: opened again, the outer one shows them open. The caret goes from
 // the hidden lines to the end of the header. The answer: whether anything changed
 function foldToggle(i) {
   foldCarry(); const b = foldAt(i); if (b) { foldOpen(b.s, b.s); draw(); return true; }
-  if (!cur || i < 0 || i >= nLines || FOLD.list.some(b => i > b.a && i <= b.a + b.n)) return false;
+  if (!cur || cfBlocks().length || i < 0 || i >= nLines || FOLD.list.some(b => i > b.a && i <= b.a + b.n)) return false;
   const e = foldEnd(i); if (e < 0) return false;
   const doc = ta.value, sel = [ta.selectionStart, ta.selectionEnd], dir = ta.selectionDirection, nb = { a: i, n: e - i - 1, s: starts[i + 1], len: starts[e] - starts[i + 1] };
   FOLD.d = cur; foldList([...FOLD.list.filter(b => b.a < i || b.a >= e), nb].sort((x, y) => x.a - y.a)); FOLD.doc = doc;
@@ -93,7 +96,7 @@ function foldOpen(p, q) {                                                       
 // after. The browser takes the box as it is after `beforeinput`, so the edit itself needs no repeating; document.execCommand sends no such event,
 // so insert() (typing.js) calls it too
 function foldTouch() { if (FOLD.list.length) foldOpen(ta.selectionStart - 1, ta.selectionEnd + 1); }
-// a word, a line, a replacement by the browser (the spelling), a composition: how far it goes is not known here, in Safari a word may end over the seam. All is opened
+// All is opened: also when a conflict comes. A word, a line, a replacement by the browser (the spelling), a composition: how far it goes is not known here, in Safari a word may end over the seam
 function foldAll() { if (FOLD.list.length) foldOpen(0, Infinity); }
 ta.addEventListener('beforeinput', e => {
   if (!FOLD.list.length || e.inputType.startsWith('history')) return;

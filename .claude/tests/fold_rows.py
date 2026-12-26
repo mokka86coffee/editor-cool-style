@@ -20,7 +20,7 @@ SRC = ''.join(f'''export function f{i}(a: number) {{
 }}
 ''' for i in range(60)) + 'const last = 1;'                                                  # 11 lines each: f(i) starts at line 11 * i, 661 lines
 F = lambda i: 11 * i
-CODE = "const code = e => e.innerHTML.replace(/<i><\\/i>/g, '').replace(/ bm\\b/g, ''); "
+CODE = "const code = e => e.innerHTML.replace(/<i><\\/i>/g, '').replace(/<em class=.fold-n[^>]*><\\/em>/g, '').replace(/ bm\\b/g, ''); "
 REF = "async () => { " + CODE + """const out = {}; for (let y = 0; y <= nLines * LH; y += 16 * LH) { edBody.scrollTop = y; draw(); [...hl.children].forEach((e, i) => { out[hlTop + i] = code(e); }); } return window.__ref = out, Object.keys(out).length; }"""
 # what is wrong on the screen now. NAT: the lines of the box; the rows are found by their place on the screen, not by hlTop
 LOOK = "() => { " + CODE + """const bad = [], NAT = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').get.call(ta).split('\\n'), DOC = ta.value.split('\\n');

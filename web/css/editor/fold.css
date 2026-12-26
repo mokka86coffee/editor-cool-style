@@ -1,0 +1,20 @@
+/* code folding (js/editor/fold-mark.js): the signs at the right end of the ruler and the plate after a folded header. Nothing here moves by itself: a sign comes
+   and changes its state once, by opacity and transforms. --u: 1/24 of the line height, as in the ruler (code.css); the dark disc under a sign puts out the tick there */
+#foldCol { --u: calc(var(--lh, 18px) / 24); position: absolute; left: calc(-1 * var(--gut, 22px)); top: 0; bottom: 0; width: var(--gut, 22px); user-select: none; -webkit-user-select: none; }
+#foldCol .fs { position: absolute; top: 0; right: calc(var(--u) * 1); width: calc(var(--u) * 25); height: var(--lh, 18px); cursor: var(--mcp, pointer); color: color-mix(in srgb, var(--hot) 60%, #b9ccd4);
+  background: radial-gradient(circle at 50% 50%, #05080d 36%, rgba(5,8,13,0) 68%); animation: foldin .16s ease-out; }
+@keyframes foldin { from { opacity: 0; } }
+#foldCol svg { display: block; width: 100%; height: 100%; overflow: visible; opacity: .8; transition: transform .18s, opacity .18s; }
+#foldCol .fs:hover svg { transform: scale(1.18); opacity: 1; }
+#foldCol .shut { color: var(--hot); background: radial-gradient(circle at 50% 50%, color-mix(in srgb, currentColor 38%, #05080d) 0, rgba(5,8,13,.75) 46%, rgba(5,8,13,0) 70%); } #foldCol .shut svg { opacity: 1; }
+#foldCol .shut.er, #hl .fold-n.er { color: rgb(255,118,92); } #foldCol .shut.wr, #hl .fold-n.wr { color: rgb(255,206,84); }
+#foldCol svg * { transform-box: view-box; transform-origin: 50% 50%; transition: transform .2s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+#foldCol .fz { fill: currentColor; opacity: 0; transform: scale(.2); } #foldCol .shut .fz { opacity: 1; transform: none; }
+.i1 .fq { fill: none; stroke: currentColor; stroke-width: 1.3px; vector-effect: non-scaling-stroke; } .i1 .shut .fq { transform: rotate(-24deg) scale(1.6, .36); }
+.i2 :is(.fu, .fw) { fill: currentColor; } .i2 .shut .fu { transform: translateY(3.7px); } .i2 .shut .fw { transform: translateY(-3.7px); }
+.i3 :is(.fu, .fw) { fill: none; stroke: currentColor; stroke-width: 1.3px; vector-effect: non-scaling-stroke; stroke-linecap: round; } .i3 .fu { transform: translateX(-1.5px); } .i3 .fw { transform: translateX(1.5px); } .i3 .shut :is(.fu, .fw) { transform: none; }
+/* the plate: as high as the row, so the row does not grow; after a header longer than the field it stays at the right edge of it (sticky); its words are here and not in the row, whose text is that of the line */
+#hl .fold-n { position: sticky; right: 6px; display: inline-flex; align-items: center; vertical-align: top; height: var(--lh, 18px); margin-left: 1ch; font-style: normal; color: var(--hot); }
+#hl .fold-n::before { content: "⋯ " attr(data-n); padding: 0 .75em; font: 400 .88em/1.5 var(--mono); letter-spacing: .04em; border-radius: 1em; background: color-mix(in srgb, currentColor 13%, #05080d); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 42%, transparent); text-shadow: none; }
+#ta.on-fold { cursor: var(--mcp, pointer); }
+@media (prefers-reduced-motion: reduce) { #foldCol .fs { animation: none; } #foldCol svg, #foldCol svg * { transition: none; } }

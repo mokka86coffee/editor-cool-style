@@ -41,7 +41,7 @@ function cfBlocks() {                                                           
   if (cf.dirty) {
     cf.dirty = false; cf.set = null; cf.ver++; cf.blocks = cfScan(ta.value);
     if ((cur.cfN || 0) !== cf.blocks.length) { cur.cfT = null; cur.cfN = cf.blocks.length; cf.tabs = true; }
-    cfWire(cf.blocks.length > 0);
+    cfWire(cf.blocks.length > 0); if (cf.blocks.length && FOLD.list.length) { foldAll(); queueDraw(); }   // a file with a conflict is not folded: the places here are lines, not rows (editor/fold.js)
   }
   return cf.blocks;
 }

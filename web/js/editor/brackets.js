@@ -13,14 +13,14 @@
 const BM_MAX = 20000, BM_MATE = { '(': ')', '[': ']', '{': '}', ')': '(', ']': '[', '}': '{' };
 let bmStarts = null, bmAt = -1, bmLang = null, bmPair = null;                               // the text, caret and language of the last search, and its answer: [[line, col], [line, col]] or null
 let bmLines = new Map(), bmLinesLang = null;                                                // state + line text → bmCols, for the language it was read in
-function bmLine(i) {
+function bmLine(i, v = ta.value) {
   if (bmLinesLang !== lang || bmLines.size > 50000) { bmLines = new Map(); bmLinesLang = lang; }
-  const v = ta.value, k = states[i] + ':' + v.slice(starts[i], i + 1 < nLines ? starts[i + 1] - 1 : v.length);
-  let r = bmLines.get(k); if (!r) bmLines.set(k, r = bmCols(i));
+  const k = states[i] + ':' + v.slice(starts[i], i + 1 < nLines ? starts[i + 1] - 1 : v.length);
+  let r = bmLines.get(k); if (!r) bmLines.set(k, r = bmCols(i, v));
   return r;
 }
-function bmCols(i) {                                                                       // [col, bracket] of the code in line i, left to right
-  const v = ta.value, l = v.slice(starts[i], i + 1 < nLines ? starts[i + 1] - 1 : v.length), h = paint(l, states[i], lang), out = [], re = /<[^>]*>|&[a-z#\d]+;/g;
+function bmCols(i, v) {                                                                    // [col, bracket] of the code in line i, left to right
+  const l = v.slice(starts[i], i + 1 < nLines ? starts[i + 1] - 1 : v.length), h = paint(l, states[i], lang), out = [], re = /<[^>]*>|&[a-z#\d]+;/g;
   let col = 0, last = 0, m;
   while ((m = re.exec(h))) {
     col += m.index - last; last = re.lastIndex;

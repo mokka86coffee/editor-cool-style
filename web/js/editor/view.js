@@ -164,7 +164,7 @@ function draw() {
     const i = lineOf(r), l = v.slice(starts[i], i + 1 < nLines ? starts[i + 1] - 1 : v.length), f = mk ? mk[i] | (i === nLines - 1 && mk[nLines] ? 8 : 0) : 0, on = i === ln;
     const cls = `l${on ? ' cur' : ''}${(i < dmA || i > dmB) && !(rb && RAIL.hd.has(i)) ? ' dm' : ''}${f & 2 ? ' mm' : f & 1 ? ' ma' : ''}`;
     const long = l.length > LONG ? longPiece(l) : '', nt = lv && lv.items.has(i + 1) ? liveNote(lv, i + 1) : '';
-    const tail = `${nt}${typeof spotsFor === 'function' ? spotsFor(i + 1, l, ln, nt) : ''}${on ? '<i></i>' : ''}${f & 4 ? '<s class="dl"></s>' : ''}${f & 8 ? '<s class="dl b"></s>' : ''}`;
+    const tail = `${FOLD.list.length ? foldTail(i) : ''}${nt}${typeof spotsFor === 'function' ? spotsFor(i + 1, l, ln, nt) : ''}${on ? '<i></i>' : ''}${f & 4 ? '<s class="dl"></s>' : ''}${f & 8 ? '<s class="dl b"></s>' : ''}`;
     const key = (long ? 'L' : states[i]) + '\0' + tail + '\0' + (long || l);
     let k = r - hlTop - (past ? d : 0);                                                      // the same line in the last draw: above the change by its number, below it moved by d
     if (!hlHas(k, p, key)) { k = r - hlTop - (past ? 0 : d); if (!hlHas(k, p, key)) k = -1; past = true; }
