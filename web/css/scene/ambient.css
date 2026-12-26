@@ -1,5 +1,7 @@
 /* now and then a phrase surfaces out of green glyphs in the background */
-#wake { position: absolute; z-index: 3; left: 21%; top: 61vh; pointer-events: none; white-space: nowrap; font: 400 clamp(17px, 1.95vw, 30px)/1 var(--mono); color: #3fae62; text-shadow: 0 0 7px #05080d, 0 0 2px #05080d; transition: opacity .6s; } #wake[hidden] { display: none; }
+#wake { position: absolute; z-index: 3; left: 21%; top: 61vh; pointer-events: none; white-space: nowrap; font: 400 clamp(17px, 1.95vw, 30px)/1 var(--mono); color: #3fae62; text-shadow: 0 0 7px #05080d, 0 0 2px #05080d; transition: opacity .6s;
+  contain: layout size; width: 33.8em; height: 1em; }   /* 26 cells of 1.3em (WAKE_LEN): the glyphs change 12 times a second, and their layout stays inside the line */
+#wake[hidden] { display: none; }
 #wake span { display: inline-block; width: 1.3em; text-align: center; opacity: 0; transition: opacity .5s; }
 #wake span.g { opacity: .44; } #wake span.h { opacity: .6; color: #7dff9a; } #wake span.on { opacity: .95; animation: wakeon 1.3s ease-out forwards; }
 @keyframes wakeon { from { color: #fff; text-shadow: 0 0 22px #7dff9a, 0 0 4px #fff; } to { color: #9dffb4; text-shadow: 0 0 14px rgba(125,255,154,.75); } }
