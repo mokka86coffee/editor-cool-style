@@ -116,7 +116,7 @@ const THEMES = [['маяк', '#ff9a3c', [1, .48, .14], [1, 1, 1], 0], ['лёд',
   ['янтарь', '#ffc94a', [1, .7, .16], [1.12, 1.02, .82], 16], ['пурпур', '#d58cff', [.72, .32, 1], [1.06, .92, 1.2], 248], ['уголь', '#ff5a5f', [1, .16, .12], [1.1, .92, .9], -28],
   ['космос', '#9fc4ff', [.3, .55, 1], [1, 1, 1], 190, 'space'], ['океан', '#ffd58a', [1, .84, .55], [1, 1, 1], 12, 'ocean'], ['гроза', '#bcd4ff', [1, .6, .28], [1, 1, 1], 0, 'storm'], ['планета', '#f3b46a', [1, .6, .24], [1, 1, 1], 0, 'planet'],
   ['кольцо', '#e9eefb', [.9, .93, 1], [1, 1, 1], 0, 'ring'], ['пыль', '#ff896e', [1, .54, .43], [1, 1, 1], 0, 'dust'],
-  ['оригами', '#ff927c', [1, .57, .49], [1, 1, 1], 0, 'origami']];   // the light themes: #ff896e is #be482d after the inversion, #ff927c is #b0402a; the windows have those at once (light.js)
+  ['оригами', '#ff927c', [1, .57, .49], [1, 1, 1], 0, 'origami', ['#ff927c', '#ad7c55', '#73866d', '#7e92a4']]];   // the light themes: #ff896e is #be482d after the inversion, #ff927c is #b0402a; the windows have those at once (light.js)
 // the 7th item: the colours of the levels of «подсветка» (rail.js), outermost first; a theme without its own takes the palette of the mock-up
 for (const t of THEMES) if (!t[6]) t[6] = ['#4fd1c5', '#6aa8ff', '#b48cff', '#ffa04a'];
 // the 8th item: the tone of the scene behind the code, left: at the top, the middle and the bottom of the window (measured on the screen); the spot under the tree of functions has it

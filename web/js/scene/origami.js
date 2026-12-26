@@ -91,4 +91,4 @@ function ogDraw(out, t, dt, sv) {
   out.drawImage(c, x, y, w, h);
 }
 // the box: how far a scrap gets, theme_origami.py looks at its edges through the whole hour; rdCol is the colour before the inversion
-const ORIGAMI = { fs: ORIGAMI_FS, own: 1, realT: 1, flat: 1, sharp: 1, gov: false, light: LIGHTS.origami, rdIn: 1.12, rdCol: '#ffb04a', lamps: { M: '#e8860c', A: '#0fa35a', D: '#d81e3c' }, tagX: 1.73, box: [2.55, 1.35, 2.5, 1.75], px: 2e6, draw: ogDraw, saved(sv) { ogAt = ogGather(sv); } };
+const ORIGAMI = { fs: ORIGAMI_FS, own: 1, realT: 1, flat: 1, sharp: 1, gov: false, light: LIGHTS.origami, disc: 'rgba(232,221,208,.88)', rdIn: 1.12, rdCol: '#ffb04a', lamps: { M: '#e8860c', A: '#0fa35a', D: '#d81e3c' }, tagX: 1.73, box: [2.55, 1.35, 2.5, 1.75], px: 2e6, draw: ogDraw, saved(sv) { ogAt = ogGather(sv); } };

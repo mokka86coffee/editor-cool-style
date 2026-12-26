@@ -27,6 +27,16 @@ with browser() as br:
     check('its row of LIGHTS is whole, the ground is its paper', row == [[], [], 'rgb(232, 221, 208)'], row)
     ink = ev(pg, "[ink('79,209,197'), ink('255,170,90')]"); a = [int(v) for v in ink[1].split(',')]
     check('the lines are warm ink, the warm accents stay apart', ink[0] == '75,64,56' and a[0] - a[2] > 80, ink)
+    time.sleep(1.6)   # the transitions of the colours
+    # the main screen: before the filter no colour of its layers is cold; the first palette is that of the mock-up as it comes out of the filter
+    cold = ev(pg, """(() => { const out = {}, add = (e, p, s) => { for (const m of s.matchAll(/rgba?\\(([^)]*)\\)/g)) { const [r, g, b, a = 1] = m[1].split(',').map(Number); if (a > .02 && b - r > 2) out[(e.id || e.className.baseVal || e.className || e.tagName) + ' ' + p] = m[0]; } };
+      for (const l of document.querySelectorAll('.hero > :not(canvas, ' + LT_WIN + ')')) for (const e of [l, ...l.querySelectorAll('*')]) { if (e.closest('#hl, #stick') || !e.getClientRects().length) continue; for (const q of ['', '::before', '::after']) { const s = getComputedStyle(e, q || null); if (q && s.content === 'none') continue;
+        add(e, q + 'color', s.color); add(e, q + 'ground', s.backgroundColor + s.backgroundImage.replace(/url\\([^)]*\\)/g, '')); for (const k of ['Top', 'Right', 'Bottom', 'Left']) if (parseFloat(s['border' + k + 'Width'])) add(e, q + 'border', s['border' + k + 'Color']); if (e instanceof SVGElement && !q) add(e, 'svg', s.fill + s.stroke); add(e, q + 'shadow', s.boxShadow + s.textShadow); } } return out; })()""")
+    check('the main screen: no cold colour in its layers', not cold, (len(cold), dict(list(cold.items())[:12])))
+    seen = lambda h: (lambda i: [round(min(255, max(0, 2 * (.213 * i[0] + .715 * i[1] + .072 * i[2]) - v))) for v in i])([255 - min(255, v * 1.3) for v in (map(int, re.findall(r'\d+', h)) if h[0] == 'r' else [int(h[j:j + 2], 16) for j in (1, 3, 5)])])
+    MOCK = {'--sx': '1f1814', '--sk': 'a33a25', '--ss': '47603f', '--sf': '2f4960', '--st': '654616', '--sn': '8a4a18', '--sc': '786a5e', '--so': '4b4038'}
+    ev(pg, 'setSyn(0)'); got = {k: seen(ev(pg, f"getComputedStyle(document.documentElement).getPropertyValue('{k}').trim()")) for k in MOCK}
+    check('the first palette: the colours of the mock-up', all(max(abs(v - int(MOCK[k][i:i + 2], 16)) for v, i in zip(c, (0, 2, 4))) <= 4 for k, c in got.items()), got)
     p = ev(pg, PIX + '([[W * .97, H * .4], [20, H * .5], [W * .3, H * .1], [bx + RAD * .3, by + RAD * 1.2]])')
     check('the paper: warm and light, the shadow under the ball', all(min(c) > 170 and 10 < c[0] - c[2] < 50 for c in p[:3]) and sum(p[3]) < sum(p[0]) - 100, p)
     check('the paper is drawn at the size of the window', ev(pg, '[glC.width, glC.height]') == ev(pg, '[Math.round(W * DPR), Math.round(H * DPR)]'), ev(pg, '[glC.width, W, DPR]'))

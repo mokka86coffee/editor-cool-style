@@ -8,6 +8,7 @@ const LT_WIN = '#cm, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #
 // On the screen as written here, but for those of css marked «before»: they stand in the layers own.css inverts, so they are the colours before the inversion
 //   acc   the accent, a triplet          red   an error, another red          tint   what near black turns into, as parts of white: the paper of the windows          shade   their shadow
 //   grid  the dots behind the git screen          oc   the ring of files (octo.js): a plain file, the way up          ink   not given: ink() of stage.js inverts the colour of a line; given («r,g,b»): every line is drawn in it
+//   warm  given (the accent before the inversion): the main screen gets twins too, and every cold colour written for the dark becomes a warm one (ltWarm); a scene without it only has its layers inverted
 //   css   the variables --lt-… of own.css, set on html while the scene is on
 const LIGHTS = {
   dust: {
@@ -20,12 +21,12 @@ const LIGHTS = {
     },
   },
   origami: {
-    acc: [176, 64, 42], red: '#c4123c', tint: [.93, .885, .835], shade: [58, 44, 34], grid: '110,90,74', oc: { file: '140,122,108', up: '50,40,34' }, ink: '75,64,56',
+    acc: [176, 64, 42], red: '#c4123c', tint: [.96, .915, .861], shade: [58, 44, 34], grid: '110,90,74', oc: { file: '140,122,108', up: '50,40,34' }, ink: '75,64,56', warm: [255, 146, 124],
     css: {
       paper: '#e8ddd0', veil: '240,231,220', 'veil-far': '234,223,210',
-      card: '243,235,225', line: '78,62,50', note: '#5c4d42', old: '#1c7a70',
+      card: '243,235,225', line: '78,62,50', note: '#5c4d42', old: '#47603f', wake: '#a3907f',
       full: '#20180e', pin: '#2b2115', 'pin-on': '#362a1c', rule: '255,146,124',
-      num: '190,165,140', strip: '#c6bbb3', term: '#99908a', cmd: '#b5b0ad',
+      num: '222,197,172', strip: '#c6bbb3', term: '#99908a', cmd: '#b5b0ad',
     },
   },
 };
@@ -46,23 +47,36 @@ function ltBack(c) {                                                            
   if (ltDot(c)) return c; if (ltTeal(c) || ltHot(c)) return LT.acc;
   const o = ltTurn(c, 1); return ltY(c) < 45 ? o.map((v, i) => ltFit(v * LT.tint[i])) : o;
 }
+// a warm scene, colours before the inversion: a greyish or bluish tone turns to brown of the same lightness, the darker the browner; clear greens, blues and reds stay, they mean something (added, a type, an error)
+function ltWarm(c) {
+  const y = ltY(c), k = Math.min(1, Math.max(0, (255 - y) / 130)); if (Math.max(...c) - Math.min(...c) >= 75 || c[0] - c[2] > 12) return c;
+  return [10, -1, -13].map(v => ltFit(y + v * k));
+}
+const ltGlow = c => Math.min(c[1], c[2]) - c[0] > 55 && Math.max(...c) - Math.min(...c) >= 75 && Math.abs(c[1] - c[2]) < 50 || c[1] > 235 && c[1] - Math.max(c[0], c[2]) > 60 || c.join() === '255,170,90';   // teal, the green of a screen, the orange of the menu
+function ltMain(prop, c) {                                                                 // the main screen of a warm scene: teal is the accent, near black the paper
+  if (LT_SYN.test(prop)) return c; if (ltGlow(c)) return LT.warm;
+  return ltY(c) < 30 && Math.max(...c) - Math.min(...c) < 25 ? [32, 24, 14] : ltWarm(c);
+}
 function ltColour(prop, c, a) {
+  if (LT.warm && !LT_SYN.test(prop)) c = ltY(c) >= 45 ? ltWarm(c) : Math.max(...c) - Math.min(...c) < 45 && c[0] <= c[2] ? Array(3).fill(ltFit(ltY(c))) : c;   // a dark one loses its blue: tint makes the paper of it
   if (LT_SYN.test(prop)) return [ltTurn(c, 1.3), a];                                        // to the letter what the editor shows
   if (prop === 'box-shadow') return ltY(c) < 45 ? [LT.shade, a * .28] : ltY(c) > 230 ? [c, a] : [ltBack(c), a * .5];
   if (/^(border|outline)/.test(prop)) return [ltBack(c), ltY(c) > 90 ? Math.min(1, a * 1.7) : a];
   return [/^background/.test(prop) || prop === '--bg' ? ltBack(c) : ltText(c), a];
 }
 const LT_COL = /url\([^)]*\)|"[^"]*"|#[0-9a-f]{3,8}\b|rgba?\(\s*[\d.]+[\s,]+[\d.]+[\s,]+[\d.]+\s*(?:[,/]\s*[\d.]+%?\s*)?\)|(?<![\w-])(?:white|black)(?![\w-])/gi;
-function ltValue(prop, val) {
-  if (prop === 'text-shadow') return 'none';                                               // a glow and an engraved edge are for the dark
-  if (prop.startsWith('--') && /^\s*\d+\s*,\s*\d+\s*,\s*\d+\s*$/.test(val)) return ltTurn(val.split(',').map(Number), 1.3).join();   // a triplet for rgba(var(--c), …)
+function ltValue(prop, val, main) {
+  if (prop === 'text-shadow' && !main) return 'none';                                               // a glow and an engraved edge are for the dark
+  if (prop.startsWith('--') && /^\s*\d+\s*,\s*\d+\s*,\s*\d+\s*$/.test(val)) { const c = val.split(',').map(Number); return (main ? ltMain(prop, c) : ltTurn(LT.warm ? ltWarm(c) : c, 1.3)).join(); }   // a triplet for rgba(var(--c), …)
+  if (main) val = val.replace(/rgba\((\d+), *(\d+), *(\d+)(?=, *(?:var|calc)\()/g, (m, r, g, b) => `rgba(${ltMain(prop, [+r, +g, +b])}`);   // the opacity is a variable: LT_COL does not see such a colour
   return val.replace(LT_COL, m => {
     let c, a = 1;
     if (/^(url|")/i.test(m)) return m;
     if (m[0] === '#') { let h = m.slice(1); if (h.length < 5) h = h.replace(/./g, '$&$&'); c = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); if (h.length > 6) a = parseInt(h.slice(6), 16) / 255; }
     else if (/^[wb]/i.test(m)) c = /^w/i.test(m) ? [255, 255, 255] : [0, 0, 0];
     else { const n = m.match(/[\d.]+%?/g); c = n.slice(0, 3).map(Number); if (n[3]) a = n[3].endsWith('%') ? parseFloat(n[3]) / 100 : +n[3]; }
-    const [o, b] = ltColour(prop, c, a); return b === 1 ? `rgb(${o})` : `rgba(${o},${+b.toFixed(3)})`;
+    if (main && !LT_SYN.test(prop) && ltGlow(c)) return a === 1 ? 'var(--hot)' : `color-mix(in srgb, var(--hot) ${+(a * 100).toFixed(1)}%, transparent)`;   // the accent of its own layer, see the end of ltTwins
+    const [o, b] = main ? [ltMain(prop, c), a] : ltColour(prop, c, a); return b === 1 ? `rgb(${o})` : `rgba(${o},${+b.toFixed(3)})`;
   });
 }
 function ltSplit(s, sep) {                                                                  // cut at sep, but not inside brackets or quotes
@@ -76,27 +90,30 @@ function ltSplit(s, sep) {                                                      
 }
 const ltDecls = st => ltSplit(st.cssText, ';').map(x => { const i = x.indexOf(':'); return [x.slice(0, i).trim(), x.slice(i + 1).trim()]; });
 const LT_ROOT = /^(:root|html|\[data-syn="\d+"\])(\[[^\]]*\]|\.[\w-]+|:not\([^)]*\)|:is\([^)]*\))*$/;    // the page itself: its variables are given again to the windows
-function ltTwins(sheets, win) {
+// main: the twins of the main screen of a warm scene. For every element and with the rules of the light scenes too, so the order of the rules stays what it was; the windows' own twins come after them
+function ltTwins(sheets, win, main) {
+  const end = main ? '-lm' : '-lt';
   const frames = new Map(), at = win && `:where(${win}, :is(${win}) *)`;
   const each = (rules, f) => { for (const r of rules) { if (r.type === CSSRule.KEYFRAMES_RULE) f(r); else if (r.cssRules && r.cssRules.length && !r.selectorText) each(r.cssRules, f); } };
   const lists = sheets.map(s => { try { return s.cssRules; } catch (e) { return null; } }).filter(Boolean);   // a sheet of another origin is shut: passed over
   for (const l of lists) each(l, r => { const t = r.cssText; if (t.replace(LT_COL, '').length !== t.length) frames.set(r.name, r); });   // only the animations that carry a colour
   const sel = s => ltSplit(s, ',').map(x => {
-    if (x.includes('data-light')) return ''; if (!win) return x; if (LT_ROOT.test(x)) return ''; let i = x.indexOf('::'); if (i < 0) i = x.length; return x.slice(0, i) + at + x.slice(i); }).filter(Boolean).join(', ');
+    if (main) return x; if (x.includes('data-light')) return ''; if (!win) return x; if (LT_ROOT.test(x)) return ''; let i = x.indexOf('::'); if (i < 0) i = x.length; return x.slice(0, i) + at + x.slice(i); }).filter(Boolean).join(', ');
   const twin = r => {
-    let out = ''; const ds = ltDecls(r.style), vars = ds.filter(d => d[0].startsWith('--')).map(([p, v]) => `${p}: ${ltValue(p, v)};`).join(' ');
+    let out = ''; const ds = ltDecls(r.style), vars = ds.filter(d => d[0].startsWith('--')).map(([p, v]) => `${p}: ${ltValue(p, v, main)};`).join(' ');
     const roots = win ? ltSplit(r.selectorText, ',').filter(x => LT_ROOT.test(x)) : [];
     if (roots.length && vars) out += roots.map(x => `${x} :where(${win})`).join(', ') + ` { ${vars} }\n`;
     const own = sel(r.selectorText); if (!own) return out;
     const body = ds.map(([p, v]) => {
-      if (LT_PROP.test(p) && !/^border.*(radius|width|style|collapse|spacing)$/.test(p)) return `${p}: ${ltValue(p, v)};`;
-      if (/^animation/.test(p)) return `${p}: ${v.replace(/[\w-]+/g, n => frames.has(n) ? n + '-lt' : n)};`;   // every one, also «none» under reduced motion: it has to come after the renamed one, as in the dark
+      if (LT_PROP.test(p) && (main || !/^border.*(radius|width|style|collapse|spacing)$/.test(p))) return `${p}: ${ltValue(p, v, main)};`;
+      if (/^animation/.test(p)) return `${p}: ${v.replace(/[\w-]+/g, n => frames.has(n) ? n + end : n)};`;   // every one, also «none» under reduced motion: it has to come after the renamed one, as in the dark
       return ''; }).filter(Boolean).join(' ');
     return body ? out + `${own} { ${body} }\n` : out;
   };
   const walk = rules => [...rules].map(r => r.selectorText ? twin(r) : r.type === CSSRule.MEDIA_RULE ? `@media ${r.conditionText} {\n${walk(r.cssRules)}}\n` : '').join('');
   let css = ''; for (const l of lists) css += walk(l);
-  for (const [n, r] of frames) css += `@keyframes ${n}-lt { ${[...r.cssRules].map(k => `${k.keyText} { ${ltDecls(k.style).map(([p, v]) => `${p}: ${LT_PROP.test(p) ? ltValue(p, v) : v};`).join(' ')} }`).join(' ')} }\n`;
+  for (const [n, r] of frames) css += `@keyframes ${n}${end} { ${[...r.cssRules].map(k => `${k.keyText} { ${ltDecls(k.style).map(([p, v]) => `${p}: ${LT_PROP.test(p) ? ltValue(p, v, main) : v};`).join(' ')} }`).join(' ')} }\n`;
+  if (main) { const a = `rgb(${LT.warm.map(v => Math.round(v / 1.3))})`; return css + `.hero > :is(#ed, #term, #side) { --hot: ${a}; --teal: ${a}; }\n`; }   // own.css makes these three brighter by 1.3 before the inversion: the same red comes out
   const top = win ? `:root :where(${win})` : ':root';
   return css + `${top} { --hot: rgb(${LT.acc}); --teal: rgb(${LT.acc}); --red: ${LT.red}; }\n` + (win ? `:where(${win}) { color: var(--ink); }\n` : '');   // the last: a window without a colour of its own has the page's letters, already counted for the dark
 }
@@ -105,7 +122,8 @@ function lightWindows(row, win) {                                               
   const st = document.documentElement.style; if (LT) for (const k in LT.css) st.removeProperty('--lt-' + k);
   if (row) {
     LT = row; for (const k in row.css) st.setProperty('--lt-' + k, row.css[k]);
-    if (!ltCss.has(row)) ltCss.set(row, ltTwins([...document.styleSheets].filter(s => !ltEl || s.ownerNode !== ltEl), win));   // not from the twins of another light scene
+    const from = [...document.styleSheets].filter(s => !ltEl || s.ownerNode !== ltEl);
+    if (!ltCss.has(row)) ltCss.set(row, (row.warm && win ? ltTwins(from, '', true) : '') + ltTwins(from, win));   // not from the twins of another light scene
     if (!ltEl) { ltEl = document.createElement('style'); ltEl.id = 'lightCss'; document.head.appendChild(ltEl); }
     if (ltOn !== row) { ltEl.textContent = ltCss.get(row); ltOn = row; }
   }

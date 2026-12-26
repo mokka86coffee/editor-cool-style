@@ -166,6 +166,7 @@ function rdPaint() {
     g.stroke();
     if (!own) for (const f of shown) rdThreads(g, f, col(f), 16, .15);
     // lights at the files, one each; a deleted one is a red dot
+    if (SC().disc) { g.fillStyle = SC().disc; for (const f of L.files) { g.beginPath(); g.arc(f.x, f.y, shown.has(f) ? 11 : 7, 0, 6.2832); g.fill(); } }   // the sheets of «оригами» have the colours of the lights: a spot of its paper under each
     for (const f of L.files) { const R = shown.has(f) ? 18 : 11; g.drawImage(rdSprite(col(f)), f.x - R, f.y - R, R * 2, R * 2); }
     g.restore();
     // the pointer targets: an arc is a wide transparent stroke, a light a circle of 13 px over it (lights first under the pointer)

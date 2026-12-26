@@ -13,7 +13,7 @@ mapEl.id = 'map'; mapEl.hidden = true; mapEl.setAttribute('aria-hidden', 'true')
 mapDg.className = 'mdgs'; mapEl.append(mapCv, mapBox, mapDg); $('ed').appendChild(mapEl);
 
 function mapColours() {                                                                    // read once per theme: canvas needs plain values
-  const cs = getComputedStyle(document.documentElement), g = n => cs.getPropertyValue(n).trim();
+  const cs = getComputedStyle(mapEl), g = n => cs.getPropertyValue(n).trim();
   mmap.col = Object.assign({ hot: g('--hot') || g('--teal'), dot: g('--mute') || g('--ink'), hit: '#fff' }, mapMarkColours());
 }
 function mapMarkColours() {                     // the colours of the gutter's marks (css/editor/marks.css): green bar added, amber bar changed, red tick deletion
