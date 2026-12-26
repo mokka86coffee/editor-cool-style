@@ -21,6 +21,10 @@ html[data-light] .hero > :is(#ed, #term, #side) { -webkit-font-smoothing: auto; 
    The terminal has the lighter faces of the same fonts and the menu a small one: a stroke of .3px there at the least */
 html[data-light-mac] :is(#hl, #stick) { text-shadow: var(--es, .15px) 0 0 currentColor; -webkit-text-stroke: var(--ew, 0px) currentColor; }
 html[data-light][data-light-mac] #term { text-shadow: var(--es, .15px) 0 0 currentColor; -webkit-text-stroke: max(var(--ew, 0px), .3px) currentColor; } html[data-light-mac] #side { -webkit-text-stroke: .3px currentColor; }
+/* the code in the windows is as dense as in the editor: the same smoothing and the same edge. The preview and the lines of the search have the page's small font whatever font the code has, by itself as dense as the second one: no stroke; the numbers of the lines stay thin */
+html[data-light-mac] :is(#dfCode, #rvCode, #pkPrev, #pkList .x, #pocket pre) { -webkit-font-smoothing: auto; text-shadow: var(--es, .15px) 0 0 currentColor; -webkit-text-stroke: var(--ew, 0px) currentColor; }
+html[data-light-mac] :is(#pkPrev, #pkList .x) { --es: .15px; --ew: 0px; } html[data-light-mac] #pkList .x b { text-shadow: inherit; }
+html[data-light-mac] :is(#dfCode, #rvCode, #pkPrev) .q::before { text-shadow: none; -webkit-text-stroke: 0; }
 html[data-light-mac] #hl .o.br.bm { text-shadow: inherit; }
 html[data-light-mac] #nums .t5 { color: rgba(var(--lt-num),.68); } html[data-light-mac] #nums :is(.m5, .mf) { color: rgba(var(--lt-num),calc(.68 + var(--n) * .22)); }
 /* under the code the paper of the theme (--lt-full is --lt-paper before the filter), over the whole window too: the near black ground of code.css came out white. The pinned headers are a step darker than it and solid: no line is read through them */

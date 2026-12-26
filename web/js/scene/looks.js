@@ -21,7 +21,7 @@ let fi = 0; try { fi = slot(localStorage.getItem('beacon-font'), FONTS.length); 
 function setFont(i) {
   fi = wrap(i, FONTS.length); const [name, fam, w, sz, sp, tr] = FONTS[fi], st = $('ed').style;
   st.setProperty('--cf', fam); st.setProperty('--cw', w); st.setProperty('--cs', sz); st.setProperty('--cl', sp); st.setProperty('--ct', tr || 'none'); for (const k of ['--cf', '--cs', '--cl']) $('term').style.setProperty(k, st.getPropertyValue(k).replace(/"\w+ Code", /, ''));
-  const [es, ew] = EDGE[name] || [.15, 0]; for (const e of [$('ed'), $('term')]) { e.style.setProperty('--es', es + 'px'); e.style.setProperty('--ew', ew + 'px'); }
+  const [es, ew] = EDGE[name] || [.15, 0], rs = document.documentElement.style; rs.setProperty('--es', es + 'px'); rs.setProperty('--ew', ew + 'px');   // on <html>: the editor, the terminal and the windows with code take them from there
   $('fontBtn').innerHTML = `шрифт ${fi + 1}/${FONTS.length} · <b>${name}</b>`;
   lsSet('beacon-font', fi);
   relayout();

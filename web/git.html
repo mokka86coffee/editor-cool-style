@@ -172,6 +172,7 @@
   @media (prefers-reduced-motion: reduce) { #ring .r, #ring .p { animation: none; } #ring { transition: none; } }
   /* the editor's light scene: the colours come from the rules above (js/scene/light.js); an added line stays green, though the accent is red */
   html[data-light] :is(.dl.add, .f .bar) { --teal: #1f7a4d; } html[data-light] .dl.add { color: #1c5a3c; } html[data-light] .dl.add b { color: #0c3a24; background: rgba(31,122,77,.16); }
+  html[data-light-mac] .dl { -webkit-font-smoothing: auto; text-shadow: .15px 0 0 currentColor; } html[data-light-mac] .dl b { text-shadow: inherit; } html[data-light-mac] .dl::before { text-shadow: none; }   /* on a Mac as dense as the code of the editor (css/scene/own.css) */
   html[data-light] .dl.del { color: #9a6a6c; } html[data-light] .ic.arm { color: #fff !important; } html[data-light] #fetchB.ok { color: #1f7a4d; }
 </style>
 </head>
@@ -214,7 +215,7 @@ function theme() {
   try { const r = parent.document.documentElement; lit = parent !== window && r.hasAttribute('data-light') && LIGHTS[r.dataset.scene] || null; } catch (e) { lit = null; }
   light = !!lit;
   LANE = light ? LANE_DARK.map(c => ltTurn(c.split(',').map(Number), 1.15).join()) : LANE_DARK;
-  document.documentElement.toggleAttribute('data-light', light); lightWindows(lit);
+  document.documentElement.toggleAttribute('data-light', light); document.documentElement.toggleAttribute('data-light-mac', light && parent.document.documentElement.hasAttribute('data-light-mac')); lightWindows(lit);
 }
 theme();
 const bez = (c, t) => { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, d = 3 * u * t * t, e = t * t * t; return [a * c[0] + b * c[2] + d * c[4] + e * c[6], a * c[1] + b * c[3] + d * c[5] + e * c[7]]; };

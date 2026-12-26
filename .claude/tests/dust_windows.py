@@ -182,7 +182,7 @@ with browser() as br:
     cx = br.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=2); cx.add_init_script(INIT); give(cx, srv.url); p2 = cx.new_page(); p2.goto(origin(srv.url) + '/'); ready(p2); open_file(p2, 'save.ts'); ev(p2, '(setTheme(11), setSyn(8), setEdH(EDH.length), true)')
     ev(p2, "(() => { const e = document.createElement('span'); e.id = 'zzInk'; e.className = 'x'; e.textContent = 'parcels moved from shelf'; e.style.cssText = 'position:absolute;left:0;top:300px;white-space:pre'; $('hl').appendChild(e); return true; })()")
     ink = lambda: (time.sleep(.35), round(p2.evaluate(INK, base64.b64encode(p2.locator('#zzInk').screenshot()).decode()), 3))[1]
-    edge = lambda es, ew: ev(p2, f"($('ed').style.setProperty('--es', '{es}px'), $('ed').style.setProperty('--ew', '{ew}px'), true)")
+    edge = lambda es, ew: ev(p2, f"(document.documentElement.style.setProperty('--es', '{es}px'), document.documentElement.style.setProperty('--ew', '{ew}px'), true)")
     ev(p2, '(setFont(1), true)'); time.sleep(.6); two = ink(); stem = {}
     for f, dense in {3: (.3, .5), 4: (.15, .3), 5: (.15, .2), 6: (.15, .4), 7: (.15, .4), 8: (.15, .5), 9: (.45, .5)}.items():
         ev(p2, f'(setFont({f}), true)'); time.sleep(.6); now = ink(); edge(.15, 0); lo = ink(); edge(*dense); hi = ink(); stem[f + 1] = (lo, now, hi, round((now - lo) / (hi - lo), 2))
