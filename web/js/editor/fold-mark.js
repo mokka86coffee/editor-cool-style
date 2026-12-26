@@ -11,7 +11,7 @@
 //   2 — two ticks of the ruler, one over the other; folded, they close into one bright capsule
 //   3 — two braces apart; folded, they close around a dot
 const FOLD_ICON = 1;
-const FOLD_SIGN = [, '<path class="fu" d="M6 4l6 4.8L18 4"/><path class="fw" d="M6 20l6-4.8 6 4.8"/>',
+const FOLD_SIGN = [, '<path class="fu" d="M7 5.4l5 4 5-4"/><path class="fw" d="M7 18.6l5-4 5 4"/>',
   '<rect class="fu" x="5" y="7" width="14" height="2.6" rx="1.3"/><rect class="fw" x="5" y="14.4" width="14" height="2.6" rx="1.3"/><rect class="fz" x="4" y="9" width="16" height="6" rx="3"/>',
   '<path class="fu" d="M9.5 5.5c-2.6 0-2 1.9-2 3.4S7 12 5.2 12c1.8 0 2.3 1.6 2.3 3.1s-.6 3.4 2 3.4"/><path class="fw" d="M14.5 5.5c2.6 0 2 1.9 2 3.4s.5 3.1 2.3 3.1c-1.8 0-2.3 1.6-2.3 3.1s.6 3.4-2 3.4"/><circle class="fz" cx="12" cy="12" r="2.5"/>'][FOLD_ICON];
 const foldCol = document.createElement('div'); foldCol.id = 'foldCol'; foldCol.className = 'i' + FOLD_ICON; foldCol.setAttribute('aria-hidden', 'true'); edIn.appendChild(foldCol);

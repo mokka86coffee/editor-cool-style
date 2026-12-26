@@ -10,7 +10,7 @@
 #foldCol .shut.er, #hl .fold-n.er { color: rgb(255,118,92); } #foldCol .shut.wr, #hl .fold-n.wr { color: rgb(255,206,84); }
 #foldCol svg * { transform-box: view-box; transform-origin: 50% 50%; transition: transform .2s cubic-bezier(.2,.8,.2,1), opacity .2s; }
 #foldCol .fz { fill: currentColor; opacity: 0; transform: scale(.2); } #foldCol .shut .fz { opacity: 1; transform: none; }
-.i1 :is(.fu, .fw) { fill: none; stroke: currentColor; stroke-width: 1.3px; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; } .i1 .shut .fu { transform: translateY(11.2px); } .i1 .shut .fw { transform: translateY(-11.2px); }
+.i1 :is(.fu, .fw) { fill: none; stroke: currentColor; stroke-width: 1.2px; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; } .i1 .shut .fu { transform: translateY(9.2px); } .i1 .shut .fw { transform: translateY(-9.2px); }
 .i2 :is(.fu, .fw) { fill: currentColor; } .i2 .shut .fu { transform: translateY(3.7px); } .i2 .shut .fw { transform: translateY(-3.7px); }
 .i3 :is(.fu, .fw) { fill: none; stroke: currentColor; stroke-width: 1.3px; vector-effect: non-scaling-stroke; stroke-linecap: round; } .i3 .fu { transform: translateX(-1.5px); } .i3 .fw { transform: translateX(1.5px); } .i3 .shut :is(.fu, .fw) { transform: none; }
 /* the plate: as high as the row, so the row does not grow; after a header longer than the field it stays at the right edge of it (sticky), inside the frame of the function (rail.css: 24px from the edge), and the text goes out before it (.fold-h, foldFade); its words are here and not in the row, whose text is that of the line */

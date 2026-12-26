@@ -53,6 +53,10 @@ with browser() as br:
     check('left of the code, clear of the change marks, inside the strip', all(q['gap'] >= 0 and q['left'] >= 0 for q in s.values()), list(s.values())[:1])
     check('the mouse coming over the strip paints no code', n == [], n); check('and changes nothing in it', js(LOOK) == was)
     a = js(ARROWS); check('a block that can be folded: two arrows, tips to each other', a and all(q == {'shut': False, 'a': [1, -1]} for q in a), a[:2])
+    # the drawing of the sign (units of its 24×24 box, so no hover scale in it) is smaller than the first one, 12 wide and 16 high; what takes the click is not
+    z = js("() => { const e = document.querySelector('#foldCol .fs'), b = [...e.querySelectorAll('path')].map(p => p.getBBox()); return [Math.max(...b.map(q => q.width)), Math.max(...b.map(q => q.y + q.height)) - Math.min(...b.map(q => q.y)), b[0].y + b[1].y + b[1].height, e.offsetWidth, e.offsetHeight]; }")
+    check('the arrows are smaller, about the same centre', 9.6 <= z[0] <= 10.2 and 12.8 <= z[1] <= 13.6 and abs(z[2] - 24) < .1, z)
+    check('what takes the click is as large as before', abs(z[3] - 25 * LH / 24) <= 1 and abs(z[4] - LH) <= 1, z)
     n = draws(lambda: over(5)); check('the left edge of the code: the signs stay, no draw', sorted(signs()) == want and n == [], n)
     n = draws(away); check('the mouse away: no sign, no draw', signs() == {} and n == [], n)
 
