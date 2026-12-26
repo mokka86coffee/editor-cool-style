@@ -46,6 +46,5 @@ html[data-light] #ringName { filter: none; } html[data-light] #ringName text { f
 html[data-light] #term { color: #8a9294; text-shadow: none; } html[data-light] #term .tl.new { animation-name: tmnewInk; } @keyframes tmnewInk { 0% { color: #f0f5f4; } }
 html[data-light] :is(#tmRow, #term .tc, #term .tl.cmd) { color: #c4cccd; } html[data-light] #tmRow { text-shadow: none; } html[data-light] #term .v-di { color: color-mix(in srgb, var(--c, #8a9294) 60%, transparent); }
 html[data-light] #rdChip.spark { animation-name: rdSparkInk; } @keyframes rdSparkInk { 0% { opacity: 0; transform: scale(.7); } 55% { opacity: 1; transform: scale(1.06); } 100% { transform: none; } }   /* rdSpark without its filter, which would take the inversion off */
-/* the tree of functions: the heart on the line of the caret inside its sphere and the sparks of the thread to the code; their warm white comes out of the inversion brown */
-html[data-light] #rcSpark { background: radial-gradient(circle, var(--hot) 3px, color-mix(in srgb, var(--hot) 45%, transparent) 4px, transparent 11px), radial-gradient(circle closest-side, color-mix(in srgb, var(--hot) 30%, transparent), transparent); }
+/* the tree of functions: the sparks of the thread to the code, their warm white comes out of the inversion brown */
 html[data-light] .rc-sp { background: radial-gradient(circle closest-side, var(--hot), transparent); }

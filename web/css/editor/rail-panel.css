@@ -1,19 +1,16 @@
 /* the tree of the functions of the file (js/editor/rail-panel.js), in a layer of its own under that of the errors, over a spot like theirs, of the tone of the theme. It stays till Alt+E, so
    it takes the mouse by its names and numbers only: what is between them is the code. From the top of the window; as tall as its tree (--rph), taller than the
-   window — scrolled. Its left and width: rpLeft, RP.W; the spheres left of the names: rail-cocoon.css. */
+   window — scrolled. Its left and width: rpLeft, RP.W; the fan left of the names: rail-fan.css. */
 #rpLayer { position: fixed; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity .12s; }
 html.edfull #rpLayer { z-index: 7; } html.rp-show #rpLayer { opacity: 1; } html.rp-show .rp-it > span { pointer-events: auto; }
-#rail { --row: 34px; position: absolute; top: 0; height: min(var(--rph, 200px), 100vh); display: flex; flex-direction: column; box-sizing: border-box; padding: 0 9px 11px 0; }   /* the top and left paddings: RP.TOP, RP.LEFT in rail-panel.js */
+#rail { position: absolute; top: 0; height: min(var(--rph, 200px), 100vh); display: flex; flex-direction: column; box-sizing: border-box; padding: 0 9px 11px 0; }   /* the top and left paddings: RP.TOP, RP.LEFT in rail-panel.js */
 #railList { position: relative; flex: 1; min-height: 0; margin-right: -35px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain;
   -webkit-mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent); mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent); }
-/* margin-right: the names go 26px past the box, over the whole part of the dark, so that a long one is not cut; the box itself (RP.W) is what the dark is counted from */
+/* margin-right: the names go 26px past the box, over the whole part of the dark, a longer name moves both further (RP.over); the box itself (RP.W) is what the dark is counted from */
 #railList::-webkit-scrollbar { display: none; }
-/* a node: the name as it is in the code, right of it the line number, small and quiet; --rc-nx, --rc-ds: the start of the names of the top level and the step of a level (rail-cocoon.js) */
-.rp-it { position: relative; display: flex; height: var(--row); box-sizing: border-box;
-  padding: calc(1px + var(--pt, 0px)) 4px 0 calc(var(--rc-nx) + var(--d) * var(--rc-ds)); white-space: nowrap; cursor: var(--mcp, pointer); }
-.rp-it .nm { align-self: flex-start; min-width: 0; padding-bottom: 8px; overflow: hidden; text-overflow: ellipsis; color: #aebdc4; font: 400 14px/20px var(--caps); transition: color .15s; }
-.rp-it[data-d="0"] .nm { font-size: 15px; font-weight: 500; }
-.rp-it .ln { flex: none; align-self: flex-start; padding-left: 10px; font: 400 11px/21px var(--caps); color: #5d7079; transition: color .15s; }   /* its box is its line, not the whole row: the thread starts at its middle (rcLink) */
-.rp-it:hover .nm { color: #fff; } .rp-it:hover .ln { color: #627a88; }
-.rp-it.anc .nm { color: #eef5f8; }
-.rp-it.cur .nm { color: #fff; text-shadow: 0 0 10px color-mix(in srgb, var(--c) 90%, transparent); } .rp-it.cur .ln { color: #78d6c8; }
+/* a node: the name as it is in the code, right of it the line number, small and quiet; the start of the name (padding-left) and the height of the row: rpBuild. .hd: the header, .in: inside another function */
+.rp-it { position: relative; display: flex; align-items: center; height: var(--row); box-sizing: border-box; padding-right: 4px; white-space: nowrap; cursor: var(--mcp, pointer); }
+.rp-it .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #b4c4c2; font: 400 15px/21px var(--caps); letter-spacing: .01em; transition: color .15s; }
+.rp-it.in .nm { font-size: 14px; color: #98a7a6; } .rp-it.hd .nm { font-size: 17px; font-weight: 600; color: #f3f8f7; }
+.rp-it .ln { flex: none; padding-left: 12px; font: 400 11px/21px var(--mono); color: #6d807e; transition: color .15s; }
+.rp-it:hover .nm, .rp-it.cur .nm { color: #f3f8f7; } .rp-it.cur .nm { font-weight: 600; } .rp-it.cur .ln { color: var(--hot); }

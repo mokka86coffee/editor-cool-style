@@ -184,7 +184,7 @@ with browser() as br:
         s = Sect(br, {'a.js': 'const a = 1 + 2;\na //?\n' + js(20), 'b.js': 'const b = 5 * 2;\nb //?\n' + js(20)}, 'a.js'); pg = s.pg
         PRE = ('live', 'runLive', 'paintLive', 'onLive', 'rp', 'draw', 'paint')
         ran = lambda: wait(pg, "cur && cur.lv && cur.lv.on && !cur.lv.busy && cur.lv.items && cur.lv.items.size > 0", 'Live', 15)
-        def show(label, x): out(label, line(x, pre=PRE) + f' · чтений размеров из rail-panel.js: {pick(x["rect"], "rail-panel") or 0} {pick(x["size"], "rail-panel") or 0} · холсты панели {pick(x["cv"], "rcDim", "rcLit", "rcLive") or 0}')
+        def show(label, x): out(label, line(x, pre=PRE) + f' · чтений размеров из rail-panel.js: {pick(x["rect"], "rail-panel") or 0} {pick(x["size"], "rail-panel") or 0} · холсты панели {pick(x["cv"], "rcFan") or 0}')
         for i in (1, 2):
             pg.focus('#ta'); s.calm(); s.take(); pg.keyboard.press('Alt+l'); ran(); x = s.settle(1.0); show(f'Live включить ({i}-й раз)', x)
             s.take(); pg.keyboard.press('Alt+l'); x = s.settle(1.0); show('Live выключить', x)

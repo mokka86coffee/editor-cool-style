@@ -58,7 +58,7 @@ LIST = "RAIL.list.map(o => [o.name, o.a + 1, o.d])"
 CURROW = "(document.querySelector('#railRows .rp-it.cur .nm') || {}).textContent || ''"
 INVIEW = "(() => { const r = document.querySelector('#railRows .rp-it.cur'), l = $('railList'); if (!r) return false; const a = r.getBoundingClientRect(), b = l.getBoundingClientRect(); return a.top >= b.top - 1 && a.bottom <= b.bottom + 1; })()"
 RECT = "(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })"
-AWAY = "!RP.shown && !$('rail') && !$('rpShade') && RC.raf === 0 && !rcLive.width && !document.documentElement.classList.contains('rp-show')"   # not seen: nothing of it goes on
+AWAY = "!RP.shown && !$('rail') && !$('rpShade') && !rcFan.width && !document.documentElement.classList.contains('rp-show')"   # not seen: nothing of it goes on
 OPEN, SHUT = TREE_ON, "RAIL.mm === 0 && " + AWAY
 def shut(pg): pg.keyboard.press('Alt+e'); return waits(pg, SHUT, 'closed')
 def at(pg, line, col=6): ev(pg, f"ta.focus(); ta.setSelectionRange(starts[{line}] + {col}, starts[{line}] + {col}); draw()")
@@ -89,22 +89,21 @@ with browser() as br:
     srv = start(BIN, project(FILES), cwd=REPO, home=tempfile.mkdtemp(prefix='home-', dir=TMP))
     pg = page(br, srv.url); ready(pg); ev(pg, "setEdH(0)"); open_file(pg, 'few.ts'); open_file(pg, 'orders.ts'); at(pg, 11); v0 = text(pg)
     check('at rest: nothing of the tree on the page, no place kept for it', ev(pg, "!$('rail') && !$('railRain') && !document.documentElement.classList.contains('rail-on')"))
-    f = ev(pg, "RC.frames"); time.sleep(.5); check('at rest: the loop of the threads stands', ev(pg, "RC.raf === 0") and ev(pg, "RC.frames") == f)
+    f = ev(pg, "RC.draws"); time.sleep(.5); check('at rest: the fan is not painted', f == 0 and ev(pg, "RC.draws") == 0)
     pg.keyboard.press('Alt+e')
     if not check('Alt+E opens it, nothing typed', waits(pg, OPEN, 'the show') and text(pg) == v0): done('rail_panel')
     check('the rows are the blocks with their line numbers', ev(pg, f"JSON.stringify({ROWS}) === JSON.stringify({LIST})"), ev(pg, ROWS)[:6])
-    check('caret in parseDate: its row is the current one, the path to it is lit', ev(pg, CURROW) == 'parseDate' and ev(pg, "Array.from(document.querySelectorAll('#railRows .rp-it.anc .nm')).map(e => e.textContent).join(',')") == 'OrderStore,load,normalize')
-    q = waits(pg, "rcOn() && RC.raf !== 0", 'the loop') and ev(pg, "(() => { const f = RC.frames, i = RC.sel, p = RC.ph[i]; cancelAnimationFrame(RC.raf); rcTick(RC.last + 16); return [RC.frames - f, RC.ph[i] !== p, RC.raf !== 0]; })()"); check('the current sphere turns: a step of the loop paints one frame, moves the phase and asks for the next', q == [1, True, True], [q, ev(pg, "[RC.frames, RC.raf, RC.builds, RC.H, RP.shown, document.hidden, fxOn()]")])
+    check('caret in parseDate: its row is the current one, the only one', ev(pg, CURROW) == 'parseDate' and ev(pg, "document.querySelectorAll('#railRows .cur').length") == 1)
     check('the code is not dimmed', ev(pg, "getComputedStyle(hl).opacity") == '1')
     TOP = "(e => { const r = e.getBoundingClientRect(); return !!(document.elementFromPoint(r.left + 6, r.top + 8) || hl).closest('#rail'); })"
     def place(label):
         ev(pg, "(rpList.scrollTop = 0, 0)"); r = rect(pg, "$('rail')"); check(f'{label}: from the top of the window, over the tabs: the first function is on top', r[1] == 0 and ev(pg, TOP + "(RP.rows[0].firstChild)"), r)
-        check(f'{label}: the first sphere starts 50 px lower than the dark counts on', abs(ev(pg, "rcArt.getBoundingClientRect().top") - 61) < 1); ax = ev(pg, "rcArt.getBoundingClientRect().left + RC.M + RC.AX"); dark(pg, label, r[2] - 32, r[3] - 50); return ax
+        check(f'{label}: the list starts 50 px lower than the dark counts on', abs(ev(pg, "rcFan.getBoundingClientRect().top") - 61) < 1); ax = ev(pg, "rcFan.getBoundingClientRect().left + RC.X"); dark(pg, label, r[2] - 32, r[3] - 50); return ax
     x0 = place('normal view')
     q = ev(pg, "[$('rail').offsetWidth, ...['.rp-it[data-d=\"0\"] .nm', '.rp-it[data-d=\"1\"] .nm', '.rp-it .ln'].map(s => getComputedStyle(document.querySelector('#railRows ' + s)).fontSize)]"); check('the box is 284 px wide, the names are 15 px (nested 14 px), the line number 11 px', q == [284, '15px', '14px', '11px'], q)
     if SHOTS: time.sleep(.4); pg.screenshot(path=SHOTS + '/tree-0.png')
-    pg.keyboard.press('Alt+e'); check('Alt+E again closes it, the canvases are let go', waits(pg, SHUT + " && RC.raf === 0 && !rcLive.width", 'closed')); time.sleep(.3); check('... and it does not come back', ev(pg, SHUT) and text(pg) == v0)
-    f = ev(pg, "RC.frames"); time.sleep(.5); check('closed: no frame', ev(pg, "RC.frames") == f)
+    pg.keyboard.press('Alt+e'); check('Alt+E again closes it, the canvas is let go', waits(pg, SHUT, 'closed')); time.sleep(.3); check('... and it does not come back', ev(pg, SHUT) and text(pg) == v0)
+    f = ev(pg, "RC.draws"); time.sleep(.5); check('closed: nothing painted', ev(pg, "RC.draws") == f)
     # nothing but Alt+E closes it
     stays = lambda label, more=True: (time.sleep(.3), check(label, ev(pg, OPEN) and more, ev(pg, "[RAIL.mm, RP.shown]")))
     tree_open(pg); ev(pg, "window.__esc = 0, addEventListener('keydown', e => { if (e.key === 'Escape') __esc++; }), 0"); pg.keyboard.press('Escape'); stays('Esc leaves it, and is not taken by it', ev(pg, '__esc') == 1 and text(pg) == v0)
@@ -113,9 +112,9 @@ with browser() as br:
     at(pg, 19); check('it follows the caret', waits(pg, f"{CURROW} === RAIL.list[RAIL.cur].name && {CURROW} !== 'parseDate'", 'the row'), ev(pg, CURROW)); at(pg, 11)
     pg.mouse.move(1200, 850); ev(pg, "(DG_T.hold = 300, 0)"); time.sleep(.6); stays('time leaves it'); ev(pg, "(DG_T.hold = 60000, 0)")
     pg.set_viewport_size({'width': 1300, 'height': 700}); waits(pg, "RP.at[1] === 1300", 'the dark'); stays('another size of the window leaves it, its dark is made for the new one', ev(pg, "RP.at[1] === 1300 && RP.at[2] === 700")); pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.4)
-    ev(pg, "gitToggle(true)"); check('git: it is away', waits(pg, AWAY + " && RAIL.mm === 1", 'git')); ev(pg, "gitToggle(false)"); check('... and back after it', waits(pg, OPEN + " && RC.raf !== 0", 'back'))
+    ev(pg, "gitToggle(true)"); check('git: it is away', waits(pg, AWAY + " && RAIL.mm === 1", 'git')); ev(pg, "gitToggle(false)"); check('... and back after it', waits(pg, OPEN + " && RC.H > 0", 'back'))
     ev(pg, "$('cm').hidden = false"); check('the commit window: it is away', waits(pg, AWAY + " && RAIL.mm === 1", 'commit')); ev(pg, "$('cm').hidden = true"); check('... and back after it', waits(pg, OPEN, 'back'))
-    ev(pg, "(rpList.scrollTop = 300, 0)"); time.sleep(.1); ev(pg, "(railTreeToggle(), railTreeToggle(), 0)"); time.sleep(.4); check('Alt+E twice at once: open, the live canvas over what is seen, one dark', waits(pg, OPEN + " && RC.raf !== 0 && RC.st === rpList.scrollTop && RC.y0 <= RC.st && RC.y0 + RC.H >= RC.st + RC.vh - 1 && document.querySelectorAll('#rpShade').length === 1", 'the canvas'), ev(pg, "[RC.st, rpList.scrollTop, RC.y0, RC.H, RC.vh]"))
+    ev(pg, "(rpList.scrollTop = 300, 0)"); time.sleep(.1); ev(pg, "(railTreeToggle(), railTreeToggle(), 0)"); time.sleep(.4); check('Alt+E twice at once: open, the fan over what is seen, one dark', waits(pg, OPEN + " && RC.H > 0 && RC.st === rpList.scrollTop && RC.H === RC.vh && document.querySelectorAll('#rpShade').length === 1", 'the canvas'), ev(pg, "[RC.st, rpList.scrollTop, RC.H, RC.vh]"))
     shut(pg)
     # a click on a name
     at(pg, 11); tree_open(pg); ev(pg, "(rpList.scrollTop = 0, 0)"); q = rect(pg, "RP.rows[4].firstChild"); pg.mouse.click(q[0] + 5, q[1] + 8)
@@ -128,7 +127,7 @@ with browser() as br:
     # the errors and the tree
     pg.evaluate(ERR); ev(pg, "dgShowAll()"); check('the show of the errors stands', ev(pg, "!!$('dgRing')")); dark(pg, 'the errors', 190, 280)
     tree_open(pg); check('Alt+E at the show of the errors: the tree instead', ev(pg, "!dgOn && RP.shown")); pg.evaluate("() => draw()"); check('... and a draw leaves it', ev(pg, OPEN))
-    ev(pg, "dgShowAll()"); check('the show of the errors over the open tree: the tree is away, its loop stands', waits(pg, f"!!$('dgRing') && !!dgOn.items && RAIL.mm === 1 && {AWAY}", 'the errors')); pg.keyboard.press('Escape'); check('... Esc ends the show, the tree is back', waits(pg, "!dgOn && RC.raf !== 0 && " + OPEN, 'back'))
+    ev(pg, "dgShowAll()"); check('the show of the errors over the open tree: the tree is away', waits(pg, f"!!$('dgRing') && !!dgOn.items && RAIL.mm === 1 && {AWAY}", 'the errors')); pg.keyboard.press('Escape'); check('... Esc ends the show, the tree is back', waits(pg, "!dgOn && RC.H > 0 && " + OPEN, 'back'))
     ev(pg, "(DG_T.hold = 400, dgShowAll(), 0)"); check('... by its time too', waits(pg, "RP.shown === false", 'away') and waits(pg, "!dgOn && " + OPEN, 'back', 4)); ev(pg, "(DG_T.hold = 60000, 0)")
     # the text of the window of an error selected, the focus nowhere: Alt+E all the same
     shut(pg); ev(pg, "(edBody.scrollTop = 0, draw(), 0)"); time.sleep(.3); ev(pg, "(dgPop(dgList(cur.dg)[0]), 0)"); q = rect(pg, "$('dgPop').querySelector('.raw, .hd')"); pg.mouse.move(q[0] + 1, q[1] + 8); pg.mouse.down(); pg.mouse.move(q[2], q[1] + 9, steps=4); pg.mouse.up(); v1 = text(pg)
@@ -146,11 +145,11 @@ with browser() as br:
     ev(pg, "($('cm').hidden = true, 0)"); check('... after it the tree is back', waits(pg, OPEN, 'back'))
     # another file
     open_file(pg, 'few.ts'); check('another file: its own functions', waits(pg, f"{OPEN} && RP.rows.length === 5 && JSON.stringify({ROWS}) === JSON.stringify({LIST})", 'few')); open_file(pg, 'notes.md'); check('a file without functions: nothing of it, but it is still asked for', waits(pg, AWAY + " && RAIL.mm === 1", 'notes'))
-    open_file(pg, 'orders.ts'); check('... in the next file it is there again', waits(pg, OPEN + " && RP.rows.length > 60 && RC.raf !== 0", 'orders')); shut(pg)
+    open_file(pg, 'orders.ts'); check('... in the next file it is there again', waits(pg, OPEN + " && RP.rows.length > 60 && RC.H > 0", 'orders')); shut(pg)
     # the whole window
     open_file(pg, 'orders.ts'); at(pg, 11); ev(pg, "setEdH(EDH.length)"); wait(pg, "document.documentElement.classList.contains('edfull')", 'full'); time.sleep(.4)
     e0 = rect(pg, "edBody"); check('whole window: the code starts 30 px and its ruler from the edge', ev(pg, "parseFloat(getComputedStyle(document.querySelector('.ed')).paddingLeft) - (parseFloat(getComputedStyle(document.querySelector('.ed')).getPropertyValue('--gut')) || 22)") == 30, e0)
-    tree_open(pg); check('whole window: the code does not move', rect(pg, "edBody") == e0); x1 = place('whole window'); check('the tree at one distance from the left edge in both views, not pressed to it', abs(x0 - x1) < .6 and 103 <= x0 <= 106, [x0, x1])
+    tree_open(pg); check('whole window: the code does not move', rect(pg, "edBody") == e0); x1 = place('whole window'); check('the tree at one distance from the left edge in both views, not pressed to it', abs(x0 - x1) < .6 and 28 <= x0 <= 32, [x0, x1])
     if SHOTS: time.sleep(.4); pg.screenshot(path=SHOTS + '/tree-full.png')
     # between the names a click is one in the code, on a name one in the tree; the wheel over the column of a long tree is the tree's everywhere
     at(pg, 0, 0); ev(pg, "(rpList.scrollTop = 0, edBody.scrollTop = 0, 0)"); time.sleep(.1); q = rect(pg, "RP.rows[2].firstChild"); y = q[3] + 8; s0 = ev(pg, "ta.selectionStart"); pg.mouse.click(q[0] + 10, y); time.sleep(.2)
@@ -159,8 +158,8 @@ with browser() as br:
     ev(pg, "setEdH(0)"); time.sleep(.4); check('another size of the code leaves it', ev(pg, OPEN)); shut(pg)
     pg.set_viewport_size({'width': 820, 'height': 800}); time.sleep(.4); at(pg, 3); tree_open(pg); check('a narrow window: it opens too', ev(pg, TOP + "(RP.rows[0].firstChild)"))
     pg.reload(); ready(pg); check('after a reload it is closed, nothing is kept', ev(pg, SHUT) and ev(pg, "localStorage.getItem('beacon-rail')") is None)
-    # the thread to the code starts at the middle of the line of the name (of its text: the box of a row is as tall as its sphere), right of the line number
-    pg.set_viewport_size({'width': 1440, 'height': 420}); time.sleep(.4); open_file(pg, 'five.ts')                      # so low that the names have no room: the tree is scrolled
+    # the thread to the code starts at the middle of the line of the name right of the line number
+    pg.set_viewport_size({'width': 1440, 'height': 340}); time.sleep(.4); open_file(pg, 'five.ts')                      # so low that the names have no room: the tree is scrolled
     FROM = "(() => { const t = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); }, e = RP.rows[RL.s], n = t(e.firstChild), k = t(e.lastChild), m = rcStrands[0].getScreenCTM(), P = rcStrands.map(p => p.getAttribute('d').match(/-?[\\d.]+/g).map(Number)); return [+(m.f + P.reduce((s, p) => s + p[1], 0) / P.length - (n.top + n.bottom) / 2).toFixed(1), +(m.e + P[0][0] - k.right).toFixed(1)]; })()"
     for size in ('0', 'EDH.length'):
         ev(pg, f"setEdH({size})"); time.sleep(.5); at(pg, 0); tree_open(pg); bad = []; n = 0; w = 'whole window' if size != '0' else 'normal view'

@@ -1,0 +1,9 @@
+/* the fan of the tree (js/editor/rail-fan.js): one canvas under the seen part of the list, its places and sizes are set by the script; it fades at both ends as the names do */
+#rcFan { position: absolute; pointer-events: none;
+  -webkit-mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent); mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent); }
+/* the lights under the root and under the current ring: they breathe by their opacity alone, a layer of the compositor; no script, no painting. «эффекты: выключено» — they stand (rcDraw) */
+.rc-gl { position: absolute; width: 0; height: 0; pointer-events: none; will-change: opacity; animation: rcBreath 3.4s ease-in-out infinite alternate; }
+.rc-gl::before { content: ''; position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; background: radial-gradient(circle closest-side, color-mix(in srgb, var(--hot) 42%, transparent), transparent); }
+.rc-gl + .rc-gl::before { left: -17px; top: -17px; width: 34px; height: 34px; }
+@keyframes rcBreath { from { opacity: 1; } to { opacity: .66; } }
+@media (prefers-reduced-motion: reduce) { .rc-gl { animation: none; } }
