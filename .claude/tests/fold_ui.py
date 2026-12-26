@@ -26,6 +26,9 @@ SIGNS = """() => [...document.querySelectorAll('#foldCol .fs')].map(e => { const
   return { line: lineOf(Math.floor((m - T.top) / LH)), off: Math.abs((m - T.top) / LH % 1 - .5) * LH, shut: e.classList.contains('shut'), x: (r.left + r.right) / 2, y: m, gap: T.left - r.right, left: r.left - R.left, seen: m > R.top && m < R.bottom }; })"""
 PLATE = """i => { const e = hl.children[rowOf(i) - hlTop], p = e && e.querySelector('.fold-n'); if (!p) return null; const r = p.getBoundingClientRect(), t = document.createRange(); t.selectNodeContents(e.firstChild);
   return { txt: getComputedStyle(p, '::before').content.replace(/^"|"$/g, '').replace('" attr(data-n) "', p.dataset.n), n: p.dataset.n, cls: p.className, x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, h: e.offsetHeight, row: e.textContent }; }"""
+# the two arrows of each sign, from the top: 1 — the tip looks down, -1 — up (by the screen, transforms and all)
+ARROWS = """() => [...document.querySelectorAll('#foldCol .fs')].map(e => ({ shut: e.classList.contains('shut'), a: [...e.querySelectorAll('path')].map(p => {
+  const m = p.getScreenCTM(), at = k => p.getPointAtLength(p.getTotalLength() * k).matrixTransform(m), a = at(0), t = at(.5); return [t.y, Math.sign(t.y - a.y)]; }).sort((x, y) => x[0] - y[0]).map(q => q[1]) }))"""
 d = project({'a.ts': SRC, 'b.ts': 'const b = 1;\n', 'w.ts': 'const long = (' + ', '.join(f'argument{i}: number' for i in range(40)) + ') => {\n  one();\n  two();\n};\nfunction other() {\n  x();\n  y();\n}\n', 'c.ts': SRC + BLOCK,
              'z.ts': ''.join('function z() {\n' if i == 9 else f'const z{i} = {i};\n' for i in range(1600))}, git=True); srv = start(build(), d, cwd=REPO)
 open(os.path.join(d, 'a.ts'), 'w').write(SRC.replace('const u = a;', 'const u = a + 0;', 1))
@@ -49,6 +52,7 @@ with browser() as br:
     check('each at the middle of its row', all(q['off'] < 1 for q in s.values()), [q['off'] for q in s.values()])
     check('left of the code, clear of the change marks, inside the strip', all(q['gap'] >= 0 and q['left'] >= 0 for q in s.values()), list(s.values())[:1])
     check('the mouse coming over the strip paints no code', n == [], n); check('and changes nothing in it', js(LOOK) == was)
+    a = js(ARROWS); check('a block that can be folded: two arrows, tips to each other', a and all(q == {'shut': False, 'a': [1, -1]} for q in a), a[:2])
     n = draws(lambda: over(5)); check('the left edge of the code: the signs stay, no draw', sorted(signs()) == want and n == [], n)
     n = draws(away); check('the mouse away: no sign, no draw', signs() == {} and n == [], n)
 
@@ -57,6 +61,7 @@ with browser() as br:
     p = plate(F(1)); check('`⋯ 10` stands after the header', p and p['n'] == '10' and '⋯' in p['txt'], p); check('it is no part of the text of the row, the row is as high as before', p and p['row'] == f'export function f1(a: number) {{' and abs(p['h'] - LH) < 1, p)
     check('the next row is the closing bracket', js("i => hl.children[rowOf(i) + 1 - hlTop].textContent", F(1)) == '}' and js("ta.value") == text0)
     away(); s = signs(); check('the sign of the folded block stays without the mouse, in another state', sorted(s) == [F(1)] and s[F(1)]['shut'], s)
+    time.sleep(.3); a = js(ARROWS); check('the folded one: the arrows look away from each other', a == [{'shut': True, 'a': [-1, 1]}], a)
     n = click(s[F(1)]); check('a click on it opens, one draw', folds() == [] and len(n) == 1, [folds(), n]); away(); check('all is as before', js("hl.querySelector('.fold-n')") is None and signs() == {} and js("edIn.style.height") == was[2])
 
     # ---- the plate ----

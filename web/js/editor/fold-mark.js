@@ -7,11 +7,11 @@
 // The plate is part of the row (foldTail, asked by draw() in view.js for a folded header alone, and so in the key of the row); its text is in the style sheet, for
 // the text of a row stays that of its line. #ta lies over it, so the press on it is found by its rectangle (foldHit). Its look: css/editor/fold.css.
 // FOLD_ICON: which of the three signs is on. Each is one drawing for both states; the class .shut turns one into the other by transforms.
-//   1 — an orbit: an empty ring; folded, the ring tilts and a planet lights up in it
+//   1 — two arrows, one over the other: tips to each other — «fold this»; folded, they change places and look away — «open it»
 //   2 — two ticks of the ruler, one over the other; folded, they close into one bright capsule
 //   3 — two braces apart; folded, they close around a dot
 const FOLD_ICON = 1;
-const FOLD_SIGN = [, '<circle class="fq" cx="12" cy="12" r="7"/><circle class="fz" cx="12" cy="12" r="5.2"/>',
+const FOLD_SIGN = [, '<path class="fu" d="M6 4l6 4.8L18 4"/><path class="fw" d="M6 20l6-4.8 6 4.8"/>',
   '<rect class="fu" x="5" y="7" width="14" height="2.6" rx="1.3"/><rect class="fw" x="5" y="14.4" width="14" height="2.6" rx="1.3"/><rect class="fz" x="4" y="9" width="16" height="6" rx="3"/>',
   '<path class="fu" d="M9.5 5.5c-2.6 0-2 1.9-2 3.4S7 12 5.2 12c1.8 0 2.3 1.6 2.3 3.1s-.6 3.4 2 3.4"/><path class="fw" d="M14.5 5.5c2.6 0 2 1.9 2 3.4s.5 3.1 2.3 3.1c-1.8 0-2.3 1.6-2.3 3.1s.6 3.4-2 3.4"/><circle class="fz" cx="12" cy="12" r="2.5"/>'][FOLD_ICON];
 const foldCol = document.createElement('div'); foldCol.id = 'foldCol'; foldCol.className = 'i' + FOLD_ICON; foldCol.setAttribute('aria-hidden', 'true'); edIn.appendChild(foldCol);
