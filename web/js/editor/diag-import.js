@@ -29,10 +29,10 @@ async function diPick(row) {                                                    
   dgOff(); diPut(v, r.edits);
 }
 function diPut(v, edits) {                                                                 // the edits (places in v) as one step of undo; the caret and the lines in view stay where they were
-  const at = (l, c) => Math.min(v.length, (l <= starts.length ? starts[l - 1] : v.length) + c - 1), top = edBody.scrollTop, left = edBody.scrollLeft, n = nLines, sel = [ta.selectionStart, ta.selectionEnd];
+  const at = (l, c) => Math.min(v.length, (l <= starts.length ? starts[l - 1] : v.length) + c - 1), top = edBody.scrollTop, left = edBody.scrollLeft, n = nRows(), sel = [ta.selectionStart, ta.selectionEnd];
   const ch = edits.map(e => ({ p: at(e.line, e.col), q: at(e.endLine, e.endCol), t: e.text })).sort((a, b) => b.p - a.p);
   let w = v; for (const e of ch) w = w.slice(0, e.p) + e.t + w.slice(e.q);
-  const above = lineAt(ch[ch.length - 1].p) * LH < top;
+  const above = rowOf(lineAt(ch[ch.length - 1].p)) * LH < top;
   CMP.busy = true; swapText(w, (p, q) => sel.map(c => fmtCaret(v, w, p, q, c)), sel); CMP.busy = false;   // busy: no list of completions for it
-  edBody.scrollTop = above ? top + (nLines - n) * LH : top; edBody.scrollLeft = left; draw();   // insert() has gone to the import
+  edBody.scrollTop = above ? top + (nRows() - n) * LH : top; edBody.scrollLeft = left; draw();   // insert() has gone to the import
 }

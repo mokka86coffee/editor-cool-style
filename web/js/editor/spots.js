@@ -35,7 +35,7 @@ const spotHover = [];
   let ev = null, q = 0;
   const run = () => {
     q = 0; const e = ev; if (!e) return;
-    const r = hl.getBoundingClientRect(), line = hlTop + Math.floor((e.clientY - r.top) / LH), x = e.clientX - r.left;
+    const r = hl.getBoundingClientRect(), line = lineOf(hlTop + Math.floor((e.clientY - r.top) / LH)), x = e.clientX - r.left;
     const colAt = () => {                                                                  // the text starts 16 px in (the padding of #hl, code.css)
       if (line < 0 || line >= nLines) return 0;
       const v = ta.value, l = v.slice(starts[line], line + 1 < nLines ? starts[line + 1] - 1 : v.length);

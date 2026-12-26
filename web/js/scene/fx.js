@@ -154,7 +154,7 @@ function fxLeave() {
   const pick = y => { if (!words.length) return null; let best = null; for (let i = 0; i < 6; i++) { const w = words[Math.random() * words.length | 0]; if (!best || Math.abs(w.y - y) < Math.abs(best.y - y)) best = w; } return best; };
   const rows = hl.children, hr = hero.getBoundingClientRect();
   for (let r = 0; r < rows.length && ch.length < FX_MAX_CH; r++) {
-    const ln = a0 + r, yy = ln * LH - top; if (ln >= nLines || yy + LH <= 0 || yy >= h) continue;
+    const ln = lineOf(a0 + r), yy = (a0 + r) * LH - top; if (ln >= nLines || yy + LH <= 0 || yy >= h) continue;
     const L = lineText(ln, v); if (!L.trim()) continue;
     const tw = document.createTreeWalker(rows[r], NodeFilter.SHOW_TEXT); let n, col = 0;
     while ((n = tw.nextNode()) && ch.length < FX_MAX_CH) {

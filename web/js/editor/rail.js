@@ -62,15 +62,15 @@ const RAIL_COLORS = ['#9aa4b2', '#4f86e0', '#7c6ad8', '#d98a3a', '#3fb3a0', '#d0
 function railColor() { let i; do i = Math.floor(Math.random() * RAIL_COLORS.length); while (i === RAIL.ci && RAIL_COLORS.length > 1); RAIL.ci = i; rlBox.style.setProperty('--c', RAIL_COLORS[i]); }
 // the frame of the current block (closed on the right inside the visible code: the key holds the side scroll): one element in the scrolled layer, moved only when it changes
 function railPaint(o) {
-  const sx = edBody.scrollLeft, vw = edWidth(), key = o ? [RAIL.on, RAIL.ver, LH, CHW, o.a, o.b, sx, vw].join(',') : '';
+  const sx = edBody.scrollLeft, vw = edWidth(), key = o ? [RAIL.on, RAIL.ver, LH, CHW, o.a, o.b, FOLD.ver, sx, vw].join(',') : '';
   if (key === RAIL.key) return; RAIL.key = key;
   rlBox.hidden = !o || RAIL.on === 2 || o.b - o.a + 1 > RAIL_BIG;   // «тень» or a big block: only the dimming around it
   if (rlBox.hidden) return;
   const v = ta.value, x = i => { const l = lineText(i, v); return 16 + colX(l, l.length - l.trimStart().length); };
-  const put = (e, b) => { e.style.top = b.a * LH + 'px'; e.style.height = (b.b - b.a + 1) * LH + 'px'; e.style.left = Math.max(19, x(b.a) - 8) + 'px'; };   // ≥ 19: the frame and its corner (rail.css) stay inside the code area at column 0
+  const put = (e, b) => { const r = rowOf(b.a); e.style.top = r * LH + 'px'; e.style.height = (rowOf(b.b) - r + 1) * LH + 'px'; e.style.left = Math.max(19, x(b.a) - 8) + 'px'; };   // ≥ 19: the frame and its corner (rail.css) stay inside the code area at column 0
   put(rlBox, o);                                                                           // its right end: inside the visible code, whatever the scroll to the side
   const pad = i => i < 0 || i >= nLines || !lineText(i, v).trim() ? Math.round(LH * .5) : Math.round(LH * .3);   // air above and below: more over an empty line, never over the next code
-  rlBox.style.setProperty('--pt', Math.min(pad(o.a - 1), o.a * LH) + 'px'); rlBox.style.setProperty('--pb', pad(o.b + 1) + 'px');
+  rlBox.style.setProperty('--pt', Math.min(pad(o.a - 1), rowOf(o.a) * LH) + 'px'); rlBox.style.setProperty('--pb', pad(o.b + 1) + 'px');
   rlBox.style.width = Math.max(60, sx + vw - 10 - parseFloat(rlBox.style.left)) + 'px';
   const w = parseFloat(rlBox.style.width), l0 = lineText(o.a, v), end = 16 + colX(l0, l0.length) - parseFloat(rlBox.style.left);
   rlN.firstChild.textContent = o.a + 1; rlN.lastChild.textContent = '–' + (o.b + 1); rlN.style.lineHeight = LH + 'px';

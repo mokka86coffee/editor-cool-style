@@ -52,10 +52,10 @@ function dfPaint() {
 // as tall as the body, up to the room there is. A line scrolled out of sight is brought into view first, so the card never stands off screen; a line in sight
 // stays put. foot(long) writes the hint line once it is known whether the body scrolls (long); the card takes the keyboard
 function cardPlace(el, code, line, col, foot) {
-  const ly = (line - 1) * LH, sT = edBody.scrollTop, vh = edBody.clientHeight;
+  const ly = rowOf(line - 1) * LH, sT = edBody.scrollTop, vh = edBody.clientHeight;
   if (ly < sT || ly > sT + vh - LH) edBody.scrollTop = Math.max(0, ly - vh * .38);
   const hr = hero.getBoundingClientRect(), r = ta.getBoundingClientRect(), cs = getComputedStyle(ta);
-  const x = r.left - hr.left + (parseFloat(cs.paddingLeft) || 0) + col * CHW, y0 = r.top - hr.top + (line - 1) * LH, y1 = y0 + LH, rows = code.children.length, row = code.firstElementChild.offsetHeight || 19;
+  const x = r.left - hr.left + (parseFloat(cs.paddingLeft) || 0) + col * CHW, y0 = r.top - hr.top + ly, y1 = y0 + LH, rows = code.children.length, row = code.firstElementChild.offsetHeight || 19;
   code.style.maxHeight = ''; code.scrollTop = code.scrollLeft = 0; const chrome = el.offsetHeight - code.offsetHeight, fit = s => Math.floor((s - chrome - 14) / row);
   const below = fit(hr.height - y1 - 84), above = fit(y0 - 60), down = below >= Math.min(rows, 14) || below >= above, show = Math.max(3, Math.min(rows, 32, down ? below : above));
   if (rows > show) code.style.maxHeight = show * row + 'px';

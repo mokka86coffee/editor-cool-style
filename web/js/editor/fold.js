@@ -7,9 +7,9 @@
 // Beside a and n a block keeps where its hidden text is in doc: s — the offset of the first hidden line, len — its length, the last line break
 // included; so s - 1 is the end of the header and s + len the start of the row after the block. The list is the `folds` of the document d on
 // screen (docs.js), a new array at every change; foldDoc of a document out of sight is the text its folds were counted for.
-// Only foldToggle folds, and nothing on the page calls it yet (Ш3 of the plan, Документация/Архитектура/Сворачивание кода — план.md): the lines, the
-// ruler, the brackets and the minimap know of the blocks, the other layers over the code do not before Ш4. Loaded before view.js, whose draw() asks
-// for the rows, and before conflict.js, which puts its own `value` over the one of here.
+// Only foldToggle folds, and nothing on the page calls it yet (Ш5 of the plan, Документация/Архитектура/Сворачивание кода — план.md). A layer over the
+// code stands at rowOf(line) * LH and reads the line under the mouse by lineOf; one that keeps its place has FOLD.ver in its key. Loaded before view.js,
+// whose draw() asks for the rows, and before conflict.js, which puts its own `value` over the one of here.
 const FOLD = { list: [], ver: 0, doc: '', nat: '', moves: 0, d: null };
 // a line of the document ↔ a row of the screen, both from 0; a hidden line has the row of its header
 function rowOf(i) {

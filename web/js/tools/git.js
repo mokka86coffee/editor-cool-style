@@ -10,7 +10,7 @@ function gitToggle(open) {
   else { if (cur) ta.focus({ preventScroll: true }); kick(); rdWake(); }
 }
 $('gitBtn').addEventListener('click', () => gitToggle(true));
-function gotoLine(n) { const ln = Math.max(0, Math.min(nLines - 1, n - 1)); ta.setSelectionRange(starts[ln], starts[ln]); edBody.scrollTop = Math.max(0, ln * LH - edBody.clientHeight * .25); edBody.scrollLeft = 0; draw(); ta.focus({ preventScroll: true }); }
+function gotoLine(n) { const ln = Math.max(0, Math.min(nLines - 1, n - 1)); ta.setSelectionRange(starts[ln], starts[ln]); edBody.scrollTop = Math.max(0, rowOf(ln) * LH - edBody.clientHeight * .25); edBody.scrollLeft = 0; draw(); ta.focus({ preventScroll: true }); }
 addEventListener('message', async e => {
   if (e.source !== $('gitView').querySelector('iframe').contentWindow) return;
   if (e.data === 'beacon-close-git') return gitToggle(false);

@@ -14,7 +14,7 @@ const rvStrip = x => x >= 0 && x <= 12;                    // x px from the left
 function rvMarkAt(e) {                                     // the stretch under the pointer when it stands on the strip of marks at the left edge of the code
   const r = ta.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   if (!rvStrip(x) || y < 0) return null;
-  const ln = Math.floor(y / LH); return ln < nLines ? rvHunkAt(ln, y - ln * LH > LH / 2) : null;
+  const r0 = Math.floor(y / LH), ln = lineOf(r0); return ln < nLines ? rvHunkAt(ln, y - r0 * LH > LH / 2) : null;
 }
 function rvOpen(h) {
   if (toolStop(false, true) || !cur || typeof cur.head !== 'string') return;

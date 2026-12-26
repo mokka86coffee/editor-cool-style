@@ -135,7 +135,7 @@ function rcSparkAt(ln) {                                                        
 // for STILL ms, so there is never a jump: a scroll puts out the thread, another function both. Neither the key nor the scroll reads the layout. They are seen
 // only while the tree is shown. Nothing runs at rest: the sparks and the drawing of the strands are finite. A while after they came both go dim (rcFade); the mouse on a name of the
 // tree calls the light, the thread and the oval to that function (RC.hov), bright as long as it is there.
-const RL = { STILL: 100, N: 4, doc: null, s: -1, a: -1, starts: null, lh: 0, chw: 0, way: false, oval: false, why: 0, last: 0, tm: 0, raf: 0, links: 0, src: '', hot: false, dims: [] };   // s: the function they go to, a: its line; why: how they come back: 0 as they were, 1 with the sparks, 2 drawn anew; links: the countings, for the tests; hot: the mouse is on the name; dims: the two animations of the brightness
+const RL = { STILL: 100, N: 4, doc: null, s: -1, a: -1, starts: null, lh: 0, chw: 0, fold: 0, way: false, oval: false, why: 0, last: 0, tm: 0, raf: 0, links: 0, src: '', hot: false, dims: [] };   // s: the function they go to, a: its line; why: how they come back: 0 as they were, 1 with the sparks, 2 drawn anew; links: the countings, for the tests; hot: the mouse is on the name; dims: the two animations of the brightness
 Object.assign(DG_ART.rgb, { rc0: RC.HUE[0], rc1: RC.HUE[1], rc2: RC.HUE[2] });               // the colours of the levels for dgOvalArt
 rpEl.insertAdjacentHTML('beforeend', '<div id="rcWay" aria-hidden="true"><svg id="railLink" width="1" height="1"><defs><linearGradient id="rcInk" gradientUnits="userSpaceOnUse"><stop stop-color="currentColor" stop-opacity=".55"/><stop offset="1" stop-color="currentColor" stop-opacity=".75"/></linearGradient></defs>'
   + '<path pathLength="1"/>'.repeat(RL.N) + '</svg><i class="rc-sp"></i><i class="rc-sp"></i></div>');
@@ -160,12 +160,12 @@ function rcLink() {                                                             
   if (o && !c && RAIL.t) return;                                                              // the name is being typed: the list with the new one comes with the parse
   const why = RL.why, was = why ? rcBright() : 0; RL.why = 0; RL.links++; if (!row) return rcShow(false, false);
   const h = row.getBoundingClientRect(), f = edBody.getBoundingClientRect(), r = rpEl.getBoundingClientRect(), q = RP.rows[RL.s].lastChild.getBoundingClientRect(), top = stick.hidden ? f.top : stick.getBoundingClientRect().bottom;
-  const x = h.left + c.x, y = h.top + (o.a - hlTop + .5) * LH, seen = y > top && y < f.bottom - LH / 2 && x > Math.max(f.left - 1, r.right - 12) && x < f.right;   // the pinned headers cover the lines under them, the tree the start of the lines (the whole window)
+  const at = rowOf(o.a), x = h.left + c.x, y = h.top + (at - hlTop + .5) * LH, seen = lineOf(at) === o.a && y > top && y < f.bottom - LH / 2 && x > Math.max(f.left - 1, r.right - 12) && x < f.right;   // a function in a folded block has no name on the screen (fold.js); the pinned headers cover the lines under them, the tree the start of the lines (the whole window)
   if (!seen) return rcShow(false, false);
   const A = [q.right + 8 - r.left, (q.top + q.bottom) / 2 - r.top], Z = [x - 17 - r.left, y - r.top], way = A[1] > RP.TOP && A[1] < RP.TOP + rpList.clientHeight;   // from the end of the line number; the name scrolled out of the list: the oval only; its height is read: the observer of RP.h may come after this frame
   const d = Math.min(2, o.d), art = dgOvalArt(c.w, 'rc' + d), m = Math.max(A[0] + 24, h.left - 34 - r.left), n = v => v.toFixed(1);
   if (art.src !== RL.src) { rcOvalImg.src = RL.src = art.src; rcOvalImg.width = art.w; rcOvalImg.height = art.h; }
-  rcOval.style.transform = `translate(${n(c.x + c.w / 2 - art.w / 2)}px,${n((o.a + .5) * LH - art.h / 2)}px)`;
+  rcOval.style.transform = `translate(${n(c.x + c.w / 2 - art.w / 2)}px,${n((at + .5) * LH - art.h / 2)}px)`;
   if (way) {
     const P = rcStrands.map((e, i) => [[A[0], A[1] + (i - 1.5) * 1.6], [m, A[1] + Math.sin(3 + i) * 5], [m - 6, Z[1] + Math.sin(2.4 + i * 2) * 6], [Z[0], Z[1] + (i - 1.5) * 1.8]]);   // the sample's strands, as they stand
     rcWay.style.color = `rgb(${RC.HUE[d]})`; for (const [k, v] of [['x1', A[0]], ['y1', A[1]], ['x2', Z[0]], ['y2', Z[1]]]) rcInk.setAttribute(k, n(v));
@@ -196,8 +196,8 @@ function rcRun(p) {                                                             
 function rcLinkSync(built) {                                                                  // after each draw(), by comparisons: another function, or its place in the text or on the screen
   const s = rcSel(), o = RP.list[s];
   if (cur !== RL.doc || s !== RL.s) { RL.doc = cur; RL.s = s; rcHush(2, true); }
-  else if (o && (built || o.a !== RL.a || LH !== RL.lh || CHW !== RL.chw || starts !== RL.starts && RAIL.ln === o.a)) rcDue();
-  RL.a = o ? o.a : -1; RL.starts = starts; RL.lh = LH; RL.chw = CHW;
+  else if (o && (built || o.a !== RL.a || LH !== RL.lh || CHW !== RL.chw || FOLD.ver !== RL.fold || starts !== RL.starts && RAIL.ln === o.a)) rcDue();
+  RL.a = o ? o.a : -1; RL.starts = starts; RL.lh = LH; RL.chw = CHW; RL.fold = FOLD.ver;
 }
 edBody.addEventListener('scroll', () => rcHush(1, false), { passive: true });
 rpList.addEventListener('scroll', () => rcHush(1, false), { passive: true });

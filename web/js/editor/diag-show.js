@@ -22,8 +22,8 @@ function dgDotSync() {                                                          
   if (dgGreen !== dg) dgGreen = null;                                                        // another file, another save
   if (now && !dg.by && !matchMedia('(prefers-reduced-motion: reduce)').matches) dgGreen = dg;
   const key = list.length ? (list.some(m => m.sev === 'error') ? 'error ' : 'warn ') + list.length : dg && dg === dgGreen ? 'ok ' : '';
-  if (dgOn && (dgOn.doc !== cur || !dg || dgOn.by !== dg.by || dgOn.edit !== dg.edit)) {
-    const p = dgPin && dgOn.doc === cur && dg && dg.edit < 0 && list.find(m => dgSame(m, dgPin));   // new answers with the chosen error still among them: its window stays
+  if (dgOn && (dgOn.doc !== cur || !dg || dgOn.by !== dg.by || dgOn.edit !== dg.edit || dgOn.fold !== FOLD.ver)) {
+    const p = dgPin && dgOn.doc === cur && dg && dg.edit < 0 && list.find(m => dgSame(m, dgPin));   // new answers with the chosen error still among them, or a block folded: its window stays
     if (p) { dgPin = p; dgPop(p); } else dgOff();
   }
   if (key !== dgDotWas) {
@@ -58,16 +58,21 @@ function dgShade(boxes, id = 'dgShade', tone) {                                 
   return `<div id="${id}" style="left:${a.left}px;top:${Math.max(0, a.top + (a.h - h) / 2)}px;width:${a.w * 1.5}px;height:${h}px;background-image:url(${a.src})"></div>`;
 }
 const dgSev = m => m.sev === 'warn' ? 'warn' : 'error';
+function dgSpot(m) {                                                                       // the text of the row m is shown in and its place there; in a folded block (fold.js) — the end of the header, its bracket
+  const i = lineOf(rowOf(m.line - 1)), l = dgLine(i); if (i === m.line - 1) return [l, dgPlace(m, l)];
+  const z = l.trimEnd().length; return [l, [Math.max(0, z - 1), z]];
+}
+const dgRowY = (m, top) => top + (rowOf(m.line - 1) - hlTop + .5) * LH;                      // the middle of that row; top: of the first painted one
 function dgLay(list) {                                                                     // the show: {html, items, live: the places and their threads, for the sparks and a scroll, ty: top of the texts}; reads first, the rest is arithmetic
   const h = hl.firstElementChild.getBoundingClientRect(), f = edBody.getBoundingClientRect(), dot = dgDot && dgDot.getBoundingClientRect(), d = dot || { left: f.left, top: f.bottom };
   const free = f.left + GUT, over = free < 330, col = over ? 372 : free;                   // the column ends where the code begins; no room there: it lies over the code
   const x = (col - 40) / 2 + 14, y = Math.max(104, innerHeight * .17), ty = y + DG_R + 42;
-  const lineY = m => h.top + (m.line - 1 - hlTop + .5) * LH, seen = m => { const Y = lineY(m); return Y > f.top && Y < f.bottom; };
+  const lineY = m => dgRowY(m, h.top), seen = m => { const Y = lineY(m); return Y > f.top && Y < f.bottom; };
   const items = [...list.filter(seen), ...list.filter(m => !seen(m))].slice(0, DG_MAX), st = Math.min(50, 250 / items.length);   // the lines in view first
   let ovals = '', texts = '';
   const spots = items.map((m, k) => {
-    const l = dgLine(m.line - 1), Y = lineY(m), sev = dgSev(m), o = { x: -99, y: -99, sev, out: true, p: { x: 34, y: ty + 11 + k * DG_STEP } };
-    const place = dgPlace(m, l), [a, b] = place || [0, 0];
+    const [l, place] = dgSpot(m), Y = lineY(m), sev = dgSev(m), o = { x: -99, y: -99, sev, out: true, p: { x: 34, y: ty + 11 + k * DG_STEP } };
+    const [a, b] = place || [0, 0];
     const wx = h.left + colX(l, a), x1 = Math.max(wx + CHW, h.left + colX(l, b));
     if (place && !(over && wx < col)) {                                         // the place has a text and is not under the column; out of view it waits outside of #dgClip for a scroll
       Object.assign(o, dgEnd({ x: wx - CHW * 2.2, r: x1, y: Y }, f), { out: false, place: { x: wx - CHW * 2.2, r: x1, y: Y } });
@@ -112,8 +117,8 @@ function dgUnder(x0, x1, Y, L, R, T, B, more = 0) {                             
   return `left:${x0.toFixed(1)}px;translate:max(${(L - x0).toFixed(1)}px, min(0px, max(${(x1 - x0).toFixed(1)}px - 100%, (${(R - x0).toFixed(1)}px - 100%) * 999)));${down ? `top:${(Y + off).toFixed(1)}px` : `bottom:${(innerHeight - Y + off).toFixed(1)}px`};width:max-content;max-width:${Math.min(DG_POP[0], R - L).toFixed(1)}px;max-height:${(down ? low : high).toFixed(1)}px`;
 }
 function dgPop(m) {                                                                        // the window of one error and the oval round its place, never out of the code window
-  const h = hl.firstElementChild.getBoundingClientRect(), f = edBody.getBoundingClientRect(), l = dgLine(m.line - 1), list = dgBeside(m, l), place = dgPlace(m, l), c = Math.min(Math.max(0, m.col - 1), l.length), [a, b] = place || [c, c];
-  const L = Math.max(0, f.left + GUT), R = Math.min(f.right, innerWidth) - 6, T = Math.max(0, f.top) + 4, B = Math.min(f.bottom, innerHeight) - 4, Y = h.top + (m.line - 1 - hlTop + .5) * LH, wx = h.left + colX(l, a);
+  const h = hl.firstElementChild.getBoundingClientRect(), f = edBody.getBoundingClientRect(), [l, place] = dgSpot(m), list = dgBeside(m, dgLine(m.line - 1)), c = Math.min(Math.max(0, m.col - 1), l.length), [a, b] = place || [c, c];
+  const L = Math.max(0, f.left + GUT), R = Math.min(f.right, innerWidth) - 6, T = Math.max(0, f.top) + 4, B = Math.min(f.bottom, innerHeight) - 4, Y = dgRowY(m, h.top), wx = h.left + colX(l, a);
   const x0 = Math.min(R, Math.max(f.left, wx)), x1 = Math.max(x0, Math.min(R, Math.max(wx + CHW, h.left + colX(l, b))));
   const seen = Y > f.top && Y < f.bottom && wx < R && h.left + colX(l, b) + CHW > f.left;
   const one = list.filter((o, i) => list.findIndex(q => q.short === o.short) === i).map(o => `<div class="one ${dgSev(o)}">${dgFullHtml(o.from || o)}</div>`).join('');
@@ -170,7 +175,7 @@ function dgStill() {                                                            
   const o = dgOn; o.ride = false;
   if (o.items) {
     dgThreads(o); dgSparks(o); const { f, places } = o.live, dy = o.at[0] - o.now[0], h = hl.firstElementChild.getBoundingClientRect().top;
-    dgLayer.querySelectorAll('.dg-ph').forEach((e, k) => { const Y = places[k] ? places[k].y + dy : h + (o.items[k].line - 1 - hlTop + .5) * LH; e.classList.toggle('far', Y < f.top || Y > f.bottom); });
+    dgLayer.querySelectorAll('.dg-ph').forEach((e, k) => { const Y = places[k] ? places[k].y + dy : dgRowY(o.items[k], h); e.classList.toggle('far', Y < f.top || Y > f.bottom); });
     if (o.i >= 0) dgSeat(o);
     dgLayer.classList.remove('ride'); o.till = performance.now() + DG_T.hold; if (!dgIn) dgOn.i < 0 ? dgWait(DG_T.hold) : dgWait(DG_T.linger, dgShut); return;
   }
@@ -207,7 +212,7 @@ function dgPut(lay, on) {                                                       
   if (!dgOn) addEventListener('keydown', dgEsc, true);
   dgLayer.className = lay.sev + (on.items ? ' all' : ' pop'); dgLayer.innerHTML = lay.html;
   if (on.items) root.add('dg-show');
-  dgOn = Object.assign(on, { doc: cur, by: cur.dg && cur.dg.by, edit: cur.dg && cur.dg.edit, at, now: at, size, ride: false, live: lay.live });
+  dgOn = Object.assign(on, { doc: cur, by: cur.dg && cur.dg.by, edit: cur.dg && cur.dg.edit, fold: FOLD.ver, at, now: at, size, ride: false, live: lay.live });
   dgSparks(dgOn); dgTell();
 }
 function dgOff() {                                                                         // one class; the empty layer follows when the fade is over

@@ -96,7 +96,7 @@ const jl = document.createElement('div'); jl.id = 'jl'; jl.hidden = true; edIn.a
 function jumpHint(modDown) {
   let hit = null;
   if (modDown && jm && cur && document.elementFromPoint(jm[0], jm[1]) === ta) {
-    const r = ta.getBoundingClientRect(), cs = getComputedStyle(ta), pl = parseFloat(cs.paddingLeft) || 0, tab = +cs.tabSize || 4, ln = Math.floor((jm[1] - r.top) / LH), vx = (jm[0] - r.left - pl) / CHW;
+    const r = ta.getBoundingClientRect(), cs = getComputedStyle(ta), pl = parseFloat(cs.paddingLeft) || 0, tab = +cs.tabSize || 4, ln = lineOf(Math.floor((jm[1] - r.top) / LH)), vx = (jm[0] - r.left - pl) / CHW;
     if (ln >= 0 && ln < nLines && vx >= 0) {
       const a = starts[ln], line = ta.value.slice(a, ln + 1 < nLines ? starts[ln + 1] - 1 : ta.value.length); let col = 0, i = 0; const vcol = [];
       for (; i < line.length; i++) { vcol.push(col); col += line[i] === '\t' ? tab - col % tab : 1; } vcol.push(col);
@@ -105,7 +105,7 @@ function jumpHint(modDown) {
     }
   }
   hero.classList.toggle('jump', !!hit); jl.hidden = !hit;
-  if (hit) { jl.style.left = hit.x + 'px'; jl.style.top = (hit.ln + 1) * LH - Math.max(2, Math.round(LH * .16)) + 'px'; jl.style.width = hit.w + 'px'; }
+  if (hit) { jl.style.left = hit.x + 'px'; jl.style.top = (rowOf(hit.ln) + 1) * LH - Math.max(2, Math.round(LH * .16)) + 'px'; jl.style.width = hit.w + 'px'; }
 }
 ta.addEventListener('mousemove', e => { jm = [e.clientX, e.clientY]; if (e.metaKey || e.ctrlKey || !jl.hidden) jumpHint((e.metaKey || e.ctrlKey) && !e.altKey); });
 ta.addEventListener('mouseleave', () => { jm = null; jumpHint(false); });
