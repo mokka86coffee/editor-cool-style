@@ -54,7 +54,8 @@ const LT_ROOT = /^(:root|html|\[data-syn="\d+"\])(\[[^\]]*\]|\.[\w-]+|:not\([^)]
 function ltTwins(sheets, win) {
   const frames = new Map(), at = win && `:where(${win}, :is(${win}) *)`;
   const each = (rules, f) => { for (const r of rules) { if (r.type === CSSRule.KEYFRAMES_RULE) f(r); else if (r.cssRules && r.cssRules.length && !r.selectorText) each(r.cssRules, f); } };
-  for (const s of sheets) each(s.cssRules, r => { const t = r.cssText; if (t.replace(LT_COL, '').length !== t.length) frames.set(r.name, r); });   // only the animations that carry a colour
+  const lists = sheets.map(s => { try { return s.cssRules; } catch (e) { return null; } }).filter(Boolean);   // a sheet of another origin is shut: passed over
+  for (const l of lists) each(l, r => { const t = r.cssText; if (t.replace(LT_COL, '').length !== t.length) frames.set(r.name, r); });   // only the animations that carry a colour
   const sel = s => ltSplit(s, ',').map(x => {
     if (x.includes('data-light')) return ''; if (!win) return x; if (LT_ROOT.test(x)) return ''; let i = x.indexOf('::'); if (i < 0) i = x.length; return x.slice(0, i) + at + x.slice(i); }).filter(Boolean).join(', ');
   const twin = r => {
@@ -64,12 +65,12 @@ function ltTwins(sheets, win) {
     const own = sel(r.selectorText); if (!own) return out;
     const body = ds.map(([p, v]) => {
       if (LT_PROP.test(p) && !/^border.*(radius|width|style|collapse|spacing)$/.test(p)) return `${p}: ${ltValue(p, v)};`;
-      if (/^animation(-name)?$/.test(p)) { const w = v.replace(/[\w-]+/g, n => frames.has(n) ? n + '-lt' : n); if (w !== v) return `${p}: ${w};`; }
+      if (/^animation/.test(p)) return `${p}: ${v.replace(/[\w-]+/g, n => frames.has(n) ? n + '-lt' : n)};`;   // every one, also «none» under reduced motion: it has to come after the renamed one, as in the dark
       return ''; }).filter(Boolean).join(' ');
     return body ? out + `${own} { ${body} }\n` : out;
   };
   const walk = rules => [...rules].map(r => r.selectorText ? twin(r) : r.type === CSSRule.MEDIA_RULE ? `@media ${r.conditionText} {\n${walk(r.cssRules)}}\n` : '').join('');
-  let css = ''; for (const s of sheets) css += walk(s.cssRules);
+  let css = ''; for (const l of lists) css += walk(l);
   for (const [n, r] of frames) css += `@keyframes ${n}-lt { ${[...r.cssRules].map(k => `${k.keyText} { ${ltDecls(k.style).map(([p, v]) => `${p}: ${LT_PROP.test(p) ? ltValue(p, v) : v};`).join(' ')} }`).join(' ')} }\n`;
   const top = win ? `:root :where(${win})` : ':root';
   return css + `${top} { --hot: rgb(${LT_ACC}); --teal: rgb(${LT_ACC}); --red: ${LT_RED}; }\n` + (win ? `:where(${win}) { color: var(--ink); }\n` : '');   // the last: a window without a colour of its own has the page's letters, already counted for the dark

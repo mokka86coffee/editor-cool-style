@@ -76,6 +76,41 @@ with browser() as br:
         ev(pg, f'setSyn({i})'); got = {w: pg.evaluate(CODE, [w, CLS]) for w in ('pkPrev', 'dfCode', 'rvCode', 'pocket')}
         off = [(w, k, c, [round(v) for v in P[i][k]]) for w, m in got.items() for k, c in m.items() if dist(c, P[i][k]) > 3]; check(f'palette {i + 1}: the code in the windows is as in the editor', not off, off[:4])
 
+    # what is really on the screen, not a probe: the words of the search preview and of the declaration window, all nine palettes, against the ground of the window over the page and over the dark planet
+    ev(pg, "(peekOpen('proj'), true)"); pg.fill('#pkIn', 'saveAll'); wait(pg, "$('pkPrev').querySelector('.k')", 'the preview')
+    ev(pg, "(() => { $('df').hidden = false; $('dfCode').innerHTML = $('pkPrev').innerHTML; return true; })()")
+    GROUND = "(id => { const v = getComputedStyle(document.getElementById(id)).backgroundColor.match(/[\\d.]+/g).map(Number); return v; })"
+    REAL = "(id => { const o = {}; for (const [k, q] of [['k', '.k'], ['s', '.s'], ['x', '.x'], ['f', '.f2'], ['n', '.n']]) { const b = document.getElementById(id); let e = b.querySelector(q), m = null; if (!e) { e = m = document.createElement('span'); m.className = q.slice(1); b.querySelector('.q').appendChild(m); } o[k] = getComputedStyle(e).color.match(/[\\d.]+/g).slice(0, 3).map(Number); if (m) m.remove(); } return o; })"
+    low, off, table = [], [], []
+    for i in range(9):
+        ev(pg, f'setSyn({i})')
+        for w, code in (('peek', 'pkPrev'), ('df', 'dfCode')):
+            g = pg.evaluate(GROUND, w); a = g[3] if len(g) > 3 else 1; bg = [v * a + u * (1 - a) for v, u in zip(g, PAGE)]; got = pg.evaluate(REAL, code)
+            c = {k: round(contrast(v, bg), 1) for k, v in got.items()}; table.append((i + 1, w, c)); low += [(i + 1, w, k, v) for k, v in c.items() if v < 4.5]
+            off += [(i + 1, w, k, v, [round(z) for z in P[i][k]]) for k, v in got.items() if dist(v, P[i][k]) > 3]
+    if os.environ.get('DUST_TABLE'): print(*table, sep='\n')
+    check('the code in the preview and the declaration window, palettes 1–9: the colours of the editor', not off, off[:4])
+    check('the same: contrast to the window 4.5 and more', not low, low)
+    ev(pg, "($('df').hidden = true)"); key(pg, 'Escape')
+
+    open_file(pg, 'rows.ts'); wait(pg, 'cur && cur.marks && cur.hunks.length === 1', 'the marks'); ev(pg, "(rvOpen(cur.hunks[0]), true)"); time.sleep(.3)
+    tint = ev(pg, "(() => { const mk = c => { const s = document.createElement('span'); s.className = 'q ' + c; $('rvCode').appendChild(s); const v = getComputedStyle(s).backgroundColor; s.remove(); return v; }; return [mk('old'), mk('new')]; })()")
+    check('the revert card: the lines that were and the lines that are have grounds of their own', tint[0] != tint[1], tint); snap(pg, 'revert'); key(pg, 'Escape'); open_file(pg, 'save.ts')
+
+    # the animations: a renamed copy (…-lt) runs where the dark one runs and stands still where that one does, also with reduced motion
+    ANIM = """(() => { const o = [], was = [...document.querySelectorAll('#cm, #peek, #df, #rv, #pal, #oc, #wPop, #wPos, #ses, #cmp, #uiErr')].map(e => [e, e.hidden]); for (const [e] of was) e.hidden = false; const cm = $('cm'), cls = cm.className;
+      for (const st of ['', 'hook', 'rdy', 'save', 'ok', 'bad']) { cm.className = st; for (const [w] of was) for (const e of [w, ...w.querySelectorAll('*')]) for (const p of ['', '::before', '::after']) { const g = getComputedStyle(e, p); o.push([st, e.id || String(e.className.baseVal ?? e.className), p, g.animationName.replace(/-lt\\b/g, ''), g.animationDelay, g.animationPlayState, g.animationIterationCount].join('|')); } }
+      cm.className = cls; for (const [e, h] of was) e.hidden = h; return o; })()"""
+    for mode in ('no-preference', 'reduce'):
+        pg.emulate_media(reduced_motion=mode); ev(pg, 'setTheme(9)'); time.sleep(.2); A = ev(pg, ANIM); ev(pg, 'setTheme(11)'); time.sleep(.2); B = ev(pg, ANIM)
+        bad = [(x, y) for x, y in zip(A, B) if x != y]; check(f'the animations of the windows are those of the dark themes ({mode})', len(A) == len(B) and len(A) > 100 and not bad, bad[:4])
+    pg.emulate_media(reduced_motion='no-preference')
+    still = ev(pg, """(() => { const st = document.createElement('style'), e = document.createElement('div'), out = document.createElement('style'); e.className = 'zz'; $('pal').appendChild(e);
+      st.textContent = '@keyframes zz { from { color: #fff; } } .zz { animation: zz 1s infinite; } @media (min-width: 1px) { .zz { animation: none; } }'; document.head.appendChild(st);
+      out.textContent = ltTwins([st.sheet], LT_WIN); document.head.appendChild(out); const n = getComputedStyle(e).animationName; e.remove(); st.remove(); out.remove(); return n; })()""")
+    check('a rule under a media condition that stops an animation stops its renamed copy too', still == 'none', still)
+    check('a sheet that cannot be read is passed over', ev(pg, "(() => { const shut = { get cssRules() { throw new DOMException('no', 'SecurityError'); } }, all = [...document.styleSheets]; try { return ltTwins([shut, ...all], LT_WIN) === ltTwins(all, LT_WIN); } catch (e) { return String(e); } })()") is True)
+
     ev(pg, 'setSyn(0)')
     key(pg, 'Meta+p'); wait(pg, "!$('pal').hidden && $('palList').children.length", 'the files'); snap(pg, 'files'); key(pg, 'Escape')
     ev(pg, "(palette('dirs'), true)"); time.sleep(.3); snap(pg, 'folders'); key(pg, 'Escape')
