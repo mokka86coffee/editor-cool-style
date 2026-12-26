@@ -4,6 +4,7 @@
 // At rest the picture stands and nothing runs: every event asks for one frame (rqLight). Frames follow one another only while a request is on its way and
 // 1.6 s after its answer. The listeners are on while the window is open (rqLightOn), closed the canvas has no size. It draws from what is on the screen:
 // only the lines in sight, no text. RQ, rqNow: requests.js
+const RQL_BEAD = 2.7;                                                                       // the radius of a bead that runs along a thread on the way
 const RQL = { raf: 0, born: -1e4, spin: 0, was: 0, hover: false, quiet: false, cx: $('rqFx').getContext('2d') };   // born: when the last answer came; spin: the turn of the ring; quiet: less motion is asked for
 const RQL_ON = [[window, 'resize'], [document, 'selectionchange', () => { if (document.activeElement === $('rqBody')) rqLight(); }], [$('rqBody'), 'focus'], [$('rqBody'), 'blur'], [$('rqCols'), 'scroll'],
   [$('rqGo'), 'mouseenter', () => { RQL.hover = true; rqLight(); }], [$('rqGo'), 'mouseleave', () => { RQL.hover = false; rqLight(); }]];
@@ -78,7 +79,7 @@ function rqFrameIn(at, X, Y, R, run, t, AMB, PALE) {                            
   L.forEach((l, k) => {
     const u = L.length > 1 ? k / (L.length - 1) * 2 - 1 : 0, an = Math.PI - u * .85, Z = [X + Math.cos(an) * R, Y - Math.sin(an) * R], S = [Math.min(l.x1 + 9, box.r - 4), l.y], on = l.i === hot, p = rqCurve(S, [Math.max(S[0] + 40, box.r - 10), S[1]], [Z[0] - 46, Z[1]], Z);
     rqLine(p, on ? AMB : PALE, on ? 1.5 : .85, on ? .5 : .05, on ? 1 : run ? .55 : .42); if (on) rqGlow(S[0], S[1], 9, AMB, .8);
-    if (run) { const f = (t / 1000 * (.8 + rqRand(k) * .5) + rqRand(k + 3)) % 1, z = p[Math.round(f * (p.length - 1))]; rqGlow(z[0], z[1], 8, '255,226,190', Math.sin(f * Math.PI)); }
+    if (run) { const f = (t / 1000 * (.8 + rqRand(k) * .5) + rqRand(k + 3)) % 1, z = p[Math.round(f * (p.length - 1))]; rqGlow(z[0], z[1], RQL_BEAD, '255,226,190', Math.sin(f * Math.PI)); }
   });
 }
 function rqFrameOut(at, a, X, Y, R, run, fresh, since, hue) {                               // out of the ring to the lines of the answer and to its code; a fresh one grows
