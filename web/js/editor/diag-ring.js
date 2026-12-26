@@ -12,7 +12,7 @@
      of the oval, p — the dot of the phrase (a branch from the ring to it), out: true — its place is not in view, no wires; ring = {x, y, r}; lane — x of the free lane where the wires go down.
      d[k] — the path data of the n wires of items[k], for the sparks. What belongs to items[k] is in <g data-i="k">. */
 const DG_RING = {};
-const DG_INK = { rgb: [5, 8, 13], a: .96, last: ['', null], net: null };
+const DG_INK = { rgb: [5, 8, 13], a: .96, kept: {}, net: null };
 const DG_ART = { rgb: { error: '255,118,92', warn: '255,206,84', ok: '95,224,181' }, ovals: new Map(), wires: ['', null] };
 /* a number 0..1 that is always the same for i: the picture does not change between two runs */
 function dgHash(i) { const q = Math.sin(i * 127.1) * 43758.5; return q - Math.floor(q); }
@@ -63,9 +63,11 @@ function dgOvalArt(w, sev, hot = false, i = 0) {
 }
 /* a dark ground under a text, a spot of ink with a torn edge: boxes — what stands on it, [left, top, right, bottom] in window px, all of them wholly dark; reach = {x, y, up} — how far
    the ink runs out of them to the sides, down, up; w, h — the window, the spot is cut by it. → {src, left, top, w, h} for one still node. Every point is dark up to a part of the
-   reach, .25 … 1 of it, by a noise that is always the same for the same place; past the reach there is nothing, so no straight edge can show. Drawn once at half size, the last one is kept */
-function dgInkArt(boxes, reach, w, h, tone = [DG_INK.rgb]) {   // tone: its colour, or several, from the top of the window (h / 1.5) to the bottom
-  const key = JSON.stringify([boxes, reach, w, h, tone]); if (DG_INK.last[0] === key) return DG_INK.last[1];
+   reach, .25 … 1 of it, by a noise that is always the same for the same place; past the reach there is nothing, so no straight edge can show. Drawn once at half size. Two are kept, the last of each user: the black one of the
+   errors (no tone) and the one in the tone of the theme (the tree of functions, rail-panel.js): shown by turns, they do not push each other out */
+function dgInkArt(boxes, reach, w, h, tone) {   // tone: its colour, or several, from the top of the window (h / 1.5) to the bottom
+  const who = tone ? 'tone' : 'black'; tone = tone || [DG_INK.rgb];
+  const key = JSON.stringify([boxes, reach, w, h, tone]), old = DG_INK.kept[who]; if (old && old[0] === key) return old[1];
   const net = DG_INK.net || (DG_INK.net = Float32Array.from({ length: 4096 }, (_, i) => dgHash(i + 11)));
   const noise = (x, y) => {
     const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), at = (p, q) => net[(q & 63) << 6 | p & 63];
@@ -88,7 +90,7 @@ function dgInkArt(boxes, reach, w, h, tone = [DG_INK.rgb]) {   // tone: its colo
     d[k] = rows[j][0]; d[k + 1] = rows[j][1]; d[k + 2] = rows[j][2]; d[k + 3] = Math.round(s * DG_INK.a * 255);
   }
   g.putImageData(img, 0, 0);
-  return (DG_INK.last = [key, { src: c.toDataURL(), left, top, w: W * 2, h: H * 2 }])[1];
+  return (DG_INK.kept[who] = [key, { src: c.toDataURL(), left, top, w: W * 2, h: H * 2 }])[1];
 }
 function dgThread(o, ring, lane, e, i, n) {                                     // thread i of the n from error e, whose place begins at o, to the ring: {d, p: its four points, o: its px off the middle}
   const f = v => Math.round(v * 10) / 10, at = p => f(p[0]) + ' ' + f(p[1]), s = i + e * 20, t = n > 1 ? i / (n - 1) - .5 : 0;   // the wires are spread evenly, with a small shake
