@@ -4,7 +4,7 @@
 # context, of the object or of the wall, comes back; no seam in a wide or a tall window.
 #   python3 .claude/tests/theme_shtukaturka.py
 from beacon_test import *
-import re
+import base64, json, re
 
 LIGHT = "document.documentElement.hasAttribute('data-light')"
 SIZE = '(k => glC.width === Math.round(W * k) && glC.height === Math.round(H * k))(Math.min(1, 1100 / W) * glScale)'
@@ -40,6 +40,21 @@ with browser() as br:
     row = ev(pg, "(() => { const a = Object.keys(LIGHTS.zakat.css), b = LIGHTS.shtukaturka.css; return [a.filter(k => !(k in b)), Object.keys(LIGHTS.zakat).filter(k => !(k in LIGHTS.shtukaturka)), getComputedStyle(hero).backgroundColor]; })()")
     check('its row of LIGHTS is whole, the ground is its paper', row == [[], [], 'rgb(220, 218, 212)'], row)
 
+    time.sleep(1.6)   # the transitions of the colours
+    # the main screen: before the filter no colour of its layers is cold; the first palette is that of the mock-up as it comes out of the filter
+    cold = ev(pg, """(() => { const out = {}, add = (e, p, s) => { for (const m of s.matchAll(/rgba?\\(([^)]*)\\)/g)) { const [r, g, b, a = 1] = m[1].split(',').map(Number); if (a > .02 && b - r > 2) out[(e.id || e.className.baseVal || e.className || e.tagName) + ' ' + p] = m[0]; } };
+      for (const l of document.querySelectorAll('.hero > :not(canvas, ' + LT_WIN + ')')) for (const e of [l, ...l.querySelectorAll('*')]) { if (e.closest('#hl, #stick') || !e.getClientRects().length) continue; for (const q of ['', '::before', '::after']) { const s = getComputedStyle(e, q || null); if (q && s.content === 'none') continue;
+        add(e, q + 'color', s.color); add(e, q + 'ground', s.backgroundColor + s.backgroundImage.replace(/url\\([^)]*\\)/g, '')); for (const k of ['Top', 'Right', 'Bottom', 'Left']) if (parseFloat(s['border' + k + 'Width'])) add(e, q + 'border', s['border' + k + 'Color']); if (e instanceof SVGElement && !q) add(e, 'svg', s.fill + s.stroke); add(e, q + 'shadow', s.boxShadow + s.textShadow); } } return out; })()""")
+    check('the main screen: no cold colour in its layers', not cold, (len(cold), dict(list(cold.items())[:12])))
+    seen = lambda h: (lambda i: [round(min(255, max(0, 2 * (.213 * i[0] + .715 * i[1] + .072 * i[2]) - v))) for v in i])([255 - min(255, v * 1.3) for v in (map(int, re.findall(r'\d+', h)) if h[0] == 'r' else [int(h[j:j + 2], 16) for j in (1, 3, 5)])])
+    MOCK = {'--sx': '1a1816', '--sk': '93391a', '--ss': '48603e', '--sf': '30475c', '--sd': '22201e', '--st': '5a451f', '--sn': '824415', '--sc': '5f5b56', '--so': '44413d'}
+    ev(pg, 'setSyn(0)'); got = {k: seen(ev(pg, f"getComputedStyle(document.documentElement).getPropertyValue('{k}').trim()")) for k in MOCK}
+    check('the first palette: the colours of the mock-up, the comment darker', all(max(abs(v - int(MOCK[k][i:i + 2], 16)) for v, i in zip(c, (0, 2, 4))) <= 4 for k, c in got.items()), got)
+    con = lambda h: (lambda L: (max(L) + .05) / (min(L) + .05))([sum(k * ((v / 255 / 12.92) if v / 255 <= .04045 else ((v / 255 + .055) / 1.055) ** 2.4) for k, v in zip((.2126, .7152, .0722), c)) for c in (h, (220, 218, 212))])
+    low = {k: round(con(c), 2) for k, c in got.items() if con(c) < (7 if k in ('--sx', '--so') else 4.5)}; check('and they read on the paper: text and signs 7, the rest 4.5', not low, low)
+    near = ev(pg, "[...$('lightCss').sheet.cssRules].filter(r => /22, 18, 10/.test(r.cssText)).length"); check('no ground of «оригами» in its twins', near == 0, near)
+    win = ev(pg, "(() => { const f = (q, v) => { const e = document.querySelector(q), h = e.hidden; e.hidden = false; const s = getComputedStyle(e), c = s.backgroundColor + s.backgroundImage; e.hidden = h; return [...c.matchAll(/rgba?\\(([^)]*)\\)/g)].map(m => m[1].split(',').map(Number)).sort((a, b) => (b[3] ?? 1) - (a[3] ?? 1))[0].slice(0, 3); }; return ['#wPop', '#peek', '#df', '#rv', '#gitView', '#pal', '#cm', '#rq'].map(q => [q, f(q)]); })()")
+    check('the windows are in the tone of the paper: not lighter by more than 8, not warmer', all(abs(v - m) <= 8 for q, c in win for v, m in zip(c, (220, 218, 212))) and all(4 <= c[0] - c[2] <= 13 for q, c in win), win)
     far = ev(pg, MEAN + '([[150, 500], [60, 700], [500, 200], [1200, 200], [1380, 420]])'); check('the wall away from the breach is that of the mock-up, 219,218,212', all(abs(v - m) <= 4 for c in far for v, m in zip(c, (219, 218, 212))), far)
     p = ev(pg, WALL + '([[bx, by + 1.3 * RAD], [bx + 1.45 * RAD, by - .2 * RAD], [bx - .6 * RAD, by - .5 * RAD]])'); check('the breach: something darker than the wall is drawn in it', min(sum(c) for c in p) < 560, p)
     check('the wall is drawn at the size of the window', ev(pg, '[glC.width, glC.height]') == ev(pg, '[Math.round(W * DPR), Math.round(H * DPR)]'))
@@ -63,8 +78,29 @@ with browser() as br:
     ev(pg, 'gitToggle(true)'); time.sleep(.8); a = quiet(); ev(pg, 'gitToggle(false)'); time.sleep(.8); ev(pg, 'setEdH(EDH.length)'); time.sleep(.5); b = quiet(); ev(pg, 'setEdH(0)'); time.sleep(.5)
     check('the scene is not seen: no frames, no draws', all(v == 0 for x in (a, b) for v in x.values()), (a, b))
 
-    halo = ev(pg, "(() => { const f = q => getComputedStyle(document.querySelector(q)).textShadow, s = getComputedStyle(document.querySelector('#ringName text')); return [f('#hl'), f('#term'), s.paintOrder.split(' ')[0], s.stroke]; })()")
-    check('the letters of the code, of the terminal and the name have a halo of the paper', all('rgb(30, 28, 24)' in h for h in halo[:2]) and halo[2] == 'stroke' and all(abs(int(v) - m) <= 4 for v, m in zip(re.findall(r'\d+', halo[3]), (39, 37, 31))), (halo[1][-60:], halo[2:]))
+    halo = ev(pg, "(() => { const s = getComputedStyle(document.querySelector('#ringName text')); return [s.paintOrder.split(' ')[0], s.stroke]; })()")
+    check('the name has an edge of the paper', halo[0] == 'stroke' and all(abs(int(v) - m) <= 4 for v, m in zip(re.findall(r'\d+', halo[1]), (39, 37, 31))), halo)
+    blur = ev(pg, "['#hl', '#stick', '#term', '#tmRow'].filter(q => document.querySelector(q) && getComputedStyle(document.querySelector(q)).textShadow.split(/,(?![^(]*\\))/).some(v => v !== 'none' && parseFloat(v.trim().split(' ').pop()) > 1))"); check('no blurred shadow round the letters: it is dear when the code is scrolled', not blur, blur)
+    # the text over the stones, in the terminal full of lines and in the code at both heights: what lies within 2 px round the letters (seen when their fill is let off) against the middle colour of the theme;
+    # without the haze and with it. The strips lie on the edge of the breach
+    open(os.path.join(d, 'src/a.ts'), 'w').write(''.join(f'export const value{i} = compute(value, {i}) + listeners.length + rows.length + limit;\n' for i in range(120))); time.sleep(.8)
+    ev(pg, "(() => { const t = $('term'), l = $('tmLog'); window.__t = [t.hidden, l.innerHTML]; t.hidden = false; l.innerHTML = Array(60).fill('<div class=\"tl\">web/tabs.test.ts closeTab tabs.ts:112 expected received 48:21</div>').join(''); t.scrollTop = 1e5; return true; })()")
+    LET = "(c => { let s = document.getElementById('tst'); if (!s) { s = document.createElement('style'); s.id = 'tst'; document.head.appendChild(s); } s.textContent = c; return true; })"
+    NOINK = '#hl *, #hl, #term, #term * { -webkit-text-fill-color: transparent !important; text-shadow: none !important; -webkit-text-stroke: 0 !important; }'
+    BARE = NOINK + ' .hero > :is(#ed, #term) { background: none !important; box-shadow: none !important; }'
+    RING = """(async s => { let w = 0; const px = await Promise.all(s.map(async b => { const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + b)).blob()), g = new OffscreenCanvas(i.width, i.height).getContext('2d'); w = i.width; g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height).data; }));
+      const N = px[0].length / 4, m = new Uint8Array(N), sum = [[0, 0, 0], [0, 0, 0]]; let n = 0; for (let i = 0; i < N; i++) { let q = 0; for (let k = 0; k < 3; k++) q += px[1][i * 4 + k] - px[0][i * 4 + k]; m[i] = q > 60 ? 1 : 0; }
+      for (let i = 0; i < N; i++) { if (m[i]) continue; let near = false; for (let y = -2; y <= 2 && !near; y++) for (let x = -2; x <= 2; x++) if (m[i + y * w + x]) { near = true; break; } if (near) { n++; for (let k = 0; k < 3; k++) { sum[0][k] += px[1][i * 4 + k]; sum[1][k] += px[2][i * 4 + k]; } } }
+      return [n, ...sum.map(c => c.map(v => Math.round(v / n)))]; })"""
+    ink = (68, 65, 61); lum = lambda c: sum(k * ((v / 255 / 12.92) if v / 255 <= .04045 else ((v / 255 + .055) / 1.055) ** 2.4) for k, v in zip((.2126, .7152, .0722), c)); cr = lambda c: round((lum(c) + .05) / (lum(ink) + .05), 1)
+    got = {}; ev(pg, "(setSyn(0), true)")
+    for hi, clips in ((0, {'terminal': (960, 385, 160, 45), 'code': (640, 385, 110, 50)}), (1, {'terminal, high': (1010, 400, 110, 70), 'code, high': (640, 400, 110, 70)})):
+        ev(pg, f"(setEdH({hi}), $('term').scrollTop = 1e5, true)"); time.sleep(.6)
+        for name, (x, y, w, h) in clips.items():
+            shot = lambda css: (ev(pg, LET + '(' + json.dumps(css) + ')'), time.sleep(.2), base64.b64encode(pg.screenshot(clip={'x': x, 'y': y, 'width': w, 'height': h})).decode())[2]
+            n, a, b = ev(pg, RING + '(' + json.dumps([shot(''), shot(NOINK), shot(BARE)]) + ')'); got[name] = (cr(b), cr(a)) if n > 300 else None
+    print('   over the stones, without the haze and with it:', got); check('the middle text over the stones: 4.5 and more', all(v and v[1] >= 4.5 for v in got.values()), got)
+    ev(pg, "(() => { document.getElementById('tst').remove(); setEdH(0); $('tmLog').innerHTML = __t[1]; $('term').hidden = __t[0]; return true; })()")
 
     ev(pg, "(() => { window.__l = ownGl; window.__x = ownGl.g.getExtension('WEBGL_lose_context'); __x.loseContext(); return true; })()"); time.sleep(.5)
     lost = ev(pg, 'ownGl === __l && ownGl.g.isContextLost()'); ev(pg, '__x.restoreContext()'); ok = waits(pg, f'!ownGl.g.isContextLost() && {INK} > .05', 'the light again', 5); check('a lost context of the object: the light is back after the restore', lost and ok, (lost, ok))

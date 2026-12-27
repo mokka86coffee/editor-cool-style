@@ -1,16 +1,18 @@
 # «пыль», the light theme: every window over the main screen is light with dark letters (js/scene/light.js), the git screen in its frame too, and is as dark as it was
 # in the other themes, also after «пыль» was on; the palettes of the code 1–8 have clear tones of their own there (css/editor/syntax.css), the ninth is what it was;
 # the code in a window has the colours it has in the editor; no window carries a filter.
-#   python3 .claude/tests/dust_windows.py [origami|zakat]        the same checks for another light theme: its row of LIGHTED        (DUST_SHOTS=<folder>: also the pictures of the windows and of the nine palettes)
+#   python3 .claude/tests/dust_windows.py [origami|zakat|shtukaturka]        the same checks for another light theme: its row of LIGHTED        (DUST_SHOTS=<folder>: also the pictures of the windows and of the nine palettes)
 import base64, itertools
 from beacon_test import *
 
 SHOTS = os.environ.get('DUST_SHOTS')
 # a light theme by its scene: its name (the theme is found by it), the paper as seen and before the filter (--lt-full), the terminal's letters, and how much its first palette is let off: the colours of «оригами»'s
-# are those of the owner's mock-up (only its comment is a step darker, 4.5 on the paper), as those of «закат»; the paper of «закат» is darker than the others, so the common floors are .88 of what they are there
+# are those of the owner's mock-up (only its comment is a step darker, 4.5 on the paper), as those of «закат» and «штукатурка»; the paper of these two is darker than the others, so the common floors are .88 and .9 of what they are there;
+# red: how red its keyword is (the brick of the mock-up of «штукатурка» is 90 to the dot)
 LIGHTED = {'dust': {'name': '«пыль»', 'n': 11, 'page': (223, 227, 226), 'full': (20, 23, 22), 'term': 'rgb(138, 146, 148)', 'sx': [138, 146, 149], 'k': 1, 'first': {}},
            'origami': {'name': '«оригами»', 'n': 13, 'page': (237, 231, 221), 'full': (22, 18, 10), 'term': 'rgb(153, 144, 138)', 'sx': [181, 176, 173], 'k': 1, 'first': {'c': 4.5, 'comment': 4.5, 'word': 4.6, 'near': 30}},
-           'zakat': {'name': '«закат»', 'page': (217, 213, 207), 'full': (35, 32, 27), 'term': 'rgb(148, 146, 146)', 'sx': [179, 178, 177], 'k': .88, 'first': {'c': 4.5, 'comment': 4.5, 'word': 4.6, 'near': 22}}}
+           'zakat': {'name': '«закат»', 'page': (217, 213, 207), 'full': (35, 32, 27), 'term': 'rgb(148, 146, 146)', 'sx': [179, 178, 177], 'k': .88, 'first': {'c': 4.5, 'comment': 4.5, 'word': 4.6, 'near': 22}},
+           'shtukaturka': {'name': '«штукатурка»', 'page': (220, 218, 212), 'full': (30, 28, 24), 'term': 'rgb(148, 146, 143)', 'sx': [179, 177, 176], 'k': .9, 'first': {'c': 4.5, 'comment': 4.5, 'word': 4.6, 'near': 21}, 'red': 85}}
 SC_ = sys.argv[1] if len(sys.argv) > 1 else 'dust'; TH = LIGHTED[SC_]; ON = f"setTheme(THEMES.findIndex(t => t[0] === '{TH['name'][1:-1]}'))"
 _check = check
 def check(name, *a): _check(name.replace('«пыль»', TH['name']).replace('«пыли»', TH['name']), *a)
@@ -79,7 +81,7 @@ with browser() as br:
         pale = {k: round(contrast(P[i][k], PAGE), 1) for k in P[i] if contrast(P[i][k], PAGE) < (2.4 if k == 'c' else 3.6)}; check(f'palette {i + 1} in «пыль»: reads on the paper', not pale, pale)
     twins = [(i + 1, j + 1) for i, j in itertools.combinations(range(8), 2) if sum(dist(P[i][k], P[j][k]) > 40 for k in 'ksntv') < 2]
     check('palettes 1–8 in «пыль» differ from each other', not twins, twins)
-    check('the first: red keywords and green strings, as in the sample', P[0]['k'][0] - P[0]['k'][1] > 90 and P[0]['s'][1] - P[0]['s'][0] > (40 if SC_ == 'dust' else 20), P[0])
+    check('the first: red keywords and green strings, as in the sample', P[0]['k'][0] - P[0]['k'][1] > TH.get('red', 90) and P[0]['s'][1] - P[0]['s'][0] > (40 if SC_ == 'dust' else 20), P[0])
     nine = pals(8); check('the ninth: its colours are what they were', all(nine[k] == [int(h[i:i + 2], 16) for i in (0, 2, 4)] for k, h in NINTH.items()), nine)
     for i in (0, 1, 2, 3, 7, 8):
         ev(pg, f'setSyn({i})'); got = {w: pg.evaluate(CODE, [w, CLS]) for w in ('pkPrev', 'dfCode', 'rvCode', 'pocket')}
