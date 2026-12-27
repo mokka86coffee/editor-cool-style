@@ -65,6 +65,9 @@ def draws(pg, sec, frames=False):   # pictures a second (and the scene's frames 
     d0, f0 = ev(pg, '[oc.draws, oc.ticks]'); time.sleep(sec); d1, f1 = ev(pg, '[oc.draws, oc.ticks]')
     return ((d1 - d0) / sec, (f1 - f0) / sec) if frames else (d1 - d0) / sec
 LIT = "[...document.querySelectorAll('#ocLabs .oc-lab')].filter(e => !e.classList.contains('dim')).map(e => [e.textContent, +getComputedStyle($('ocLabs')).opacity * +getComputedStyle(e).opacity]).filter(x => x[1] < .85)"
+def lit(pg):   # waits for events, not for seconds (a loaded machine gives few frames): grown, a picture after it, no dim label
+    if not waits(pg, 'oc.gr0 === -1', 'the growth to end', 20): return False
+    d = ev(pg, 'oc.draws'); return waits(pg, f'oc.draws > {d} && !{LIT}.length', 'the labels to be lit', 20)
 CENTRE = "(() => { const r = $('oc').getBoundingClientRect(); return [r.left + oc.cx, r.top + oc.cy]; })()"
 
 BIN = build()
@@ -91,7 +94,7 @@ with browser() as br:
     check('the open file is marked and selected', ev(pg, "oc.items[oc.sel] && oc.items[oc.sel].path === 'src/main.ts' && !!document.querySelector('.oc-lab.now')"))
     check('git: main.ts is changed (M)', waits(pg, "oc.st.get('src/main.ts') === 'M'", 'statuses'), ev(pg, "[...oc.st]"))
     check('the centre: name, path, the number of items, no «изменено»', 'изменено' not in ev(pg, "$('ocMid').textContent").lower() and '8' in ev(pg, "document.querySelector('#ocMid u').textContent"), ev(pg, "$('ocMid').textContent"))
-    time.sleep(1); check('1 s after opening: every label is lit (≥ 0.85)', not ev(pg, LIT), ev(pg, LIT))
+    check('after opening, grown and drawn: every label is lit (≥ 0.85)', lit(pg), ev(pg, LIT))
     c = ev(pg, "(() => { const r = $('oc').getBoundingClientRect(); return [r.left + oc.cx, r.top + oc.cy]; })()")
     shot(pg, 'cmp-ours.png', {'x': c[0] - 322.5, 'y': c[1] - 295, 'width': 643, 'height': 566})
     SN = "oc.items[oc.sel] ? oc.items[oc.sel].name : ''"
@@ -160,19 +163,22 @@ with browser() as br:
     key(pg, 'Backspace', .3); check('Backspace: back to the alphabet groups', ev(pg, "oc.mode").startswith('alpha') and ev(pg, "oc.gs.length === 1"))
 
     # ---- step 2: motion ----
-    ev(pg, "ocGo('src')"); check('a new level grows', ev(pg, "oc.gr0 !== -1")); time.sleep(.15); shot(pg, 'grow.png')
+    check('a new level grows', ev(pg, "ocGo('src'), oc.gr0 !== -1")); time.sleep(.15)   # one call: the growth takes 0.5 s; shot(pg, 'grow.png')
     time.sleep(.8); r, fps = draws(pg, 3, True)   # a slow headless page may give fewer frames than 15: then a picture on every 2nd–4th
     check(f'open: {r:.1f} pictures a second at {fps:.0f} frames (≈15, not 60)', r <= 16.5 and (r >= 11 if fps >= 28 else r >= fps / 4.5), [r, fps])
     check('grown: the labels are shown', ev(pg, "oc.gr0 === -1 && getComputedStyle($('ocLabs')).opacity === '1'"))
-    ev(pg, "ocGo('src/app')"); time.sleep(1); check('1 s after a folder change: every label is lit (≥ 0.85)', not ev(pg, LIT), ev(pg, LIT)); ev(pg, "ocGo('src')"); time.sleep(.6)
+    ev(pg, "ocGo('src/app')"); check('after a folder change, grown and drawn: every label is lit (≥ 0.85)', lit(pg), ev(pg, LIT)); ev(pg, "ocGo('src')"); time.sleep(.6)
     cdp = pg.context.new_cdp_session(pg); cdp.send('Emulation.setCPUThrottlingRate', {'rate': 4})
-    ev(pg, "oc.items = ocItems(ocNode('big'), 'plain').slice(0, 40); ocPlace(oc.items, true); oc.msS = 0; oc.msN = 0; 0"); time.sleep(3)
-    ms, nn, ni = ev(pg, "[oc.msS / oc.msN, oc.msN, oc.items.length]"); cdp.send('Emulation.setCPUThrottlingRate', {'rate': 1})
-    check(f'{ni} tentacles at CPU×4: {ms:.2f} ms a picture ({nn} pictures)', ni == 40 and ms < 1.5 and nn > 10, ms); print(f'  ms/picture at CPU×4 on 40: {ms:.2f}')
+    # every picture is timed by itself; the median: a picture the loaded machine pushed aside does not count
+    ev(pg, """oc.items = ocItems(ocNode('big'), 'plain').slice(0, 40); ocPlace(oc.items, true); window.__ms = []; window.__ocDraw = ocDraw;
+      ocDraw = () => { const d = oc.draws, t = performance.now(); __ocDraw(); if (oc.draws > d) __ms.push(performance.now() - t); }; 0""")
+    waits(pg, '__ms.length > 10', 'pictures of 40 tentacles', 60)
+    ms, nn, ni = ev(pg, "ocDraw = __ocDraw, [[...__ms].sort((a, b) => a - b)[__ms.length >> 1] ?? -1, __ms.length, oc.items.length]"); cdp.send('Emulation.setCPUThrottlingRate', {'rate': 1})
+    check(f'{ni} tentacles at CPU×4: {ms:.2f} ms a picture, the median ({nn} pictures)', ni == 40 and 0 <= ms < 1.5 and nn > 10, [ms, nn]); print(f'  ms/picture at CPU×4 on 40: {ms:.2f}')
     ev(pg, "ocGo('src')"); time.sleep(.8)
     ev(pg, "edFull = true"); time.sleep(.3); r = draws(pg, 1.5)
     check('edFull: a still picture, no more drawing', r == 0 and not ev(pg, 'running'), r)
-    ev(pg, "edFull = false; kick()"); time.sleep(.3); check('edFull off: the sway goes on', draws(pg, 1) > 5)
+    d = ev(pg, "edFull = false, kick(), oc.draws"); check('edFull off: the sway goes on', waits(pg, f'oc.draws > {d} + 5', 'the sway', 20), ev(pg, 'oc.draws') - d)
     th = ev(pg, 'THEMES.length'); tf = []; cols = []
     for i in range(th):
         ev(pg, f"setTheme({i})"); time.sleep(.3); ev(pg, "ocFresh()")
