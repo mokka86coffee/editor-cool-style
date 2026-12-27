@@ -1,6 +1,6 @@
 # Themes with an object of their own in place of the beacon's ring (scene/own.js: «планета», scene/planet.js; «кольцо», scene/ring.js):
-# the two themes and the nine old names; the mark data-own and what it hides; the object's canvas; the names of the changed files lie
-# on the object and open their files; the name, GIT and COMMIT to the right in one row; the answer to a save; the sleep;
+# the two themes and the nine old names; the mark data-own and what it hides; the object's canvas; the names of the changed files stand
+# to the left of the object and open their files; the name, GIT and COMMIT to the right in one row; the answer to a save; the sleep;
 # the way back to an old theme; a shader that fails to compile falls back to the clouds.
 #   python3 .claude/tests/own_theme.py        (OWN_SHOTS=<folder>: also planet-full.png, planet-saved.png)
 from beacon_test import *
@@ -17,7 +17,6 @@ def counted(pg, t=2, asleep=False):
     ev(pg, "Object.assign(__n, { gl: 0, fr: 0, arc: 0, late: 0 })"); time.sleep(t); return ev(pg, "({ ...__n })")
 
 LIST = "(b => ({ x0: Math.min(...b.map(r => r.left)), x1: Math.max(...b.map(r => r.right)), n: rd.lay.n, all: rd.chg.length, bx: bx + hero.getBoundingClientRect().left, RAD }))([...rdRows.children].filter(g => !g.hidden).map(g => g.getBoundingClientRect()))"   # the rows as they are on the screen
-def on_ok(q): return q['n'] == q['all'] == 5 and abs((q['x0'] + q['x1']) / 2 - q['bx']) < 14 and q['x1'] - q['x0'] < 2 * q['RAD']
 def left_ok(q): return q['n'] == q['all'] >= 5 and q['x1'] < q['bx'] - q['RAD']
 files = {f'src/part{i % 3}/f{i}.ts': f'export const v{i} = {i};\n' for i in range(12)}
 files['src/server/saveFile.ts'] = open(os.path.join(REPO, 'web/js/scene/themes.js')).read()
@@ -39,7 +38,7 @@ with browser() as br:
     box = ev(pg, "[$('own').width, $('own').offsetWidth, $('own').offsetLeft + $('own').offsetWidth / 2 - bx, $('own').offsetTop + $('own').offsetHeight / 2 - by, RAD]")
     check("the object's canvas: a box of at most 3.2 RAD round the beacon's point", 0 < box[1] <= 3.2 * box[4] + 4 and box[0] > 0 and abs(box[2]) <= 1 and abs(box[3]) <= 1, box)
     L = ev(pg, LIST)
-    check('the names: one per changed file, in the middle of the object', on_ok(L), L)
+    check('the names: one per changed file, to the left of the object', left_ok(L), L)
     r = ev(pg, ROW)
     def row_ok(r): return (r['g']['r'] < r['c']['l'] and abs(r['g']['t'] + r['g']['b'] - r['c']['t'] - r['c']['b']) < 2 and r['g']['l'] >= r['bx'] + 1.5 * r['RAD']
                            and r['c']['r'] <= r['W'] and r['t']['l'] >= r['bx'] + 1.5 * r['RAD'] and r['t']['b'] <= r['g']['t'] + 1)
@@ -84,7 +83,7 @@ with browser() as br:
     check('its canvas: up to 2.4 RAD round the point, inside the window, not the whole screen, at most a million pixels', box['pw'] > 0 and abs(box['l'] + 2.4 * box['RAD'] - box['bx']) < 2 and abs(box['t'] + 2.1 * box['RAD'] - box['by']) < 2
           and box['l'] + box['w'] <= box['W'] and box['t'] + box['h'] <= box['H'] and box['w'] * box['h'] < box['W'] * box['H'] / 2 and box['pw'] * box['ph'] <= 1.002e6, box)
     L = ev(pg, LIST)
-    check('the names in the middle of the ring; the row beside it', L['n'] == L['all'] >= 5 and abs((L['x0'] + L['x1']) / 2 - L['bx']) < 14 and row_ok(ev(pg, ROW)), L)
+    check('the names to the left of the ring; the row beside it', L['n'] == L['all'] >= 5 and left_ok(L) and row_ok(ev(pg, ROW)), L)
     ev(pg, "(() => { const c = __n; c.st = c.gr = 0; const s = ownG.stroke; ownG.stroke = function () { c.st++; return s.apply(this, arguments); }; for (const k of ['createLinearGradient', 'createRadialGradient']) { const f = ownG[k]; ownG[k] = function () { c.gr++; return f.apply(this, arguments); }; } const d = SC().draw; SC().draw = function () { c.dr = (c.dr || 0) + 1; return d.apply(this, arguments); }; return true; })()")
     def rcount(): waits(pg, '!running', 'the frame already asked for'); ev(pg, 'Object.assign(__n, { st: 0, gr: 0, dr: 0 })'); return counted(pg, asleep=True)
     ev(pg, 'Object.assign(__n, { gl: 0, fr: 0, st: 0, gr: 0, dr: 0, late: 0 })'); wait(pg, '__n.dr >= 4', 'four frames of the ring', 60); n = ev(pg, '({ ...__n })'); print('own_theme: «кольцо» at work:', n)   # by frames, not by seconds: without a video card its frame takes hundreds of ms

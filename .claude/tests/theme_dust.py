@@ -53,11 +53,11 @@ with browser() as br:
     box = ev(pg, "(o => [o.offsetLeft, o.offsetTop, o.offsetLeft + o.offsetWidth, o.offsetTop + o.offsetHeight, W, H, o.offsetWidth * o.offsetHeight / W / H])($('own'))")
     check('its canvas: inside the window, less than a third of it', box[0] >= 0 and box[1] >= 0 and box[2] <= box[4] and box[3] <= box[5] and box[6] < .34, box)
     inv = ev(pg, "[...hero.children].filter(e => e.id !== 'rd').map(e => [e.id || e.className, getComputedStyle(e).filter.includes('invert(1)')])"); no = {k for k, v in inv if not v}
-    check('every layer of the main screen is inverted, the object, the ground, the canvases in ink and the windows are not', no == {'gl', 'own', 'dg', 'hud', 'fl', 'rpGlow', 'cm', 'gitView', 'ses', 'wPop', 'wPos', 'rq', 'peek', 'df', 'rv', 'pal', 'oc', 'pocket'} and ev(pg, "[...$('rd').children].every(e => getComputedStyle(e).filter.includes('invert(1)') === !['rdList', 'rdVeil'].includes(e.id))"), sorted(no))
+    check('every layer of the main screen is inverted, the object, the ground, the canvases in ink and the windows are not', no == {'gl', 'own', 'dg', 'hud', 'fl', 'rpGlow', 'cm', 'gitView', 'ses', 'wPop', 'wPos', 'rq', 'peek', 'df', 'rv', 'pal', 'oc', 'pocket'} and ev(pg, "[...$('rd').children].every(e => getComputedStyle(e).filter.includes('invert(1)') === (e.id !== 'rdList'))"), sorted(no))
     dark = "(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0, s = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 60) { n++; s += d[i] + d[i + 1] + d[i + 2]; } return n && s / n / 3; })"
     k = [ev(pg, dark + f"($('{c}'))") for c in ('dg', 'hud')]; check('the noise at the left and the wires are dark ink', all(0 < v < 130 for v in k), k)
     L = ev(pg, "({ mid: (r => (r.left + r.right) / 2 - bx - hero.getBoundingClientRect().left)(rdRows.children[0].getBoundingClientRect()), n: rd.lay.n, all: rd.chg.length })")
-    check('the names: one per changed file, in the middle of the object', L['n'] == L['all'] == 5 and abs(L['mid']) < 14, L)
+    check('the names: one per changed file, to the left of the object', L['n'] == L['all'] == 5 and L['mid'] < -190, L)
     # what a colour is on the screen: the filters of the layer it stands in, counted by the browser itself on a 1 × 1 canvas
     SEEN = "((e, prop) => { const cs = getComputedStyle(e), c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); let l = e; while (l.parentElement !== hero && l.parentElement !== $('rd')) l = l.parentElement; const f = getComputedStyle(l).filter; g.filter = f; g.fillStyle = cs[prop]; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data]; })"
     red = lambda c: c[0] > 150 and c[0] - max(c[1], c[2]) > 80

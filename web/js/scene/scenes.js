@@ -106,7 +106,7 @@ const SCENE_FS = {
 //   pics    the name of its pictures (pics.js): asked for when the theme comes on, let go when it is left
 //   ground  the picture its shader reads as G: ground(g) draws it on a 2D canvas in css px of the window, once after a layout (glGround)
 //   pre     sets the uniforms its flat shader has besides the common ones, before each of its draws
-//   bare    [left, top, right] in RAD, y down: from there to the bottom no frames and wires of the scene are drawn over the object, besides the circle of the ring, which is kept bare in every theme with an object
+//   bare    [left, top, right] in RAD, y down: from there to the bottom no frames and wires of the scene are drawn over the object, besides the circle of the ring, which is kept bare in every theme with an object; the changed files stand to the left of it (radar.js)
 //   lamps   the dots of the changed files on the octopus in a light scene, { M, A, D }: it is not inverted, these are the colours on the screen
 //   box     the object's 2D canvas in RAD: the side of a square, or [left, top, right, bottom] from the centre, cut at the window          px      the most pixels it may have
 //                   draw(g, t, dt, sv)   its frame, sv: seconds since a save or -1          saved(sv)   a save, before its time is set: sv as it was          drop()   lets its arrays go; a WebGL canvas of the object is kept and let go by own.js (ownGlFor)

@@ -1,20 +1,18 @@
 'use strict';
 // ---- project radar: the changed files of the opened folder, a column of names: a dot in the colour of the state (modified in the radar colour, new green,
 // deleted red) and the name, for files of one name also the folder that tells them apart (D485) ----
-// Where the name and the buttons stand beside the object of the theme (html[data-own-row], ownPlace in scene/own.js) the column lies on the object, from its
-// top to its bottom, over the code too (D487); where they stand inside the beacon's ring it is to the left of the ring, under the code.
+// In every theme it stands to the left of the ring or of the object, over the code field (D489).
 // RD_ROWS names are seen, the rest by the wheel or by the thumb at the right. Plain HTML: a row is a div, JS says where it stands, radar.css how it looks.
 // Written on events only — data, resize, theme, the height of the code, the wheel; no timer and no frame of its own.
-const RD_ROWS = 15, RD_STEP = 23, RD_TIGHT = 15.5, RD_LEAST = 60;                                    // names seen at once; to the left of the ring: the step of the rows, px, and the least one (with less room fewer rows are seen)
-const RD_SIZE = .0815, RD_TALL = 1.66, RD_GAP = .146;                                 // on the object, in its radii, by the owner's mockup: the letters of the middle row, from the first row to the last, the largest step
+const RD_ROWS = 15, RD_STEP = 23, RD_TIGHT = 15.5, RD_LEAST = 60;                                    // names seen at once; the step of the rows, px, and the least one, in a very low window; RD_LEAST: a row beside the coins, px
 const RD_OWN = { 'лёд': '#6fd6ff', 'кислота': '#9dff5a', 'уголь': '#ff5a5f', 'гроза': '#bcd4ff', 'янтарь': '#ffc94a', 'пурпур': '#d58cff' }, RD_DEF = '#ff9a3c', RD_NEW = '#7dffb0', RD_DEL = '#ff6b70';   // radar colour by theme, orange where the theme has none of its own
 const RD_TINT = { 'гроза': 'hue-rotate(190deg) saturate(.4) brightness(1.15)' };   // a pale theme colour a hue turn of the orange ring cannot give
 // chg: the changed files; lay: the picture (rdPaint), null while the radar is off; top: the first file seen; at, hov: the row under the pointer and its file
 const rd = { chg: [], msg: '', hov: null, at: -1, seq: 0, lay: null, th: -1, soon: 0, eh: -1, top: 0, acc: 0, low: 0 };
 const rdBox = document.createElement('div'), RD_ST = { M: 'изменён', A: 'новый', D: 'удалён' };
-rdBox.id = 'rd'; rdBox.innerHTML = '<div id="rdVeil"></div><div id="rdList" aria-hidden="true"><div id="rdPad"></div><div id="rdRows"></div><div id="rdThumb"></div></div><div id="rdPath" class="cap"></div>'; hero.appendChild(rdBox);
+rdBox.id = 'rd'; rdBox.innerHTML = '<div id="rdList" aria-hidden="true"><div id="rdRows"></div><div id="rdThumb"></div></div><div id="rdPath" class="cap"></div>'; hero.appendChild(rdBox);
 const RD_CALM = 'изменений нет';                                                    // a theme with its own object does not show it (own.css)
-const rdList = $('rdList'), rdRows = $('rdRows'), rdPad = $('rdPad'), rdThumb = $('rdThumb'), rdVeil = $('rdVeil'), rdPathEl = $('rdPath');
+const rdList = $('rdList'), rdRows = $('rdRows'), rdThumb = $('rdThumb'), rdPathEl = $('rdPath');
 
 // ---- data: gitchanges, kept to the opened folder, paths relative to it ----
 // git's two letters → D, A or M: deleted only when the file is gone from the worktree (worktree D, or a staged removal);
@@ -108,45 +106,38 @@ function rdItems() {
 function rdLow(x0, x1) { return rdItems().reduce((y, r) => r.left < x1 && r.right > x0 ? Math.min(y, r.top - 6) : y, H - 8); }
 function rdPaint() {
   const L = rd.lay; rdBox.hidden = !L; if (L) rdPathPaint();
-  const all = L ? L.files.length : 0, onObj = 'ownRow' in document.documentElement.dataset; rdList.hidden = !all; rdVeil.hidden = !all || !onObj;
+  const all = L ? L.files.length : 0; rdList.hidden = !all;
   if (!all) { rd.top = 0; rdHover(-1); return; }
   rdColors();
   while (rdRows.children.length < Math.min(RD_ROWS, all)) rdRows.insertAdjacentHTML('beforeend', '<div class="rd-row"><i></i><span class="rd-n"></span><span class="rd-w"></span></div>');
-  (onObj ? rdOnObject : rdByRing)(L, all);
-  rdPad.hidden = onObj || all <= L.n; rdThumb.hidden = all <= L.n;
+  rdPlace(L, all);
+  rdThumb.hidden = all <= L.n;
   [...rdRows.children].forEach((g, k) => { g.hidden = k >= L.n; });
   rdFill();
 }
-// a row: the middle of it in the box of the column, its widest, px; lat: how far from the middle of the object, in radii (radar.css makes the letters smaller and the tilt from it)
+// a row: the middle of it in the box of the column, its widest, px; lat: how far from the middle of the column, in RAD (radar.css makes the letters smaller and the tilt from it)
 function rdPut(k, x, y, wide, lat) { const s = rdRows.children[k].style; s.left = x + 'px'; s.top = y + 'px'; s.maxWidth = wide + 'px'; s.setProperty('--lat', lat); }
 // the box of the column and the size of the letters of its middle row
-function rdFrame(x, y, w, h, size, st) { for (const e of [rdList, rdVeil]) Object.assign(e.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }); rdList.style.setProperty('--sz', size + 'px'); rdList.style.setProperty('--st', st + 'px'); }
-// on the object: everything in its radii, whatever the height of the code
-function rdOnObject(L, all) {
-  const n = Math.min(RD_ROWS, all), step = Math.min(RD_GAP, RD_TALL / Math.max(1, n - 1)), R = RAD; rdFrame(bx - R, by - R, 2 * R, 2 * R, R * RD_SIZE, step * R);
-  for (let k = 0; k < n; k++) { const lat = (k - (n - 1) / 2) * step; rdPut(k, R * .975, R * (1 + lat), 2 * R * .98 * Math.sqrt(1 - lat * lat), lat); }
-  const half = Math.min(R * .98, rdWide(L) * R * RD_SIZE / 2 + R * .03);
-  Object.assign(L, { n, st: step * R, h: n * step * R, y: R - n * step * R / 2, tx: R + half });
-}
-// to the left of the ring: down from the code field at its full height (sceneHold, stage.js) to the bottom row
-function rdByRing(L, all) {
-  const y0 = sceneHold()['.ed'].bottom - hero.getBoundingClientRect().top + 4, xr = bx - RAD - 60, xl = W * .19 + 10;   // to the right the ring with the folder name round it
+function rdFrame(x, y, w, h, size, st) { Object.assign(rdList.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }); rdList.style.setProperty('--sz', size + 'px'); rdList.style.setProperty('--st', st + 'px'); }
+// to the left of the object, its middle at the middle of the object, over the code field: the height of the code changes nothing here (D489). It moves up only off the bottom row
+function rdPlace(L, all) {
+  const y0 = 8, bare = SC().bare, edge = bx + RAD * (bare ? bare[0] : -1), xr = edge - (bare ? 24 : 60), xl = W * .19 + 10;   // to the right the ring with the folder name round it, or an object wider than it (bare, scenes.js)
   const half = Math.min(rdWide(L) * 6.3 + 13, (xr - xl) / 2), x0 = xr - 2 * half;
   // a low item at the left (the coins) does not end the column: the rows beside it move right and get narrower, RD_LEAST at least
-  const far = bx - RAD - 30, y1 = rdLow(Math.max(x0, far - RD_LEAST), xr + 18), free = y1 - y0 - 6;   // far: how far right a row may go
+  const far = edge - (bare ? 6 : 30), y1 = rdLow(Math.max(x0, far - RD_LEAST), xr + 18), free = y1 - y0 - 6;   // far: how far right a row may go
   let n = Math.min(RD_ROWS, all), st = Math.min(RD_STEP, free / n);
-  if (st < RD_TIGHT) { st = RD_TIGHT; n = Math.max(1, Math.min(n, Math.floor(free / st))); }   // one row at least, however little room
+  if (st < RD_TIGHT) { st = RD_TIGHT; n = Math.max(1, Math.min(n, Math.floor(free / st))); }   // a very low window; one row at least
   const top = Math.max(y0, Math.min(by - n * st / 2, y1 - 6 - n * st)), items = rdItems(); rd.items = JSON.stringify(items);
-  let lim = x0, end = xr;
+  const farAt = y => bare ? far : bx - Math.sqrt(Math.max(0, (RAD + 36) ** 2 - (y - by) ** 2));   // the ring is round: above and below its middle there is more room
+  let end = xr;
   for (let k = 0; k < n; k++) {
     const low = top + (k + 1) * st + 4; let a = x0, b = xr;
     for (const r of items) if (r.left < xr && r.right > a && r.top - 6 < low && r.right + 6 <= far - RD_LEAST) a = r.right + 6;
-    if (a > x0) { b = Math.min(far, Math.max(xr, a + half * 2)); lim = Math.max(lim, a); end = Math.max(end, b); }
+    if (a > x0) { b = Math.min(farAt(top + (k + .5) * st), Math.max(xr, a + half * 2)); end = Math.max(end, b); }
     rdPut(k, (a + b) / 2 - x0, (k + .5) * st, b - a, (k - (n - 1) / 2) * st / RAD);
   }
   rdFrame(x0, top, end - x0 + 18, n * st, Math.min(12.6, st * .74), st);
-  Object.assign(rdPad.style, { left: lim - x0 + 'px', right: 0, top: 0, bottom: 0 });  // the wheel works between the names too; the pad keeps off the items
-  Object.assign(L, { n, st, h: n * st, y: 0, tx: end - x0 });
+  Object.assign(L, { n, st, h: n * st });
 }
 // the names seen now go into the rows
 function rdFill() {
@@ -156,7 +147,10 @@ function rdFill() {
     g.style.setProperty('--big', Math.min(1, Math.log(1 + Math.max(0, f.add) + Math.max(0, f.del)) / Math.log(100)).toFixed(2));   // the more lines changed, the larger the dot
   }
   const th = Math.min(28, h * .6); L.run = h - th;                                      // the thumb is short: a hint that there is more, not a scale
-  if (all > n) Object.assign(rdThumb.style, { left: L.tx + 'px', top: L.y + L.run * rd.top / (all - n) + 'px', height: th + 'px' });
+  if (all > n) {                                                                       // close to the names it stands beside now
+    const y = L.run * rd.top / (all - n), near = [...rdRows.children].slice(Math.floor(y / L.st), Math.ceil((y + th) / L.st)), x = Math.max(...near.map(g => g.offsetLeft + g.offsetWidth / 2));
+    Object.assign(rdThumb.style, { left: x + 2 + 'px', top: y + 'px', height: th + 'px' });
+  }
   rdCur(); if (rd.at >= 0) rdHover(rd.at < n ? rd.at : -1);                              // other files under a still pointer
 }
 function rdCur() { if (rd.lay) for (const g of rdRows.children) g.classList.toggle('cur', !!cur && !!g.rdF && g.rdF.path === cur.path); }   // the open file is brighter (paintTag, editor/captions.js)
@@ -180,13 +174,14 @@ rdList.addEventListener('mouseleave', () => rdHover(-1));
 rdList.addEventListener('mousedown', e => e.preventDefault());                       // the caret stays in the code
 rdList.addEventListener('click', e => { const k = rdRow(e); if (k < 0) return; rd.put = e.clientX + ',' + e.clientY; rdPick(rdRows.children[k].rdF); });
 rdList.addEventListener('wheel', e => {
-  const L = rd.lay; if (e.ctrlKey || !L || L.files.length <= L.n) return; e.preventDefault();
+  const L = rd.lay; if (e.ctrlKey || !L) return; e.preventDefault();
+  if (L.files.length <= L.n) { const u = e.deltaMode === 1 ? LH : 1; edBody.scrollTop += e.deltaY * u; edBody.scrollLeft += e.deltaX * u; return; }   // nothing to scroll here: the wheel is the code's
   rd.acc += e.deltaY * (e.deltaMode ? L.st : 1); const k = Math.trunc(rd.acc / L.st); if (k) { rd.acc -= k * L.st; rdTo(rd.top + k); }
 }, { passive: false });
 rdThumb.addEventListener('pointerdown', e => { if (e.button) return; rdThumb.setPointerCapture(e.pointerId); rd.drag = [e.clientY, rd.top]; rdThumb.classList.add('on'); });
 rdThumb.addEventListener('pointermove', e => { const L = rd.lay; if (rd.drag && L && L.run > 0) rdTo(rd.drag[1] + (e.clientY - rd.drag[0]) / L.run * (L.files.length - L.n)); });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) rdThumb.addEventListener(ev, () => { rd.drag = null; rdThumb.classList.remove('on'); });
-// a new theme sets --hot on <html>, a new height of the code field --edh: to the left of the ring the column keeps off its full height. Opening or closing a file moves nothing
-new MutationObserver(() => { if (rd.lay && (rd.th !== themeI || rd.eh !== edHi)) { rd.th = themeI; rd.eh = edHi; ringName(); rdPaint(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+// a new theme sets --hot on <html>, a new height of the code field --edh: the folder name on the ring keeps off it, the column stays
+new MutationObserver(() => { if (!rd.lay) return; const th = rd.th !== themeI; if (th || rd.eh !== edHi) { rd.th = themeI; rd.eh = edHi; ringName(); if (th) rdPaint(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
 // the bottom row gets its items later (the weather, the coins): the column stands off them
 new ResizeObserver(() => { const L = rd.lay; if (L && L.files.length && JSON.stringify(rdItems()) !== rd.items) rdPaint(); }).observe($('strip'));

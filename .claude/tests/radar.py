@@ -1,10 +1,10 @@
-# The project radar (js/scene/radar.js): the changed files of the opened folder, a column of names (D485): on the object of the theme where the name and the
-# buttons stand beside it («планета»), to the left of the ring where they stand inside it («маяк»). A row a file, 15 seen at once, the rest by the wheel or by
-# the thumb; every row seen is on top at both heights of the code, on the object over the code too (D487), and opens its file; the folder that tells files of one name apart; the hover in the caption
+# The project radar (js/scene/radar.js): the changed files of the opened folder, a column of names (D485) to the left of the
+# object in every theme, over the code field (D489). A row a file, 15 seen at once, the rest by the wheel or by
+# the thumb; every row seen is on top at both heights of the code and opens its file; the folder that tells files of one name apart; the hover in the caption
 # (#tag) and back; no ground under the rows; nothing at work at rest; the bottom row and the narrow window; the states of git; the commit window (D154).
 #   python3 .claude/tests/radar.py
 from beacon_test import *
-import subprocess
+import re, subprocess
 
 def repo(n_files, changed, deleted=(), extra=None, nest=lambda i: f'pkg{i % 7}/sub{i % 3}'):
     """A git project of n_files files, then `changed` of them modified, `deleted` removed, `extra` added (untracked)."""
@@ -59,7 +59,7 @@ with browser() as br:
             check(f'{what}: every row is on top', all(r['on'] for r in R), [r for r in R if not r['on']][:2])
             tb = ev(pg, THUMB); check(f'{what}: the thumb only past 15 files', bool(tb) == (n > 15), tb)
             if n <= 15: continue
-            check(f'{what}: the thumb is to the right of the names', tb[0] > max(r['box'][2] for r in R), tb)
+            check(f'{what}: the thumb is close at the right of the names beside it', 0 < tb[0] - max(r['box'][2] for r in R if abs(r['y'] - tb[1]) < tb[2] / 2 + 8) < 16, tb)
             pg.mouse.move(R[7]['x'], R[7]['y']); pg.mouse.wheel(0, 60); time.sleep(.2); a = ev(pg, 'rd.top'); check(f'{what}: the wheel scrolls', a > 0 and [r['p'] for r in ev(pg, ROWS)] == ev(pg, "rd.lay.files.map(f => f.path)")[a:a + 15], a)
             check(f'{what}: the caption tells of the file that came under the still pointer', ev(pg, 'rd.hov.path') == ev(pg, ROWS)[7]['p'] and ev(pg, TAG)[1] == ev(pg, 'base(rd.hov.path)'), ev(pg, TAG))
             pg.mouse.wheel(0, 4000); time.sleep(.2); check(f'{what}: the wheel stops at the last file', ev(pg, 'rd.top') == n - 15 and all(r['on'] for r in ev(pg, ROWS)), ev(pg, 'rd.top'))
@@ -68,42 +68,38 @@ with browser() as br:
             check(f'{what}: the thumb is dragged up, back down, and let go', [up, down, ev(pg, 'rd.top')] == [0, n - 15, 0], [up, down, ev(pg, 'rd.top')]); pg.mouse.move(5, 5)
         end(srv, pg, f'{n} files')
 
-    # ---- the place, both heights of the code, two windows: on the object, or to the left of the ring; every row on top and a click on it opens the file ----
+    # ---- the place, both heights of the code, two windows: to the left of the object; every row on top and a click on it opens the file ----
     CODE = ''.join(f'export const part{i} = (path?: string[]) => path?.join("$") || "{i}";\n' for i in range(120))
     srv, pg = fresh(br, repo(60, list(range(16)), extra={'long.ts': CODE})); loaded(pg, 17); open_file(pg, 'long.ts')
     for w, h in ((1440, 900), (1728, 1000)):
         resize(pg, w, h); time.sleep(.5)
-        for th in ('планета', 'маяк', 'кольцо', 'пыль', 'гроза'):
+        for th in ('планета', 'маяк', 'пыль', 'оригами', 'штукатурка'):
             for eh in (0, 1):
-                theme(pg, th, eh); R = ev(pg, ROWS); g = ev(pg, "(o => ({ bx: bx + o.left, by: by + o.top, RAD, own: 'ownRow' in document.documentElement.dataset, ed: $('ed').getBoundingClientRect().bottom, hold: sceneHold()['.ed'].bottom, git: $('gitBtn').getBoundingClientRect().left }))(hero.getBoundingClientRect())"); what = f'{w}, «{th}», {(52, 70)[eh]} %'
-                full = g['own'] or not eh; check(f'{what}: {15 if full else "some"} rows, all on top' + ('' if g['own'] else ', none on the code'), (len(R) == 15 if full else len(R) >= 4) and all(r['on'] and (g['own'] or r['box'][1] >= g['hold']) for r in R), (len(R), [r for r in R if not r['on']][:2]))
-                if g['own']:                                                       # D487: the owner's mockup, in the radii of the object
-                    tall, fs = (R[-1]['box'][3] - R[0]['box'][1]) / g['RAD'] / 2, [r['fs'] / g['RAD'] / 2 for r in R]
-                    check(f'{what}: from the top of the object to its bottom, the middle of the column in the middle of the object', tall >= .8 and abs(R[7]['y'] - g['by']) < 3, tall)
-                    check(f'{what}: the letters .04 of the object, smaller toward the ends', .04 <= fs[7] <= .042 and max(fs) == fs[7] and fs[0] < fs[7] * .9 and fs[14] < fs[7] * .9, fs)
-                    r = next(r for r in R if r['p'] != 'long.ts'); on_code = r['y'] < g['ed']; pg.mouse.click(r['x'], r['y'])
-                    check(f'{what}: a click on the top row{", over the code," if on_code else ""} opens its file', waits(pg, f"cur && cur.path === {r['p']!r}", 'opened', 4) and (on_code or not eh), (r['y'], g['ed'])); open_file(pg, 'long.ts'); pg.mouse.move(5, 5); R = ev(pg, ROWS)
-                mid = sum(r['x'] for r in R) / len(R)
-                if g['own']: ok = abs(mid - g['bx']) < 14 and max(r['box'][2] for r in R) < g['git'] and max(r['box'][3] for r in R) <= g['by'] + g['RAD'] + 1
-                else: ok = max(r['box'][2] for r in R) < g['bx'] - g['RAD'] - 20
-                check(f'{what}: the place, {"on the object" if g["own"] else "to the left of the ring"}', ok and g['own'] == (th in ('планета', 'кольцо', 'пыль')), (mid, g))
+                theme(pg, th, eh); R = ev(pg, ROWS); g = ev(pg, "(o => ({ bx: bx + o.left, by: by + o.top, RAD, bare: SC().bare ? bx + o.left + SC().bare[0] * RAD : 0, ed: $('ed').getBoundingClientRect().bottom, hold: sceneHold()['.ed'].bottom, git: $('gitBtn').getBoundingClientRect().left }))(hero.getBoundingClientRect())"); what = f'{w}, «{th}», {(52, 70)[eh]} %'
+                step = min((b['y'] - a['y'] for a, b in zip(R, R[1:])), default=0); check(f'{what}: 15 rows, all on top, 20 px apart at least', len(R) == 15 and all(r['on'] for r in R) and step >= 20, (len(R), step, [r for r in R if not r['on']][:2]))
+                if eh: check(f'{what}: the height of the code moves no row', [r['box'] for r in R] == low, (low[:1], R[0]['box']))
+                low = [r['box'] for r in R]; over = [r for r in R if r['box'][3] < g['ed']]
+                if eh: check(f'{what}: some rows lie over the code', len(over) >= 3, len(over))
+                if over: r = over[-1]; pg.mouse.click(r['x'], r['y']); check(f'{what}: a click on a row over the code opens its file', waits(pg, f"cur && cur.path === {r['p']!r}", 'opened', 4)); pg.mouse.move(5, 5); open_file(pg, 'long.ts')
+                out = [r['box'] for r in R if r['box'][2] >= (g['bare'] if g['bare'] else g['bx'] - max(0, (g['RAD'] + 20) ** 2 - (r['y'] - g['by']) ** 2) ** .5)]
+                check(f'{what}: the whole column is to the left of the object', not out, (out, g))
                 r = R[-1]; pg.mouse.click(r['x'], r['y']); check(f'{what}: a click on the last row opens its file', waits(pg, f"cur && cur.path === {r['p']!r}", 'opened', 4))
                 check(f'{what}: the mouse still on the row: the caption is of the open file', ev(pg, 'rd.hov') is None and ev(pg, TAG)[0] not in ('изменён', 'новый') and ev(pg, TAG)[1] == ev(pg, 'base(cur.path)'), ev(pg, TAG))
                 pg.mouse.move(5, 5); R2 = ev(pg, ROWS); check(f'{what}: opening moves no row; the open file is the brighter one, its dot larger', [q['box'] for q in R2] == [q['box'] for q in R] and [q['p'] for q in R2 if q['cur']] == [r['p']] and R2[-1]['r'] > R2[0]['r'], [q['cur'] for q in R2])
                 open_file(pg, 'long.ts')
     check('after the click the open branch of the palette is the folder of the file', ev(pg, f"expanded.has(dirOf({r['p']!r}))"))
-    theme(pg, 'маяк'); n0 = len(ev(pg, ROWS)); ev(pg, "(() => { const b = document.createElement('b'); b.id = 'probe'; b.style.cssText = 'position:absolute;left:0;bottom:0;width:600px;height:220px'; $('strip').append(b); $('strip').style.height = '221px'; })()"); time.sleep(.4)
-    top = ev(pg, "$('probe').getBoundingClientRect().top"); R = ev(pg, ROWS); check('the bottom row grows: the column stands off it by itself', len(R) < n0 and R[-1]['box'][3] <= top and all(q['on'] for q in R), (n0, len(R)))
-    # D486: «маяк», the code 70 % of the window, 1440×900, long names beside the coins: the column takes all the place under the code
+    theme(pg, 'маяк'); n0 = ev(pg, ROWS)[-1]['box'][3]; ev(pg, "(() => { const b = document.createElement('b'); b.id = 'probe'; b.style.cssText = 'position:absolute;left:0;bottom:0;width:600px;height:220px'; $('strip').append(b); $('strip').style.height = '221px'; })()"); time.sleep(.4)
+    top = ev(pg, "$('probe').getBoundingClientRect().top"); R = ev(pg, ROWS); check('the bottom row grows: the column moves up off it by itself, all 15 rows', len(R) == 15 and n0 > top >= R[-1]['box'][3] and all(q['on'] for q in R), (n0, top, len(R)))
+    # D486: «маяк», the code 70 % of the window, 1440×900, long names beside the coins
     ev(pg, "$('probe').remove(); $('strip').style.height = ''"); resize(pg, 1440, 900); theme(pg, 'маяк', 1); ev(pg, "rd.lay.files.forEach(f => { f.name = 'a-rather-long-component-name.ts'; }); rdPaint()"); time.sleep(.4)
     R = ev(pg, ROWS); low = ev(pg, "(o => [...document.querySelectorAll('#strip > *')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => [r.left, r.top, r.right, r.bottom]))(0)")
     hit = [(r['box'], q) for r in R for q in low if r['box'][0] < q[2] and q[0] < r['box'][2] and r['box'][1] < q[3] and q[1] < r['box'][3]]
     free = ev(pg, f"{low}.every(q => !rdList.contains(document.elementFromPoint(q[2] - 3, q[1] + 3)))")
-    check('«маяк» at 70 %: 9 rows at least, all on top, none over an item of the bottom row', len(R) >= 9 and all(r['on'] for r in R) and not hit and free, (len(R), hit[:2], free))
+    check('«маяк» at 70 %: 15 rows, all on top, none over an item of the bottom row', len(R) == 15 and all(r['on'] for r in R) and not hit and free, (len(R), hit[:2], free))
     ev(pg, "rdLoad()"); time.sleep(.3); ev(pg, "(() => { const b = document.createElement('b'); b.id = 'probe'; b.style.cssText = 'position:absolute;left:0;bottom:0;width:600px;height:220px'; $('strip').append(b); $('strip').style.height = '221px'; })()"); theme(pg, 'маяк'); ev(pg, "rdPaint()"); time.sleep(.3)
 
     # less room than one row: one row still, on top, with the thumb, and every file is reached
-    ev(pg, "(() => { const b = $('probe'), o = hero.getBoundingClientRect(), hold = o.top + sceneHold()['.ed'].bottom; b.style.height = b.getBoundingClientRect().bottom - hold - 24 + 'px'; rdPaint(); })()"); time.sleep(.3)
+    ev(pg, "(() => { const b = $('probe'), o = hero.getBoundingClientRect(), low = $('strip').getBoundingClientRect().bottom; $('strip').style.height = b.style.height = low - o.top - 38 + 'px'; rdPaint(); })()"); time.sleep(.3)
     R = ev(pg, ROWS); tb = ev(pg, THUMB); check('no room for a row: one row is left, with the thumb', len(R) == 1 and bool(tb) and tb[2] <= 16, (R, tb))
     if R and tb:
         pg.mouse.move(tb[0], tb[1]); pg.mouse.down(); pg.mouse.move(tb[0], tb[1] + 60, steps=4); pg.mouse.up()
@@ -119,16 +115,16 @@ with browser() as br:
     srv, pg = fresh(br, d); loaded(pg, 7); open_file(pg, 'calm.ts')
     dirs = {r['p']: r['dir'] for r in ev(pg, ROWS)}
     check('one name: only the folder that differs; a name of its own: none', dirs == {'ui/select/index.ts': 'select', 'ui/multiselect/index.ts': 'multiselect', 'a/x/types.ts': 'a', 'b/x/types.ts': 'b', 'gone.ts': '', 'src/only.ts': '', 'src/fresh.ts': ''}, dirs)
-    for th in ('планета', 'маяк', 'пыль'):
+    for th in ('планета', 'маяк', 'пыль', 'оригами', 'штукатурка'):
         theme(pg, th); waits(pg, '!flashMsg', 'the flash line to go', 4); was = ev(pg, TAG); R = {r['p']: r for r in ev(pg, ROWS)}; seen = {}; col = {}
         for p in ('src/only.ts', 'src/fresh.ts', 'gone.ts'): pg.mouse.move(R[p]['x'], R[p]['y']); time.sleep(.1); seen[p] = ev(pg, TAG); col[p] = ev(pg, "$('tagS').style.color")
         check(f'«{th}»: the hover: the state, the name, the folder and the counters', seen['src/only.ts'] == ['изменён', 'only.ts', 'src+2−1'] and seen['src/fresh.ts'] == ['новый', 'fresh.ts', 'src+3'] and seen['gone.ts'][:2] == ['удалён', 'gone.ts'] and seen['gone.ts'][2].endswith('−2') and len(set(col.values())) == 3, (seen, col))
         check(f'«{th}»: the hover moves no row, a pointer cursor', {r['p']: r['box'] for r in ev(pg, ROWS)} == {p: r['box'] for p, r in R.items()} and ev(pg, "getComputedStyle(rdRows.children[0]).cursor") != 'auto')
         pg.mouse.move(5, 5); time.sleep(.1); check(f'«{th}»: the pointer leaves: the open file again', ev(pg, TAG) == was and was[1] == 'calm.ts', (was, ev(pg, TAG)))
         look = ev(pg, "[rdList, rdRows, ...rdRows.querySelectorAll('*')].map(e => getComputedStyle(e)).filter(s => s.backgroundColor !== 'rgba(0, 0, 0, 0)' || s.backgroundImage !== 'none' || s.borderTopWidth !== '0px' || s.boxShadow !== 'none').length")
-        tx = ev(pg, "(s => [s.color, s.webkitTextStrokeColor, s.paintOrder.split(' ')[0]])(getComputedStyle(rdRows.children[0]))"); check(f'«{th}»: no ground and no frame, light letters with a dark edge', look == 0 and tx[0] == 'rgb(213, 223, 221)' and tx[1].startswith('rgba(9, 14, 16') and tx[2] == 'stroke', (look, tx))
-    inv = "getComputedStyle(rdList).filter"; check('a light scene: the column on the object keeps its own colours', ev(pg, inv) == 'none' and ev(pg, "'light' in document.documentElement.dataset"), ev(pg, inv))
-    ev(pg, "delete document.documentElement.dataset.ownRow; rdPaint()"); check('a light scene with the buttons inside the ring: the column is on the paper, inverted with the other letters', 'invert(1)' in ev(pg, inv), ev(pg, inv)); theme(pg, 'маяк')
+        tx = ev(pg, "(s => [s.color, s.webkitTextStrokeColor, s.paintOrder.split(' ')[0], getComputedStyle(rdList).filter, s.webkitTextStrokeWidth])(getComputedStyle(rdRows.children[0]))"); light = ev(pg, "'light' in document.documentElement.dataset")
+        rgb = [int(v) for v in re.findall(r'\d+', tx[0])]; check(f'«{th}»: no ground and no frame, light letters with a dark edge; in a light theme black ones with a light edge, nothing inverted', look == 0 and tx[3] == 'none' and light == (th in ('пыль', 'оригами', 'штукатурка')) and (max(rgb) <= 36 and min(float(v) for v in re.findall(r'[\d.]+', tx[1])[:3]) > .8 and tx[2] == 'stroke' if light else min(rgb) > 200 and tx[1].startswith('rgba(9, 14, 16') and tx[2] == 'stroke'), (look, tx, light))
+    theme(pg, 'маяк')
     r = next(r for r in ev(pg, ROWS) if r['st'] == 'D'); pg.mouse.click(r['x'], r['y']); time.sleep(.2); check('a deleted file does not open: «удалён · Alt+G»', ev(pg, 'cur.path') == 'calm.ts' and ev(pg, TAG)[0] == 'удалён · Alt+G', ev(pg, TAG)); pg.mouse.move(5, 5)
     st = ev(pg, "[['R', ' '], ['R', 'M'], ['A', 'D'], ['D', ' '], ['M', 'D'], ['A', 'M'], ['?', '?'], ['M', ' ']].map(([x, y]) => rdSt(x, y))")
     check('status: renamed is modified; D only when the worktree letter is D (or a staged removal)', st == ['M', 'M', 'D', 'D', 'D', 'A', 'A', 'M'], st)
@@ -145,6 +141,15 @@ with browser() as br:
     srv, pg = fresh(br, d); loaded(pg, 5); dirs = {r['p']: r['dir'] for r in ev(pg, ROWS)}; same = [dirs[p] for p in ('a/x/i.ts', 'b/x/i.ts', 'z/a/i.ts')]
     check('one name, three files: three different labels, short tails of the path', same == ['a/x', 'b/x', 'a'], dirs)
     check('a file at the root and one in a folder of its name: told apart', dirs['q/k.ts'] == 'q' and dirs['k.ts'] not in ('', 'q'), dirs); end(srv, pg, 'same names')
+
+    # ---- D489: the folder is not cut while there is room; with nothing to scroll in the column the wheel over a row is the code's ----
+    names = [f'{q}/useEventHandlers.ts' for q in ('useEventHandlers', 'MultiReference', 'IEditForView')]; d = project({f: CODE for f in names}, git=True)
+    for f in names: open(os.path.join(d, f), 'a').write('b\n')
+    srv, pg = fresh(br, d); loaded(pg, 3); open_file(pg, names[0])
+    for th in ('планета', 'маяк', 'пыль', 'оригами'):
+        theme(pg, th); cut = ev(pg, "[...rdRows.querySelectorAll('span')].filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent)"); check(f'«{th}»: the name and the folder are whole', len(ev(pg, ROWS)) == 3 and not cut, cut)
+    r = ev(pg, ROWS)[1]; pg.mouse.move(r['x'], r['y']); pg.mouse.wheel(0, 300); time.sleep(.3); check('3 files: the wheel over a row scrolls the code', ev(pg, 'edBody.scrollTop') == 300, ev(pg, 'edBody.scrollTop'))
+    ev(pg, 'setEdH(1)'); time.sleep(.5); ev(pg, 'edBody.scrollTop = 0'); r = ev(pg, ROWS)[0]; over = r['y'] < ev(pg, "$('ed').getBoundingClientRect().bottom"); pg.mouse.move(r['x'], r['y']); pg.mouse.wheel(0, 300); time.sleep(.3); check('3 files, 70 %: the wheel over a row that lies over the code scrolls it', over and ev(pg, 'edBody.scrollTop') == 300, (over, ev(pg, 'edBody.scrollTop'))); end(srv, pg, 'folders')
 
     # ---- a narrow window ----
     srv, pg = fresh(br, repo(10, [1, 2]), w=820, h=800); time.sleep(1); check('narrow window (820 px): no column', ev(pg, "!rd.lay && getComputedStyle(rdBox).display === 'none'"))
