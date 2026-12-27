@@ -99,5 +99,5 @@ const ringNameBoxes = () => rnSvg.style.display === 'none' || document.documentE
 let rnRz = 0; addEventListener('resize', () => { clearTimeout(rnRz); rnRz = setTimeout(ringName, 250); });   // the window and the boxes around change without a radar layout
 document.addEventListener('visibilitychange', rnSpinRun); if (window.ResizeObserver) new ResizeObserver(rnSpinRun).observe(document.getElementById('gitView'));
 // the git marks (another branch, the commit button) and the side column change their size by themselves: the name looks for its place then, in the same frame
-if (window.ResizeObserver) { const ro = new ResizeObserver(() => ringName);
+if (window.ResizeObserver) { const ro = new ResizeObserver(() => ringName());
   for (const id of ['gitBtn', 'cmBtn', 'rqBtn', 'side', 'ed']) ro.observe(document.getElementById(id), { box: 'border-box' }); }

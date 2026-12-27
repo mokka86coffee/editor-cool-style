@@ -78,6 +78,21 @@ with browser() as br:
     check('after the click the open branch of the palette is the folder of the file', ev(pg, f"expanded.has(dirOf({r['p']!r}))"))
     theme(pg, 'маяк'); n0 = len(ev(pg, ROWS)); ev(pg, "(() => { const b = document.createElement('b'); b.id = 'probe'; b.style.cssText = 'position:absolute;left:0;bottom:0;width:600px;height:220px'; $('strip').append(b); $('strip').style.height = '221px'; })()"); time.sleep(.4)
     top = ev(pg, "$('probe').getBoundingClientRect().top"); R = ev(pg, ROWS); check('the bottom row grows: the column stands off it by itself', len(R) < n0 and R[-1]['box'][3] <= top and all(q['on'] for q in R), (n0, len(R)))
+    # D486: «маяк», the code 70 % of the window, 1440×900, long names beside the coins: the column takes all the place under the code
+    ev(pg, "$('probe').remove(); $('strip').style.height = ''"); resize(pg, 1440, 900); theme(pg, 'маяк', 1); ev(pg, "rd.lay.files.forEach(f => f.name = 'a-rather-long-component-name.ts'); rdPaint()"); time.sleep(.4)
+    R = ev(pg, ROWS); low = ev(pg, "(o => [...document.querySelectorAll('#strip > *')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => [r.left, r.top, r.right, r.bottom]))(0)")
+    hit = [(r['box'], q) for r in R for q in low if r['box'][0] < q[2] and q[0] < r['box'][2] and r['box'][1] < q[3] and q[1] < r['box'][3]]
+    free = ev(pg, f"{low}.every(q => !rdList.contains(document.elementFromPoint(q[2] - 3, q[1] + 3)))")
+    check('«маяк» at 70 %: 9 rows at least, all on top, none over an item of the bottom row', len(R) >= 9 and all(r['on'] for r in R) and not hit and free, (len(R), hit[:2], free))
+    ev(pg, "rdLoad()"); time.sleep(.3); ev(pg, "(() => { const b = document.createElement('b'); b.id = 'probe'; b.style.cssText = 'position:absolute;left:0;bottom:0;width:600px;height:220px'; $('strip').append(b); $('strip').style.height = '221px'; })()"); theme(pg, 'маяк'); ev(pg, "rdPaint()"); time.sleep(.3)
+
+    # less room than one row: one row still, on top, with the thumb, and every file is reached
+    ev(pg, "(() => { const b = $('probe'), o = hero.getBoundingClientRect(), hold = o.top + sceneHold()['.ed'].bottom; b.style.height = b.getBoundingClientRect().bottom - hold - 24 + 'px'; rdPaint(); })()"); time.sleep(.3)
+    R = ev(pg, ROWS); tb = ev(pg, THUMB); check('no room for a row: one row is left, with the thumb', len(R) == 1 and bool(tb) and tb[2] <= 16, (R, tb))
+    if R and tb:
+        pg.mouse.move(tb[0], tb[1]); pg.mouse.down(); pg.mouse.move(tb[0], tb[1] + 60, steps=4); pg.mouse.up()
+        check('no room for a row: the thumb and the wheel reach the other files', ev(pg, 'rd.top') == ev(pg, 'rd.chg.length - 1'), ev(pg, 'rd.top'))
+        R = ev(pg, ROWS); pg.mouse.move(R[0]['x'], R[0]['y']); pg.mouse.wheel(0, -4000); time.sleep(.2); check('no room for a row: the wheel goes back', ev(pg, 'rd.top') == 0, ev(pg, 'rd.top'))
     end(srv, pg, 'places')
 
     # ---- files of one name: the folder that tells them apart; the hover in the caption; the look; a deleted file; a save ----
@@ -107,6 +122,13 @@ with browser() as br:
     check('at rest: nothing is drawn and nothing moves', ev(pg, '__m') == 0 and ev(pg, "document.getAnimations().filter(a => a.effect.target.closest('#rd')).length") == 0, ev(pg, '__m'))
     seen = ev(pg, "THEMES.map((t, i) => { setTheme(i); const c = rdColors(); return [t[0], new Set(Object.values(c)).size]; })"); check('the three states have three colours in every theme', len(seen) == 15 and all(n == 3 for _, n in seen), seen)
     end(srv, pg, 'look')
+
+    # ---- one name, where one folder is not enough: the labels differ pairwise ----
+    d = project({f: 'a\n' for f in ('a/x/i.ts', 'b/x/i.ts', 'z/a/i.ts', 'q/k.ts', 'k.ts')}, git=True)
+    for f in ('a/x/i.ts', 'b/x/i.ts', 'z/a/i.ts', 'q/k.ts', 'k.ts'): open(os.path.join(d, f), 'a').write('b\n')
+    srv, pg = fresh(br, d); loaded(pg, 5); dirs = {r['p']: r['dir'] for r in ev(pg, ROWS)}; same = [dirs[p] for p in ('a/x/i.ts', 'b/x/i.ts', 'z/a/i.ts')]
+    check('one name, three files: three different labels, short tails of the path', same == ['a/x', 'b/x', 'a'], dirs)
+    check('a file at the root and one in a folder of its name: told apart', dirs['q/k.ts'] == 'q' and dirs['k.ts'] not in ('', 'q'), dirs); end(srv, pg, 'same names')
 
     # ---- a narrow window ----
     srv, pg = fresh(br, repo(10, [1, 2]), w=820, h=800); time.sleep(1); check('narrow window (820 px): no column', ev(pg, "!rd.lay && getComputedStyle(rdBox).display === 'none'"))

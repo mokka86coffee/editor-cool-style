@@ -75,6 +75,10 @@ with browser() as br:
             q = ev(pg, COVER); time.sleep(.2); x = ev(pg, INFO)
             check(f'theme {th}, {w}x{h}: a box over the arc moves the name, not hides it', q and x['shown'] and not any(cross(g, q) for g, dm in zip(x['gl'], x['dim']) if not dm), [q, x['shown'], x['gl'], x['dim']])
             ev(pg, "(b => { b.style.position = b.style.left = b.style.top = ''; ringName(); })($('cmBtn'))")
+            time.sleep(.3)                   # the size of a button over the arc changes: the observer alone (no call here) moves the name
+            q = ev(pg, COVER.replace("ringName(); const q", "b.style.width = '90px'; b.style.height = '40px'; const q")); time.sleep(.4); x = ev(pg, INFO)
+            check(f'theme {th}, {w}x{h}: a resized button moves the name by itself', q and not any(cross(g, q) for g, dm in zip(x['gl'], x['dim']) if not dm), [q, x['gl']])
+            ev(pg, "(b => { b.style.position = b.style.left = b.style.top = b.style.width = b.style.height = ''; ringName(); })($('cmBtn'))")
     SPIN = """(() => { const t = $('ringName').querySelector('text'), s = [...t.textContent], sp = [...$('ringName').querySelectorAll('.rn-spin')];
       return [sp.filter(e => e.textContent && e.textContent !== s[+e.dataset.i]).length, sp.length, JSON.stringify(ringNameBoxes()), t.textContent]; })()"""
     def spins(pg, secs):                     # the most letters spun at once, whether it settled back, whether boxes and text held during a spin
