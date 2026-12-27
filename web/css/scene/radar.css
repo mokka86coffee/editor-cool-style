@@ -19,9 +19,8 @@
 /* a light scene: the same column, its letters black, their edge in the colour of the paper: unseen on it, it parts them from the code below; it is not inverted (own.css), so the dots stay as on the dark */
 html[data-light] .rd-row { color: #141414; -webkit-text-stroke-color: color-mix(in srgb, var(--lt-paper) 80%, transparent); } html[data-light] .rd-row .rd-w { color: #4a4a4a; }
 html[data-light] .rd-row:is(:hover, .cur), html[data-light] .rd-row:is(:hover, .cur) .rd-w { color: #000; }
-/* a light scene: the dot is flat, with a dark outline, no glow */
-html[data-light] .rd-row i::before { width: calc(var(--z) * 2.6); background: var(--c); border: 1px solid #141414; border-radius: 50%; box-sizing: border-box; }
-html[data-light] .rd-row:is(:hover, .cur) i::before { width: calc(var(--z) * 3.4); }
+/* a light scene: the same dot as on the dark, its glow kept to a thin rim (a wide one is a blur on paper) */
+html[data-light] .rd-row i { --halo: 1.7; --glow: 30%; } html[data-light] .rd-row:is(:hover, .cur) i { --halo: 2.2; --glow: 45%; }
 /* the thumb alone, without a track: thin, short and faint, close to the names; brighter only under the pointer */
 #rdThumb { position: absolute; width: 14px; pointer-events: auto; cursor: var(--mcp); touch-action: none; }
 #rdThumb::before { content: ""; position: absolute; left: 6px; width: 2px; height: 100%; border-radius: 1px; background: var(--rdc, #ff9a3c); opacity: .25; }
