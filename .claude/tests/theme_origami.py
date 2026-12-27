@@ -16,7 +16,7 @@ d = project({'src/a.ts': 'export const a = 1;\n', 'src/b.ts': 'export const b = 
 BIN = build()
 with browser() as br:
     srv = start(BIN, d); pg = page(br, srv.url); ready(pg); open_file(pg, 'a.ts'); wait(pg, 'rd.lay && rd.chg.length === 1', 'the radar')
-    names = ev(pg, 'THEMES.map(t => t[0])'); check('«оригами» is the last, it does not stand between the white themes; «закат» before it', names[-2:] == ['закат', 'оригами'], names)
+    names = ev(pg, 'THEMES.map(t => t[0])'); check('«оригами» is the last, it does not stand between the white themes; «закат» and «штукатурка» before it', names[-3:] == ['закат', 'штукатурка', 'оригами'], names)
     if 'оригами' not in names: done('theme_origami')
     SIZE = '(k => glC.width === Math.round(W * k) && glC.height === Math.round(H * k))(Math.min(1, 1100 / W) * glScale)'
     for _ in range(20):

@@ -1,4 +1,4 @@
-# The pictures of the scenes (scene/pics.js, /img/): no theme but «закат» asks for any (its own test: theme_zakat.py); picsFor brings them all and builds the scene once, a missing one leaves null and no error, '' lets go.
+# The pictures of the scenes (scene/pics.js, /img/): no theme but «закат» and «штукатурка» asks for any (their own tests: theme_zakat.py, theme_shtukaturka.py); picsFor brings them all and builds the scene once, a missing one leaves null and no error, '' lets go.
 #   python3 .claude/tests/pics.py
 from beacon_test import *
 
@@ -6,9 +6,9 @@ d = project({'src/a.ts': 'export const a = 1;\n'}); BIN = build()
 with browser() as br:
     srv = start(BIN, d); pg = page(br, srv.url); asked, errs = [], []
     pg.on('request', lambda r: '/img/' in r.url and asked.append(r.url)); pg.on('pageerror', lambda e: errs.append(str(e)))
-    pg.reload(); ready(pg); n = ev(pg, 'THEMES.length') - 1
+    pg.reload(); ready(pg); n = ev(pg, 'THEMES.length') - 2
     for t in ev(pg, 'THEMES.map(t => t[0])'):
-        if t != 'закат': ev(pg, f"setTheme(THEMES.findIndex(t => t[0] === '{t}'))"); time.sleep(.2)
+        if t not in ('закат', 'штукатурка'): ev(pg, f"setTheme(THEMES.findIndex(t => t[0] === '{t}'))"); time.sleep(.2)
     ev(pg, 'setTheme(0)'); time.sleep(.2)
     check(f'the page and its {n} themes without pictures: no request to /img/', not asked, asked)
     ev(pg, "void (window.__b = 0, build = (f => () => { __b++; f(); })(build))")

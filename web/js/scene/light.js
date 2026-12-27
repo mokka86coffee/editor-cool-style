@@ -38,6 +38,15 @@ const LIGHTS = {
       num: '214,203,192', strip: '#bfbcbc', term: '#949292', cmd: '#b3b2b1',
     },
   },
+  shtukaturka: {
+    acc: [161, 67, 31], red: '#c4123c', tint: [.913, .905, .880], shade: [52, 48, 42], grid: '102,98,90', oc: { file: '128,124,116', up: '46,43,39' }, ink: '68,65,61', warm: [247, 153, 117],
+    css: {
+      paper: '#dcdad4', veil: '225,223,217', 'veil-far': '220,218,212',
+      card: '230,228,222', line: '68,64,58', note: '#504d48', old: '#48603e', wake: '#9c968e',
+      full: '#1e1c18', pin: '#292721', 'pin-on': '#34312b', rule: '247,153,117',
+      num: '212,205,194', strip: '#bebdba', term: '#94928f', cmd: '#b3b1b0',
+    },
+  },
 };
 let LT = null;                                                                             // the row of the light scene that is on, or was the last
 const LT_PROP = /^(--|color$|background|border|outline|box-shadow$|text-shadow$|fill$|stroke$|caret-color$|scrollbar-color$|text-decoration)/;

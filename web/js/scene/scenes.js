@@ -104,14 +104,15 @@ const SCENE_FS = {
 //   sharp   its shader is drawn in the pixels of the window, not of a smaller picture stretched over it: for a flat one, the governor does not touch it
 //   light   the scene is light, its row of LIGHTS (light.js), its own colours: html[data-light], the layers of the main screen are inverted (own.css); the colours of the theme and rdCol are those before the inversion
 //   pics    the name of its pictures (pics.js): asked for when the theme comes on, let go when it is left
+//   ground  the picture its shader reads as G: ground(g) draws it on a 2D canvas in css px of the window, once after a layout (glGround)
 //   disc    a spot of the paper under each light of the radar, where the object has the colours of the lights
 //   bare    [left, top, right] in RAD, y down: from there to the bottom no frames and wires of the scene are drawn over the object, besides the circle of the ring, which is kept bare in every theme with an object
 //   lamps   the lights of the changed files in a light scene, { M, A, D }: they are not inverted, these are the colours on the screen
 //   box     the object's 2D canvas in RAD: the side of a square, or [left, top, right, bottom] from the centre, cut at the window          px      the most pixels it may have
 //                   draw(g, t, dt, sv)   its frame, sv: seconds since a save or -1          saved(sv)   a save, before its time is set: sv as it was          drop()   lets its arrays go; a WebGL canvas of the object is kept and let go by own.js (ownGlFor)
-const SCENES = { planet: PLANET, ring: RING, dust: DUST, origami: ORIGAMI, zakat: ZAKAT }, SC_NONE = {};
+const SCENES = { planet: PLANET, ring: RING, dust: DUST, origami: ORIGAMI, zakat: ZAKAT, shtukaturka: SHTUKATURKA }, SC_NONE = {};
 function SC() { return SCENES[scene] || SC_NONE; }
-let prog = null, uR, uT, uB, uS, uE, uC, uM, uQ, uF, uL, uV, glScale = 1, glDirty = true, scene = '', glAttr = 0;   // glDirty: a flat shader has to be drawn again
+let prog = null, uR, uT, uB, uS, uE, uC, uM, uQ, uF, uL, uV, glScale = 1, glDirty = true, scene = '', glAttr = 0, glTex = null;   // glDirty: a flat shader has to be drawn again
 const progs = {}; let glSized = false;
 const bolt = { at: 4, seed: .37 }; let boltF = 0;
 // scene themes: the accent of the interface, the light of the beacon, the tint of the matter, and how far to turn the hue of the ring
@@ -120,11 +121,12 @@ const THEMES = [['маяк', '#ff9a3c', [1, .48, .14], [1, 1, 1], 0], ['лёд',
   ['космос', '#9fc4ff', [.3, .55, 1], [1, 1, 1], 190, 'space'], ['океан', '#ffd58a', [1, .84, .55], [1, 1, 1], 12, 'ocean'], ['гроза', '#bcd4ff', [1, .6, .28], [1, 1, 1], 0, 'storm'], ['планета', '#f3b46a', [1, .6, .24], [1, 1, 1], 0, 'planet'],
   ['кольцо', '#e9eefb', [.9, .93, 1], [1, 1, 1], 0, 'ring'], ['пыль', '#ff896e', [1, .54, .43], [1, 1, 1], 0, 'dust'],
   ['закат', '#fd9865', [1, .6, .4], [1, 1, 1], 0, 'zakat', ['#fd9865', '#b78253', '#728a7c', '#8193a6']],
+  ['штукатурка', '#f79975', [.97, .6, .46], [1, 1, 1], 0, 'shtukaturka', ['#f79975', '#b0815d', '#73866c', '#8193a3']],
   ['оригами', '#ff927c', [1, .57, .49], [1, 1, 1], 0, 'origami', ['#ff927c', '#ad7c55', '#73866d', '#7e92a4']]];   // the light themes: #ff896e is #be482d after the inversion, #ff927c is #b0402a; the windows have those at once (light.js)
 // the 7th item: the colours of the levels of «подсветка» (rail.js), outermost first; a theme without its own takes the palette of the mock-up
 for (const t of THEMES) if (!t[6]) t[6] = ['#4fd1c5', '#6aa8ff', '#b48cff', '#ffa04a'];
 // the 8th item: the tone of the scene behind the code, left: at the top, the middle and the bottom of the window (measured on the screen); the spot under the tree of functions has it
-const TONES = { космос: [[2, 1, 3], [6, 6, 12], [6, 7, 13]], океан: [[1, 1, 1], [9, 13, 20], [8, 14, 20]], гроза: [[2, 2, 3], [7, 9, 12], [10, 12, 17]], планета: [[14, 20, 22], [20, 27, 29], [21, 28, 30]], кольцо: [[14, 15, 17], [15, 16, 18], [15, 16, 18]], пыль: [[27, 30, 30], [30, 34, 34], [31, 35, 35]], оригами: [[29, 23, 13], [29, 23, 13], [29, 23, 13]], закат: [[45, 41, 35], [45, 41, 35], [45, 41, 35]] };
+const TONES = { космос: [[2, 1, 3], [6, 6, 12], [6, 7, 13]], океан: [[1, 1, 1], [9, 13, 20], [8, 14, 20]], гроза: [[2, 2, 3], [7, 9, 12], [10, 12, 17]], планета: [[14, 20, 22], [20, 27, 29], [21, 28, 30]], кольцо: [[14, 15, 17], [15, 16, 18], [15, 16, 18]], пыль: [[27, 30, 30], [30, 34, 34], [31, 35, 35]], оригами: [[29, 23, 13], [29, 23, 13], [29, 23, 13]], закат: [[45, 41, 35], [45, 41, 35], [45, 41, 35]], штукатурка: [[39, 37, 31], [39, 37, 31], [39, 37, 31]] };
 for (const t of THEMES) t[7] = TONES[t[0]] || [[6, 10, 14], [7, 10, 15], [6, 9, 14]];
 // the 9th item: the ground of the whole-window code (html.edfull, code.css): at the left, top, middle and bottom, as in the 8th (the first is its colour); the 10th: its two glows, at the middle and in the corner.
 // The hue is that of the 8th, or of the accent, paler, where the scene is the common matter; each is as light as the blue it is made from, so the code reads the same on all
@@ -153,12 +155,20 @@ function glBuild(name) {
 function glScene(name) {
   if (name === scene) return;
   const p = glProgram(name); if (!p) return name === 'matter' ? undefined : glScene('matter');
+  if (glTex) { if (gl.isTexture(glTex.t)) gl.deleteTexture(glTex.t); glTex = null; }
   prog = p; scene = name; gl.useProgram(p); document.documentElement.dataset.scene = name; if (SC().own) document.documentElement.dataset.own = ''; else delete document.documentElement.dataset.own;
   document.documentElement.toggleAttribute('data-light', !!SC().light); document.documentElement.toggleAttribute('data-light-mac', !!SC().light && /Mac|iP/.test(navigator.platform)); lightWindows(SC().light, LT_WIN);
   const u = k => gl.getUniformLocation(p, k); uR = u('R'); uT = u('T'); uB = u('B'); uS = u('S'); uE = u('E'); uC = u('C'); uM = u('M'); uQ = u('Q'); uF = u('F'); uL = u('L'); uV = u('V');
   if (glSized) glUniforms();
 }
 function glUniforms() { glDirty = true; gl.uniform2f(uR, glC.width, glC.height); gl.uniform1f(uS, glC.width / W); gl.uniform2f(uB, bx / W, 1 - by / H); gl.uniform1f(uQ, RAD / H); }
+function glGround(S) {                                                                     // the ground of the scene in the card, before its shader is drawn: made again only for another layout, other pictures or a new context
+  const key = [glC.width, glC.height, bx, by, RAD].join(' '); if (glTex && glTex.key === key && glTex.im === picsGot && gl.isTexture(glTex.t)) return;
+  const k = Math.min(1, gl.getParameter(gl.MAX_TEXTURE_SIZE) / Math.max(glC.width, glC.height)), c = document.createElement('canvas'), g = c.getContext('2d', { alpha: false }); c.width = Math.round(glC.width * k); c.height = Math.round(glC.height * k);
+  g.setTransform(c.width / W, 0, 0, c.height / H, 0, 0); g.imageSmoothingQuality = 'high'; S.ground(g);
+  const t = glTex && gl.isTexture(glTex.t) ? glTex.t : gl.createTexture(); glTex = { t, key, im: picsGot }; gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, c); c.width = 0;
+  for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR); for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+}
 function glTheme() { if (gl && prog) { const t = THEMES[themeI] || THEMES[0]; glScene(t[5] || 'matter'); gl.uniform3f(uC, t[2][0], t[2][1], t[2][2]); gl.uniform3f(uM, t[3][0], t[3][1], t[3][2]); } }
 try { glScale = Math.min(1, Math.max(.5, +sessionStorage.getItem('beacon-q') || 1)); } catch (e) {}
 function sizeGL() {                                                                         // the matter is soft, it does not need every pixel

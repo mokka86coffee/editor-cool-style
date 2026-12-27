@@ -18,7 +18,7 @@ void main(){ vec2 q=(gl_FragCoord.xy-B*R)/R.y/Q, p=q*.185; float d=length(q), g=
   c+=(h1(gl_FragCoord.xy)-.5)*.016; gl_FragColor=vec4(haze(clamp(c,0.,1.),vec2(gl_FragCoord.x/R.x,1.-gl_FragCoord.y/R.y)),1.); }`;
 
 // The object, all in css px of the window: P the place, at the centre and the radius, box the canvas, q the rectangle drawn, D its pixels in a css px. The haze goes on every layer by itself: the sum is the same as one over them all
-const ZK_HEAD = 'precision highp float; varying vec2 P; uniform float D; uniform vec2 win; uniform vec3 at; ' + ZK_HAZE + ` vec4 veiled(vec4 c){ return vec4(c.a>0.? haze(c.rgb/c.a,P/win)*c.a:c.rgb,c.a); }`;
+const headOf = haze => 'precision highp float; varying vec2 P; uniform float D; uniform vec2 win; uniform vec3 at; ' + haze + ` vec4 veiled(vec4 c){ return vec4(c.a>0.? haze(c.rgb/c.a,P/win)*c.a:c.rgb,c.a); }`, ZK_HEAD = headOf(ZK_HAZE);   // headOf, ZK_VS, ownProg and ownTex: for «штукатурка» too
 const ZK_VS = `precision highp float; attribute vec2 a0; uniform vec4 box, q; varying vec2 P; void main(){ P=q.xy+a0*q.zw; vec2 c=(P-box.xy)/box.zw*2.-1.; gl_Position=vec4(c.x,-c.y,0.,1.); }`;
 const ZK_IMG = ZK_HEAD + `uniform sampler2D s; uniform vec4 q; uniform float clip; void main(){ vec4 c=texture2D(s,(P-q.xy)/q.zw); if(clip>0.) c*=clamp((clip-distance(P,at.xy))*D+.5,0.,1.); gl_FragColor=veiled(c); }`;
 const ZK_GLOW = ZK_HEAD + `uniform float g; void main(){ float d=distance(P,at.xy)/at.z; vec3 a=vec3(1.,.769,.376), b=vec3(1.,.376,.094), e=vec3(1.,.275,.063); vec4 c=d<.4? mix(vec4(a,.30+g*.28),vec4(b,.13+g*.16),d/.4):mix(vec4(b,.13+g*.16),vec4(e,0.),min(1.,(d-.4)/.6)); gl_FragColor=veiled(vec4(c.rgb*c.a,c.a)); }`;
@@ -42,25 +42,25 @@ const ZK_BACK = 9, ZK_BLOCKS = [[-.62, 1.10, .46, .62], [-.04, 1.30, .60, .80], 
   [-1.66, -.78, .32, .32], [-1.30, -.84, .56, .40], [-.98, -.70, .24, .40], [-.72, -1.02, .54, .48], [-.30, -.92, .24, .30], [.16, -1.00, .58, .66], [.50, -.84, .26, .44], [.62, -1.24, .44, .34], [1.12, -.86, .54, .82], [1.52, -.78, .36, .36],
   [1.02, -1.30, .40, .56], [-.36, -1.26, .20, .50], [-.94, -1.36, .24, .44], [.02, -1.42, .56, .60], [-.44, -1.50, .26, .30]];
 const zkY = new Float32Array(ZK_BLOCKS.length);
+function ownProg(g, vs, fs) {                                                 // a program of the object's canvas with its uniforms
+  const p = g.createProgram(), u = { p }; for (const [k, s] of [[g.VERTEX_SHADER, vs], [g.FRAGMENT_SHADER, fs]]) { const o = g.createShader(k); g.shaderSource(o, s); g.compileShader(o); if (!g.getShaderParameter(o, g.COMPILE_STATUS) && !g.isContextLost()) console.warn(scene + ': ' + g.getShaderInfoLog(o)); g.attachShader(p, o); }
+  for (let i = 0; i < 3; i++) g.bindAttribLocation(p, i, 'a' + i); g.linkProgram(p); for (const n of ['box', 'q', 'at', 'win', 'D', 'g', 'clip', 'sb', 'Y', 'rot']) u[n] = g.getUniformLocation(p, n); return u;
+}
 function zkSetup(g) {
-  const make = (vs, fs) => {
-    const p = g.createProgram(), u = { p }; for (const [k, s] of [[g.VERTEX_SHADER, vs], [g.FRAGMENT_SHADER, fs]]) { const o = g.createShader(k); g.shaderSource(o, s); g.compileShader(o); if (!g.getShaderParameter(o, g.COMPILE_STATUS) && !g.isContextLost()) console.warn('zakat: ' + g.getShaderInfoLog(o)); g.attachShader(p, o); }
-    for (let i = 0; i < 3; i++) g.bindAttribLocation(p, i, 'a' + i); g.linkProgram(p); for (const n of ['box', 'q', 'at', 'win', 'D', 'g', 'clip', 'sb', 'Y']) u[n] = g.getUniformLocation(p, n); return u;
-  };
   const buf = v => { const b = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, b); g.bufferData(g.ARRAY_BUFFER, new Float32Array(v), g.STATIC_DRAW); return b; }, quad = buf([0, 0, 1, 0, 0, 1, 1, 1]);
   const blocks = buf(ZK_BLOCKS.flatMap((b, i) => [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]].flatMap(c => [...c, ...b, i, Math.exp(-(((b[0] - .1) / .8) ** 2)) * (b[1] < 0 ? 1 : .55)])));
   g.enableVertexAttribArray(0); g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  return { img: make(ZK_VS, ZK_IMG), glow: make(ZK_VS, ZK_GLOW), glass: make(ZK_VS2, ZK_GLASS), quad, blocks, tex: {}, key: '' };
+  return { img: ownProg(g, ZK_VS, ZK_IMG), glow: ownProg(g, ZK_VS, ZK_GLOW), glass: ownProg(g, ZK_VS2, ZK_GLASS), quad, blocks, tex: {}, key: '' };
 }
 // the pictures in the size they have on the screen, once after a layout: WebGL 1 has no smaller copies of such ones, and without them the windows of the town would shimmer. The frost is stretched smoothly here, not by the card in flat steps
 const ZK_WIDE = { in1: 2.4, in2: 2.6, out: 4.2, town: 4.1 };                   // the widths, in RAD
 function zkTextures(g, u, im, k) {
-  for (const n in im) {
-    const i = im[n], w = n === 'soft' ? i.width * 4 : Math.min(i.width, Math.round(ZK_WIDE[n] * RAD * k)), c = document.createElement('canvas'); c.width = w; c.height = Math.round(w * i.height / i.width);
-    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height);
-    g.bindTexture(g.TEXTURE_2D, u.tex[n] = u.tex[n] || g.createTexture()); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, c);
-    for (const p of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, p, g.LINEAR); for (const p of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D, p, g.CLAMP_TO_EDGE);
-  }
+  for (const n in im) u.tex[n] = ownTex(g, u.tex[n], im[n], n === 'soft' ? im[n].width * 4 : Math.min(im[n].width, Math.round(ZK_WIDE[n] * RAD * k)));
+}
+function ownTex(g, t, i, w) {                                                  // the picture i, w pixels wide, in the texture t or a new one
+  const c = document.createElement('canvas'); c.width = w; c.height = Math.round(w * i.height / i.width); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height);
+  g.bindTexture(g.TEXTURE_2D, t = t || g.createTexture()); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, c);
+  for (const p of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, p, g.LINEAR); for (const p of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D, p, g.CLAMP_TO_EDGE); return t;
 }
 // the glow, sv seconds after a save: it starts from what there was at the moment of the save (zkAt), so a second one does not throw the clouds back
 let zkAt = 0, zkSky = -2;                                                    // zkSky: the glow the sky was last drawn with
