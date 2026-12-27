@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -205,6 +206,13 @@ func (s *server) gitChanges(root string) map[string]any {
 func (s *server) gitChangesAdd(root string) map[string]any {
 	var stop map[string]any
 	if top, ok := gitTop(root); ok {
+		untickedFrom.Lock()
+		for k := range untickedFrom.m {
+			if k[0] == top {
+				delete(untickedFrom.m, k)
+			}
+		}
+		untickedFrom.Unlock()
 		left, err := addAll(top)
 		s.repoTouch()
 		if err != nil && !gitRefuses(top) {
@@ -522,7 +530,19 @@ func mergeSorted(a, b []string) []string {
 	return out
 }
 
-// gitStage puts one file into the index or takes it out (the checkbox).
+// untickedFrom remembers the renames gitStage took out of the index: the old
+// name by the repository and the new one. Out of the index git no longer sees
+// a rename, but the page may still show it as one row, and its tick has to
+// bring all of it back. Opening the window (gitChangesAdd) forgets those of
+// its repository.
+var untickedFrom = struct {
+	sync.Mutex
+	m map[[2]string]string
+}{m: map[[2]string]string{}}
+
+// gitStage puts one file into the index or takes it out (the checkbox). A
+// renamed file goes with the removal of its old name, both ways: that removal
+// alone would make the commit delete the file (D452).
 func (s *server) gitStage(r *request, root string) map[string]any {
 	top, ok := gitTop(root)
 	if !ok {
@@ -531,17 +551,67 @@ func (s *server) gitStage(r *request, root string) map[string]any {
 	if badRepoPath(r.Path) {
 		return fail("bad path")
 	}
-	lit := ":(top,literal)" + r.Path
-	var err error
+	const lit = ":(top,literal)"
+	key := [2]string{top, r.Path}
+	untickedFrom.Lock()
+	defer untickedFrom.Unlock()
+	args := []string{"reset", "-q", "--", lit + r.Path}
+	from := ""
 	if r.Push { // "on"
-		err = gitIndex(top, nil, "add", "-A", "--", lit)
+		args = []string{"add", "-A", "--", lit + r.Path}
+		if old := untickedFrom.m[key]; old != "" && goneFile(top, old) {
+			args = append(args, lit+old)
+		}
 	} else {
-		err = gitIndex(top, nil, "reset", "-q", "--", lit)
+		var err error
+		if from, err = stagedFrom(top, r.Path); err != nil {
+			return fail("git status failed")
+		}
+		if from != "" {
+			args = append(args, lit+from)
+		}
 	}
-	if err != nil {
+	if err := gitIndex(top, nil, args...); err != nil {
 		return fail("git could not change the index")
 	}
+	if r.Push {
+		delete(untickedFrom.m, key)
+	} else if from != "" {
+		untickedFrom.m[key] = from
+	}
 	return map[string]any{"ok": true}
+}
+
+// stagedFrom is the old name of a file the index holds as renamed, "" for any
+// other. It asks the way gitChanges does, so the pairs are those of the page's
+// list; a pathspec would hide the old name from git. The old name of a copy is
+// a file of its own and does not count.
+func stagedFrom(top, path string) (string, error) {
+	out, err := git(top, "status", "--porcelain", "-z", "--untracked-files=no")
+	if err != nil {
+		return "", err
+	}
+	parts := strings.Split(string(out), "\x00")
+	for i := 0; i+1 < len(parts); i++ {
+		e := parts[i]
+		if len(e) < 4 || e[0] != 'R' && e[0] != 'C' {
+			continue
+		}
+		i++ // the next entry is where it came from
+		if e[0] == 'R' && e[3:] == path {
+			return parts[i], nil
+		}
+	}
+	return "", nil
+}
+
+// goneFile: the index has the file, the disk does not.
+func goneFile(top, path string) bool {
+	if _, err := os.Lstat(filepath.Join(top, filepath.FromSlash(path))); !os.IsNotExist(err) {
+		return false
+	}
+	out, err := git(top, "ls-files", "-z", "--", ":(top,literal)"+path)
+	return err == nil && len(out) > 0
 }
 
 // gitIndex runs a git command that changes the index; in, if any, is its
