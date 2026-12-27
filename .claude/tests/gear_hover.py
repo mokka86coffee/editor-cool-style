@@ -14,7 +14,7 @@ HIT = "(e => { const [x, y] = " + MID + "(e), h = document.elementFromPoint(x, y
 GEAR = "$('sideStar').querySelector('b')"
 TAB = "[...document.querySelectorAll('#tabs .tab')].find(t => !t.classList.contains('on'))"
 BOX = "(() => { const r = $('side').getBoundingClientRect(); let k = 0; for (let y = r.top + 2; y < r.bottom; y += 6) for (let x = r.left + 2; x < r.right; x += 6) if (document.elementFromPoint(x, y) === $('side')) k++; return k; })()"
-PLATE = "(g => g && g.querySelector('text'))([...rdRows.children].find(g => g.style.display !== 'none' && g.rdF && g.rdF.path !== cur.path))"
+PLATE = "(g => g)([...rdRows.children].find(g => !g.hidden && g.rdF && g.rdF.path !== cur.path))"
 SAME = """(() => { const still = document.createElement('style'), bare = document.createElement('style'), at = () => { const o = []; for (let y = 3; y < innerHeight; y += 6) for (let x = 3; x < innerWidth; x += 6) o.push(document.elementFromPoint(x, y)); return o; };
   still.textContent = '*, *::before, *::after { animation: none !important; transition: none !important; }'; bare.textContent = '* { filter: none !important; }';
   document.head.append(still); const a = at(); document.head.append(bare); const b = at(); bare.remove(); still.remove();

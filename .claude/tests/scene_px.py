@@ -83,7 +83,7 @@ def ed_full(back):
         ev(pg, 'setEdH(2)'); time.sleep(.2); step(pg, 6)
         if back: ev(pg, 'setEdH(0)'); time.sleep(.2)
     return act
-LIGHT = "(r => [r.left + r.width / 2, r.top + r.height / 2])(rdRows.children[0].querySelector('text').getBoundingClientRect())"
+LIGHT = "(r => [r.left + r.width / 2, r.top + r.height / 2])(rdRows.children[0].getBoundingClientRect())"
 
 # name: (window, DPR, reduced motion, what is done before the shot)
 SCENES = {

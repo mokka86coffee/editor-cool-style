@@ -32,7 +32,7 @@ with browser() as br:
     check('it lies left of and above the ring centre (upper-left arc)', a['cx'] < a['bx'] - 20 and a['cy'] < a['by'] - 20, a)
     check('every letter (its baseline) is outside the ring', a['near'] > a['rOut'], [a['near'], a['rOut']])
     time.sleep(2); b = ev(pg, INFO); check('still: the same box after 2 s', a['box'] == b['box'], [a['box'], b['box']])
-    labs = ev(pg, "[...document.querySelectorAll('.rd-row text')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })")
+    labs = ev(pg, "[...document.querySelectorAll('.rd-row:not([hidden])')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })")
     check('the names of the changed files are there and none crosses the name', labs and a['gl'] and not any(cross(g, q) for g in a['gl'] for q in labs), [a['gl'], labs])
     if os.environ.get('F12_SHOT_A'): pg.screenshot(path=os.environ['F12_SHOT_A'])
     ev(pg, "setTheme(1)"); time.sleep(.6); c = ev(pg, INFO)

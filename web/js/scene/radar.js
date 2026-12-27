@@ -1,20 +1,20 @@
 'use strict';
 // ---- project radar: the changed files of the opened folder, a column of names: a dot in the colour of the state (modified in the radar colour, new green,
 // deleted red) and the name, for files of one name also the folder that tells them apart (D485) ----
-// Where the name and the buttons stand beside the object of the theme (html[data-own-row], ownPlace in scene/own.js) the column lies on the object;
-// where they stand inside the beacon's ring it is to the left of the ring. RD_ROWS names are seen, the rest by the wheel or by the thumb at the right.
-// A still picture (SVG): written on events only — data, resize, theme, the height of the code, the wheel; no timer and no frame of its own.
-const RD_ROWS = 15, RD_STEP = 23, RD_TIGHT = 15.5, RD_LEAST = 60;                                    // names seen at once; the step of the rows, px, and the least one: with less room fewer rows are seen
+// Where the name and the buttons stand beside the object of the theme (html[data-own-row], ownPlace in scene/own.js) the column lies on the object, from its
+// top to its bottom, over the code too (D487); where they stand inside the beacon's ring it is to the left of the ring, under the code.
+// RD_ROWS names are seen, the rest by the wheel or by the thumb at the right. Plain HTML: a row is a div, JS says where it stands, radar.css how it looks.
+// Written on events only — data, resize, theme, the height of the code, the wheel; no timer and no frame of its own.
+const RD_ROWS = 15, RD_STEP = 23, RD_TIGHT = 15.5, RD_LEAST = 60;                                    // names seen at once; to the left of the ring: the step of the rows, px, and the least one (with less room fewer rows are seen)
+const RD_SIZE = .0815, RD_TALL = 1.66, RD_GAP = .146;                                 // on the object, in its radii, by the owner's mockup: the letters of the middle row, from the first row to the last, the largest step
 const RD_OWN = { 'лёд': '#6fd6ff', 'кислота': '#9dff5a', 'уголь': '#ff5a5f', 'гроза': '#bcd4ff', 'янтарь': '#ffc94a', 'пурпур': '#d58cff' }, RD_DEF = '#ff9a3c', RD_NEW = '#7dffb0', RD_DEL = '#ff6b70';   // radar colour by theme, orange where the theme has none of its own
 const RD_TINT = { 'гроза': 'hue-rotate(190deg) saturate(.4) brightness(1.15)' };   // a pale theme colour a hue turn of the orange ring cannot give
-const RD_FONT = '"Avenir Next", "Helvetica Neue", system-ui, sans-serif';           // the same in radar.css: the names are measured before they are drawn
 // chg: the changed files; lay: the picture (rdPaint), null while the radar is off; top: the first file seen; at, hov: the row under the pointer and its file
 const rd = { chg: [], msg: '', hov: null, at: -1, seq: 0, lay: null, th: -1, soon: 0, eh: -1, top: 0, acc: 0, low: 0 };
 const rdBox = document.createElement('div'), RD_ST = { M: 'изменён', A: 'новый', D: 'удалён' };
-rdBox.id = 'rd'; rdBox.innerHTML = '<svg id="rdList" aria-hidden="true"><defs>' + ['M', 'A', 'D'].map(k => `<radialGradient id="rdDot${k}"><stop offset="0"/><stop offset=".2"/><stop offset=".3" stop-opacity=".42"/><stop offset="1" stop-opacity="0"/></radialGradient>`).join('')
-  + '</defs><rect id="rdPad"/><g id="rdRows"></g><g id="rdThumb"><rect class="hit"/><rect class="bar"/></g></svg><div id="rdPath" class="cap"></div>'; hero.appendChild(rdBox);
+rdBox.id = 'rd'; rdBox.innerHTML = '<div id="rdVeil"></div><div id="rdList" aria-hidden="true"><div id="rdPad"></div><div id="rdRows"></div><div id="rdThumb"></div></div><div id="rdPath" class="cap"></div>'; hero.appendChild(rdBox);
 const RD_CALM = 'изменений нет';                                                    // a theme with its own object does not show it (own.css)
-const rdList = $('rdList'), rdRows = $('rdRows'), rdPad = $('rdPad'), rdThumb = $('rdThumb'), rdPathEl = $('rdPath'), rdInk = document.createElement('canvas').getContext('2d');
+const rdList = $('rdList'), rdRows = $('rdRows'), rdPad = $('rdPad'), rdThumb = $('rdThumb'), rdVeil = $('rdVeil'), rdPathEl = $('rdPath');
 
 // ---- data: gitchanges, kept to the opened folder, paths relative to it ----
 // git's two letters → D, A or M: deleted only when the file is gone from the worktree (worktree D, or a staged removal);
@@ -50,9 +50,8 @@ async function rdLoad() {
   rdLayout();
 }
 
-// ---- the files in the order of their paths, so a save moves none; for files of one name the folder that tells them apart ----
+// ---- the files, the long names in the middle (rdLens): a save of a changed file moves none; for files of one name the folder that tells them apart ----
 function rdOn() { return !narrow && W >= 860; }
-const rdSet = (e, at) => { for (const k in at) e.setAttribute(k, at[k]); };
 // labels for the files of one name, pairwise different: the nearest folder no other of them has at that depth (select/index.ts, multiselect/index.ts:
 // «select», «multiselect»); when one folder is not enough for that, the shortest tail of each path no other one ends with (a/x, b/x, a); with none, all of it
 function rdWhere(same) {
@@ -73,10 +72,7 @@ function rdLayout() {
     const files = rd.chg.slice().sort((p, q) => p.path < q.path ? -1 : 1), by1 = new Map();
     for (const f of files) { f.name = f.path.split('/').pop(); by1.set(f.name, [...by1.get(f.name) || [], f]); }
     for (const same of by1.values()) { const d = same.length > 1 ? rdWhere(same) : ['']; same.forEach((f, i) => f.dir = d[i]); }
-    // the shortest labels at the top and at the bottom, the longest in the middle of the column
-    const len = f => f.name.length + f.dir.length, top = [], bot = [];
-    files.sort((p, q) => len(p) - len(q) || (p.path < q.path ? -1 : 1)).forEach((f, i) => i % 2 ? bot.unshift(f) : top.push(f));
-    rd.lay = { files: top.concat(bot) };
+    rd.lay = { files: rdLens(files) };
   }
   typeof ringName === 'function' && ringName(); rdPaint();
 }
@@ -98,7 +94,12 @@ function rdSprite(c) {
 }
 
 // ---- the picture: where the column stands, its rows, the thumb ----
-const rdWide = (f, sz) => { rdInk.font = '600 ' + sz + 'px ' + RD_FONT; let w = rdInk.measureText(f.name).width; if (f.dir) { rdInk.font = sz * .88 + 'px ' + RD_FONT; w += 5 + rdInk.measureText(f.dir).width; } return w; };
+// the order, as in the mockup: the shortest names at the top and at the bottom, the longest in the middle. By the number of letters; equal ones by the path
+const rdLen = f => f.name.length + f.dir.length;
+function rdLens(files) {
+  const top = [], low = []; files.sort((p, q) => rdLen(p) - rdLen(q)).forEach((f, k) => k % 2 ? low.unshift(f) : top.push(f)); return top.concat(low);
+}
+const rdWide = L => Math.max(...L.files.map(rdLen)) * .53;                             // about the widest row, in the size of its letters: a place for the column and the thumb; a longer name gets … (radar.css)
 // the items of the bottom row (its own box is wide, tall and mostly empty), in the hero's pixels; the bottom of the free place between x0 and x1
 function rdItems() {
   const o = hero.getBoundingClientRect();
@@ -107,53 +108,55 @@ function rdItems() {
 function rdLow(x0, x1) { return rdItems().reduce((y, r) => r.left < x1 && r.right > x0 ? Math.min(y, r.top - 6) : y, H - 8); }
 function rdPaint() {
   const L = rd.lay; rdBox.hidden = !L; if (L) rdPathPaint();
-  const all = L ? L.files.length : 0; rdList.style.display = all ? '' : 'none';
+  const all = L ? L.files.length : 0, onObj = 'ownRow' in document.documentElement.dataset; rdList.hidden = !all; rdVeil.hidden = !all || !onObj;
   if (!all) { rd.top = 0; rdHover(-1); return; }
-  const C = rdColors(), onObj = 'ownRow' in document.documentElement.dataset;
-  for (const k in C) $('rdDot' + k).querySelectorAll('stop').forEach((e, i) => e.setAttribute('stop-color', i || (SC().light && !onObj) ? C[k] : '#fff'));   // the middle of a dot is white; to the left of the ring in a light scene, where the column is inverted (own.css), it would be a black spot
-  // down: from the code field at its full height (sceneHold, stage.js) to the bottom row; on an object no lower than the object
-  const lap = sceneHold()['.ed'], y0 = lap.bottom - hero.getBoundingClientRect().top + 4, wide = Math.max(...L.files.map(f => rdWide(f, 12.6))) / 2 + 13;
-  const room = onObj ? (SC().tagX || 1.5) * RAD - 14 - 18 : 0, xr = bx - RAD - 60, xl = W * .19 + 10;   // to the right the name and the buttons, or the ring with the folder name round it; 18 px of it for the thumb
-  const half = Math.min(wide, onObj ? room : (xr - xl) / 2), X = onObj ? bx : xr - half;
-  // to the left of the ring a low item at the left (the coins) does not end the column: the rows beside it move right and get narrower, RD_LEAST at least
-  const far = onObj ? X + half : bx - RAD - 30;                                       // how far right a row may go
-  L.x0 = X - half; L.x1 = X + half + 18; L.lx = onObj ? L.x0 : Math.max(L.x0, far - RD_LEAST); rd.low = rdLow(L.lx, L.x1);
-  const y1 = onObj ? Math.min(rd.low, by + RAD) : rd.low, free = y1 - y0 - 6;
-  let n = Math.min(RD_ROWS, all), st = Math.min(RD_STEP, free / n, onObj ? Math.max(18, RAD * 1.66 / Math.max(1, n - 1)) : RD_STEP);
-  if (st < RD_TIGHT) { st = RD_TIGHT; n = Math.max(1, Math.min(n, Math.floor(free / st))); }   // one row at least, however little room
-  const top = Math.max(y0, Math.min(by - n * st / 2, y1 - 6 - n * st));
-  const items = rdItems(); rd.items = JSON.stringify(items);
-  let lim = L.x0, end = X + half;
-  L.span = Array.from({ length: n }, (_, k) => {                                      // each row: its middle and half width, from the column's left edge
-    const low = top + (k + 1) * st + 4; let a = L.x0;
-    if (!onObj) for (const r of items) if (r.left < X + half && r.right > a && r.top - 6 < low && r.right + 6 <= far - RD_LEAST) a = r.right + 6;
-    if (a === L.x0) return [half, half];
-    const b = Math.min(far, Math.max(X + half, a + half * 2)); lim = Math.max(lim, a); end = Math.max(end, b);
-    return [(a + b) / 2 - L.x0, (b - a) / 2];
-  });
-  Object.assign(L, { n, st, half, h: n * st, tx: end - L.x0 });
-  // the picture is no larger than the column: a small layer over the moving scene
-  Object.assign(rdList.style, { left: X - half + 'px', top: top + 'px', width: L.tx + 18 + 'px', height: n * st + 6 + 'px' });
-  rdSet(rdPad, { x: lim - L.x0, width: L.tx + 18 - (lim - L.x0), height: n * st }); rdPad.style.display = rdThumb.style.display = all > n ? '' : 'none';   // the pad keeps off the items too
-  while (rdRows.children.length < n) rdRows.insertAdjacentHTML('beforeend', `<g class="rd-row"><path class="ln" id="rdLn${rdRows.children.length}"/><path class="hit"/><circle/><text><textPath href="#rdLn${rdRows.children.length}" startOffset="20"><tspan></tspan><tspan class="w" dx="5"></tspan></textPath></text></g>`);
-  [...rdRows.children].forEach((g, k) => { g.style.display = k < n ? '' : 'none'; });
+  rdColors();
+  while (rdRows.children.length < Math.min(RD_ROWS, all)) rdRows.insertAdjacentHTML('beforeend', '<div class="rd-row"><i></i><span class="rd-n"></span><span class="rd-w"></span></div>');
+  (onObj ? rdOnObject : rdByRing)(L, all);
+  rdPad.hidden = onObj || all <= L.n; rdThumb.hidden = all <= L.n;
+  [...rdRows.children].forEach((g, k) => { g.hidden = k >= L.n; });
   rdFill();
 }
-// the names seen now go into the rows; a row lies on the object: a little arc, the letters smaller toward the top and the bottom
-function rdFill() {
-  const L = rd.lay, { n, st, half } = L, all = L.files.length; rd.top = Math.max(0, Math.min(rd.top, all - n));
+// a row: the middle of it in the box of the column, its widest, px; lat: how far from the middle of the object, in radii (radar.css makes the letters smaller and the tilt from it)
+function rdPut(k, x, y, wide, lat) { const s = rdRows.children[k].style; s.left = x + 'px'; s.top = y + 'px'; s.maxWidth = wide + 'px'; s.setProperty('--lat', lat); }
+// the box of the column and the size of the letters of its middle row
+function rdFrame(x, y, w, h, size, st) { for (const e of [rdList, rdVeil]) Object.assign(e.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }); rdList.style.setProperty('--sz', size + 'px'); rdList.style.setProperty('--st', st + 'px'); }
+// on the object: everything in its radii, whatever the height of the code
+function rdOnObject(L, all) {
+  const n = Math.min(RD_ROWS, all), step = Math.min(RD_GAP, RD_TALL / Math.max(1, n - 1)), R = RAD; rdFrame(bx - R, by - R, 2 * R, 2 * R, R * RD_SIZE, step * R);
+  for (let k = 0; k < n; k++) { const lat = (k - (n - 1) / 2) * step; rdPut(k, R * .975, R * (1 + lat), 2 * R * .98 * Math.sqrt(1 - lat * lat), lat); }
+  const half = Math.min(R * .98, rdWide(L) * R * RD_SIZE / 2 + R * .03);
+  Object.assign(L, { n, st: step * R, h: n * step * R, y: R - n * step * R / 2, tx: R + half });
+}
+// to the left of the ring: down from the code field at its full height (sceneHold, stage.js) to the bottom row
+function rdByRing(L, all) {
+  const y0 = sceneHold()['.ed'].bottom - hero.getBoundingClientRect().top + 4, xr = bx - RAD - 60, xl = W * .19 + 10;   // to the right the ring with the folder name round it
+  const half = Math.min(rdWide(L) * 6.3 + 13, (xr - xl) / 2), x0 = xr - 2 * half;
+  // a low item at the left (the coins) does not end the column: the rows beside it move right and get narrower, RD_LEAST at least
+  const far = bx - RAD - 30, y1 = rdLow(Math.max(x0, far - RD_LEAST), xr + 18), free = y1 - y0 - 6;   // far: how far right a row may go
+  let n = Math.min(RD_ROWS, all), st = Math.min(RD_STEP, free / n);
+  if (st < RD_TIGHT) { st = RD_TIGHT; n = Math.max(1, Math.min(n, Math.floor(free / st))); }   // one row at least, however little room
+  const top = Math.max(y0, Math.min(by - n * st / 2, y1 - 6 - n * st)), items = rdItems(); rd.items = JSON.stringify(items);
+  let lim = x0, end = xr;
   for (let k = 0; k < n; k++) {
-    const f = L.files[rd.top + k], g = rdRows.children[k], [ln, hit, , text] = g.children, [name, dir] = text.firstChild.children, lat = (k - (n - 1) / 2) * st / RAD, [mid, wing] = L.span[k], max = wing * 2 - 26;
-    let sz = Math.min(12.6, st * .74) - 3 * Math.min(1, lat * lat), w = rdWide(f, sz), t = f.name;
-    if (w > max) { sz = Math.max(9, sz * max / w); w = rdWide(f, sz); }                 // a name too long for its place: smaller letters, then its end gives way
-    while (w > max && t.length > 4) { t = t.slice(0, -1); w = rdWide({ name: t + '…', dir: f.dir }, sz); }
-    name.textContent = t === f.name ? t : t + '…'; dir.textContent = f.dir; text.setAttribute('font-size', sz.toFixed(2)); dir.setAttribute('font-size', (sz * .88).toFixed(2));
-    const hw = w / 2 + 13, b = Math.min(13, 13 * hw / RAD) + 5 * lat, y = (k + .5) * st + 4, d = v => `M${mid - hw} ${v}Q${mid} ${v + b} ${mid + hw} ${v}`, u = 9.5 / (hw * 2);
-    ln.setAttribute('d', d(y)); rdSet(hit, { d: d(y - 4), 'stroke-width': st }); rdSet(g.children[2], { cx: mid - hw + 9.5, cy: y - 4 + 2 * u * (1 - u) * b, fill: `url(#rdDot${f.st})` });
-    g.setAttribute('class', 'rd-row ' + f.st); g.rdF = f;
+    const low = top + (k + 1) * st + 4; let a = x0, b = xr;
+    for (const r of items) if (r.left < xr && r.right > a && r.top - 6 < low && r.right + 6 <= far - RD_LEAST) a = r.right + 6;
+    if (a > x0) { b = Math.min(far, Math.max(xr, a + half * 2)); lim = Math.max(lim, a); end = Math.max(end, b); }
+    rdPut(k, (a + b) / 2 - x0, (k + .5) * st, b - a, (k - (n - 1) / 2) * st / RAD);
   }
-  const th = Math.max(Math.min(26, L.h * .6), L.h * n / all); L.run = L.h - th;                             // the thumb is as long as the part that is seen
-  if (all > n) rdThumb.childNodes.forEach((e, i) => rdSet(e, { x: L.tx + (i ? 10 : 3), y: L.run * rd.top / (all - n), width: i ? 3 : 15, height: th, rx: 1.5 }));
+  rdFrame(x0, top, end - x0 + 18, n * st, Math.min(12.6, st * .74), st);
+  Object.assign(rdPad.style, { left: lim - x0 + 'px', right: 0, top: 0, bottom: 0 });  // the wheel works between the names too; the pad keeps off the items
+  Object.assign(L, { n, st, h: n * st, y: 0, tx: end - x0 });
+}
+// the names seen now go into the rows
+function rdFill() {
+  const L = rd.lay, { n, h } = L, all = L.files.length; rd.top = Math.max(0, Math.min(rd.top, all - n));
+  for (let k = 0; k < n; k++) {
+    const f = L.files[rd.top + k], g = rdRows.children[k], [, name, dir] = g.children; g.rdF = f; g.className = 'rd-row ' + f.st; name.textContent = f.name; dir.textContent = f.dir;
+    g.style.setProperty('--big', Math.min(1, Math.log(1 + Math.max(0, f.add) + Math.max(0, f.del)) / Math.log(100)).toFixed(2));   // the more lines changed, the larger the dot
+  }
+  const th = Math.min(28, h * .6); L.run = h - th;                                      // the thumb is short: a hint that there is more, not a scale
+  if (all > n) Object.assign(rdThumb.style, { left: L.tx + 'px', top: L.y + L.run * rd.top / (all - n) + 'px', height: th + 'px' });
   rdCur(); if (rd.at >= 0) rdHover(rd.at < n ? rd.at : -1);                              // other files under a still pointer
 }
 function rdCur() { if (rd.lay) for (const g of rdRows.children) g.classList.toggle('cur', !!cur && !!g.rdF && g.rdF.path === cur.path); }   // the open file is brighter (paintTag, editor/captions.js)
@@ -183,7 +186,7 @@ rdList.addEventListener('wheel', e => {
 rdThumb.addEventListener('pointerdown', e => { if (e.button) return; rdThumb.setPointerCapture(e.pointerId); rd.drag = [e.clientY, rd.top]; rdThumb.classList.add('on'); });
 rdThumb.addEventListener('pointermove', e => { const L = rd.lay; if (rd.drag && L && L.run > 0) rdTo(rd.drag[1] + (e.clientY - rd.drag[0]) / L.run * (L.files.length - L.n)); });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) rdThumb.addEventListener(ev, () => { rd.drag = null; rdThumb.classList.remove('on'); });
-// a new theme sets --hot on <html>, a new height of the code field --edh: the column keeps off its full height. Opening or closing a file moves nothing
+// a new theme sets --hot on <html>, a new height of the code field --edh: to the left of the ring the column keeps off its full height. Opening or closing a file moves nothing
 new MutationObserver(() => { if (rd.lay && (rd.th !== themeI || rd.eh !== edHi)) { rd.th = themeI; rd.eh = edHi; ringName(); rdPaint(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
 // the bottom row gets its items later (the weather, the coins): the column stands off them
 new ResizeObserver(() => { const L = rd.lay; if (L && L.files.length && JSON.stringify(rdItems()) !== rd.items) rdPaint(); }).observe($('strip'));

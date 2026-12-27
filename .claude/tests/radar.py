@@ -1,6 +1,6 @@
 # The project radar (js/scene/radar.js): the changed files of the opened folder, a column of names (D485): on the object of the theme where the name and the
 # buttons stand beside it («планета»), to the left of the ring where they stand inside it («маяк»). A row a file, 15 seen at once, the rest by the wheel or by
-# the thumb; every row seen is on top at both heights of the code and opens its file; the folder that tells files of one name apart; the hover in the caption
+# the thumb; every row seen is on top at both heights of the code, on the object over the code too (D487), and opens its file; the folder that tells files of one name apart; the hover in the caption
 # (#tag) and back; no ground under the rows; nothing at work at rest; the bottom row and the narrow window; the states of git; the commit window (D154).
 #   python3 .claude/tests/radar.py
 from beacon_test import *
@@ -26,13 +26,14 @@ def end(srv, pg, what):
 def theme(pg, name, eh=0):
     ev(pg, f"setTheme(THEMES.findIndex(t => t[0] === {name!r}))"); ev(pg, f"setEdH({eh})"); time.sleep(.6)
 # the rows seen: path, text, folder, the middle of the letters, whether the row itself is on top at its two ends and its middle, the box
-ROWS = """[...rdRows.children].filter(g => g.style.display !== 'none' && rdList.style.display !== 'none').map(g => { const t = g.querySelector('text'), b = t.getBoundingClientRect(), y = b.top + b.height / 2;
+ROWS = """[...rdRows.children].filter(g => !g.hidden && !rdList.hidden).map(g => { const b = g.getBoundingClientRect(), y = b.top + b.height / 2;
   const on = [b.left + 3, b.left + b.width / 2, b.right - 3].map(x => { const e = document.elementFromPoint(x, y); return e && e.closest('.rd-row') === g; });
-  return { p: g.rdF.path, st: g.rdF.st, t: t.textContent, dir: t.querySelector('.w').textContent, x: b.left + b.width / 2, y, on: on.every(Boolean), box: [b.left, b.top, b.right, b.bottom], cur: g.classList.contains('cur'), r: parseFloat(getComputedStyle(g.querySelector('circle')).r) }; })"""
+  return { p: g.rdF.path, st: g.rdF.st, t: g.textContent, dir: g.querySelector('.rd-w').textContent, fs: parseFloat(getComputedStyle(g).fontSize), x: b.left + b.width / 2, y, on: on.every(Boolean), box: [b.left, b.top, b.right, b.bottom], cur: g.classList.contains('cur'), r: parseFloat(getComputedStyle(g.querySelector('i'), '::before').width) }; })"""
 TAG = "[$('tagS').textContent, $('tagM').textContent, $('coords').textContent]"
-THUMB = "(e => { const b = e.querySelector('.bar').getBoundingClientRect(); return getComputedStyle(e).display === 'none' ? null : [b.left + b.width / 2, b.top + b.height / 2, b.height]; })(rdThumb)"
-# the whole column: by the length of the label, dealt to the top and to the bottom in turn
-ORDER = "(() => { const l = f => f.name.length + f.dir.length, s = rd.chg.slice().sort((p, q) => l(p) - l(q) || (p.path < q.path ? -1 : 1)).map(f => f.path); return s.filter((_, i) => !(i % 2)).concat(s.filter((_, i) => i % 2).reverse()); })()"
+THUMB = "(b => b.width ? [b.left + b.width / 2, b.top + b.height / 2, b.height] : null)(rdThumb.getBoundingClientRect())"
+def lens(paths, size):
+    """The order of the column: by the number of letters, by turns from the top and from the bottom to the middle."""
+    q = sorted(sorted(paths), key=lambda p: size[p]); return q[::2] + q[1::2][::-1]
 BIN = build()
 with browser() as br:
     # ---- opening time; no changes; not a git folder ----
@@ -45,7 +46,7 @@ with browser() as br:
     # ---- the short names at the top and the bottom, the long ones in the middle ----
     ab = {f'{"abcdefghijklmno"[i] * (1 + i * 7 % 15)}.ts': 'x\n' for i in range(15)}; d = project(ab, git=True)
     for f in ab: open(os.path.join(d, f), 'a').write('// one\n')
-    srv, pg = fresh(br, d); loaded(pg, 15); ln = ev(pg, "[...rdRows.children].filter(g => g.style.display !== 'none').map(g => g.rdF.name.length + g.rdF.dir.length)"); m = ln.index(max(ln)) if ln else 0
+    srv, pg = fresh(br, d); loaded(pg, 15); ln = ev(pg, "[...rdRows.children].filter(g => !g.hidden).map(g => g.rdF.name.length + g.rdF.dir.length)"); m = ln.index(max(ln)) if ln else 0
     check('15 files: the labels grow to the middle row and shrink below it', len(ln) == 15 and 5 <= m <= 9 and ln[:m + 1] == sorted(ln[:m + 1]) and ln[m:] == sorted(ln[m:], reverse=True), ln); end(srv, pg, 'lengths')
 
     # ---- 1 to 30 files: a row a file, 15 at most, the thumb only past that; the wheel and the thumb ----
@@ -53,12 +54,13 @@ with browser() as br:
         srv, pg = fresh(br, repo(70, list(range(n)))); loaded(pg, n)
         for th in ('планета', 'маяк'):
             theme(pg, th); R = ev(pg, ROWS); what = f'{n} files, «{th}»'
-            check(f'{what}: {min(n, 15)} rows, in the order of the column', [r['p'] for r in R] == ev(pg, ORDER)[:15] and len(R) == min(n, 15), len(R))
+            a = lens(ev(pg, "rd.chg.map(f => f.path)"), ev(pg, "Object.fromEntries(rd.chg.map(f => [f.path, f.name.length + f.dir.length]))"))
+            check(f'{what}: {min(n, 15)} rows, the shortest at the top and at the bottom, the longest in the middle', [r['p'] for r in R] == a[:15] and len(R) == min(n, 15), len(R))
             check(f'{what}: every row is on top', all(r['on'] for r in R), [r for r in R if not r['on']][:2])
             tb = ev(pg, THUMB); check(f'{what}: the thumb only past 15 files', bool(tb) == (n > 15), tb)
             if n <= 15: continue
             check(f'{what}: the thumb is to the right of the names', tb[0] > max(r['box'][2] for r in R), tb)
-            pg.mouse.move(R[7]['x'], R[7]['y']); pg.mouse.wheel(0, 60); time.sleep(.2); a = ev(pg, 'rd.top'); check(f'{what}: the wheel scrolls', a > 0 and [r['p'] for r in ev(pg, ROWS)] == ev(pg, ORDER)[a:a + 15], a)
+            pg.mouse.move(R[7]['x'], R[7]['y']); pg.mouse.wheel(0, 60); time.sleep(.2); a = ev(pg, 'rd.top'); check(f'{what}: the wheel scrolls', a > 0 and [r['p'] for r in ev(pg, ROWS)] == ev(pg, "rd.lay.files.map(f => f.path)")[a:a + 15], a)
             check(f'{what}: the caption tells of the file that came under the still pointer', ev(pg, 'rd.hov.path') == ev(pg, ROWS)[7]['p'] and ev(pg, TAG)[1] == ev(pg, 'base(rd.hov.path)'), ev(pg, TAG))
             pg.mouse.wheel(0, 4000); time.sleep(.2); check(f'{what}: the wheel stops at the last file', ev(pg, 'rd.top') == n - 15 and all(r['on'] for r in ev(pg, ROWS)), ev(pg, 'rd.top'))
             tb = ev(pg, THUMB); pg.mouse.move(tb[0], tb[1]); pg.mouse.down(); pg.mouse.move(tb[0] + 40, tb[1] - 400, steps=5); up = ev(pg, 'rd.top')
@@ -74,7 +76,13 @@ with browser() as br:
         for th in ('планета', 'маяк', 'кольцо', 'пыль', 'гроза'):
             for eh in (0, 1):
                 theme(pg, th, eh); R = ev(pg, ROWS); g = ev(pg, "(o => ({ bx: bx + o.left, by: by + o.top, RAD, own: 'ownRow' in document.documentElement.dataset, ed: $('ed').getBoundingClientRect().bottom, hold: sceneHold()['.ed'].bottom, git: $('gitBtn').getBoundingClientRect().left }))(hero.getBoundingClientRect())"); what = f'{w}, «{th}», {(52, 70)[eh]} %'
-                check(f'{what}: {15 if not eh else "some"} rows, all on top, none on the code', (len(R) == 15 if not eh else len(R) >= 4) and all(r['on'] and r['box'][1] >= g['hold'] for r in R), (len(R), [r for r in R if not r['on'] or r['box'][1] < g['hold']][:2]))
+                full = g['own'] or not eh; check(f'{what}: {15 if full else "some"} rows, all on top' + ('' if g['own'] else ', none on the code'), (len(R) == 15 if full else len(R) >= 4) and all(r['on'] and (g['own'] or r['box'][1] >= g['hold']) for r in R), (len(R), [r for r in R if not r['on']][:2]))
+                if g['own']:                                                       # D487: the owner's mockup, in the radii of the object
+                    tall, fs = (R[-1]['box'][3] - R[0]['box'][1]) / g['RAD'] / 2, [r['fs'] / g['RAD'] / 2 for r in R]
+                    check(f'{what}: from the top of the object to its bottom, the middle of the column in the middle of the object', tall >= .8 and abs(R[7]['y'] - g['by']) < 3, tall)
+                    check(f'{what}: the letters .04 of the object, smaller toward the ends', .04 <= fs[7] <= .042 and max(fs) == fs[7] and fs[0] < fs[7] * .9 and fs[14] < fs[7] * .9, fs)
+                    r = next(r for r in R if r['p'] != 'long.ts'); on_code = r['y'] < g['ed']; pg.mouse.click(r['x'], r['y'])
+                    check(f'{what}: a click on the top row{", over the code," if on_code else ""} opens its file', waits(pg, f"cur && cur.path === {r['p']!r}", 'opened', 4) and (on_code or not eh), (r['y'], g['ed'])); open_file(pg, 'long.ts'); pg.mouse.move(5, 5); R = ev(pg, ROWS)
                 mid = sum(r['x'] for r in R) / len(R)
                 if g['own']: ok = abs(mid - g['bx']) < 14 and max(r['box'][2] for r in R) < g['git'] and max(r['box'][3] for r in R) <= g['by'] + g['RAD'] + 1
                 else: ok = max(r['box'][2] for r in R) < g['bx'] - g['RAD'] - 20
@@ -87,7 +95,7 @@ with browser() as br:
     theme(pg, 'маяк'); n0 = len(ev(pg, ROWS)); ev(pg, "(() => { const b = document.createElement('b'); b.id = 'probe'; b.style.cssText = 'position:absolute;left:0;bottom:0;width:600px;height:220px'; $('strip').append(b); $('strip').style.height = '221px'; })()"); time.sleep(.4)
     top = ev(pg, "$('probe').getBoundingClientRect().top"); R = ev(pg, ROWS); check('the bottom row grows: the column stands off it by itself', len(R) < n0 and R[-1]['box'][3] <= top and all(q['on'] for q in R), (n0, len(R)))
     # D486: «маяк», the code 70 % of the window, 1440×900, long names beside the coins: the column takes all the place under the code
-    ev(pg, "$('probe').remove(); $('strip').style.height = ''"); resize(pg, 1440, 900); theme(pg, 'маяк', 1); ev(pg, "rd.lay.files.forEach(f => f.name = 'a-rather-long-component-name.ts'); rdPaint()"); time.sleep(.4)
+    ev(pg, "$('probe').remove(); $('strip').style.height = ''"); resize(pg, 1440, 900); theme(pg, 'маяк', 1); ev(pg, "rd.lay.files.forEach(f => { f.name = 'a-rather-long-component-name.ts'; }); rdPaint()"); time.sleep(.4)
     R = ev(pg, ROWS); low = ev(pg, "(o => [...document.querySelectorAll('#strip > *')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => [r.left, r.top, r.right, r.bottom]))(0)")
     hit = [(r['box'], q) for r in R for q in low if r['box'][0] < q[2] and q[0] < r['box'][2] and r['box'][1] < q[3] and q[1] < r['box'][3]]
     free = ev(pg, f"{low}.every(q => !rdList.contains(document.elementFromPoint(q[2] - 3, q[1] + 3)))")
@@ -118,7 +126,7 @@ with browser() as br:
         check(f'«{th}»: the hover moves no row, a pointer cursor', {r['p']: r['box'] for r in ev(pg, ROWS)} == {p: r['box'] for p, r in R.items()} and ev(pg, "getComputedStyle(rdRows.children[0]).cursor") != 'auto')
         pg.mouse.move(5, 5); time.sleep(.1); check(f'«{th}»: the pointer leaves: the open file again', ev(pg, TAG) == was and was[1] == 'calm.ts', (was, ev(pg, TAG)))
         look = ev(pg, "[rdList, rdRows, ...rdRows.querySelectorAll('*')].map(e => getComputedStyle(e)).filter(s => s.backgroundColor !== 'rgba(0, 0, 0, 0)' || s.backgroundImage !== 'none' || s.borderTopWidth !== '0px' || s.boxShadow !== 'none').length")
-        tx = ev(pg, "(s => [s.fill, s.stroke, s.paintOrder.split(' ')[0]])(getComputedStyle(rdRows.querySelector('text')))"); check(f'«{th}»: no ground and no frame, light letters with a dark edge', look == 0 and tx[0] == 'rgb(213, 223, 221)' and tx[1].startswith('rgba(9, 14, 16') and tx[2] == 'stroke', (look, tx))
+        tx = ev(pg, "(s => [s.color, s.webkitTextStrokeColor, s.paintOrder.split(' ')[0]])(getComputedStyle(rdRows.children[0]))"); check(f'«{th}»: no ground and no frame, light letters with a dark edge', look == 0 and tx[0] == 'rgb(213, 223, 221)' and tx[1].startswith('rgba(9, 14, 16') and tx[2] == 'stroke', (look, tx))
     inv = "getComputedStyle(rdList).filter"; check('a light scene: the column on the object keeps its own colours', ev(pg, inv) == 'none' and ev(pg, "'light' in document.documentElement.dataset"), ev(pg, inv))
     ev(pg, "delete document.documentElement.dataset.ownRow; rdPaint()"); check('a light scene with the buttons inside the ring: the column is on the paper, inverted with the other letters', 'invert(1)' in ev(pg, inv), ev(pg, inv)); theme(pg, 'маяк')
     r = next(r for r in ev(pg, ROWS) if r['st'] == 'D'); pg.mouse.click(r['x'], r['y']); time.sleep(.2); check('a deleted file does not open: «удалён · Alt+G»', ev(pg, 'cur.path') == 'calm.ts' and ev(pg, TAG)[0] == 'удалён · Alt+G', ev(pg, TAG)); pg.mouse.move(5, 5)

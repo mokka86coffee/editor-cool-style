@@ -2,22 +2,30 @@
 .hero.rd-on #ring:not(.err) { filter: hue-rotate(var(--rdh, 0deg)) var(--rds, ); }   /* the ring takes the radar colour: the theme's own, orange where it has none; the error look (#ring.err) wins */
 #rd { position: absolute; inset: 0; pointer-events: none; }
 #rd[hidden] { display: none; }
-/* no ground, no frame: the letters have a dark edge of their own. Only the rows and, when there is something to scroll, the box of the column take the pointer */
-#rdList { position: absolute; z-index: 3; overflow: visible; pointer-events: none; user-select: none; -webkit-user-select: none; }
-.rd-row { cursor: var(--mcp); }
-.rd-row :is(.ln, .hit) { fill: none; stroke: none; }
-.rd-row .hit { pointer-events: stroke; }
-.rd-row text { pointer-events: auto; font-family: "Avenir Next", "Helvetica Neue", system-ui, sans-serif; font-weight: 600; fill: #d5dfdd; paint-order: stroke; stroke: rgba(9,14,16,.78); stroke-width: 3.4px; stroke-linejoin: round; }
-.rd-row .w { fill: #9fb0ae; font-weight: 400; }
-.rd-row circle { r: 9px; }
-.rd-row:hover text, .rd-row.cur text { fill: #fff; }
-.rd-row.cur circle { r: 15px; }
-#rdPad { fill: none; pointer-events: all; }
-/* the thumb alone, without a track */
-#rdThumb { pointer-events: all; cursor: var(--mcp); touch-action: none; }
-#rdThumb .hit { fill: none; }
-#rdThumb .bar { fill: var(--rdc, #ff9a3c); opacity: .5; filter: drop-shadow(0 0 3px var(--rdc, #ff9a3c)); }
-#rdThumb:is(:hover, .on) .bar { opacity: .95; }
+#rd [hidden] { display: none; }
+/* the column. --sz: the letters of the middle row, --st: the step of the rows (radar.js); all the rest is in --sz. Only the rows take the pointer, the code under them gets the rest */
+#rdList { position: absolute; z-index: 3; pointer-events: none; user-select: none; -webkit-user-select: none; font: 400 var(--sz)/var(--st) "Avenir Next", "Helvetica Neue", system-ui, sans-serif; letter-spacing: 0; text-transform: none; -webkit-font-smoothing: auto; }   /* auto: with the smoothing of the page (base.css) the letters come out thin */
+html[data-own-row] #rdList { z-index: 5; }   /* on the object it lies over the code (.ed, 4) */
+/* the object is a little darker under the names; not in a light scene, there it would be a stain */
+#rdVeil { position: absolute; border-radius: 50%; background: radial-gradient(closest-side, rgba(8,12,14,.6) 30%, rgba(8,12,14,.42) 86%, transparent); }
+html[data-light] #rdVeil { display: none; }
+/* a row: --lat is how far it is from the middle, -1 … 1: the letters get smaller toward the ends, the lower the row the more it is tilted */
+.rd-row { position: absolute; display: flex; white-space: nowrap; pointer-events: auto; cursor: var(--mcp); transform: translate(-50%, -50%) rotate(calc(-.7deg - 1.1deg * var(--lat)));
+  font-size: calc(var(--sz) * (1 - .238 * min(1, var(--lat) * var(--lat)))); color: #d5dfdd; -webkit-text-stroke: calc(var(--sz) * .238) rgba(9,14,16,.72); paint-order: stroke; }
+.rd-row .rd-n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; padding: 0 .15em; margin: 0 -.15em; }
+.rd-row .rd-w { flex-shrink: 99; overflow: hidden; text-overflow: ellipsis; padding: 0 .15em; margin: 0 -.15em 0 .3em; font-size: .88em; color: #93a5a3; }   /* where there is no room the folder gives way first */ .rd-row .rd-w:empty { display: none; }
+.rd-row.M { --c: var(--rdc, #ff9a3c); } .rd-row.A { --c: #7fe3a4; } .rd-row.D { --c: #ff7a70; }
+/* the dot: --z its radius, --halo the radius of the light round it, in --z */
+.rd-row i { --z: calc(var(--sz) * (.135 + .095 * var(--big, 0))); --halo: 4.2; --glow: 45%; --mid: color-mix(in srgb, #fff 75%, var(--c)); flex: none; position: relative; width: calc(var(--sz) * 1.43); }
+.rd-row i::before { content: ""; position: absolute; left: 50%; top: 50%; width: calc(var(--z) * var(--halo) * 2); aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none;
+  background: radial-gradient(closest-side, var(--mid) calc(40% / var(--halo)), var(--c) calc(55% / var(--halo)) calc(95% / var(--halo)), color-mix(in srgb, var(--c) var(--glow), transparent) calc(110% / var(--halo)), transparent); }
+.rd-row:is(:hover, .cur) { color: #fff; } .rd-row:is(:hover, .cur) .rd-w { color: var(--c); } .rd-row:is(:hover, .cur) i { --halo: 6.5; --glow: 75%; --mid: #fff; }
+html[data-light]:not([data-own-row]) .rd-row i { --mid: var(--c); }   /* the column is inverted there (own.css): a white middle would be a black spot */
+#rdPad { position: absolute; pointer-events: auto; }
+/* the thumb alone, without a track: thin, short and faint, close to the names; brighter only under the pointer */
+#rdThumb { position: absolute; width: 14px; pointer-events: auto; cursor: var(--mcp); touch-action: none; }
+#rdThumb::before { content: ""; position: absolute; left: 6px; width: 2px; height: 100%; border-radius: 1px; background: var(--rdc, #ff9a3c); opacity: .25; }
+#rdThumb:is(:hover, .on)::before { opacity: .8; }
 #rdPath { position: absolute; z-index: 3; transform: translateX(-50%); font-size: 9px; letter-spacing: .34em; color: var(--teal); pointer-events: none; text-shadow: 0 0 10px #05080d; }
 /* the caption by the beacon while it tells of the file under the pointer (tagText): the folder gives way, the counters never */
 #coords.of { display: flex; gap: 8px; } #coords.of span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #coords.of em { flex: none; font-style: normal; letter-spacing: 0; }

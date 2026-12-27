@@ -8,9 +8,9 @@ from beacon_test import *
 LONG = ''.join(f'export const part{i} = (path?: string[]) => path?.join("$") || "{i}";\n' for i in range(1200))
 U, G, S, T = 'app/utils/utils.ts', 'app/components/CanvasGrid/CanvasGrid.tsx', 'app/store/slices/tableSlice.ts', 'lib/api/client.ts'
 PLAIN, DEEP = 'app/plain.ts', 'app/components/table/tableStyled/newRealization/row/cell/utils/getJsxElementData.tsx'
-RECTS = """Object.fromEntries([...rdRows.children].filter(g => g.style.display !== 'none').map(g => { const r = g.querySelector('text').getBoundingClientRect(); return [g.rdF.path, [r.left, r.top, r.right, r.bottom].map(v => Math.round(v * 10) / 10)]; }))"""
+RECTS = """Object.fromEntries([...rdRows.children].filter(g => !g.hidden).map(g => { const r = g.getBoundingClientRect(); return [g.rdF.path, [r.left, r.top, r.right, r.bottom].map(v => Math.round(v * 10) / 10)]; }))"""
 NAME = "ringNameBoxes().map(g => [g.left, g.top])"
-CLEAN = """[...rdRows.children].filter(g => g.style.display !== 'none').filter(g => { const r = g.querySelector('text').getBoundingClientRect(), y = (r.top + r.bottom) / 2;
+CLEAN = """[...rdRows.children].filter(g => !g.hidden).filter(g => { const r = g.getBoundingClientRect(), y = (r.top + r.bottom) / 2;
   return ![r.left + 3, (r.left + r.right) / 2, r.right - 3].every(x => { const e = document.elementFromPoint(x, y); return e && e.closest('.rd-row') === g; }); }).map(g => g.rdF.path)"""
 
 def moved(a, b):

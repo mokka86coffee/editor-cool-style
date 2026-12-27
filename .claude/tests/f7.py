@@ -275,7 +275,7 @@ with browser() as br:
     srv2 = start(BIN, d2, cwd=REPO, home=tempfile.mkdtemp(prefix='home-', dir=TMP)); pg3 = page(br, srv2.url, NOGL); ready(pg3)
     if not ev(pg3, "$('pal').hidden"): key(pg3, 'Escape', .05)
     wait(pg3, "rd.lay && rd.chg.length === 4", 'four changed files', 15)
-    LIGHT = "(r => [r.left + r.width / 2, r.top + r.height / 2])(rdRows.children[0].querySelector('text').getBoundingClientRect())"   # the first name of the column
+    LIGHT = "(r => [r.left + r.width / 2, r.top + r.height / 2])(rdRows.children[0].getBoundingClientRect())"   # the first name of the column
     TWO = ev(pg3, "rdRows.children[0].rdF.path")
     t0 = ev(pg3, "[performance.now(), fx.mode, !!fx.away]"); pg3.mouse.click(*ev(pg3, LIGHT))
     check('right after the page loads: a real click on a changed file by the beacon opens the file', waits(pg3, f"cur && cur.path === {TWO!r}", 'opened', 4), t0)
