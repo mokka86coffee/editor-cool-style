@@ -13,7 +13,7 @@ function peekOpen(scope, def) {
   }
   $('pkIn').focus(); $('pkIn').select(); peekRun(true);
 }
-function peekClose() { $('peek').hidden = true; clearTimeout(pk.t); pk.seq++; if (cur) ta.focus({ preventScroll: true }); }
+function peekClose() { $('peek').hidden = true; clearTimeout(pk.t); pk.seq++; pk.made = null; if (cur) ta.focus({ preventScroll: true }); }
 function peekRun(now) {
   const q = $('pkIn').value, seq = ++pk.seq; pk.q = q; clearTimeout(pk.t);
   $('pkScope').textContent = pk.scope === 'file' ? 'в файле' : pk.def ? 'определение' : 'в проекте';
@@ -62,22 +62,29 @@ function peekPaths() {
   };
   return pk.hits.map((h, i) => `<div class="pr po${i === pk.sel ? ' on' : ''}${h.def ? ' def' : ''}${i && pk.hits[i - 1].path === h.path ? ' same' : ''}" data-i="${i}"><span class="w">${row(h)}</span></div>`).join('');
 }
-addEventListener('resize', () => { if (!$('peek').hidden && pk.scope === 'proj') peekPaint(); });
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { pk.lay = ''; if (!$('peek').hidden && pk.scope === 'proj') peekPaint(); });
+addEventListener('resize', () => { pk.made = null; if (!$('peek').hidden && pk.scope === 'proj') peekPaint(); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { pk.lay = ''; pk.made = null; if (!$('peek').hidden && pk.scope === 'proj') peekPaint(); });
+// what the preview was built for (pk.made): an open file, its text, the line and the look, not the query. While a word is typed they mostly stay, so the same
+// code is not painted and laid out again: it only goes back to the place it was given (made.top). Closing, a resize and the fonts' arrival forget it
 async function peekShow() {                                                                // the place itself: the found line in the middle, the rest of the file within a scroll
-  const h = pk.hits[pk.sel], el = $('pkPrev'), seq = pk.seq; $('pkPath').textContent = h ? '\u200e' + h.path : ''; if (!h) { el.innerHTML = ''; return; }
-  let from, lines; const d = docs.get(h.path);
-  if (d) { const all = (d === cur ? ta.value : d.text).split('\n'); from = Math.max(1, h.line - 120); lines = all.slice(from - 1, h.line + 120); }
+  const h = pk.hits[pk.sel], el = $('pkPrev'), seq = pk.seq; $('pkPath').textContent = h ? '\u200e' + h.path : ''; if (!h) { pk.made = null; el.innerHTML = ''; return; }
+  let from, lines, made = null; const d = docs.get(h.path);
+  if (d) {
+    const text = d === cur ? ta.value : d.text, key = [h.path, h.line, themeI, synI].join('\n'), m = pk.made;
+    if (m && m.key === key && m.text === text) { el.scrollTop = m.top; el.scrollLeft = 0; return; }
+    made = { key, text, top: 0 }; const all = text.split('\n'); from = Math.max(1, h.line - 120); lines = all.slice(from - 1, h.line + 120);
+  }
   else {
     const key = h.path + ':' + h.line; let r = pk.cache.get(key);
-    if (!r) { try { r = await call('peek', { path: h.path, line: h.line }); pk.cache.set(key, r); if (pk.cache.size > 60) pk.cache.clear(); } catch (e) { if (seq === pk.seq) el.innerHTML = `<span class="q" data-n="">не удалось прочитать файл</span>`; return; } }
+    if (!r) { try { r = await call('peek', { path: h.path, line: h.line }); pk.cache.set(key, r); if (pk.cache.size > 60) pk.cache.clear(); } catch (e) { if (seq === pk.seq) pk.made = null, el.innerHTML = `<span class="q" data-n="">не удалось прочитать файл</span>`; return; } }
     if (seq !== pk.seq || pk.hits[pk.sel] !== h) return; from = r.from; lines = r.lines;
   }
   const L = langOf(h.path), pad = '<span class="q" data-n=""> </span>'.repeat(11);          // blank lines at both ends, so the first and the last line can reach the middle too
-  pk.from = from; pk.lines = lines;                                                        // the text as read, for the pocket (tools/pocket.js): the preview cuts long lines
+  pk.made = made; pk.from = from; pk.lines = lines;                                        // the text as read, for the pocket (tools/pocket.js): the preview cuts long lines
   el.innerHTML = pad + lines.map((l, i) => `<span class="q${from + i === h.line ? ' hit' : ''}" data-n="${from + i}">${l.length > 600 ? esc(l.slice(0, 600)) + '…' : paint(l, 0, L) || ' '}</span>`).join('') + pad;
   const centre = () => { const hit = el.querySelector('.hit'); if (!hit) return; const a = el.getBoundingClientRect(), b = hit.getBoundingClientRect(); el.scrollTop += b.top - a.top - (a.height - b.height) / 2; };
-  el.scrollLeft = 0; centre(); requestAnimationFrame(() => { if (seq === pk.seq && pk.hits[pk.sel] === h) centre(); });   // again once the layout has settled (fonts, a window that has just appeared)
+  el.scrollLeft = 0; centre(); if (made) made.top = el.scrollTop;
+  requestAnimationFrame(() => { if (made && pk.made === made || seq === pk.seq && pk.hits[pk.sel] === h) { centre(); if (made) made.top = el.scrollTop; } });   // again once the layout has settled (fonts, a window that has just appeared)
 }
 // the server counts places in characters, the page in UTF-16 units, where an emoji takes two: k characters from the start of s, in units
 const u16At = (s, k) => { let i = 0; while (k-- > 0 && i < s.length) i += s.codePointAt(i) > 0xffff ? 2 : 1; return i; };
