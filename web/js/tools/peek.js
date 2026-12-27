@@ -76,7 +76,7 @@ async function peekShow() {                                                     
   }
   else {
     const key = h.path + ':' + h.line; let r = pk.cache.get(key);
-    if (!r) { try { r = await call('peek', { path: h.path, line: h.line }); pk.cache.set(key, r); if (pk.cache.size > 60) pk.cache.clear(); } catch (e) { if (seq === pk.seq) pk.made = null, el.innerHTML = `<span class="q" data-n="">не удалось прочитать файл</span>`; return; } }
+    if (!r) { try { r = await call('peek', { path: h.path, line: h.line }); pk.cache.set(key, r); if (pk.cache.size > 60) pk.cache.clear(); } catch (e) { if (seq === pk.seq && pk.hits[pk.sel] === h) pk.made = null, el.innerHTML = `<span class="q" data-n="">не удалось прочитать файл</span>`; return; } }
     if (seq !== pk.seq || pk.hits[pk.sel] !== h) return; from = r.from; lines = r.lines;
   }
   const L = langOf(h.path), pad = '<span class="q" data-n=""> </span>'.repeat(11);          // blank lines at both ends, so the first and the last line can reach the middle too

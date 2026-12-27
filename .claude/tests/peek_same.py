@@ -1,12 +1,13 @@
 # The search window over an open file: a letter that leaves the found line where it was does not build the preview again (it depends on the file, its text and
 # the line, not on the query), and the preview still stands exactly as a full build would put it, also after it was scrolled by hand. Another line, an edit,
-# another file, another palette, a resized window and a window opened anew do build it.
+# another file, another palette, a resized window and a window opened anew do build it. A read of a closed file that fails after the arrows have left
+# it says nothing: the preview of the file now chosen stays.
 #   python3 .claude/tests/peek_same.py
 from beacon_test import *
 
 def body(n, marks): return ''.join((marks[i] if i in marks else f'const row{i} = call({i}, "s{i}"); // note {i}') + '\n' for i in range(1, n + 1))
 FILES = {'a.ts': body(400, {1: 'const firstword = 1;', 200: 'const middleword = 2;', 230: 'const longword = "' + 'abc ' * 220 + '";', 300: 'const middlother = 3;', 400: 'const lastword = 4;'}),
-         'short.ts': 'let a = 1;\nconst tinyword = 2;\nlet b = 3;\n'}
+         'short.ts': 'let a = 1;\nconst tinyword = 2;\nlet b = 3;\n', 'z.ts': 'const tinyword = 9;\n'}
 SHOWN = "(() => { const p = $('pkPrev'); return [p.innerHTML, p.scrollTop, p.scrollLeft, $('pkPath').textContent]; })()"
 FRAMES = "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))"
 def mark(pg): ev(pg, FRAMES); ev(pg, "(() => { __kid = $('pkPrev').firstChild; })()")
@@ -41,6 +42,17 @@ with browser() as br:
     mark(pg); key(pg, 'Escape', .05); ev(pg, "peekOpen('file')"); ask(pg, 'middleword'); check('the window opened anew: built', not kept(pg))
     mark(pg); ask(pg, 'nothing like it'); check('nothing found: the preview is empty', ev(pg, "$('pkPrev').innerHTML") == ''); ask(pg, 'middleword'); check('found again: built, on the same line', ev(pg, "$('pkPrev').querySelector('.hit').dataset.n") == '200')
     mark(pg); key(pg, 'Escape', .05); put(pg, 'short.ts'); ask(pg, 'tiny'); check('another file: built', not kept(pg) and 'short.ts' in ev(pg, "$('pkPath').textContent"))
+    # the read of a closed file fails: said while it is the chosen one, not over the preview of the file the arrows went on to
+    key(pg, 'Escape', .05); put(pg, 'short.ts'); ev(pg, "(() => { const real = call; window.__bad = []; call = (op, args) => op === 'peek' ? new Promise((_, no) => __bad.push(no)) : real(op, args); })()")
+    PATH = "$('pkPath').textContent.includes('z.ts')"
+    def to_closed():
+        ev(pg, "peekOpen('proj')"); pg.fill('#pkIn', ''); pg.fill('#pkIn', 'tinyword'); waits(pg, "pk.hits.length === 2", 'both files found')
+        if not ev(pg, PATH): key(pg, 'ArrowDown', .05)
+        check('the closed file is chosen, its read is waiting', ev(pg, PATH) and waits(pg, "__bad.length > 0", 'the read'))
+    def fail(): ev(pg, "__bad.splice(0).forEach(no => no(new Error('gone')))"); ev(pg, FRAMES)
+    to_closed(); fail(); check('the read fails on the chosen file: said', 'не удалось' in ev(pg, "$('pkPrev').textContent"))
+    key(pg, 'Escape', .05); to_closed(); key(pg, 'ArrowDown', .05); ev(pg, FRAMES); gold = ev(pg, SHOWN); fail(); now = ev(pg, SHOWN)
+    check('the read fails after the arrow left: the preview of the open file stays', 'short.ts' in gold[3] and 'tinyword' in gold[0] and now == gold, [now[3], now[0][:120]])
     check('no errors on the page', not pg.errs, pg.errs)
     stop(srv)
 done('peek_same')
