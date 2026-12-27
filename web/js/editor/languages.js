@@ -13,8 +13,8 @@ const NONE = new Set(), LIT = /^(true|false|null|undefined|nil|None|True|False|N
 function langOf(path) {
   const name = path.split('/').pop().toLowerCase(), ext = name.includes('.') ? name.split('.').pop() : name;
   const L = (kw, line, block, tpl, str = true) => ({ kw: kw ? KWS[kw] : NONE, line, block, tpl, str, code: !!kw, mem: (kw === 'js' || kw === 'go' || kw === 'py' || kw === 'c') && ext !== 'vue' && ext !== 'svelte' });   // code: a language with keywords, its dots and commas are drawn larger; mem: a.b is a member chain here (not in vue and svelte, where a line may be a CSS selector)
-  if (/^(js|jsx|ts|tsx|mjs|cjs|vue|svelte)$/.test(ext)) return Object.assign(L('js', '//', ['/*', '*/'], true), { ts: ext === 'ts' || ext === 'tsx', jsx: ext !== 'ts' });   // ts: TypeScript types and type arguments; jsx: <Tag> can stand in the code
-  if (ext === 'go') return L('go', '//', ['/*', '*/'], true);
+  if (/^(js|jsx|ts|tsx|mjs|cjs|vue|svelte)$/.test(ext)) return Object.assign(L('js', '//', ['/*', '*/'], true), { ts: ext === 'ts' || ext === 'tsx', jsx: ext !== 'ts', rx: true });   // ts: TypeScript types and type arguments; jsx: <Tag> can stand in the code; rx: /regular expressions/
+  if (ext === 'go') return Object.assign(L('go', '//', ['/*', '*/'], true), { raw: true });   // raw: in `...` a backslash is a backslash, it escapes nothing
   if (/^(c|h|cpp|hpp|cc|java|kt|kts|swift|rs|cs|php|scala|dart|proto)$/.test(ext)) return L('c', '//', ['/*', '*/'], false);
   if (/^(css|scss|less)$/.test(ext)) return L(null, ext === 'css' ? null : '//', ['/*', '*/'], false);
   if (/^(py|pyi)$/.test(ext)) return L('py', '#', null, false);
@@ -24,28 +24,82 @@ function langOf(path) {
   if (ext === 'json') return L(null, null, null, false);
   return L(null, null, null, false, false);                                               // plain text: no strings, an apostrophe is just an apostrophe
 }
-// one pass over the whole text: where each line starts, and whether it starts inside a block comment (1) or a template string (2)
-function scan(text, lang) {
-  const starts = [0], states = [0], n = text.length, B0 = lang.block && lang.block[0], B1 = lang.block && lang.block[1], LC = lang.line;
-  let st = 0, i = 0, col = 0, maxLen = 0;
+// Is the "/" at s[i] the start of a regular expression, and where does it end: the index after its closing "/" and flags, or 0 — a division, "</div>", "/>", a slash of
+// the text. The one rule for scan (cmpInCode with it), paint and railParse: decided by what stands before it on its line, and a regular expression closes on
+// its line. Only what an operator or an opening bracket (RX_BEFORE), "=>" or a word of RX_WORDS stands before is one; "<", ">" and "}" are left out for JSX.
+// Asked only at a "/" that does not open a comment
+const RX_BEFORE = new Set([...'(,=:[!&|?{;+-*%~^'].map(c => c.charCodeAt(0))), RX_WORDS = new Set('return typeof case default in do else void delete throw await yield instanceof new'.split(' ')), RX_MAX = 2000;
+const rxWordCh = c => c >= 97 && c <= 122 || c >= 65 && c <= 90 || c >= 48 && c <= 57 || c === 95 || c === 36 || c >= 0x400 && c <= 0x4ff;
+function rxMay(s, k) {                                                                      // can a value start after s[k], the spaces before it stepped over
+  let c; while (k >= 0 && ((c = s.charCodeAt(k)) === 32 || c === 9)) k--;
+  if (k < 0 || c === 10) return true;                                                       // nothing before it on the line
+  if (rxWordCh(c)) { let a = k; while (a > 0 && k - a < 11 && rxWordCh(s.charCodeAt(a - 1))) a--; return s.charCodeAt(a - 1) !== 46 && RX_WORDS.has(s.slice(a, k + 1)); }
+  if (c === 62) return s.charCodeAt(k - 1) === 61;                                          // =>
+  if (c === 33) return rxMay(s, k - 1);                                                     // !/x/ but a! / b
+  if ((c === 43 || c === 45) && s.charCodeAt(k - 1) === c) return false;                    // i++ / 2
+  return RX_BEFORE.has(c);
+}
+// jsx: the "/" may stand in the text of JSX: "<p>: / {`/api`}</p>". From a text a quote of the code is reached only through a "{" or a tag, so what has
+// a "{" (not {2,3}) or a "<a" in it is not taken for a regular expression there: its quotes are read as if there were no rule. The same for a backtick of
+// the text itself, "- / `a / b`", when the backticks from the "/" to the end of the line go in pairs; for " and ' only when a space follows the "/"
+const rxStick = c => rxWordCh(c) || c === 123 || c === 34 || c === 39 || c === 96 || c === 47 || c === 42 || c === 92, reTimes = /\{\d+(?:,\d*)?\}/y;   // rxStick: what never stands right after a regular expression and its flags
+const rxFlag = c => c === 100 || c === 103 || c === 105 || c === 109 || c === 115 || c === 117 || c === 118 || c === 121;                              // d g i m s u v y
+function rxPairs(s, i, q) {                                                                 // are the quotes q from i to the end of the line in pairs
+  let n = 0; for (let k = i, e = Math.min(s.length, i + RX_MAX), c; k < e && (c = s.charCodeAt(k)) !== 10; k++) if (c === q) n++;
+  return n % 2 === 0;
+}
+function rxEnd(s, i, jsx) {
+  if (!rxMay(s, i - 1)) return 0;
+  const c1 = s.charCodeAt(i + 1);
+  if (c1 === 32 || c1 === 62) { let k = i - 1; while (k >= 0 && (s.charCodeAt(k) === 32 || s.charCodeAt(k) === 9)) k--; if (k < 0 || s.charCodeAt(k) === 10) return 0; }   // a line that starts with "/ b" goes on with a division, with "/>" it closes a tag
+  let tick = false, one = false, two = false;                                               // the quotes met: ` ' "
+  for (let k = i + 1, cls = false, e = Math.min(s.length, i + RX_MAX); k < e; k++) {
+    const c = s.charCodeAt(k);
+    if (c === 10) return 0;
+    if (c === 92) { const d = s.charCodeAt(k + 1); if (d === 96) tick = true; if (d !== 10) k++; } else if (c === 91) cls = true; else if (c === 93) cls = false; else if (c === 47 && !cls) {
+      if (jsx && (tick && rxPairs(s, i, 96) || one && rxPairs(s, i, 39) || two && rxPairs(s, i, 34))) return 0;
+      while (rxFlag(s.charCodeAt(++k))); return rxStick(s.charCodeAt(k)) ? 0 : k;
+    }
+    if (jsx && (!cls || c1 === 32)) {
+      if (c === 96) tick = true; else if (c1 === 32 && c === 39) one = true; else if (c1 === 32 && c === 34) two = true;
+      if (c === 123) { reTimes.lastIndex = k; if (!reTimes.test(s)) return 0; }
+      else if (c === 60) { const t = s.charCodeAt(k + 1) | 32; if (t >= 97 && t <= 122) return 0; }
+    }
+  }
+  return 0;
+}
+// one pass over the text: where each line starts, and whether it starts inside a block comment (1) or a template string (2). st: the state it starts in;
+// end: the state it ends in, also 3 — in a line comment, 4 — in a string not closed (a part of a line, cmpInCode)
+function scan(text, lang, st = 0) {
+  const starts = [0], states = [st], n = text.length, B0 = lang.block && lang.block[0], B1 = lang.block && lang.block[1], LC = lang.line, raw = !!lang.raw;
+  let i = 0, col = 0, maxLen = 0, end = 0;
+  // `a ${b ? `c` : d}`: the states know no ${ }, "c" between the inner backticks is code to them. sub: a ${ is open in the template, so the next backtick
+  // opens an inner template; inner: the "code" now is the text of an inner one, and a "/" there is only a slash
+  let sub = false, inner = false;
   while (i < n) {
     const ch = text.charCodeAt(i);
     if (ch === 10) { if (col > maxLen) maxLen = col; col = 0; i++; starts.push(i); states.push(st); continue; }
     col += ch === 9 ? 4 : 1;
     if (st === 1) { if (text.startsWith(B1, i)) { st = 0; i += B1.length; col += B1.length - 1; } else i++; continue; }
-    if (st === 2) { if (ch === 92 && text.charCodeAt(i + 1) !== 10 && i + 1 < n) { i += 2; col++; } else { if (ch === 96) st = 0; i++; } continue; }
+    if (st === 2) {
+      if (ch === 92 && !raw && text.charCodeAt(i + 1) !== 10 && i + 1 < n) { i += 2; col++; continue; }
+      if (ch === 96) { st = 0; inner = sub; } else if (ch === 125) sub = false; else if (ch === 123 && text.charCodeAt(i - 1) === 36) sub = true;
+      i++; continue;
+    }
     if (B0 && text.startsWith(B0, i)) { st = 1; i += B0.length; col += B0.length - 1; continue; }
-    if (LC && text.startsWith(LC, i)) { let e = text.indexOf('\n', i); if (e < 0) e = n; col += e - i - 1; i = e; continue; }
+    if (LC && text.startsWith(LC, i)) { let e = text.indexOf('\n', i); if (e < 0) { e = n; end = 3; } col += e - i - 1; i = e; continue; }
     if (lang.str && (ch === 39 || ch === 34)) {
-      let j = i + 1;
-      while (j < n) { const c = text.charCodeAt(j); if (c === 10) break; if (c === 92 && text.charCodeAt(j + 1) !== 10 && j + 1 < n) { j += 2; continue; } j++; if (c === ch) break; }
+      let j = i + 1, open = true;
+      while (j < n) { const c = text.charCodeAt(j); if (c === 10) break; if (c === 92 && text.charCodeAt(j + 1) !== 10 && j + 1 < n) { j += 2; continue; } j++; if (c === ch) { open = false; break; } }
+      if (open && j >= n) end = 4;
       col += j - i - 1; i = j; continue;
     }
-    if (lang.tpl && ch === 96) { st = 2; i++; continue; }
+    if (lang.tpl && ch === 96) { st = 2; sub = inner; i++; continue; }
+    if (ch === 47 && lang.rx && !inner) { const e = rxEnd(text, i, lang.jsx); if (e) { col += e - i - 1; i = e; continue; } }
     i++;
   }
   if (col > maxLen) maxLen = col;
-  return { starts, states, maxLen };
+  return { starts, states, maxLen, end: end || st };
 }
 const reWord = /[A-Za-z_$Ѐ-ӿ][\w$Ѐ-ӿ]*/y, reNum = /\d[\w.]*/y, reSp = /\s+/y;
 // member chains (a.b.c, a?.b, a!.b, a line that starts with .b): the name at i comes after such a dot when something that can own a member stands before the dot,
@@ -111,7 +165,7 @@ function tplBody(line, i, lang) {                                               
   let out = '', buf = '';
   for (; i < line.length; i++) {
     const ch = line[i];
-    if (ch === '\\') { buf += line.substr(i, 2); i++; continue; }
+    if (ch === '\\' && !lang.raw) { buf += line.substr(i, 2); i++; continue; }
     if (ch === '`') { out += span('s', buf + '`'); return [out, i + 1, false]; }
     if (ch === '$' && line[i + 1] === '{') {
       let k = i + 2, d = 1; while (k < line.length && d) { if (line[k] === '{') d++; else if (line[k] === '}') d--; k++; }
@@ -123,15 +177,18 @@ function tplBody(line, i, lang) {                                               
 }
 function paint(line, st, lang) {
   if (line.length > 2000) return esc(line);                                                // minified monsters stay plain
-  let out = '', i = 0, m;
+  let out = '', i = 0, rx = 0, m;                                                          // rx: the end of the regular expression i is in: its words and signs are painted as in the code, but a quote, a // or a /* in it opens nothing
   if (st === 1) { const e = line.indexOf(lang.block[1]); if (e < 0) return span('c', line); out = span('c', line.slice(0, e + lang.block[1].length)); i = e + lang.block[1].length; }
   else if (st === 2) { const r = tplBody(line, 0, lang); out = r[0]; i = r[1]; }
   while (i < line.length) {
     const ch = line[i];
-    if (lang.line && line.startsWith(lang.line, i)) { out += span('c', line.slice(i)); break; }
-    if (lang.block && line.startsWith(lang.block[0], i)) { const e = line.indexOf(lang.block[1], i + lang.block[0].length), end = e < 0 ? line.length : e + lang.block[1].length; out += span('c', line.slice(i, end)); i = end; continue; }
-    if (lang.str && (ch === "'" || ch === '"')) { let j = i + 1; while (j < line.length) { if (line[j] === '\\') { j += 2; continue; } if (line[j++] === ch) break; } out += span('s', line.slice(i, j)); i = j; continue; }
-    if (lang.tpl && ch === '`') { const r = tplBody(line, i + 1, lang); out += span('s', '`') + r[0]; i = r[1]; continue; }
+    if (i >= rx) {
+      if (lang.line && line.startsWith(lang.line, i)) { out += span('c', line.slice(i)); break; }
+      if (lang.block && line.startsWith(lang.block[0], i)) { const e = line.indexOf(lang.block[1], i + lang.block[0].length), end = e < 0 ? line.length : e + lang.block[1].length; out += span('c', line.slice(i, end)); i = end; continue; }
+      if (lang.str && (ch === "'" || ch === '"')) { let j = i + 1; while (j < line.length) { if (line[j] === '\\') { j += 2; continue; } if (line[j++] === ch) break; } out += span('s', line.slice(i, j)); i = j; continue; }
+      if (lang.tpl && ch === '`') { const r = tplBody(line, i + 1, lang); out += span('s', '`') + r[0]; i = r[1]; continue; }
+      if (ch === '/' && lang.rx) rx = rxEnd(line, i, lang.jsx);
+    }
     reNum.lastIndex = reWord.lastIndex = reSp.lastIndex = i;
     if ((m = reSp.exec(line))) { out += m[0]; i += m[0].length; continue; }
     if ((m = reNum.exec(line))) { out += span('n', m[0]); i += m[0].length; continue; }

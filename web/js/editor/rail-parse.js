@@ -5,7 +5,6 @@
 // `list` goes in the order of the file, a parent always before its children. ext: the file's extension; other languages give an empty list.
 // What is not recognised is not a block; a broken file never throws here (an unclosed block ends by indentation).
 const RAIL_JS = /^(js|jsx|ts|tsx|mjs|cjs)$/, RAIL_KW = /^(if|for|while|switch|catch|function|return|else|do|try|with|typeof|new|await|import|export|super|this)$/;
-const RAIL_RX_BEFORE = '(,=:[!&|?{;+-*%~^';                                     // `<` `>` `}` are left out: `</div>`, `{x} />` in JSX are not regular expressions
 function railLangOf(path) { const e = String(path || '').split('/').pop().toLowerCase().split('.').pop(); return RAIL_JS.test(e) ? e : e === 'go' ? 'go' : ''; }
 function railParse(text, ext) {
   ext = String(ext || '').toLowerCase(); const js = RAIL_JS.test(ext), go = ext === 'go', jsx = ext === 'jsx' || ext === 'tsx';
@@ -45,11 +44,7 @@ function railParse(text, ext) {
       if (c === '"' || c === '`' && go) { mode = c === '`' ? 2 : 1; q = c; continue; }
       if (c === '\'') { if (!(jsx && railLetter(l.charCodeAt(i - 1)))) { mode = 1; q = c; } else prev = c; continue; }
       if (c === '`') { mode = 2; continue; }
-      if (js && c === '/' && (!prev || RAIL_RX_BEFORE.includes(prev) || word === 'return' || word === 'typeof')) {   // a regular expression
-        let cls = false; i++;
-        for (; i < l.length; i++) { const r = l[i]; if (r === '\\') i++; else if (r === '[') cls = true; else if (r === ']') cls = false; else if (r === '/' && !cls) break; }
-        prev = '/'; word = ''; continue;
-      }
+      if (js && c === '/') { const e = rxEnd(l, i); if (e) { i = e - 1; prev = '/'; word = ''; continue; } }   // a regular expression (languages.js); without its care for the text of JSX, or a quote in /<a href="/ would hide the brackets after it
       if (railWord(l.charCodeAt(i))) { let j = i + 1; while (railWord(l.charCodeAt(j))) j++; word = l.slice(i, j); i = j - 1; prev = 'w'; continue; }
       if (c === '=' && l[i + 1] === '>') { if (pend && pend.arrow && stack.length === pend.d0) after = true; i++; prev = '='; word = ''; continue; }
       if ((c === ';' || c === ',') && pend && stack.length === pend.d0) pend = null;   // a statement or an item ended before any body: a TS overload, a plain value

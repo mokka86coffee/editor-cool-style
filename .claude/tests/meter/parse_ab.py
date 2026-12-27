@@ -7,7 +7,8 @@ import os, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
 from beacon_test import *
 F = 'web/js/editor/rail-parse.js'
-def rev(r): return subprocess.run(['git', 'show', f'{r}:{F}'], cwd=REPO, capture_output=True, text=True, check=True).stdout if r else open(os.path.join(REPO, F), encoding='utf-8').read()
+def one(r, f): return subprocess.run(['git', 'show', f'{r}:{f}'], cwd=REPO, capture_output=True, text=True, check=True).stdout if r else open(os.path.join(REPO, f), encoding='utf-8').read()
+def rev(r): return one(r, 'web/js/editor/languages.js') + '\n' + one(r, F)      # with languages.js: rxEnd
 old = rev(sys.argv[1]); new = rev(sys.argv[2] if len(sys.argv) > 2 else None)
 def src(n): return ''.join(f'export function f{i}(a: number, b: string) {{\n  if (a > {i}) {{\n    const s = "x{i}" + b;\n    return s;\n  }}\n  return "";\n}}\n\n' for i in range(n))
 texts = [('ts, 3000 строк (как в сценариях)', src(375), 'ts'), ('js, web/js/editor/view.js × 8', open(os.path.join(REPO, 'web/js/editor/view.js'), encoding='utf-8').read() * 8, 'js'), ('go, term.go', open(os.path.join(REPO, 'term.go'), encoding='utf-8').read(), 'go')]

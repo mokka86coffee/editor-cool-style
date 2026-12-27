@@ -58,20 +58,7 @@ function cmpCandidates(pre, ln, skip, max = CMP_MAX, have = []) {               
   }
   return out;
 }
-function cmpInCode(l, col, st, lg) {                                                      // the line up to the caret, read as `scan` reads it: false inside a comment or a string
-  const B0 = lg.block && lg.block[0], B1 = lg.block && lg.block[1], LC = lg.line;
-  for (let i = 0; i < col;) {
-    const ch = l.charCodeAt(i);
-    if (st === 1) { if (l.startsWith(B1, i)) { st = 0; i += B1.length; } else i++; continue; }
-    if (st === 2) { if (ch === 92) i += 2; else { if (ch === 96) st = 0; i++; } continue; }
-    if (B0 && l.startsWith(B0, i)) { st = 1; i += B0.length; continue; }
-    if (LC && l.startsWith(LC, i)) return false;
-    if (lg.str && (ch === 39 || ch === 34)) { let j = i + 1, closed = false; while (j < col) { const c = l.charCodeAt(j); if (c === 92) { j += 2; continue; } j++; if (c === ch) { closed = true; break; } } if (!closed) return false; i = j; continue; }
-    if (lg.tpl && ch === 96) { st = 2; i++; continue; }
-    i++;
-  }
-  return st === 0;
-}
+function cmpInCode(l, col, st, lg) { return scan(l.slice(0, col), lg, st).end === 0; }       // the line up to the caret: false inside a comment or a string
 function cmpClose(keep) { if (keep !== true) { CMP.want = null; clearTimeout(CMP.qt); } if (CMP.raf) { cancelAnimationFrame(CMP.raf); CMP.raf = 0; } if (!CMP.open) return; CMP.open = false; CMP.items = []; if (CMP.el) CMP.el.classList.remove('on'); }
 function cmpBlocked() { if (CMP.off || !cur || sess || document.activeElement !== ta) return true; for (const id of CMP_BLOCK) { const e = $(id); if (e && !e.hidden) return true; } return false; }
 function cmpWhy(v, a, s, ln) {                                                            // why the service is asked here: after a dot, in braces, or a word of 2+
