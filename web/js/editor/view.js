@@ -58,7 +58,9 @@ function gutPut() {
 slim.addEventListener('change', gutPut);   // at once with the styles of that width: relayout() comes later, and the bubbles would stand at the old strip
 function rescan() {
   const r = scan(ta.value, lang); starts = r.starts; states = r.states; nLines = starts.length; edHeight();
-  edIn.style.width = Math.max(edWidth(), Math.ceil(widest(ta.value, r.maxLen * CHW) + 8 * CHW) + 48) + 'px';
+  // a new width lays out the whole text of the field again, so past the window it goes by steps of 32 characters, not with each key in the longest line
+  const w = Math.ceil(widest(ta.value, r.maxLen * CHW) + 8 * CHW) + 48, view = edWidth(), step = 32 * CHW;
+  edIn.style.width = (w <= view ? view : Math.ceil(Math.ceil(w / step) * step)) + 'px';
 }
 function edHeight() {                                                                      // also by itself when blocks are folded or opened (foldList, fold.js): the text is the same then
   edIn.style.height = nRows() * LH + Math.round((parseFloat(getComputedStyle(edBody).maxHeight) || edBody.clientHeight) * .6) + 'px';      // room below the last line, so the end of the file scrolls up out of the dissolving zone

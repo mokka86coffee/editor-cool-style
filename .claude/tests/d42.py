@@ -36,12 +36,12 @@ with browser() as br:
     widths = {}
     for f in WIDTH_BEFORE: open_file(pg, f); widths[f] = ev(pg, "document.querySelector('.ed-body').scrollWidth - GUT")
     t = ev(pg, INPUT)                                                          # big.js is open
-    open_file(pg, 'ru.js'); ru = ev(pg, "[parseFloat(edIn.style.width), Math.max(edWidth(), Math.ceil((Math.max(...ta.value.split('\\n').map(l => l.length)) + 8) * CHW) + 48)]")
+    open_file(pg, 'ru.js'); ru = ev(pg, "[parseFloat(edIn.style.width), Math.max(edWidth(), Math.ceil((Math.max(...ta.value.split('\\n').map(l => l.length)) + 8) * CHW) + 48), 32 * CHW]")
     tt = {}
     for f in ('lat.js', 'cyr.js'): open_file(pg, f); tt[f] = ev(pg, INPUT.replace('i < 20', 'i < 10'))
     print('Russian comments: width %s, by the count of characters %s; 10 inputs on 20500 lines: %s' % (ru[0], ru[1], tt))
     print('ASCII scroll widths %s (before %s); 20 inputs on 5000 lines %.1f ms (before %s)' % (widths, WIDTH_BEFORE, t, INPUT_MS_BEFORE))
-    check('ASCII files and Russian comments: scroll width as before the fix', all(WIDTH_BEFORE[f] is None or widths[f] == WIDTH_BEFORE[f] for f in widths) and ru[0] == ru[1], [widths, ru])
+    check('ASCII files and Russian comments: scroll width as before the fix, a long line up to a step of 32 characters more', all(WIDTH_BEFORE[f] is None or widths[f] == WIDTH_BEFORE[f] for f in widths) and ru[1] <= ru[0] <= ru[1] + ru[2] + 1, [widths, ru])
     check('5000 ASCII lines: 20 keystrokes cost no more than before +30 %; 20500 Cyrillic lines no more than ×1.5 of as many ASCII ones', (INPUT_MS_BEFORE is None or t <= INPUT_MS_BEFORE * 1.3) and tt['cyr.js'] <= tt['lat.js'] * 1.5, [t, tt])
     check('nothing in the console', not pg.errs, pg.errs)
     pg.context.close(); stop(srv)
