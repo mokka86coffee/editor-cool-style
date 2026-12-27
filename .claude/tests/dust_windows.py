@@ -158,7 +158,7 @@ with browser() as br:
     ev(pg, 'setSyn(0)')
     key(pg, 'Meta+p'); wait(pg, "!$('pal').hidden && $('palList').children.length", 'the files'); snap(pg, 'files'); key(pg, 'Escape')
     ev(pg, "(palette('dirs'), true)"); time.sleep(.3); snap(pg, 'folders'); key(pg, 'Escape')
-    key(pg, 'Meta+b', .9); snap(pg, 'tree'); ring = ev(pg, "[...document.querySelectorAll('#oc .oc-nm')].map(e => getComputedStyle(e.parentElement).getPropertyValue('--hc'))")
+    key(pg, 'Meta+g', .9); snap(pg, 'tree'); ring = ev(pg, "[...document.querySelectorAll('#oc .oc-nm')].map(e => getComputedStyle(e.parentElement).getPropertyValue('--hc'))")
     check('the tree of files: the rings are ink on the light', ring and all(Y([int(v) for v in c.split(',')]) < 135 for c in ring), ring); key(pg, 'Escape')
     ev(pg, "(peekOpen('proj'), true)"); pg.fill('#pkIn', 'saveAll'); wait(pg, "$('pkPrev').children.length > 1", 'the found place'); snap(pg, 'search'); key(pg, 'Escape')
     ev(pg, "(peekOpen('file'), true)"); pg.fill('#pkIn', 'row'); time.sleep(.4); snap(pg, 'find'); key(pg, 'Escape')

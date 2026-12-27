@@ -1,5 +1,5 @@
 'use strict';
-// ---- def: Cmd+click (Ctrl+click on Windows; on a Mac Ctrl+click is the context menu) or F12 on a name. Where the name is only used, its declaration alone opens in a small window by the name;
+// ---- def: Cmd+click (Ctrl+click on Windows; on a Mac Ctrl+click is the context menu) or Cmd/Ctrl+B or F12 on a name. Where the name is only used, its declaration alone opens in a small window by the name;
 // on the line that declares it, the search window opens with every place it is used. The caret stays where it is ----
 const df = { defs: [], i: 0, seq: 0, wait: 0, t: 0, name: '', at: null, more: false, pkg: '' };   // wait: the seq of the request still on its way (0 when none), t: when it was sent
 function nameAt() {                                                                        // the name at the caret and what stands before its dot. A caret just after the name (the right half of its last letter) still belongs to it

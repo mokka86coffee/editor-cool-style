@@ -1,5 +1,5 @@
 'use strict';
-// ---- the octopus: Cmd/Ctrl+B shows one folder in the centre and its contents round it; Cmd/Ctrl+P (palette.js) stays as it is ----
+// ---- the octopus: Cmd/Ctrl+G shows one folder in the centre and its contents round it; Cmd/Ctrl+P (palette.js) stays as it is ----
 // Data: `tree`/`fileList` of palette.js (asked again on every opening, by treeLoad), statuses from the radar's rd.chg (scene/radar.js).
 // The look «монограммы» (19.12): folders on the left half-circle, files on the right one, each side by alphabet from the top down,
 // «..» above the body. At each tip a ring with the name's two first letters (a folder: the folder colour; a file: by type), the name

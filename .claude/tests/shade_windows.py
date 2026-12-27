@@ -40,7 +40,7 @@ with browser() as br:
     WINS = [('search in the project', '#peek', lambda: search('proj', 'readFile'), close), ('search in the file', '#peek', lambda: search('file', 'row'), close),
             ('declaration', '#df', definition, close), ('revert card', '#rv', lambda: ev(pg, '(rvOpen(cur.hunks[0]), true)'), close),
             ('pocket', '#pocket', lambda: None, lambda: None), ('files, Cmd+P', '#pal', lambda: key(pg, 'Meta+p'), close),
-            ('folders', '#pal', lambda: ev(pg, "(palette('dirs'), true)"), close), ('folders, Cmd+B', '#oc', lambda: key(pg, 'Meta+b', .9), close), ('commit', '#cmFiles', commit, close)]
+            ('folders', '#pal', lambda: ev(pg, "(palette('dirs'), true)"), close), ('folders, Cmd+G', '#oc', lambda: key(pg, 'Meta+g', .9), close), ('commit', '#cmFiles', commit, close)]
     def all_windows(tag):
         got = {}
         for name, box, op, cl in WINS:

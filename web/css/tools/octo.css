@@ -1,4 +1,4 @@
-/* the octopus (js/tools/octo.js): Cmd/Ctrl+B, the folder in the centre, folders on the left half-circle, files on the right; the code dims as under the palette */
+/* the octopus (js/tools/octo.js): Cmd/Ctrl+G, the folder in the centre, folders on the left half-circle, files on the right; the code dims as under the palette */
 #oc { position: absolute; z-index: 8; inset: 0; background: radial-gradient(48% 56% at 50% 42%, rgba(5,8,13,.97), rgba(5,8,13,.93) 45%, rgba(5,8,13,.7) 72%, rgba(5,8,13,.35)); --ocM: #ff9a3c; }
 #oc[hidden] { display: none; }
 #ocC { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; pointer-events: none; }

@@ -25,7 +25,7 @@ with browser() as br:
 
     # ---- Р36: one level per opening ----
     wrap(pg, 'ocLevel'); ev(pg, "(() => { const f = window.call; window.asked = []; window.call = function (op, ...a) { window.asked.push(op); return f.call(this, op, ...a); }; })()")
-    key(pg, 'Meta+b', 1.5); frames(pg); a = ev(pg, 'window.asked')
+    key(pg, 'Meta+g', 1.5); frames(pg); a = ev(pg, 'window.asked')
     check('an opening on an unchanged folder builds the level once', n(pg, 'ocLevel') == 1, [n(pg, 'ocLevel')])
     check('an opening asks the tree and no gitchanges', 'tree' in a and 'gitchanges' not in a, a)
     zero(pg, 'ocLevel'); ev(pg, "rd.chg = rd.chg.map(f => ({ ...f }))"); frames(pg)
@@ -34,7 +34,7 @@ with browser() as br:
     check('a mark in another folder: no build, but it is known', n(pg, 'ocLevel') == 0 and ev(pg, "oc.st.get('lib/z.ts') === 'M'"), [n(pg, 'ocLevel')])
     ev(pg, "rd.chg = [...rd.chg, { path: 'src/routes.ts', st: 'M' }]"); frames(pg)
     check('a mark on this level: one build, the dot is there', n(pg, 'ocLevel') == 1 and ev(pg, "document.querySelectorAll('#ocLabs .oc-dot').length") == 2, [n(pg, 'ocLevel')])
-    key(pg, 'Escape', .3); open(os.path.join(d, 'src/zeta.ts'), 'w').write('x\n'); key(pg, 'Meta+b', 1.5)
+    key(pg, 'Escape', .3); open(os.path.join(d, 'src/zeta.ts'), 'w').write('x\n'); key(pg, 'Meta+g', 1.5)
     check('a new file on the disk is on the level after an opening', ev(pg, "oc.items.some(it => it.name === 'zeta.ts')"), ev(pg, 'oc.items.map(it => it.name)'))
     frames(pg); zero(pg, 'ocLevel'); pg.set_viewport_size({'width': 1300, 'height': 820}); time.sleep(.3); frames(pg)
     check('a new window size: built again, at the new size', 1 <= n(pg, 'ocLevel') <= 2 and ev(pg, "oc.w === $('oc').clientWidth && oc.h === $('oc').clientHeight"), [n(pg, 'ocLevel')])
@@ -64,7 +64,7 @@ with browser() as br:
     check('a letter over a group of 120: compared once, then 8 pictures without a comparison', 0 < c0 <= 121 and c1 == c0, [c0, c1])
     check('the group is lit, «7» is shown', ev(pg, "oc.items.filter(ocHit).length") == 1 and '7' in ev(pg, "$('ocQ').textContent"))
     key(pg, 'Enter', .5); check('Enter opens the match in the group, not its first file', waits(pg, "cur && cur.path === 'huge/h007.ts' && !oc.on", 'h007'), ev(pg, 'cur && cur.path'))
-    key(pg, 'Meta+b', .5); fresh(pg, 'src'); frames(pg)
+    key(pg, 'Meta+g', .5); fresh(pg, 'src'); frames(pg)
     check('the points of a ray: one shared buffer', ev(pg, "!Array.isArray(ocGeom(oc.items[0], 0, 0, 1)) && oc.items.every(it => it.g instanceof Float64Array)"))
 
     # ---- the hint under the letters comes from the whole project: a new list renews it on an unchanged level ----

@@ -30,6 +30,12 @@ with browser() as br:
         m = ev(pg, f"[{FACE}(document.getElementById('hl')), {FACE}($('dfCode').querySelector('.q'))]")
         check('D122: the window code as the editor code' + (' after another font and size' if step else ''), ev(pg, "!$('df').hidden") and m[0] == m[1], m)
     key(pg, 'Escape')
+    # D483: Cmd+B on a name is what F12 and Cmd+click do; the tree is on Cmd+G
+    pg.evaluate("() => { const t = document.getElementById('ta'); t.focus(); const i = t.value.indexOf('plain();') + 2; t.setSelectionRange(i, i); }"); key(pg, 'Meta+b', .4)
+    check('D483: Cmd+B on a name opens the definition window, not the tree', waits(pg, "!$('df').hidden && /function plain/.test($('dfCode').textContent)", 'def card', 4) and ev(pg, '!oc.on'), ev(pg, "[$('df').hidden, oc.on]"))
+    key(pg, 'Escape'); key(pg, 'Meta+g', .5)
+    check('D483: Cmd+G opens the tree', ev(pg, 'oc.on'))
+    key(pg, 'Meta+g', .4); check('D483: Cmd+G closes it, from its own box', ev(pg, '!oc.on'))
     check('no page errors', not pg.errs, pg.errs)
     pg.context.close(); stop(srv)
 done('def_page')

@@ -163,7 +163,7 @@ with browser() as br:
     measure('4а смена вкладки Alt+1/Alt+2 ×6', lambda: [(pg.keyboard.press('Alt+1' if i % 2 == 0 else 'Alt+2'), time.sleep(.5)) for i in range(6)], .5, n=6)
     measure('4б открыть файл из палитры (small.ts → main.ts)', lambda: (open_file(pg, 'small.ts'), time.sleep(.6), open_file(pg, 'main.ts')), 1, n=2)
     measure('4г палитра Cmd+P: открыть, 3 буквы, закрыть', lambda: (pg.keyboard.press('Meta+p'), time.sleep(.5), pg.keyboard.type('m12', delay=120), time.sleep(.4), pg.keyboard.press('Escape')), .6, prep=lambda: pg.focus('#ta'))
-    measure('4д осьминог Cmd+B: открыть и закрыть', lambda: (pg.keyboard.press('Meta+b'), time.sleep(2), pg.keyboard.press('Meta+b')), .8, prep=lambda: pg.focus('#ta'))
+    measure('4д осьминог Cmd+G: открыть и закрыть', lambda: (pg.keyboard.press('Meta+g'), time.sleep(2), pg.keyboard.press('Meta+g')), .8, prep=lambda: pg.focus('#ta'))
     measure('4е поиск в файле Cmd+F: слово, закрыть', lambda: (pg.keyboard.press('Meta+f'), time.sleep(.4), pg.keyboard.type('total', delay=100), time.sleep(.5), pg.keyboard.press('Escape')), .6, prep=lambda: (pg.focus('#ta'), caret(300)))
     measure('4ж поиск по проекту Cmd+Shift+F: слово, закрыть', lambda: (pg.keyboard.press('Meta+Shift+f'), time.sleep(.4), pg.keyboard.type('label', delay=100), time.sleep(1.5), pg.keyboard.press('Escape')), .6, prep=lambda: (pg.focus('#ta'), caret(300)), wl=True)
     # ---- errors ----

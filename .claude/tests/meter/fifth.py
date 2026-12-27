@@ -100,7 +100,7 @@ with browser() as br:
         def show(label, x, *names):
             out(label, f'{fn(x, *names)} · кадров сцены {x["frames"]} · чтений размеров из octo.js: getBoundingClientRect {pick(x["rect"], "octo") or 0}, client*/offset* {pick(x["size"], "octo") or 0} · холст {pick(x["cv"], "oc") or 0}'
                 + (f' · команд {x["out"]}' if x['out'] else ''))
-        s.take(); pg.keyboard.press('Meta+b'); wait(pg, 'oc.on', 'the octopus'); x = s.settle(1.0); show('открытие (Cmd+B и пока сокет не стихнет)', x, 'ocOpen', 'ocLevel', 'ocPlace', 'ocLabels', 'ocSize', 'ocMark', 'ocDraw')
+        s.take(); pg.keyboard.press('Meta+g'); wait(pg, 'oc.on', 'the octopus'); x = s.settle(1.0); show('открытие (Cmd+G и пока сокет не стихнет)', x, 'ocOpen', 'ocLevel', 'ocPlace', 'ocLabels', 'ocSize', 'ocMark', 'ocDraw')
         s.take(); time.sleep(2); x = s.take(); show('открыт, человек ничего не делает, 2 с', x, 'ocLevel', 'ocMark', 'ocDraw', 'ocTick')
         at = pg.evaluate("() => [...document.querySelectorAll('#ocLabs .oc-lab')].map(l => { const r = l.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })")
         s.frames(2); s.take()

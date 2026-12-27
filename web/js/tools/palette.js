@@ -1,5 +1,5 @@
 'use strict';
-// ---- palette: Ctrl+P shows the folder as a tree and finds a file by name, Alt+O (or "~/" or "/" in the box) picks another folder; Ctrl+B is the octopus (tools/octo.js) ----
+// ---- palette: Ctrl+P shows the folder as a tree and finds a file by name, Alt+O (or "~/" or "/" in the box) picks another folder; Ctrl+G is the octopus (tools/octo.js) ----
 // treeLoad: the one place that asks the server for the file list. Only the latest request sets it (treeSeq: the server answers tree off its read loop,
 // out of order); an earlier one waits for the latest (treeAsk), so whoever asked goes on with the list that is set
 let sshLabel = '', palSel = 0, palHits = [], palMode = 'tree', palSeq = 0, treeSeq = 0, treeAsk = null, tree = null; const expanded = new Set(['']), dirCache = new Map();
