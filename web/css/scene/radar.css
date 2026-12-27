@@ -13,14 +13,14 @@
 .rd-row.M { --c: var(--rdc, #ff9a3c); } .rd-row.A { --c: #7fe3a4; } .rd-row.D { --c: #ff7a70; }
 /* the dot: --z its radius, --halo the radius of the light round it, in --z */
 .rd-row i { --z: calc(var(--sz) * (.135 + .095 * var(--big, 0))); --halo: 4.2; --glow: 45%; --mid: color-mix(in srgb, #fff 75%, var(--c)); flex: none; position: relative; width: calc(var(--sz) * 1.43); }
-.rd-row i::before { content: ""; position: absolute; left: 50%; top: 50%; width: calc(var(--z) * var(--halo) * 2); aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none;
-  background: radial-gradient(closest-side, var(--mid) calc(40% / var(--halo)), var(--c) calc(55% / var(--halo)) calc(95% / var(--halo)), color-mix(in srgb, var(--c) var(--glow), transparent) calc(110% / var(--halo)), transparent); }
+.rd-row i::before { content: ""; position: absolute; left: 50%; top: 50%; width: calc(var(--z) * var(--halo) * 2 + var(--ring, 0px) * 2); aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none;
+  background: radial-gradient(closest-side, var(--mid) calc(var(--z) * .4), var(--c) calc(var(--z) * .55) calc(var(--z) * .95), var(--edge, var(--c)) calc(var(--z) * .95) calc(var(--z) * .95 + var(--ring, 0px)), color-mix(in srgb, var(--c) var(--glow), transparent) calc(var(--z) * 1.1 + var(--ring, 0px)), transparent); }
 .rd-row:is(:hover, .cur) { color: #fff; } .rd-row:is(:hover, .cur) .rd-w { color: var(--c); } .rd-row:is(:hover, .cur) i { --halo: 6.5; --glow: 75%; --mid: #fff; }
 /* a light scene: the same column, its letters black, their edge in the colour of the paper: unseen on it, it parts them from the code below; it is not inverted (own.css), so the dots stay as on the dark */
 html[data-light] .rd-row { color: #141414; -webkit-text-stroke-color: color-mix(in srgb, var(--lt-paper) 80%, transparent); } html[data-light] .rd-row .rd-w { color: #4a4a4a; }
 html[data-light] .rd-row:is(:hover, .cur), html[data-light] .rd-row:is(:hover, .cur) .rd-w { color: #000; }
-/* a light scene: the same dot as on the dark, its glow kept to a thin rim (a wide one is a blur on paper) */
-html[data-light] .rd-row i { --halo: 1.7; --glow: 30%; } html[data-light] .rd-row:is(:hover, .cur) i { --halo: 2.2; --glow: 45%; }
+/* a light scene: the same dot as on the dark, its glow kept to a thin rim (a wide one is a blur on paper), a very thin black ring between the two */
+html[data-light] .rd-row i { --halo: 1.7; --glow: 30%; --ring: .7px; --edge: color-mix(in srgb, #141414 70%, transparent); } html[data-light] .rd-row:is(:hover, .cur) i { --halo: 2.2; --glow: 45%; }
 /* the thumb alone, without a track: thin, short and faint, close to the names; brighter only under the pointer */
 #rdThumb { position: absolute; width: 14px; pointer-events: auto; cursor: var(--mcp); touch-action: none; }
 #rdThumb::before { content: ""; position: absolute; left: 6px; width: 2px; height: 100%; border-radius: 1px; background: var(--rdc, #ff9a3c); opacity: .25; }
