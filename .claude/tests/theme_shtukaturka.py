@@ -70,9 +70,9 @@ with browser() as br:
     time.sleep(.5); zero(); time.sleep(3); n = ev(pg, '({ ...__n })'); c = ev(pg, 'shCrumbs.length')
     check('at rest: the wall is not drawn again, nothing goes to the card, the light by two calls in every second frame', n['gl'] == 0 and n['up'] == 0 and 0 < n['ob'] <= 2 * (n['fr'] / 2 + 1), n); check('at rest: a crumb now and then', c <= 6, c)
     zero(); type_text(pg, '// one\n', False); save(pg); ok = waits(pg, 'shGlow(ownSv(performance.now() / 1000)) === 1', 'the glow', 6); waits(pg, 'shCrumbs.length >= 10', 'the crumbs', 3); c = ev(pg, 'shCrumbs.length'); n = ev(pg, '({ ...__n })')
-    check('a save in the editor: the lamp flares up, crumbs fall, the wall stands', ok and 10 <= c <= 160 and n['gl'] == 0 and n['up'] == 0, (c, n))
+    check('a save in the editor: the lamp flares up, crumbs fall, the wall stands', ok and 10 <= c <= 160 and n['gl'] <= 1 and n['up'] == 0, (c, n)); was = n['gl']   # one: the box of a short file grew by the typed line, the haze with it
     waits(pg, 'ownSv(performance.now() / 1000) > 5', 'the fall', 8); c = ev(pg, 'shCrumbs.length'); check('five seconds later they are down', c <= 6, c)
-    waits(pg, 'shGlow(ownSv(performance.now() / 1000)) === 0', 'the end of it', 12); n = ev(pg, '({ ...__n })'); check('the light is back, the wall was not touched', n['gl'] == 0 and n['up'] == 0, n)
+    waits(pg, 'shGlow(ownSv(performance.now() / 1000)) === 0', 'the end of it', 12); n = ev(pg, '({ ...__n })'); check('the light is back, the wall was not touched', n['gl'] == was and n['up'] == 0, n)
     ms = ev(pg, "(() => { const a = []; for (let i = 0; i < 80; i++) { const q = performance.now(); SC().draw(ownG, 30 + i / 30, .03, -1); a.push(performance.now() - q); } return a.sort((x, y) => x - y)[40]; })()"); print('   script of a frame of the object, ms:', ms)
     def quiet(): waits(pg, '!running', 'the frame already asked for'); zero(); time.sleep(1.5); return ev(pg, '({ ...__n })')
     ev(pg, 'gitToggle(true)'); time.sleep(.8); a = quiet(); ev(pg, 'gitToggle(false)'); time.sleep(.8); ev(pg, 'setEdH(EDH.length)'); time.sleep(.5); b = quiet(); ev(pg, 'setEdH(0)'); time.sleep(.5)
@@ -81,25 +81,35 @@ with browser() as br:
     halo = ev(pg, "(() => { const s = getComputedStyle(document.querySelector('#ringName text')); return [s.paintOrder.split(' ')[0], s.stroke]; })()")
     check('the name has an edge of the paper', halo[0] == 'stroke' and all(abs(int(v) - m) <= 4 for v, m in zip(re.findall(r'\d+', halo[1]), (39, 37, 31))), halo)
     blur = ev(pg, "['#hl', '#stick', '#term', '#tmRow'].filter(q => document.querySelector(q) && getComputedStyle(document.querySelector(q)).textShadow.split(/,(?![^(]*\\))/).some(v => v !== 'none' && parseFloat(v.trim().split(' ').pop()) > 1))"); check('no blurred shadow round the letters: it is dear when the code is scrolled', not blur, blur)
-    # the text over the stones, in the terminal full of lines and in the code at both heights: what lies within 2 px round the letters (seen when their fill is let off) against the middle colour of the theme;
-    # without the haze and with it. The strips lie on the edge of the breach
+    # the text over the stones, in the terminal full of lines and in the code at both heights, line by line: the ground right under the letters (their fill is let off), its tenth percentile, not the mean, against
+    # the weakest colour of a line of code (the word of the language) and the colour of the terminal. The strips lie on the stones; the code goes out below, that is its own mask in every theme
     open(os.path.join(d, 'src/a.ts'), 'w').write(''.join(f'export const value{i} = compute(value, {i}) + listeners.length + rows.length + limit;\n' for i in range(120))); time.sleep(.8)
     ev(pg, "(() => { const t = $('term'), l = $('tmLog'); window.__t = [t.hidden, l.innerHTML]; t.hidden = false; l.innerHTML = Array(60).fill('<div class=\"tl\">web/tabs.test.ts closeTab tabs.ts:112 expected received 48:21</div>').join(''); t.scrollTop = 1e5; return true; })()")
     LET = "(c => { let s = document.getElementById('tst'); if (!s) { s = document.createElement('style'); s.id = 'tst'; document.head.appendChild(s); } s.textContent = c; return true; })"
     NOINK = '#hl *, #hl, #term, #term * { -webkit-text-fill-color: transparent !important; text-shadow: none !important; -webkit-text-stroke: 0 !important; }'
-    BARE = NOINK + ' .hero > :is(#ed, #term) { background: none !important; box-shadow: none !important; }'
-    RING = """(async s => { let w = 0; const px = await Promise.all(s.map(async b => { const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + b)).blob()), g = new OffscreenCanvas(i.width, i.height).getContext('2d'); w = i.width; g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height).data; }));
-      const N = px[0].length / 4, m = new Uint8Array(N), sum = [[0, 0, 0], [0, 0, 0]]; let n = 0; for (let i = 0; i < N; i++) { let q = 0; for (let k = 0; k < 3; k++) q += px[1][i * 4 + k] - px[0][i * 4 + k]; m[i] = q > 60 ? 1 : 0; }
-      for (let i = 0; i < N; i++) { if (m[i]) continue; let near = false; for (let y = -2; y <= 2 && !near; y++) for (let x = -2; x <= 2; x++) if (m[i + y * w + x]) { near = true; break; } if (near) { n++; for (let k = 0; k < 3; k++) { sum[0][k] += px[1][i * 4 + k]; sum[1][k] += px[2][i * 4 + k]; } } }
-      return [n, ...sum.map(c => c.map(v => Math.round(v / n)))]; })"""
-    ink = (68, 65, 61); lum = lambda c: sum(k * ((v / 255 / 12.92) if v / 255 <= .04045 else ((v / 255 + .055) / 1.055) ** 2.4) for k, v in zip((.2126, .7152, .0722), c)); cr = lambda c: round((lum(c) + .05) / (lum(ink) + .05), 1)
-    got = {}; ev(pg, "(setSyn(0), true)")
-    for hi, clips in ((0, {'terminal': (960, 385, 160, 45), 'code': (640, 385, 110, 50)}), (1, {'terminal, high': (1010, 400, 110, 70), 'code, high': (640, 400, 110, 70)})):
-        ev(pg, f"(setEdH({hi}), $('term').scrollTop = 1e5, true)"); time.sleep(.6)
+    WORST = """(async s => { let w = 0; const px = await Promise.all(s.map(async b => { const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + b)).blob()), g = new OffscreenCanvas(i.width, i.height).getContext('2d'); w = i.width; g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height).data; }));
+      const f = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, out = [], N = px[0].length / 4; for (let at = 0; at < N; at += w * 16) { const v = []; for (let i = at; i < Math.min(N, at + w * 16); i++) { let q = 0; for (let k = 0; k < 3; k++) q += px[1][i * 4 + k] - px[0][i * 4 + k]; if (q > 60) v.push(.2126 * f(px[1][i * 4]) + .7152 * f(px[1][i * 4 + 1]) + .0722 * f(px[1][i * 4 + 2])); }
+        if (v.length > 60) out.push(v.sort((a, b) => a - b)[v.length / 10 | 0]); } return out; })"""
+    lum = lambda c: sum(k * ((v / 255 / 12.92) if v / 255 <= .04045 else ((v / 255 + .055) / 1.055) ** 2.4) for k, v in zip((.2126, .7152, .0722), c)); shut = lambda css: (ev(pg, LET + '(' + json.dumps(css) + ')'), time.sleep(.3))
+    got = {}; ev(pg, "(setSyn(0), true)"); inks = {'code': lum(seen(ev(pg, "getComputedStyle(document.documentElement).getPropertyValue('--sk').trim()"))), 'terminal': lum(seen(ev(pg, "getComputedStyle($('term')).color")))}
+    for hi, clips in ((0, {'terminal': (960, 384, 180, 48), 'code': (640, 384, 210, 48)}), (1, {'terminal, high': (960, 384, 180, 192), 'code, high': (570, 384, 280, 112)})):
+        ev(pg, f"(setEdH({hi}), $('term').scrollTop = 1e5, true)"); time.sleep(.6); ev(pg, "($('term').scrollTop = 1e5, true)")
         for name, (x, y, w, h) in clips.items():
-            shot = lambda css: (ev(pg, LET + '(' + json.dumps(css) + ')'), time.sleep(.2), base64.b64encode(pg.screenshot(clip={'x': x, 'y': y, 'width': w, 'height': h})).decode())[2]
-            n, a, b = ev(pg, RING + '(' + json.dumps([shot(''), shot(NOINK), shot(BARE)]) + ')'); got[name] = (cr(b), cr(a)) if n > 300 else None
-    print('   over the stones, without the haze and with it:', got); check('the middle text over the stones: 4.5 and more', all(v and v[1] >= 4.5 for v in got.values()), got)
+            shot = lambda css: (shut(css), base64.b64encode(pg.screenshot(clip={'x': x, 'y': y, 'width': w, 'height': h})).decode())[1]
+            v = ev(pg, WORST + '(' + json.dumps([shot(''), shot(NOINK)]) + ')'); ink = inks[name.split(',')[0]]; got[name] = [round((min(v) + .05) / (ink + .05), 2), len(v)] if v else None
+    print('   over the stones, the worst line, its worst tenth; lines:', got); check('the text over the stones: 4.5 and more in the worst places of the worst line', all(v and v[0] >= 4.5 for v in got.values()), got)
+    # no edge of the haze: the wall is made black, all but it and the grounds of the two boxes is hidden; the greatest step between neighbouring pixels
+    ev(pg, "(() => { const S = SC(); window.__g = S.ground; S.ground = g => { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); }; glTex = null; glDirty = true; return true; })()")
+    shut('body *, body *::before, body *::after { visibility: hidden !important; } #gl, #ed, #term { visibility: visible !important; } #term { border-color: transparent !important; }'); step = {}
+    for hi in (0, 1):
+        ev(pg, f"(setEdH({hi}), true)"); time.sleep(.8)
+        step[hi] = ev(pg, """(async b => { const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + b)).blob()), w = i.width, h = i.height, g = new OffscreenCanvas(w, h).getContext('2d'); g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, w, h).data; let m = [0], lo = 255, hi = 0;
+          for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) { const o = (y * w + x) * 4; lo = Math.min(lo, d[o]); hi = Math.max(hi, d[o]); for (const q of [4, w * 4]) { const s = Math.abs(d[o] - d[o + q]); if (s > m[0]) m = [s, x, y]; } } return [...m, lo, hi]; })""" + '(' + json.dumps(base64.b64encode(pg.screenshot()).decode()) + ')')
+    print('   the greatest step on a black wall, where, the darkest and the lightest:', step); check('the haze has no edge: 3 levels between neighbours at most, on a black wall', all(v[0] <= 3 and v[3] < 40 and v[4] > 150 for v in step.values()), step)
+    ev(pg, "(() => { SC().ground = __g; glTex = null; glDirty = true; return true; })()"); shut(''); time.sleep(.3)
+    # it goes with the boxes, and only then the wall is drawn again
+    zero(); ev(pg, "(edBody.scrollTop = 400, $('term').scrollTop = 0, true)"); time.sleep(.6); n = ev(pg, '__n.gl'); at = '([[bx + 1.45 * RAD, by - .75 * RAD]])'; a = ev(pg, MEAN + at); ev(pg, "($('term').hidden = true)"); time.sleep(.6); zero(); time.sleep(.6); b, m = ev(pg, MEAN + at), ev(pg, '__n.gl')
+    check('the haze of the terminal goes with it; a scroll does not draw the wall', n == 0 and sum(a[0]) > sum(b[0]) + 60, (n, m, a, b)); ev(pg, "($('term').hidden = false, edBody.scrollTop = 0, true)")
     ev(pg, "(() => { document.getElementById('tst').remove(); setEdH(0); $('tmLog').innerHTML = __t[1]; $('term').hidden = __t[0]; return true; })()")
 
     ev(pg, "(() => { window.__l = ownGl; window.__x = ownGl.g.getExtension('WEBGL_lose_context'); __x.loseContext(); return true; })()"); time.sleep(.5)

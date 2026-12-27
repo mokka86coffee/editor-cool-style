@@ -44,7 +44,7 @@ const ZK_BACK = 9, ZK_BLOCKS = [[-.62, 1.10, .46, .62], [-.04, 1.30, .60, .80], 
 const zkY = new Float32Array(ZK_BLOCKS.length);
 function ownProg(g, vs, fs) {                                                 // a program of the object's canvas with its uniforms
   const p = g.createProgram(), u = { p }; for (const [k, s] of [[g.VERTEX_SHADER, vs], [g.FRAGMENT_SHADER, fs]]) { const o = g.createShader(k); g.shaderSource(o, s); g.compileShader(o); if (!g.getShaderParameter(o, g.COMPILE_STATUS) && !g.isContextLost()) console.warn(scene + ': ' + g.getShaderInfoLog(o)); g.attachShader(p, o); }
-  for (let i = 0; i < 3; i++) g.bindAttribLocation(p, i, 'a' + i); g.linkProgram(p); for (const n of ['box', 'q', 'at', 'win', 'D', 'g', 'clip', 'sb', 'Y', 'rot']) u[n] = g.getUniformLocation(p, n); return u;
+  for (let i = 0; i < 3; i++) g.bindAttribLocation(p, i, 'a' + i); g.linkProgram(p); for (const n of ['box', 'q', 'at', 'win', 'D', 'g', 'clip', 'sb', 'Y', 'rot', 'ed', 'tm']) u[n] = g.getUniformLocation(p, n); return u;
 }
 function zkSetup(g) {
   const buf = v => { const b = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, b); g.bufferData(g.ARRAY_BUFFER, new Float32Array(v), g.STATIC_DRAW); return b; }, quad = buf([0, 0, 1, 0, 0, 1, 1, 1]);

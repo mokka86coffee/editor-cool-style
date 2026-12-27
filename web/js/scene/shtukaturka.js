@@ -3,9 +3,19 @@
 // flare up and crumbs fall from the wall, in 8 seconds all is back ----
 // Loaded before scenes.js, after light.js (its colours), origami.js (the haze, ogEase) and zakat.js (the rectangle of a picture, ownProg, ownTex). The wall with its light, shadow and cracks and the light
 // of the lamp are pictures (pics.js): till they come, or if they do not, there is only the paper. Lengths are in R = SH_R radii of the ring, as in the mock-up, y down
-const SH_BG = 'vec3(.8627,.8549,.8314)', SH_HAZE = hazeOf(SH_BG), SH_R = .85, SH_PIC = [-3.1, -2.55, 6.2, 4.5];   // SH_PIC: where the breach and its light lie: left, top, width, height
-// the wall does not move: one picture in the size of the window (glGround, scenes.js), drawn once after a layout
-const SHTUKATURKA_FS = 'uniform sampler2D G; ' + SH_HAZE + ' void main(){ vec2 u=vec2(gl_FragCoord.x/R.x,1.-gl_FragCoord.y/R.y); gl_FragColor=vec4(haze(texture2D(G,u).rgb,u),1.); }';
+const SH_BG = 'vec3(.8627,.8549,.8314)', SH_R = .85, SH_PIC = [-3.1, -2.55, 6.2, 4.5];   // SH_PIC: where the breach and its light lie: left, top, width, height
+// The code and the terminal lie over dark stones: there the wall and the light go over to the paper, in the shaders, so it costs nothing when the text is scrolled. ed, tm: the boxes of the two in css px of the
+// window, left, top, right, bottom (shBoxes); the edges are long and smooth, below the haze goes out with the code (the mask of .ed-body, code.css); on the plain wall it is not seen
+const SH_HAZE = 'uniform vec4 ed, tm; ' + hazeOf(SH_BG).replace('haze(', 'haze0(') + ` float over(vec2 p, vec4 b, vec2 x, vec2 y){ return smoothstep(b.x-100.,b.x+10.,p.x)*(1.-smoothstep(b.z+x.x,b.z+x.y,p.x))*(1.-smoothstep(b.w+y.x,b.w+y.y,p.y)); }
+vec3 haze(vec3 c, vec2 u){ vec2 p=u*win; return mix(${SH_BG},haze0(c,u),(1.-.9*over(p,ed,vec2(-60.,90.),vec2(-.15*(ed.w-ed.y),50.)))*(1.-.86*over(p,tm,vec2(0.,110.),vec2(-10.,130.)))); }`;
+// the wall does not move: one picture in the size of the window (glGround, scenes.js), drawn once after a layout and when the box of the code or of the terminal changes
+const SHTUKATURKA_FS = 'uniform sampler2D G; uniform vec2 win; ' + SH_HAZE + ' void main(){ vec2 u=vec2(gl_FragCoord.x/R.x,1.-gl_FragCoord.y/R.y); gl_FragColor=vec4(haze(texture2D(G,u).rgb,u),1.); }';
+let shEd = [-1e4, 0, -1e4, 0], shTm = shEd, shRO = null;
+function shBoxes() {                                                         // from the observer only, after a layout of the page: it does not make one. A box that ends above the breach has no haze
+  const at = e => { const r = e.getBoundingClientRect(); return r.width && !edFull && r.bottom + 130 > by + SH_PIC[1] * RAD * SH_R ? [r.left, r.top, r.right, r.bottom] : [-1e4, 0, -1e4, 0]; }, a = at($('ed')), b = at($('term'));
+  if (a.join() + b.join() === shEd.join() + shTm.join()) return; shEd = a; shTm = b; glDirty = true; if (still) drawFrame(performance.now());
+}
+function shPre() { const u = k => gl.getUniformLocation(prog, k); gl.uniform2f(u('win'), W, H); gl.uniform4f(u('ed'), ...shEd); gl.uniform4f(u('tm'), ...shTm); }
 function shGround(g) {                                                       // g in css px of the window
   const im = picsGot, R = RAD * SH_R; g.fillStyle = LIGHTS.shtukaturka.css.paper; g.fillRect(0, 0, W, H); if (!im) return;
   const x = bx - 10 * R, y = by - 6.2 * R, w = 19.5 * R, h = 8.5 * R;
@@ -43,12 +53,13 @@ function shFall(g, dt, sv) {
   }
 }
 function shDraw(out, t, dt, sv) {
+  if (!shRO && window.ResizeObserver) { shRO = new ResizeObserver(shBoxes); shRO.observe($('ed')); shRO.observe($('term')); }
   const im = picsGot; if (!im) return;
   const o = ownGlFor({ antialias: false, depth: false, premultipliedAlpha: true }, shSetup); if (!o) return; const { c, g, u } = o, [x, y, w, h] = ownBox, k = c.width / w, R = RAD * SH_R, ga = shGlow(sv), key = c.width + ' ' + c.height + ' ' + RAD;
   if (u.key !== key) { u.key = key; u.tex = ownTex(g, u.tex, im.lamp, Math.min(im.lamp.width, Math.round(SH_PIC[2] * R * k))); }
   g.viewport(0, 0, c.width, c.height); g.clear(g.COLOR_BUFFER_BIT);
-  const put = (s, at, q) => { g.useProgram(s.p); g.uniform4f(s.box, x, y, w, h); g.uniform2f(s.win, W, H); g.uniform3f(s.at, ...at); g.uniform4f(s.q, ...q); g.uniform1f(s.g, ga); g.uniform1f(s.rot, t * .3 % 6.283185307179586); g.drawArrays(g.TRIANGLE_STRIP, 0, 4); };
+  const put = (s, at, q) => { g.useProgram(s.p); g.uniform4f(s.box, x, y, w, h); g.uniform2f(s.win, W, H); g.uniform3f(s.at, ...at); g.uniform4f(s.q, ...q); g.uniform4f(s.ed, ...shEd); g.uniform4f(s.tm, ...shTm); g.uniform1f(s.g, ga); g.uniform1f(s.rot, t * .3 % 6.283185307179586); g.drawArrays(g.TRIANGLE_STRIP, 0, 4); };
   const X = bx + .03 * R, Y = by - .485 * R; put(u.lamp, [bx, by, R], [bx + SH_PIC[0] * R, by + SH_PIC[1] * R, SH_PIC[2] * R, SH_PIC[3] * R]); put(u.fire, [X, Y, R * (.15 + ga * .14)], [X - R * .4, Y - R * .4, R * .8, R * .8]);
   out.drawImage(c, x, y, w, h); if (!still) shFall(out, dt, sv);
 }
-const SHTUKATURKA = { fs: SHTUKATURKA_FS, own: 1, realT: 1, flat: 1, sharp: 1, gov: false, pics: 'shtukaturka', ground: shGround, light: LIGHTS.shtukaturka, disc: 'rgba(220,218,212,.88)', rdIn: 1.12, rdCol: '#ffb04a', lamps: { M: '#e8860c', A: '#0fa35a', D: '#d81e3c' }, tagX: 1.82, bare: [-1.72, -1.6, 1.9], box: [2.64, 2.17, 2.64, 1.66], px: 2.2e6, draw: shDraw, saved(sv) { shAt = shGlow(sv); }, drop() { shCrumbs.length = 0; } };
+const SHTUKATURKA = { fs: SHTUKATURKA_FS, own: 1, realT: 1, flat: 1, sharp: 1, gov: false, pics: 'shtukaturka', ground: shGround, pre: shPre, light: LIGHTS.shtukaturka, disc: 'rgba(220,218,212,.88)', rdIn: 1.12, rdCol: '#ffb04a', lamps: { M: '#e8860c', A: '#0fa35a', D: '#d81e3c' }, tagX: 1.82, bare: [-1.72, -1.6, 1.9], box: [2.64, 2.17, 2.64, 1.66], px: 2.2e6, draw: shDraw, saved(sv) { shAt = shGlow(sv); }, drop() { shCrumbs.length = 0; if (shRO) { shRO.disconnect(); shRO = null; } } };

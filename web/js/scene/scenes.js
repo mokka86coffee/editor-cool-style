@@ -105,6 +105,7 @@ const SCENE_FS = {
 //   light   the scene is light, its row of LIGHTS (light.js), its own colours: html[data-light], the layers of the main screen are inverted (own.css); the colours of the theme and rdCol are those before the inversion
 //   pics    the name of its pictures (pics.js): asked for when the theme comes on, let go when it is left
 //   ground  the picture its shader reads as G: ground(g) draws it on a 2D canvas in css px of the window, once after a layout (glGround)
+//   pre     sets the uniforms its flat shader has besides the common ones, before each of its draws
 //   disc    a spot of the paper under each light of the radar, where the object has the colours of the lights
 //   bare    [left, top, right] in RAD, y down: from there to the bottom no frames and wires of the scene are drawn over the object, besides the circle of the ring, which is kept bare in every theme with an object
 //   lamps   the lights of the changed files in a light scene, { M, A, D }: they are not inverted, these are the colours on the screen
