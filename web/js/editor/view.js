@@ -124,12 +124,13 @@ function hlPut(rows) {
 // The ruler (code.css). It depends on the place in the file only, never on the text, so typing writes nothing here. The still part, .rs: ticks by its background
 // and two texts, the fives and the tens, for whole blocks of 32 lines, written when the view enters another block (or the file ends inside one). The bend: one node
 // for each of the 15 lines around the caret, line r is always pool[r % 15], so a step of the caret moves one node to the other end and gives all their new shape.
-// The arc #rim goes after the caret by a transition; there is no loop of frames.
+// The arc #rim goes after the caret by a transition; there is no loop of frames. After a jump of 15 rows or more no node keeps its line, so their motion would
+// show nothing: with the class `far` they stand in their new shape at once and only the arc flies. The next near step takes the class off
 // Places are rows of the screen, numbers are lines of the document (fold.js). With folded blocks the header of one and the row after it always have their
 // numbers (foldNums; .mf in the bend); the long ticks move by the lines hidden above (--p), and a stretch with a fold inside has short ones only (.fd)
 const rimShape = q => { const b = Math.exp(-q * q / 14); return [Math.exp(-q * q / 22), b, -Math.atan(34 * b * q / 7 / 24) * 180 / Math.PI]; };   // q lines from the caret: closeness, bend, the turn of the tick across the arc
 const RIM = Array.from({ length: 15 }, (_, k) => { const [n, b, a] = rimShape(k - 7); return `--n:${n.toFixed(3)};--b:${b.toFixed(3)};--a:${a.toFixed(2)}deg`; });
-const nums = $('nums'); let numKey = '', numAt = '', numP = 0;
+const nums = $('nums'); let numKey = '', numAt = '', numRow = 0, numP = 0;
 { let d = ''; for (let y = 0; y <= 340; y += 4) d += (y ? 'L' : 'M') + (142 - 34 * rimShape((y - 170) / 24)[1]).toFixed(2) + ' ' + y;
   nums.innerHTML = '<div class="rs"><span class="t5"></span><span class="t10"></span></div><svg id="rim" viewBox="0 0 150 340"><defs><linearGradient id="rimG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-opacity="0"/><stop offset=".5"/><stop offset="1" stop-opacity="0"/></linearGradient></defs>'
     + `<path d="${d}" fill="none" stroke="url(#rimG)" stroke-width="2"/></svg>` + '<span class="n"><b></b></span>'.repeat(15); }
@@ -144,7 +145,8 @@ function numsPut(a, b, at0) {                                                   
     t5.textContent = s5; t10.textContent = s10; rs.style.setProperty('--a0', a0); rs.style.height = (b0 - a0) * LH + 'px';
   }
   if (at === numAt) return;
-  numAt = at; const must = foldNums(); rs.style.setProperty('--c', at0); rim.style.transform = `translateY(${((at0 + .5) * LH - 170 * LH / 24).toFixed(1)}px)`;
+  numAt = at; if (at0 !== numRow) { nums.classList.toggle('far', Math.abs(at0 - numRow) >= pool.length); numRow = at0; }   // the same row drawn again (a fold, LH) keeps the class: this may be the frame of the jump
+  const must = foldNums(); rs.style.setProperty('--c', at0); rim.style.transform = `translateY(${((at0 + .5) * LH - 170 * LH / 24).toFixed(1)}px)`;
   for (let r = at0 - 7; r <= at0 + 7; r++) {
     const e = pool[(r + 15) % 15], k = lineOf(r) + 1, on = r >= 0 && r < N, mf = must.has(k), cls = 'n' + (k % 10 ? k % 5 ? mf ? ' mf' : '' : ' m5' : ' m10') + (r === at0 ? ' cur' : ''), txt = on && (r === at0 || k % 5 === 0 || mf) ? String(k) : '';
     e.el.style.cssText = on ? `translate:0 ${r * LH}px;${RIM[r - at0 + 7]}` : 'display:none';

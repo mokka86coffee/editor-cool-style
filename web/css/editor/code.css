@@ -48,6 +48,7 @@ html.edfull #tag { position: fixed; z-index: 7; left: auto !important; top: auto
 #nums .cur { --k: 1; --s: 1; --x: calc(var(--u) * -12); color: #fff; text-shadow: 0 0 8px var(--hot), 0 0 3px var(--hot); }
 #nums .cur::after { height: 2px; margin-top: -1px; background: linear-gradient(90deg, #fff, var(--hot)); box-shadow: 0 0 8px var(--hot); }
 #rim, #nums .n, #nums .n b, #nums .n::after { transition: transform .28s cubic-bezier(.2,.8,.2,1); }
+#nums.far .n, #nums.far .n b, #nums.far .n::after { transition: none; }   /* a jump of 15 rows or more (numsPut, view.js): only the arc flies */
 @media (prefers-reduced-motion: reduce) { #rim, #nums .n, #nums .n b, #nums .n::after { transition: none; } }
 #stick::before { content: ""; position: absolute; left: calc(-1 * var(--gut, 22px)); width: var(--gut, 22px); top: 0; bottom: 0; background: rgba(6,10,15,.93); }   /* the ruler under the pinned headers, hidden as the lines there are */
 html.edfull #stick::before { background: rgba(6,10,15,.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
