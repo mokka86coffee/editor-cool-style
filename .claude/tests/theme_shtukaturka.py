@@ -82,7 +82,7 @@ with browser() as br:
     check('the name has an edge of the paper', halo[0] == 'stroke' and all(abs(int(v) - m) <= 4 for v, m in zip(re.findall(r'\d+', halo[1]), (39, 37, 31))), halo)
     blur = ev(pg, "['#hl', '#stick', '#term', '#tmRow'].filter(q => document.querySelector(q) && getComputedStyle(document.querySelector(q)).textShadow.split(/,(?![^(]*\\))/).some(v => v !== 'none' && parseFloat(v.trim().split(' ').pop()) > 1))"); check('no blurred shadow round the letters: it is dear when the code is scrolled', not blur, blur)
     # the text over the stones, in the terminal full of lines and in the code at both heights, line by line: the ground right under the letters (their fill is let off), its tenth percentile, not the mean, against
-    # the weakest colour of a line of code (the word of the language) and the colour of the terminal. The strips lie on the stones; the code goes out below, that is its own mask in every theme
+    # the weakest colour of the first palette, the comment among them, and the colour of the terminal. The strips lie on the stones; the code goes out below, that is its own mask in every theme
     open(os.path.join(d, 'src/a.ts'), 'w').write(''.join(f'export const value{i} = compute(value, {i}) + listeners.length + rows.length + limit;\n' for i in range(120))); time.sleep(.8)
     ev(pg, "(() => { const t = $('term'), l = $('tmLog'); window.__t = [t.hidden, l.innerHTML]; t.hidden = false; l.innerHTML = Array(60).fill('<div class=\"tl\">web/tabs.test.ts closeTab tabs.ts:112 expected received 48:21</div>').join(''); t.scrollTop = 1e5; return true; })()")
     LET = "(c => { let s = document.getElementById('tst'); if (!s) { s = document.createElement('style'); s.id = 'tst'; document.head.appendChild(s); } s.textContent = c; return true; })"
@@ -91,13 +91,14 @@ with browser() as br:
       const f = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, out = [], N = px[0].length / 4; for (let at = 0; at < N; at += w * 16) { const v = []; for (let i = at; i < Math.min(N, at + w * 16); i++) { let q = 0; for (let k = 0; k < 3; k++) q += px[1][i * 4 + k] - px[0][i * 4 + k]; if (q > 60) v.push(.2126 * f(px[1][i * 4]) + .7152 * f(px[1][i * 4 + 1]) + .0722 * f(px[1][i * 4 + 2])); }
         if (v.length > 60) out.push(v.sort((a, b) => a - b)[v.length / 10 | 0]); } return out; })"""
     lum = lambda c: sum(k * ((v / 255 / 12.92) if v / 255 <= .04045 else ((v / 255 + .055) / 1.055) ** 2.4) for k, v in zip((.2126, .7152, .0722), c)); shut = lambda css: (ev(pg, LET + '(' + json.dumps(css) + ')'), time.sleep(.3))
-    got = {}; ev(pg, "(setSyn(0), true)"); inks = {'code': lum(seen(ev(pg, "getComputedStyle(document.documentElement).getPropertyValue('--sk').trim()"))), 'terminal': lum(seen(ev(pg, "getComputedStyle($('term')).color")))}
+    got = {}; ev(pg, "(setSyn(0), true)"); pal = ev(pg, "(() => { const s = getComputedStyle(document.documentElement), r = [...document.styleSheets].flatMap(x => [...x.cssRules]).find(r => /shtukaturka.*:not\\(\\[data-syn\\]\\)$/.test(r.selectorText)); return Object.fromEntries([...r.style].map(k => [k, s.getPropertyValue(k).trim()])); })()")
+    weak = max(pal, key=lambda k: lum(seen(pal[k]))); inks = {'code': lum(seen(pal[weak])), 'terminal': lum(seen(ev(pg, "getComputedStyle($('term')).color")))}
     for hi, clips in ((0, {'terminal': (960, 384, 180, 48), 'code': (640, 384, 210, 48)}), (1, {'terminal, high': (960, 384, 180, 192), 'code, high': (570, 384, 280, 112)})):
         ev(pg, f"(setEdH({hi}), $('term').scrollTop = 1e5, true)"); time.sleep(.6); ev(pg, "($('term').scrollTop = 1e5, true)")
         for name, (x, y, w, h) in clips.items():
             shot = lambda css: (shut(css), base64.b64encode(pg.screenshot(clip={'x': x, 'y': y, 'width': w, 'height': h})).decode())[1]
             v = ev(pg, WORST + '(' + json.dumps([shot(''), shot(NOINK)]) + ')'); ink = inks[name.split(',')[0]]; got[name] = [round((min(v) + .05) / (ink + .05), 2), len(v)] if v else None
-    print('   over the stones, the worst line, its worst tenth; lines:', got); check('the text over the stones: 4.5 and more in the worst places of the worst line', all(v and v[0] >= 4.5 for v in got.values()), got)
+    print('   over the stones, the worst line, its worst tenth; lines:', got, '; the weakest colour of the code:', weak, len(pal)); check('the text over the stones: 4.5 and more in the worst places of the worst line', all(v and v[0] >= 4.5 for v in got.values()), got)
     # no edge of the haze: the wall is made black, all but it and the grounds of the two boxes is hidden; the greatest step between neighbouring pixels
     ev(pg, "(() => { const S = SC(); window.__g = S.ground; S.ground = g => { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); }; glTex = null; glDirty = true; return true; })()")
     shut('body *, body *::before, body *::after { visibility: hidden !important; } #gl, #ed, #term { visibility: visible !important; } #term { border-color: transparent !important; }'); step = {}

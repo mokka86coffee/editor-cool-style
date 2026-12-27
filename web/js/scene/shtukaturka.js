@@ -7,7 +7,7 @@ const SH_BG = 'vec3(.8627,.8549,.8314)', SH_R = .85, SH_PIC = [-3.1, -2.55, 6.2,
 // The code and the terminal lie over dark stones: there the wall and the light go over to the paper, in the shaders, so it costs nothing when the text is scrolled. ed, tm: the boxes of the two in css px of the
 // window, left, top, right, bottom (shBoxes); the edges are long and smooth, below the haze goes out with the code (the mask of .ed-body, code.css); on the plain wall it is not seen
 const SH_HAZE = 'uniform vec4 ed, tm; ' + hazeOf(SH_BG).replace('haze(', 'haze0(') + ` float over(vec2 p, vec4 b, vec2 x, vec2 y){ return smoothstep(b.x-100.,b.x+10.,p.x)*(1.-smoothstep(b.z+x.x,b.z+x.y,p.x))*(1.-smoothstep(b.w+y.x,b.w+y.y,p.y)); }
-vec3 haze(vec3 c, vec2 u){ vec2 p=u*win; return mix(${SH_BG},haze0(c,u),(1.-.9*over(p,ed,vec2(-60.,90.),vec2(-.15*(ed.w-ed.y),50.)))*(1.-.86*over(p,tm,vec2(0.,110.),vec2(-10.,130.)))); }`;
+vec3 haze(vec3 c, vec2 u){ vec2 p=u*win; return mix(${SH_BG},haze0(c,u),(1.-.95*over(p,ed,vec2(-60.,90.),vec2(-.15*(ed.w-ed.y),50.)))*(1.-.86*over(p,tm,vec2(0.,110.),vec2(-10.,130.)))); }`;
 // the wall does not move: one picture in the size of the window (glGround, scenes.js), drawn once after a layout and when the box of the code or of the terminal changes
 const SHTUKATURKA_FS = 'uniform sampler2D G; uniform vec2 win; ' + SH_HAZE + ' void main(){ vec2 u=vec2(gl_FragCoord.x/R.x,1.-gl_FragCoord.y/R.y); gl_FragColor=vec4(haze(texture2D(G,u).rgb,u),1.); }';
 let shEd = [-1e4, 0, -1e4, 0], shTm = shEd, shRO = null;
