@@ -54,4 +54,4 @@ function plDraw(g, t, dt, sv) {
     g.beginPath(); g.arc(s.x, s.y, s.s, 0, 7); g.fill();
   }
 }
-const PLANET = { fs: PLANET_FS, own: 1, realT: 1, rdIn: 1.12, rdCol: '#f3b46a', tagX: 1.55, box: 3.2, draw: plDraw, drop() { plSparks.length = 0; } };
+const PLANET = { fs: PLANET_FS, own: 1, realT: 1, rdCol: '#f3b46a', tagX: 1.55, box: 3.2, draw: plDraw, drop() { plSparks.length = 0; } };

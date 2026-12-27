@@ -83,8 +83,7 @@ def ed_full(back):
         ev(pg, 'setEdH(2)'); time.sleep(.2); step(pg, 6)
         if back: ev(pg, 'setEdH(0)'); time.sleep(.2)
     return act
-LIGHT = "[rd.lay.files[0].x, rd.lay.files[0].y]"
-ARC = "(() => { const f = rd.lay.folds[0]; const m = (f.a0 + f.a1) / 2; return [bx + Math.cos(m) * f.r, by + Math.sin(m) * f.r]; })()"
+LIGHT = "(r => [r.left + r.width / 2, r.top + r.height / 2])(rdRows.children[0].querySelector('text').getBoundingClientRect())"
 
 # name: (window, DPR, reduced motion, what is done before the shot)
 SCENES = {
@@ -101,7 +100,6 @@ SCENES = {
     'theme7':      ((1440, 900), 1, 1, theme(7)),
     'radar_off':   ((1440, 900), 1, 0, lambda pg: resize(pg, 850)),
     'radar_light': ((1440, 900), 1, 0, lambda pg: hover(pg, ev(pg, LIGHT))),
-    'radar_arc':   ((1440, 900), 1, 0, lambda pg: hover(pg, ev(pg, ARC))),
     'radar_left':  ((1440, 900), 1, 0, lambda pg: (hover(pg, ev(pg, LIGHT)), hover(pg, (5, 5)))),
     'git_round':   ((1440, 900), 1, 0, git_round),
     'edfull':      ((1440, 900), 1, 0, ed_full(False)),

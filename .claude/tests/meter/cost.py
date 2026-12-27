@@ -59,7 +59,7 @@ CATS = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-
 binary = build(SRC); proj = project(FILES, git=True); has_ts = os.path.isfile(os.path.join(TS, 'lib', 'tsserver.js'))
 if has_ts: link_ts(proj)
 srv = start(binary, proj, cwd=SRC)
-for n in ('small.ts', 'src/d1/m1.ts', 'src/d2/m2.ts'): open(os.path.join(proj, n), 'a').write('export const zz = 2;\n')   # three files differ: the radar has plates
+for n in ('small.ts', 'src/d1/m1.ts', 'src/d2/m2.ts'): open(os.path.join(proj, n), 'a').write('export const zz = 2;\n')   # three files differ: the radar has rows
 results = []
 def top(d, k=10, f=lambda v: v): return ' '.join(f'{a}×{f(b)}' for a, b in sorted(d.items(), key=lambda x: -x[1])[:k]) or '—'
 LAST = [True]                                                                 # was the last scenario asked for: info() speaks only after such a one
@@ -153,7 +153,7 @@ with browser() as br:
     measure('2д набор с открытым деревом: 30 знаков', lambda: pg.keyboard.type('abcdefghij' * 3, delay=80), .8, n=30, prep=lambda: (caret(600), tree(True))); tree(False)
     # ---- 5. the mouse ----
     measure('5а мышь над кодом (60 движений)', lambda: [(pg.mouse.move(box[0] - 250 + i * 8, box[1] - 120 + i * 4), time.sleep(.016)) for i in range(60)], .5, n=60, prep=lambda: caret(300))
-    rdb = pg.evaluate("() => { const r = rdC.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }"); info('радар', "({box: (r => [r.left, r.top, r.width, r.height])(rdC.getBoundingClientRect()), cv: [rdC.width, rdC.height], on: typeof rdOn === 'function' && rdOn(), plates: rdBox.children.length})")
+    rdb = pg.evaluate("() => { const r = rdList.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }"); info('радар', "({box: (r => [r.left, r.top, r.width, r.height])(rdList.getBoundingClientRect()), on: typeof rdOn === 'function' && rdOn(), rows: rd.lay ? rd.lay.n : 0})")
     measure('5б мышь над радаром (60 движений)', lambda: [(pg.mouse.move(rdb[0] + rdb[2] * (.2 + .6 * i / 60), rdb[1] + rdb[3] * (.3 + .4 * ((i * 7) % 60) / 60)), time.sleep(.016)) for i in range(60)], .5, n=60)
     # ---- 3. the save ----
     def edit_save(): pg.keyboard.type('q'); time.sleep(.3); pg.keyboard.press('Meta+s')

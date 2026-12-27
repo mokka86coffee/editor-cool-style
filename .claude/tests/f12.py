@@ -1,6 +1,6 @@
 # F12: the open folder's name along the beacon ring (js/scene/ringname.js, css/scene/ambient.css): the folder name in capitals on the ring's
-# upper-left arc, outside the ring and the radar's outer ring, still (no motion), in the ring colour (changes with the theme); a long name
-# fits (spacing, size, ellipsis) inside the window and off the top strip and the code area at all three code heights; radar labels avoid it.
+# upper-left arc, outside the ring, still (no motion), in the ring colour (changes with the theme); a long name
+# fits (spacing, size, ellipsis) inside the window and off the top strip and the code area at all three code heights; the column of the changed files stands off it.
 #   python3 .claude/tests/f12.py        (F12_SHOT_A / F12_SHOT_B=<file.png>: default theme / «лёд» screenshots of the `frontend` folder)
 from beacon_test import *
 
@@ -17,7 +17,7 @@ INFO = """(() => { const s = $('ringName'), t = s && s.querySelector('text'), ri
     for (const q0 of [t.getStartPositionOfChar(i), t.getEndPositionOfChar(i)]) { const p = new DOMPoint(q0.x, q0.y).matrixTransform(m); pts.push(Math.hypot(p.x - ring.left, p.y - ring.top)); } }
   const r = t.getBoundingClientRect(), gl = ringNameBoxes().map(g => [g.left, g.top, g.right, g.bottom]);
   return { text: t.textContent, shown, box: [r.left, r.top, r.right, r.bottom], cx: (r.left + r.right) / 2, cy: (r.top + r.bottom) / 2, bx: ring.left, by: ring.top,
-           near: Math.min(...pts), mid: (k => { if (k < 0) return -1; const e = t.getExtentOfChar(k), q = new DOMPoint(e.x + e.width / 2, e.y + e.height / 2).matrixTransform(m); return Math.hypot(q.x - ring.left, q.y - ring.top); })(t.getNumberOfChars() ? t.getNumberOfChars() >> 1 : -1), rad: RAD, fs: parseFloat(getComputedStyle(t).fontSize), rOut: rd.lay && rd.lay.files.length ? rd.lay.rOut : RAD * 1.18, len: t.getComputedTextLength(), circ: 2 * Math.PI * Math.min(...pts),
+           near: Math.min(...pts), mid: (k => { if (k < 0) return -1; const e = t.getExtentOfChar(k), q = new DOMPoint(e.x + e.width / 2, e.y + e.height / 2).matrixTransform(m); return Math.hypot(q.x - ring.left, q.y - ring.top); })(t.getNumberOfChars() ? t.getNumberOfChars() >> 1 : -1), rad: RAD, fs: parseFloat(getComputedStyle(t).fontSize), rOut: RAD, len: t.getComputedTextLength(), circ: 2 * Math.PI * Math.min(...pts),
            filter: getComputedStyle($('ring')).filter, pe: cs.pointerEvents, gl, dim: [...t.querySelectorAll('tspan')].map(e => e.classList.contains('rn-dim')) }; })()"""
 BOX = "(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })"
 BIN = build()
@@ -30,10 +30,10 @@ with browser() as br:
     a = ev(pg, INFO)
     check('the element holds the folder name, shown, pointer-events none', a and a['text'] == 'FRONTEND' and a['shown'] and a['pe'] == 'none', a)
     check('it lies left of and above the ring centre (upper-left arc)', a['cx'] < a['bx'] - 20 and a['cy'] < a['by'] - 20, a)
-    check('every letter (its baseline) is outside the radar outer ring', a['near'] > a['rOut'], [a['near'], a['rOut']])
+    check('every letter (its baseline) is outside the ring', a['near'] > a['rOut'], [a['near'], a['rOut']])
     time.sleep(2); b = ev(pg, INFO); check('still: the same box after 2 s', a['box'] == b['box'], [a['box'], b['box']])
-    labs = ev(pg, "[...document.querySelectorAll('.rd-lab')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })")
-    check('radar labels are placed and none crosses the name', labs and a['gl'] and not any(cross(g, q) for g in a['gl'] for q in labs), [a['gl'], labs])
+    labs = ev(pg, "[...document.querySelectorAll('.rd-row text')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })")
+    check('the names of the changed files are there and none crosses the name', labs and a['gl'] and not any(cross(g, q) for g in a['gl'] for q in labs), [a['gl'], labs])
     if os.environ.get('F12_SHOT_A'): pg.screenshot(path=os.environ['F12_SHOT_A'])
     ev(pg, "setTheme(1)"); time.sleep(.6); c = ev(pg, INFO)
     check('after a theme switch the colour (ring hue) differs', c['filter'] != a['filter'] and c['shown'], [a['filter'], c['filter']])

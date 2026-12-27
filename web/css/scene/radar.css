@@ -1,61 +1,24 @@
-/* project radar (js/scene/radar.js): rings of changed files around the beacon, three-line labels, the folder chip on hover */
-#rdC, #rdH { z-index: 1; }
-#rdH { pointer-events: none; }
-/* П1: a canvas with nothing on it is not composited (rdPaint: #rdC while the radar is off; rdHoverPaint: #rdH while no hover is drawn) */
-#rdC.off, #rdH.off { display: none; }
-/* the pointer targets of the lights and arcs (rdPaint): transparent, only the shapes take the pointer */
-#rdHit { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: visible; }
-#rdHit[hidden] { display: none; }
-#rdHit .rd-hit { pointer-events: auto; cursor: var(--mcp); }
-#rdHit path.rd-hit { pointer-events: stroke; }
+/* project radar (js/scene/radar.js): the column of the changed files, on the object of the theme or to the left of the beacon's ring */
 .hero.rd-on #ring:not(.err) { filter: hue-rotate(var(--rdh, 0deg)) var(--rds, ); }   /* the ring takes the radar colour: the theme's own, orange where it has none; the error look (#ring.err) wins */
 #rd { position: absolute; inset: 0; pointer-events: none; }
 #rd[hidden] { display: none; }
-#rdLabs { position: absolute; inset: 0; }
-/* beacons of the modified files (rdBeacons): a bright core that breathes and a ring that spreads and fades, in the radar's «modified» colour (--c);
-   a thin dark edge keeps the ring visible over light threads; only transform and opacity move, each file in its own phase (--ph) */
-#rdBc { position: absolute; inset: 0; z-index: 2; pointer-events: none; --c: #ff9a3c; }
-.rd-bc { position: absolute; width: 0; height: 0; }
-.rd-bc::before, .rd-bc::after { content: ''; position: absolute; border-radius: 50%; animation: 3.2s ease-out var(--ph, 0s) infinite both; }
-.rd-bc::before { left: -5px; top: -5px; width: 10px; height: 10px; background: radial-gradient(circle, #fff 0 22%, var(--c) 45%, transparent 72%); animation-name: rdBcCore; }
-.rd-bc::after { left: -7px; top: -7px; width: 14px; height: 14px; box-sizing: border-box; border: 1.6px solid var(--c); box-shadow: 0 0 6px var(--c), 0 0 0 .6px rgba(5,8,13,.55), inset 0 0 0 .6px rgba(5,8,13,.4); animation-name: rdBcRing; }
-/* the outline of the hovered file (rdHoverPaint): a ring round its light and a frame round its plate; the glow stands still, only opacity and transform move */
-.rd-hv { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--c); box-shadow: 0 0 10px var(--c), 0 0 22px var(--c); opacity: 0; transform: scale(.8); transition: opacity .18s ease-out, transform .18s ease-out; }
-.rd-hv.on { opacity: 1; transform: none; }
-@keyframes rdBcCore { 0%, 100% { opacity: .6; transform: scale(.85); } 12% { opacity: 1; transform: scale(1.15); } }
-@keyframes rdBcRing { 0% { opacity: 0; transform: scale(.4); } 10% { opacity: .95; } 72%, 100% { opacity: 0; transform: scale(2.8); } }
-/* the plate of the labels: the same dark one in every theme but «планета» (below), its own colours, no blur (cheap over the moving scene) */
-.rd-lab, .rd-fl { position: absolute; z-index: 3; box-sizing: border-box; white-space: nowrap; pointer-events: auto; cursor: var(--mcp); padding: 6px 11px 7px; background: rgba(8,12,16,.93); border: 1px solid rgba(255,255,255,.09); border-radius: 3px; }
-/* a label is a hit target of its file: hover and click as on the light. The strip on the left and the count take the colour of the state (--c, rdLabEl);
-   the name over the folder path and the count; the nodes stand in the order u, b, i */
-.rd-lab { display: grid; grid-template-columns: auto 1fr; justify-items: start; align-items: baseline; border-left: 2px solid var(--c, #ff9a3c); }
-.rd-lab u { order: 2; text-decoration: none; font: 11px var(--mono); color: var(--c, #ff9a3c); }
-.rd-lab u:empty { display: none; }
-/* the name: a light tone tinted by the theme, not pure white */
-.rd-lab b { grid-column: 1 / -1; width: max-content; font: 400 15px var(--caps); letter-spacing: .02em; color: #dfe8ee; color: color-mix(in srgb, var(--hot) 22%, #dfe8ee); margin: 2px 0; }
-.rd-lab i { order: 1; width: max-content; margin-right: 8px; font: 11px var(--mono); letter-spacing: .04em; color: #a9bcc5; }
-.rd-lab u:empty ~ i { margin-right: 0; }
-.rd-lab.on b { color: color-mix(in srgb, var(--hot) 12%, #f2f6f8); }
-.rd-lab::after { content: ''; position: absolute; inset: -1px -1px -1px -2px; border: 1px solid var(--c, #ff9a3c); border-radius: 3px; box-shadow: 0 0 8px var(--c, #ff9a3c), inset 0 0 6px color-mix(in srgb, var(--c, #ff9a3c) 35%, transparent); opacity: 0; transition: opacity .18s; pointer-events: none; }
-.rd-lab.on::after { opacity: 1; }
-/* the label shown for the time of a hover may lie over other lights: it takes no pointer, the lights under it stay reachable */
-.rd-lab.tmp, .rd-lab.out { pointer-events: none; }
-.rd-lab.tmp { animation: rdLabIn .18s ease-out; }
-@keyframes rdLabIn { from { opacity: 0; } }
-/* a group's label (past 15 changes): the folder and how many files, quieter than a file's */
-.rd-fl b { display: block; width: max-content; font: 400 13.5px var(--caps); letter-spacing: .2em; text-transform: uppercase; color: color-mix(in srgb, var(--rdc, #ff9a3c) 45%, #dfe8ee); }
-.rd-fl i { display: block; width: max-content; font: 11px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #a9bcc5; }
-.rd-lab.D b { text-decoration: line-through; text-decoration-color: rgba(255,107,112,.8); color: #c9d3d8; }
-/* «планета» is a light grey-green scene, the black plate is a brick on it: the tone of the scene, a thin frame in the colour of its lines, a soft shadow.
-   The frame's left side of a file's plate stays the strip of the state */
-[data-scene="planet"] :is(.rd-lab, .rd-fl) { background: rgba(27,40,42,.92); border-top-color: rgba(112,178,168,.3); border-right-color: rgba(112,178,168,.3); border-bottom-color: rgba(112,178,168,.3); box-shadow: 0 4px 18px rgba(6,14,16,.22); }
-[data-scene="planet"] .rd-fl { border-left-color: rgba(112,178,168,.3); }
+/* no ground, no frame: the letters have a dark edge of their own. Only the rows and, when there is something to scroll, the box of the column take the pointer */
+#rdList { position: absolute; z-index: 3; overflow: visible; pointer-events: none; user-select: none; -webkit-user-select: none; }
+.rd-row { cursor: var(--mcp); }
+.rd-row :is(.ln, .hit) { fill: none; stroke: none; }
+.rd-row .hit { pointer-events: stroke; }
+.rd-row text { pointer-events: auto; font-family: "Avenir Next", "Helvetica Neue", system-ui, sans-serif; fill: #d5dfdd; paint-order: stroke; stroke: rgba(9,14,16,.78); stroke-width: 3.4px; stroke-linejoin: round; }
+.rd-row .w { fill: #9fb0ae; }
+.rd-row circle { r: 9px; }
+.rd-row:hover text, .rd-row.cur text { fill: #fff; }
+.rd-row.cur circle { r: 15px; }
+#rdPad { fill: none; pointer-events: all; }
+/* the thumb alone, without a track */
+#rdThumb { pointer-events: all; cursor: var(--mcp); touch-action: none; }
+#rdThumb .hit { fill: none; }
+#rdThumb .bar { fill: var(--rdc, #ff9a3c); opacity: .5; filter: drop-shadow(0 0 3px var(--rdc, #ff9a3c)); }
+#rdThumb:is(:hover, .on) .bar { opacity: .95; }
 #rdPath { position: absolute; z-index: 3; transform: translateX(-50%); font-size: 9px; letter-spacing: .34em; color: var(--teal); pointer-events: none; text-shadow: 0 0 10px #05080d; }
-/* the folder chip: the path of the hovered arc, a short spark when it appears */
-#rdChip { position: absolute; z-index: 4; white-space: nowrap; pointer-events: auto; cursor: var(--mcp); padding: 2px 4px; font: italic 8.5px var(--mono); letter-spacing: .2em; color: #dfe8ee; color: color-mix(in srgb, var(--rdc, var(--hot)) 55%, #dfe8ee); text-shadow: 0 0 6px #05080d, 0 0 2px #05080d; }
-#rdChip[hidden] { display: none; }
-#rdChip:hover { color: #f2f6f8; }
-#rdChip.spark { animation: rdSpark .22s ease-out; }
-@keyframes rdSpark { 0% { opacity: 0; transform: scale(.7); filter: brightness(2.6); } 55% { opacity: 1; transform: scale(1.06); } 100% { transform: none; filter: none; } }
-@media (max-width: 860px) { #rd, #rdC, #rdH, #rdHit { display: none; } }
-@media (prefers-reduced-motion: reduce) { #rdChip.spark { animation: none; } .rd-bc::before, .rd-bc::after { animation: none; } .rd-bc::after { opacity: .6; transform: scale(1.5); } .rd-hv, .rd-lab::after { transition: none; } .rd-lab.tmp { animation: none; } }
+/* the caption by the beacon while it tells of the file under the pointer (tagText): the folder gives way, the counters never */
+#coords.of { display: flex; gap: 8px; } #coords.of span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #coords.of em { flex: none; font-style: normal; letter-spacing: 0; }
+@media (max-width: 860px) { #rd { display: none; } }

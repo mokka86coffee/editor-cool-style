@@ -1,19 +1,17 @@
-# D356: opening a file moves no plate of the radar (js/scene/radar.js): a plate stays where it stood until the set of changed files is another one.
+# D356: opening a file moves no row of the changed files (js/scene/radar.js): a row stays where it stood until the set of changed files is another one.
 # Sets of two to five changed files; each of them and two unchanged ones (one deep, with a long caption by the beacon) are opened in turn at both heights of
-# the code field, in the theme with the ring and in one with an object of its own; then the changes are read again and a tab is closed. No plate is lost, none lies on the code,
-# a caption, a button, another plate or another light.
+# the code field, in the theme with the ring and in one with an object of its own; then the changes are read again and a tab is closed. No row is lost, each is
+# on top in its place.
 #   python3 .claude/tests/radar_stay.py        (STAY_SHOT=<file.png>: before / after opening, side by side)
 from beacon_test import *
 
 LONG = ''.join(f'export const part{i} = (path?: string[]) => path?.join("$") || "{i}";\n' for i in range(1200))
 U, G, S, T = 'app/utils/utils.ts', 'app/components/CanvasGrid/CanvasGrid.tsx', 'app/store/slices/tableSlice.ts', 'lib/api/client.ts'
 PLAIN, DEEP = 'app/plain.ts', 'app/components/table/tableStyled/newRealization/row/cell/utils/getJsxElementData.tsx'
-RECTS = """Object.fromEntries([...rd.labs].map(([p, e]) => { const r = e.getBoundingClientRect(); return [p, [r.left, r.top, r.right, r.bottom].map(v => Math.round(v * 10) / 10)]; }))"""
+RECTS = """Object.fromEntries([...rdRows.children].filter(g => g.style.display !== 'none').map(g => { const r = g.querySelector('text').getBoundingClientRect(); return [g.rdF.path, [r.left, r.top, r.right, r.bottom].map(v => Math.round(v * 10) / 10)]; }))"""
 NAME = "ringNameBoxes().map(g => [g.left, g.top])"
-CLEAN = """(() => { const hr = hero.getBoundingClientRect(), L = [...rd.labs.values()], hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom, bad = [];
-  L.forEach((e, i) => { const a = e.getBoundingClientRect(); for (const o of L.slice(i + 1)) if (hit(a, o.getBoundingClientRect())) bad.push([e.rdF.path, 'plate']);
-    for (const q of rdBusy()) if (hit(a, q)) bad.push([e.rdF.path, 'busy', q.left | 0, q.top | 0, q.right | 0, q.bottom | 0]);
-    for (const f of rd.lay.files) if (f !== e.rdF && f.x + hr.left > a.left && f.x + hr.left < a.right && f.y + hr.top > a.top && f.y + hr.top < a.bottom) bad.push([e.rdF.path, 'light']); }); return bad; })()"""
+CLEAN = """[...rdRows.children].filter(g => g.style.display !== 'none').filter(g => { const r = g.querySelector('text').getBoundingClientRect(), y = (r.top + r.bottom) / 2;
+  return ![r.left + 3, (r.left + r.right) / 2, r.right - 3].every(x => { const e = document.elementFromPoint(x, y); return e && e.closest('.rd-row') === g; }); }).map(g => g.rdF.path)"""
 
 def moved(a, b):
     return {p: (a.get(p), b.get(p)) for p in set(a) | set(b) if p not in a or p not in b or max(abs(x - y) for x, y in zip(a[p], b[p])) > 1}
@@ -48,9 +46,9 @@ with browser() as br:
                         ev(pg, f"openFile({f!r})"); wait(pg, f"cur && cur.path === {f!r}", 'opened ' + f); look('open ' + f)
                         if shoot: pg.screenshot(path=SHOT + '.1.png')
                     ev(pg, "rdLoad()"); look('the same changes read again'); key(pg, 'Alt+KeyW', .4); look('closed')
-                    check(f'D356 {what}: the plates stay, none moves or goes when a file is opened', len(first) >= min(len(fs), 2) and not bad, (first, bad))
-                    check(f'D356 {what}: the plates lie on nothing', not dirt, dirt)
-                    print('   ', what, 'plates:', len(first), 'of', min(3, len(fs)))
+                    check(f'D356 {what}: the rows stay, none moves or goes when a file is opened', len(first) == len(fs) and not bad, (first, bad))
+                    check(f'D356 {what}: nothing lies over the rows', not dirt, dirt)
+                    print('   ', what, 'rows:', len(first), 'of', len(fs))
             check(f'D356 {n} {w}: no page errors', not pg.errs, pg.errs); pg.context.close(); stop(srv)
     if SHOT:
         import base64

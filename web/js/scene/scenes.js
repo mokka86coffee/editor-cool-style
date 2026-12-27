@@ -99,16 +99,15 @@ const SCENE_FS = {
 // what a scene has of its own, by its name; the code asks SC().field, never the name. The answer goes by the scene on the screen: after a fallback to the matter it is empty
 //   fs      its shader (or a line in SCENE_FS)          own     an object of its own in place of the beacon's ring (own.js, own.css)
 //   realT   the shader gets the real time, not the one typing speeds up
-//   rdIn    the inner radius of the radar's lights, in RAD          rdCol   the radar's colour          tagX    the left edge of the name and the buttons, in RAD
+//   rdCol   the radar's colour          tagX    the left edge of the name and the buttons, in RAD
 //   flat    its shader does not move: drawn only after a layout or a change of theme          gov     false: a slow frame is not the shader's fault, the governor leaves its size alone
 //   sharp   its shader is drawn in the pixels of the window, not of a smaller picture stretched over it: for a flat one, the governor does not touch it
 //   light   the scene is light, its row of LIGHTS (light.js), its own colours: html[data-light], the layers of the main screen are inverted (own.css); the colours of the theme and rdCol are those before the inversion
 //   pics    the name of its pictures (pics.js): asked for when the theme comes on, let go when it is left
 //   ground  the picture its shader reads as G: ground(g) draws it on a 2D canvas in css px of the window, once after a layout (glGround)
 //   pre     sets the uniforms its flat shader has besides the common ones, before each of its draws
-//   disc    a spot of the paper under each light of the radar, where the object has the colours of the lights
 //   bare    [left, top, right] in RAD, y down: from there to the bottom no frames and wires of the scene are drawn over the object, besides the circle of the ring, which is kept bare in every theme with an object
-//   lamps   the lights of the changed files in a light scene, { M, A, D }: they are not inverted, these are the colours on the screen
+//   lamps   the dots of the changed files on the octopus in a light scene, { M, A, D }: it is not inverted, these are the colours on the screen
 //   box     the object's 2D canvas in RAD: the side of a square, or [left, top, right, bottom] from the centre, cut at the window          px      the most pixels it may have
 //                   draw(g, t, dt, sv)   its frame, sv: seconds since a save or -1          saved(sv)   a save, before its time is set: sv as it was          drop()   lets its arrays go; a WebGL canvas of the object is kept and let go by own.js (ownGlFor)
 const SCENES = { planet: PLANET, ring: RING, dust: DUST, origami: ORIGAMI, zakat: ZAKAT, shtukaturka: SHTUKATURKA }, SC_NONE = {};

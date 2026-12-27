@@ -23,10 +23,12 @@ function paintTabs() {
   tabCur = cur;
 }
 $('tabs').addEventListener('mousedown', e => { const b = e.target.closest('.tab[data-i]'); if (!b) return; e.preventDefault(); const d = order[+b.dataset.i]; if (e.altKey || e.button === 1) closeDoc(d); else show(d); });
+const tagOf = () => typeof rd === 'object' && rd.hov;                                       // the changed file under the pointer (scene/radar.js): the caption tells of it, not of the open one
 let tagWas = '';                                                                           // the caption as last painted
 function tagNow() {                                                                        // what the caption by the beacon says now: [text, colour]
   let txt, col = 'var(--hot)';
   if (flashMsg) { txt = flashMsg[0]; col = flashMsg[1] ? 'var(--red)' : 'var(--teal)'; }
+  else if (tagOf()) { txt = RD_ST[rd.hov.st]; col = rdColors()[rd.hov.st]; }                // the row of the changed files under the pointer
   else if (sess) { txt = sess === 'ask' ? 'сервер занят другой вкладкой' : sess === 'gone' ? 'сервер перезапущен · несохранённый текст скопируйте · откройте новую ссылку' : 'сессия в другой вкладке'; if (sess === 'gone') col = 'var(--red)'; }
   else if (!online && !demo) { txt = offWhy || 'нет связи'; col = 'var(--red)'; }
   else if (away) { txt = ERR['folder away']; col = 'var(--red)'; }
@@ -38,12 +40,16 @@ function tagNow() {                                                             
   return [txt, col];
 }
 function paintTagIf() { if (tagNow().join() !== tagWas) paintTag(); }                      // for every key: the caption changes with saved / unsaved, the conflicts in the text, a file changed on disk
+function tagText() {                                                                       // the three lines alone: a hover on the radar changes nothing else
+  const s = $('tagS'), c = $('coords'), h = tagOf(), t = tagNow(); tagWas = t.join(); s.textContent = t[0]; s.style.color = t[1];
+  $('tagM').textContent = h ? base(h.path) : cur ? base(cur.path) : (rootName || 'Beacon'); c.classList.toggle('of', !!h);
+  c.textContent = h ? '' : cur ? (dirOf(cur.path) || rootName || '·') : (online ? 'Ctrl+P файлы · Alt+O папка' : '');
+  if (h) { const C = rdColors(); c.innerHTML = `<span>${esc(dirOf(h.path) || rootName || '·')}</span>` + (h.add > 0 ? `<em style="color:${C.A}">+${h.add}</em>` : '') + (h.del > 0 ? `<em style="color:${C.D}">−${h.del}</em>` : ''); }
+}
 function paintTag() {
-  const s = $('tagS'), t = tagNow(); tagWas = t.join(); s.textContent = t[0]; s.style.color = t[1];
+  tagText(); typeof rdCur === 'function' && rdCur();
   $('rootBtn').innerHTML = (sshLabel ? `<span class="ssh">SSH · ${esc(sshLabel)}</span>` : '') + esc(rootName ? rootName + ' ▾' : (online ? 'папка ▾' : ''));
-  $('tagM').textContent = cur ? base(cur.path) : (rootName || 'Beacon');
   typeof ringName === 'function' && ringName();                                           // the same name along the beacon ring (scene/ringname.js)
-  $('coords').textContent = cur ? (dirOf(cur.path) || rootName || '·') : (online ? 'Ctrl+P файлы · Alt+O папка' : '');
 }
 function flash(msg, isErr) {
   if (sess && sess !== 'gone' && msg === ERR.offline) msg = 'сессия в другой вкладке · отсюда это не работает';   // not a lost connection: this tab gave the session away

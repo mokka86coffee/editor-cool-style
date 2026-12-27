@@ -70,7 +70,7 @@ function placeTag() {
   const gm = document.getElementById('gitBtn'), cb = document.getElementById('cmBtn'), rq = document.getElementById('rqBtn'); gm.style.left = cb.style.left = rq.style.left = bx + 'px'; gm.style.top = by + RAD * .46 + 'px'; cb.style.top = by + RAD * .46 + 42 + 'px'; rq.style.top = by + RAD * .46 + 84 + 'px';
 }
 // the places kept for what changes with the open file, by selector: the code field (and the terminal in it) at its full height, the column of the tabs, the caption's
-// whole row, the line and column. The radar's labels and the folder name on the ring stay off these, not off the boxes of the moment, so opening a file moves neither (D356)
+// whole row, the line and column. The column of the changed files (scene/radar.js) and the folder name on the ring stay off these, not off the boxes of the moment, so opening a file moves neither (D356)
 function sceneHold() {
   if (narrow || typeof EDH === 'undefined') return {};
   const h = hero.getBoundingClientRect(), t = document.getElementById('tag').getBoundingClientRect(), x = h.left + W * .19, top = Math.min(20, Math.max(12, innerHeight * .018));   // .ed in code.css

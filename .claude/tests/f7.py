@@ -268,17 +268,17 @@ with browser() as br:
     ev(pg, "delete window.__fxIdle; fx.act = performance.now(); fxArm()")
     errs = pg.errs[:]; pg.close()
 
-    # 10b. effects on, no screensaver: fx is invisible to the pointer. Real clicks on a radar light, a left-menu item and the code, right after
+    # 10b. effects on, no screensaver: fx is invisible to the pointer. Real clicks on a changed file by the beacon, a left-menu item and the code, right after
     # the page loads, right after mouse movement and right after typing (sparks alive)
     TW = ['b/two.ts', 'c/three.ts', 'd/four.ts', 'e/five.ts']; d2 = project({'app.ts': APP, **{f: 'let n = 2;\n' for f in TW}}, git=True)
     for f in TW: open(os.path.join(d2, f), 'a').write('// changed\n')
     srv2 = start(BIN, d2, cwd=REPO, home=tempfile.mkdtemp(prefix='home-', dir=TMP)); pg3 = page(br, srv2.url, NOGL); ready(pg3)
     if not ev(pg3, "$('pal').hidden"): key(pg3, 'Escape', .05)
-    wait(pg3, "rd.lay && rd.chg.length === 4", 'four lights on the radar', 15)
-    LIGHT = "(f => [f.x + 6, f.y])(rd.lay.list.find(f => (e => e === rdC || !!(e && e.closest && e.closest('.rd-hit')))(document.elementFromPoint(f.x + 6, f.y))))"   # a light no caption or button covers
-    TWO = ev(pg3, "rd.lay.list.find(f => (e => e === rdC || !!(e && e.closest && e.closest('.rd-hit')))(document.elementFromPoint(f.x + 6, f.y))).path")
+    wait(pg3, "rd.lay && rd.chg.length === 4", 'four changed files', 15)
+    LIGHT = "(r => [r.left + r.width / 2, r.top + r.height / 2])(rdRows.children[0].querySelector('text').getBoundingClientRect())"   # the first name of the column
+    TWO = ev(pg3, "rdRows.children[0].rdF.path")
     t0 = ev(pg3, "[performance.now(), fx.mode, !!fx.away]"); pg3.mouse.click(*ev(pg3, LIGHT))
-    check('right after the page loads: a real click 6 px off a radar light opens the file', waits(pg3, f"cur && cur.path === {TWO!r}", 'opened', 4), t0)
+    check('right after the page loads: a real click on a changed file by the beacon opens the file', waits(pg3, f"cur && cur.path === {TWO!r}", 'opened', 4), t0)
     for pre in ('mouse movement', 'typing'):
         def before():
             if pre == 'typing':                                                    # the sparks are made in the next frame; keys that came slowly may give none: typed again
@@ -296,7 +296,7 @@ with browser() as br:
         i0 = ev(pg3, "fx.idle"); ok = before(); pg3.mouse.click(*ev(pg3, "(r => [r.left + r.width / 2, r.top + r.height / 2])($('fxIdleBtn').getBoundingClientRect())")); went = waits(pg3, f"fx.idle !== {i0}", 'the idle time switched')
         check(f'right after {pre}: a click on a left-menu item works', ok and went, [ok, i0, ev(pg3, "fx.idle")])
         ok = before(); pg3.mouse.click(*ev(pg3, LIGHT))
-        check(f'right after {pre}: a real click 6 px off a radar light opens the file', ok and waits(pg3, f"cur && cur.path === {TWO!r}", 'opened', 4), ok)
+        check(f'right after {pre}: a real click on a changed file by the beacon opens the file', ok and waits(pg3, f"cur && cur.path === {TWO!r}", 'opened', 4), ok)
     errs += pg3.errs; pg3.context.close(); stop(srv2)
 
     # 11. reduced motion: nothing is created

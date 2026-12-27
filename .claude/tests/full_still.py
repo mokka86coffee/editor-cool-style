@@ -1,5 +1,5 @@
 # D368: with the code over the whole window (html.edfull, an opaque ground) the CSS animations of the scene under it stand still (css/base.css): the two spins and
-# the pulse of the ring, the beacons of the radar. Nothing endless runs outside the editor and what lies above it, so a new animation of the scene is caught here.
+# the pulse of the ring. Nothing endless runs outside the editor and what lies above it, so a new animation of the scene is caught here.
 # In the usual sizes they run as ever; after the whole window they go on from where they stood, with no jump.
 #   python3 .claude/tests/full_still.py
 from beacon_test import *
@@ -20,16 +20,16 @@ for n in names[:3]: open(os.path.join(d, n), 'a').write('// one\n')
 BIN = build()
 with browser() as br:
     srv = start(BIN, d); pg = page(br, srv.url); ready(pg); open_file(pg, 'a.ts')
-    wait(pg, "document.querySelectorAll('#rdBc .rd-bc').length === 3", 'three beacons')
+    wait(pg, "rd.lay && rd.lay.n === 3", 'three changed files')
     for size in (0, 1):
         ev(pg, f'setEdH({size})'); time.sleep(.1); a = scene(pg)
-        check(f'size {size}: two spins, the pulse and three beacons of two parts run', len(a) == 9 and all(x[1] == 'running' for x in a), a)
+        check(f'size {size}: two spins and the pulse run, nothing of the radar', len(a) == 3 and all(x[1] == 'running' for x in a), a)
     full(pg, True)
     check('the whole window: the ground is opaque', re.match(r'rgb\(', ev(pg, "getComputedStyle($('ed')).backgroundColor")))
-    a = scene(pg); check('the whole window: the nine are there and none runs', len(a) == 9 and all(x[1] == 'paused' for x in a), [x[:2] for x in a])
+    a = scene(pg); check('the whole window: the three are there and none runs', len(a) == 3 and all(x[1] == 'paused' for x in a), [x[:2] for x in a])
     time.sleep(1); b = scene(pg); check('the whole window: their time stands', [x[2] for x in a] == [x[2] for x in b], [a, b])
     full(pg, False); c = scene(pg)
-    check('back: all run again', len(c) == 9 and all(x[1] == 'running' for x in c), [x[:2] for x in c])
+    check('back: all run again', len(c) == 3 and all(x[1] == 'running' for x in c), [x[:2] for x in c])
     check('back: on from where they stood, the second under the code is not caught up', all(0 <= y[2] - x[2] < 700 for x, y in zip(b, c)), [(x[0], y[2] - x[2]) for x, y in zip(b, c)])
     # a save under the whole window: its ring (a class for 760 ms) is not kept for later
     full(pg, True); type_text(pg, 'export const a = 2;\n'); save(pg); time.sleep(1); full(pg, False)

@@ -1,6 +1,6 @@
-# The folded menu answers the mouse in every kind of scene: the gear unfolds it, the theme can be changed there, a file tab switches the file, and so does the plate of a changed file by the beacon.
+# The folded menu answers the mouse in every kind of scene: the gear unfolds it, the theme can be changed there, a file tab switches the file, and so does the name of a changed file by the beacon.
 # «пыль» inverts #side with a filter; that made the menu a layer of its own under the radar's canvas, and neither the gear nor the tabs were reached.
-# The same with #rdLabs, the box of the plates. So for the whole window: with the filters and without them every point answers with the same element.
+# So for the whole window: with the filters and without them every point answers with the same element.
 #   python3 .claude/tests/gear_hover.py
 from beacon_test import *
 import beacon_test; beacon_test.SIDE_PIN = False                             # the menu folded, as the owner has it
@@ -14,7 +14,7 @@ HIT = "(e => { const [x, y] = " + MID + "(e), h = document.elementFromPoint(x, y
 GEAR = "$('sideStar').querySelector('b')"
 TAB = "[...document.querySelectorAll('#tabs .tab')].find(t => !t.classList.contains('on'))"
 BOX = "(() => { const r = $('side').getBoundingClientRect(); let k = 0; for (let y = r.top + 2; y < r.bottom; y += 6) for (let x = r.left + 2; x < r.right; x += 6) if (document.elementFromPoint(x, y) === $('side')) k++; return k; })()"
-PLATE = "[...document.querySelectorAll('.rd-lab:not(.out, .tmp)')].find(e => e.rdF && !cur.path.endsWith(e.rdF.path))"
+PLATE = "(g => g && g.querySelector('text'))([...rdRows.children].find(g => g.style.display !== 'none' && g.rdF && g.rdF.path !== cur.path))"
 SAME = """(() => { const still = document.createElement('style'), bare = document.createElement('style'), at = () => { const o = []; for (let y = 3; y < innerHeight; y += 6) for (let x = 3; x < innerWidth; x += 6) o.push(document.elementFromPoint(x, y)); return o; };
   still.textContent = '*, *::before, *::after { animation: none !important; transition: none !important; }'; bare.textContent = '* { filter: none !important; }';
   document.head.append(still); const a = at(); document.head.append(bare); const b = at(); bare.remove(); still.remove();
@@ -32,9 +32,9 @@ with browser() as br:
         h = ev(pg, f'[{HIT}({GEAR}), {HIT}({TAB})]'); check(f'«{name}»: nothing lies over the gear and the file tab', h == ['ok', 'ok'], h)
         b = ev(pg, BOX); check(f'«{name}»: the empty box of the folded menu takes no mouse from the fold column and the code', b == 0, b)
         was = ev(pg, 'cur.path'); pg.mouse.click(*ev(pg, f'{MID}({TAB})')); check(f'«{name}»: a click on a tab switches the file', waits(pg, f"cur.path !== '{was}'", 'the other file', 2)); rest()
-        ok = waits(pg, f'!!{PLATE}', 'a plate', 3); h = ok and ev(pg, f'{HIT}({PLATE})'); check(f'«{name}»: nothing lies over the plate of a changed file', h == 'ok', h); was = ev(pg, 'cur.path')
+        ok = waits(pg, f'!!{PLATE}', 'a name', 3); h = ok and ev(pg, f'{HIT}({PLATE})'); check(f'«{name}»: nothing lies over the name of a changed file', h == 'ok', h); was = ev(pg, 'cur.path')
         if ok: pg.mouse.click(*ev(pg, f'{MID}({PLATE})'))
-        check(f'«{name}»: a click on the plate opens its file', waits(pg, f"cur.path !== '{was}'", 'the file of the plate', 2)); rest()
+        check(f'«{name}»: a click on the name opens its file', waits(pg, f"cur.path !== '{was}'", 'the file of the name', 2)); rest()
         check(f'«{name}»: the mouse on the gear unfolds the menu', gear()); rest()
         ev(pg, 'setEdH(EDH.length)'); time.sleep(.4); ev(pg, 'setEdH(0)'); rest(); check(f'«{name}»: and after the full window and back', gear()); rest()
     theme(dust); m = ev(pg, SAME); check('«пыль»: the inversion changes no target of the mouse in the whole window', m == {}, m)

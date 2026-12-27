@@ -59,4 +59,4 @@ function dsDraw(out, t, dt, sv) {
   g.drawArrays(g.POINTS, 0, DS_N); out.drawImage(c, x, y, w, h);
 }
 // the box: how far a speck gets before it fades, to the left and down; rdCol is the colour before the inversion
-const DUST = { fs: DUST_FS, own: 1, realT: 1, light: LIGHTS.dust, rdIn: 1.12, rdCol: '#ffb04a', lamps: { M: '#e8860c', A: '#0fa35a', D: '#d81e3c' }, tagX: 1.55, box: [2.7, .9, .6, 2.7], draw: dsDraw };
+const DUST = { fs: DUST_FS, own: 1, realT: 1, light: LIGHTS.dust, rdCol: '#ffb04a', lamps: { M: '#e8860c', A: '#0fa35a', D: '#d81e3c' }, tagX: 1.55, box: [2.7, .9, .6, 2.7], draw: dsDraw };

@@ -86,4 +86,4 @@ function zkDraw(out, t, dt, sv) {
   glass(ZK_BACK, ZK_BLOCKS.length - ZK_BACK);
   out.drawImage(c, x, y, w, h);
 }
-const ZAKAT = { fs: ZAKAT_FS, own: 1, realT: 1, flat: 1, sharp: 1, gov: false, pics: 'zakat', light: LIGHTS.zakat, disc: 'rgba(217,213,207,.88)', rdIn: 1.12, rdCol: '#ffb04a', lamps: { M: '#e8860c', A: '#0fa35a', D: '#d81e3c' }, tagX: 1.82, bare: [-1.9, .55, 1.75], box: [2.75, 2.3, 2.35, 2.15], px: 2.2e6, draw: zkDraw, saved(sv) { zkAt = zkGlow(sv); } };
+const ZAKAT = { fs: ZAKAT_FS, own: 1, realT: 1, flat: 1, sharp: 1, gov: false, pics: 'zakat', light: LIGHTS.zakat, rdCol: '#ffb04a', lamps: { M: '#e8860c', A: '#0fa35a', D: '#d81e3c' }, tagX: 1.82, bare: [-1.9, .55, 1.75], box: [2.75, 2.3, 2.35, 2.15], px: 2.2e6, draw: zkDraw, saved(sv) { zkAt = zkGlow(sv); } };

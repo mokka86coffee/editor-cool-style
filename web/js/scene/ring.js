@@ -113,4 +113,4 @@ function rgDraw(g, t, dt, sv) {
   g.restore();
 }
 // the box: the plumes of a save reach 2.4 RAD to the left and right; nothing is drawn below the water
-const RING = { fs: RING_FS, own: 1, realT: 1, flat: 1, gov: false, rdIn: 1.12, rdCol: '#e9eefb', tagX: 1.55, box: [2.4, 2.1, 2.4, 1.7], px: 1e6, draw: rgDraw, drop() { rg = null; } };
+const RING = { fs: RING_FS, own: 1, realT: 1, flat: 1, gov: false, rdCol: '#e9eefb', tagX: 1.55, box: [2.4, 2.1, 2.4, 1.7], px: 1e6, draw: rgDraw, drop() { rg = null; } };

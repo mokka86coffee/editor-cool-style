@@ -41,7 +41,7 @@
 | Окно git | `d58` `git_conflicts` `git_screen` `git_screen_slow_fetch` `head_order` |
 | Палитра и поиск | `d22` `d36` `d46` `d50` `d67` `d68` `d70` `d73` `d83` `d87` `d88` `d89` `d91` `def_page` `f9` `octo` `octo_cost` `pocket_def` `pocket_peek` |
 | Live-запуск | `d38` `d116` `live_close` `live_one` `live_steps` `live_ts_go` |
-| Радар | `d107` `radar` `p1` |
+| Радар | `d107` `radar` `radar_stay` |
 | Настройки | `d64` `d101` `no_title` `prefs` |
 | Нижняя полоса | `f17` `f18` `idle_timers` `meets` `strip_net` |
 | Сцена | `beam_swing` `d40` `d56` `dg_box` `f7` `f12` `fl_box` `meter`; картинки «до/после» — `scene_px`, запускается отдельно |
