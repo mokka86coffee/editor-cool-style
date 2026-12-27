@@ -7,8 +7,8 @@
 .rd-row { cursor: var(--mcp); }
 .rd-row :is(.ln, .hit) { fill: none; stroke: none; }
 .rd-row .hit { pointer-events: stroke; }
-.rd-row text { pointer-events: auto; font-family: "Avenir Next", "Helvetica Neue", system-ui, sans-serif; fill: #d5dfdd; paint-order: stroke; stroke: rgba(9,14,16,.78); stroke-width: 3.4px; stroke-linejoin: round; }
-.rd-row .w { fill: #9fb0ae; }
+.rd-row text { pointer-events: auto; font-family: "Avenir Next", "Helvetica Neue", system-ui, sans-serif; font-weight: 600; fill: #d5dfdd; paint-order: stroke; stroke: rgba(9,14,16,.78); stroke-width: 3.4px; stroke-linejoin: round; }
+.rd-row .w { fill: #9fb0ae; font-weight: 400; }
 .rd-row circle { r: 9px; }
 .rd-row:hover text, .rd-row.cur text { fill: #fff; }
 .rd-row.cur circle { r: 15px; }

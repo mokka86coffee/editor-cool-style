@@ -73,7 +73,10 @@ function rdLayout() {
     const files = rd.chg.slice().sort((p, q) => p.path < q.path ? -1 : 1), by1 = new Map();
     for (const f of files) { f.name = f.path.split('/').pop(); by1.set(f.name, [...by1.get(f.name) || [], f]); }
     for (const same of by1.values()) { const d = same.length > 1 ? rdWhere(same) : ['']; same.forEach((f, i) => f.dir = d[i]); }
-    rd.lay = { files };
+    // the shortest labels at the top and at the bottom, the longest in the middle of the column
+    const len = f => f.name.length + f.dir.length, top = [], bot = [];
+    files.sort((p, q) => len(p) - len(q) || (p.path < q.path ? -1 : 1)).forEach((f, i) => i % 2 ? bot.unshift(f) : top.push(f));
+    rd.lay = { files: top.concat(bot) };
   }
   typeof ringName === 'function' && ringName(); rdPaint();
 }
@@ -95,7 +98,7 @@ function rdSprite(c) {
 }
 
 // ---- the picture: where the column stands, its rows, the thumb ----
-const rdWide = (f, sz) => { rdInk.font = sz + 'px ' + RD_FONT; let w = rdInk.measureText(f.name).width; if (f.dir) { rdInk.font = sz * .88 + 'px ' + RD_FONT; w += 5 + rdInk.measureText(f.dir).width; } return w; };
+const rdWide = (f, sz) => { rdInk.font = '600 ' + sz + 'px ' + RD_FONT; let w = rdInk.measureText(f.name).width; if (f.dir) { rdInk.font = sz * .88 + 'px ' + RD_FONT; w += 5 + rdInk.measureText(f.dir).width; } return w; };
 // the items of the bottom row (its own box is wide, tall and mostly empty), in the hero's pixels; the bottom of the free place between x0 and x1
 function rdItems() {
   const o = hero.getBoundingClientRect();

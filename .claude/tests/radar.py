@@ -31,6 +31,8 @@ ROWS = """[...rdRows.children].filter(g => g.style.display !== 'none' && rdList.
   return { p: g.rdF.path, st: g.rdF.st, t: t.textContent, dir: t.querySelector('.w').textContent, x: b.left + b.width / 2, y, on: on.every(Boolean), box: [b.left, b.top, b.right, b.bottom], cur: g.classList.contains('cur'), r: parseFloat(getComputedStyle(g.querySelector('circle')).r) }; })"""
 TAG = "[$('tagS').textContent, $('tagM').textContent, $('coords').textContent]"
 THUMB = "(e => { const b = e.querySelector('.bar').getBoundingClientRect(); return getComputedStyle(e).display === 'none' ? null : [b.left + b.width / 2, b.top + b.height / 2, b.height]; })(rdThumb)"
+# the whole column: by the length of the label, dealt to the top and to the bottom in turn
+ORDER = "(() => { const l = f => f.name.length + f.dir.length, s = rd.chg.slice().sort((p, q) => l(p) - l(q) || (p.path < q.path ? -1 : 1)).map(f => f.path); return s.filter((_, i) => !(i % 2)).concat(s.filter((_, i) => i % 2).reverse()); })()"
 BIN = build()
 with browser() as br:
     # ---- opening time; no changes; not a git folder ----
@@ -40,17 +42,23 @@ with browser() as br:
     srv, pg = fresh(br, repo(5, [])); check('no changes: the quiet line, no rows', waits(pg, "rd.msg === 'изменений нет' && !$('rdPath').hidden", 'quiet line') and not ev(pg, ROWS)); end(srv, pg, 'no changes')
     srv, pg = fresh(br, project({'a.txt': 'x\n'})); check('not a git folder: said so, no rows', waits(pg, "rd.msg === 'папка не под git'", 'quiet line') and not ev(pg, ROWS)); end(srv, pg, 'no git')
 
+    # ---- the short names at the top and the bottom, the long ones in the middle ----
+    ab = {f'{"abcdefghijklmno"[i] * (1 + i * 7 % 15)}.ts': 'x\n' for i in range(15)}; d = project(ab, git=True)
+    for f in ab: open(os.path.join(d, f), 'a').write('// one\n')
+    srv, pg = fresh(br, d); loaded(pg, 15); ln = ev(pg, "[...rdRows.children].filter(g => g.style.display !== 'none').map(g => g.rdF.name.length + g.rdF.dir.length)"); m = ln.index(max(ln)) if ln else 0
+    check('15 files: the labels grow to the middle row and shrink below it', len(ln) == 15 and 5 <= m <= 9 and ln[:m + 1] == sorted(ln[:m + 1]) and ln[m:] == sorted(ln[m:], reverse=True), ln); end(srv, pg, 'lengths')
+
     # ---- 1 to 30 files: a row a file, 15 at most, the thumb only past that; the wheel and the thumb ----
     for n in (1, 6, 15, 17, 30):
         srv, pg = fresh(br, repo(70, list(range(n)))); loaded(pg, n)
         for th in ('планета', 'маяк'):
             theme(pg, th); R = ev(pg, ROWS); what = f'{n} files, «{th}»'
-            check(f'{what}: {min(n, 15)} rows, in the order of the paths', [r['p'] for r in R] == ev(pg, "rd.chg.map(f => f.path).sort()")[:15] and len(R) == min(n, 15), len(R))
+            check(f'{what}: {min(n, 15)} rows, in the order of the column', [r['p'] for r in R] == ev(pg, ORDER)[:15] and len(R) == min(n, 15), len(R))
             check(f'{what}: every row is on top', all(r['on'] for r in R), [r for r in R if not r['on']][:2])
             tb = ev(pg, THUMB); check(f'{what}: the thumb only past 15 files', bool(tb) == (n > 15), tb)
             if n <= 15: continue
             check(f'{what}: the thumb is to the right of the names', tb[0] > max(r['box'][2] for r in R), tb)
-            pg.mouse.move(R[7]['x'], R[7]['y']); pg.mouse.wheel(0, 60); time.sleep(.2); a = ev(pg, 'rd.top'); check(f'{what}: the wheel scrolls', a > 0 and [r['p'] for r in ev(pg, ROWS)] == ev(pg, "rd.chg.map(f => f.path).sort()")[a:a + 15], a)
+            pg.mouse.move(R[7]['x'], R[7]['y']); pg.mouse.wheel(0, 60); time.sleep(.2); a = ev(pg, 'rd.top'); check(f'{what}: the wheel scrolls', a > 0 and [r['p'] for r in ev(pg, ROWS)] == ev(pg, ORDER)[a:a + 15], a)
             check(f'{what}: the caption tells of the file that came under the still pointer', ev(pg, 'rd.hov.path') == ev(pg, ROWS)[7]['p'] and ev(pg, TAG)[1] == ev(pg, 'base(rd.hov.path)'), ev(pg, TAG))
             pg.mouse.wheel(0, 4000); time.sleep(.2); check(f'{what}: the wheel stops at the last file', ev(pg, 'rd.top') == n - 15 and all(r['on'] for r in ev(pg, ROWS)), ev(pg, 'rd.top'))
             tb = ev(pg, THUMB); pg.mouse.move(tb[0], tb[1]); pg.mouse.down(); pg.mouse.move(tb[0] + 40, tb[1] - 400, steps=5); up = ev(pg, 'rd.top')
