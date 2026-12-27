@@ -147,7 +147,7 @@ function rdFill() {
     let sz = Math.min(12.6, st * .74) - 3 * Math.min(1, lat * lat), w = rdWide(f, sz), t = f.name;
     if (w > max) { sz = Math.max(9, sz * max / w); w = rdWide(f, sz); }                 // a name too long for its place: smaller letters, then its end gives way
     while (w > max && t.length > 4) { t = t.slice(0, -1); w = rdWide({ name: t + '…', dir: f.dir }, sz); }
-    name.textContent = t === f.name ? t : t + '…'; dir.textContent = f.dir; text.setAttribute('font-size', sz.toFixed(2)); dir.setAttribute('font-size', (sz * .88).toFixed(2));
+    name.textContent = t === f.name ? t : t + '…'; dir.textContent = f.dir; text.setAttribute('font-size', sz.toFixed(2) + 2); dir.setAttribute('font-size', (sz * .88).toFixed(2));
     const hw = w / 2 + 13, b = Math.min(13, 13 * hw / RAD) + 5 * lat, y = (k + .5) * st + 4, d = v => `M${mid - hw} ${v}Q${mid} ${v + b} ${mid + hw} ${v}`, u = 9.5 / (hw * 2);
     ln.setAttribute('d', d(y)); rdSet(hit, { d: d(y - 4), 'stroke-width': st }); rdSet(g.children[2], { cx: mid - hw + 9.5, cy: y - 4 + 2 * u * (1 - u) * b, fill: `url(#rdDot${f.st})` });
     g.setAttribute('class', 'rd-row ' + f.st); g.rdF = f;
