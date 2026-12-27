@@ -10,11 +10,11 @@ SHOWN = "[...document.querySelectorAll('#ring canvas, #ring .pulse, #ring .glow,
 OWN = "'own' in document.documentElement.dataset"
 ROW = """(() => { const o = hero.getBoundingClientRect(), b = id => { const r = document.getElementById(id).getBoundingClientRect(); return { l: r.left - o.left, r: r.right - o.left, t: r.top - o.top, b: r.bottom - o.top }; };
   return { g: b('gitBtn'), c: b('cmBtn'), t: b('tag'), bx, by, RAD, W }; })()"""
-COUNT = """(() => { const c = window.__n = { gl: 0, fr: 0, arc: 0 }; const d = gl.drawArrays; gl.drawArrays = function () { c.gl++; return d.apply(this, arguments); };
-  const f = drawFrame; drawFrame = function () { c.fr++; return f.apply(this, arguments); }; const a = ownG.arc; ownG.arc = function () { c.arc++; return a.apply(this, arguments); }; return true; })()"""
+COUNT = """(() => { const c = window.__n = { gl: 0, fr: 0, arc: 0, late: 0 }; let pf = Infinity;   /* late: the frames after a lost one while the page holds its rate (holds, stage.js): only there may the object be drawn out of turn */ const d = gl.drawArrays; gl.drawArrays = function () { c.gl++; return d.apply(this, arguments); };
+  const f = drawFrame; drawFrame = function (ms) { c.fr++; if (holds && ms - pf >= 29.9) c.late++; pf = ms; return f.apply(this, arguments); }; const a = ownG.arc; ownG.arc = function () { c.arc++; return a.apply(this, arguments); }; return true; })()"""
 def counted(pg, t=2, asleep=False):
     if asleep: waits(pg, '!running', 'the frame already asked for')            # on a loaded machine it comes late; a scene that does not sleep never stops here
-    ev(pg, "Object.assign(__n, { gl: 0, fr: 0, arc: 0 })"); time.sleep(t); return ev(pg, "({ ...__n })")
+    ev(pg, "Object.assign(__n, { gl: 0, fr: 0, arc: 0, late: 0 })"); time.sleep(t); return ev(pg, "({ ...__n })")
 
 files = {f'src/part{i % 3}/f{i}.ts': f'export const v{i} = {i};\n' for i in range(12)}
 files['src/server/saveFile.ts'] = open(os.path.join(REPO, 'web/js/scene/themes.js')).read()
@@ -55,7 +55,7 @@ with browser() as br:
     wait(pg, 'ownSv(performance.now() / 1000) > 5.2', 'the sparks to calm down', 9)
 
     ev(pg, COUNT); n = counted(pg); print('own_theme: at work, 2 s:', n)
-    check('at work: one shader draw in every second frame, at most 94 sparks', 0 < n['gl'] <= n['fr'] / 2 + 1 and n['arc'] <= 94 * n['gl'], n)
+    check('at work: one shader draw in every second frame, at most 94 sparks', 0 < n['gl'] <= (n['fr'] + n['late']) / 2 + 1 and n['arc'] <= 94 * n['gl'], n)
     ev(pg, 'gitToggle(true)'); time.sleep(.8); a = counted(pg, asleep=True); ev(pg, 'gitToggle(false)'); time.sleep(.8)
     ev(pg, 'setEdH(2)'); time.sleep(.5); b = counted(pg, asleep=True); ev(pg, 'setEdH(0)'); time.sleep(.5)
     ev(pg, 'vis = false'); time.sleep(.3); c = counted(pg, asleep=True); ev(pg, 'vis = true; kick()')
@@ -84,8 +84,8 @@ with browser() as br:
     check('the lights round the ring, no arcs; the row beside it', L['dots'] == L['n'] >= 5 and L['arcs'] == 0 and min(L['d']) >= 1.1 and row_ok(ev(pg, ROW)), L)
     ev(pg, "(() => { const c = __n; c.st = c.gr = 0; const s = ownG.stroke; ownG.stroke = function () { c.st++; return s.apply(this, arguments); }; for (const k of ['createLinearGradient', 'createRadialGradient']) { const f = ownG[k]; ownG[k] = function () { c.gr++; return f.apply(this, arguments); }; } const d = SC().draw; SC().draw = function () { c.dr = (c.dr || 0) + 1; return d.apply(this, arguments); }; return true; })()")
     def rcount(): waits(pg, '!running', 'the frame already asked for'); ev(pg, 'Object.assign(__n, { st: 0, gr: 0, dr: 0 })'); return counted(pg, asleep=True)
-    ev(pg, 'Object.assign(__n, { gl: 0, fr: 0, st: 0, gr: 0, dr: 0 })'); wait(pg, '__n.dr >= 4', 'four frames of the ring', 60); n = ev(pg, '({ ...__n })'); print('own_theme: «кольцо» at work:', n)   # by frames, not by seconds: without a video card its frame takes hundreds of ms
-    check('at work: the background stands still, the ring in every second frame, at most 150 strokes a frame, no new gradients', n['gl'] == 0 and 0 < n['dr'] <= n['fr'] / 2 + 1 and n['st'] <= 150 * n['dr'] and n['gr'] == 0, n)
+    ev(pg, 'Object.assign(__n, { gl: 0, fr: 0, st: 0, gr: 0, dr: 0, late: 0 })'); wait(pg, '__n.dr >= 4', 'four frames of the ring', 60); n = ev(pg, '({ ...__n })'); print('own_theme: «кольцо» at work:', n)   # by frames, not by seconds: without a video card its frame takes hundreds of ms
+    check('at work: the background stands still, the ring in every second frame, at most 150 strokes a frame, no new gradients', n['gl'] == 0 and 0 < n['dr'] <= (n['fr'] + n['late']) / 2 + 1 and n['st'] <= 150 * n['dr'] and n['gr'] == 0, n)
     check('and something is drawn', ev(pg, "(() => { const d = ownG.getImageData(0, 0, ownC.width, ownC.height).data; let k = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 60) k++; return k; })()") > 2000)
     type_text(pg, '// ring\n', False); save(pg); sv = ev(pg, 'ownSv(performance.now() / 1000)'); check('a save: the pulse runs', 0 <= sv < 6, sv)
     q0 = ev(pg, "[glScale, sessionStorage.getItem('beacon-q')]")

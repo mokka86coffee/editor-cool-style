@@ -89,9 +89,9 @@ with browser() as br:
     check('a save: the dust is gathered, the lost half is dark again', ok and sum(b) < sum(a) - 150, (a, b))
     check('and is loose again 13 s later', ev(pg, 'dsGather(4) === 1 && dsGather(13.5) === 0 && dsGather(-1) === 0'))
 
-    ev(pg, "(() => { const c = window.__n = { gl: 0, fr: 0, ds: 0 }, d = gl.drawArrays, f = drawFrame, s = SC().draw; gl.drawArrays = function () { c.gl++; return d.apply(this, arguments); }; drawFrame = function () { c.fr++; return f.apply(this, arguments); }; SC().draw = function () { c.ds++; return s.apply(this, arguments); }; return true; })()")
-    def quiet(): waits(pg, '!running', 'the frame already asked for'); ev(pg, 'Object.assign(__n, { gl: 0, fr: 0, ds: 0 })'); time.sleep(2); return ev(pg, '({ ...__n })')
-    time.sleep(2); n = ev(pg, '({ ...__n })'); check('at work: one draw of each in every second frame', 0 < n['ds'] == n['gl'] <= n['fr'] / 2 + 1, n)
+    ev(pg, "(() => { let pf = Infinity; const c = window.__n = { gl: 0, fr: 0, ds: 0, late: 0 }, d = gl.drawArrays, f = drawFrame, s = SC().draw; gl.drawArrays = function () { c.gl++; return d.apply(this, arguments); }; drawFrame = function (ms) { c.fr++; if (holds && ms - pf >= 29.9) c.late++; pf = ms; return f.apply(this, arguments); }; SC().draw = function () { c.ds++; return s.apply(this, arguments); }; return true; })()")
+    def quiet(): waits(pg, '!running', 'the frame already asked for'); ev(pg, 'Object.assign(__n, { gl: 0, fr: 0, ds: 0, late: 0 })'); time.sleep(2); return ev(pg, '({ ...__n })')
+    time.sleep(2); n = ev(pg, '({ ...__n })'); check('at work: one draw of each in every second frame', 0 < n['ds'] == n['gl'] <= (n['fr'] + n['late']) / 2 + 1, n)
     ev(pg, 'gitToggle(true)'); time.sleep(.8); a = quiet(); ev(pg, 'gitToggle(false)'); time.sleep(.8)
     ev(pg, 'setEdH(EDH.length)'); time.sleep(.5); b = quiet(); ev(pg, 'setEdH(0)'); time.sleep(.5)
     check('the scene is not seen: no frames, no draws', all(v == 0 for x in (a, b) for v in x.values()), (a, b))

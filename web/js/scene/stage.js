@@ -165,28 +165,32 @@ function build() {
   buildDigits(); lastT = 0;
   drawFrame(performance.now());
 }
-let lastT = 0, odd = false, fpsN = 0, fpsT = 0, slow = 0, energy = 0, clock = 0, glowE = -1;   // energy: 0 calm … 1 typing hard
+let lastT = 0, odd = false, oddT = 0, holds = false, fpsN = 0, fpsT = 0, slow = 0, energy = 0, clock = 0, glowE = -1;   // energy: 0 calm … 1 typing hard
 // lightning for the storm scene: a strike every 7-20 seconds, two quick flickers and a fade; the code brightens with it
 function boltFlash(t) {
   if (t > bolt.at + 1.2) { bolt.at = t + 7 + Math.random() * 13; bolt.seed = Math.random(); }
   const d = t - bolt.at; return d < 0 ? 0 : d < .09 ? 1 : d < .16 ? .25 : d < .26 ? .9 : Math.exp(-(d - .26) * 5.5) * .8;
 }
-function drawFrame(ms) {                                   // per frame: only the shader (every second frame) and a few patched words
+function drawFrame(ms) {                                   // per frame: only the shader (every second frame, and at once after a lost one) and a few patched words
   const t = ms / 1000, dt = Math.min(.05, lastT ? t - lastT : 0); lastT = t; odd = !odd;
+  // a frame was lost since the last draw (oddT): draw now and leave out the next one. It only adds a draw, parity stays the rule: 120 Hz keeps its 60 draws a second. Not where the
+  // page does not hold its frame rate (holds, set by the governor below): there every frame would be late and the card would get twice the work
+  if (!odd && holds && t - oddT >= .03) odd = true;
+  const step = Math.min(.1, Math.max(0, t - oddT)); if (odd) oddT = t;                      // step: from draw to draw, for what moves only in the frames that draw
   energy = Math.max(0, energy - dt * .5); clock += dt * (1 + energy * 2.4);                 // the matter flows faster while you type and settles when you stop
   const zap = scene === 'storm' && !still ? boltFlash(t) : 0; if (zap !== boltF) { boltF = zap; document.getElementById('hl').style.filter = zap > .02 ? `brightness(${(1 + zap * .2).toFixed(2)})` : ''; }
   if (gl && prog && (odd || still || zap > 0)) { const S = SC(); if (S.own) { gl.uniform1f(uV, ownSv(t)); ownTick(t); } gl.uniform1f(uT, still ? 40 : S.realT ? t : clock); gl.uniform1f(uE, energy); gl.uniform1f(uF, zap); gl.uniform1f(uL, bolt.seed); if (!S.flat || glDirty) { glDirty = false; if (S.ground) glGround(S); if (S.pre) S.pre(); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } }
   if (Math.abs(energy - glowE) > .02) { glowE = energy; const g = ringEl.querySelector('.glow'); if (g) { g.style.transform = `scale(${1 + energy * .55})`; g.style.filter = energy > .02 ? `brightness(${1 + energy * .6})` : ''; } }
   // governor: if the page cannot hold its frame rate, render the matter a step smaller (it is stretched back, only a little softer)
-  fpsN++; if (t - fpsT > 2.5) { const fps = fpsN / (t - fpsT); fpsN = 0; fpsT = t; if (!still && dt > 0 && fps < 44 && SC().gov !== false && glScale > .5 && ++slow >= 2) { slow = 0; glScale = Math.max(.5, glScale - .13); try { sessionStorage.setItem('beacon-q', glScale); } catch (e) {} sizeGL(); } else if (fps >= 44) slow = 0; }
+  fpsN++; if (t - fpsT > 2.5) { const fps = fpsN / (t - fpsT); fpsN = 0; fpsT = t; holds = fps >= 44; if (!still && dt > 0 && fps < 44 && SC().gov !== false && glScale > .5 && ++slow >= 2) { slow = 0; glScale = Math.max(.5, glScale - .13); try { sessionStorage.setItem('beacon-q', glScale); } catch (e) {} sizeGL(); } else if (fps >= 44) slow = 0; }
   if (!still) runDigits(t, dt, hud);
   typeof fxTick === 'function' && fxTick(t, dt);                                         // sparks and the screensaver, only while alive (scene/fx.js)
   typeof ocTick === 'function' && ocTick(t, dt);                                         // the octopus tree, nothing while closed (tools/octo.js)
   if (!still && strands.length && odd) {                                                  // light running along the bundle
     fl.clearRect(flBox[0], flBox[1], flBox[2], flBox[3]); fl.globalCompositeOperation = inkMix(); const fc = ink('220,232,255');
-    flowT += dt * 2 * (1 + energy * 3); while (flowT > .075) { flowT -= .075; flow.push({ c: strands[(Math.random() * strands.length) | 0], t: 0, v: (.36 + Math.random() * .42) * (1 + energy * .9) }); }
+    flowT += step * (1 + energy * 3); while (flowT > .075) { flowT -= .075; flow.push({ c: strands[(Math.random() * strands.length) | 0], t: 0, v: (.36 + Math.random() * .42) * (1 + energy * .9) }); }
     for (let i = flow.length - 1; i >= 0; i--) {
-      const p = flow[i]; p.t += p.v * dt * 2; if (p.t >= 1) { flow.splice(i, 1); continue; }
+      const p = flow[i]; p.t += p.v * step; if (p.t >= 1) { flow.splice(i, 1); continue; }
       for (let j = 0; j < 4; j++) { const q = strandPt(p.c, Math.max(0, p.t - j * .013)); fl.fillStyle = `rgba(${fc},${(.9 - j * .22) * Math.min(1, p.t * 6)})`; fl.beginPath(); fl.arc(q[0], q[1], 1.4 - j * .25, 0, 6.283); fl.fill(); }
     }
     fl.globalCompositeOperation = 'source-over';

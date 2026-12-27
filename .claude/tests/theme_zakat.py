@@ -59,9 +59,9 @@ with browser() as br:
     check('the glow: full in 1.4 s, gone after 13 s', g['v'][:2] == [0, 0] and 0 < g['v'][2] < 1 and g['v'][3:] == [1, 1, 0], g)
     check('a second save goes on from the glow there was', g['w'] == [1, 1, 1] and 0 < g['q'][0] < 1 and abs(g['q'][0] - g['q'][1]) < 1e-9, g)
 
-    ev(pg, "(() => { const c = window.__n = { gl: 0, fr: 0, ob: 0 }, d = gl.drawArrays, f = drawFrame, g = ownGl.g, s = g.drawArrays, o = SC().draw; gl.drawArrays = function () { c.gl++; return d.apply(this, arguments); }; drawFrame = function () { c.fr++; return f.apply(this, arguments); }; g.drawArrays = function () { c.ob++; return s.apply(this, arguments); }; return true; })()")
-    zero = lambda: ev(pg, '(Object.assign(__n, { gl: 0, fr: 0, ob: 0 }), 0)')
-    time.sleep(.5); zero(); time.sleep(2); n = ev(pg, '({ ...__n })'); check('at rest: the sky is not drawn again, the object by seven calls in every second frame', n['gl'] == 0 and 0 < n['ob'] <= 7 * (n['fr'] / 2 + 1), n)
+    ev(pg, "(() => { let pf = Infinity; const c = window.__n = { gl: 0, fr: 0, ob: 0, late: 0 }, d = gl.drawArrays, f = drawFrame, g = ownGl.g, s = g.drawArrays, o = SC().draw; gl.drawArrays = function () { c.gl++; return d.apply(this, arguments); }; drawFrame = function (ms) { c.fr++; if (holds && ms - pf >= 29.9) c.late++; pf = ms; return f.apply(this, arguments); }; g.drawArrays = function () { c.ob++; return s.apply(this, arguments); }; return true; })()")
+    zero = lambda: ev(pg, '(Object.assign(__n, { gl: 0, fr: 0, ob: 0, late: 0 }), 0)')
+    time.sleep(.5); zero(); time.sleep(2); n = ev(pg, '({ ...__n })'); check('at rest: the sky is not drawn again, the object by seven calls in every second frame', n['gl'] == 0 and 0 < n['ob'] <= 7 * ((n['fr'] + n['late']) / 2 + 1), n)
     type_text(pg, '// one\n', False); save(pg); ok = waits(pg, 'zkGlow(ownSv(performance.now() / 1000)) === 1', 'the glow', 6); n = ev(pg, '__n.gl'); check('a save in the editor: the sky is drawn while the sun burns up', ok and n > 0, n)
     time.sleep(.3); zero(); time.sleep(1); held = ev(pg, '__n.gl'); check('the sun at its brightest: not drawn again', held == 0, held)
     waits(pg, 'ownSv(performance.now() / 1000) > 13.2 || ownSv(performance.now() / 1000) < 0', 'the end of it', 16); time.sleep(.3); n = ev(pg, '__n.gl'); zero(); time.sleep(1); m = ev(pg, '__n.gl'); check('it fades and by the 14th second stands still again', n > 10 and m == 0, (n, m))
