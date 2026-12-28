@@ -23,7 +23,7 @@ function mapMarkColours() {                     // the colours of the gutter's m
   return { add: probe('l ma', null, '::before', '#5fd38a'), chg: probe('l mm', null, '::before', '#e0b34f'), del: probe('l', 's', null, '#ff6b5c') };
 }
 function mapHits() {                                                                       // the search window's matches, while it searches this file
-  if (!cur || $('peek').hidden || pk.scope !== 'file' || !pk.hits.length || pk.hits[0].path !== cur.path) return null;
+  if (!cur || !pkOn() || pk.scope !== 'file' || !pk.hits.length || pk.hits[0].path !== cur.path) return null;
   return pk.hits;
 }
 // per line: the length without the indentation and the indentation in columns. Counted from `starts`, reading only the leading blanks of each line

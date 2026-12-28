@@ -18,7 +18,7 @@ function rvMarkAt(e) {                                     // the stretch under 
 }
 function rvOpen(h) {
   if (toolStop(false, true) || !cur || typeof cur.head !== 'string') return;
-  clearTimeout(rv.t); rv.busy = false; if (!$('peek').hidden) peekClose(); dfClose();
+  clearTimeout(rv.t); rv.busy = false; if (pkOn()) peekClose(); dfClose();
   const d = cur, A = d.head.split('\n'), v = ta.value, B = v.split('\n'), L = lang, el = $('rv'), code = $('rvCode');
   rv.d = d; rv.h = h; rv.v = v; rv.head = d.head; el.classList.remove('done'); el.hidden = false;
   const text = (l, st, Lg) => l.length > 600 ? esc(l.slice(0, 600)) + '…' : paint(l, st, Lg) || ' ';

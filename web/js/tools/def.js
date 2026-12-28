@@ -36,7 +36,7 @@ async function defOpen() {
   if (seq !== df.seq || cur !== d) return;
   df.wait = 0;
   if (r.decl) return peekOpen('proj', true);                                               // the declaration itself was clicked: where it is used
-  df.name = n.name; df.at = n; df.defs = r.defs || []; df.more = !!r.more; df.pkg = r.pkg || ''; df.i = 0; if (!$('peek').hidden) peekClose(); dfPaint();
+  df.name = n.name; df.at = n; df.defs = r.defs || []; df.more = !!r.more; df.pkg = r.pkg || ''; df.i = 0; if (pkOn()) peekClose(); dfPaint();
 }
 function dfPaint() {
   const el = $('df'), code = $('dfCode'), b = df.defs[df.i], many = df.defs.length > 1; el.hidden = false;

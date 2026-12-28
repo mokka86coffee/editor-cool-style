@@ -128,7 +128,7 @@ addEventListener('keydown', e => {
   else if (e.altKey && !mod && e.code === 'KeyM') { e.preventDefault(); wOpen($('wPop').dataset.m === 'meet' && !$('wPop').hidden ? '' : 'meet'); }
   else if (mod && !e.altKey && e.code === 'KeyS') { e.preventDefault(); save(); }
   else if (mod && !e.altKey && e.code === 'KeyF') { e.preventDefault(); peekOpen(e.shiftKey ? 'proj' : 'file'); }
-  else if (e.key === 'Escape' && !$('peek').hidden && !gitOpen && $('pal').hidden) { e.preventDefault(); peekClose(); }
+  else if (e.key === 'Escape' && pkOn() && !gitOpen && $('pal').hidden) { e.preventDefault(); peekClose(); }
   else if (mod && !e.altKey && e.code === 'KeyP') { e.preventDefault(); palette(!$('pal').hidden && palMode === 'tree' ? false : 'tree'); }
   else if (e.altKey && !mod && e.code === 'KeyO') { e.preventDefault(); palette(!$('pal').hidden && palMode === 'dirs' ? false : 'dirs'); }   // the folder picker
   else if (e.altKey && !mod && e.code === 'KeyW') { e.preventDefault(); closeDoc(cur); }

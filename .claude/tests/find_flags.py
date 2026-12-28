@@ -5,7 +5,7 @@ from beacon_test import *
 
 A = 'const name = 1;\nconst nameFrom = 2;\nconst Name = 3;\nconst ringName = 4;\nconst last = name + nameFrom;\nимя имяДлинное\nfoo(bar) a{b}\n'
 FILES = {'a.ts': A, 'b.ts': A.replace('\n', '\r\n')}
-HITS = "pk.hits.map(h => h.path + ':' + h.line + ':' + h.text.slice(h.at, h.at + h.n)).sort()"
+HITS = "pk.hits.flatMap(h => (h.m || [[h.at, h.at + h.n]]).map(([a, b]) => h.path + ':' + h.line + ':' + (h.m ? ta.value.split('\\n')[h.line - 1] : h.text).slice(a, b))).sort()"   # in the file an entry is a line with all its places
 def flags(pg, want):
     for k in ('aa', 'ab', 're'):
         if ev(pg, f"!!pk.how.{k}") != (k in want): pg.click(f'#pkHow [data-how="{k}"]')
@@ -29,12 +29,12 @@ with browser() as br:
         got = look(pg, q, how); check(f'file: {q} [{how}]', lines(got) == want, got)
     check('file: the whole match is marked', look(pg, 'name\\w+', 're aa') == ['a.ts:2:nameFrom', 'a.ts:5:nameFrom'])
     flags(pg, []); pg.fill('#pkIn', 'name'); n = ev(pg, "pk.hits.length"); pg.click('#pkHow [data-how="ab"]')
-    check('a click: the results are new at once, the focus is in the field', n == 6 and ev(pg, "pk.hits.length") == 3 and ev(pg, "document.activeElement.id") == 'pkIn' and '1 из 3' in ev(pg, "$('pkCount').textContent"))
+    check('a click: the results are new at once, the focus is in the field', n == 5 and ev(pg, "pk.hits.length") == 3 and ev(pg, "document.activeElement.id") == 'pkIn' and '1 из 3' in ev(pg, "$('pkCount').textContent"))
     WRONG = "[pk.hits.length, $('pkIn').getAttribute('aria-invalid'), $('pkList').textContent + $('pkCount').textContent, $('peek').classList.contains('bad')]"
-    TIP = "$('pkTip').textContent"; check('the line below, the mouse on the switch: what a click does and the numbers', ev(pg, TIP) == 'слово целикомвыключить: 3 → 6', ev(pg, TIP))
+    TIP = "$('pkTip').textContent"; check('the line below, the mouse on the switch: what a click does and the numbers', ev(pg, TIP) == 'слово целикомвыключить: 3 → 5', ev(pg, TIP))
     pg.hover('#pkHow [data-how="aa"]'); check('another switch', ev(pg, TIP) == 'учитывать регистрвключить: 3 → 2', ev(pg, TIP))
     look(pg, 'name', 'aa ab'); pg.hover('#pkPrev'); check('no mouse on them: the names of those that are on', ev(pg, TIP) == 'учитывать регистр · слово целиком', ev(pg, TIP))
-    look(pg, 'na(me', 're'); check('file: a wrong pattern: nothing found, the field is marked', ev(pg, WRONG) == [0, 'true', 'ошибка в выражении', True], ev(pg, WRONG))
+    look(pg, 'na(me', 're'); check('file: a wrong pattern: nothing found, the field is marked', ev(pg, WRONG) == [0, 'true', 'в выражении ошибкаошибка', True], ev(pg, WRONG))
     for q in ('(?U)name', '[[:^alpha:]]x', '[[:nope:]]', 'a(?i)b'):
         look(pg, q, 're'); check(f'file: {q}: not translated, a wrong pattern', ev(pg, WRONG)[:2] == [0, 'true'], ev(pg, WRONG))
     flags(pg, []); check('the pattern switched off: the mark is gone', ev(pg, "$('pkIn').getAttribute('aria-invalid')") == 'false')

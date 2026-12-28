@@ -85,6 +85,7 @@
 | дерево-осьминог Cmd+G / Ctrl+G (`typing.js`, в т. ч. из поля `ocIn`; Cmd/Ctrl+O не наша, её берёт браузер) (`oc`, `ocOpen`/`ocClose`, `ocLevel` — раскладка уровня, `ocPlace` — два полукруга: папки слева, файлы справа, `ocLabels` — кольца-монограммы и имена в DOM один раз на уровень, `ocNav` — стрелки, `ocDraw` — canvas: лучи и тело из кэша, `ocTick` из `drawFrame`; данные `tree` палитры и `rd.chg` радара) | `js/tools/octo.js`, `css/tools/octo.css` |
 | Live | `js/tools/live.js` |
 | окно поиска (в файле, по проекту); переключатели `peekHow`, `peekFile`, `peekRx`; тест `.claude/tests/find_flags.py` | `js/tools/peek.js` |
+| вид «нити» поиска в файле (D496): `thrGeo`, `thrRows`, `thrFan`; размер запроса `--find-fs`; тесты `find_threads.py`, `find_look.py` | `js/tools/find-threads.js`, `css/tools/find.css` |
 | Cmd/Ctrl+клик, Cmd/Ctrl+B, F12 (`defOpen`) | `js/tools/def.js` |
 | фрейм экрана git, текущая ветка под GIT | `js/tools/git.js` |
 | терминал | `js/tools/terminal.js` |

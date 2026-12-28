@@ -17,7 +17,7 @@ let dgPick = false;                                                             
 let dgOn = null, dgIn = null, dgHeld = null, dgPin = null;                                  // dgOn: what is shown, {m, list: the errors in its window} or {items, i: the open phrase, ty, till}, with {doc, by, edit}; dgIn: the error the mouse is on, in the code or by its text; dgHeld: put away by a key or a click, quiet till the mouse leaves its place; dgPin: the error chosen by a click on its phrase, its window stays till he goes on
 
 function dgDotSync() {                                                                     // after each draw(): the count; one comparison when nothing changed
-  const dg = cur && cur.dg, list = dgList(dg), f = dgFresh, now = f && f === dg && dg.edit < 0 && !cur.dirty && !gitOpen && $('pal').hidden && $('peek').hidden; dgFresh = null;
+  const dg = cur && cur.dg, list = dgList(dg), f = dgFresh, now = f && f === dg && dg.edit < 0 && !cur.dirty && !gitOpen && $('pal').hidden && !pkOn(); dgFresh = null;
   if (cur !== dgDoc) { dgDoc = cur; dgActs++; }
   if (dgGreen !== dg) dgGreen = null;                                                        // another file, another save
   if (now && !dg.by && !matchMedia('(prefers-reduced-motion: reduce)').matches) dgGreen = dg;

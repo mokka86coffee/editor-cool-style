@@ -1,0 +1,36 @@
+/* The search in a file, «нити» (the owner's mockup, D496). The numbers are the mockup's; the places (--y0, --fl, --fw, --lx, --lw, --cl) come from thrGeo in js/tools/find-threads.js */
+:root { --find-fs: 24px;   /* the size of the letters of the query: the one place to change it */
+  --find-ff: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+#pkFan, #pkWay, #pkDot { display: none; }
+#peek.thr { --rows: 17; height: calc(var(--rows) * 25px + 95px); padding: 0; background: rgba(10,15,20,.965); }
+#peek.thr :is(#pkFan, #pkWay) { display: block; position: absolute; inset: 0 auto auto 0; pointer-events: none; color: rgb(190,214,220); }
+#peek.thr #pkDot { display: block; position: absolute; left: calc(var(--fl) + var(--fw) + 2px - 24px); top: calc(var(--y0) - 24px); width: 48px; height: 48px; pointer-events: none;
+  background: radial-gradient(circle, var(--hot) 3.1px, transparent 3.7px), radial-gradient(circle closest-side, color-mix(in srgb, var(--hot) 50%, transparent), transparent); }
+#peek.thr:has(.pr.none) #pkDot { display: none; }
+#peek.thr :is(.pk-bar, .pk-body) { display: contents; } #peek.thr :is(.dots i, .pk-foot) { display: none; } #peek.thr .dots { position: absolute; left: 14px; top: 14px; z-index: 1; }
+/* the field: the caption over it, the switches and the counter under it */
+#peek.thr .pk-top { display: block; position: absolute; left: var(--fl); top: calc(var(--y0) - 51px); width: var(--fw); min-width: 0; height: 52px; padding: 0; }   /* min-width: the head of a pocket card (pocket.css) has the same class */
+#peek.thr .pk-top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: linear-gradient(90deg, rgba(190,214,220,.12), color-mix(in srgb, var(--hot) 90%, transparent)); }
+#peek.thr #pkScope { position: absolute; left: 0; top: -30px; font: 400 12px/20px var(--caps); letter-spacing: .24em; }
+#peek.thr #pkIn { display: block; width: 100%; height: 52px; padding: 0; font: 400 var(--find-fs)/52px var(--find-ff); letter-spacing: .03em; color: #f4f9fa; caret-color: var(--hot); }
+#peek.thr #pkHow { position: absolute; left: -10px; top: 62px; } #peek.thr #pkHow button { width: 56px; } #peek.thr #pkHow svg { margin-left: -1px; } #peek.thr #pkHow path { fill: none; }
+#peek.thr #pkCount { position: absolute; left: var(--fl); width: var(--fw); top: calc(var(--y0) + 21px); text-align: right; font: 400 13px/20px var(--find-ff); letter-spacing: 0; text-transform: none; color: #7f96a0; pointer-events: none; }
+#peek.thr #pkCount b { font-weight: 400; color: #f4f9fa; }
+#peek.thr #pkTip { position: absolute; left: var(--fl); width: var(--fw); top: calc(var(--y0) + 57px); height: auto; margin: 0; flex-wrap: wrap; justify-content: flex-start; } #peek.thr #pkTip:not(.over) { visibility: hidden; }   /* D495: only with the mouse on a switch */
+/* the found lines */
+#peek.thr #pkList { position: absolute; left: calc(var(--lx) - 12px); top: 0; width: calc(var(--lw) + 12px); height: 100%; overflow: visible; font: 400 13.5px/20px var(--find-ff); letter-spacing: 0; }
+#peek.thr .pr { position: absolute; width: var(--lw); height: 30px; align-items: center; gap: 16px; padding: 0; white-space: pre; color: #7f96a0; } #peek.thr .pr::before { content: none; }
+#peek.thr .pr .w { width: 34px; max-width: none; text-align: right; font-size: 12px; } #peek.thr .pr .w u { color: #566b75; } #peek.thr .pr .x { padding: 3px 0; }
+#peek.thr .pr .x b { color: #b4c6ce; font-weight: 600; } html:not([data-light]) #peek.thr :is(#pkPrev, .pr .x b) { text-shadow: none; } #peek.thr .pr:is(:hover, .on) { color: #b4c6ce; } #peek.thr .pr:hover .x b { color: #f4f9fa; } #peek.thr .pr.on :is(.w u, .x b) { color: var(--hot); }
+#peek.thr .pr.none { left: 50%; top: 50%; width: auto; height: auto; transform: translateX(-50%); font: 300 24px/32px var(--caps); color: #7f96a0; }
+#peek.thr #pkList:has(.none) { left: 0; width: 100%; pointer-events: none; }
+/* the code and its path */
+#peek.thr #pkPrev { position: absolute; left: var(--cl); right: 20px; top: calc(var(--y0) + 17.5px - var(--rows) * 12.5px); height: calc(var(--rows) * 25px); padding: 0; border: 0; overscroll-behavior: contain; font: 400 13.5px/25px var(--find-ff); letter-spacing: 0; tab-size: 2; color: #b4c6ce;
+  -webkit-mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent); }
+#peek.thr #pkPrev .q { height: 25px; padding-left: 66px; } #peek.thr #pkPrev .q.hit { color: #b4c6ce; } #peek.thr #pkPrev .q::before { width: 44px; font-size: 12px; color: #566b75; } #peek.thr #pkPrev .q.hit::before { color: var(--hot); }
+#peek.thr #pkPrev .q.hit::after { left: 8px; right: auto; width: 460px; bottom: 0; height: 1.2px; background: linear-gradient(90deg, color-mix(in srgb, var(--hot) 80%, transparent), transparent); }
+#peek.thr #pkPrev mark { background: none; color: #f4f9fa; font-weight: 600; } #peek.thr #pkPrev .hit mark { color: var(--hot); }
+#peek.thr #pkPath { position: absolute; left: calc(var(--cl) + 68px); right: 20px; top: calc(var(--y0) - 17.5px - var(--rows) * 12.5px); text-align: left; font: 400 12.5px/20px var(--find-ff); letter-spacing: 0; color: #7f96a0; } #peek.thr #pkPath b { font-weight: 400; color: #f4f9fa; }
+#peek.thr.nocode :is(#pkPrev, #pkPath, #pkWay) { display: none; }
+@media (max-height: 860px) { #peek.thr { --rows: 13; } }
+@media (max-height: 700px) { #peek.thr { --rows: 9; } }

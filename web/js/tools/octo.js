@@ -272,7 +272,7 @@ function ocTick(t) {
 // ---- open, close, move ----
 function ocOpen() {
   if (toolStop(false, true)) return;                                                       // offline, away, under the session card
-  palette(false); if (!$('peek').hidden) peekClose();
+  palette(false); if (pkOn()) peekClose();
   oc.on = true; $('oc').hidden = false; oc.q = ''; oc.gs = []; oc.dir = cur ? dirOf(cur.path) : '';
   ocFonts(); ocStatus(); ocLevel(); $('ocIn').value = ''; $('ocIn').focus({ preventScroll: true });
   if (online && !away) treeLoad().then(() => { if (oc.on) ocRenew(); }).catch(() => {});
