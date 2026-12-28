@@ -47,7 +47,11 @@ with browser() as br:
     near = ev(pg, "[...$('lightCss').sheet.cssRules].filter(r => /22, 18, 10/.test(r.cssText)).length"); check('no ground of «оригами» in its twins', near == 0, near)
     halo = ev(pg, "(() => { const s = getComputedStyle(document.querySelector('#ringName text')); return [s.paintOrder.split(' ')[0], s.stroke, parseFloat(s.strokeWidth) >= 3]; })()"); check('the name along the ring has an edge of the paper under its letters', halo[0] == 'stroke' and halo[2] and all(abs(v - m) <= 4 for v, m in zip(map(int, re.findall(r'\d+', halo[1])), (45, 41, 35))), halo)
 
-    PTS = '[[.13, -.24], [.6, .3], [-1.6, .9], [1.10, .5]]'
+    # D494: the object is three quarters of its first size round the same point, the name and the buttons stay. The ring is the brightest green on the line up from the centre, .98 of the object's radius
+    ys = [.5 + i * .005 for i in range(121)]; up = ev(pg, SKY + f'(-1, {[[0, y] for y in ys]})'); top = ys[max(range(121), key=lambda i: up[i][1])]
+    size = ev(pg, "[ownBox[2] / RAD, (bx - ownBox[0]) / RAD, ...SC().bare, (parseFloat($('gitBtn').style.left) - bx) / RAD]")
+    check('the object: the ring, the box and the bare place are of .75, the buttons where they were', abs(top - .98 * .75) < .012 and all(abs(a - b) < .015 for a, b in zip(size, (5.1 * .75, 2.75 * .75, -1.9 * .75, .55 * .75, 1.75 * .75, 1.82))), (top, size))
+    PTS = '[[.10, -.18], [.45, .22], [-1.6, .9], [.82, .38]]'
     a, b = ev(pg, SKY + f'(-1, {PTS})'), ev(pg, SKY + f'(3, {PTS})')
     check('the sun, the sky in the ring and the paper round it', a[0][0] > 245 and a[0][1] > 200 and a[1][0] - a[1][2] > 50 and max(a[2]) - min(a[2]) < 30 and min(a[2]) > 180, a)
     far = ev(pg, SKY + '(-1, [[0, 3], [-2.4, 1.6], [2.9, 1.6]])'); check('the paper away from the scene is that of the mock-up, #d9d5cf', all(abs(v - m) <= 10 for c in far for v, m in zip(c, (217, 213, 207))), far)
@@ -81,7 +85,7 @@ with browser() as br:
     ev(pg, 'setTheme(THEMES.length - 1)'); time.sleep(.4); og = ev(pg, "[scene, getComputedStyle(hero).backgroundColor, picsOf, picsGot, $('lightCss').textContent.includes('168,67,16')]")
     check('to «оригами»: its own colours, the pictures let go', og == ['origami', 'rgb(237, 231, 221)', '', None, False], og)
     # one picture does not come: the paper, no sun, no error
-    ev(pg, "(PICS.zakat.push('nope'), setTheme(12), true)"); time.sleep(1); p = ev(pg, SKY + '(3, [[.13, -.24], [.6, .3], [-1.6, .9]])')
+    ev(pg, "(PICS.zakat.push('nope'), setTheme(12), true)"); time.sleep(1); p = ev(pg, SKY + '(3, [[.10, -.18], [.45, .22], [-1.6, .9]])')
     check('a picture did not come: plain paper, after a save too', ev(pg, "scene === 'zakat' && picsGot === null") and all(max(c) - min(c) < 30 and min(c) > 180 for c in p) and ev(pg, INK) == 0, p)
     pg.reload(); ready(pg); check('after a reload: «закат» from the start', waits(pg, f"scene === 'zakat' && picsGot && ownGl && {LIGHT} && {INK} > .3", 'the town', 8))
     ev(pg, 'setTheme(0)'); time.sleep(.4); left = ev(pg, "[...document.documentElement.style].filter(k => k.startsWith('--lt-'))")

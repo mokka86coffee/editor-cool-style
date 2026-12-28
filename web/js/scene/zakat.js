@@ -2,12 +2,13 @@
 // ---- «закат»: the third light theme. The evening sun in a golden ring behind a town, clouds and 24 blocks of frosted glass; a save makes the sun burn up, the clouds part, the glasses move away from
 // the town, and in 13 seconds all is back ----
 // Loaded before scenes.js, after light.js (its colours), planet.js (the noise) and origami.js (the haze, ogEase). The clouds, the town and what is seen through the glass are pictures (pics.js):
-// till they come, or if they do not, there is only the paper. Lengths are in radii of the ring (RAD), y up
+// till they come, or if they do not, there is only the paper. Lengths are in radii of its ring, RAD * ZK_K, y up
+const ZK_K = .75;                                                              // the size of the object: its ring to RAD, by which the page puts the name along the circle, the buttons and the other themes' objects (D494: it was 1)
 const ZK_BG = 'vec3(.8510,.8353,.8118)', ZK_HAZE = hazeOf(ZK_BG);
 // the wall, the sky, the sun and the ring do not move: drawn once after a layout and again only while the glow changes. V is not the time here but the glow, 0…1 (zkDraw gives it); -1: no pictures, the paper alone
 const ZAKAT_FS = OWN_NOISE + ZK_HAZE + `
 const float A=.98;                                              // the radius of the ring
-void main(){ vec2 q=(gl_FragCoord.xy-B*R)/R.y/Q, p=q*.185; float d=length(q), g=max(V,0.), fl=1.+g*.7; vec3 bg=${ZK_BG}, c=mix(bg*1.06,bg*vec3(.80,.80,.81),smoothstep(.25,1.35,length(p-.10))); c+=(fb3((p+vec2(.128,-.2))*2.)-.5)*.015;
+void main(){ vec2 q=(gl_FragCoord.xy-B*R)/R.y/(Q*${ZK_K}), p=q*${.185 * ZK_K}; float d=length(q), g=max(V,0.), fl=1.+g*.7; vec3 bg=${ZK_BG}, c=mix(bg*1.06,bg*vec3(.80,.80,.81),smoothstep(.25,1.35,length(p-.10))); c+=(fb3((p+vec2(.128,-.2))*2.)-.5)*.015;
   if(V>-.5){ vec2 S=vec2(.13,-.24); float sd=length((q-S)*vec2(1.,1.1)), up=smoothstep(-.75,.0,q.y), out1=step(A,d)*up;
     c=mix(c,vec3(1.,.63,.27),exp(-max(0.,d-A)*2.7)*.50*out1*min(1.3,fl)); c=mix(c,vec3(1.,.55,.16),exp(-max(0.,d-A)*11.)*.74*out1);
     c*=1.-.40*exp(-pow(abs(q.x+.12)/1.45,2.)-pow(abs(q.y+1.12)/.52,2.))*step(.55,d);   // the weight of the town and the glass on the wall
@@ -22,7 +23,7 @@ const headOf = haze => 'precision highp float; varying vec2 P; uniform float D; 
 const ZK_VS = `precision highp float; attribute vec2 a0; uniform vec4 box, q; varying vec2 P; void main(){ P=q.xy+a0*q.zw; vec2 c=(P-box.xy)/box.zw*2.-1.; gl_Position=vec4(c.x,-c.y,0.,1.); }`;
 const ZK_IMG = ZK_HEAD + `uniform sampler2D s; uniform vec4 q; uniform float clip; void main(){ vec4 c=texture2D(s,(P-q.xy)/q.zw); if(clip>0.) c*=clamp((clip-distance(P,at.xy))*D+.5,0.,1.); gl_FragColor=veiled(c); }`;
 const ZK_GLOW = ZK_HEAD + `uniform float g; void main(){ float d=distance(P,at.xy)/at.z; vec3 a=vec3(1.,.769,.376), b=vec3(1.,.376,.094), e=vec3(1.,.275,.063); vec4 c=d<.4? mix(vec4(a,.30+g*.28),vec4(b,.13+g*.16),d/.4):mix(vec4(b,.13+g*.16),vec4(e,0.),min(1.,(d-.4)/.6)); gl_FragColor=veiled(vec4(c.rgb*c.a,c.a)); }`;
-// the glasses: a0 the corner, a1 the middle, the side and how white, a2 its number and how warm its upper face is; Y the height each has moved by. r: its left top corner, its side, RAD
+// the glasses: a0 the corner, a1 the middle, the side and how white, a2 its number and how warm its upper face is; Y the height each has moved by. r: its left top corner, its side, the radius of the object
 const ZK_VS2 = `precision highp float; attribute vec2 a0; attribute vec4 a1; attribute vec2 a2; uniform vec4 box; uniform vec3 at; uniform float Y[24], g; varying vec2 P, kw; varying vec4 r;
 void main(){ float s=a1.z*at.z; vec2 o=at.xy+vec2(a1.x,-a1.y-Y[int(a2.x+.5)])*at.z-s*.5; r=vec4(o,s,at.z); kw=vec2(a1.w,a2.y*(1.+g*.5)); P=o+vec2(.42,.62)*s+a0*s; vec2 c=(P-box.xy)/box.zw*2.-1.; gl_Position=vec4(c.x,-c.y,0.,1.); }`;
 // a shadow, the ready blurred picture of what is behind (sb: where it lies), the milk, the light right and lower sides, the warm upper face, the edges: one over another as in the mock-up. cv: how much of the pixel a rectangle covers
@@ -53,9 +54,9 @@ function zkSetup(g) {
   return { img: ownProg(g, ZK_VS, ZK_IMG), glow: ownProg(g, ZK_VS, ZK_GLOW), glass: ownProg(g, ZK_VS2, ZK_GLASS), quad, blocks, tex: {}, key: '' };
 }
 // the pictures in the size they have on the screen, once after a layout: WebGL 1 has no smaller copies of such ones, and without them the windows of the town would shimmer. The frost is stretched smoothly here, not by the card in flat steps
-const ZK_WIDE = { in1: 2.4, in2: 2.6, out: 4.2, town: 4.1 };                   // the widths, in RAD
-function zkTextures(g, u, im, k) {
-  for (const n in im) u.tex[n] = ownTex(g, u.tex[n], im[n], n === 'soft' ? im[n].width * 4 : Math.min(im[n].width, Math.round(ZK_WIDE[n] * RAD * k)));
+const ZK_WIDE = { in1: 2.4, in2: 2.6, out: 4.2, town: 4.1 };                   // the widths, in radii of the object
+function zkTextures(g, u, im, k, R) {
+  for (const n in im) u.tex[n] = ownTex(g, u.tex[n], im[n], n === 'soft' ? im[n].width * 4 : Math.min(im[n].width, Math.round(ZK_WIDE[n] * R * k)));
 }
 function ownTex(g, t, i, w) {                                                  // the picture i, w pixels wide, in the texture t or a new one
   const c = document.createElement('canvas'); c.width = w; c.height = Math.round(w * i.height / i.width); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height);
@@ -66,24 +67,24 @@ function ownTex(g, t, i, w) {                                                  /
 let zkAt = 0, zkSky = -2;                                                    // zkSky: the glow the sky was last drawn with
 const zkGlow = sv => sv < 0 ? 0 : (zkAt + (1 - zkAt) * ogEase(0, 1.4, sv)) * (1 - ogEase(5, 13, sv));
 function zkDraw(out, t, dt, sv) {
-  const im = picsGot, ga = zkGlow(sv), v = im ? ga : -1;
+  const R = RAD * ZK_K, im = picsGot, ga = zkGlow(sv), v = im ? ga : -1;
   if (glDirty || v !== zkSky && (Math.abs(v - zkSky) >= 1 / 128 || v === 0 || v === 1)) { zkSky = v; glDirty = true; }   // a smaller step of the glow is not seen: the slow fade costs half the frames
   gl.uniform1f(uV, zkSky); if (!im) return;
-  const o = ownGlFor({ antialias: false, depth: false, premultipliedAlpha: true }, zkSetup); if (!o) return; const { c, g, u } = o, [x, y, w, h] = ownBox, k = c.width / w, key = c.width + ' ' + c.height + ' ' + RAD;
-  if (u.key !== key) { u.key = key; zkTextures(g, u, im, k); }
+  const o = ownGlFor({ antialias: false, depth: false, premultipliedAlpha: true }, zkSetup); if (!o) return; const { c, g, u } = o, [x, y, w, h] = ownBox, k = c.width / w, key = c.width + ' ' + c.height + ' ' + R;
+  if (u.key !== key) { u.key = key; zkTextures(g, u, im, k, R); }
   g.viewport(0, 0, c.width, c.height); g.clear(g.COLOR_BUFFER_BIT); g.bindBuffer(g.ARRAY_BUFFER, u.quad); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
   const use = (s, X, Y, r) => { g.useProgram(s.p); g.uniform4f(s.box, x, y, w, h); g.uniform2f(s.win, W, H); g.uniform1f(s.D, k); g.uniform3f(s.at, X, Y, r); return s; };
-  const pic = (n, px, py, clip) => { const s = use(u.img, bx, by, RAD), wd = ZK_WIDE[n] * RAD; g.bindTexture(g.TEXTURE_2D, u.tex[n]); g.uniform4f(s.q, bx + px * RAD, by - py * RAD, wd, wd * im[n].height / im[n].width); g.uniform1f(s.clip, clip); g.drawArrays(g.TRIANGLE_STRIP, 0, 4); };
+  const pic = (n, px, py, clip) => { const s = use(u.img, bx, by, R), wd = ZK_WIDE[n] * R; g.bindTexture(g.TEXTURE_2D, u.tex[n]); g.uniform4f(s.q, bx + px * R, by - py * R, wd, wd * im[n].height / im[n].width); g.uniform1f(s.clip, clip); g.drawArrays(g.TRIANGLE_STRIP, 0, 4); };
   const glass = (from, n) => {
-    const s = use(u.glass, bx, by, RAD); g.bindBuffer(g.ARRAY_BUFFER, u.blocks); g.enableVertexAttribArray(1); g.enableVertexAttribArray(2); g.vertexAttribPointer(0, 2, g.FLOAT, false, 32, 0); g.vertexAttribPointer(1, 4, g.FLOAT, false, 32, 8); g.vertexAttribPointer(2, 2, g.FLOAT, false, 32, 24);
-    g.bindTexture(g.TEXTURE_2D, u.tex.soft); g.uniform4f(s.sb, bx - 3 * RAD, by - 2.5 * RAD, 5.5 * RAD, 5 * RAD); g.uniform1f(s.g, ga); g.uniform1fv(s.Y, zkY); g.drawArrays(g.TRIANGLES, from * 6, n * 6);
+    const s = use(u.glass, bx, by, R); g.bindBuffer(g.ARRAY_BUFFER, u.blocks); g.enableVertexAttribArray(1); g.enableVertexAttribArray(2); g.vertexAttribPointer(0, 2, g.FLOAT, false, 32, 0); g.vertexAttribPointer(1, 4, g.FLOAT, false, 32, 8); g.vertexAttribPointer(2, 2, g.FLOAT, false, 32, 24);
+    g.bindTexture(g.TEXTURE_2D, u.tex.soft); g.uniform4f(s.sb, bx - 3 * R, by - 2.5 * R, 5.5 * R, 5 * R); g.uniform1f(s.g, ga); g.uniform1fv(s.Y, zkY); g.drawArrays(g.TRIANGLES, from * 6, n * 6);
     g.disableVertexAttribArray(1); g.disableVertexAttribArray(2); g.bindBuffer(g.ARRAY_BUFFER, u.quad); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
   };
   for (let i = 0; i < zkY.length; i++) zkY[i] = .020 * Math.sin(t * .30 * (.5 + i * .37 % 1) + i * 2.4) + ga * .05 * Math.sign(ZK_BLOCKS[i][1] + .3);
-  pic('in1', -1.2 + .05 * Math.sin(t * .05) - ga * .10, 1.05, RAD * .972); pic('in2', -1.25 + .06 * Math.sin(t * .037 + 2) + ga * .10, .72, RAD * .972); pic('out', -2.25 + .04 * Math.sin(t * .043 + 1) - ga * .03, .72, 0);
+  pic('in1', -1.2 + .05 * Math.sin(t * .05) - ga * .10, 1.05, R * .972); pic('in2', -1.25 + .06 * Math.sin(t * .037 + 2) + ga * .10, .72, R * .972); pic('out', -2.25 + .04 * Math.sin(t * .043 + 1) - ga * .03, .72, 0);
   glass(0, ZK_BACK); pic('town', -2.05, 1, 0);
-  const X = bx + .13 * RAD, Y = by + .24 * RAD, s = use(u.glow, X, Y, RAD * (.75 + ga * .35)); g.uniform1f(s.g, ga); g.uniform4f(s.q, X - RAD * 1.2, Y - RAD * 1.2, RAD * 2.4, RAD * 2.4); g.drawArrays(g.TRIANGLE_STRIP, 0, 4);   // the light of the sun over the town
+  const X = bx + .13 * R, Y = by + .24 * R, s = use(u.glow, X, Y, R * (.75 + ga * .35)); g.uniform1f(s.g, ga); g.uniform4f(s.q, X - R * 1.2, Y - R * 1.2, R * 2.4, R * 2.4); g.drawArrays(g.TRIANGLE_STRIP, 0, 4);   // the light of the sun over the town
   glass(ZK_BACK, ZK_BLOCKS.length - ZK_BACK);
   out.drawImage(c, x, y, w, h);
 }
-const ZAKAT = { fs: ZAKAT_FS, own: 1, realT: 1, flat: 1, sharp: 1, gov: false, pics: 'zakat', light: LIGHTS.zakat, rdCol: '#ffb04a', lamps: { M: '#e8860c', A: '#0fa35a', D: '#d81e3c' }, tagX: 1.82, bare: [-1.9, .55, 1.75], box: [2.75, 2.3, 2.35, 2.15], px: 2.2e6, draw: zkDraw, saved(sv) { zkAt = zkGlow(sv); } };
+const ZAKAT = { fs: ZAKAT_FS, own: 1, realT: 1, flat: 1, sharp: 1, gov: false, pics: 'zakat', light: LIGHTS.zakat, rdCol: '#ffb04a', lamps: { M: '#e8860c', A: '#0fa35a', D: '#d81e3c' }, tagX: 1.82, bare: [-1.9, .55, 1.75].map(v => v * ZK_K), box: [2.75, 2.3, 2.35, 2.15].map(v => v * ZK_K), px: 2.2e6, draw: zkDraw, saved(sv) { zkAt = zkGlow(sv); } };
