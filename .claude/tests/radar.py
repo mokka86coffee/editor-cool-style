@@ -151,6 +151,22 @@ with browser() as br:
     r = ev(pg, ROWS)[1]; pg.mouse.move(r['x'], r['y']); pg.mouse.wheel(0, 300); time.sleep(.3); check('3 files: the wheel over a row scrolls the code', ev(pg, 'edBody.scrollTop') == 300, ev(pg, 'edBody.scrollTop'))
     ev(pg, 'setEdH(1)'); time.sleep(.5); ev(pg, 'edBody.scrollTop = 0'); r = ev(pg, ROWS)[0]; over = r['y'] < ev(pg, "$('ed').getBoundingClientRect().bottom"); pg.mouse.move(r['x'], r['y']); pg.mouse.wheel(0, 300); time.sleep(.3); check('3 files, 70 %: the wheel over a row that lies over the code scrolls it', over and ev(pg, 'edBody.scrollTop') == 300, (over, ev(pg, 'edBody.scrollTop'))); end(srv, pg, 'folders')
 
+    # ---- D493: the folder is never cut: with no room in the row its text goes on to the right, over what is there; the names stand where they stood with the folder cut ----
+    def long(n): return [f'{q}/{f}.ts' for f in ('useEventHandlersMemo', 'CanvasGroupMeasureMM', 'MultiReferenceWindow', 'CommandViewModeMenu', 'MomentumWaveNodeMap')[:n // 3] for q in ('MultiSelectCommand', 'CanvasGraphModelMap', 'EditCommentWindowM')]
+    names = long(15); d = project({f: CODE for f in names}, git=True)
+    for f in names: open(os.path.join(d, f), 'a').write('b\n')
+    srv, pg = fresh(br, d); loaded(pg, 15); open_file(pg, names[0])
+    AT = "[...rdRows.children].flatMap(g => [g, g.children[1]]).map(e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; })"
+    # the folder: its text, does anything cut it, is the end of the text itself on the page, does it go out of its box
+    DIR = """[...rdRows.children].map(g => { const w = g.children[2], r = document.createRange(); r.selectNodeContents(w); const t = r.getBoundingClientRect(), s = getComputedStyle(w), e = document.elementFromPoint(t.right - 3, t.top + t.height / 2);
+      return { t: w.textContent, whole: s.textOverflow !== 'ellipsis' && s.overflowX === 'visible' && e === w, hit: e && (e.id || e.className), out: t.right > w.getBoundingClientRect().right + 1 }; })"""
+    for th in ('планета', 'маяк', 'пыль', 'оригами', 'штукатурка', 'закат'):
+        theme(pg, th, 1); D = ev(pg, DIR); at = ev(pg, AT)
+        check(f'«{th}», 15 long names: every folder is whole to its last letter, also out of the row', len(D) == 15 and all(q['whole'] for q in D) and any(q['out'] for q in D), [q for q in D if not q['whole']][:3])
+        ev(pg, "(() => { const s = document.createElement('style'); s.id = 'cut'; s.textContent = '.rd-row .rd-w { overflow: hidden; text-overflow: ellipsis; }'; document.head.append(s); })()"); was = ev(pg, AT); ev(pg, "$('cut').remove()")
+        check(f'«{th}»: the rows and the names stand as with the folder cut', at == was, [(a, b) for a, b in zip(at, was) if a != b][:2])
+    end(srv, pg, 'long names')
+
     # ---- a narrow window ----
     srv, pg = fresh(br, repo(10, [1, 2]), w=820, h=800); time.sleep(1); check('narrow window (820 px): no column', ev(pg, "!rd.lay && getComputedStyle(rdBox).display === 'none'"))
     resize(pg, 1440, 900); check('a wide one again: the column', loaded(pg, 2) and waits(pg, "rd.lay && getComputedStyle(rdBox).display !== 'none'", 'the column') and len(ev(pg, ROWS)) == 2); end(srv, pg, 'narrow')

@@ -9,7 +9,7 @@
 .rd-row { position: absolute; display: flex; width: max-content; white-space: nowrap; pointer-events: auto; cursor: var(--mcp); transform: translate(-50%, -50%) rotate(calc(-.7deg - 1.1deg * var(--lat)));
   font-size: calc(var(--sz) * (1 - .238 * min(1, var(--lat) * var(--lat)))); color: #d5dfdd; -webkit-text-stroke: calc(var(--sz) * .238) rgba(9,14,16,.72); paint-order: stroke; }
 .rd-row .rd-n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; padding: 0 .15em; margin: 0 -.15em; }
-.rd-row .rd-w { flex-shrink: 99999; overflow: hidden; text-overflow: ellipsis; padding: 0 .15em; margin: 0 -.15em 0 .3em; font-size: .88em; color: #93a5a3; }   /* where there is no room the folder gives way first */ .rd-row .rd-w:empty { display: none; }
+.rd-row .rd-w { flex-shrink: 99999; min-width: 0; padding: 0 .15em; margin: 0 -.15em 0 .3em; font-size: .88em; color: #93a5a3; }   /* never cut (D493): where there is no room its box gives way first, so the name stands as it did, and the text goes on to the right out of the row */ .rd-row .rd-w:empty { display: none; }
 .rd-row.M { --c: var(--rdc, #ff9a3c); } .rd-row.A { --c: #7fe3a4; } .rd-row.D { --c: #ff7a70; }
 /* the dot: --z its radius, --halo the radius of the light round it, in --z */
 .rd-row i { --z: calc(var(--sz) * (.135 + .095 * var(--big, 0))); --halo: 4.2; --glow: 45%; --mid: color-mix(in srgb, #fff 75%, var(--c)); flex: none; position: relative; width: calc(var(--sz) * 1.43); }
