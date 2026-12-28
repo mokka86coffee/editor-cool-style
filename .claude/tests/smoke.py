@@ -30,7 +30,7 @@ def served(br, mode, cwd):
     type_text(pg, '// edited\n', replace=False); save(pg)
     c('Cmd+S writes the file', open(srv.dir + '/app.ts').read() == FILES['app.ts'] + '// edited\n' or open(srv.dir + '/app.ts').read().startswith('// edited\n'), open(srv.dir + '/app.ts').read())
     key(pg, 'Meta+f'); pg.keyboard.type('greet'); c('search in the file finds lines', waits(pg, "!$('peek').hidden && document.querySelectorAll('#pkList .pr[data-i]').length >= 2", 'peek')); key(pg, 'Escape')
-    key(pg, 'Meta+Shift+f'); pg.fill('#pkIn', 'again'); c('search across the project finds the other file', waits(pg, "$('peek').classList.contains('po') && /other\\.ts/.test($('pkList').textContent)", 'project search')); key(pg, 'Escape')
+    key(pg, 'Meta+Shift+f'); pg.fill('#pkIn', 'again'); c('search across the project finds the other file', waits(pg, "$('peek').classList.contains('rg') && /other\\.ts/.test($('pkList').textContent)", 'project search')); key(pg, 'Escape')
     open_file(pg, 'sub/other.ts')
     box = pg.evaluate("(() => { const s = [...document.querySelectorAll('#hl .l')][1]; const r = document.createRange(); const w = document.createTreeWalker(s, NodeFilter.SHOW_TEXT); let n, at = 0; const i = s.textContent.indexOf('greet(');"
                       " while ((n = w.nextNode())) { if (at + n.length > i + 2) { r.setStart(n, i + 2 - at); r.setEnd(n, i + 3 - at); break; } at += n.length; } const b = r.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()")

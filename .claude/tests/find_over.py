@@ -77,7 +77,7 @@ with browser() as br:
     over(pg, 'needle', 20); pg.fill('#pkIn', 'no such'); ev(pg, FRAMES); check('nothing found', ev(pg, "[$('pkNone').textContent, $('pkCount').textContent, $('pkMarks').querySelectorAll('path').length]") == ['ничего не нашлось', '0', 0])
     pg.fill('#pkIn', 'const'); ev(pg, FRAMES); check('another query', ev(pg, "[$('pkNone').textContent, pk.hits[pk.sel].line]") == ['', 550], ev(pg, 'pk.sel')); key(pg, 'ArrowDown', .05); s = ev(pg, 'pk.sel'); key(pg, 'Meta+f')
     check('Cmd+F again: the query is selected, the choice stays', ev(pg, "[pk.sel, $('pkIn').selectionEnd - $('pkIn').selectionStart]") == [s, 5])
-    key(pg, 'Tab', .4); check('Tab: the project, in the window', ev(pg, "[$('pkOver').hidden, $('peek').className, document.activeElement.id, getComputedStyle(edIn).marginTop]") == [True, 'po', 'pkIn', '0px'], ev(pg, ON)); key(pg, 'Escape')
+    key(pg, 'Tab', .4); check('Tab: the project, in the window', ev(pg, "[$('pkOver').hidden, $('peek').className, document.activeElement.id, getComputedStyle(edIn).marginTop]") == [True, 'rg', 'pkIn', '0px'], ev(pg, ON)); key(pg, 'Escape')
     # folded: the block opens
     open_file(pg, 'folded.ts'); ev(pg, "(foldToggle(1), draw())"); check('a block is folded', ev(pg, 'FOLD.list.length') == 1); over(pg, 'needle', 0); key(pg, 'ArrowDown', .1); ev(pg, FRAMES)
     check('the place inside a folded block: it opens', ev(pg, "[FOLD.list.length, pk.hits[pk.sel].line, $('pkMarks').querySelectorAll('path.on').length]") == [0, 23, 1], ev(pg, "[FOLD.list.length, pk.sel]")); key(pg, 'Escape')

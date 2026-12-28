@@ -18,7 +18,7 @@ _check = check
 def check(name, *a): _check(name.replace('«пыль»', TH['name']).replace('«пыли»', TH['name']), *a)
 # window -> the element with its ground, the letters looked at
 WIN = {'pal': ('#pal', ['#palIn', '.pi b', '.pi.on b']), 'oc': ('#oc', ['.oc-nm', '.oc-ex', '#ocMid b']), 'cm': ('.cm-box', ['#cmMsg', '#cmFiles label', '.cm-sub', '#cmOut .tl.ok', '#cmOut .tl.cmd']),
-       'peek': ('#peek', ['#pkIn', '.pr .w', '#pkPath', '.pk-foot']), 'df': ('#df', ['#dfPath', '#dfCode', '.pk-foot']), 'rv': ('#rv', ['#rvPath', '#rvCode', '.pk-foot']),
+       'peek': ('#peek', ['#pkIn', '.pr .w', '#pkPath']), 'df': ('#df', ['#dfPath', '#dfCode', '.pk-foot']), 'rv': ('#rv', ['#rvPath', '#rvCode', '.pk-foot']),
        'pocket': ('.pk-card', ['.pk-path', '.x']), 'ses': ('.ses-box', ['#sesT', '#sesD']), 'wPop': ('#wPop', ['h3', '.st']), 'wPos': ('#wPos', ['h3', '.st']), 'cmp': ('#cmp', ['.cp-i', '.cp-i.on', '.cp-i em']),
        'uiErr': ('.ue-box', ['.ue-text', '.ue-cap']), 'gitView': ('#gitView', [])}
 # the ground: the most solid colour of the background, and the letters, as luminances; an element that is not there is put in for the moment of the question
@@ -61,7 +61,9 @@ with browser() as br:
     srv = start(BIN, d); pg = page(br, srv.url); ready(pg); open_file(pg, 'save.ts')
     ev(pg, "(pocketAdd('const a = 1;', 'src/save.ts', 3), true)"); ev(pg, "(uiErr('text'), uiErrClose(), true)")
     ev(pg, "(() => { if (!$('cmp')) { const e = document.createElement('div'); e.id = 'cmp'; document.body.appendChild(e); } return true; })()")
-    look = lambda: {k: pg.evaluate(LOOK, [k, b, q]) for k, (b, q) in WIN.items()}
+    # the search has no background of its own: its ground is the ink, a picture of the colour --rg-ink (js/tools/find-ring.js)
+    INK = "(() => { const [r, g, b, a] = getComputedStyle($('peek')).getPropertyValue('--rg-ink').split(',').map(Number); return { y: .213 * r + .715 * g + .072 * b, a: a / 255 }; })()"
+    def look(): o = {k: pg.evaluate(LOOK, [k, b, q]) for k, (b, q) in WIN.items()}; o['peek']['bg'] = ev(pg, INK); return o
     ev(pg, 'setTheme(9)'); time.sleep(.3); before = look()
     check('«планета»: no sheet of light windows is made', ev(pg, "!$('lightCss')"))
     dark = {k: v['bg'] for k, v in before.items() if not v or not v['bg'] or v['bg']['y'] > 70}; check('«планета»: every window is dark', not dark, dark)

@@ -99,9 +99,10 @@ function peekFile(q, how) {
   }
   return hits;
 }
+const peekWhere = () => pk.scope === 'file' ? 'в файле' : pk.def ? 'определение' : 'в проекте';
 function peekRun(now) {
   const q = $('pkIn').value, seq = ++pk.seq; pk.q = q; pk.k = 0; pk.nums = null; clearTimeout(pk.t);
-  $('pkScope').textContent = pk.scope === 'file' ? 'в файле' : pk.def ? 'определение' : 'в проекте';
+  if (pk.view === 'over') $('pkScope').textContent = peekWhere();                        // in the window rgRows writes it, with the list
   const how = pk.how, wrong = on => { pk.bad = on; $('peek').classList.toggle('bad', on); $('pkIn').setAttribute('aria-invalid', on); }; wrong(false);
   if (q.length < (pk.scope === 'file' ? 1 : 2)) { pk.hits = []; pk.note = q ? 'ещё символ…' : 'что ищем?'; pk.sel = 0; return peekPaint(); }
   if (pk.scope === 'file') {                                                               // the open buffer, saved or not
@@ -110,45 +111,20 @@ function peekRun(now) {
     if (hits.length) { const c = caret()[0] + 1, i = hits.findIndex(h => h.line >= c); pk.sel = i < 0 ? 0 : i; }       // start from the match nearest below the caret
     return peekPaint();
   }
-  if (pk.hits.length && pk.hits[0].m) pk.hits = [];                                        // the lines of the file are no answer here
+  if (!RG.on || pk.hits.length && pk.hits[0].m) pk.hits = [];                              // the lines of the file, or of the window closed before, are no answer here
   pk.note = 'ищу…'; pk.cache.clear(); if (!pk.hits.length) peekPaint();                  // each search reads the files afresh: they may have changed on disk
   pk.t = setTimeout(async () => {
     try { const r = await call('search', { text: q, def: !!pk.def, case: !!how.aa, whole: !!how.ab, re: !!how.re }); if (seq !== pk.seq) return; pk.hits = (r.hits || []).map(peekUnits); pk.note = pk.hits.length ? '' : 'в проекте не найдено'; pk.more = r.truncated; pk.sel = 0; pk.nums = new Map();
       if (pk.def && pk.at) { const a = pk.at, i = pk.hits.findIndex(h => h.def && h.path === a.path && h.line === a.line); if (i >= 0) pk.sel = i; } }   // opened from a declaration: that declaration is the selected row
-    catch (e) { if (seq !== pk.seq) return; pk.hits = []; wrong(e.message === 'bad pattern'); pk.note = pk.bad ? '' : e.message === 'unknown command' ? 'сервер старой версии: перезапустите его' : ERR[e.message] || e.message; }
+    catch (e) { if (seq !== pk.seq) return; pk.hits = []; wrong(e.message === 'bad pattern'); pk.note = pk.bad ? 'в выражении ошибка' : e.message === 'unknown command' ? 'сервер старой версии: перезапустите его' : ERR[e.message] || e.message; }
     peekPaint();
   }, now ? 0 : 200);
 }
 function peekPaint() {
   if (pk.view === 'over') return ovPaint();
-  const po = pk.scope === 'proj', many = po ? new Set(pk.hits.map(h => h.path)).size : 0; $('peek').classList.toggle('po', po); rgShow(!po);   // across the project: paths only, the code is on the right; in the file: the ring, the number in it is written by rgRows
-  if (po) $('pkCount').textContent = pk.bad ? ERR['bad pattern'] : pk.hits.length ? `${pk.sel + 1} из ${pk.hits.length}${pk.more ? '+' : ''} · файлов ${many}` : '';
-  $('pkList').innerHTML = !po ? rgRows() : !pk.hits.length ? `<div class="pr none">${esc(pk.note || '')}</div>` : peekPaths();
-  const on = po && $('pkList').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
-  peekTip(); peekShow(); if (!po) rgBuilt();
+  rgShow(true); $('pkList').innerHTML = rgRows(); peekTip(); peekShow();
 }
 function peekStep(d) { if (!pk.hits.length) return; if (RG.on) rgStep(d); else { pk.sel = (pk.sel + d + pk.hits.length) % pk.hits.length; pk.k = 0; } peekPaint(); }
-// the rows of a search across the project: the whole path and the line, nothing else. A path that does not fit goes on to the next line after a slash;
-// past five lines it loses folders from the left, at a slash, so the file name and the line stay in sight
-function peekPaths() {
-  const box = $('pkList'), cs = getComputedStyle(box), font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, room = box.clientWidth - 23, key = font + '|' + room;
-  if (pk.lay !== key) { pk.lay = key; pk.rows = new Map(); pk.tw = new Map(); }
-  const cx = peekPaths.cx || (peekPaths.cx = document.createElement('canvas').getContext('2d')); cx.font = font; const ls = parseFloat(cs.letterSpacing) || 0;
-  const tw = t => { let w = pk.tw.get(t); if (w === undefined) { w = cx.measureText(t).width + ls * [...t].length; pk.tw.set(t, w); } return w; };
-  const fold = units => { const out = [[]]; let w = 0; for (const u of units) { const uw = tw(u); if (w && w + uw > room) { out.push([]); w = 0; } out[out.length - 1].push(u); w += uw; } return out; };
-  const row = h => {
-    const k = h.path + ':' + h.line + (h.def ? '!' : ''); let html = pk.rows.get(k); if (html) return html;
-    const segs = h.path.split('/'), tail = ':' + h.line, units = segs.map((s, i) => i < segs.length - 1 ? s + '/' : s + tail + (h.def ? ' ◆' : '')); let lines = fold(units);
-    const tall = ls => ls.reduce((n, l) => { const t = l.join(''), k = [...t].length, per = Math.max(1, Math.floor(room / (tw(t) / k))); return n + (l.length === 1 && tw(t) > room ? Math.ceil(k / per) : 1); }, 0);   // a name wider than the column breaks between letters: as many lines as it takes
-    for (let cut = 1; tall(lines) > 5 && cut < units.length; cut++) lines = fold(['…/'].concat(units.slice(cut)));
-    html = lines.map((l, n) => { const last = n === lines.length - 1, dir = (last ? l.slice(0, -1) : l).join(''), wide = l.length === 1 && tw(l[0]) > room;
-      return `<span class="pl${wide ? ' brk' : ''}">${dir ? `<i>${esc(dir)}</i>` : ''}${last ? `<b>${esc(segs[segs.length - 1])}</b><u>${tail}</u>` : ''}</span>`; }).join('');
-    pk.rows.set(k, html); return html;
-  };
-  return pk.hits.map((h, i) => `<div class="pr po${i === pk.sel ? ' on' : ''}${h.def ? ' def' : ''}${i && pk.hits[i - 1].path === h.path ? ' same' : ''}" data-i="${i}"><span class="w">${row(h)}</span></div>`).join('');
-}
-addEventListener('resize', () => { pk.made = null; if (!pkOn()) return; if (RG.on) rgResize(); peekPaint(); });
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { pk.lay = ''; pk.made = null; if (RG.on) rgGeo(); if (pkOn()) peekPaint(); });
 // what the preview was built for (pk.made): an open file, its text, the line and the look, not the query. While a word is typed they mostly stay, so the same
 // code is not painted and laid out again: it only goes back to the place it was given (made.top). Closing, a resize and the fonts' arrival forget it
 // the found places lit in the lines of the code, without building them again: only the lines whose places changed. html is painted, so the letters are
@@ -163,37 +139,41 @@ function peekLit(html, m) {
   return on >= 0 ? out + '</mark>' : out;
 }
 const peekLine = (l, L) => l.length > 600 ? esc(l.slice(0, 600)) + '…' : paint(l, 0, L) || ' ';
+// the places of an entry in its line l: across the project the server gives one, in characters; none if the text has changed since the search
+function peekPlaces(h, l) { if (h.m) return h.m; const a = u16At(l, h.rc), was = h.text.slice(h.at, h.at + h.n); return was && l.startsWith(was, a) ? [[a, a + u16At(l.slice(a), h.rn)]] : []; }
 function peekMarks() {
-  const now = new Map(), el = $('pkPrev'), end = pk.from + pk.lines.length, L = langOf(cur.path); for (const h of pk.hits) if (h.line >= pk.from && h.line < end) now.set(h.line, h.m);
+  const now = new Map(), el = $('pkPrev'), end = pk.from + pk.lines.length, L = langOf(pk.path); for (const h of pk.hits) if (h.path === pk.path && h.line >= pk.from && h.line < end) now.set(h.line, peekPlaces(h, pk.lines[h.line - pk.from]));
   for (const ln of new Set([...pk.lit.keys(), ...now.keys()])) {
     const m = now.get(ln), k = m ? m.join() : ''; if (k === (pk.lit.get(ln) || '')) continue;
-    const html = peekLine(pk.lines[ln - pk.from], L); el.children[ln - pk.from].innerHTML = m ? peekLit(html, m) : html; if (m) pk.lit.set(ln, k); else pk.lit.delete(ln);
+    const html = peekLine(pk.lines[ln - pk.from], L); el.children[ln - pk.from].innerHTML = k ? peekLit(html, m) : html; if (k) pk.lit.set(ln, k); else pk.lit.delete(ln);
   }
 }
-async function peekShow() {                                                                // the place itself: the found line in the middle, the rest of the file within a scroll
-  const h = pk.hits[pk.sel], el = $('pkPrev'), seq = pk.seq; const cut = h ? h.path.lastIndexOf('/') + 1 : 0;
-  if (h && RG.on) $('pkPath').innerHTML = '\u200e' + esc(h.path.slice(0, cut)) + `<b>${esc(h.path.slice(cut))}</b>`; else $('pkPath').textContent = h ? '\u200e' + h.path : ''; if (!h) { pk.made = null; el.innerHTML = ''; return; }
-  let from, lines, made = null; const d = docs.get(h.path);
-  if (d) {
-    const text = d === cur ? ta.value : d.text, key = [h.path, themeI, synI, RG.on].join('\n'), m = pk.made, same = m && m.key === key && m.text === text;
-    if (same && RG.on && m.line !== h.line && h.line >= m.a && h.line <= m.z) {             // another line of the code that is here already: only the mark of the line and the place move
-      el.querySelector('.hit').classList.remove('hit'); const hit = el.children[h.line - pk.from]; hit.classList.add('hit'); peekMarks(); m.line = h.line; m.top = rgTop(h.line);
-    }
-    if (same && m.line === h.line) { if (RG.on) peekMarks(); el.scrollTop = m.top; el.scrollLeft = 0; return; }
-    const all = text.split('\n'); from = Math.max(1, h.line - 120); lines = all.slice(from - 1, h.line + 120);
-    const to = from + lines.length - 1; made = { key, text, top: 0, line: h.line, a: from > 1 ? from + 60 : 1, z: to < all.length ? to - 60 : to };   // a…z: the lines that can be chosen with code enough round them
+// the place itself: the found line in the middle, the rest of the file within a scroll. Every way out ends in rgBuilt: true, the code on the page is of the chosen place
+async function peekShow() {
+  const h = pk.hits[pk.sel], el = $('pkPrev'), seq = pk.seq, cut = h ? h.path.lastIndexOf('/') + 1 : 0;
+  $('pkPath').innerHTML = h ? '\u200e' + esc(h.path.slice(0, cut)) + `<b>${esc(h.path.slice(cut))}</b>` : ''; if (!h) { pk.made = null; el.innerHTML = ''; return rgBuilt(false); }
+  const d = docs.get(h.path), text = d ? d === cur ? ta.value : d.text : seq, key = [h.path, themeI, synI].join('\n'), m = pk.made;     // a file that is not open is as it was read for this search
+  if (m && m.key === key && m.text === text && (m.line === h.line || h.line >= m.a && h.line <= m.z)) {                                 // the code is here already: only the mark of the line and the places move
+    if (m.line !== h.line) { const was = el.querySelector('.hit'); if (was) was.classList.remove('hit'); el.children[h.line - pk.from].classList.add('hit'); m.line = h.line; m.top = rgTop(h.line); }
+    peekMarks(); el.scrollTop = m.top; el.scrollLeft = 0; return rgBuilt(true);
   }
+  let from, lines, to, last;
+  if (d) { const all = text.split('\n'); from = Math.max(1, h.line - 120); lines = all.slice(from - 1, h.line + 120); to = from + lines.length - 1; last = to === all.length; }
   else {
-    const key = h.path + ':' + h.line; let r = pk.cache.get(key);
-    if (!r) { try { r = await call('peek', { path: h.path, line: h.line }); pk.cache.set(key, r); if (pk.cache.size > 60) pk.cache.clear(); } catch (e) { if (seq === pk.seq && pk.hits[pk.sel] === h) pk.made = null, el.innerHTML = `<span class="q" data-n="">не удалось прочитать файл</span>`; return; } }
-    if (seq !== pk.seq || pk.hits[pk.sel] !== h) return; from = r.from; lines = r.lines;
+    const at = h.path + ':' + h.line; let r = pk.cache.get(at);
+    if (!r) {
+      rgBuilt(false);
+      try { r = await call('peek', { path: h.path, line: h.line }); }
+      catch (e) { if (seq === pk.seq && pk.hits[pk.sel] === h) { pk.made = null; el.innerHTML = '<span class="q" data-n="">не удалось прочитать файл</span>'; el.classList.add('t0', 'b0'); rgBuilt(false); } return; }
+      if (seq !== pk.seq) return; if (pk.cache.size > 60) pk.cache.clear(); pk.cache.set(at, r); if (pk.hits[pk.sel] !== h) return;
+    }
+    from = r.from; lines = r.lines; to = from + lines.length - 1; last = to < h.line + 120;
   }
-  const L = langOf(h.path), pad = RG.on ? '' : '<span class="q" data-n=""> </span>'.repeat(11);   // across the project blank lines at both ends, so the first and the last line can reach the middle too; in the file they stand at the edge
-  pk.made = made; pk.from = from; pk.lines = lines;                                        // the text as read, for the pocket (tools/pocket.js): the preview cuts long lines
-  el.innerHTML = pad + lines.map((l, i) => `<span class="q${from + i === h.line ? ' hit' : ''}" data-n="${from + i}">${peekLine(l, L)}</span>`).join('') + pad; pk.lit = new Map(); if (RG.on) peekMarks();
-  const centre = () => { const hit = el.querySelector('.hit'); if (!hit) return; if (RG.on) { el.scrollTop = rgTop(h.line); return; } const a = el.getBoundingClientRect(), b = hit.getBoundingClientRect(); el.scrollTop += b.top - a.top - (a.height - b.height) / 2; };
-  el.scrollLeft = 0; centre(); if (made) made.top = el.scrollTop;
-  requestAnimationFrame(() => { if (made && pk.made === made || seq === pk.seq && pk.hits[pk.sel] === h) { centre(); if (made) made.top = el.scrollTop; } });   // again once the layout has settled (fonts, a window that has just appeared)
+  const L = langOf(h.path), made = pk.made = { key, text, top: 0, line: h.line, a: from > 1 ? from + 60 : 1, z: last ? to : to - 60 };   // a…z: the lines that can be chosen with code enough round them
+  pk.path = h.path; pk.from = from; pk.lines = lines;                                      // the text as read, for the pocket (tools/pocket.js): the preview cuts long lines
+  el.innerHTML = lines.map((l, i) => `<span class="q${from + i === h.line ? ' hit' : ''}" data-n="${from + i}">${peekLine(l, L)}</span>`).join(''); pk.lit = new Map(); peekMarks();
+  const centre = () => { if (el.querySelector('.hit')) el.scrollTop = rgTop(h.line); made.top = el.scrollTop; };
+  el.scrollLeft = 0; centre(); rgBuilt(true); requestAnimationFrame(() => { if (pk.made === made && made.line === h.line) centre(); });   // again once the layout has settled (fonts, a window that has just appeared)
 }
 // the server counts places in characters, the page in UTF-16 units, where an emoji takes two: k characters from the start of s, in units
 const u16At = (s, k) => { let i = 0; while (k-- > 0 && i < s.length) i += s.codePointAt(i) > 0xffff ? 2 : 1; return i; };
@@ -202,8 +182,7 @@ async function peekGo() {
   const h = pk.hits[pk.sel], k = pk.k; if (!h) return; if (pk.view === 'over') return ovLeave(true); peekClose(); await openFile(h.path);
   if (cur && cur.path === h.path) {
     gotoLine(h.line); const b = starts[h.line - 1], line = ta.value.slice(b, h.line < nLines ? starts[h.line] : ta.value.length);
-    const m = h.m && (h.m[k] || h.m[0]), c = m ? m[0] : u16At(line, h.rc), n = m ? m[1] - m[0] : u16At(line.slice(c), h.rn);
-    ta.setSelectionRange(b + c, b + c + n); draw();
+    const at = peekPlaces(h, line), m = at[k] || at[0]; if (m) { ta.setSelectionRange(b + m[0], b + m[1]); draw(); }   // no place: the file has changed, the caret is at the line
   }
 }
 $('pkIn').addEventListener('input', () => { pk.def = false; pk.at = null; peekRun(false); });
@@ -231,8 +210,8 @@ addEventListener('blur', () => jumpHint(false));
 edBody.addEventListener('scroll', () => { if (!jl.hidden) jumpHint(true); }, { passive: true });
 ta.addEventListener('click', e => { if ((e.metaKey || e.ctrlKey) && !e.altKey && nameAt()) defOpen(); });   // Cmd+click (Ctrl+click off a Mac: there it is the context menu) on a name: what it is. The right half of the last letter leaves the caret just after it; nameAt still takes that name
 $('pkIn').addEventListener('keydown', e => {
-  const box = pk.view === 'over' ? edBody : $('pkPrev'), lh = pk.view === 'over' ? LH : RG.on ? RG.g.lh : 19;
-  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.shiftKey) { e.preventDefault(); box.scrollTop += (e.key === 'ArrowDown' ? 3 : -3) * lh; }
+  const box = pk.view === 'over' ? edBody : $('pkPrev'), lh = () => pk.view === 'over' ? LH : RG.g.lh;
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.shiftKey) { e.preventDefault(); box.scrollTop += (e.key === 'ArrowDown' ? 3 : -3) * lh(); }
   else if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); box.scrollTop += (e.key === 'PageDown' ? 1 : -1) * box.clientHeight * .8; }
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); peekStep(e.key === 'ArrowDown' ? 1 : -1); }
   else if (e.key === 'Enter') { e.preventDefault(); peekGo(); }
@@ -242,7 +221,13 @@ $('pkIn').addEventListener('keydown', e => {
 // the first press chooses, and the list of the ring moves under the mouse: the second one goes to what the first pressed, not to what is there now
 $('pkList').addEventListener('mousedown', e => {
   if (e.detail === 2 && pk.press) { e.preventDefault(); const i = pk.hits.indexOf(pk.press[0]); if (i >= 0) { pk.sel = i; pk.k = pk.press[1]; } return peekGo(); }
-  const r = e.target.closest('.pr[data-i]'); pk.press = null; if (!r) return; e.preventDefault(); [pk.sel, pk.k] = RG.on ? RG.list[+r.dataset.i] : [+r.dataset.i, 0]; pk.press = [pk.hits[pk.sel], pk.k]; peekPaint(); $('pkIn').focus();
+  const r = e.target.closest('.pr[data-i]'); pk.press = null; if (!r) return; e.preventDefault(); [pk.sel, pk.k] = RG.list[+r.dataset.i]; pk.press = [pk.hits[pk.sel], pk.k]; peekPaint(); $('pkIn').focus();
+});
+// twice on a line of the code, any line: the window is closed, the editor is at that line; on a line found, at its place. One click and a selection are the browser's own (the pocket takes it)
+$('pkPrev').addEventListener('dblclick', async e => {
+  const q = e.target.closest('.q'), line = q && +q.dataset.n, path = pk.path; if (!line) return; const i = pk.hits.findIndex(h => h.path === path && h.line === line), m = e.target.closest('mark');
+  if (i >= 0) { pk.k = m ? +m.dataset.k : i === pk.sel ? pk.k : 0; pk.sel = i; return peekGo(); }
+  peekClose(); await openFile(path); if (cur && cur.path === path) gotoLine(line);
 });
 $('pkScope').addEventListener('click', peekScope);
 $('pkHow').addEventListener('mousedown', e => e.preventDefault());                         // the focus stays in the field

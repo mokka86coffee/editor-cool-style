@@ -1,6 +1,6 @@
 'use strict';
-// ---- the look of the search in a file (the owner's mockup, D498) ---- a spot of ink with a torn edge in place of a window; at the top the field lies on a strip of torn paper with a
-// wax seal, the number of the places pressed in it (a light theme), or in a tear of the paper, the number in a hole beside it (a dark one). Under it the found names, a row for a place,
+// ---- the look of the search window, in the file and across the project (the owner's mockup, D498) ---- a spot of ink with a torn edge in place of a window; at the top the field lies on a strip of torn paper with a
+// wax seal, the number of the places pressed in it (a light theme), or in a tear of the paper, the number in a hole beside it (a dark one). Under it the found names, a row for a place (across the project for a line, as the server finds them; the first row of a file has its name),
 // threads run to them from the seal; on the right the code, every place in an oval, and a thread from the chosen row along its line to its place. peek.js finds and chooses.
 // The ink, the strip, the tear and the seal are pictures counted by a worker (find-relief.js) once for a size and a tone, first after the page has loaded, and kept; till they come a flat
 // ground stands under the text. Nothing is drawn each frame: #pkFan (the seal -> the rows) sways 4 times a second, its fastest line moves .4 of a pixel a second; #pkWay (the row -> the
@@ -48,13 +48,13 @@ function rgTimer() {
 // ---- the pictures. A key holds all that a picture depends on: a change of the height counts the ink alone
 const rgDense = () => (devicePixelRatio || 1) > 1 ? 2 : 1.5, rgLight = () => document.documentElement.hasAttribute('data-light');
 function rgKeys({ w, h, col }) { const q = rgDense(), tone = getComputedStyle($('peek')).getPropertyValue('--rg-ink').trim(); return { ink: [w, h, tone].join(), obj: [w, col, tone, q].join(), seal: rgLight() ? 'q' + q : '' }; }
-function rgDrop() { if (RG.job) RG.job.w.terminate(); RG.job = null; }
+function rgDrop() { if (RG.job) { RG.job.w.terminate(); URL.revokeObjectURL(RG.job.url); } RG.job = null; }
 function rgAsk(g) {
   const keys = rgKeys(g), key = Object.values(keys).join('|'), parts = Object.keys(keys).filter(p => keys[p] && !RG.made[p].has(keys[p])); if (RG.job && RG.job.key === key) return; rgDrop(); if (!parts.length) return;
-  let w; const url = URL.createObjectURL(new Blob([`(${findRelief})()`], { type: 'text/javascript' })); try { w = new Worker(url); } catch (e) { return; }           // no worker: the flat ground stays, the window works
-  const job = RG.job = { w, key }; let left = parts.length; w.onerror = () => { if (RG.job === job) rgDrop(); };
+  let w; const url = URL.createObjectURL(new Blob([`(${findRelief})()`], { type: 'text/javascript' })); try { w = new Worker(url); } catch (e) { return URL.revokeObjectURL(url); }           // no worker: the flat ground stays, the window works
+  const job = RG.job = { w, key, url }; let left = parts.length; w.onerror = () => { if (RG.job === job) rgDrop(); };
   w.onmessage = ({ data }) => {
-    if (RG.job !== job) return; URL.revokeObjectURL(url); const m = RG.made[data.part]; m.set(keys[data.part], { ...data, q: rgDense() }); if (m.size > 2) m.delete(m.keys().next().value);
+    if (RG.job !== job) return; const m = RG.made[data.part]; m.set(keys[data.part], { ...data, q: rgDense() }); if (m.size > 2) m.delete(m.keys().next().value);
     if (!--left) rgDrop(); if (RG.on) rgPut(data.part, rgKeys(RG.g), true);
   };
   w.postMessage({ ...g, q: rgDense(), light: rgLight(), ink: getComputedStyle($('peek')).getPropertyValue('--rg-ink').split(',').map(Number), parts });
@@ -99,38 +99,38 @@ addEventListener('load', () => (window.requestIdleCallback || (f => setTimeout(f
 // a row is a place, not a line: RG.list is [the entry of pk.hits, which place of its line], RG.first the row the entry starts from
 function rgList() {
   if (RG.hits === pk.hits) return; RG.hits = pk.hits; RG.list = []; RG.first = [];
-  pk.hits.forEach((h, i) => { RG.first.push(RG.list.length); for (let k = 0; k < h.m.length; k++) RG.list.push([i, k]); });
+  pk.hits.forEach((h, i) => { RG.first.push(RG.list.length); for (let k = 0; k < (h.m ? h.m.length : 1); k++) RG.list.push([i, k]); });
 }
 const rgCur = () => (RG.first[pk.sel] || 0) + pk.k;
 function rgStep(d) { rgList(); const n = RG.list.length; [pk.sel, pk.k] = RG.list[(rgCur() + d + n) % n]; }
 // the text of a row: the whole name round the place, then the rest of the line; what stands before the name is not shown
 const RG_NAME = /[\p{L}\p{N}_$]/u;
 function rgWord(h, k) {
-  const raw = lineText(h.line - 1, ta.value), [x, y] = h.m[k]; let a = x, b = y; while (a > 0 && x - a < 80 && RG_NAME.test(raw[a - 1])) a--; while (b < raw.length && b - y < 80 && RG_NAME.test(raw[b])) b++;
+  const raw = h.m ? lineText(h.line - 1, ta.value) : h.text, [x, y] = h.m ? h.m[k] : [h.at, h.at + h.n]; let a = x, b = y; while (a > 0 && x - a < 80 && RG_NAME.test(raw[a - 1])) a--; while (b < raw.length && b - y < 80 && RG_NAME.test(raw[b])) b++;
   return `${esc(raw.slice(a, x))}<b>${esc(raw.slice(x, Math.min(y, x + 200)))}</b>${esc(raw.slice(y, b))}<em>${esc(raw.slice(b, b + 120).trimEnd())}</em>`;
 }
 // as many rows as fit, the chosen one near the middle; their heights are kept for the threads, so a tick reads no layout
 function rgRows() {
   rgList(); const g = RG.g, all = RG.list.length, n = Math.min(all, g.n), c = rgCur(), a = Math.max(0, Math.min(c - (g.n >> 1), all - n)); RG.rows = [];
-  rgNumber(String(all)); $('pkScope').innerHTML = `в файле${all ? `<small>${c + 1}-е</small>` : ''}`;
+  if (pk.note !== 'ищу…' || !RG.num) rgNumber(all + (all && pk.more ? '+' : '')); $('pkScope').innerHTML = `${peekWhere()}${all ? `<small>${c + 1}-е</small>` : ''}`;
   $('peek').classList.toggle('empty', !n); if (!n) return `<div class="pr none">${esc(pk.note)}</div>`;
   return RG.list.slice(a, a + n).map(([i, k], r) => {
-    const on = a + r === c, top = r * g.st + (g.st - 30) / 2; RG.rows.push({ y: 168 + top + 15, i: a + r, on });
-    return `<div class="pr${on ? ' on' : ''}" data-i="${a + r}" style="top:${top}px"><span class="w"><u>${pk.hits[i].line}</u></span><span class="x">${rgWord(pk.hits[i], k)}</span></div>`;
+    const h = pk.hits[i], name = !h.m && (!r || pk.hits[i - 1].path !== h.path) ? `<u class="f">${esc(h.path.slice(h.path.lastIndexOf('/') + 1))}</u>` : '', on = a + r === c, top = r * g.st + (g.st - 30) / 2; RG.rows.push({ y: 168 + top + 15, i: a + r, on });
+    return `<div class="pr${on ? ' on' : ''}${h.def ? ' def' : ''}" data-i="${a + r}" style="top:${top}px"><span class="w"><u>${h.line}</u></span><span class="x">${rgWord(h, k)}</span>${name}</div>`;
   }).join('');
 }
 // where the code scrolls to for a line: the middle, by the lines alone (the glow of an oval on the last line makes the scroll a little longer)
 const rgTop = line => Math.max(0, Math.min(line - pk.from - (RG.g.cn >> 1), pk.lines.length - RG.g.cn)) * RG.g.lh;
-// after the list and the code were built: where the text of the chosen row ends and where the places in the code are. All is read first, then written: one layout for a step
-function rgBuilt() {
-  const g = RG.g, on = $('pkList').querySelector('.on .x'), p = $('pkPrev'), hit = p.querySelector('.hit'); RG.me = null;
+// after the list and the code were built (ready; not yet: the code of another file is read, the thread waits): where the chosen row ends and where the places in the code are. All is read first, then written: one layout for a step
+function rgBuilt(ready) {
+  const g = RG.g, on = $('pkList').querySelector('.on'), p = $('pkPrev'), hit = ready && p.querySelector('.hit'); RG.me = null;
   if (on && hit && !g.slim) {
     const el = $('peek').getBoundingClientRect(), y = p.scrollTop, x0 = p.scrollLeft, left = p.getBoundingClientRect().left - x0, w = rgPlaces(hit, left).get(pk.k), at = rgLines(y, left);
     RG.end = Math.min(on.getBoundingClientRect().right - el.left + 10, g.col - 4); RG.me = { y: hit.offsetTop, x: w ? w[0] : 66, w: w ? w[1] - w[0] : 0 };   // no mark: the place is past the 600 letters shown, the thread goes to the start of the line
     const x = RG.me.x + RG.me.w > g.cw - 40 ? Math.round(RG.me.x - g.cw * .4) : 0; if (x !== x0) p.scrollLeft = x;   // a place past the right edge is brought into sight
     for (const m of p.querySelectorAll('mark.me')) if (m.parentNode.closest('.q') !== hit || +m.dataset.k !== pk.k) m.removeAttribute('class'); for (const m of hit.querySelectorAll(`mark[data-k="${pk.k}"]`)) m.className = 'me';
     rgSize($('pkWay'), RG_TOP, RG_TOP, Math.min(g.cx + Math.max(RG.me.x, 80), g.w) - RG_TOP + 10, g.h - RG_TOP); rgOvals(at); rgSeen(y, x);
-  } else { const o = p.querySelector('.ov'); if (o) o.remove(); $('pkWay').width = 0; }
+  } else $('pkWay').width = 0;
   rgFan(); rgTimer();
 }
 // the places of a line of the code, from its marks: a place that crosses the colours of the code is more than one mark
@@ -178,3 +178,6 @@ function rgWay(y0 = $('pkPrev').scrollTop, x0 = $('pkPrev').scrollLeft) {
 $('pkPrev').addEventListener('scroll', () => { if (RG.on && !RG.raf) RG.raf = requestAnimationFrame(() => { RG.raf = 0; if (RG.me) rgSeen($('pkPrev').scrollTop, $('pkPrev').scrollLeft); }); }, { passive: true });
 $('pkList').addEventListener('wheel', e => { if (!RG.on || !pk.hits.length) return; RG.acc += e.deltaY * (e.deltaMode === 1 ? 25 : 1); if (Math.abs(RG.acc) > 40) { peekStep(Math.sign(RG.acc)); RG.acc = 0; } }, { passive: true });   // over the list: the next place, the step of the mockup
 $('pkIn').parentNode.addEventListener('mousedown', e => { if (!RG.on || e.target !== e.currentTarget) return; e.preventDefault(); const f = $('pkIn'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); });   // the whole strip is the field
+// here and not in peek.js, which is loaded before RG exists: both can come while the page is still loading
+addEventListener('resize', () => { pk.made = null; if (!pkOn()) return; if (RG.on) rgResize(); peekPaint(); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { pk.made = null; if (RG.on) rgGeo(); if (pkOn()) peekPaint(); });

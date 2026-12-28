@@ -51,11 +51,11 @@ with browser() as br:
     flags(pg, [])
     for q, how, want in CASES:
         got = look(pg, q, how); w = sorted(set(want)); check(f'project: {q} [{how}]', lines(got) == w and lines(got, 'b.ts') == w, got)
-    look(pg, 'na(me', 're'); check('project: a wrong pattern: nothing found, the field is marked', ev(pg, WRONG) == [0, 'true', 'ошибка в выражении', True], ev(pg, WRONG))
+    look(pg, 'na(me', 're'); check('project: a wrong pattern: nothing found, the field is marked', ev(pg, WRONG) == [0, 'true', 'в выражении ошибка0', True], ev(pg, WRONG))
     look(pg, 'name', 're'); check('project: a right one after it', ev(pg, WRONG)[:2] == [10, 'false'])
     look(pg, 'n.me', 're ab'); key(pg, 'Enter', .5); check('Enter: the found text is selected', ev(pg, "ta.value.slice(ta.selectionStart, ta.selectionEnd)") == 'name')
     ev(pg, "(() => { ta.setSelectionRange(8, 8); peekOpen('proj', true); })()"); waits(pg, "pk.note !== 'ищу…'", 'the answer'); check('«определение» does not read the switches', lines(ev(pg, HITS)) == [1, 5], ev(pg, HITS))
-    pg.click('#pkHow [data-how="ab"]'); waits(pg, "pk.note !== 'ищу…'", 'the answer'); check('a switch there makes it a search for the text', ev(pg, "$('pkScope').textContent") == 'в проекте' and len(ev(pg, "pk.hits")) == 10)
+    pg.click('#pkHow [data-how="ab"]'); waits(pg, "pk.note !== 'ищу…'", 'the answer'); check('a switch there makes it a search for the text', ev(pg, "$('pkScope').firstChild.data") == 'в проекте' and len(ev(pg, "pk.hits")) == 10)
     flags(pg, ['aa', 're']); time.sleep(.4); pg.reload(); waits(pg, lambda s: s['ws'] == 1, 'the page again'); ev(pg, "peekOpen('proj')")
     check('a reload keeps the switches', ev(pg, "[...document.querySelectorAll('#pkHow button')].map(b => b.getAttribute('aria-pressed')).join()") == 'true,false,true')
     check('no errors on the page', not pg.errs, pg.errs)

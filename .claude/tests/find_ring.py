@@ -1,4 +1,4 @@
-# The search in a file by the owner's final mockup (D498: fixtures/find-mock-wide.html): the places by its formulas from the box of the window, the strip with the seal in a light
+# The search window, in a file and across the project, by the owner's final mockup (D498: fixtures/find-mock-wide.html): the places by its formulas from the box of the window, the strip with the seal in a light
 # theme and the tear in a dark one, counted by a worker once and kept, the number, a row for a place, the ovals and the threads, both ends of a file, a double click, the wheel, the ways between the looks, and what runs: one timer
 # while the window is open, nothing once it is closed.
 #   python3 .claude/tests/find_ring.py
@@ -26,6 +26,46 @@ def at(pg): return ev(pg, "[caret()[0] + 1, ta.value.slice(ta.selectionStart, ta
 def count(pg): return ev(pg, "[$('pkCount'), $('pkScope').querySelector('small')].filter(Boolean).map(e => e.textContent)")
 # is the line of the code seen: the share left by the fading at its middle
 SEEN = "(() => { const p = $('pkPrev'), h = p.querySelector('.hit').offsetTop - p.scrollTop + RG.g.lh / 2, H = p.clientHeight, s = getComputedStyle(p), up = p.classList.contains('t0') ? 1 : h / H / .14, dn = p.classList.contains('b0') ? 1 : (H - h) / H / .14; return Math.min(1, up, dn); })()"
+
+# across the project: the same window; twice on a line of the code, any line, in both searches
+MANY = ''.join(f'const m{i} = {"beam(" + str(i) + ")" if i % 40 == 0 else i};\n' for i in range(1, 1001))
+PROJ = {'app.ts': 'let one = 1;\nlet two = 2;\nlet three = 3;\nbeam(one);\n' + 'x;\n' * 60, 'src/a/first.ts': 'import x;\n\tconst я = "😀"; мойbeamLong(beam);\nbeam();\n', 'src/b/second.ts': MANY,
+  'src/c/a_very_long_file_name_that_does_not_fit_into_the_column_' + 'x' * 30 + '.ts': 'beam;\n', 'z/flood.ts': 'flood;\n' * 450, 'z/pressed.js': 'y ' * 400 + 'faraway;\n'}
+ROWS = "[...document.querySelectorAll('#pkList .pr')].map(r => [r.querySelector('.w').textContent, r.querySelector('.x').textContent, (r.querySelector('.f') || {}).textContent || ''])"
+SHOWN = "[pk.hits[pk.sel].path, $('pkPath').textContent.slice(1), +($('pkPrev').querySelector('.hit') || { dataset: {} }).dataset.n, [...$('pkPrev').querySelectorAll('mark.me')].map(m => m.textContent).join('')]"
+def across(pg, q, n): ev(pg, "peekOpen('proj')"); pg.fill('#pkIn', q); waits(pg, f"pk.q === '{q}' && pk.note !== 'ищу…' && pk.hits.length === {n} && !!$('pkPrev').querySelector('.hit')", q); ev(pg, FRAMES)
+def twice(pg, sel): b = pg.locator(sel).bounding_box(); pg.mouse.dblclick(b['x'] + 90, b['y'] + b['height'] / 2); time.sleep(.4)
+def project_search(br, BIN):
+    srv = start(BIN, project(PROJ)); pg = page(br, srv.url, TIMERS); waits(pg, lambda s: s['ses'] == '' and s['ws'] == 1, 'the page to connect'); open_file(pg, 'app.ts')
+    across(pg, 'beam', 29); rows = ev(pg, ROWS)
+    check('project: the window of the mockup, the number, which one', ev(pg, "$('peek').className") == 'rg' and count(pg) == ['29', '1-е'] and ev(pg, "$('pkScope').firstChild.data") == 'в проекте', (ev(pg, "$('peek').className"), count(pg)))
+    check('project: a file is named by its first row only', [r[2][:9] for r in rows[:5]] == ['app.ts', 'first.ts', '', 'second.ts', ''] and rows[0][:2] == ['4', 'beam(one);'], rows)
+    check('project: only the rows in view are in the page', len(rows) == ev(pg, 'RG.g.n') < 29, len(rows))
+    check('project: a row is the found name, of any script, the rest of its line', rows[1][:2] == ['2', 'мойbeamLong(beam);'], rows[1])
+    key(pg, 'ArrowDown', .3); ev(pg, FRAMES); check('project: the code of a file that is not open, the place lit past an emoji and a tab', ev(pg, SHOWN) == ['src/a/first.ts', 'src/a/first.ts', 2, 'beam'], ev(pg, SHOWN))
+    check('project: the oval and the thread', ev(pg, "$('pkPrev').querySelectorAll('.ov path.on').length") == 1 and ev(pg, "$('pkPrev').querySelector('.ov .on').getAttribute('d').length") > 100 and ev(pg, INK + "('pkWay')") > 100 and ev(pg, INK + "('pkFan')") > 500)
+    key(pg, 'ArrowDown'); key(pg, 'ArrowDown', .3); ev(pg, FRAMES); check('project: the next file', ev(pg, SHOWN) == ['src/b/second.ts', 'src/b/second.ts', 40, 'beam'] and count(pg)[1] == '4-е', ev(pg, SHOWN))
+    ev(pg, "(__kid = $('pkPrev').firstChild, true)"); key(pg, 'ArrowDown', .2); check('project: a near place of the same file: the code is not built again', ev(pg, SHOWN)[2:] == [80, 'beam'] and ev(pg, "$('pkPrev').firstChild === __kid"), ev(pg, SHOWN))
+    for _ in range(3): key(pg, 'ArrowDown', .2)
+    ev(pg, FRAMES); check('project: a far one: built round it', ev(pg, SHOWN)[2:] == [200, 'beam'] and ev(pg, SEEN) == 1, ev(pg, SHOWN)); check('project: the first row in view has its name again', ev(pg, ROWS)[0][2] != '', ev(pg, ROWS)[0])
+    ev(pg, "(() => { const real = call; window.__go = null; call = (op, a) => op === 'peek' ? new Promise(r => __go = r).then(() => real(op, a)) : real(op, a); window.__real = real; pk.cache.clear(); })()"); key(pg, 'ArrowUp'); [key(pg, 'ArrowUp', .02) for _ in range(5)]
+    check('project: the code of the chosen file is on its way: no thread to the old one', ev(pg, SHOWN)[0] == 'src/a/first.ts' and ev(pg, "RG.me") is None and ev(pg, INK + "('pkWay')") == 0, ev(pg, SHOWN)); ev(pg, "(call = __real, 0)"); key(pg, 'ArrowDown', .3); key(pg, 'ArrowUp', .3)
+    last = ev(pg, 'RG.list.length - 1'); ev(pg, "(pk.sel = 28, peekPaint())"); time.sleep(.3); b = ev(pg, "(() => { const r = document.querySelector('#pkList .on'), f = r.querySelector('.f').getBoundingClientRect(), x = r.querySelector('.x').getBoundingClientRect(); return [r.getBoundingClientRect().right - $('peek').getBoundingClientRect().left, RG.g.col, x.width]; })()"); check('project: a long file name stays in the column and leaves the found one', last == 28 and b[0] <= b[1] - 20 and b[2] > 30, b)
+    across(pg, 'flood', 400); check('project: more than the server gives', count(pg)[0] == '400+', count(pg)); across(pg, 'faraway', 1); check('project: a place past the letters shown: no oval, the thread to its line', ev(pg, "[RG.me.x, RG.me.w]") == [66, 0] and ev(pg, INK + "('pkWay')") > 50, ev(pg, 'RG.me'))
+    pg.fill('#pkIn', 'nowhere at all'); waits(pg, "pk.note === 'в проекте не найдено'", 'nothing'); check('project: nothing found', ev(pg, "$('pkList').textContent") == 'в проекте не найдено' and count(pg) == ['0'] and ev(pg, 'RG.t') == 0, count(pg)); key(pg, 'Escape'); check('project: closed, nothing runs', ev(pg, REST) == [0, False, 0, 0, 0, 0], ev(pg, REST))
+    ev(pg, "peekOpen('file')"); pg.click('#pkScope'); ev(pg, FRAMES); check('a click on the caption changes where it searches', ev(pg, "$('pkScope').firstChild.data") == 'в проекте'); pg.click('#pkScope'); check('and back', ev(pg, "$('pkScope').firstChild.data") == 'в файле'); key(pg, 'Escape')
+    # twice on the code
+    across(pg, 'beam', 29); key(pg, 'ArrowDown'); key(pg, 'ArrowDown', .3); pr = pg.locator('#pkPrev .q[data-n="1"]').bounding_box(); pg.mouse.click(pr['x'] + 90, pr['y'] + 12); time.sleep(.2); check('one click on the code: the window stays', ev(pg, "!$('peek').hidden && cur.path") == 'app.ts')
+    for _ in range(5):                                                         # headless Chrome now and then drops the start of a drag, in any text of the page
+        time.sleep(.6); pg.mouse.move(pr['x'] + 67, pr['y'] + 12); pg.mouse.down(); pg.mouse.move(pr['x'] + 112, pr['y'] + 12, steps=6); pg.mouse.up(); got = ev(pg, "getSelection().toString()")
+        if got: break
+    check('a selection by the mouse stays', len(got) > 2 and ev(pg, "!$('peek').hidden"), got); time.sleep(.6)
+    twice(pg, '#pkPrev .q[data-n="1"]'); check('twice on a line without the word: closed, the file at that line', at(pg)[0] == 1 and at(pg)[2:] == [True, 'ta'] and ev(pg, 'cur.path') == 'src/a/first.ts', at(pg))
+    across(pg, 'beam', 29); [key(pg, 'ArrowDown', .1) for _ in range(3)]; time.sleep(.3); twice(pg, '#pkPrev .q[data-n="40"]'); check('twice on a found line: its place', at(pg) == [40, 'beam', True, 'ta'] and ev(pg, 'cur.path') == 'src/b/second.ts', at(pg))
+    find(pg, 'beam', 0); twice(pg, '#pkPrev .q[data-n="43"]'); check('in the file: twice on any line', at(pg)[0] == 43 and at(pg)[2:] == [True, 'ta'] and ev(pg, REST) == [0, False, 0, 0, 0, 0], at(pg))
+    # «определение»
+    ev(pg, "peekOpen('proj', true)"); pg.fill('#pkIn', 'm40'); ev(pg, "(pk.def = true, peekRun(true))"); waits(pg, "pk.note !== 'ищу…' && !!document.querySelector('#pkList .pr.def')", 'the declaration'); check('«определение»: the same window, its caption, the mark of a declaration', ev(pg, "[$('peek').className, $('pkScope').firstChild.data, getComputedStyle(document.querySelector('#pkList .pr.def'), '::after').content]") == ['rg', 'определение', '"◆"'], ev(pg, "$('pkScope').textContent"))
+    k = ev(pg, "[$('pkScope').getBoundingClientRect().right, $('pkPath').getBoundingClientRect().left]"); check('its caption does not reach the path', k[0] < k[1], k); check('project: no errors on the page', not pg.errs, pg.errs); pg.context.close(); stop(srv)
 
 BIN = build(REPO)
 with browser() as br:
@@ -62,7 +102,7 @@ with browser() as br:
     check('one place is lit, the second one of its line', ev(pg, "[...$('pkPrev').querySelectorAll('mark.me')].map(m => [m.dataset.k, m.closest('.q').dataset.n].join())") == ['1,7'])
     kid = ev(pg, "(__kid = $('pkPrev').firstChild, true)"); key(pg, 'ArrowUp'); check('the other place of the line: the code is not built again', kid and ev(pg, "$('pkPrev').firstChild === __kid") and ev(pg, "$('pkPrev').querySelector('mark.me').dataset.k") == '0')
     # what runs
-    check('open: one timer', ev(pg, REST)[0] == 1 and ev(pg, 'RG.t') != 0, ev(pg, REST)); ev(pg, '__tick = 0'); time.sleep(1.1); check('it ticks 4 times a second', 2 <= ev(pg, '__tick') <= 5, ev(pg, '__tick')); check('nothing else moves', ev(pg, REST)[5] == 0, ev(pg, REST))
+    check('open: one timer', ev(pg, REST)[0] == 1 and ev(pg, 'RG.t') != 0, ev(pg, REST)); ev(pg, '__tick = 0'); time.sleep(2); tick = ev(pg, '__tick'); check('it ticks 4 times a second', 6 <= tick <= 10, tick); check('nothing else moves', ev(pg, REST)[5] == 0, ev(pg, REST))
     READS = """(() => { let n = 0; const P = Element.prototype, g = P.getBoundingClientRect, G = getComputedStyle; P.getBoundingClientRect = function () { n++; return g.call(this); }; getComputedStyle = (...a) => { n++; return G(...a); };
       rgFan(); P.getBoundingClientRect = g; getComputedStyle = G; return n; })()"""
     check('a tick reads no layout', ev(pg, READS) == 0)
@@ -91,7 +131,7 @@ with browser() as br:
     i = ev(pg, "+document.querySelector('#pkList .pr:nth-child(3)').dataset.i"); b = pg.locator(f'#pkList .pr[data-i="{i}"]').bounding_box(); x, y = b['x'] + 60, b['y'] + 15; want = ev(pg, f"(([h, k]) => [pk.hits[h].line, pk.hits[h].m[k][0]])(RG.list[{i}])")
     pg.mouse.move(x, y); pg.mouse.down(click_count=1); pg.mouse.up(click_count=1); ev(pg, FRAMES); moved = ev(pg, f"document.elementFromPoint({x}, {y}).closest('.pr').dataset.i"); check('a click chooses the row, the list moves under the mouse', ev(pg, 'rgCur()') == i and moved != str(i), (i, moved))
     pg.mouse.down(click_count=2); pg.mouse.up(click_count=2); time.sleep(.3); check('the second click goes to the place that was pressed', at(pg) == [want[0], 'needle', True, 'ta'] and ev(pg, "caret()[1]") in (want[1], want[1] + 6), (at(pg), want))
-    find(pg, 'needle'); key(pg, 'ArrowDown'); pg.mouse.move(x, y); pg.mouse.wheel(0, 60); time.sleep(.15); check('the wheel over the list: the next place', ev(pg, 'rgCur()') == 2, ev(pg, 'rgCur()'))
+    find(pg, 'needle'); key(pg, 'ArrowDown'); pg.mouse.move(x, y); pg.mouse.wheel(0, 60); check('the wheel over the list: the next place', waits(pg, 'rgCur() === 2', 'the wheel'), ev(pg, 'rgCur()'))
     pr = pg.locator('#pkPrev').bounding_box(); pg.mouse.move(pr['x'] + 80, pr['y'] + 200); pg.mouse.wheel(0, 1300); check('the wheel over the code scrolls it', waits(pg, "$('pkPrev').scrollTop > 1200", 'the scroll') and ev(pg, 'rgCur()') == 2); ev(pg, FRAMES)
     check('ovals are made for the lines that came into view, the thread to the line that left is gone', ev(pg, "RG.to > 52 && $('pkPrev').querySelector('.ov path').getAttribute('d').length > 100") and ev(pg, INK + "('pkWay')") == 0)
     pg.mouse.click(pr['x'] - 330, pr['y'] - 122); check('a press on the ink past the box stays in the window', ev(pg, "!$('peek').hidden && document.activeElement !== ta")); pg.focus('#pkIn'); key(pg, 'ArrowDown'); key(pg, 'Enter', .3); check('Enter goes to the chosen place of its line', at(pg)[1:] == ['needle', True, 'ta'] and ev(pg, "caret()[0]") == 49, at(pg))
@@ -100,11 +140,14 @@ with browser() as br:
     key(pg, 'ArrowDown'); key(pg, 'ArrowDown'); check('two places side by side are two', ev(pg, "[...$('pkPrev').querySelectorAll('.hit mark')].map(m => m.dataset.k + (m.className || '-')).join()") == '0-,1me'); pg.fill('#pkIn', 'длин'); check('a name of any script is whole', ev(pg, "document.querySelector('#pkList .x').textContent").startswith('имяДлинное'), ev(pg, "document.querySelector('#pkList .x').textContent"))
     # the ways between the looks: the window, over the code, across the project, back, Esc
     ev(pg, "(() => { const p = ta.value.indexOf('needle'); ta.focus(); ta.setSelectionRange(p, p + 6); peekOpen('file'); })()"); ev(pg, FRAMES); check('the window, then over the code: nothing of the ring runs', ev(pg, "[$('peek').hidden, pk.view, $('peek').className]") == [True, 'over', ''] and ev(pg, REST) == [0, False, 0, 0, 0, 0], ev(pg, REST))
-    check('over the code the count is of lines', ev(pg, "$('pkCount').textContent") == '1 из 2', ev(pg, "$('pkCount').textContent")); key(pg, 'Tab', .6); check('Tab: the project, the window as it was', ev(pg, "[$('peek').hidden, $('peek').className, $('pkCount').textContent.includes('файлов')]") == [False, 'po', True] and ev(pg, REST)[:2] == [0, False] and ev(pg, NODES), ev(pg, "[$('peek').className, $('pkCount').textContent]"))
-    check('across the project the frame is there and the pictures are not', ev(pg, "[getComputedStyle($('peek')).borderTopWidth, getComputedStyle($('pkObj')).display, getComputedStyle($('pkInk')).display, getComputedStyle($('pkIn')).fontSize]") == ['1px', 'none', 'none', '13px']); key(pg, 'Tab', .3)
+    check('over the code the count is of lines', ev(pg, "$('pkCount').textContent") == '1 из 2', ev(pg, "$('pkCount').textContent")); key(pg, 'Tab', .6); check('Tab: the project, the same window', ev(pg, "[$('peek').hidden, $('peek').className, $('pkScope').firstChild.data]") == [False, 'rg', 'в проекте'] and ev(pg, NODES) and ev(pg, 'RG.t') != 0, ev(pg, "[$('peek').className, $('pkScope').textContent]"))
+    key(pg, 'Tab', .3)
     check('Tab again: the ring', ev(pg, "[$('peek').hidden, $('peek').className, $('pkScope').firstChild.data]") == [False, 'rg', 'в файле'] and ev(pg, NODES) and ev(pg, 'RG.t') != 0, ev(pg, "$('peek').className")); key(pg, 'Escape'); check('Esc: closed, all four nodes in their places', ev(pg, "$('peek').hidden && !pkOn()") and ev(pg, NODES) and ev(pg, REST) == [0, False, 0, 0, 0, 0])
     pg.set_viewport_size({'width': 800, 'height': 900}); open_file(pg, 'useDraft.ts'); find(pg, 'draft'); check('a narrow screen: the list alone, inside the page', ev(pg, "getComputedStyle($('pkPrev')).display") == 'none' and ev(pg, "document.querySelectorAll('#pkList .pr').length") > 5 and box(pg, '#pkIn')[2] > 100, box(pg, '#pkIn')); key(pg, 'Escape')
     check('no errors on the page', not pg.errs, pg.errs); pg.context.close()
+    project_search(br, BIN)
+    pg = page(br, srv.url, "Object.defineProperty(document.fonts, 'ready', { value: Promise.resolve(document.fonts) }); window.__early = 0; new MutationObserver(l => { if (l.some(m => [...m.addedNodes].some(n => n.nodeName === 'SCRIPT'))) { __early++; dispatchEvent(new Event('resize')); } }).observe(document, { childList: true, subtree: true });"); ready(pg)
+    check('a resize and the fonts between the scripts while the page loads: no error of the search', ev(pg, '__early') > 5 and not [e for e in pg.errs if re.search(r'\bRG\b|\brg[A-Z]|\bpk\b|peek', e)], (ev(pg, '__early'), pg.errs)); pg.context.close()
     pg = page(br, srv.url, TIMERS + STILL); ready(pg); open_file(pg, 'useDraft.ts'); find(pg, 'draft'); check('less motion: drawn, no timer', ev(pg, 'RG.t') == 0 and ev(pg, INK + "('pkFan')") > 500); pg.context.close()
     pg = page(br, srv.url, "Worker = class { constructor() { throw new Error('no'); } };"); ready(pg); open_file(pg, 'useDraft.ts'); find(pg, 'draft'); check('no worker: the flat ground stays, the search works', ev(pg, "$('peek').className") == 'rg bare' and count(pg)[0] == '32' and not pg.errs, (ev(pg, "$('peek').className"), pg.errs))
     stop(srv)

@@ -3,7 +3,7 @@
 from beacon_test import *
 
 FILES = {'a.js': 'function get() { return 1; }\nget();\n', 'b.js': 'getUser();\nconst target = 1;\n'}
-LIST = "$('pkList').textContent"
+LIST = "pk.hits.slice(...((r = document.querySelectorAll('#pkList .pr[data-i]')) => [0, r.length])()).map(h => h.path + ':' + h.line).join(' ')"
 
 BIN = build()
 with browser() as br:
