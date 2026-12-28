@@ -34,3 +34,38 @@
 #peek.thr.nocode :is(#pkPrev, #pkPath, #pkWay) { display: none; }
 @media (max-height: 860px) { #peek.thr { --rows: 13; } }
 @media (max-height: 700px) { #peek.thr { --rows: 9; } }
+/* «Over the code» (the mockup's variant 5; js/tools/find-over.js), the block at most as far as the line of the scale: in #ed, so a light scene inverts it with the code. x = 0 is the left edge of the code field, its letters start at 16, the numbers 66 before them */
+:root { --find-fs-over: 20px; }   /* the size of the letters of the query in this look */
+#pkOver { position: absolute; inset: 0; pointer-events: none; } #pkOver[hidden] { display: none; }
+html.edfull #pkOver { top: var(--edpt); left: calc(30px + var(--gut, 22px)); right: var(--edpx); bottom: 30px; }
+#pkOver::before { content: ""; position: absolute; z-index: -1; inset: 0 0 0 calc(-1 * var(--gut, 22px)); background: linear-gradient(90deg, rgb(10,15,20) 70%, rgba(10,15,20,.93)); } html.edfull #pkOver::before { content: none; }
+html[data-light] #pkOver::before { background: linear-gradient(90deg, var(--lt-full) 70%, color-mix(in srgb, var(--lt-full) 93%, transparent)); }
+#pkOver .pk-top { position: absolute; z-index: 5; left: -50px; top: 22px; width: min(940px, 100% + 4px); min-width: 0; height: 52px; padding: 0; display: flex; align-items: center; gap: 18px; pointer-events: auto; }
+#pkOver .pk-top::after { content: ""; position: absolute; left: 136px; right: 0; bottom: 0; height: 1px; background: linear-gradient(90deg, rgba(190,214,220,.45), rgba(190,214,220,.12)); }
+#pkOver #pkScope { width: 118px; text-align: left; font: 400 12px/20px var(--caps); letter-spacing: .24em; text-shadow: none; }
+#pkOver #pkIn { height: 40px; padding: 0; font: 400 var(--find-fs-over)/40px var(--find-ff); letter-spacing: .03em; color: #f4f9fa; caret-color: var(--hot); } #pkOver.bad #pkIn { color: #ff7a70; }
+#pkOver #pkHow button { width: 56px; } #pkOver #pkHow svg { margin-left: -1px; } #pkOver #pkHow path { fill: none; }
+#pkOver #pkCount { flex: none; min-width: 76px; text-align: right; font: 400 13px/20px var(--find-ff); letter-spacing: 0; text-transform: none; color: #7f96a0; } #pkOver #pkCount b { font-weight: 400; color: #f4f9fa; }
+#pkOver #pkTip { position: absolute; z-index: 5; left: -50px; top: 78px; width: min(940px, 100% + 4px); margin: 0; } #pkOver #pkTip:not(.over) { visibility: hidden; }
+#pkOver #pkPath { position: absolute; z-index: 5; right: 110px; bottom: 70px; max-width: calc(100% - 110px); font: 400 12.5px/20px var(--find-ff); letter-spacing: 0; color: #7f96a0; } #pkOver #pkPath b { font-weight: 400; color: #f4f9fa; }
+#pkNone { position: absolute; z-index: 5; left: 50%; top: 50%; transform: translateX(-50%); font: 300 24px/32px var(--caps); color: #7f96a0; white-space: nowrap; }
+/* the scale: 46 from the right edge */
+#pkScale { position: absolute; z-index: 5; right: 42px; top: 0; bottom: 0; width: 46px; pointer-events: auto; cursor: pointer; } #pkScale svg { position: absolute; left: 0; top: 0; width: 46px; height: 100%; overflow: visible; }
+#pkScale path { fill: none; stroke: rgba(190,214,220,.28); stroke-width: 1; stroke-linecap: round; } #pkScale .t { stroke: color-mix(in srgb, var(--hot) 70%, transparent); stroke-width: 1.6; }
+#pkTick { position: absolute; right: 2.5px; top: 0; width: 33px; height: 3px; border-radius: 1.5px; background: var(--hot); font-style: normal; } #pkTick[hidden] { display: none; }
+#pkTick b { position: absolute; right: 41.5px; top: -6.5px; font: 400 12px/16px var(--find-ff); letter-spacing: 0; color: var(--hot); }
+#pkTick::after { content: ""; position: absolute; left: -14.5px; top: -14.5px; width: 32px; height: 32px; background: radial-gradient(closest-side, color-mix(in srgb, var(--hot) 60%, transparent), transparent); }
+/* the code under it: what the editor draws itself is out of sight, the mouse belongs to the search */
+#ed.pk-over .ed-in { margin-top: 110px; } #ed.pk-over .ed-body { overflow-anchor: none; -webkit-mask-image: linear-gradient(transparent 74px, #000 120px, #000 78%, transparent); mask-image: linear-gradient(transparent 74px, #000 120px, #000 78%, transparent); }
+html.edfull #ed.pk-over .ed-body { -webkit-mask-image: linear-gradient(transparent 74px, #000 120px); mask-image: linear-gradient(transparent 74px, #000 120px); }
+#ed.pk-over :is(#stick, #nums, #map, #rlBox, #foldCol, #cfLayer, #dgDot), #ed.pk-over.pk-none .ed-in { visibility: hidden; }
+#ed.pk-over #hl .l:is(.ma, .mm, .cur)::before, #ed.pk-over #hl .l.cur::after, #ed.pk-over #hl .l.cur > i, #ed.pk-over #hl s.dl { display: none; }
+#ed.pk-over .ed-in * { pointer-events: none; } #ed.pk-over #hl .l:not(.sd) { pointer-events: auto; cursor: pointer; } #ed.pk-over #ta::selection { background: none; }
+#ed.pk-over #hl .l { transition: opacity .25s; } #ed.pk-over #hl .l.sd { opacity: .26; } html:not([data-light]) #ed.pk-over #hl { text-shadow: none; }
+#pkMarks { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; white-space: pre; }
+#pkMarks svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; } #pkMarks path { fill: none; stroke: color-mix(in srgb, var(--hot) 55%, transparent); stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; } #pkMarks path.on { stroke: var(--hot); stroke-width: 2; }
+#pkMarks b { position: absolute; font: 600 var(--code-fs)/var(--lh) var(--code-ff); letter-spacing: var(--ls, 0); text-transform: var(--code-tt, none); tab-size: 4; color: #f4f9fa; } #pkMarks b.on { color: var(--hot); }
+#pkMarks s { position: absolute; width: calc(var(--r) * 2); height: calc(var(--r) * 2); margin: calc(-1 * var(--r)); background: radial-gradient(closest-side, color-mix(in srgb, var(--hot) 16%, transparent), transparent); }
+#pkMarks i { position: absolute; left: -50px; width: 44px; text-align: right; font: 400 calc(var(--code-fs) * .89)/var(--lh) var(--code-ff); color: #566b75; opacity: .26; transition: opacity .25s; } #pkMarks i:is(.h, .on) { opacity: 1; } #pkMarks i.on { color: var(--hot); }
+@media (max-width: 860px) { #pkMarks i { display: none; } #pkOver :is(.pk-top, #pkTip) { left: 0; width: calc(100% - 16px); } #pkOver #pkScope { width: auto; } #pkOver .pk-top::after { left: 0; } }   /* no room left of the code */
+@media (prefers-reduced-motion: reduce) { #ed.pk-over #hl .l, #pkMarks i { transition: none; } }

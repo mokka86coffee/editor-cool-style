@@ -1,9 +1,9 @@
 'use strict';
 // ---- peek: find something and look at it without leaving the line you are on ----
-const pk = { scope: 'file', hits: [], sel: 0, seq: 0, t: 0, q: '', cache: new Map(), how: {} };
+const pk = { scope: 'file', hits: [], sel: 0, seq: 0, t: 0, q: '', cache: new Map(), how: {}, view: '', k: 0 };   // view: 'over' while it stands over the code (find-over.js); k: which place of the line is chosen there
 // the switches in the field (#pkHow): aa the case counts, ab whole words, re a pattern. One set for both searches, kept with the settings; read when the window
 // opens (store.js loads after this file). «определение» does not read them: there it is always the whole name with its case
-const pkOn = () => !$('peek').hidden;                                                       // the search is open, whatever its look
+const pkOn = () => !$('peek').hidden || pk.view === 'over';                                                       // the search is open, whatever its look
 function peekHow(k) {
   if (k) { pk.how[k] = !pk.how[k]; lsSet('beacon-find', ['aa', 'ab', 're'].filter(x => pk.how[x])); pk.def = false; pk.at = null; }
   else { const on = lsGet('beacon-find', []); pk.how = {}; if (Array.isArray(on)) for (const x of on) pk.how[x] = true; }
@@ -65,15 +65,23 @@ function peekOpen(scope, def) {
   if (!cur && scope === 'file') scope = 'proj';
   if (scope !== 'file' && toolStop(false, true)) return;
   pk.def = !!def; pk.at = def && cur ? { path: cur.path, line: caret()[0] + 1 } : null;   // the declaration the window was opened from
-  const was = pkOn(); pk.scope = scope; $('peek').hidden = false; palette(false);
+  const was = pkOn(), v = ta.value, a = ta.selectionStart, b = ta.selectionEnd, inTa = document.activeElement === ta, one = a !== b && b - a <= 80 && !v.slice(a, b).includes('\n');
+  const over = scope === 'file' && (inTa ? one : pk.view === 'over');                      // a word selected in the code: over the code, else the window
+  if (over && pk.view === 'over' && !inTa) { palette(false); $('pkIn').focus(); return $('pkIn').select(); }
+  pk.scope = scope; palette(false); if (over) thrShow(false); $('peek').hidden = over; ovShow(over);
   if (!was || document.activeElement !== $('pkIn')) {                                      // start from the selection, or the word under the caret
-    const v = ta.value, a = ta.selectionStart, b = ta.selectionEnd; let w = a !== b ? v.slice(a, b) : '';
+    let w = a !== b ? v.slice(a, b) : '';
     if (!w && cur) { let i = a, j = a; while (i > 0 && /[\w$]/.test(v[i - 1])) i--; while (j < v.length && /[\w$]/.test(v[j])) j++; w = v.slice(i, j); }
     if (w && !w.includes('\n') && w.length <= 80) $('pkIn').value = w;
   }
   peekHow(); $('pkIn').focus(); $('pkIn').select(); peekRun(true);
+  if (over && pk.hits.length) { const h = pk.hits[pk.sel]; pk.k = Math.max(0, h.m.findIndex(m => starts[h.line - 1] + m[0] === a)); }
 }
-function peekClose() { $('peek').hidden = true; thrShow(false); pk.press = null; clearTimeout(pk.t); pk.seq++; pk.made = null; if (cur) ta.focus({ preventScroll: true }); }
+function peekScope() {                                                                      // file / project; the project is always in the window, and back from it the threads
+  pk.scope = pk.scope === 'file' && online ? 'proj' : cur ? 'file' : 'proj'; if (pk.view === 'over' && pk.scope === 'proj') { ovShow(false); $('peek').hidden = false; }
+  peekRun(true); $('pkIn').focus();
+}
+function peekClose() { if (pk.view === 'over') return ovLeave(false); $('peek').hidden = true; thrShow(false); pk.press = null; clearTimeout(pk.t); pk.seq++; pk.made = null; if (cur) ta.focus({ preventScroll: true }); }
 // the lines of the open buffer with q, saved or not: one entry for a line, m: its places, 200 of them at most (a pressed file); col, n: the first one. Throws on a wrong pattern
 function peekFile(q, how) {
   const hits = [], v = ta.value, end = ln => ln + 1 < nLines ? starts[ln + 1] - 1 : v.length;
@@ -92,7 +100,7 @@ function peekFile(q, how) {
   return hits;
 }
 function peekRun(now) {
-  const q = $('pkIn').value, seq = ++pk.seq; pk.q = q; pk.nums = null; clearTimeout(pk.t);
+  const q = $('pkIn').value, seq = ++pk.seq; pk.q = q; pk.k = 0; pk.nums = null; clearTimeout(pk.t);
   $('pkScope').textContent = pk.scope === 'file' ? 'в файле' : pk.def ? 'определение' : 'в проекте';
   const how = pk.how, wrong = on => { pk.bad = on; $('peek').classList.toggle('bad', on); $('pkIn').setAttribute('aria-invalid', on); }; wrong(false);
   if (q.length < (pk.scope === 'file' ? 1 : 2)) { pk.hits = []; pk.note = q ? 'ещё символ…' : 'что ищем?'; pk.sel = 0; return peekPaint(); }
@@ -112,6 +120,7 @@ function peekRun(now) {
   }, now ? 0 : 200);
 }
 function peekPaint() {
+  if (pk.view === 'over') return ovPaint();
   const po = pk.scope === 'proj', many = po ? new Set(pk.hits.map(h => h.path)).size : 0; $('peek').classList.toggle('po', po); thrShow(!po);   // across the project: paths only, the code is on the right; in the file: the threads
   if (!po) $('pkCount').innerHTML = pk.hits.length ? `<b>${pk.sel + 1}</b> из ${pk.hits.length}` : pk.bad ? 'ошибка' : '0';
   else $('pkCount').textContent = pk.bad ? ERR['bad pattern'] : pk.hits.length ? `${pk.sel + 1} из ${pk.hits.length}${pk.more ? '+' : ''} · файлов ${many}` : '';
@@ -119,7 +128,7 @@ function peekPaint() {
   const on = po && $('pkList').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
   peekTip(); peekShow(); if (!po) thrDraw();
 }
-function peekStep(d) { if (pk.hits.length) { pk.sel = (pk.sel + d + pk.hits.length) % pk.hits.length; peekPaint(); } }
+function peekStep(d) { if (pk.hits.length) { pk.sel = (pk.sel + d + pk.hits.length) % pk.hits.length; pk.k = 0; peekPaint(); } }
 // the rows of a search across the project: the whole path and the line, nothing else. A path that does not fit goes on to the next line after a slash;
 // past five lines it loses folders from the left, at a slash, so the file name and the line stay in sight
 function peekPaths() {
@@ -187,7 +196,7 @@ async function peekShow() {                                                     
 const u16At = (s, k) => { let i = 0; while (k-- > 0 && i < s.length) i += s.codePointAt(i) > 0xffff ? 2 : 1; return i; };
 function peekUnits(h) { const at = u16At(h.text, h.at); return { ...h, at, n: u16At(h.text.slice(at), h.n), rc: h.col, rn: h.n }; }   // rc, rn: the place in characters, for the line itself
 async function peekGo() {
-  const h = pk.hits[pk.sel]; if (!h) return; peekClose(); await openFile(h.path);
+  const h = pk.hits[pk.sel]; if (!h) return; if (pk.view === 'over') return ovLeave(true); peekClose(); await openFile(h.path);
   if (cur && cur.path === h.path) {
     gotoLine(h.line); const b = starts[h.line - 1], line = ta.value.slice(b, h.line < nLines ? starts[h.line] : ta.value.length);
     const c = h.rc === undefined ? h.col : u16At(line, h.rc), n = h.rc === undefined ? h.n : u16At(line.slice(c), h.rn);
@@ -219,11 +228,12 @@ addEventListener('blur', () => jumpHint(false));
 edBody.addEventListener('scroll', () => { if (!jl.hidden) jumpHint(true); }, { passive: true });
 ta.addEventListener('click', e => { if ((e.metaKey || e.ctrlKey) && !e.altKey && nameAt()) defOpen(); });   // Cmd+click (Ctrl+click off a Mac: there it is the context menu) on a name: what it is. The right half of the last letter leaves the caret just after it; nameAt still takes that name
 $('pkIn').addEventListener('keydown', e => {
-  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.shiftKey) { e.preventDefault(); $('pkPrev').scrollTop += (e.key === 'ArrowDown' ? 3 : -3) * (TH.on ? 25 : 19); }
-  else if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); $('pkPrev').scrollTop += (e.key === 'PageDown' ? 1 : -1) * $('pkPrev').clientHeight * .8; }
+  const box = pk.view === 'over' ? edBody : $('pkPrev'), lh = pk.view === 'over' ? LH : TH.on ? 25 : 19;
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.shiftKey) { e.preventDefault(); box.scrollTop += (e.key === 'ArrowDown' ? 3 : -3) * lh; }
+  else if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); box.scrollTop += (e.key === 'PageDown' ? 1 : -1) * box.clientHeight * .8; }
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); peekStep(e.key === 'ArrowDown' ? 1 : -1); }
   else if (e.key === 'Enter') { e.preventDefault(); peekGo(); }
-  else if (e.key === 'Tab') { e.preventDefault(); pk.scope = pk.scope === 'file' && online ? 'proj' : cur ? 'file' : 'proj'; peekRun(true); }
+  else if (e.key === 'Tab') { e.preventDefault(); peekScope(); }
   else if (e.key === 'Escape') { e.preventDefault(); peekClose(); }
 });
 // the first press chooses, and the list of the threads moves under the mouse: the second one goes to what the first pressed, not to what is there now
@@ -231,7 +241,7 @@ $('pkList').addEventListener('mousedown', e => {
   if (e.detail === 2 && pk.press) { e.preventDefault(); const i = pk.hits.indexOf(pk.press); if (i >= 0) pk.sel = i; return peekGo(); }
   const r = e.target.closest('.pr[data-i]'); pk.press = r ? pk.hits[+r.dataset.i] : null; if (!r) return; e.preventDefault(); pk.sel = +r.dataset.i; peekPaint(); $('pkIn').focus();
 });
-$('pkScope').addEventListener('click', () => { pk.scope = pk.scope === 'file' && online ? 'proj' : cur ? 'file' : 'proj'; peekRun(true); $('pkIn').focus(); });
+$('pkScope').addEventListener('click', peekScope);
 $('pkHow').addEventListener('mousedown', e => e.preventDefault());                         // the focus stays in the field
 $('pkHow').addEventListener('pointerover', e => { const b = e.target.closest('[data-how]'); const k = b ? b.dataset.how : ''; if (k === pk.over) return; pk.over = k; peekTip(); });   // the same switch: from one part of its drawing to another
 $('pkHow').addEventListener('pointerleave', () => { pk.over = ''; peekTip(); });

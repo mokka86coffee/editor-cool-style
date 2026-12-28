@@ -86,6 +86,7 @@
 | Live | `js/tools/live.js` |
 | окно поиска (в файле, по проекту); переключатели `peekHow`, `peekFile`, `peekRx`; тест `.claude/tests/find_flags.py` | `js/tools/peek.js` |
 | вид «нити» поиска в файле (D496): `thrGeo`, `thrRows`, `thrFan`; размер запроса `--find-fs`; тесты `find_threads.py`, `find_look.py` | `js/tools/find-threads.js`, `css/tools/find.css` |
+| поиск «поверх кода» (D496; выделено слово + Cmd+F): `ovShow`, `ovPaint`, `ovMarks`, `ovLeave`; приглушение `pkHook` и запас сверху `pkPad` — в `view.js`; размер запроса `--find-fs-over`; тесты `find_over.py`, `find_look.py` | `js/tools/find-over.js`, `css/tools/find.css` |
 | Cmd/Ctrl+клик, Cmd/Ctrl+B, F12 (`defOpen`) | `js/tools/def.js` |
 | фрейм экрана git, текущая ветка под GIT | `js/tools/git.js` |
 | терминал | `js/tools/terminal.js` |

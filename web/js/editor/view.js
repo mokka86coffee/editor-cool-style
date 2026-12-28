@@ -162,11 +162,11 @@ function draw() {
   const a = Math.max(0, Math.floor(top / LH) - 4) & ~15, b = Math.min(N, (Math.ceil((top + edBody.clientHeight) / LH) + 4 + 15) & ~15);   // whole blocks of 16 lines: a scroll inside a block changes no element, so the painted layer only moves
   const rows = [], d = N - hlN; let p = 0, past = false;                               // d: how far the rows below a change moved; p: the first line of the last draw not taken yet; past: below the first change
   const lv = cur && cur.lv && cur.lv.items.size ? cur.lv : null, mk = cur && cur.marks, dg = typeof dgFor === 'function' ? dgFor(cur, ln) : null;   // dg: TypeScript / ESLint messages (diag.js)
-  let rb = null; try { rb = railHook ? railHook(ln) : null; } catch (e) { rb = null; }   // a failure there never stops the editor painting
+  const sh = pkHook; let rb = null; try { rb = railHook && !sh ? railHook(ln) : null; } catch (e) { rb = null; }   // a failure there never stops the editor painting
   const dmA = rb ? rb.a : -1, dmB = rb ? rb.b : Infinity;   // «подсветка» (rail.js): lines outside the block of the caret dim
   for (let r = a; r < b; r++) {
     const i = lineOf(r), l = v.slice(starts[i], i + 1 < nLines ? starts[i + 1] - 1 : v.length), f = mk ? mk[i] | (i === nLines - 1 && mk[nLines] ? 8 : 0) : 0, on = i === ln;
-    const cls = `l${on ? ' cur' : ''}${(i < dmA || i > dmB) && !(rb && RAIL.hd.has(i)) ? ' dm' : ''}${f & 2 ? ' mm' : f & 1 ? ' ma' : ''}`;
+    const cls = `l${on ? ' cur' : ''}${(i < dmA || i > dmB) && !(rb && RAIL.hd.has(i)) ? ' dm' : ''}${sh && !sh.has(i) ? ' sd' : ''}${f & 2 ? ' mm' : f & 1 ? ' ma' : ''}`;
     const long = l.length > LONG ? longPiece(l) : '', nt = lv && lv.items.has(i + 1) ? liveNote(lv, i + 1) : '';
     const tail = `${FOLD.list.length ? foldTail(i) : ''}${nt}${typeof spotsFor === 'function' ? spotsFor(i + 1, l, ln, nt) : ''}${on ? '<i></i>' : ''}${f & 4 ? '<s class="dl"></s>' : ''}${f & 8 ? '<s class="dl b"></s>' : ''}`;
     const key = (long ? 'L' : states[i]) + '\0' + tail + '\0' + (long || l);
@@ -180,6 +180,7 @@ function draw() {
   posEl.textContent = cur ? `стр ${ln + 1} · кол ${col + 1}` : '';
   for (const f of drawAfter) f();                                                           // what follows the painted lines: the minimap (scene/minimap.js)
 }
+let pkHook = null, pkPad = 0;                                                              // the search over the code (tools/find-over.js): the lines with a place found, the others dim; the room it takes over the first line
 let railHook = null;                                                                       // «подсветка» (editor/rail.js, loaded later): the block of the caret line, or null
 const drawAfter = [];                                                                      // functions run after each `draw()`, added by files loaded later
 // What the last draw() was made for. A key draws at once (typing.js, `input`), and the selectionchange and the scroll it causes come after that: they

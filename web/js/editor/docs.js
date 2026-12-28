@@ -16,8 +16,9 @@ function toolStop(awayOk, draftOk) {
 function offMsg() { return sess === 'gone' ? 'сервер перезапущен · откройте новую ссылку' : sess ? ERR['not in session'] : demo ? 'черновик · сервера нет' : ERR.offline; }   // why the server does not answer this tab
 const base = p => p.split('/').pop(), dirOf = p => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
 function unitOf(text) { if (/^\t/m.test(text)) return '\t'; const m = /^( +)\S/m.exec(text); return m && m[1].length < 4 ? ' '.repeat(m[1].length) : '    '; }
-function stash() { if (cur) { cur.text = ta.value; cur.sel = [ta.selectionStart, ta.selectionEnd]; cur.scroll = [edBody.scrollTop, edBody.scrollLeft]; } }
+function stash() { if (cur) { cur.text = ta.value; cur.sel = [ta.selectionStart, ta.selectionEnd]; cur.scroll = [Math.max(0, edBody.scrollTop - pkPad), edBody.scrollLeft]; } }
 function show(d) {
+  if (pk.view === 'over' && d !== cur) ovShow(false);                                       // the search over the code ends with its file
   stash(); cur = d; lang = langOf(d ? d.path : 'x.txt'); ta.value = d ? d.text : ''; ta.readOnly = !d;
   if (d) ta.setSelectionRange(d.sel[0], d.sel[1]);
   rescan(); edBody.scrollTop = d ? d.scroll[0] : 0; edBody.scrollLeft = d ? d.scroll[1] : 0; draw(); paintTabs(); paintTag(); paintLive(); if (d && $('pal').hidden) ta.focus({ preventScroll: true });

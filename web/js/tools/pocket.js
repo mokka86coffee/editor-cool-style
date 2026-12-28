@@ -64,7 +64,7 @@ function pocketRoot() { pocket.seq++; pocket.loaded = false; pocket.cards = pock
 // preview, else the editor's selection (nothing selected: the current line)
 function pocketPut() {
   if (!$('df').hidden) return pocketDef();
-  if (pkOn() && document.activeElement !== ta) { const h = pk.hits[pk.sel]; return h && pocketPane($('pkPrev'), pk.lines, pk.from, h.path); }
+  if (pkOn() && pk.view !== 'over' && document.activeElement !== ta) { const h = pk.hits[pk.sel]; return h && pocketPane($('pkPrev'), pk.lines, pk.from, h.path); }
   if (pocketWait()) return;
   if (!cur) return flash('карман: нет открытого файла');
   const v = ta.value; let a = ta.selectionStart, b = ta.selectionEnd;
