@@ -63,8 +63,8 @@ with browser() as br:
     check('Esc: closed, the caret on the chosen place', at(pg) == [ln, 'isDraftOpen', False, 'ta'], at(pg)); check('Esc: the code stands where it stood', near([ev(pg, LINE + f'({ln})')], [st], 1), (st, ev(pg, LINE + f'({ln})')))
     check('all is back as it was', ev(pg, "[$('pkOver').hidden, document.querySelectorAll('#hl .sd').length, $('pkMarks').querySelectorAll('*').length, getComputedStyle($('nums')).visibility, getComputedStyle(edIn).marginTop, !!$('pkIn').closest('#peek'), $('pkPath').parentNode.className, $('pkCount').parentNode.className]")
           == [True, 0, 2, 'visible', '0px', True, 'pk-bar', 'pk-bar'])
-    # without a selection: the threads as before
-    ev(pg, 'ta.setSelectionRange(0, 0)'); key(pg, 'Meta+f'); check('nothing selected: the threads', ev(pg, "[$('pkOver').hidden, $('peek').className]") == [True, 'thr']); key(pg, 'Escape')
+    # without a selection: the window with the ring
+    ev(pg, 'ta.setSelectionRange(0, 0)'); key(pg, 'Meta+f'); check('nothing selected: the ring', ev(pg, "[$('pkOver').hidden, $('peek').className]") == [True, 'rg']); key(pg, 'Escape')
     # double click, a long file
     open_file(pg, 'long.ts'); over(pg, 'needle', 20); t0 = ev(pg, 'edBody.scrollTop')
     check('a long file: 100 lines, no more rings than places in view', ev(pg, "[pk.hits.length, pk.hits[pk.sel].line]") == [100, 550] and ev(pg, "$('pkMarks').querySelectorAll('path').length") <= 6, ev(pg, "[pk.hits.length, pk.sel]"))

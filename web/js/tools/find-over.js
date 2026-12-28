@@ -48,8 +48,8 @@ function ovScale(h) {
   $('pkScale').querySelector('.t').setAttribute('d', [...new Set(pk.hits.map(x => ovY(x.line - 1).toFixed(nLines > OV.B ? 0 : 1)))].map(y => `M28 ${y}h14`).join(''));   // the ticks of one pixel are one
 }
 // an oval drawn by hand round a word: the mockup's, its margins by the height of the line (25 there)
-function ovRing(x, y, w, s) {
-  const z = LH / 25, a = w / 2 + 7 * z, b = 12 * z; let d = '';
+function ovRing(x, y, w, s, lh = LH) {
+  const z = lh / 25, a = w / 2 + 7 * z, b = 12 * z; let d = '';
   for (let i = 0; i <= 44; i++) { const t = -2.4 + i / 44 * 6.75, k = 1 + .035 * Math.sin(t * 2 + s) + i * .0011; d += (i ? 'L' : 'M') + (x + w / 2 + Math.cos(t) * a * k).toFixed(1) + ' ' + (y + Math.sin(t) * b * k).toFixed(1); }
   return d;
 }

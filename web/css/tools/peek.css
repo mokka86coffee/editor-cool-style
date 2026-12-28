@@ -1,4 +1,5 @@
-#peek { position: absolute; z-index: 7; left: 17%; width: min(1360px, 80vw); top: 34vh; display: flex; flex-direction: column; padding: 0 18px 12px 6px; --rows: 19;
+#peek { position: absolute; z-index: 7; left: 17%; width: min(1360px, 80vw); top: 34vh; display: flex; flex-direction: column; padding: 0 18px 12px 6px; --rows: 19; }
+#peek:not(.rg) {   /* across the project; in the file the window has no frame (find-ring.css) */
   background: rgba(11,15,22,.96); border: 1px solid rgba(255,255,255,.07); border-radius: 12px; box-shadow: 0 24px 70px rgba(0,0,0,.7), 0 0 0 1px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05); }
 #peek[hidden] { display: none; }
 /* the title bar of the little window: three lights (the first one closes), the file being looked at, the count */

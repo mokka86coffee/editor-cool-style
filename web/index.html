@@ -33,6 +33,7 @@
 <link rel="stylesheet" href="css/tools/requests.css">
 <link rel="stylesheet" href="css/tools/peek.css">
 <link rel="stylesheet" href="css/tools/find.css">
+<link rel="stylesheet" href="css/tools/find-ring.css">
 <link rel="stylesheet" href="css/tools/revert.css">
 <link rel="stylesheet" href="css/tools/pocket.css">
 <link rel="stylesheet" href="css/tools/octo.css">
@@ -95,7 +96,7 @@
   <div id="wPop" hidden></div>
   <div id="wPos" role="dialog" tabindex="-1" hidden></div>
   <div id="peek" hidden>
-    <canvas id="pkFan" aria-hidden="true"></canvas><canvas id="pkWay" aria-hidden="true"></canvas><i id="pkDot" aria-hidden="true"></i>
+    <canvas id="pkInk" aria-hidden="true"></canvas><canvas id="pkObj" aria-hidden="true"></canvas><canvas id="pkSeal" aria-hidden="true"></canvas><canvas id="pkFan" aria-hidden="true"></canvas><canvas id="pkWay" aria-hidden="true"></canvas>
     <div class="pk-bar"><span class="dots"><button type="button" id="pkX" aria-label="Закрыть поиск" title="Закрыть · Esc"></button><i></i><i></i></span><span id="pkPath"></span><span class="cap" id="pkCount"></span></div>
     <div class="pk-top"><button class="cap" id="pkScope" type="button" title="Tab переключает: в файле / в проекте"></button><input id="pkIn" type="text" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-label="Поиск"><span id="pkHow" role="group" aria-label="Как искать"><button type="button" tabindex="-1" data-how="aa" aria-pressed="false" aria-label="учитывать регистр"><svg width="58" height="40"><text class="g k big" x="13" y="27" font-size="21">A</text><text x="29" y="27" font-size="17">a</text></svg></button><button type="button" tabindex="-1" data-how="ab" aria-pressed="false" aria-label="слово целиком"><svg width="58" height="40"><text x="19" y="26" font-size="17">ab</text><path class="g k tl" d="M16 11h-4v19h4"/><path class="g k tr" d="M42 11h4v19h-4"/></svg></button><button type="button" tabindex="-1" data-how="re" aria-pressed="false" aria-label="регулярное выражение"><svg width="58" height="40"><circle cx="18" cy="25.5" r="2.1"/><path class="g k st" d="M34 11v14M28 14.5l12 7M40 14.5l-12 7"/></svg></button></span></div>
     <div id="pkTip" aria-live="polite"></div>
@@ -154,7 +155,8 @@
 <script src="js/tools/palette.js"></script>
 <script src="js/tools/live.js"></script>
 <script src="js/tools/peek.js"></script>
-<script src="js/tools/find-threads.js"></script>
+<script src="js/tools/find-relief.js"></script>
+<script src="js/tools/find-ring.js"></script>
 <script src="js/tools/find-over.js"></script>
 <script src="js/tools/def.js"></script>
 <script src="js/tools/revert.js"></script>

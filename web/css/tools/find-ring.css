@@ -1,0 +1,52 @@
+/* The search in a file (the owner's final mockup, D498): a strip of torn paper with a seal in the light themes, a tear in the dark ones. The numbers are the mockup's; the places (--rg-…) come from rgGeo in js/tools/find-ring.js. Every rule starts
+   at #peek.rg: the field, the counter, the path and the hint move to #pkOver (find-over.js) and have a look of their own there. The query is --find-fs (find.css) */
+:root { --find-code-fs: var(--code-fs, 13.5px); }   /* the letters of the code here, those of the editor; the list is in the mockup's proportion to it */
+#peek:not(.rg) > :is(#pkInk, #pkObj, #pkSeal, #pkFan, #pkWay) { display: none; }
+/* the two tones; light.js makes no twin of the second rule, and it is stronger than the twin of the first */
+#peek { --rg-ink: 6,10,14,246; } html[data-light] #peek { --rg-ink: 243,245,248,250; }   /* the ink: r, g, b and the opacity of 255; also of the closed window, its picture is made beforehand */
+#peek.rg { --rg-win: 10,15,20; --rg-flat: 6,10,14; --rg-hi: #f4f9fa; --rg-tx: #b4c6ce; --rg-mid: #7f96a0; --rg-low: #566b75; --rg-ln: 190,214,220; --mute: var(--rg-mid); --ink: var(--rg-hi); }
+html[data-light] #peek.rg { --rg-win: 226,223,216; --rg-flat: 243,245,248; --rg-hi: #12171a; --rg-tx: #344046; --rg-mid: #5c696d; --rg-low: #8b9493; --rg-ln: 40,50,54; --mute: var(--rg-mid); --ink: var(--rg-hi); }
+#peek.rg { display: block; height: var(--rg-h); padding: 0; color: var(--rg-tx); }
+#peek.rg::before { content: ""; position: fixed; inset: 0; z-index: -1; background: rgba(var(--rg-win), .25); pointer-events: none; }   /* the veil over the whole page, one flat layer */
+#peek.rg #pkInk { inset: auto; left: -122px; top: -122px; width: calc(100% + 244px); height: calc(100% + 244px); z-index: -1; pointer-events: none; }
+#peek.rg :is(.pk-bar, .pk-body) { display: contents; } #peek.rg :is(.dots i, .pk-foot) { display: none; } #peek.rg .dots { position: absolute; left: 18px; top: 18px; }
+#peek.rg :is(#pkObj, #pkSeal) { inset: auto; pointer-events: none; } html:not([data-light]) #peek.rg #pkSeal { display: none; }
+#peek.rg.bare .pk-body::before { background: rgb(var(--rg-flat)); box-shadow: 0 0 40px 16px rgb(var(--rg-flat)); }   /* the pictures are not here yet, or the worker did not start */
+#peek.rg .pk-body::before { content: ""; position: absolute; inset: -24px; z-index: -1; }   /* the ink is wider than the box: a press on it does not go to the code under it */
+#peek.rg :is(#pkFan, #pkWay) { inset: auto; pointer-events: none; color: rgb(var(--rg-ln)); }
+#peek.rg #pkCount { position: absolute; left: calc(var(--rg-x) - 50px); top: 41px; width: 100px; text-align: center; font: 300 32px/44px var(--caps); letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; color: #fff1de; pointer-events: none; }
+html[data-light] #peek.rg #pkCount { color: var(--rg-hi); } html[data-light] #peek.rg.waxed #pkCount { color: transparent; }   /* on the seal the number is drawn in the wax */
+#peek.rg #pkCount b { font-weight: inherit; } #peek.rg #pkCount .n4 { font-size: 24px; } #peek.rg #pkCount .n5 { font-size: 20px; }
+/* the field: on the paper or in the tear, so its colours are the mockup's, not the theme's. The whole strip is pressed (::before). The caption is under it, in the row of the path */
+#peek.rg .pk-top { position: absolute; z-index: 1; left: calc(var(--rg-cx) - 98px); right: 58px; top: 13px; width: auto; min-width: 0; height: 52px; padding: 0; display: flex; align-items: center; gap: 18px; }   /* min-width: the head of a pocket card (pocket.css) has the same class */
+#peek.rg .pk-top::before { content: ""; position: absolute; z-index: -1; inset: -11px -30px -12px -26px; cursor: text; } html[data-light] #peek.rg .pk-top::before { inset: -17px -30px -16px calc(var(--rg-x) + 150px - var(--rg-cx)); }
+#peek.rg :is(#pkIn, #pkHow) { --ink: #f2fffb; --mute: #b4dcd9; --hot: #ffa64d; } html[data-light] #peek.rg :is(#pkIn, #pkHow) { --ink: #1e1712; --mute: #5d4b37; --hot: #d9560b; }
+#peek.rg #pkScope { position: absolute; left: calc(var(--rg-x) - var(--rg-cx) + 164px); top: 75px; font: 400 11px/16px var(--caps); letter-spacing: .2em; text-shadow: none; } #peek.rg #pkScope small { margin-left: 12px; font: 400 12px/16px var(--caps); letter-spacing: 0; text-transform: none; color: var(--rg-mid); }
+#peek.rg #pkIn { height: 40px; padding: 0; font: 400 var(--find-fs)/40px var(--find-ff); letter-spacing: .03em; color: var(--ink); caret-color: var(--hot); } #peek.rg.bad #pkIn { color: #ffb0a6; } html[data-light] #peek.rg.bad #pkIn { color: #b3122c; }
+#peek.rg #pkHow { order: -1; width: 146px; } #peek.rg #pkHow button { width: 48px; color: var(--mute); } #peek.rg #pkHow svg { margin-left: -5px; } #peek.rg #pkHow .on .k { filter: drop-shadow(0 0 5px rgba(255,154,60,.7)); }
+html[data-light] #peek.rg #pkHow .on .k { filter: none; } html[data-light] #peek.rg #pkHow text { font-weight: 600; } html[data-light] #peek.rg #pkHow button:not(.on) :is(.tl, .tr) { opacity: .8; }
+html[data-light] #peek.rg #pkHow button:not(.on):hover :is(text, circle) { fill: #000; } html[data-light] #peek.rg #pkHow button:not(.on):hover path { stroke: #000; }
+#peek.rg #pkPath { position: absolute; left: calc(var(--rg-cx) + 66px); right: 26px; top: 88px; max-width: none; text-align: left; font: 400 12.5px/20px var(--find-ff); letter-spacing: 0; color: var(--rg-mid); } #peek.rg #pkPath b { font-weight: 400; color: var(--rg-hi); }
+#peek.rg #pkTip { position: absolute; right: 26px; top: 88px; margin: 0; white-space: nowrap; } #peek.rg #pkTip:not(.over) { visibility: hidden; } #peek.rg.tip #pkPath { right: 370px; }   /* D495: only with the mouse on a switch */
+/* the found names */
+#peek.rg #pkList { position: absolute; left: 0; top: 168px; width: var(--rg-col); height: calc(100% - 182px); overflow: visible; letter-spacing: 0; }
+#peek.rg .pr { position: absolute; left: 54px; max-width: calc(var(--rg-col) - 76px); height: 30px; align-items: center; gap: 12px; padding: 0; white-space: nowrap; font: 500 calc(var(--find-code-fs) * 1.074)/22px var(--caps); color: var(--rg-mid); } #peek.rg .pr::before { content: none; }
+#peek.rg .pr .w { width: 34px; max-width: none; text-align: right; font: 400 calc(var(--find-code-fs) * .889)/22px var(--find-ff); } #peek.rg .pr .w u { color: var(--rg-low); }
+#peek.rg .pr .x { padding: 3px 0; } #peek.rg .pr .x b { font-weight: 700; color: var(--rg-tx); } #peek.rg .pr em { margin-left: 3px; font: 400 calc(var(--find-code-fs) * .926)/22px var(--find-ff); color: var(--rg-low); }
+#peek.rg .pr:is(:hover, .on), #peek.rg .pr:hover .x b { color: var(--rg-hi); } #peek.rg .pr.on em { color: var(--rg-mid); } #peek.rg .pr.on :is(.w u, .x b) { color: var(--hot); }
+html:not([data-light]) #peek.rg :is(#pkPrev, .pr .x b) { text-shadow: none; }
+#peek.rg.empty #pkList { inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#peek.rg .pr.none { left: 50%; top: 50%; width: auto; max-width: none; height: auto; transform: translateX(-50%); font: 300 24px/32px var(--caps); color: var(--rg-mid); }
+/* the code: --m0, --m1 are the ends of the fading, off where the scroll ends (.t0, .b0) */
+#peek.rg #pkPrev { --m0: transparent; --m1: transparent; position: absolute; left: var(--rg-cx); top: 114px; width: var(--rg-cw); height: var(--rg-ch); padding: 0; border: 0; overscroll-behavior: contain; color: var(--rg-tx);
+  font: var(--code-fw, 400) var(--find-code-fs) var(--code-ff, var(--find-ff)); line-height: max(25px, 1.5em); letter-spacing: var(--code-ls, 0); text-transform: var(--code-tt, none);
+  -webkit-mask-image: linear-gradient(var(--m0), #000 14%, #000 86%, var(--m1)); mask-image: linear-gradient(var(--m0), #000 14%, #000 86%, var(--m1)); }
+#peek.rg #pkPrev.t0 { --m0: #000; } #peek.rg #pkPrev.b0 { --m1: #000; }
+#peek.rg #pkPrev .q { content-visibility: auto; height: max(25px, 1.5em); padding-left: 66px; } #peek.rg #pkPrev .q.hit { content-visibility: visible; color: var(--rg-tx); } #peek.rg #pkPrev .q.hit::after { content: none; }
+#peek.rg #pkPrev .q::before { width: 44px; font-size: .889em; letter-spacing: 0; color: var(--rg-low); } #peek.rg #pkPrev .q.hit::before { color: var(--hot); }
+#peek.rg #pkPrev mark { background: none; color: var(--rg-hi); font-weight: 600; } #peek.rg #pkPrev mark.me { color: var(--hot); }
+#pkPrev .ov { position: absolute; z-index: -1; left: 0; top: 0; width: 0; height: 0; } #pkPrev .ov svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
+#pkPrev .ov path { fill: none; stroke: color-mix(in srgb, var(--hot) 42%, transparent); stroke-width: .9; stroke-linecap: round; stroke-linejoin: round; } #pkPrev .ov path.on { stroke: var(--hot); stroke-width: 2; }
+#pkPrev .ov s { position: absolute; width: calc(var(--r) * 2); height: calc(var(--r) * 2); margin: calc(-1 * var(--r)); background: radial-gradient(closest-side, color-mix(in srgb, var(--hot) 16%, transparent), transparent); }
+/* a narrow screen: the list alone */
+#peek.rg.nocode :is(#pkPrev, #pkPath, #pkWay) { display: none; }

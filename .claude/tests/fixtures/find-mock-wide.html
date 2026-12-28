@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Beacon · окно поиска</title><meta name="claude:search" content="Макет окна поиска для редактора кода Beacon в двух видах. Светлое: полоска бумаги с сургучной печатью и тканевыми закладками. Тёмное: прорыв в бумаге с сине-зелёной глубиной. Поиск работает, виды переключаются внизу.">
+<style>
+:root { --win: 10,15,20; --hi: #f4f9fa; --tx: #b4c6ce; --mid: #7f96a0; --low: #566b75; --ln: 190,214,220; --hot: #ff9a3c; --hr: 255,154,60; --k: #c79bff; --s: #a5d69a; --f: #8fb8ff; --t: #ecc98a; --n: #ffb27a; --c: #60757e; --caps: "Avenir Next", "Helvetica Neue", system-ui, sans-serif; --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+.light { --win: 226,223,216; --hi: #12171a; --tx: #344046; --mid: #5c696d; --low: #8b9493; --ln: 40,50,54; --hot: #b3471c; --hr: 179,71,28; --k: #7a3aa8; --s: #3d6a2c; --f: #24509c; --t: #7a5a12; --n: #96480e; --c: #8a918c; }
+* { box-sizing: border-box; } html, body { height: 100%; margin: 0; overflow: hidden; } body { background: rgb(var(--win)); color: var(--tx); font: 14px/20px var(--caps); }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+#bg { position: fixed; inset: 0; background: none center / cover; } .light #bg { background-image: none; } #veil { position: fixed; inset: 0; transition: background .3s; } #fx { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; }
+/* the field and the buttons: one for all the windows */
+#head { position: fixed; display: flex; align-items: center; gap: 18px; height: 52px; z-index: 3; } #scope { flex: none; font-size: 12px; letter-spacing: .24em; text-transform: uppercase; color: var(--hot); width: 118px; text-align: left; } #in { flex: 1; min-width: 0; border: 0; outline: none; background: none; padding: 0; font: 400 20px/40px var(--mono); letter-spacing: .03em; color: var(--hi); caret-color: var(--hot); } #cnt { flex: none; font: 13px var(--mono); color: var(--mid); min-width: 76px; text-align: right; } #cnt b { font-weight: 400; color: var(--hi); }
+#head::after { content: ""; position: absolute; left: 136px; right: 0; bottom: 0; height: 1px; background: linear-gradient(90deg, rgba(var(--ln), .45), rgba(var(--ln), .12)); }
+#btn { flex: none; display: flex; } #btn button { position: relative; width: 56px; height: 40px; outline: none; } #btn svg { display: block; overflow: visible; } #btn text { font-family: var(--caps); font-weight: 500; fill: var(--mid); } #btn path { stroke: var(--mid); stroke-width: 1.6; fill: none; stroke-linecap: round; } #btn circle { fill: var(--mid); } #btn button:hover text { fill: var(--hi); } #btn button:hover path { stroke: var(--hi); } #btn button:focus-visible::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: 0; height: 2px; background: var(--hot); }
+#btn .g { transition: transform .35s cubic-bezier(.3,1.5,.5,1), opacity .25s, fill .25s, stroke .25s; transform-box: fill-box; transform-origin: 50% 100%; } #btn .big { transform: scaleY(.72); } #btn .on .big { transform: scale(1.08); } #btn .tl { transform: translateX(-7px); opacity: .55; } #btn .tr { transform: translateX(7px); opacity: .55; } #btn .on .tl, #btn .on .tr { transform: none; opacity: 1; } #btn .st { transform-origin: 50% 50%; } #btn .on .st { transform: rotate(180deg) scale(1.35); } #btn .on text { fill: var(--hi); } #btn .on .g { filter: drop-shadow(0 0 5px rgba(var(--hr), .7)); } .light #btn .on .g { filter: none; } #btn .on text.g { fill: var(--hot); } #btn .on path.g { stroke: var(--hot); }
+#view { position: fixed; inset: 0; } .cd { font: 13.5px/25px var(--mono); white-space: pre; tab-size: 2; } .cd .l { display: block; height: 25px; } .cd .l > i { display: inline-block; width: 44px; margin-right: 22px; text-align: right; font-style: normal; font-size: 12px; color: var(--low); } .cd .l.now > i { color: var(--hot); }
+.k { color: var(--k); } .s { color: var(--s); } .f { color: var(--f); } .t { color: var(--t); } .n { color: var(--n); } .c { color: var(--c); } mark { background: none; color: var(--hi); font-weight: 600; } .now mark, .on mark { color: var(--hot); }
+.row { position: relative; display: flex; align-items: center; gap: 16px; height: 34px; font: 13.5px/20px var(--mono); white-space: pre; cursor: pointer; color: var(--mid); } .row > i { flex: none; width: 34px; text-align: right; font-style: normal; font-size: 12px; color: var(--low); } .row > span { overflow: hidden; text-overflow: ellipsis; padding: 3px 0; } .row mark { color: var(--tx); } .row:hover, .row.on { color: var(--tx); } .row:hover mark { color: var(--hi); } .row.on mark { color: var(--hot); } .row.on > i { color: var(--hot); } .row u { text-decoration: none; color: var(--low); font: 12px var(--caps); }
+.path { font: 12.5px/20px var(--mono); color: var(--mid); } .path b { font-weight: 400; color: var(--hi); } .fade { -webkit-mask: linear-gradient(transparent, #000 14%, #000 86%, transparent); mask: linear-gradient(transparent, #000 14%, #000 86%, transparent); }
+#none { position: fixed; left: 50%; top: 50%; transform: translateX(-50%); font: 300 24px/32px var(--caps); color: var(--mid); }
+nav { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 9; display: flex; gap: 4px; padding: 0 14px; } nav::before { content: ""; position: absolute; inset: -14px -40px; z-index: -1; background: radial-gradient(closest-side, rgba(var(--win), .97) 55%, transparent); } nav button { white-space: nowrap; padding: 5px 12px; border-bottom: 2px solid transparent; font-weight: 500; } nav b { color: var(--hot); font-weight: 500; margin-right: 7px; } nav .on { color: var(--hi); border-color: var(--hot); } nav button:focus-visible { outline: 1px solid var(--hot); }
+
+.pan { position: absolute; } #blob { position: fixed; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; } .pan::before { content: ""; position: absolute; left: 18px; top: 18px; width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; }
+.pv { position: absolute; overflow: hidden; } .path { position: absolute; white-space: nowrap; }
+.wd { position: absolute; display: flex; align-items: center; height: 30px; white-space: nowrap; cursor: pointer; font: 500 14.5px/22px var(--caps); color: var(--mid); transform-origin: 0 50%; } .wd i { flex: none; width: 34px; margin-right: 12px; text-align: right; font: 12px var(--mono); color: var(--low); } .wd span { overflow: hidden; text-overflow: ellipsis; padding: 3px 0; } .wd b { font-weight: 700; color: var(--tx); }   .wd em { font: 12.5px var(--mono); color: var(--low); margin-left: 3px; } .wd.on em { color: var(--mid); } .wd:hover { color: var(--hi); } .wd:hover b { color: var(--hi); } .wd.on { color: var(--hi); } .wd.on b, .wd.on i { color: var(--hot); } .wd u { flex: none; margin-left: 12px; text-decoration: none; font: 11.5px var(--caps); color: var(--low); }
+mark { font-weight: 600; } .cd mark { color: var(--hi); } .cd mark.me { color: var(--hot); } #more { position: absolute; font: 12.5px var(--caps); color: var(--low); }
+.h1 #cnt, .h1 #scope { display: none; } #head.h1::after { left: 0; } .h2::after, .h4::after { bottom: auto; top: 0; } #sc2 { position: absolute; font: 11px/16px var(--caps); letter-spacing: .2em; text-transform: uppercase; color: var(--hot); cursor: pointer; }
+#big { position: absolute; text-align: center; font: 300 32px/44px var(--caps); color: #fff1de; font-variant-numeric: tabular-nums; } #big.wax { color: transparent; } #sc2 small { margin-left: 12px; font: 12px/16px var(--caps); letter-spacing: 0; text-transform: none; color: var(--mid); }
+#obj, #seal { position: fixed; pointer-events: none; } #head::after { display: none; } #head.o2::before { content: ""; position: absolute; z-index: -1; left: calc(var(--from) * -1); right: -30px; top: -17px; bottom: -16px; cursor: text; }
+#head { --hi: #fff4e4; --mid: #e6bfae; --hot: #ffd592; --hr: 255,205,130; } #head.o2 { --hi: #f3e8d6; --mid: #a99c8a; --hot: #ff8a5c; --hr: 255,120,80; } .light #head.o2 { --hi: #1e1712; --mid: #6f5d48; --hot: #a02a1c; --hr: 160,42,28; } #head.o4 { --mid: #b9bcbc; }
+#head.o3 { --hi: #f2fffb; --mid: #b4dcd9; --hot: #ffa64d; --hr: 255,154,60; gap: 18px; } .o3 #btn { order: -1; width: 146px; } .o3 #btn button { width: 48px; } .o3 #btn svg { margin-left: -4px; } #head.o3::before { content: ""; position: absolute; z-index: -1; left: -26px; right: -30px; top: -11px; bottom: -12px; cursor: text; } #head.o2 #btn .on .g { filter: none; }
+#btn { --ink: #d9ccb8; } .light 
+#head.o2 { gap: 18px; } .light #head.o2 { --mid: #5d4b37; --hot: #d9560b; --hr: 217,86,11; } .o2 #btn { order: -1; width: 146px; } .o2 #btn text { font-weight: 600; } .o2 #btn button:not(.on) .tl, .o2 #btn button:not(.on) .tr { opacity: .8; } .o2 #btn button { width: 48px; } .o2 #btn svg { margin-left: -4px; } .light #head.o2 #btn button:not(.on):hover text, .light #head.o2 #btn button:not(.on):hover circle { fill: #000; } .light #head.o2 #btn button:not(.on):hover path { stroke: #000; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style></head><body class="light"><div id="bg"></div><div id="veil"></div><canvas id="blob"></canvas><canvas id="fx"></canvas><canvas id="obj"></canvas><canvas id="seal"></canvas><div id="view"></div>
+<div id="head"><button id="scope" type="button" title="Tab"></button><input id="in" value="draft" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Поиск"><div id="btn" role="group" aria-label="Как искать"></div><span id="cnt" aria-live="polite"></span></div><nav aria-label="Варианты"></nav>
+<script>
+'use strict';
+const $ = i => document.getElementById(i), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const FILES = [{ p: 'web/editor/hooks/useDraft.ts', t: `import { useCallback, useEffect, useState } from 'react';
+import { readDraft, writeDraft } from '../draft/store';
+import type { DraftEvent, DraftMode } from '../draft/types';
+
+const SAVE_DELAY = 2000;
+
+export function useDraft(path: string, mode?: DraftMode) {
+  const [text, setText] = useState('');
+  const [dirty, setDirty] = useState(false);
+  const locked = !mode || mode.isDraftOpen() === false;
+
+  useEffect(() => {
+    if (!mode?.isDraftOpen()) return;
+    readDraft(path).then(setText);
+  }, [path, mode?.isDraftOpen]);
+
+  const change = useCallback((next: string) => {
+    setText(next);
+    setDirty(next !== text);
+
+    if (!mode?.isDraftOpen()) {
+      mode?.openDraft();
+    }
+  }, [text, path, dirty, locked, mode?.isDraftOpen, mode?.openDraft, mode?.closeDraft, mode?.wasDraftOpen]);
+
+  const leave = useCallback((event: DraftEvent) => {
+    const inside = event.target === event.current;
+    const keep = inside && mode?.isDraftOpen() && !event.current.contains(document.activeElement); // the draft stays while the caret is in it
+
+    if (keep) return;
+    mode?.closeDraft();
+  }, [mode]);
+
+  useEffect(() => {
+    if (!dirty || locked) return;
+    const timer = setTimeout(() => {
+      writeDraft(path, text);
+      setDirty(false);
+    }, SAVE_DELAY);
+
+    return () => clearTimeout(timer);
+  }, [dirty, locked, path, text]);
+
+  // a click outside closes the draft, but only when it was open
+  const outside = useCallback(() => {
+    const shouldClose = dirty ? !mode?.isDraftOpen() : false;
+    if (shouldClose) setText('');
+  }, [dirty, mode?.isDraftOpen]);
+
+  return {
+    text,
+    change,
+    leave,
+    outside,
+    locked,
+    isDraftOpen: mode?.isDraftOpen,
+  };
+}
+
+export function draftLabel(mode: DraftMode) {
+  if (mode.isDraftOpen()) return 'черновик';
+  return mode.wasDraftOpen ? 'закрыт' : 'сохранён';
+}` }, { p: 'web/editor/draft/types.ts', t: `export type DraftEvent = { target: Node; current: Node };
+
+export type DraftMode = {
+  isDraftOpen(): boolean;
+  wasDraftOpen?: boolean;
+  openDraft(): void;
+  closeDraft(): void;
+};` }, { p: 'web/editor/draft/mode.ts', t: `import type { DraftMode } from './types';
+
+export function createMode(): DraftMode {
+  let open = false;
+  let was = false;
+
+  return {
+    isDraftOpen: () => open,
+    get wasDraftOpen() { return was; },
+    openDraft() { open = was = true; },
+    closeDraft() { open = false; },
+  };
+}` }, { p: 'web/editor/Editor.tsx', t: `import { useDraft, draftLabel } from './hooks/useDraft';
+import { createMode } from './draft/mode';
+
+const mode = createMode();
+
+export function Editor({ path }: { path: string }) {
+  const { text, change, isDraftOpen } = useDraft(path, mode);
+  const className = isDraftOpen?.() ? 'editor draft' : 'editor';
+
+  return (
+    <section className={className} title={draftLabel(mode)}>
+      <textarea value={text} onChange={(e) => change(e.target.value)} />
+    </section>
+  );
+}` }].map(f => ({ ...f, l: f.t.split('\n') }));
+const NAMES = ['печать и лента', 'разлитый сургуч', 'полоска бумаги', 'прорыв', 'мазок туши']; let u = 0, K = ['учитывать регистр', 'слово целиком', 'регулярное выражение'], S = [false, false, false]; let v = 1, cur = 7, scope = 0, hits = [], bad = false, W = 0, H = 0, D = 1;
+const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const TOK = /(\/\/.*)|('[^']*')|\b(import|from|export|function|const|let|return|if|type|get|new)\b|\b([A-Z][A-Za-z]+)\b|([A-Za-z_$][\w$]*)(?=\()|\b(\d+|true|false|undefined)\b/g;
+/* a line with its colours and with the found places lit */
+function paint(s, m, plain, me) { const cls = new Array(s.length).fill(''); if (!plain) for (const t of s.matchAll(TOK)) { const c = t[1] ? 'c' : t[2] ? 's' : t[3] ? 'k' : t[4] ? 't' : t[5] ? 'f' : 'n'; for (let i = 0; i < t[0].length; i++) cls[t.index + i] = c; } let o = '', a = 0; const hit = i => m.some(([x, y]) => i >= x && i < y); while (a < s.length) { let b = a; const h = hit(a); while (b < s.length && cls[b] === cls[a] && hit(b) === h && (b === a || !m.some(([x]) => x === b))) b++; const x = esc(s.slice(a, b)); o += h ? `<mark${me && a >= me[0] && a < me[1] ? ' class="me"' : ''}>${x}</mark>` : cls[a] ? `<span class="${cls[a]}">${x}</span>` : x; a = b; } return o; }
+function rex() { const q = $('in').value; if (!q) return null; try { const b = S[2] ? q : q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return new RegExp(S[1] ? `(?<![\\w$])(?:${b})(?![\\w$])` : b, S[0] ? 'g' : 'gi'); } catch (e) { return undefined; } }
+function find() { const r = rex(); bad = r === undefined; hits = []; if (r) FILES.slice(0, scope ? 9 : 1).forEach((f, fi) => f.l.forEach((s, i) => { const m = [...s.matchAll(r)].filter(x => x[0]).map(x => [x.index, x.index + x[0].length]); for (const q of m) hits.push({ f, fi, i, s, m, q }); })); cur = Math.max(0, Math.min(cur, hits.length - 1)); draw(); }
+/* in a list the found word is never cut off: the text starts a little before it */
+const crop = (h, room) => { const t = h.s.trimStart(), off = h.s.length - t.length, x = h.m[0][0] - off, y = h.m[0][1] - off, from = y > room ? Math.max(0, x - Math.max(4, room - (y - x) - 6)) : 0; return (from ? '…' : '') + paint(t.slice(from), h.m.map(([a, b]) => [a - off - from, b - off - from]), true); };
+const row = (h, i, room, name) => `<div class="row${i === cur ? ' on' : ''}" data-i="${i}"><i>${h.i + 1}</i><span>${crop(h, room)}</span>${name ? `<u>${h.f.p.split('/').pop()}</u>` : ''}</div>`;
+const code = (h, up, down) => { let o = ''; for (let i = h.i - up; i <= h.i + down; i++) { const s = h.f.l[i], x = hits.find(q => q.f === h.f && q.i === i); o += s === undefined ? '<span class="l"> </span>' : `<span class="l${i === h.i ? ' now' : ''}" data-l="${i}"><i>${i + 1}</i>${paint(s, x ? x.m : [], false, i === h.i ? h.q : null)}</span>`; } return `<div class="cd">${o}</div>`; };
+const path = h => { const c = h.f.p.lastIndexOf('/') + 1; return `<div class="path">${h.f.p.slice(0, c)}<b>${h.f.p.slice(c)}</b></div>`; }, windowed = n => { const a = Math.max(0, Math.min(cur - (n >> 1), hits.length - n)); return hits.slice(a, a + n).map((h, k) => [h, a + k]); };
+const place = (l, t, w) => Object.assign($('head').style, { left: l + 'px', top: t + 'px', width: w + 'px' });
+/* the word that was found, whole: the letters around the place up to the end of the name */
+const word = h => { let [a, b] = h.q; const x = a, y = b; while (a > 0 && /[\w$]/.test(h.s[a - 1])) a--; while (b < h.s.length && /[\w$]/.test(h.s[b])) b++; return esc(h.s.slice(a, x)) + '<b>' + esc(h.s.slice(x, y)) + '</b>' + esc(h.s.slice(y, b)) + `<em>${esc(h.s.slice(b).trimEnd())}</em>`; };
+let B = {}; const box = () => { const w = Math.min(1400, W - 130), h = Math.min(H - 190, 640), x = (W - w) / 2, y = Math.max(20, (H - 60 - h) / 2 + 0), col = Math.round(w * .25); return B = { x, y, w, h, col, cx: x + col + 14, cw: w - col - 34 }; };
+const pan = () => `<div class="pan" style="left:${B.x}px;top:${B.y}px;width:${B.w}px;height:${B.h}px"></div>`;
+const pv = (y0, y1) => { const h = hits[cur], n = Math.floor((y1 - y0) / 25), up = h.i - Math.max(0, Math.min(h.i - (n >> 1), h.f.l.length - n)); return `<div class="pv${up === h.i ? "" : " fade"}" style="left:${B.cx}px;top:${y0}px;width:${B.cw}px;height:${n * 25}px">${code(h, up, n - up - 1)}</div>`; };
+const pathAt = (y, right) => path(hits[cur]).replace('class="path"', `class="path" style="${right ? `right:${W - B.x - B.w + 26}px` : `left:${B.cx + 66}px`};top:${y}px"`);
+/* the column: as many words as there is room for, the current one near the middle */
+const words = (x, y0, y1, st, at) => { const n = Math.max(1, Math.floor((y1 - y0) / st)), L = windowed(n); let o = ''; L.forEach(([h, i], k) => { const y = y0 + (k + .5) * st + (at ? 0 : 0), p = at ? at(k, L.length, y) : [x, 1], nm = scope && (k === 0 || L[k - 1][0].f !== h.f) ? `<u>${h.f.p.split('/').pop()}</u>` : ''; o += `<div class="wd${i === cur ? ' on' : ''}" data-i="${i}" style="left:${p[0]}px;top:${y - 15}px;max-width:${B.x + B.col - p[0] - 22}px${p[1] !== 1 ? `;transform:scale(${p[1]})` : ''}"><i>${h.i + 1}</i><span>${word(h)}</span>${nm}</div>`; }); return o; };
+const VIEW = [
+  () => { box(); place(B.x + 48, B.y + 14, B.w - 74); return pan() + (hits.length ? pathAt(B.y + 78) + words(B.x + 54, B.y + 86, B.y + B.h - 18, 31) + pv(B.y + 104, B.y + B.h - 14) : ''); },
+  () => { box(); place(B.cx + 66 - (u === 2 || u === 3 ? 164 : 0), B.y + (u === 2 || u === 3 ? 13 : 20), B.cw - (u === 4 ? 210 : 104) + (u === 2 || u === 3 ? 164 : 0)); const X = B.x + B.col * .44; return pan() + `<div id="big" class="${u > 2 ? '' : 'wax'}" style="left:${X - 50}px;top:${B.y + 41}px;width:100px">${hits.length}</div><div id="sc2" style="left:${X + (u === 4 ? 74 : 66)}px;top:${B.y + 88}px">${scope ? 'в проекте' : 'в файле'}<small>${hits.length ? cur + 1 + '-е' : ''}</small></div>` + (hits.length ? pathAt(B.y + 88) + words(B.x + 54, B.y + 168, B.y + B.h - 14, 31) + pv(B.y + 114, B.y + B.h - 14) : ''); },
+  () => { box(); place(B.x + 48, B.y + B.h - 66, B.w - 74); return pan() + (hits.length ? pathAt(B.y + 14) + words(B.x + 54, B.y + 38, B.y + B.h - 82, 31) + pv(B.y + 40, B.y + B.h - 76) : ''); },
+  () => { box(); place(B.x + 48, B.y + 14, B.w - 74); return pan() + (hits.length ? pathAt(B.y + 78) + words(B.x + 14, B.y + 86, B.y + B.h - 18, 33) + pv(B.y + 104, B.y + B.h - 14) : ''); },
+  () => { box(); place(B.x + 48, B.y + B.h - 66, B.w - 74); const m = B.y + 38 + (B.h - 120) / 2; return pan() + (hits.length ? pathAt(B.y + 14) + words(0, B.y + 38, B.y + B.h - 82, 31, (k, n, y) => { const u = (y - m) / (B.h * .56), on = Math.abs(y - rowY(k, n)) < 1; return [arcX(y) + 12, 1.06 - .22 * u * u]; }) + pv(B.y + 40, B.y + B.h - 76) : ''); }];
+const rowY = () => 0, arcX = y => { const m = B.y + 38 + (B.h - 120) / 2, u = (y - m) / (B.h * .56); return B.x + 4 + 58 * Math.sqrt(Math.max(0, 1 - u * u)); };
+const VEIL = Array(5).fill('rgba(var(--win),.25)');
+function draw() { const n = hits.length; $('view').className = 'w' + v; $('head').className = 'h1 o' + u; $('head').style.setProperty('--from', B.cx - 98 - B.x - B.col * .44 - 52 + 'px'); $('veil').style.background = VEIL[v]; $('view').innerHTML = VIEW[v]() + (n ? '' : `<div id="none">${bad ? 'в выражении ошибка' : $('in').value ? 'ничего не нашлось' : 'что ищем?'}</div>`); if ($('sc2')) $('sc2').onclick = () => $('scope').click(); $('scope').textContent = scope ? 'в проекте' : 'в файле'; $('cnt').innerHTML = n ? `<b>${cur + 1}</b> из ${n}` : bad ? 'ошибка' : '0'; spot(); things(); light(); }
+
+/* the ground of the search has no frame: a spot with a torn, blurred edge, the same as under the errors. Counted once for a size and a tone */
+let spotKey = ''; function spot() { const lit = document.body.classList.contains('light'), key = [W, H, B.x, B.y, B.w, B.h, lit].join(); if (key === spotKey) return; spotKey = key; const c = $('blob'), q = 2, w = c.width = Math.ceil(W / q), h = c.height = Math.ceil(H / q), g = c.getContext('2d'), im = g.createImageData(w, h), d = im.data, [r1, g1, b1] = lit ? [243, 245, 248] : [6, 10, 14];
+  const hh = (x, y) => { let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967296; }, ns = (x, y) => { const X = Math.floor(x), Y = Math.floor(y); let u = x - X, v = y - Y; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); return (hh(X, Y) * (1 - u) + hh(X + 1, Y) * u) * (1 - v) + (hh(X, Y + 1) * (1 - u) + hh(X + 1, Y + 1) * u) * v; }, fb = (x, y) => ns(x, y) * .5 + ns(x * 2.1 + 5, y * 2.1 + 9) * .27 + ns(x * 4.3 + 2, y * 4.3 + 7) * .15 + ns(x * 9.1, y * 9.1) * .08;
+  const cx = B.x + B.w / 2, cy = B.y + B.h / 2, a = B.w / 2 - 34, b = B.h / 2 - 34;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = i * q, y = j * q, dx = Math.abs(x - cx) - a, dy = Math.abs(y - cy) - b, s = Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - 66; let v = s < -70 ? 1 : 0; if (s >= -70 && s < 90) { const e = s + (fb(x / 62, y / 62) - .5) * 118 + (fb(x / 13 + 30, y / 13) - .5) * 30; v = Math.min(1, Math.max(0, (13 - e) / 26)); v = v * v * (3 - 2 * v); } const k = (j * w + i) * 4; d[k] = r1; d[k + 1] = g1; d[k + 2] = b1; d[k + 3] = v * (lit ? 250 : 246); } g.putImageData(im, 0, 0); }
+/* ---------- the things that lie on the paper: the count and the field ----------
+   Each is a height map with a light from the upper left; it is counted once for a size, a tone and a variant, the seal once more for a new number */
+const hh2 = (x, y) => { let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967296; }, ns2 = (x, y) => { const X = Math.floor(x), Y = Math.floor(y); let a = x - X, b = y - Y; a = a * a * (3 - 2 * a); b = b * b * (3 - 2 * b); return (hh2(X, Y) * (1 - a) + hh2(X + 1, Y) * a) * (1 - b) + (hh2(X, Y + 1) * (1 - a) + hh2(X + 1, Y + 1) * a) * b; }, sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+/* f(x, y, o) fills o: a — is it here (0…1), h — the height in px, t — how much of the second colour, s — own shade (1 — as it is) */
+function relief(cv, L, T, w, h, f, m) { const q = Math.min(2, devicePixelRatio || 1) > 1 ? 2 : 1.5, pw = Math.ceil(w * q), ph = Math.ceil(h * q); const t = document.createElement('canvas'); t.width = pw; t.height = ph; const g = t.getContext('2d'), im = g.createImageData(pw, ph), d = im.data, A = new Float32Array(pw * ph), Z = new Float32Array(pw * ph), C = new Float32Array(pw * ph), S = new Float32Array(pw * ph), o = { a: 0, h: 0, t: 0, s: 1 };
+  for (let j = 0, i = 0; j < ph; j++) for (let k = 0; k < pw; k++, i++) { o.a = o.h = o.t = 0; o.s = 1; f(k / q, j / q, o); A[i] = o.a; Z[i] = o.h; C[i] = o.t; S[i] = o.s; }
+  const lx = -.46, ly = -.62, lz = .635, hx = lx / 1.81, hy = ly / 1.81, hz = 1.635 / 1.81; for (let j = 0, i = 0; j < ph; j++) for (let k = 0; k < pw; k++, i++) { if (A[i] <= 0) continue; const l = k ? Z[i - 1] : 0, r = k < pw - 1 ? Z[i + 1] : 0, u1 = j ? Z[i - pw] : 0, b = j < ph - 1 ? Z[i + pw] : 0; let nx = (l - r) * q / 2, ny = (u1 - b) * q / 2; const n = 1 / Math.hypot(nx, ny, 1); nx *= n; ny *= n; const df = Math.max(0, nx * lx + ny * ly + n * lz) / lz, sp = Math.pow(Math.max(0, nx * hx + ny * hy + n * hz), m.p) * m.sp + Math.pow(Math.max(0, nx * hx + ny * hy + n * hz), 9) * (m.sb || 0), e = (m.am + (1 - m.am) * df) * S[i], c = C[i], x = i * 4; for (let z = 0; z < 3; z++) d[x + z] = (m.c[z] * (1 - c) + m.c2[z] * c) * e + 255 * sp; d[x + 3] = A[i] * 255; }
+  g.putImageData(im, 0, 0); const P = 26, G = cv.getContext('2d'); cv.width = pw + P * 2 * q; cv.height = ph + P * 2 * q; Object.assign(cv.style, { left: L - P + 'px', top: T - P + 'px', width: w + P * 2 + 'px', height: h + P * 2 + 'px' }); if (m.sh) { G.shadowColor = `rgba(${m.sc || '40,18,10'},${m.sh})`; G.shadowBlur = m.blur * q; G.shadowOffsetX = 2.5 * q; G.shadowOffsetY = 5 * q; } G.drawImage(t, P * q, P * q); G.shadowColor = 'transparent'; if (m.sh) { G.drawImage(t, P * q, P * q); } }
+/* the profile of poured wax: d — px from its edge inwards, i — how deep it is inside the pressed part */
+const waxH = (d, i, top, low) => { const e = d < 9 ? top * Math.sqrt(Math.max(0, 1 - (1 - d / 9) ** 2)) : top; return e + (low - e) * sm(-2.2, 2.2, i); };
+let tabKey = '', objKey = '', sealKey = '', sealN = -1; function things() { const lit = document.body.classList.contains('light'), X = B.x + B.col * .44, cy = B.y + 63, fy = B.y + 46, xe = B.x + B.w - 8, base = [u, lit, W, H].join(), wax = lit ? { c: [164, 30, 22], c2: [246, 196, 128], am: .34, p: 46, sp: .62, sb: .10, sh: .42, blur: 12 } : { c: [142, 26, 18], c2: [255, 190, 110], am: .26, p: 46, sp: .5, sb: .08, sh: .8, blur: 14, sc: '0,0,0' };
+  if (base !== objKey) { objKey = base; const cv = $('obj'), ln = xe - X; if (u === 0) { /* a silk band: long soft folds, a fine weave, a tail cut to a corner */
+      relief(cv, X, fy - 34, ln, 68, (x, y, o) => { const wv = 2.2 * Math.sin(x / 118 + .6) + 1.2 * Math.sin(x / 47), c = y - 34 - wv, e = 21 - Math.abs(c), cut = ln - 6 - (21 - Math.abs(c)) * .85 - x; o.a = Math.min(sm(-.5, .6, e), sm(-.5, .6, cut)); if (!o.a) return; const f = ns2(x / 74, 3 + c / 160) * 1 + ns2(x / 31 + c / 60, 9) * .45; o.h = f * 11 + Math.min(2, Math.max(0, e)) * .5; const sel = e > 1.6 && e < 4.2; o.s = .93 + .07 * Math.sin(y * 4.4) + (hh2(Math.floor(y * 2), Math.floor(x / 9)) - .5) * .05 - (sel ? .13 : 0); o.s *= x < 74 ? .55 + .45 * sm(44, 74, x) : 1; }, { c: lit ? [128, 26, 30] : [104, 22, 25], c2: [0, 0, 0], am: .30, p: 14, sp: .10, sb: .05, sh: lit ? .34 : .8, blur: 10, sc: lit ? '40,18,10' : '0,0,0' }); }
+    else if (u === 1) { /* wax poured along the field, a long die pressed into it */
+      const x0 = 26, x1 = ln - 10; relief(cv, X, fy - 40, ln + 10, 84, (x, y, o) => { const kk = sm(24, 56, y), ed = ((ns2(x / 34, 5.5) - .5) * 9 + (ns2(x / 11, 8) - .5) * 2.4) * (1 - kk) + ((ns2(x / 34, 1.5) - .5) * 9 + (ns2(x / 11, 6) - .5) * 2.4) * kk, dy = Math.abs(y - 40) - 11, dx = Math.max(x0 + 20 - x, x - x1 + 20, 0), d = 20 - Math.hypot(Math.max(dy, 0), dx) + Math.min(dy, 0) * 0 + ed, dd = dy < 0 && !dx ? 20 - dy + ed : d; o.a = sm(-.5, .7, dd); if (!o.a) return; const i = 17 - Math.hypot(Math.max(Math.abs(y - 40) - 3, 0), Math.max(x0 + 40 - x, x - x1 + 28, 0)) ; o.h = waxH(dd, i, 6.4, 2.6) + (ns2(x / 23, y / 15) - .5) * 2.2 * (i > 0 ? .55 : 1.2); }, wax); }
+    else if (u === 2) { /* a strip torn from a sheet: fibres on the torn edge, the paper under it is lighter */
+      relief(cv, X - 38, fy - 62, ln + 38, 112, (x0, y, o) => { const x = x0 - 32; const c = y - 62 + (x - ln / 2) * .0035, tp = (ns2(x / 27 + 9, 2) - .5) * 8 + (ns2(x / 5 + 9, 5) - .5) * 3.4, bt = (ns2(x / 31 + 9, 12) - .5) * 8 + (ns2(x / 5 + 9, 15) - .5) * 3.4, rt = (ns2(4, y / 9) - .5) * 13 + (ns2(8, y / 2.6) - .5) * 5, e = Math.min(c < 0 ? 50 + c + tp : 35 - c + bt, ln - 4 - x + rt, x + 26 + (ns2(14, y / 9) - .5) * 13 + (ns2(18, y / 2.6) - .5) * 5); o.a = sm(-.5, .8, e); if (!o.a) return; const lip = 3.4 + (ns2(x / 7, y / 7) - .5) * 4; o.t = 1 - sm(lip - .8, lip + .6, e); o.h = ns2(x / 2.6, y / 2.6) * .55 + ns2(x / 60, y / 26) * 5 + sm(0, 3, e) * .8 + (1 - o.t) * .9; o.s = .97 + ns2(x / 1.3, y / 5) * .06; }, { c: lit ? [222, 201, 163] : [50, 46, 43], c2: lit ? [250, 243, 230] : [112, 103, 93], am: .5, p: 20, sp: 0, sh: lit ? .34 : .8, blur: 11, sc: lit ? '50,34,16' : '0,0,0' }); }
+    else if (u === 3) { /* the paper is torn through: light is under it. The first is the hole of the count, the second is the field */
+      const w = xe - X + 70; relief(cv, X - 64, B.y - 20, w, 158, (x, yy, o) => { const y = yy - 14, cx = x - 64, c1 = y - 69, a = Math.atan2(c1, cx), r = Math.hypot(cx, c1), h1 = 41 + (ns2(a * 2.2 + 9, 3) - .5) * 9 + (ns2(a * 9 + 40, 6) - .5) * 5 - r, fx0 = B.cx - 126 - X + 64, c2 = y - 52, n1 = (ns2(x / 30, 2) - .5) * 11 + (ns2(x / 6, 5) - .5) * 4, n2 = (ns2(x / 30, 12) - .5) * 11 + (ns2(x / 6, 15) - .5) * 4, tip = Math.min(1, Math.sqrt(Math.max(0, x - fx0) / 44), Math.sqrt(Math.max(0, w - 10 - x) / 60)), h2 = tip < .06 ? -99 : Math.min((44 + n1) * tip + c2, (31 + n2) * tip - c2), e = Math.max(h1, h2); const lip = 3.8 + (ns2(x / 6, y / 6) - .5) * 5; o.a = sm(-lip - .8, -lip + .8, e); if (!o.a) return; if (e < 0) { o.t = 1; o.h = 3 - sm(-lip, 0, e) * 2.4 + ns2(x / 2, y / 2) * .7; return; } const top = h1 > h2 ? c1 + 41 : c2 + 44, H0 = h1 > h2 ? 82 : 75; o.h = 0; o.s = (.16 + .84 * sm(2, 24, Math.min(e + 5, top - 1))) * (.74 + .5 * ns2(x / 90, y / 40) + .26 * Math.exp(-(((x - (h1 > h2 ? 64 : fx0 + 40)) / 260) ** 2))) * (.5 + .85 * (top / H0) ** 1.4); }, { c: [11, 84, 98], c2: lit ? [255, 253, 249] : [92, 98, 102], am: .5, p: 20, sp: 0, sh: 0, blur: 1 }); }
+    else { /* one stroke of a wide brush: a full start, a dry end */
+      const L0 = 58, w = xe - X + L0 + 6; relief(cv, X - L0, B.y - 2, w, 130, (x, y, o) => { const cx = x - L0, k = sm(14, 92, cx), mid = 65 + (48 - 65) * k + Math.sin(x / 210) * 1.5, half = 42 + (24 - 42) * k + (ns2(x / 60, y < mid ? 1 : 8) - .5) * 7 + (ns2(x / 9, y < mid ? 3 : 6) - .5) * 1.8, c = (y - mid) / half, lx = cx < 0 ? cx / 46 : 0, e = 1 - Math.hypot(c, lx); if (e < -.1) return; const br = ns2(c * 21 + 50, x / 310) * .62 + ns2(c * 52 + 90, x / 120) * .38, dry = sm(w - 260, w - 6, x) * 1.05 + sm(.72, 1, Math.abs(c)) * .34, ink = br - dry * .92 + .30 + (ns2(x / 3, y / 2.2) - .5) * .14; o.a = Math.min(sm(-.5, 1, e * half), sm(.0, .12, ink)) * .97; o.h = br * 1.6; o.s = .72 + br * .55; }, { c: lit ? [30, 33, 36] : [140, 42, 20], c2: [0, 0, 0], am: .75, p: 12, sp: .03, sh: 0, blur: 1 }); } }
+  const key = base + hits.length + bad; if (key === sealKey) return; sealKey = key; const cv = $('seal'); cv.style.display = u > 2 ? 'none' : ''; if (u > 2) return;
+  /* the seal: poured wax, a round die with threads along its edge, the number stands out and is rubbed with gold */
+  const N = 124, q = 3, t = document.createElement('canvas'); t.width = t.height = N * q; const G = t.getContext('2d', { willReadFrequently: true }), n = String(hits.length); G.scale(q, q); G.fillStyle = '#fff'; G.textAlign = 'center'; G.textBaseline = 'alphabetic'; G.font = `500 ${n.length > 2 ? 24 : 32}px "Avenir Next", "Helvetica Neue", system-ui, sans-serif`; G.fillText(n, N / 2, N / 2 + (n.length > 2 ? 8.5 : 11.5)); const px = G.getImageData(0, 0, N * q, N * q).data, at = (x, y) => { let a = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) a += px[(Math.min(N * q - 1, Math.max(0, Math.round(y * q) + j)) * N * q + Math.min(N * q - 1, Math.max(0, Math.round(x * q) + i))) * 4 + 3]; return a / 2295; };
+  relief(cv, X - N / 2, cy - N / 2, N, N, (x, y, o) => { const dx = x - N / 2, dy = y - N / 2, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx), ca = Math.cos(a), sa = Math.sin(a), R = 50 + (ns2(ca * 1.7 + 5, sa * 1.7 + 5) - .5) * 13 + (ns2(ca * 4 + 15, sa * 4 + 9) - .5) * 5 + 5 * Math.exp(-(((a - 2.2) / .22) ** 2)), d = R - r; o.a = sm(-.5, .7, d); if (!o.a) return; const i = 37 - r; o.h = waxH(d, i, 7.4, 2.4) + (ns2(x / 13, y / 13) - .5) * 2 * (i > 0 ? .4 : 1.2); if (i > 1.5 && i < 11) { let z = 0; for (let k = 0; k < 6; k++) { const p = 31 + 2.6 * Math.sin(a * (2 + k % 3) + k * 1.9) + (k - 2.5) * .55; z = Math.max(z, Math.exp(-(((r - p) / .75) ** 2))); } o.h += z * 1.25; o.t = z * .16; } const g1 = r < 27 ? at(x, y) : 0; o.h += g1 * 1.7; o.t = Math.max(o.t, g1 * .82); }, wax);
+  if (sealN !== -1 && sealN !== hits.length && !still && cv.animate) cv.animate([{ transform: 'scale(1.09)', opacity: .75 }, { transform: 'scale(.985)', opacity: 1, offset: .7 }, { transform: 'none' }], { duration: 230, easing: 'ease-out' }); sealN = hits.length; }
+/* ---------- the light under the windows ---------- */
+const c = $('fx'), g = c.getContext('2d'), css = n => getComputedStyle(document.body).getPropertyValue(n).trim(), hs = i => { const q = Math.sin(i * 127.1 + 4.7) * 43758.5; return q - Math.floor(q); }, R = e => e && e.getBoundingClientRect(); let raf = 0, born = 0;
+const bez = (a, b, d, e, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(...a); g.bezierCurveTo(...b, ...d, ...e); g.stroke(); };
+const spark = (x, y, r, hr, a) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${hr},${a})`); q.addColorStop(1, `rgba(${hr},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); };
+/* an oval drawn by hand round a word */
+const oval = (r, col, w, s) => { const x = r.x + r.width / 2, y = r.y + r.height / 2, a = r.width / 2 + 7, b = r.height / 2 + 4; g.strokeStyle = col; g.lineWidth = w; g.beginPath(); for (let i = 0; i <= 44; i++) { const t = -2.4 + i / 44 * 6.75, k = 1 + .035 * Math.sin(t * 2 + s) + i * .0011; g[i ? 'lineTo' : 'moveTo'](x + Math.cos(t) * a * k, y + Math.sin(t) * b * k); } g.stroke(); };
+function light() { if (raf) return; raf = requestAnimationFrame(paintFx); }
+function paintFx(ms) { raf = 0; const HR = css('--hr'), LN = css('--ln'), HOT = css('--hot'), t = still ? 1 : ms / 1000; g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H); g.lineCap = g.lineJoin = 'round'; const V = $('view'), X = B.x + B.col * .44, ringY = B.y + 72;
+  if (v === 9) { /* the ring of the errors, here it counts the found places */ for (let i = 0; i < 56; i++) { const a0 = hs(i) * 6.283 + t * (.10 + hs(i + 9) * .22), l = .9 + hs(i + 5) * 1.9, ro = .90 + hs(i + 2) * .18; g.strokeStyle = hs(i + 4) < .5 ? `rgba(${LN},.32)` : `rgba(${HR},.55)`; g.lineWidth = .85; g.beginPath(); for (let q = 0; q <= 16; q++) { const u = a0 + l * q / 16, d = 47 * (ro + .035 * Math.sin(u * 3 + i)); g[q ? 'lineTo' : 'moveTo'](X + Math.cos(u) * d, ringY + Math.sin(u) * d); } g.stroke(); } spark(X, ringY + 26, 62, HR, .16); }
+  if (!hits.length) { if (v === 1 && !still) light(); return; } const on = R(V.querySelector('.wd.on')), now = R(V.querySelector('.l.now')), rows = [...V.querySelectorAll('.wd')], me = R(V.querySelector('.cd mark.me')), end = on ? R(V.querySelector('.wd.on').lastElementChild) : null; if (!on || !now) return; const oy = on.top + on.height / 2, bx = now.left + 10, by = now.top + 12.5;
+  /* threads run down (or up) the left edge together and leave one by one, each to its word */
+  if (v < 3) { const he = R($('head')), S0 = v === 1 ? [X - 28, B.y + 92] : [B.x + 36, v === 0 ? he.bottom - 1 : he.top + 1], order = rows.slice().sort((a, b) => a.classList.contains('on') - b.classList.contains('on')); for (const e of order) { const r = R(e), y = r.top + r.height / 2, sel = e.classList.contains('on'), n = sel ? 3 : 2, x1 = r.left + 4, dir = Math.sign(y - S0[1]) || 1; for (let k = 0; k < n; k++) { const s = +e.dataset.i * 7 + k, o = hs(s) - .5, w = Math.sin(t * .5 + s) * .8, gx = B.x + 25 + o * 9 + w, len = Math.abs(y - S0[1]); g.strokeStyle = sel ? (k ? `rgba(${HR},.5)` : HOT) : `rgba(${LN},${.16 + hs(s + 2) * .26})`; g.lineWidth = sel && !k ? 1.9 : .85; g.beginPath(); g.moveTo(S0[0] + o * 3, S0[1]); const turn = Math.min(30, len * .5); g.bezierCurveTo(S0[0] + o * 3 - (v === 1 ? 20 : 4), S0[1] + dir * Math.min(46, len * .4), gx, S0[1] + dir * Math.min(30, len * .3), gx, y - dir * turn); g.bezierCurveTo(gx, y - dir * turn * .25, gx + 8, y, x1, y + (k - (n - 1) / 2) * .5); g.stroke(); } if (sel) { g.fillStyle = HOT; g.beginPath(); g.arc(x1 + 2, y, 2.6, 0, 7); g.fill(); spark(x1 + 2, y, 13, HR, .5); } }
+    if (v !== 1) { spark(...S0, 22, HR, .5); g.fillStyle = HOT; g.beginPath(); g.arc(...S0, 3.4, 0, 7); g.fill(); const q = g.createLinearGradient(S0[0], 0, S0[0] + 420, 0); q.addColorStop(0, `rgba(${HR},.95)`); q.addColorStop(1, `rgba(${HR},0)`); g.fillStyle = q; g.fillRect(S0[0], S0[1] - .5, 420, 1.2); } }
+  if (v === 0 || v === 2 || v === 4) { /* from the word to its line */ const a = [Math.min(end.right + 10, B.x + B.col - 4), oy]; for (let k = 0; k < 4; k++) { const o = hs(k + 3) - .5; bez([a[0], a[1] + o * 2], [a[0] + (bx - a[0]) * .55, a[1] + o * 10], [bx - (bx - a[0]) * .5, by + o * 10], [bx, by + o * 2], k ? `rgba(${HR},.42)` : HOT, k ? .8 : 1.7); } const q = g.createLinearGradient(bx, 0, bx + B.cw * .8, 0); q.addColorStop(0, `rgba(${HR},.8)`); q.addColorStop(1, `rgba(${HR},0)`); g.fillStyle = q; g.fillRect(bx, now.bottom - 1, B.cw * .8, 1.2); }
+  if (v === 1) { const P = R(V.querySelector('.pv')); [...V.querySelectorAll('.cd mark')].forEach((m, k) => { const r = R(m), sel = m.classList.contains('me'); if (r.right > P.right || r.top < P.top + 40 || r.bottom > P.bottom - 40) return; if (sel) spark(r.x + r.width / 2, r.y + r.height / 2, r.width, HR, .16); oval(r, sel ? HOT : `rgba(${HR},.42)`, sel ? 2 : .9, k); }); if (me) { const a = [Math.min(end.right + 10, B.x + B.col - 4), oy], up = now.top + 1.5, e = [me.left - 9, me.top + me.height / 2]; for (let k = 0; k < 3; k++) { const o = hs(k + 3) - .5; g.strokeStyle = k ? `rgba(${HR},.40)` : `rgba(${HR},.9)`; g.lineWidth = k ? .8 : 1.5; g.beginPath(); g.moveTo(a[0], a[1] + o * 3); g.bezierCurveTo(a[0] + 60, a[1] + o * 10, now.left - 30, up + o * 4, now.left + 58, up + o * 2); if (e[0] - now.left > 90) { g.lineTo(e[0] - 26, up + o * 2); g.quadraticCurveTo(e[0] - 6, up, e[0] + 2, e[1] - 5); } else g.lineTo(e[0], e[1] - 4); g.stroke(); } } }
+  if (v === 3) { const x0 = B.x + 2, x1 = B.x + B.col - 26, x2 = now.left + 4, y0 = on.top - 1, y1 = on.bottom + 1, z0 = now.top, z1 = now.bottom, m = (x1 + x2) / 2, xe = B.x + B.w - 30, q = g.createLinearGradient(x0, 0, xe, 0); q.addColorStop(0, `rgba(${HR},.03)`); q.addColorStop(.18, `rgba(${HR},.21)`); q.addColorStop(.40, `rgba(${HR},.17)`); q.addColorStop(1, `rgba(${HR},0)`); g.fillStyle = q; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y0); g.bezierCurveTo(m, y0, m, z0, x2, z0); g.lineTo(xe, z0); g.lineTo(xe, z1); g.lineTo(x2, z1); g.bezierCurveTo(m, z1, m, y1, x1, y1); g.lineTo(x0, y1); g.fill(); for (const [a, b] of [[y0, z0], [y1, z1]]) { const l = g.createLinearGradient(x0, 0, xe, 0); l.addColorStop(0, `rgba(${HR},0)`); l.addColorStop(.18, `rgba(${HR},.75)`); l.addColorStop(.42, `rgba(${HR},.6)`); l.addColorStop(1, `rgba(${HR},0)`); g.strokeStyle = l; g.lineWidth = 1.1; g.beginPath(); g.moveTo(x0, a); g.lineTo(x1, a); g.bezierCurveTo(m, a, m, b, x2, b); g.lineTo(xe, b); g.stroke(); } }
+  if (v === 4) { /* the scale of the editor's own line numbers: an arc with ticks */ const a = B.y + 34, b = B.y + B.h - 80, q = g.createLinearGradient(0, a, 0, b); q.addColorStop(0, `rgba(${HR},0)`); q.addColorStop(clampF((oy - a) / (b - a)), HOT); q.addColorStop(1, `rgba(${HR},0)`); g.strokeStyle = q; g.lineWidth = 1.7; g.beginPath(); for (let i = 0; i <= 70; i++) { const y = a + (b - a) * i / 70; g[i ? 'lineTo' : 'moveTo'](arcX(y), y); } g.stroke(); for (let y = a + 8; y < b; y += 31 / 4) { const d = Math.abs(y - oy); g.strokeStyle = `rgba(${LN},.30)`; g.lineWidth = 1; g.beginPath(); g.moveTo(arcX(y) - 7, y); g.lineTo(arcX(y) - 2, y); g.stroke(); } for (const e of rows) { const r = R(e), y = r.top + r.height / 2, sel = e.classList.contains('on'); g.strokeStyle = sel ? HOT : `rgba(${HR},.65)`; g.lineWidth = sel ? 3 : 1.5; g.beginPath(); g.moveTo(arcX(y) - (sel ? 16 : 9), y); g.lineTo(arcX(y) + (sel ? 6 : 1), y); g.stroke(); if (sel) spark(arcX(y), y, 20, HR, .5); } }
+  if (v < 3 && !still) light(); }
+const clampF = x => Math.min(.98, Math.max(.02, x));
+
+const ART = ['<text class="g big" x="12" y="27" font-size="21">A</text><text x="28" y="27" font-size="17">a</text>', '<text x="18" y="26" font-size="17">ab</text><path class="g tl" d="M15 11h-4v19h4"/><path class="g tr" d="M41 11h4v19h-4"/>', '<circle cx="17" cy="25.5" r="2.1"/><path class="g st" d="M33 11v14M27 14.5l12 7M39 14.5l-12 7"/>'];
+$('btn').innerHTML = ART.map((a, i) => `<button type="button" data-k="${i}" aria-pressed="false" aria-label="${K[i]}" title="${K[i]}"><svg width="56" height="40">${a}</svg></button>`).join('');
+$('btn').onmousedown = e => e.preventDefault(); $('btn').onclick = e => { const b = e.target.closest('button'); if (!b) return; const i = +b.dataset.k; S[i] = !S[i]; b.classList.toggle('on', S[i]); b.setAttribute('aria-pressed', S[i]); find(); };
+$('in').oninput = () => { cur = 0; find(); }; $('scope').onclick = () => { scope ^= 1; find(); $('in').focus(); }; $('view').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { cur = +b.dataset.i; draw(); $('in').focus(); } };
+const step = d => { if (hits.length) { cur = (cur + d + hits.length) % hits.length; draw(); } }; let acc = 0; addEventListener('wheel', e => { acc += e.deltaY; if (Math.abs(acc) > 40) { step(Math.sign(acc)); acc = 0; } }, { passive: true });
+/* the whole strip is the field: a click anywhere on it puts the caret at the end of the query */
+$("head").onmousedown = e => { if (e.target !== $("head")) return; e.preventDefault(); const f = $("in"); f.focus(); f.setSelectionRange(f.value.length, f.value.length); };
+/* 0 — the light theme: the strip of paper with the seal (u = 2); 1 — the dark one: the tear (u = 3) */
+function pick(i) { u = i ? 3 : 2; document.body.classList.toggle('light', !i); for (const b of document.querySelectorAll('nav [data-v]')) b.classList.toggle('on', +b.dataset.v === i); draw(); $('in').focus(); }
+document.querySelector('nav').innerHTML = ['светлое', 'тёмное'].map((n, i) => `<button data-v="${i}"><b>${i + 1}</b>${n}</button>`).join(''); document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (b) pick(+b.dataset.v); };
+addEventListener('keydown', e => { const k = /^(?:Digit|Numpad)([12])$/.exec(e.code); if (k && e.altKey) { e.preventDefault(); pick(k[1] - 1); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); step(e.key === 'ArrowDown' ? 1 : -1); } else if (e.key === 'Tab' && document.activeElement === $('in') && !e.shiftKey) { e.preventDefault(); $('scope').click(); } });
+function lay() { W = innerWidth; H = innerHeight; D = Math.min(2, devicePixelRatio || 1); c.width = W * D; c.height = H * D; c.style.width = W + 'px'; c.style.height = H + 'px'; draw(); } addEventListener('resize', lay);
+W = innerWidth; H = innerHeight; find(); lay(); pick(0);
+</script></body></html>
