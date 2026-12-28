@@ -1,12 +1,12 @@
 'use strict';
 // ---- coins and meetings: the strip at the bottom ----
-const COIN_EVERY = 5 * 60e3, DIG = '0123456789';
-const coinList = l => (Array.isArray(l) ? l : ['BTC', 'AT', 'STRK', 'RIVER']).filter(t => typeof t === 'string' && /^[A-Z0-9]{1,10}$/.test(t)).slice(0, 8);
+const COIN_EVERY = 5 * 60e3, DIG = '0123456789', COIN_MAX = 10;
+const coinList = l => (Array.isArray(l) ? l : ['BTC', 'AT', 'STRK', 'RIVER']).filter(t => typeof t === 'string' && /^[A-Z0-9]{1,10}$/.test(t)).slice(0, COIN_MAX);
 let coins = coinList(lsGet('beacon-coins', null));
 // one coin added or removed in the list of the file (store.js): a page left open for long does not put its old list over the coins of another address
 async function coinEdit(t, on) {
   if (!pf.dirty.has('beacon-coins')) try { const l = JSON.parse((await keptCall('/prefs', 'prefs')).items[0]['beacon-coins']); if (Array.isArray(l)) coins = coinList(l); } catch (e) {}
-  coins = coins.filter(x => x !== t); if (on) coins = [...coins, t].slice(0, 8);
+  coins = coins.filter(x => x !== t); if (on) coins = [...coins, t].slice(0, COIN_MAX);
   lsSet('beacon-coins', coins); paintCoins(); if (coins.some(x => !quotes.get(x))) updateCoins();
 }
 const quotes = new Map();                                                                  // ticker -> { v, pct, i, src, at, bad }; at: the last success (0: none), bad: «не работает» is shown
@@ -332,7 +332,7 @@ wp.addEventListener('submit', async e => {
     const t = raw.toUpperCase().replace(/[\s/-]?USDT$/, '');
     if (!/^[A-Z0-9]{1,10}$/.test(t)) { wMsg = 'тикер: латинские буквы и цифры'; return wPaint(true); }
     if (coins.includes(t)) { wMsg = t + ' уже в списке'; return wPaint(true); }
-    if (coins.length >= 8) { wMsg = 'не больше восьми, строка не резиновая'; return wPaint(true); }
+    if (coins.length >= COIN_MAX) { wMsg = 'не больше десяти, строка не резиновая'; return wPaint(true); }
     wMsg = '· ищу ' + t + '…'; wPaint(true); const q = await quote(t);
     if (!q) { wMsg = `не нашёл ${t}/USDT на Binance и Bybit`; return wPaint(true); }
     quotes.set(t, q); await coinEdit(t, true); wMsg = ''; wPaint(); wp.querySelector('input').focus();

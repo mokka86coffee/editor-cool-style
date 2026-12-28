@@ -115,4 +115,19 @@ with browser() as br:
     pg.keyboard.press('Alt+m'); time.sleep(.5)
     check('Alt+M opens the meetings, what was typed is not saved', pg.evaluate("wp.dataset.m") == 'meet' and shut(pg) and 'sum' not in kept().get('SOL', {}), kept())
     check('no errors on the third page', not pg.errs, pg.errs)
+    # D500: ten coins in the list, the eleventh is refused
+    pg.evaluate("wOpen('coin')"); waits(pg, 'ps.loaded && !ps.busy', 'the file', 4)
+    more = ['AVAX', 'LINK', 'DOGE', 'PEPE', 'RIVER', 'STRK', 'TIAUS', 'WBTC', 'NEAR']; rate.update({t: 123456 for t in more})
+    def add(t): pg.fill('#wPop form input', t); pg.press('#wPop form input', 'Enter'); time.sleep(.6)
+    count = lambda: pg.evaluate("coins.length")
+    for t in more:
+        if count() >= 10: break
+        add(t)
+    check('the 9th and the 10th coin are added', count() == 10 and pg.locator('#wPop [data-coin-row]').count() == 10, (count(), win(pg)))
+    over = next(t for t in more if not pg.evaluate("t => coins.includes(t)", t)); add(over)
+    check('the 11th: refused with a word', count() == 10 and 'не больше десяти, строка не резиновая' in win(pg), (count(), win(pg)))
+    check('the list of ten is inside the screen', pg.evaluate("wp.getBoundingClientRect().top >= 0"), pg.evaluate("wp.getBoundingClientRect().top"))
+    time.sleep(1.5); pg.context.close(); pg = opened(br, srv.url)
+    check('after a reload: ten', pg.evaluate("coins.length") == 10, pg.evaluate("coins.length"))
+    check('no errors with ten', not pg.errs, pg.errs)
 stop(srv); done('coins_pos')
