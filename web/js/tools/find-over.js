@@ -58,7 +58,7 @@ function ovMarks() {                                                            
   if (pk.view !== 'over') return; const v = ta.value, now = pk.hits[pk.sel], ln = now ? now.line - 1 : -1, [box, nums] = ovEl.children;
   const rows = [hlTop, hlRows.length, LH, CHW, FOLD.ver, nLines]; let wide = '';
   const seen = new Map(); pk.hits.forEach((h, i) => { const r = rowOf(h.line - 1); if (r >= hlTop && r < hlTop + hlRows.length && lineOf(r) === h.line - 1) { seen.set(h.line - 1, i); if (ta.value && starts[h.line] - starts[h.line - 1] > LONG) wide = edBody.scrollLeft >> 9; } });
-  const at = [...rows, pk.hits, pk.sel, wide]; if (ovSame(at, OV.at)) return; OV.at = at;
+  const at = [...rows, pk.hits, pk.sel, pk.k, wide]; if (ovSame(at, OV.at)) return; OV.at = at;
   if (!ovSame(rows, OV.num)) { OV.num = rows; nums.innerHTML = hlRows.map((_, k) => `<i style="top:${(hlTop + k) * LH}px">${lineOf(hlTop + k) + 1}</i>`).join(''); }
   for (let k = 0; k < hlRows.length; k++) { const i = lineOf(hlTop + k), c = i === ln ? 'on' : seen.has(i) ? 'h' : ''; if (nums.children[k].className !== c) nums.children[k].className = c; }
   const face = document.documentElement.style.getPropertyValue('--code-ff') + document.documentElement.style.getPropertyValue('--code-fs') + CHW;
@@ -68,9 +68,10 @@ function ovMarks() {                                                            
   }
   let rings = '', words = '', glow = '';
   for (const [i, n] of seen) {
-    const l = lineText(i, v), y = rowOf(i) * LH, on = i === ln ? ' class="on"' : '', from = wide === '' || l.length <= LONG ? -Infinity : (wide - 1) * 512, to = from + edBody.clientWidth + 1536;
+    const l = lineText(i, v), y = rowOf(i) * LH, lit = i !== ln ? -1 : pk.hits[n].m[pk.k] ? pk.k : 0, from = wide === '' || l.length <= LONG ? -Infinity : (wide - 1) * 512, to = from + edBody.clientWidth + 1536;
     pk.hits[n].m.forEach(([a, b], j) => {
       const x = 16 + colX(l, a), w = 16 + colX(l, b) - x; if (from > -Infinity && (x + w < from || x > to)) return;
+      const on = j === lit ? ' class="on"' : '';
       rings += `<path${on} d="${ovRing(x, y + LH / 2, w, n + j)}"/>`; words += `<b${on} style="left:${x.toFixed(2)}px;top:${y}px">${esc(l.slice(a, b))}</b>`;
       if (on) glow += `<s style="left:${(x + w / 2).toFixed(1)}px;top:${y + LH / 2}px;--r:${(w * .72).toFixed(1)}px"></s>`;
     });

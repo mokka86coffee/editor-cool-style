@@ -85,6 +85,19 @@ with browser() as br:
     open_file(pg, 'useDraft.ts'); over(pg, 'isDraftOpen', 6); s1 = ev(pg, 'Math.max(0, edBody.scrollTop - pkPad)'); ev(pg, "show([...docs.values()].find(d => d.path === 'folded.ts'))"); ev(pg, FRAMES)
     check('another file: closed, nothing of it is left', ev(pg, "[$('pkOver').hidden, pkOn(), document.querySelectorAll('#hl .sd').length, getComputedStyle(edIn).marginTop]") == [True, False, 0, '0px'] and abs(ev(pg, "[...docs.values()].find(d => d.path.endsWith('useDraft.ts')).scroll[0]") - s1) < 1)
     ev(pg, "show([...docs.values()].find(d => d.path.endsWith('useDraft.ts')))")
+    # two places in one line: only the chosen one is bright
+    open_file(pg, 'long.ts'); over(pg, 'needle', 21)
+    ONE = "(() => { const m = $('pkMarks'), h = pk.hits[pk.sel], y = rowOf(h.line - 1) * LH, b = [...m.querySelectorAll('b')].filter(e => parseFloat(e.style.top) === y); return [m.querySelectorAll('path.on').length, m.querySelectorAll('b.on').length, m.querySelectorAll('s').length, b.findIndex(e => e.className === 'on')]; })()"
+    check('two places in a line: the second one chosen, only it is bright', ev(pg, ONE) == [1, 1, 1, 1], ev(pg, ONE)); ev(pg, "ovPick(pk.sel, 0)"); ev(pg, FRAMES)
+    check('the first of the same line chosen: the brightness moves to it', ev(pg, ONE) == [1, 1, 1, 0], ev(pg, ONE)); key(pg, 'Escape')
+    # the same file shown again (its tab, Alt+digit, Cmd+P): closed, the code stands
+    for how in ('show(cur)', 'its tab'):
+        open_file(pg, 'long.ts'); over(pg, 'needle', 20); st = ev(pg, LINE + '(550)')
+        if how == 'its tab': pg.click('#tabs .tab[data-i="%d"]' % ev(pg, 'order.indexOf(cur)'))
+        else: ev(pg, how)
+        ev(pg, FRAMES); got = (ev(pg, ON)[0], ev(pg, LINE + '(550)'))
+        check(f'the same file, {how}: closed, the code stands', not got[0] and not ev(pg, 'pkOn()') and abs(got[1] - st) <= 1, (st, got))
+    open_file(pg, 'useDraft.ts')
     # at rest
     over(pg, 'isDraftOpen', 2); time.sleep(.5); ev(pg, "(window.__d = 0, drawAfter.push(() => __d++), __on = true)"); time.sleep(1.2); check('open and still: no timer and no draw', ev(pg, '[__n, __d]') == [0, 0], ev(pg, '[__n, __d]'))
     ev(pg, 'setEdH(2)'); time.sleep(.5); ev(pg, FRAMES); B = ev(pg, 'edBody.clientHeight'); i = ev(pg, 'pk.hits[pk.sel].line') - 1; y = ev(pg, "(() => { const r = $('pkTick').getBoundingClientRect(); return r.top + r.height / 2 - edBody.getBoundingClientRect().top; })()")
