@@ -29,7 +29,7 @@ func TestSearchFoldKeepsPlaces(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte(c.file), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		hits := (&server{}).search(root, "needle", false)["hits"].([]map[string]any)
+		hits := (&server{}).search(root, "needle", false, how{})["hits"].([]map[string]any)
 		if len(hits) != 1 {
 			t.Errorf("%s: %d hits, want 1: %v", c.name, len(hits), hits)
 			continue

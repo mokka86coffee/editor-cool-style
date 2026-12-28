@@ -19,7 +19,7 @@ func usagesIn(t *testing.T, files map[string]string, q string, def bool) ([]stri
 			t.Fatal(err)
 		}
 	}
-	r := (&server{}).search(root, q, def)
+	r := (&server{}).search(root, q, def, how{})
 	hits := r["hits"].([]map[string]any)
 	var got []string
 	for _, h := range hits {
@@ -65,6 +65,9 @@ func TestUsagesCaseRulesUnchanged(t *testing.T) {
 	if got, _ := usagesIn(t, files, "get", false); len(got) != 2 {
 		t.Fatalf("plain lowercase search ignores case: got %v", got)
 	}
+	if got, _ := usagesIn(t, files, "GET", false); len(got) != 2 {
+		t.Fatalf("plain search with capitals ignores case: got %v", got)
+	}
 }
 
 func TestPlainSearchStaysSubstring(t *testing.T) {
@@ -102,7 +105,7 @@ func TestUsagesFilesCountsOnlyHits(t *testing.T) {
 	root := t.TempDir()
 	os.WriteFile(filepath.Join(root, "a.js"), []byte("getUser()\n"), 0o644)
 	os.WriteFile(filepath.Join(root, "b.js"), []byte("get()\n"), 0o644)
-	if r := (&server{}).search(root, "get", true); r["files"].(int) != 1 {
+	if r := (&server{}).search(root, "get", true, how{}); r["files"].(int) != 1 {
 		t.Fatalf("files = %v, want 1", r["files"])
 	}
 }

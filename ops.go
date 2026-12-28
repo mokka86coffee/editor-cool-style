@@ -21,6 +21,9 @@ type request struct {
 	Hashes []string        `json:"hashes"` // gitfind: the commits whose files are asked, at most 200
 	Line   int             `json:"line"`
 	Def    bool            `json:"def"`
+	Case   bool            `json:"case"`  // search: the case counts
+	Whole  bool            `json:"whole"` // search: whole words only
+	Re     bool            `json:"re"`    // search: the text is a regular expression
 	Files  []string        `json:"files"`
 	Push   bool            `json:"push"`
 	Sid    string          `json:"sid"`    // hello: the id of the page load; the git frame shows its parent's
@@ -138,7 +141,7 @@ var commands = map[string]command{
 	"fix": {beside, inFolder, (*server).fix},
 	// text, def
 	"search": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
-		return s.search(root, r.Text, r.Def)
+		return s.search(root, r.Text, r.Def, how{r.Case, r.Whole, r.Re})
 	}},
 	// path, line
 	"peek": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {

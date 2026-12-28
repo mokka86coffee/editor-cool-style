@@ -94,7 +94,7 @@ func TestWalkersSameFiles(t *testing.T) {
 		t.Errorf("tree: %s, cut %v", got, cut)
 	}
 	found := []string{}
-	for _, h := range s.search(root, "function thing", false)["hits"].([]map[string]any) {
+	for _, h := range s.search(root, "function thing", false, how{})["hits"].([]map[string]any) {
 		found = append(found, h["path"].(string))
 	}
 	if got := strings.Join(found, " "); got != ".DS_Store a.ts sub/b.ts" {

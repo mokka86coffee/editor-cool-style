@@ -33,8 +33,9 @@ func defPattern(name string) *regexp.Regexp {
 
 // search looks for a text in the files of the folder. With def set, the query
 // is a name: only the whole name counts (not a part of a longer one), and the
-// lines that declare it come first and are marked.
-func (s *server) search(root, q string, def bool) map[string]any {
+// lines that declare it come first and are marked; the switches of the window
+// (hw) do not matter then. A wrong pattern is the error "bad pattern".
+func (s *server) search(root, q string, def bool, hw how) map[string]any {
 	hits := []map[string]any{}
 	var defs []map[string]any
 	var defRe *regexp.Regexp
@@ -45,7 +46,17 @@ func (s *server) search(root, q string, def bool) map[string]any {
 		return map[string]any{"ok": true, "hits": hits}
 	}
 	whole := defRe != nil
-	fold := q == strings.ToLower(q) && defRe == nil
+	fold := defRe == nil && !hw.Case
+	var m *matcher // nil: a plain text, looked for without regexp
+	if defRe == nil && (hw.Word || hw.Re) {
+		var err error
+		if m, err = newMatcher(q, hw); err != nil {
+			return fail("bad pattern")
+		}
+	}
+	if fold {
+		q = strings.ToLower(q) // the case is off: both sides are lowered
+	}
 	deadline, cut, files := time.Now().Add(4*time.Second), false, 0
 	walkFiles(root, func(p string, d fs.DirEntry) error {
 		if len(hits) >= maxHits || time.Now().After(deadline) {
@@ -59,12 +70,14 @@ func (s *server) search(root, q string, def bool) map[string]any {
 		if err != nil || looksBinary(b) {
 			return nil
 		}
-		hay := b
-		if fold {
-			hay = bytes.ToLower(b)
-		}
-		if !bytes.Contains(hay, []byte(q)) {
-			return nil
+		if !hw.Re || defRe != nil { // a pattern has no text to look for in the whole file first
+			hay := b
+			if fold {
+				hay = bytes.ToLower(b)
+			}
+			if !bytes.Contains(hay, []byte(q)) {
+				return nil
+			}
 		}
 		found := false
 		rel, _ := filepath.Rel(root, p)
@@ -75,7 +88,13 @@ func (s *server) search(root, q string, def bool) map[string]any {
 			if end < 0 {
 				end = len(b) - from
 			}
-			if at := findIn(b[from:from+end], q, fold, whole); at >= 0 {
+			at, n := -1, 0
+			if m != nil {
+				at, n = m.find(bytes.TrimSuffix(b[from:from+end], []byte("\r")))
+			} else if at = findIn(b[from:from+end], q, fold, whole); at >= 0 {
+				n = utf8.RuneCountInString(q)
+			}
+			if at >= 0 {
 				found = true
 				text := strings.TrimRight(string(b[from:from+end]), "\r")
 				lead := len(text) - len(strings.TrimLeft(text, " \t"))
@@ -91,7 +110,7 @@ func (s *server) search(root, q string, def bool) map[string]any {
 					stop++
 				}
 				h := map[string]any{"path": rel, "line": line, "col": utf8.RuneCountInString(text[:min(at, len(text))]),
-					"text": strings.ToValidUTF8(text[start:stop], "?"), "at": utf8.RuneCountInString(strings.ToValidUTF8(text[start:min(max(at, start), stop)], "?")), "n": utf8.RuneCountInString(q)}
+					"text": strings.ToValidUTF8(text[start:stop], "?"), "at": utf8.RuneCountInString(strings.ToValidUTF8(text[start:min(max(at, start), stop)], "?")), "n": n}
 				if defRe != nil && len(text) < 2000 && defRe.MatchString(text) {
 					h["def"] = true
 					defs = append(defs, h)
@@ -109,6 +128,72 @@ func (s *server) search(root, q string, def bool) map[string]any {
 	})
 	return map[string]any{"ok": true, "hits": append(defs, hits...), "truncated": cut, "files": files, "defs": len(defs)}
 }
+
+// how is the three switches of the search window.
+type how struct{ Case, Word, Re bool }
+
+// matcher finds whole words and patterns, a line at a time.
+type matcher struct {
+	re     *regexp.Regexp
+	strict *regexp.Regexp // with whole words: re between two runes that are not of a word, its group 1 is the place
+}
+
+const notWord = `[^\p{L}\p{N}_]`
+
+func newMatcher(q string, hw how) (*matcher, error) {
+	src := regexp.QuoteMeta(q)
+	if hw.Re {
+		src = q
+	}
+	pre := ""
+	if !hw.Case {
+		pre = "(?i)"
+	}
+	re, err := regexp.Compile(pre + src)
+	if err != nil || !hw.Word {
+		return &matcher{re: re}, err
+	}
+	strict, err := regexp.Compile(pre + `(?:^|` + notWord + `)(` + src + `)(?:` + notWord + `|$)`)
+	return &matcher{re: re, strict: strict}, err
+}
+
+// find is the byte offset of the first match in line and its length in runes,
+// or -1. An empty match is none. A whole word is a match whose edges are not
+// inside a word, as \b, for letters of any script. RE2 has no look-around, so
+// strict finds what re alone would cut short (name|nameFrom at nameFrom), and re
+// what has no word at its edge ("foo(" before a letter).
+func (m *matcher) find(line []byte) (int, int) {
+	at, end := -1, 0
+	for _, p := range m.re.FindAllIndex(line, -1) {
+		if p[0] < p[1] && (m.strict == nil || wordEdge(line, p[0]) && wordEdge(line, p[1])) {
+			at, end = p[0], p[1]
+			break
+		}
+	}
+	if m.strict != nil {
+		for _, p := range m.strict.FindAllSubmatchIndex(line, -1) {
+			if p[2] < p[3] {
+				if at < 0 || p[2] < at {
+					at, end = p[2], p[3]
+				}
+				break
+			}
+		}
+	}
+	if at < 0 {
+		return -1, 0
+	}
+	return at, utf8.RuneCount(line[at:end])
+}
+
+// wordEdge tells that the place i of line is not inside a word.
+func wordEdge(line []byte, i int) bool {
+	before, _ := utf8.DecodeLastRune(line[:i])
+	after, _ := utf8.DecodeRune(line[i:])
+	return !isWordRune(before) || !isWordRune(after)
+}
+
+func isWordRune(r rune) bool { return r != '$' && isNameRune(r) }
 
 // nameRe is a name: letters of any script, digits, _ and $.
 var nameRe = regexp.MustCompile(`^[\p{L}\p{N}_$]{1,80}$`)

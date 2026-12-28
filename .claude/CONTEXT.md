@@ -2,7 +2,7 @@
 
 Этот файл написан для следующего чата с Claude (или человека), который продолжит проект с нуля. Подробности для пользователя лежат в `README.md` и `HOTKEYS.md`; здесь то, чего там нет: как всё устроено внутри, как принято работать и что осталось открытым.
 
-Состояние на 25 декабря 2026: `serverVer = 60` в `main.go`, `NEED_SERVER = 60` в `web/js/net.js`.
+Состояние на 28 декабря 2026: `serverVer = 62` в `main.go`, `NEED_SERVER = 62` в `web/js/net.js`.
 
 ## Что это
 
@@ -84,7 +84,7 @@
 | палитра файлов и дерево, смена папки | `js/tools/palette.js` |
 | дерево-осьминог Cmd+G / Ctrl+G (`typing.js`, в т. ч. из поля `ocIn`; Cmd/Ctrl+O не наша, её берёт браузер) (`oc`, `ocOpen`/`ocClose`, `ocLevel` — раскладка уровня, `ocPlace` — два полукруга: папки слева, файлы справа, `ocLabels` — кольца-монограммы и имена в DOM один раз на уровень, `ocNav` — стрелки, `ocDraw` — canvas: лучи и тело из кэша, `ocTick` из `drawFrame`; данные `tree` палитры и `rd.chg` радара) | `js/tools/octo.js`, `css/tools/octo.css` |
 | Live | `js/tools/live.js` |
-| окно поиска (в файле, по проекту) | `js/tools/peek.js` |
+| окно поиска (в файле, по проекту); переключатели `peekHow`, `peekFile`, `peekRx`; тест `.claude/tests/find_flags.py` | `js/tools/peek.js` |
 | Cmd/Ctrl+клик, Cmd/Ctrl+B, F12 (`defOpen`) | `js/tools/def.js` |
 | фрейм экрана git, текущая ветка под GIT | `js/tools/git.js` |
 | терминал | `js/tools/terminal.js` |
@@ -144,6 +144,7 @@
 
 При несовпадении версий страница показывает «сервер старой версии». Когда меняется протокол, поднимаются оба числа: `serverVer` и `NEED_SERVER`.
 
+- `serverVer 62` (D495): в запросе `search` — `case`, `whole`, `re` (регистр, слово целиком, шаблон RE2); неверный шаблон — `err: "bad pattern"`; с `def` они не читаются.
 - `serverVer 61`: запросы по проектам. `POST /reqs` теперь `{op, root, items}`, без `root` — отказ; по сокету `reqs`/`reqssave` прежние, проект — папка сессии.
 - `serverVer 60`: путь `/img/<тема>/<имя>.webp` — картинки сцен «заката» и «штукатурки»; команды не менялись.
 - `serverVer 59` (З16): команды окна запросов. `reqs` → `{items, has}`, `reqssave {items}`; `reqcurl {text}` → `{method, url, origin, own, login, body, insecure}` или `err: "nocurl"` (только разбирает, в список кладёт страница); `reqsend {data: {method, url, headers, body, insecure}}` → `{status, proto, ms, size, headers, body, bin, cut}`, либо `down` (причина, ответа нет), либо `stopped`; второй, пока идёт первый, — `ok: false`; `reqstop`. По SSH `reqs`/`reqssave` — `POST /reqs {op, items}` локальному `beacon ssh`, остальные три исполняет дальний сервер.
@@ -183,7 +184,7 @@
 
 ## Настройки в браузере
 
-Общие на машину (`PREFS` в `js/store.js`: `beacon-coins`, `-wx`, `-pomo`, `-theme`, `-font`, `-syn`, `-size`, `-snd`, `-fmt`, `-fx`, `-fx-idle`, `-map`, `-hlfn`, `-pocket`, `-edh`, `-sideseen`) лежат в `~/.beacon/prefs.json`, `localStorage` — копия адреса, которую модули читают при загрузке. При первом входе страница спрашивает файл: нет файла — шлёт весь набор; отличается — пишет его себе и один раз перезагружается (не при открытом файле). Потом каждая правка: прочитать файл, поменять свой ключ, сохранить. Писать их только через `lsSet` и только по действию человека: конец фокуса (`pomoTick`) пишет лишь в `localStorage`, закончившийся фокус из файла не берётся (`pomoOver`). `beacon-theme` — имя темы (`themeAt` в `scenes.js` понимает и прежний номер, 0…13 старого порядка), так что тему можно вставить в любое место `THEMES`; «оригами» всегда последняя (слово владельца). Монету `coinEdit` меняет в списке, прочитанном из файла. В тестах `page()` убирает `prefs.json` своего сервера (`keep=True` — оставить); прямой `localStorage.setItem` общего ключа с перезагрузкой уступит файлу.
+Общие на машину (`PREFS` в `js/store.js`: `beacon-coins`, `-wx`, `-pomo`, `-theme`, `-font`, `-syn`, `-size`, `-snd`, `-fmt`, `-fx`, `-fx-idle`, `-map`, `-hlfn`, `-pocket`, `-edh`, `-sideseen`, `-find`) лежат в `~/.beacon/prefs.json`, `localStorage` — копия адреса, которую модули читают при загрузке. При первом входе страница спрашивает файл: нет файла — шлёт весь набор; отличается — пишет его себе и один раз перезагружается (не при открытом файле). Потом каждая правка: прочитать файл, поменять свой ключ, сохранить. Писать их только через `lsSet` и только по действию человека: конец фокуса (`pomoTick`) пишет лишь в `localStorage`, закончившийся фокус из файла не берётся (`pomoOver`). `beacon-theme` — имя темы (`themeAt` в `scenes.js` понимает и прежний номер, 0…13 старого порядка), так что тему можно вставить в любое место `THEMES`; «оригами» всегда последняя (слово владельца). Монету `coinEdit` меняет в списке, прочитанном из файла. В тестах `page()` убирает `prefs.json` своего сервера (`keep=True` — оставить); прямой `localStorage.setItem` общего ключа с перезагрузкой уступит файлу.
 
 `localStorage`: `beacon-coins`, `beacon-meets` (только прежнее хранение встреч: один раз переносится на сервер, когда у него нет `meets.json`, потом не читается; ключ остаётся), `beacon-meets-rung` (сработавшие напоминания, только сегодняшние), `beacon-tasks:<ssh-метка:>папка` (только прежнее хранение задач: переносится на сервер и удаляется), `beacon-wx`, `beacon-theme`, `beacon-font`, `beacon-snd`, `beacon-map`, `beacon-fx`, `beacon-fx-idle`, `beacon-fmt`, `beacon-pomo`, `beacon-term`, `beacon-term-h`, `beacon-edh`, `beacon-commit-msg`, `beacon-commit-push`. В файлы проекта ничего из этого не попадает.
 

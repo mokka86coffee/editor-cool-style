@@ -1,6 +1,65 @@
 'use strict';
 // ---- peek: find something and look at it without leaving the line you are on ----
-const pk = { scope: 'file', hits: [], sel: 0, seq: 0, t: 0, q: '', cache: new Map() };
+const pk = { scope: 'file', hits: [], sel: 0, seq: 0, t: 0, q: '', cache: new Map(), how: {} };
+// the switches in the field (#pkHow): aa the case counts, ab whole words, re a pattern. One set for both searches, kept with the settings; read when the window
+// opens (store.js loads after this file). «определение» does not read them: there it is always the whole name with its case
+function peekHow(k) {
+  if (k) { pk.how[k] = !pk.how[k]; lsSet('beacon-find', ['aa', 'ab', 're'].filter(x => pk.how[x])); pk.def = false; pk.at = null; }
+  else { const on = lsGet('beacon-find', []); pk.how = {}; if (Array.isArray(on)) for (const x of on) pk.how[x] = true; }
+  for (const b of $('pkHow').children) { const on = !!pk.how[b.dataset.how]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  if (k) peekRun(true);
+}
+// the line under the switches: over one of them what a click does, with the number of places now and after it; else the names of those that are on
+function peekTip() {
+  const name = b => b.getAttribute('aria-label'), bs = [...$('pkHow').children], b = bs.find(x => x.dataset.how === pk.over);
+  if (!b) { $('pkTip').textContent = bs.filter(x => pk.how[x.dataset.how]).map(name).join(' · '); return; }
+  const count = how => { try { return pk.q ? peekFile(pk.q, how).length : 0; } catch (e) { return 0; } }, k = pk.over;
+  const nums = pk.scope === 'file' ? `: ${count(pk.how)} → ${count({ ...pk.how, [k]: !pk.how[k] })}` : peekAfter(k);
+  $('pkTip').innerHTML = `${name(b)}<b>${pk.how[k] ? 'выключить' : 'включить'}${nums}</b>`;
+}
+// across the project the number after the click is the server's: asked once for a switch, only while the mouse is on it. pk.nums is there only while the
+// list answers the query and the switches as they are (peekRun drops it), so a late answer goes to a dropped map
+function peekAfter(k) {
+  const nums = pk.nums; if (!nums) return '';
+  if (!nums.has(k)) {
+    const how = { ...pk.how, [k]: !pk.how[k] }; nums.set(k, '');
+    call('search', { text: pk.q, def: false, case: !!how.aa, whole: !!how.ab, re: !!how.re })
+      .then(r => { nums.set(k, `${(r.hits || []).length}${r.truncated ? '+' : ''}`); if (pk.nums === nums) peekTip(); }, () => {});   // no answer or a wrong pattern: no numbers
+  }
+  const after = nums.get(k); return after && `: ${pk.hits.length}${pk.more ? '+' : ''} → ${after}`;
+}
+// a pattern as the server reads it (RE2, search.go) written for the page's RegExp with the flag u, which refuses \- and a lone { or }. Look-around and
+// back-references exist only here: across the project they are a wrong pattern
+const PEEK_POSIX = { alnum: '0-9A-Za-z', alpha: 'A-Za-z', ascii: '\\x00-\\x7F', blank: '\\t ', cntrl: '\\x00-\\x1F\\x7F', digit: '0-9', graph: '!-~', lower: 'a-z', print: ' -~',
+  punct: '!-\\/:-@\\[-`{-~', space: '\\t\\n\\v\\f\\r ', upper: 'A-Z', word: '0-9A-Za-z_', xdigit: '0-9A-Fa-f' };
+function peekSrc(q) {
+  let out = '', set = false;
+  for (let i = 0; i < q.length; i++) {
+    const c = q[i], n = q[i + 1], rest = q.slice(i); let m;
+    if (c === '\\' && !set && (n === 'A' || n === 'z')) { out += n === 'A' ? '^' : '$'; i++; }   // a line is searched at a time
+    else if (c === '\\') {
+      if ((m = /^\\([pPxu])(\{[^}]*\})/.exec(rest))) { out += '\\' + (m[1] === 'x' ? 'u' : m[1]) + m[2]; i += m[0].length - 1; }
+      else { out += n && /[!"#%&',:;<=>@_`~-]/.test(n) && !(set && n === '-') ? n : c + (n || ''); i++; }
+    }
+    else if (set && (m = /^\[:(\^?)([a-z]+):\]/.exec(rest))) {                              // [[:alpha:]]; [:^alpha:] cannot be written inside a class here
+      if (m[1] || !Object.hasOwn(PEEK_POSIX, m[2])) throw new SyntaxError('bad pattern');
+      out += PEEK_POSIX[m[2]]; i += m[0].length - 1;
+    }
+    else if (set) { out += c; if (c === ']') set = false; }
+    else if (c === '[') { set = true; m = /^\[(\^?)(\]?)/.exec(rest); out += '[' + m[1] + (m[2] && '\\]'); i += m[0].length - 1; }   // []a]: a ] first is a letter of the class
+    else if (c === '{' && (m = /^\{\d+(,\d*)?\}/.exec(rest))) { out += m[0]; i += m[0].length - 1; }
+    else if (rest.startsWith('(?P<')) { out += '(?<'; i += 3; }
+    else out += '{}]'.includes(c) ? '\\' + c : c;
+  }
+  return out;
+}
+// what a line is searched with when whole words or a pattern are asked for; throws on a wrong pattern. The edges as \b, for letters of any script
+function peekRx(q, how) {
+  const W = '[\\p{L}\\p{N}_]', head = how.re && /^\(\?([ims]+)\)/.exec(q);                  // (?i) at the start is a flag here
+  const src = how.re ? peekSrc(head ? q.slice(head[0].length) : q) : q.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
+  const flags = [...new Set('gu' + (how.aa ? '' : 'i') + (head ? head[1] : ''))].join(''); new RegExp(src, flags);        // alone first: "a)(b" is wrong, also between the edges
+  return new RegExp(how.ab ? `(?:(?<!${W})|(?!${W}))(?:${src})(?:(?!${W})|(?<!${W}))` : src, flags);
+}
 function peekOpen(scope, def) {
   if (!cur && scope === 'file') scope = 'proj';
   if (scope !== 'file' && toolStop(false, true)) return;
@@ -11,37 +70,48 @@ function peekOpen(scope, def) {
     if (!w && cur) { let i = a, j = a; while (i > 0 && /[\w$]/.test(v[i - 1])) i--; while (j < v.length && /[\w$]/.test(v[j])) j++; w = v.slice(i, j); }
     if (w && !w.includes('\n') && w.length <= 80) $('pkIn').value = w;
   }
-  $('pkIn').focus(); $('pkIn').select(); peekRun(true);
+  peekHow(); $('pkIn').focus(); $('pkIn').select(); peekRun(true);
 }
 function peekClose() { $('peek').hidden = true; clearTimeout(pk.t); pk.seq++; pk.made = null; if (cur) ta.focus({ preventScroll: true }); }
+// the places of q in the open buffer, saved or not, 500 at most; throws on a wrong pattern
+function peekFile(q, how) {
+  const hits = [], v = ta.value, lineText = ln => v.slice(starts[ln], ln + 1 < nLines ? starts[ln + 1] - 1 : v.length);
+  const put = (ln, col, n, raw) => { const lead = raw.length - raw.trimStart().length, cut = col - lead > 60 ? col - 60 : Math.min(lead, col); hits.push({ path: cur.path, line: ln + 1, col, text: raw.slice(cut, cut + 220), at: col - cut, n }); };
+  if (how.ab || how.re) {                                                                  // line by line, as the server does: ^ and $ are the edges of a line
+    const rx = peekRx(q, how);
+    for (let ln = 0; ln < nLines && hits.length < 500; ln++) { const raw = lineText(ln); for (const m of raw.matchAll(rx)) if (m[0] && hits.length < 500) put(ln, m.index, m[0].length, raw); }
+    return hits;
+  }
+  const hay = how.aa ? v : v.toLowerCase(); if (!how.aa) q = q.toLowerCase(); let from = 0, at;
+  while ((at = hay.indexOf(q, from)) >= 0 && hits.length < 500) { const ln = lineAt(at); put(ln, at - starts[ln], q.length, lineText(ln)); from = at + Math.max(1, q.length); }
+  return hits;
+}
 function peekRun(now) {
-  const q = $('pkIn').value, seq = ++pk.seq; pk.q = q; clearTimeout(pk.t);
+  const q = $('pkIn').value, seq = ++pk.seq; pk.q = q; pk.nums = null; clearTimeout(pk.t);
   $('pkScope').textContent = pk.scope === 'file' ? 'в файле' : pk.def ? 'определение' : 'в проекте';
+  const how = pk.how, wrong = on => { pk.bad = on; $('peek').classList.toggle('bad', on); $('pkIn').setAttribute('aria-invalid', on); }; wrong(false);
   if (q.length < (pk.scope === 'file' ? 1 : 2)) { pk.hits = []; pk.note = q ? 'ещё символ…' : 'что ищем?'; return peekPaint(); }
-  const fold = q === q.toLowerCase();
   if (pk.scope === 'file') {                                                               // the open buffer, saved or not
-    const hits = [], v = ta.value, hay = fold ? v.toLowerCase() : v; let from = 0, at;
-    while ((at = hay.indexOf(q, from)) >= 0 && hits.length < 500) { const ln = lineAt(at), s = starts[ln], e = ln + 1 < nLines ? starts[ln + 1] - 1 : v.length, raw = v.slice(s, e), lead = raw.length - raw.trimStart().length, cut = at - s - lead > 60 ? at - s - 60 : lead;
-      hits.push({ path: cur.path, line: ln + 1, col: at - s, text: raw.slice(cut, cut + 220), at: at - s - cut, n: q.length }); from = at + Math.max(1, q.length); }
+    let hits; try { hits = peekFile(q, how); } catch (e) { wrong(true); pk.hits = []; pk.note = ''; return peekPaint(); }
     pk.hits = hits; pk.note = hits.length ? '' : 'в этом файле нет'; pk.sel = 0;
     if (hits.length) { const c = caret()[0] + 1, i = hits.findIndex(h => h.line >= c); pk.sel = i < 0 ? 0 : i; }       // start from the match nearest below the caret
     return peekPaint();
   }
   pk.note = 'ищу…'; pk.cache.clear(); if (!pk.hits.length) peekPaint();                  // each search reads the files afresh: they may have changed on disk
   pk.t = setTimeout(async () => {
-    try { const r = await call('search', { text: q, def: !!pk.def }); if (seq !== pk.seq) return; pk.hits = (r.hits || []).map(peekUnits); pk.note = pk.hits.length ? '' : 'в проекте не найдено'; pk.more = r.truncated; pk.sel = 0;
+    try { const r = await call('search', { text: q, def: !!pk.def, case: !!how.aa, whole: !!how.ab, re: !!how.re }); if (seq !== pk.seq) return; pk.hits = (r.hits || []).map(peekUnits); pk.note = pk.hits.length ? '' : 'в проекте не найдено'; pk.more = r.truncated; pk.sel = 0; pk.nums = new Map();
       if (pk.def && pk.at) { const a = pk.at, i = pk.hits.findIndex(h => h.def && h.path === a.path && h.line === a.line); if (i >= 0) pk.sel = i; } }   // opened from a declaration: that declaration is the selected row
-    catch (e) { if (seq !== pk.seq) return; pk.hits = []; pk.note = e.message === 'unknown command' ? 'сервер старой версии: перезапустите его' : ERR[e.message] || e.message; }
+    catch (e) { if (seq !== pk.seq) return; pk.hits = []; wrong(e.message === 'bad pattern'); pk.note = pk.bad ? '' : e.message === 'unknown command' ? 'сервер старой версии: перезапустите его' : ERR[e.message] || e.message; }
     peekPaint();
   }, now ? 0 : 200);
 }
 function peekPaint() {
   const many = new Set(pk.hits.map(h => h.path)).size;
-  $('pkCount').textContent = pk.hits.length ? `${pk.sel + 1} из ${pk.hits.length}${pk.more ? '+' : ''}${pk.scope === 'proj' ? ` · файлов ${many}` : ''}` : '';
+  $('pkCount').textContent = pk.bad ? ERR['bad pattern'] : pk.hits.length ? `${pk.sel + 1} из ${pk.hits.length}${pk.more ? '+' : ''}${pk.scope === 'proj' ? ` · файлов ${many}` : ''}` : '';
   const po = pk.scope === 'proj'; $('peek').classList.toggle('po', po);                    // across the project: paths only, the code is on the right
   $('pkList').innerHTML = !pk.hits.length ? `<div class="pr none">${esc(pk.note || '')}</div>` : po ? peekPaths() : pk.hits.map((h, i) => `<div class="pr${i === pk.sel ? ' on' : ''}${h.def ? ' def' : ''}" data-i="${i}"><span class="w"><u>${h.line}</u></span><span class="x">${esc(h.text.slice(0, h.at))}<b>${esc(h.text.slice(h.at, h.at + h.n))}</b>${esc(h.text.slice(h.at + h.n))}</span></div>`).join('');
   const on = $('pkList').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
-  peekShow();
+  peekTip(); peekShow();
 }
 // the rows of a search across the project: the whole path and the line, nothing else. A path that does not fit goes on to the next line after a slash;
 // past five lines it loses folders from the left, at a slash, so the file name and the line stay in sight
@@ -131,5 +201,9 @@ $('pkIn').addEventListener('keydown', e => {
 });
 $('pkList').addEventListener('mousedown', e => { const r = e.target.closest('.pr[data-i]'); if (!r) return; e.preventDefault(); const i = +r.dataset.i; if (i === pk.sel && e.detail > 1) return peekGo(); pk.sel = i; peekPaint(); $('pkIn').focus(); });
 $('pkScope').addEventListener('click', () => { pk.scope = pk.scope === 'file' && online ? 'proj' : cur ? 'file' : 'proj'; peekRun(true); $('pkIn').focus(); });
+$('pkHow').addEventListener('mousedown', e => e.preventDefault());                         // the focus stays in the field
+$('pkHow').addEventListener('pointerover', e => { const b = e.target.closest('[data-how]'); const k = b ? b.dataset.how : ''; if (k === pk.over) return; pk.over = k; peekTip(); });   // the same switch: from one part of its drawing to another
+$('pkHow').addEventListener('pointerleave', () => { pk.over = ''; peekTip(); });
+$('pkHow').addEventListener('click', e => { const b = e.target.closest('[data-how]'); if (b) { peekHow(b.dataset.how); $('pkIn').focus(); } });
 
 $('pkX').addEventListener('click', peekClose);
