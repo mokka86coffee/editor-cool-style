@@ -16,7 +16,7 @@ function snd(kind) {
     ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); const t = ac.currentTime + .01;
     if (kind === 'save') { tone(190, t, .1, 'sine', .14, 85); tone(2600, t, .02, 'square', .012); }
     else if (kind === 'err') tone(150, t, .2, 'triangle', .1, 70);
-    else if (kind === 'meet') for (let i = 0; i < 3; i++) { tone(1320, t + i * .9, .55, 'sine', .07); tone(1980, t + i * .9, .3, 'sine', .025); }
+    else if (kind === 'meet') for (let i = 0; i < 2; i++) { const a = t + i * 1.4; tone(220, a, 1.1, 'sine', .75); tone(330, a + .22, 1.0, 'sine', .5); }   // «маяк»: a low double pulse, twice
     else if (kind === 'meet90') tone(740, t, .9, 'sine', .045);                                       // an hour and a half: one low soft note
     else if (kind === 'meet60') { tone(988, t, .5, 'sine', .045); tone(1318, t + .22, .7, 'sine', .04); }   // an hour: two, rising
     else if (kind === 'pomo') [660, 880, 1320].forEach((f, i) => tone(f, t + i * .17, .9, 'sine', .08));

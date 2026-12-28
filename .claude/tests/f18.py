@@ -91,6 +91,8 @@ with browser() as br:
     check('«звук» off: the reminder still sounds, the blink is there', snds(pg) == ['meet90'] and has(pg, 'ping'), (snds(pg), cls(pg)))
     ev(pg, "(__k.length = 0, ['save', 'err', 'tick', 'meet', 'meet90', 'meet60', 'pomo', 'rest'].forEach(k => snd(k)))")
     check('«звук» off: save, err and tick are silent, meetings, focus and break are not', snds(pg) == ['meet', 'meet90', 'meet60', 'pomo', 'rest'], snds(pg))
+    notes = ev(pg, "(() => { const o = tone, n = []; window.tone = (f, at, dur, type, vol) => n.push([f, at, dur, type, vol]); snd('meet'); window.tone = o; return n.map(x => [x[0], Math.round((x[1] - n[0][1]) * 100) / 100, x[2], x[3], x[4]]); })()")
+    check('the meeting call: «маяк», 220 and 330 Hz twice, .75 and .5', notes == [[220, 0, 1.1, 'sine', .75], [330, .22, 1, 'sine', .5], [220, 1.4, 1.1, 'sine', .75], [330, 1.62, 1, 'sine', .5]], notes)
     ev(pg, 'sndToggle()')
     at(pg, 13, 10, False); reload(pg)
     check('opened at 50 minutes: no sound, no blink', ev(pg, 'window.__osc') == 0 and not has(pg, 'ping') and not has(pg, 'beacon'), (ev(pg, 'window.__osc'), cls(pg)))
