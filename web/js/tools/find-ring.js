@@ -38,6 +38,7 @@ function rgShow(on) {
     document.addEventListener('visibilitychange', rgTimer); return;
   }
   rgLook.disconnect(); document.removeEventListener('visibilitychange', rgTimer); cancelAnimationFrame(RG.raf); clearTimeout(RG.late); cancelAnimationFrame(RG.press); if (RG.hit) RG.hit.cancel(); rgDrop(); RG.raf = RG.late = RG.press = 0; RG.num = ''; RG.rows = []; RG.list = []; RG.hits = RG.me = null; rgTimer();
+  $('pkPrev').textContent = ''; pk.made = null;                                             // the code goes with the window, also when the search goes over the code: left here, the next opening would lay it out only to throw it away
 }
 // a new size of the page: the places at once, the pictures as they were until the size has settled
 function rgResize() { rgGeo(); clearTimeout(RG.late); RG.late = setTimeout(() => { RG.late = 0; rgAsk(RG.g); rgPutAll(); }, 120); }

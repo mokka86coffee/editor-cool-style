@@ -81,7 +81,7 @@ function peekScope() {                                                          
   pk.scope = pk.scope === 'file' && online ? 'proj' : cur ? 'file' : 'proj'; if (pk.view === 'over' && pk.scope === 'proj') { ovShow(false); $('peek').hidden = false; }
   peekRun(true); $('pkIn').focus();
 }
-function peekClose() { if (pk.view === 'over') return ovLeave(false); $('peek').hidden = true; rgShow(false); pk.press = null; clearTimeout(pk.t); pk.seq++; pk.made = null; if (cur) ta.focus({ preventScroll: true }); }
+function peekClose() { if (pk.view === 'over') return ovLeave(false); $('peek').hidden = true; rgShow(false); pk.press = null; clearTimeout(pk.t); pk.seq++; if (cur) ta.focus({ preventScroll: true }); }
 // the lines of the open buffer with q, saved or not: one entry for a line, m: its places, 200 of them at most (a pressed file); col, n: the first one. Throws on a wrong pattern
 function peekFile(q, how) {
   const hits = [], v = ta.value, end = ln => ln + 1 < nLines ? starts[ln + 1] - 1 : v.length;
@@ -141,8 +141,13 @@ function peekLit(html, m) {
 const peekLine = (l, L) => l.length > 600 ? esc(l.slice(0, 600)) + '…' : paint(l, 0, L) || ' ';
 // the places of an entry in its line l: across the project the server gives one, in characters; none if the text has changed since the search
 function peekPlaces(h, l) { if (h.m) return h.m; const a = u16At(l, h.rc), was = h.text.slice(h.at, h.at + h.n); return was && l.startsWith(was, a) ? [[a, a + u16At(l.slice(a), h.rn)]] : []; }
+// the lines of the code (pk.lines) with places in them: the number of the line -> its places
+function peekFound() {
+  const now = new Map(), end = pk.from + pk.lines.length; for (const h of pk.hits) if (h.path === pk.path && h.line >= pk.from && h.line < end) now.set(h.line, peekPlaces(h, pk.lines[h.line - pk.from])); return now;
+}
+// the code stays, the places in it have changed
 function peekMarks() {
-  const now = new Map(), el = $('pkPrev'), end = pk.from + pk.lines.length, L = langOf(pk.path); for (const h of pk.hits) if (h.path === pk.path && h.line >= pk.from && h.line < end) now.set(h.line, peekPlaces(h, pk.lines[h.line - pk.from]));
+  const now = peekFound(), el = $('pkPrev'), L = langOf(pk.path);
   for (const ln of new Set([...pk.lit.keys(), ...now.keys()])) {
     const m = now.get(ln), k = m ? m.join() : ''; if (k === (pk.lit.get(ln) || '')) continue;
     const html = peekLine(pk.lines[ln - pk.from], L); el.children[ln - pk.from].innerHTML = k ? peekLit(html, m) : html; if (k) pk.lit.set(ln, k); else pk.lit.delete(ln);
@@ -171,7 +176,11 @@ async function peekShow() {
   }
   const L = langOf(h.path), made = pk.made = { key, text, top: 0, line: h.line, a: from > 1 ? from + 60 : 1, z: last ? to : to - 60 };   // a…z: the lines that can be chosen with code enough round them
   pk.path = h.path; pk.from = from; pk.lines = lines;                                      // the text as read, for the pocket (tools/pocket.js): the preview cuts long lines
-  el.innerHTML = lines.map((l, i) => `<span class="q${from + i === h.line ? ' hit' : ''}" data-n="${from + i}">${peekLine(l, L)}</span>`).join(''); pk.lit = new Map(); peekMarks();
+  const now = peekFound(); pk.lit = new Map();                                              // a line is painted once, with its places at once
+  el.innerHTML = lines.map((l, i) => {
+    const ln = from + i, m = now.get(ln), k = m ? m.join() : '', html = peekLine(l, L); if (k) pk.lit.set(ln, k);
+    return `<span class="q${ln === h.line ? ' hit' : ''}" data-n="${ln}">${k ? peekLit(html, m) : html}</span>`;
+  }).join('');
   const centre = () => { if (el.querySelector('.hit')) el.scrollTop = rgTop(h.line); made.top = el.scrollTop; };
   el.scrollLeft = 0; centre(); rgBuilt(true); requestAnimationFrame(() => { if (pk.made === made && made.line === h.line) centre(); });   // again once the layout has settled (fonts, a window that has just appeared)
 }
