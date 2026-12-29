@@ -199,4 +199,9 @@ function drawFrame(ms) {                                   // per frame: only th
 // one loop only, however many things ask for it: the scene sleeps off screen, under the git view, under the code area over the whole window, and with reduced motion
 let running = false, edFull = false, slabOn = false;                         // edFull: the code area covers the whole window (js/editor/height.js); slabOn: «плита» does (js/editor/slab.js), which has frames of its own
 function kick() { if (slabOn) return slab.wake(); if (!running && !still && vis && !gitOpen && !edFull) { running = true; requestAnimationFrame(frame); } }
-function frame(ms) { running = false; drawFrame(ms); kick(); }
+// woke: the next frame is the first after a sleep. The time asleep is not a slow frame, so the governor (drawFrame) starts a new window at it, and its count of slow windows too
+let woke = true; document.addEventListener('visibilitychange', () => { woke = true; });   // a hidden tab gets no frames, though the loop is `running`
+function frame(ms) {
+  running = false; if (woke) { woke = false; fpsN = -1; fpsT = ms / 1000; slow = 0; }     // -1: this frame opens the window and is not counted in it
+  drawFrame(ms); kick(); if (!running) woke = true;
+}
