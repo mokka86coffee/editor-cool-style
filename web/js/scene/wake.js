@@ -29,9 +29,10 @@ function wakeStep() {
 }
 // nothing to see: git covers the scene, the code has been made tall and lies over the line, or the window is narrow (the hidden tab is every's own)
 function wakeSeen() { const off = gitOpen || slabOn || edHi > 0 || narrow; if (wakeEl.hidden !== off) wakeEl.hidden = off; return !off; }
+let wakeRun = () => {};                                                                     // look again whether it is seen: also from slab.js, whose closing draws nothing
 if (still) wakeEl.hidden = true;
 else addEventListener('DOMContentLoaded', () => {                                            // after every script: edHi and the scene's size are made later
-  const run = every(85, wakeStep, wakeSeen); let t = 0;
+  const run = wakeRun = every(85, wakeStep, wakeSeen); let t = 0;
   new ResizeObserver(run).observe($('gitView')); drawAfter.push(run);                         // back at once: the git screen closed; the code's height changed (setEdH draws)
   addEventListener('resize', () => { clearTimeout(t); t = setTimeout(run, 250); });           // `narrow` is counted 180 ms after the last resize (boot.js)
 });

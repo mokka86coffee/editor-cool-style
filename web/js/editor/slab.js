@@ -24,7 +24,7 @@ const slab = (() => {
   }
   function place() { slabDraw.lay(box.clientWidth, box.clientHeight, me.cards); slabDraw.heads(me.heads); slabDraw.base(me.face, ...me.code); }
   function sized() { clearTimeout(me.rz); me.rz = setTimeout(() => { me.rz = 0; if (slabOn) place(); }, 120); }   // while the window is dragged CSS stretches the canvases
-  function around() { coinRun(); rnSpinRun(); rpTell(); }                                    // those under it with a timer or a picture of their own look at slabOn again
+  function around() { wakeRun(); coinRun(); rnSpinRun(); rpTell(); }                         // those under it with a timer or a picture of their own look at slabOn again: the one place, for every way to open and close it
 
   function on() {
     if (slabOn || !cur || gitOpen || !$('cm').hidden) return;                                // git and the commit lie over it: nothing would be seen
@@ -41,8 +41,18 @@ const slab = (() => {
     document.documentElement.classList.remove('sb-open'); if (mine && cur) ta.focus({ preventScroll: true });   // after the class: a hidden field takes no focus
     kick(); around();
   }
+  // the keys that would act on the hidden file, at a caret nobody sees: taken, and nothing is done. The definition and Live — always; an edit — unless the focus is in
+  // a field of a window over it (the browser's own undo reaches the code with the focus on the page too); Tab, Enter, Backspace — while no window lies over it
+  function deaf(e, over) {
+    const mod = e.metaKey || e.ctrlKey, el = document.activeElement, field = !!el && el !== ta && (/^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test(el.tagName) || el.isContentEditable);
+    if (e.key === 'F12' || e.code === 'KeyL' && !e.shiftKey && mod !== e.altKey) return true;
+    if (field) return false;
+    if (mod && !e.altKey && /^(Key[BDKVXYZ]|Slash)$/.test(e.code)) return true;
+    return !over && (/^(Enter|Backspace|Delete)$/.test(e.key) || e.key === 'Tab' && !mod && !e.altKey);
+  }
   function key(e) {                                                                          // before the terminal's keys (typing.js); true: taken
-    if (covered()) return false;
+    const over = covered(); if (deaf(e, over)) { e.preventDefault(); return true; }
+    if (over) return false;
     if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); off(); return true; }
     if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.code === 'KeyA') { e.preventDefault(); return true; }   // the pocket would take the line of the caret, which is not seen
     return false;

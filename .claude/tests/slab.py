@@ -59,6 +59,48 @@ with browser() as br:
     opened(pg); ev(pg, "termToggle(true)"); time.sleep(.5); check('the terminal closes it: its field is seen and has the focus', ev(pg, OFF + " && document.activeElement === tmIn")); ev(pg, "termToggle(false)"); time.sleep(.2)
     opened(pg); ev(pg, "gotoLine(40)"); check('a jump to a line shows the editor', ev(pg, OFF + " && lineAt(ta.selectionStart) === 39"))
     opened(pg); ev(pg, "openFile('TaskQueue.ts')"); check('another file shows the editor', waits(pg, OFF + " && cur.path === 'TaskQueue.ts'", 'the file', 3))
+    # what slept under it wakes with every way to close it: nothing is touched after, no draw() comes to help. The code is low, the window wide: the line is seen
+    ev(pg, "setTheme(THEMES.findIndex(t => !document.documentElement.hasAttribute('data-light') && t[0] !== 'пыль'))"); open_file(pg, 'NotePanel.tsx'); ev(pg, "setEdH(0)"); ev(pg, "(coins = ['BTC', 'ETH', 'SOL'], paintCoins())")
+    open_file(pg, 'TaskQueue.ts'); open_file(pg, 'NotePanel.tsx'); pg.focus('#ta'); time.sleep(.6)
+    LIFE = """(async () => { const o = { line: 0, coin: 0, spin: 0, frame: 0 }, seen = [new MutationObserver(() => o.line++), new MutationObserver(() => o.coin++), new MutationObserver(() => { if (document.querySelector('#ringName .rn-spin')) o.spin++; })];
+      seen[0].observe($('wake'), { childList: true, subtree: true, characterData: true }); seen[1].observe($('coins'), { subtree: true, attributes: true, attributeFilter: ['class'] }); seen[2].observe($('ringName'), { childList: true, subtree: true });
+      wakeSt = null; wakeNextAt = performance.now() + 60000;   // no phrase: it stands still for up to 8 s
+      rnSpinAt = Math.min(rnSpinAt || 1e12, performance.now() + 700); coinAt = Math.min(coinAt, Date.now() + 700); if (!slabOn) { clearTimeout(rnSpinT); rnSpinT = 0; rnSpinRun(); coinRun(); }
+      window.__raf = {}; await new Promise(r => setTimeout(r, 2000)); o.frame = __raf.frame || 0; o.hidden = $('wake').hidden; seen.forEach(x => x.disconnect()); o.fx = fxFrames(); o.oc = ocLive(); o.rn = rnSeen(); return o; })()"""
+    goes = lambda o: not o['hidden'] and o['line'] > 5 and o['coin'] > 0 and o['spin'] > 0 and o['frame'] > 5 and o['fx'] and o['oc'] and o['rn']
+    asleep = lambda o: o['hidden'] and not (o['line'] or o['coin'] or o['spin'] or o['frame'] or o['fx'] or o['oc'] or o['rn'])
+    o = ev(pg, LIFE); check('before it: the line, the coins, the spin and the scene go on', goes(o), o)
+    for k in ('Escape', 'Alt+e', 'Alt+1', 'Alt+t'):
+        if not ev(pg, "cur.path === 'NotePanel.tsx'"): open_file(pg, 'NotePanel.tsx')
+        n = ev(pg, "order.findIndex(d => d.path === 'TaskQueue.ts') + 1"); k = f'Alt+{n}' if k == 'Alt+1' else k
+        opened(pg); time.sleep(.4); s = ev(pg, LIFE); check(f'{k}: under it all of them sleep', asleep(s), s)
+        pg.keyboard.press(k); ok = waits(pg, OFF, 'the end', 3); o = ev(pg, LIFE); check(f'{k} closes it: all of them go on as before', ok and goes(o), o)
+        if k == 'Alt+t': ev(pg, "termToggle(false)"); time.sleep(.3)
+    # its canvases are not empty: some opaque pixel round each of the points, on the slab and in the columns of cards
+    open_file(pg, 'NotePanel.tsx'); opened(pg)
+    INK = """(() => { const [, sl, idle] = document.querySelectorAll('#sb canvas'), lit = (c, x, y, d, a) => { const p = c.getContext('2d').getImageData(Math.round(x) - d, Math.round(y) - d, 2 * d, 2 * d).data; let n = 0; for (let i = 3; i < p.length; i += 4) if (p[i] > a) n++; return n; };
+      const k = idle.width / $('sb').clientWidth, cards = [...document.querySelectorAll('#sb .sb-card')].map(e => e.getBoundingClientRect()), mid = innerWidth / 2, edge = r => r.left + r.width / 2 < mid ? r.right : r.left;
+      const L = cards.filter(r => r.left + r.width / 2 < mid), R = cards.filter(r => r.left + r.width / 2 >= mid);
+      return { slab: [[.2, .2], [.7, .3], [.3, .7], [.8, .8]].map(([x, y]) => lit(sl, sl.width * x, sl.height * y, 20, 250)), threads: [L[0], L.at(-1), R[0], R.at(-1)].map(r => lit(idle, edge(r) * k, (r.top + r.height / 2) * k, 24, 20)) }; })()"""
+    p = ev(pg, INK); check('the slab is drawn, the threads come to the cards of both columns', all(p['slab']) and all(p['threads']), p)
+    # no key changes the hidden file or acts at its caret; the undo of the browser itself too, whose field has no focus
+    closed(pg); pg.focus('#ta'); ev(pg, "(i => ta.setSelectionRange(i, i))(ta.value.indexOf('useNotes') + 2)"); pg.keyboard.type('zz'); time.sleep(.2)
+    ev(pg, "window.__did = []"); ev(pg, "(() => { for (const n of ['defOpen', 'liveToggle', 'histStep']) { const f = window[n]; window['__' + n] = f; window[n] = (...a) => { __did.push(n); }; } })()")
+    ev(pg, "addEventListener('keydown', e => { window.__pd = e.defaultPrevented; })")
+    opened(pg); t1 = text(pg); d1 = ev(pg, "[ta.selectionStart, ta.selectionEnd, cur.hist.length, cur.redo.length]")
+    KEYS = ['Meta+b', 'F12', 'Meta+l', 'Alt+l', 'Meta+z', 'Meta+Shift+z', 'Meta+d', 'Meta+k', 'Meta+x', 'Meta+/', 'Meta+v', 'Tab', 'Shift+Tab', 'Enter', 'Backspace', 'Alt+Backspace', 'Delete']
+    def deaf(where):
+        bad = []
+        for k in KEYS:
+            ev(pg, "(window.__pd = null, __did.length = 0)"); pg.keyboard.press(k); time.sleep(.05); r = ev(pg, "[__pd, [...__did], slabOn, [ta.selectionStart, ta.selectionEnd, cur.hist.length, cur.redo.length]]")
+            if r != [True, [], True, d1] or text(pg) != t1: bad.append([k, r, text(pg) == t1])
+        check(f'{where}: no key acts on the hidden file, all are taken', not bad, bad)
+    deaf('the focus on the slab'); ev(pg, "document.activeElement.blur()"); deaf('the focus on the page')
+    # in a window over it the keys of its field are its own; F12 and Live are still nobody's
+    pg.keyboard.press('Meta+p'); time.sleep(.3); pg.keyboard.type('ab'); pg.keyboard.press('Backspace'); pg.keyboard.type('c'); ev(pg, "__did.length = 0"); [pg.keyboard.press(k) for k in ('F12', 'Meta+l', 'Alt+l')]; r = ev(pg, "[$('palIn').value, __did.length, slabOn]")
+    pg.keyboard.press('Meta+z'); time.sleep(.1); r.append(ev(pg, "$('palIn').value !== 'ac'")); check('the palette over it: its field types and undoes, F12 and Live do nothing', r == ['ac', 0, True, True] and text(pg) == t1, r); pg.keyboard.press('Escape'); time.sleep(.2)
+    pg.keyboard.press('Meta+s'); check('Cmd+S saves the file as before', waits(pg, "slabOn && !cur.dirty", 'the save', 4)); closed(pg)
+    ev(pg, "(() => { for (const n of ['defOpen', 'liveToggle', 'histStep']) window[n] = window['__' + n]; })()"); pg.keyboard.press('Meta+z'); time.sleep(.2); check('closed: the keys of the editor work again', text(pg) != t1)
     # other files
     for name, least in (('TaskQueue.ts', 5), ('big.ts', 60), ('main.go', 3), ('notes.txt', 1)):
         open_file(pg, name); ok = opened(pg); r = ev(pg, "[document.querySelectorAll('#sb .sb-card').length, slabDraw.st.threads]"); check(f'{name}: opens, no more than 600 threads', ok and r[0] >= least and 0 < r[1] <= 600, r); closed(pg)
