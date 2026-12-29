@@ -1,6 +1,7 @@
 /* The search window, in the file and across the project (the owner's final mockup, D498): a strip of torn paper with a seal in the light themes, a tear in the dark ones. The numbers are the mockup's; the places (--rg-…) come from rgGeo in js/tools/find-ring.js. Every rule starts
    at #peek.rg: the field, the counter, the path and the hint move to #pkOver (find-over.js) and have a look of their own there. The query is --find-fs (find.css) */
 :root { --find-code-fs: var(--code-fs, 13.5px); }   /* the letters of the code here, those of the editor; the list is in the mockup's proportion to it */
+:root { --find-file-fs: var(--find-code-fs); }   /* the letters of «folder/file» in the list across the project (the owner, D505) */
 /* the two tones; light.js makes no twin of the second rule, and it is stronger than the twin of the first */
 #peek { --rg-ink: 6,10,14,246; } html[data-light] #peek { --rg-ink: 243,245,248,250; }   /* the ink: r, g, b and the opacity of 255; also of the closed window, its picture is made beforehand */
 #peek.rg { --rg-win: 10,15,20; --rg-flat: 6,10,14; --rg-hi: #f4f9fa; --rg-tx: #b4c6ce; --rg-mid: #7f96a0; --rg-low: #566b75; --rg-ln: 190,214,220; --mute: var(--rg-mid); --ink: var(--rg-hi); }
@@ -34,8 +35,10 @@ html[data-light] #peek.rg #pkHow button:not(.on):hover :is(text, circle) { fill:
 #peek.rg .pr .x { padding: 3px 0; } #peek.rg .pr .x b { font-weight: 700; color: var(--rg-tx); } #peek.rg .pr em { margin-left: 3px; font: 400 calc(var(--find-code-fs) * .926)/22px var(--find-ff); color: var(--rg-low); }
 #peek.rg .pr:is(:hover, .on), #peek.rg .pr:hover .x b { color: var(--rg-hi); } #peek.rg .pr.on em { color: var(--rg-mid); } #peek.rg .pr.on :is(.w u, .x b) { color: var(--hot); }
 html:not([data-light]) #peek.rg :is(#pkPrev, .pr .x b) { text-shadow: none; }
-/* across the project: the name of the file by its first row. A long one leaves the found name half of the row */
-#peek.rg .pr .f { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; text-decoration: none; font: 400 calc(var(--find-code-fs) * .852)/22px var(--caps); color: var(--rg-low); }
+/* across the project: «folder/file» by the first row of a file. The text of the line gives way first, down to 3.4em (a million: a share of the shrinking left to the name, even .1px, would put an ellipsis in it); then the folders, down to 6ch, those up to 7 letters (.all) stay whole; and the name, each with its own ellipsis */
+#peek.rg .pr .x:not(:last-child) { flex: 0 1000000 auto; min-width: 3.4em; }
+#peek.rg .pr .f { display: flex; flex: 0 1 auto; min-width: 0; text-decoration: none; font: 400 var(--find-file-fs)/22px var(--caps); color: var(--rg-mid); }
+#peek.rg .pr .f span { overflow: hidden; text-overflow: ellipsis; } #peek.rg .pr .fd { flex: 0 3 auto; min-width: 6ch; } #peek.rg .pr .fd.all { flex: none; min-width: 0; } #peek.rg .pr .fn { flex: 0 1 auto; min-width: 0; }
 #peek.rg.empty #pkList { inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #peek.rg .pr.none { left: 50%; top: 50%; width: auto; max-width: none; height: auto; transform: translateX(-50%); font: 300 24px/32px var(--caps); color: var(--rg-mid); }
 /* the code: --m0, --m1 are the ends of the fading, off where the scroll ends (.t0, .b0) */

@@ -18,9 +18,9 @@ with browser() as br:
     if os.environ.get('D89_SHOT'): pg.locator('#peek').screenshot(path=os.environ['D89_SHOT'])
     r = ev(pg, COL); off = [x for x in r if not x['on']]; eng = [x for x in r if 'engine.ts' in x['t']]
     first = {}; [first.setdefault(x['t'].split(':')[0], x) for x in r]
-    check('the first row of every file has its name', len(first) == 3 and all(x['f'] == p.split('/')[-1] for p, x in first.items()), list(first.values()))
+    check('the first row of every file has its folder and name', len(first) == 3 and all(x['f'] == '/'.join(p.split('/')[-2:]) for p, x in first.items()), list(first.values()))
     check('the next rows of the same file do not repeat it', len(eng) > 2 and not any(x['f'] for x in eng[1:]), eng[:3])
-    check('the line number and the file name are alike and quieter than the found name', off and all(lum(x['u']) < lum(x['b']) and x['c'] in ('', x['u']) for x in off), off[:2])
+    check('the file name is brighter than the line number, both are quieter than the found name', off and all(lum(x['u']) < lum(x['b']) and (not x['c'] or lum(x['u']) < lum(x['c']) < lum(x['b'])) for x in off), off[:2])
     check('nothing in the console', not pg.errs, pg.errs)
     pg.context.close(); stop(srv)
 done('d89')

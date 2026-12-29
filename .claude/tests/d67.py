@@ -8,7 +8,7 @@ DECL = DEEP + 'a_file_name_that_is_wider_than_the_path_column_of_the_search_wind
 APP = 'import { findThing } from "./x";\n' + ' ' * 90 + 'findThing(1);\n' + ''.join('const v%d = %d;\n' % (i, i) for i in range(20)) + 'findThing(2);\n'
 FILES = {'app.ts': APP, DECL: 'export function findThing(n: number) {\n  return n;\n}\n', 'b.ts': 'findThing(3);\n'}
 CARD = """(() => { const r = $('df').getBoundingClientRect(); return { ok: !$('df').hidden && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, r: [r.left, r.top, r.right, r.bottom].map(Math.round) }; })()"""
-LIST = """(() => { const rs = [...document.querySelectorAll('#pkList .pr[data-i]')], P = $('peek').getBoundingClientRect().left + RG.g.col; return rs.map((r, k) => { const b = r.getBoundingClientRect(), x = r.querySelector('.x').getBoundingClientRect(), n = rs[k + 1];
+LIST = """(() => { const rs = [...document.querySelectorAll('#pkList .pr[data-i]')], P = $('peek').getBoundingClientRect().left + RG.g.list; return rs.map((r, k) => { const b = r.getBoundingClientRect(), x = r.querySelector('.x').getBoundingClientRect(), n = rs[k + 1];
   return { t: (h => h.path + ':' + h.line)(pk.hits[+r.dataset.i]).slice(-12), apart: !n || b.bottom <= n.getBoundingClientRect().top + .5, inside: b.right <= P && [...r.children].every(e => e.getBoundingClientRect().right <= b.right + .5), name: Math.round(x.width) }; }); })()"""
 def f12_at(pg, needle, k):                                                     # the caret in the k-th occurrence of needle, then F12
     pg.evaluate("([n, k]) => { const t = document.getElementById('ta'); t.focus(); let i = -1; for (let j = 0; j <= k; j++) i = t.value.indexOf(n, i + 1); t.setSelectionRange(i + 2, i + 2); }", [needle, k])

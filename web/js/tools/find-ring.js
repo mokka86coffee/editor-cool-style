@@ -1,21 +1,22 @@
 'use strict';
 // ---- the look of the search window, in the file and across the project (the owner's mockup, D498) ---- a spot of ink with a torn edge in place of a window; at the top the field lies on a strip of torn paper with a
-// wax seal, the number of the places pressed in it (a light theme), or in a tear of the paper, the number in a hole beside it (a dark one). Under it the found names, a row for a place (across the project for a line, as the server finds them; the first row of a file has its name),
+// wax seal, the number of the places pressed in it (a light theme), or in a tear of the paper, the number in a hole beside it (a dark one). Under it the found names, a row for a place (across the project for a line, as the server finds them; the first row of a file has its folder and name),
 // threads run to them from the seal; on the right the code, every place in an oval, and a thread from the chosen row along its line to its place. peek.js finds and chooses.
 // The ink, the strip, the tear and the seal are pictures counted by a worker (find-relief.js) once for a size and a tone, first after the page has loaded, and kept; till they come a flat
 // ground stands under the text. Nothing is drawn each frame: #pkFan (the seal -> the rows) sways 4 times a second, its fastest line moves .4 of a pixel a second; #pkWay (the row -> the
 // place) is drawn with a choice and a scroll, the seal with a new number. Closed: no timer, no frame, no observer, no worker
-const RG = { on: false, g: null, t: 0, raf: 0, late: 0, hits: null, list: [], first: [], rows: [], end: 0, me: null, from: 0, to: 0, hot: '', hr: '', ln: '', ink: '', face: '', acc: 0,
+const RG = { on: false, g: null, t: 0, raf: 0, late: 0, hits: null, list: [], first: [], names: null, rows: [], end: 0, me: null, from: 0, to: 0, hot: '', hr: '', ln: '', ink: '', face: '', acc: 0,
   job: null, made: { ink: new Map(), obj: new Map(), seal: new Map() }, shown: {}, drawn: {}, num: '', wax: null, press: 0, hit: null, dig: null };   // job: the worker at work and what for; made: the pictures by their keys, two of a kind; shown, drawn: the tone and the key of the picture on each canvas; num: the number on the seal
 const RG_TOP = 80;   // the canvases of the threads start here
+const RG_MORE = 50;   // the list is wider than the mockup's by this, the code begins as much further (the owner, D505). Not in rgSizes: the pictures, the seal and the threads are placed by col and stay
 const rgHs = i => { const q = Math.sin(i * 127.1 + 4.7) * 43758.5; return q - Math.floor(q); };
 const rgSizes = (w, top) => ({ w, h: Math.max(260, Math.min(640, hero.clientHeight - Math.round(top) - 90)), col: innerWidth <= 860 ? 328 : Math.round(Math.max(w * .25, Math.min(328, w * .36))) });
 // the places, from the size of the window: the mockup's, but the list is never narrower than there; a screen up to 860 has no room for the code
 function rgGeo() {
-  const el = $('peek'), slim = innerWidth <= 860, { w, h, col } = rgSizes(el.offsetWidth, el.offsetTop), x = col * .44, cx = col + 14, cw = w - cx - 20;
+  const el = $('peek'), slim = innerWidth <= 860, { w, h, col } = rgSizes(el.offsetWidth, el.offsetTop), x = col * .44, list = col + (slim ? 0 : RG_MORE), cx = list + 14, cw = w - cx - 20;
   const lh = parseFloat(getComputedStyle($('pkPrev')).lineHeight) || 25, st = lh + 6, n = Math.max(1, Math.floor((h - 182) / st)), cn = Math.max(1, Math.floor((h - 128) / lh));
-  RG.g = { w, h, col, x, cx, cw, lh, st, n, cn, slim }; el.classList.toggle('nocode', slim);
-  for (const [k, v] of [['h', h], ['x', x], ['col', slim ? w : col], ['cx', cx], ['cw', cw], ['ch', cn * lh], ['st', st]]) el.style.setProperty('--rg-' + k, v + 'px');
+  RG.g = { w, h, col, list, x, cx, cw, lh, st, n, cn, slim }; el.classList.toggle('nocode', slim);
+  for (const [k, v] of [['h', h], ['x', x], ['col', slim ? w : list], ['cx', cx], ['cw', cw], ['ch', cn * lh], ['st', st]]) el.style.setProperty('--rg-' + k, v + 'px');
   rgSize($('pkFan'), 0, RG_TOP, Math.max(x - 20, 80), h - RG_TOP);
 }
 function rgSize(c, x, y, w, h) {
@@ -99,8 +100,20 @@ function rgNumber(n) {
 addEventListener('load', () => (window.requestIdleCallback || (f => setTimeout(f, 2000)))(() => { const s = getComputedStyle($('peek')); if (!RG.on) rgAsk(rgSizes(Math.round(parseFloat(s.width)) || innerWidth - 16, parseFloat(s.top))); }));
 // a row is a place, not a line: RG.list is [the entry of pk.hits, which place of its line], RG.first the row the entry starts from
 function rgList() {
-  if (RG.hits === pk.hits) return; RG.hits = pk.hits; RG.list = []; RG.first = [];
+  if (RG.hits === pk.hits) return; RG.hits = pk.hits; RG.list = []; RG.first = []; RG.names = pk.hits.length && !pk.hits[0].m ? rgNames([...new Set(pk.hits.map(h => h.path))]) : null;
   pk.hits.forEach((h, i) => { RG.first.push(RG.list.length); for (let k = 0; k < (h.m ? h.m.length : 1); k++) RG.list.push([i, k]); });
+}
+// across the project: path -> [the folders, the name] as a row shows them: the nearest folder, and one more for as long as two files read the same and the path has more
+function rgNames(paths) {
+  const all = paths.map(p => ({ p, s: p.split('/'), n: 2 })), text = f => f.s.slice(-f.n).join('/');
+  for (let more = true; more;) {
+    const by = new Map(); more = false; for (const f of all) { const t = text(f); by.set(t, (by.get(t) || 0) + 1); }
+    for (const f of all.filter(f => f.n < f.s.length && by.get(text(f)) > 1)) { f.n++; more = true; }
+  }
+  return new Map(all.map(f => [f.p, [f.s.slice(-f.n, -1).join('/'), f.s[f.s.length - 1]]]));
+}
+function rgFile(path) {
+  const [d, n] = RG.names.get(path); return `<u class="f">${d ? `<span class="fd${d.length < 8 ? ' all' : ''}">${esc(d)}</span>` : ''}<span class="fn">${d ? '/' : ''}${esc(n)}</span></u>`;
 }
 const rgCur = () => (RG.first[pk.sel] || 0) + pk.k;
 function rgStep(d) { rgList(); const n = RG.list.length; [pk.sel, pk.k] = RG.list[(rgCur() + d + n) % n]; }
@@ -116,7 +129,7 @@ function rgRows() {
   if (pk.note !== 'ищу…' || !RG.num) rgNumber(all + (all && pk.more ? '+' : '')); $('pkScope').innerHTML = `${peekWhere()}${all ? `<small>${c + 1}-е</small>` : ''}`;
   $('peek').classList.toggle('empty', !n); if (!n) return `<div class="pr none">${esc(pk.note)}</div>`;
   return RG.list.slice(a, a + n).map(([i, k], r) => {
-    const h = pk.hits[i], name = !h.m && (!r || pk.hits[i - 1].path !== h.path) ? `<u class="f">${esc(h.path.slice(h.path.lastIndexOf('/') + 1))}</u>` : '', on = a + r === c, top = r * g.st + (g.st - 30) / 2; RG.rows.push({ y: 168 + top + 15, i: a + r, on });
+    const h = pk.hits[i], name = !h.m && (!r || pk.hits[i - 1].path !== h.path) ? rgFile(h.path) : '', on = a + r === c, top = r * g.st + (g.st - 30) / 2; RG.rows.push({ y: 168 + top + 15, i: a + r, on });
     return `<div class="pr${on ? ' on' : ''}${h.def ? ' def' : ''}" data-i="${a + r}" style="top:${top}px"><span class="w"><u>${h.line}</u></span><span class="x">${rgWord(h, k)}</span>${name}</div>`;
   }).join('');
 }
@@ -127,7 +140,7 @@ function rgBuilt(ready) {
   const g = RG.g, on = $('pkList').querySelector('.on'), p = $('pkPrev'), hit = ready && p.querySelector('.hit'); RG.me = null;
   if (on && hit && !g.slim) {
     const el = $('peek').getBoundingClientRect(), y = p.scrollTop, x0 = p.scrollLeft, left = p.getBoundingClientRect().left - x0, w = rgPlaces(hit, left).get(pk.k), at = rgLines(y, left);
-    RG.end = Math.min(on.getBoundingClientRect().right - el.left + 10, g.col - 4); RG.me = { y: hit.offsetTop, x: w ? w[0] : 66, w: w ? w[1] - w[0] : 0 };   // no mark: the place is past the 600 letters shown, the thread goes to the start of the line
+    RG.end = Math.min(on.getBoundingClientRect().right - el.left + 10, g.list - 4); RG.me = { y: hit.offsetTop, x: w ? w[0] : 66, w: w ? w[1] - w[0] : 0 };   // no mark: the place is past the 600 letters shown, the thread goes to the start of the line
     const x = RG.me.x + RG.me.w > g.cw - 40 ? Math.round(RG.me.x - g.cw * .4) : 0; if (x !== x0) p.scrollLeft = x;   // a place past the right edge is brought into sight
     for (const m of p.querySelectorAll('mark.me')) if (m.parentNode.closest('.q') !== hit || +m.dataset.k !== pk.k) m.removeAttribute('class'); for (const m of hit.querySelectorAll(`mark[data-k="${pk.k}"]`)) m.className = 'me';
     rgSize($('pkWay'), RG_TOP, RG_TOP, Math.min(g.cx + Math.max(RG.me.x, 80), g.w) - RG_TOP + 10, g.h - RG_TOP); rgOvals(at); rgSeen(y, x);
