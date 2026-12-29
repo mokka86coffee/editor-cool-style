@@ -8,7 +8,13 @@
 const SLAB_CLASS = /^(?:export )?(?:default )?(?:abstract )?class (\w+)/, SLAB_COMP = /^(?:export )?(?:default )?(?:const|function) ([A-Z]\w*)/;
 const SLAB_MODS = '((?:(?:private|protected|public|static|readonly|async|get|set|override|abstract|declare)\\s+)*)';
 const SLAB_DECO = /^@[\w.]+(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?\s*/;
-const slabBare = s => s.replace(/'(?:[^'\\\n]|\\.)*'|"[^"\n]*"|`[^`]*`|\/\/[^\n]*/g, m => m[0] === '/' ? '' : "''");   // no text of strings and comments
+// strings, comments and regular expressions of a line. A `/` opens a regular expression only after `=`, `(`, `,`, `:` and the like, `return` or at the start of a line; `\//` is not a comment
+const SLAB_SKIP = /'(?:[^'\\\n]|\\.)*'|"[^"\n]*"|`[^`]*`|\/\*[\s\S]*?(?:\*\/|(?![\s\S]))|\/(?<=(?:^|[=(,:;!&|?{[]|=>|\breturn|\bcase)\s*\/)(?![*\/>\s])(?:[^\/\\\n[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/\w*|(?<!\\)\/\/[^\n]*/gm;
+const slabBare = s => s.replace(SLAB_SKIP, m => m[0] === '/' && (m[1] === '/' || m[1] === '*') ? '' : "''");           // without their text
+const slabOpen = l => l.includes('/*') && (l.match(SLAB_SKIP) || []).some(m => m.startsWith('/*') && !/^\/\*[\s\S]*\*\/$/.test(m));   // a comment after the code goes on below
+const SLAB_LONG = 2000;                                                                                                // a line longer than this: generated code, the file is not cut
+let slabSaid = false;
+const slabOops = e => { if (!slabSaid) { slabSaid = true; console.warn('slabSplit:', e); } return null; };              // a mistake in this code: said once, the file goes the next way
 const slabNote = l => /^\s*(\/\/|\/\*|\*(?!\w+\s*\())/.test(l);                                                      // a comment line; `*name(` is a generator
 const slabDeco = l => /^\s*@/.test(l) && !l.trim().replace(SLAB_DECO, '');                                               // a line that is only a decorator
 const slabNames = s => s.split(',').map(x => x.replace(/=.*/s, '').split(':').pop().replace(/[\s.{}\[\]]/g, '')).filter(x => /^[\w$]+$/.test(x));
@@ -19,16 +25,16 @@ const slabDepth = t => { let d = 0; for (const c of t) d += '({['.includes(c) ? 
 const slabBlocks = (L, ext) => railParse(L.join('\n'), ext).list.map(r => ({ ...r, ind: railIndent(L[r.a]), cls: /^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\b/.test(L[r.a]) }));
 
 function slabSplit(text, path) {
-  const L = String(text || '').replace(/\s+$/, '').split('\n'), ext = railLangOf(path); path = String(path || '');
+  const L = String(text || '').trimEnd().split('\n'), ext = railLangOf(path); path = String(path || ''); const long = L.some(l => l.length > SLAB_LONG);
   let r = null;
   if (L.some(l => l.trim())) {
-    if (ext === 'ts' || ext === 'tsx') try { r = slabClasses(L, ext) || (ext === 'tsx' ? slabComponent(L, ext) : null); } catch (e) { r = null; }   // not recognised: the next way
+    if (!long && (ext === 'ts' || ext === 'tsx')) try { r = slabClasses(L, ext) || (ext === 'tsx' ? slabComponent(L, ext) : null); } catch (e) { r = slabOops(e); }
     if (r) { const c = slabCover(L, r.parts); r = r.parts.length < 3 || c.share < .8 ? null : { ...r, parts: c.parts }; }
-    if (!r && ext) try { r = slabRail(L, ext); } catch (e) { r = null; }
+    if (!r && ext && !long) try { r = slabRail(L, ext); } catch (e) { r = slabOops(e); }
     if (!r) r = { parts: slabWhole(L), classes: [] };
   } else r = { parts: [], classes: [] };
   const wings = slabWings(L, r, path);
-  slabLinks(L, wings[0].parts.concat(wings[1].parts), ext);
+  if (!long) slabLinks(L, wings[0].parts.concat(wings[1].parts), ext);
   return wings;
 }
 
@@ -72,7 +78,7 @@ function slabCover(L, list) {
   for (let k = 0; k <= parts.length; k++) {
     const prev = parts[k - 1], next = parts[k]; let x = prev ? prev.b + 1 : 0, y = next ? next.a - 1 : L.length - 1;
     const trim = () => { while (x <= y && !L[x].trim()) x++; while (y >= x && !L[y].trim()) y--; };
-    trim(); while (prev && x <= y && /^(?:<\/[\w.]*>|: null|[)}\]>;,\s])+$/.test(L[x])) { prev.b = x++; trim(); }
+    trim(); while (prev && x <= y && /^(?:<\/[\w.]*>|: null|[)}\]>;,\s])+$/.test(slabBare(L[x]).trim())) { prev.b = x++; trim(); }
     while (next && y >= x && y === next.a - 1 && (slabNote(L[y]) || slabDeco(L[y]))) next.a = y--;
     trim();
     if (x <= y) {
@@ -107,7 +113,8 @@ function slabStatements(L, from, to) {
     const l = L[i]; if (a < 0) { if (!l.trim()) { gap = true; continue; } a = i; d = 0; }
     if (note || /^\s*\/\*/.test(l)) { note = !/\*\//.test(l); continue; }
     if (slabNote(l)) continue;
-    const t = slabBare(l); d += slabDepth(t); if (d > 0 || !/[;}]\s*$/.test(t)) continue;
+    const t = slabBare(l); note = slabOpen(l); d += slabDepth(t); if (d > 0 || !/[;}]\s*$/.test(t)) continue;
+    while (note && i < to) note = !/\*\//.test(L[++i]);                                                              // the comment after the code goes on: it stays with its statement
     out.push({ a, b: i, gap }); a = -1; gap = false;
   }
   return out;
@@ -162,8 +169,8 @@ function slabClasses(L, ext) {
 
 // what one statement of a component is
 function slabWord(L, s) {
-  const J = slabCode(L, s.a, s.b), t = slabBare(J).replace(/\s+/g, ' '), v = J.match(/^(?:export )?(?:const|let|function|type|interface|enum)\s+(\w+)/), de = J.match(/^const\s*([{\[])([\s\S]*?)[}\]]\s*=/);
-  const ids = v ? [v[1]] : de ? slabNames(de[2].replace(/\/\/.*/g, '')) : [], hook = t.match(/^(?:const .*?= )?(use[A-Z]\w*)/) || t.match(/= (?:React\.)?(use[A-Z]\w*)/);
+  const J = slabCode(L, s.a, s.b), t = slabBare(J).replace(/\s+/g, ' ').trim(), v = J.match(/^(?:export )?(?:const|let|function|type|interface|enum)\s+(\w+)/), de = J.match(/^const\s*([{\[])([\s\S]*?)[}\]]\s*=/);
+  const ids = v ? [v[1]] : de ? slabNames(de[2].replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '')) : [], hook = t.match(/^(?:const .*?= )?(use[A-Z]\w*)/) || t.match(/= (?:React\.)?(use[A-Z]\w*)/);
   const draws = /(^|[\s(])<([A-Za-z][\w.]*|>)/.test(t) && /\/>|<\//.test(t), one = s.b - s.a - L.slice(s.a, s.b + 1).filter(slabNote).length < 1, r = { a: s.a, b: s.b, ids, one, sig: '' };
   if (/^if\b/.test(t) && /\breturn\b/.test(t)) return { ...r, tag: 'выход', name: 'если ' + (t.match(/^if \(+(.*?)\)+ (?:\{|return)/) || [0, '…'])[1], draws: true };
   if (/^return\b/.test(t)) return { ...r, tag: 'return', name: 'return', ret: true, draws: true };
@@ -259,7 +266,7 @@ function slabRail(L, ext) {
 function slabHead(L) {
   let a = 0, b = -1, d = 0, note = false; while (a < L.length && !L[a].trim()) a++;
   for (let i = a; i < L.length; i++) {
-    const l = L[i]; if (!l.trim()) continue;
+    const l = L[i]; if (!l.trim()) continue; if (l.length > SLAB_LONG) break;
     if (d <= 0) { if (note || /^\s*\/\*/.test(l)) { note = !/\*\//.test(l); continue; } if (/^\s*(\/\/|#(?!include))/.test(l)) continue; if (!/^\s*(#include|(import|from|use|using|require|package)\b)/.test(l)) break; d = 0; }
     d += slabDepth(slabBare(l)); b = i;
   }
