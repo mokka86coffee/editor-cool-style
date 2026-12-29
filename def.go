@@ -57,6 +57,18 @@ var (
 	lambdaRe    = regexp.MustCompile(`\blambda\s+([^:]*):`)
 	unpackRe    = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])(?:const|let|var)\s*[{\[]`)
 	condWords   = map[string]bool{"if": true, "while": true, "for": true, "with": true, "switch": true, "catch": true} // a condition in brackets, not the parameters of a method
+	goTopRe     = regexp.MustCompile(`^(?:func|var|const|type|import|package)\b|^\}`)                                  // what no function of Go goes over
+	goLabelRe   = regexp.MustCompile(`^\s*[\p{L}_][\p{L}\p{N}_]*:\s*$`)
+	goHeadRe    = regexp.MustCompile(`^\s*(?:\}\s*else\s+)?(?:if|for|switch|case)\b`) // names declared here hold in its block only
+	goGroupRe   = regexp.MustCompile(`^\s*(?:var|const)\s*\($`)
+	pyBlockRe   = regexp.MustCompile(`^\s*(?:async\s+)?(def|class)\b`)
+	pyNames     = `([(*\s]*[\w]+(?:[\s),]*,[(*\s]*[\w]+)*[\s),]*)` // a, (b, *c)
+	pySetRe     = regexp.MustCompile(uni(`^\s*` + pyNames + `(?::[^=()]*)?=(?:[^=]|$)`))
+	pyForRe     = regexp.MustCompile(uni(`^\s*(?:async\s+)?for\s+` + pyNames + `\s*\bin\b`))
+	pyEachRe    = regexp.MustCompile(uni(`(?:^|[^\w.])for\s+` + pyNames + `\s*\bin\b`)) // of a comprehension
+	constListRe = regexp.MustCompile(`^\s*(?:export\s+)?(?:const|let|var)(?:\s|$)`)
+	cListRe     = regexp.MustCompile(uni(`^\s*(?:[\w:<>]+[\s*&]+)+[\w]+\s*(?:=[^(){}]*)?,\s*$`)) // int a = 1,
+	enumRe      = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])enum(?:\s[^{]*)?\{\s*$`)
 	importRe    = regexp.MustCompile(`\bimport\s+(?:type\s+)?([^'";]*?)\s*\bfrom\s*['"]([^'"\n]+)['"]`)
 	importEqRe  = regexp.MustCompile(`\bimport\s+([\w$]+)\s*=\s*require\(\s*['"]([^'"\n]+)['"]\s*\)`)
 	requireRe   = regexp.MustCompile(`\b(?:const|let|var)\s+(\{[^}]*\}|[\w$]+)\s*=\s*require\(\s*['"]([^'"\n]+)['"]\s*\)`)
@@ -1559,10 +1571,246 @@ func goAmong(l string, i, end int, name string) int {
 	return found
 }
 
-// outer gives the nearest line above that is indented less.
+// localAt finds the local variable of Go or Python a name at line at (from 0)
+// stands for: the line that declares it in the function around, or -1. param is
+// the line of the parameter of that name, or -1.
+func localAt(lines []string, at, param int, name, kind string) int {
+	switch {
+	case at < 0 || at >= len(lines):
+	case kind == "go":
+		return goLocal(lines, at, name)
+	case kind == "py":
+		return pyLocal(lines, at, param, name)
+	}
+	return -1
+}
+
+// goLocal walks up to the head of the function and takes the nearest
+// declaration whose block, told by the indentation, is still open at line at.
+func goLocal(lines []string, at int, name string) int {
+	n, more := regexp.QuoteMeta(name), `(?:[\w]+\s*,\s*)*`
+	short := regexp.MustCompile(uni(`^\s*(?:(?:\}\s*else\s+)?(?:if|for|switch)\s+|case\s+)?` + more + n + `\s*(?:,\s*[\w]+\s*)*:=`))
+	long := regexp.MustCompile(uni(`^\s*(?:var|const)\s+` + more + n + `(?:[^\w]|$)`))
+	member := regexp.MustCompile(uni(`^\s*` + more + n + `(?:[^\w.(]|$)`))
+	in, closed := indent(lines[at]), false // closed: a block in the row of line in has ended above line at
+	for i := at; i >= 0 && at-i < maxScope; i-- {
+		l := lines[i]
+		ind := indent(l)
+		if ind == 0 && l != "" {
+			if i == at || goTopRe.MatchString(l) {
+				return -1
+			}
+			continue // the text of a raw string, a label, the end of a long header
+		}
+		if i < at && ind > in || len(l) > maxLine || goLabelRe.MatchString(l) && strings.TrimSpace(l) != "default:" {
+			continue
+		}
+		c := strings.TrimRight(bareLine(l, "go"), " \t\r")
+		t := strings.TrimSpace(c)
+		if t == "" {
+			continue
+		}
+		beside := i < at && ind == in
+		if ind < in {
+			in, closed = ind, false
+		}
+		if beside && t[0] == '}' && !strings.HasSuffix(t, "{") {
+			closed = true
+		}
+		if goGroupRe.MatchString(c) { // var ( … ): its last member of that name
+			found, row := -1, -1
+			for j := i + 1; j <= at && !(indent(lines[j]) == ind && strings.HasPrefix(lines[j][ind:], ")")); j++ {
+				if b := bareLine(lines[j], "go"); strings.TrimSpace(b) != "" {
+					if row < 0 {
+						row = indent(lines[j])
+					}
+					if indent(lines[j]) == row && member.MatchString(b) {
+						found = j
+					}
+				}
+			}
+			if found >= 0 {
+				return found
+			}
+		}
+		if !strings.Contains(l, name) {
+			continue
+		}
+		if ok := long.MatchString(c) || short.MatchString(c) && (i == at || !goHeadRe.MatchString(c) || !closed && !strings.HasSuffix(t, "}") && !(beside && strings.HasPrefix(t, "case"))); ok && !inText(lines, i, name, "go") {
+			return i
+		}
+	}
+	return -1
+}
+
+// pyLocal looks in the function around line at, then in the ones around it. A
+// name belongs to the whole function: for, with, except and import declare it
+// each time, an assignment only when nothing above it in the function did.
+func pyLocal(lines []string, at, param int, name string) int {
+	word := regexp.MustCompile(uni(`(?:^|[^\w])` + regexp.QuoteMeta(name) + `(?:[^\w]|$)`))
+	has := func(re *regexp.Regexp, l string) bool {
+		for _, m := range re.FindAllStringSubmatch(l, -1) {
+			if word.MatchString(m[1]) {
+				return true
+			}
+		}
+		return false
+	}
+	n := regexp.QuoteMeta(name)
+	as := regexp.MustCompile(uni(`\sas\s+(?:` + n + `|\((?:[\w]+\s*,\s*)*` + n + `)(?:[^\w.\[(]|$)`))
+	walrus := regexp.MustCompile(uni(`(?:^|[^\w.])` + n + `\s*:=`))
+	outside := regexp.MustCompile(uni(`^\s*(global|nonlocal)\s+(?:[\w]+\s*,\s*)*` + n + `(?:[^\w]|$)`))
+	last := at
+	for h, in := at-1, indent(lines[at]); h >= 0 && in > 0 && at-h < maxScope; h-- {
+		m := pyBlockRe.FindStringSubmatch(lines[h])
+		if m == nil || indent(lines[h]) >= in || pyEnd(lines, h) < at {
+			continue
+		}
+		in = indent(lines[h])
+		to := last
+		last = h - 1
+		if m[1] == "class" { // its names are not seen from its methods
+			continue
+		}
+		code, depth := pyScan(lines[h : to+1])
+		found, over := -1, false
+		if param >= h {
+			found = param
+		}
+		for i := h + 1; i <= to; i++ {
+			c, d := code[i-h], depth[i-h]
+			if d == 0 && pyBlockRe.MatchString(c) { // a function beside
+				if e := pyEnd(lines, i); e < at {
+					i = e
+					continue
+				}
+			}
+			if !strings.Contains(c, name) {
+				continue
+			}
+			if m := outside.FindStringSubmatch(c); m != nil {
+				if m[1] == "global" {
+					return -1
+				}
+				over = true
+				break
+			}
+			switch {
+			case i == at && has(pyEachRe, c), as.MatchString(c), d == 0 && has(pyForRe, c):
+				found = i
+			case found < 0 && (d == 0 && has(pySetRe, c) || walrus.MatchString(c)):
+				found = i
+			}
+		}
+		if found >= 0 && !over {
+			return found
+		}
+	}
+	return -1
+}
+
+// pyScan gives the lines of Python with "" for a string, without comments, and
+// for each line how many brackets are open where it begins.
+func pyScan(lines []string) (code []string, depth []int) {
+	d, long := 0, "" // long: the quotes that end the long string a line is in
+	for _, l := range lines {
+		depth = append(depth, d)
+		var b strings.Builder
+		for i := 0; i < len(l); {
+			if long != "" {
+				k := strings.Index(l[i:], long)
+				if k < 0 {
+					break
+				}
+				i, long = i+k+3, ""
+				b.WriteString(`""`)
+				continue
+			}
+			c := l[i]
+			if c == '#' {
+				break
+			}
+			if c == '"' || c == '\'' {
+				if q := strings.Repeat(string(c), 3); strings.HasPrefix(l[i:], q) {
+					i, long = i+3, q
+					continue
+				}
+				k := closeQuote(l, i, c)
+				if k < 0 {
+					break
+				}
+				b.WriteString(`""`)
+				i = k + 1
+				continue
+			}
+			if strings.IndexByte("([{", c) >= 0 {
+				d++
+			} else if strings.IndexByte(")]}", c) >= 0 {
+				d = max(0, d-1)
+			}
+			b.WriteByte(c)
+			i++
+		}
+		code = append(code, b.String())
+	}
+	return code, depth
+}
+
+// bareLine is a line without its comments, with "" for a string.
+func bareLine(l, kind string) string {
+	if strings.IndexAny(l, "\"'`/") < 0 {
+		return l
+	}
+	var b strings.Builder
+	for i := 0; i < len(l); {
+		if k := skipText(l, i, kind); k > i {
+			if l[i] != '/' {
+				b.WriteString(`""`)
+			}
+			i = k
+			continue
+		}
+		b.WriteByte(l[i])
+		i++
+	}
+	return b.String()
+}
+
+// inText tells whether the name on line at stands in a comment or a string that began on a line above.
+func inText(lines []string, at int, name, kind string) bool {
+	start := max(0, strings.Index(lines[at], name))
+	for _, l := range lines[:at] {
+		start += len(l) + 1
+	}
+	row := start - max(0, strings.Index(lines[at], name))
+	src := strings.Join(lines, "\n")
+	for i := 0; i < row; {
+		k := skipText(src, i, kind)
+		if k > start {
+			return true
+		}
+		i = max(i+1, k)
+	}
+	return false
+}
+
+// before is the code of the nearest line above that is not empty.
+func before(lines []string, at int, kind string) string {
+	for i := at - 1; i >= 0; i-- {
+		if t := strings.TrimSpace(bareLine(lines[i], kind)); t != "" {
+			return t
+		}
+	}
+	return ""
+}
+
+// outer gives the nearest line above that is indented less, with the line before it when it is a lone "{".
 func outer(lines []string, at int) string {
 	for i := at - 1; i >= 0 && at-i < maxScope; i-- {
-		if strings.TrimSpace(lines[i]) != "" && indent(lines[i]) < indent(lines[at]) {
+		if t := strings.TrimSpace(lines[i]); t != "" && indent(lines[i]) < indent(lines[at]) {
+			if t == "{" && i > 0 {
+				return lines[i-1] + " {"
+			}
 			return lines[i]
 		}
 	}
@@ -1572,33 +1820,74 @@ func outer(lines []string, at int) string {
 // ownLine tells whether line at (from 0) declares the name in a form declarer
 // does not know: a field, a key, a signature, a member of an enum, a local
 // variable. Asked only when no declaration was found, to tell it from a use.
-func ownLine(lines []string, at int, name, kind string) bool {
+// "name =" alone is one only as a field of a class, a member of an enum, or
+// after a comma of const, let, var; "name:" is not after the "?" of a condition.
+func (d *defLook) ownLine(lines []string, at int, name, kind string) bool {
 	if at < 0 || at >= len(lines) || len(lines[at]) > maxLine {
 		return false
+	}
+	var f *jsFile
+	depth := 0
+	switch kind {
+	case "js":
+		if time.Until(d.stop) < time.Second { // the folder may have taken all the time
+			d.stop = time.Now().Add(time.Second)
+		}
+		if f = d.jsFile(d.cur); f == nil || at >= len(f.mask) {
+			return false
+		}
+		lines = f.mask // no comments, no text of strings and templates
+	case "py":
+		code, depths := pyScan(lines[:at+1])
+		lines, depth = code, depths[at]
+	case "go", "c":
+		if inText(lines, at, name, kind) {
+			return false
+		}
 	}
 	l, n := lines[at], regexp.QuoteMeta(name)
 	is := func(re string) bool { return regexp.MustCompile(uni(re)).MatchString(l) }
 	switch kind {
 	case "js":
+		prev := f.before(at, 0)
+		cond := strings.HasSuffix(prev, "?") // c ? name : other
 		for _, c := range append([]int{at}, headEnds(lines, at, 1)...) {
-			if m, _, _ := method(strings.Join(lines[at:c+1], "\n")); m == name {
+			if m, _, _ := method(strings.Join(lines[at:c+1], "\n")); m == name && !cond {
 				return true
 			}
 		}
-		return is(`^\s*(?:(?:export|public|private|protected|static|readonly|declare|abstract|override|accessor)\s+)*#?`+n+`\s*(?:[?!]?:|=(?:[^=>]|$))`) ||
+		if is(`^\s*(?:[\w]+\s+)*#?` + n + `\s*=(?:[^=>]|$)`) {
+			if c := f.around(at); c != nil {
+				for _, m := range f.members(*c, d.stop) {
+					if m.at == at && strings.TrimPrefix(m.name, "#") == strings.TrimPrefix(name, "#") {
+						return true
+					}
+				}
+			}
+			if o := outer(lines, at); enumRe.MatchString(o) || constListRe.MatchString(o) && (strings.HasSuffix(prev, ",") || constListRe.MatchString(prev) && !strings.Contains(prev, " ")) {
+				return true
+			}
+		}
+		return !cond && is(`^\s*(?:(?:export|public|private|protected|static|readonly|declare|abstract|override|accessor)\s+)*#?`+n+`\s*[?!]?:`) ||
 			is(`^\s*(?:(?:export|declare)\s+)*(?:interface|type)\s.*[{;,]\s*(?:readonly\s+)?`+n+`\??[:(]`) ||
 			is(`(?:^|[^\w$.])(?:const|let|var)\s+(?:[^;(){}\[\]]*,\s*)?`+n+`\s*(?:[,=;:]|$)`) ||
 			is(`(?:^|\s)enum\s[^{]*\{(?:.*[,{\s])?`+n+`\s*[,=}]`) ||
 			is(`^\s*`+n+`\s*(?:,|$|/[/*])`) && regexp.MustCompile(`(?:^|\s)enum\s[^{]*\{\s*$`).MatchString(outer(lines, at))
 	case "py":
-		return is(`^\s*(?:[\w]+\s*,\s*)*`+n+`\s*(?:,\s*[\w]+\s*)*(?::[^=]*)?=(?:[^=]|$)`) || is(`^\s*`+n+`\s*:\s*\S`) ||
+		return depth == 0 && (is(`^\s*(?:[\w]+\s*,\s*)*`+n+`\s*(?:,\s*[\w]+\s*)*(?::[^=]*)?=(?:[^=]|$)`) || is(`^\s*`+n+`\s*:\s*\S`)) || // not an argument of a call
 			is(`(?:^|[^\w])for\s+\(?(?:[\w]+\s*,\s*)*`+n+`\s*(?:,\s*[\w]+\s*)*\)?\s+in\s`) || is(`\sas\s+`+n+`(?:[^\w]|$)`) || is(`\(\s*`+n+`\s*:=`)
 	case "go":
 		return is(`(?:^|[\s;{(])(?:[\w]+\s*,\s*)*`+n+`\s*(?:,\s*[\w]+\s*)*:=`) || is(`(?:^|\s)(?:var|const)\s+(?:[\w]+\s*,\s*)*`+n+`(?:[^\w]|$)`) ||
 			is(`(?:struct|interface)\s*\{(?:.*;)?\s*`+n+`[\s(]`) ||
 			is(`^\s+(?:(?:[\w]+\s*,\s*)*`+n+`(?:\s*,\s*[\w]+)*\s+[\w*\[(<]|`+n+`\()`) && regexp.MustCompile(`(?:^|[^\w])(?:struct|interface)\s*\{\s*$`).MatchString(outer(lines, at))
 	}
-	if is(`^\s*["']?`+n+`["']?\s*[:=](?:[^=]|$)`) || is(`^\s*(?:--|[.#@$])`+n+`(?:[^\w-]|$)`) || is(`[(,]\s*(?:mut\s+)?`+n+`\s*:`) {
+	set, key := is(`^\s*["']?`+n+`["']?\s*=(?:[^=]|$)`), is(`^\s*["']?`+n+`["']?\s*:(?:[^:=]|$)`)
+	if kind == "c" && (set || key) {
+		prev, o := before(lines, at, kind), outer(lines, at)
+		key = key && !strings.HasSuffix(prev, "?")
+		set = set && (name[0] == '$' || enumRe.MatchString(o) || strings.HasSuffix(prev, ",") && cListRe.MatchString(o))
+	}
+	if set || key || is(`^\s*(?:--|[.#@$])`+n+`(?:[^\w-]|$)`) || is(`[(,]\s*(?:mut\s+)?`+n+`\s*:`) {
 		return true
 	}
 	for _, m := range regexp.MustCompile(uni(`([\w]+)[>\]*&?]*\s+[*&]*`+n+`\s*(?:[=;,({\[):]|$)`)).FindAllStringSubmatch(l, -1) { // Type name
@@ -3111,7 +3400,7 @@ func privateThis(line, name string) bool {
 // def answers a click on a name: decl only when that line declares it (the page
 // then lists where the name is used), pkg (the module) with no blocks when an
 // import brings it from a package, otherwise the blocks that declare it: for a
-// parameter its function, and none at all when no declaration is found.
+// parameter its function, for a local variable its statement, and none at all when no declaration is found.
 func (s *server) def(r *request, root string) map[string]any {
 	name := r.Text
 	if !defNameRe.MatchString(name) {
@@ -3211,10 +3500,20 @@ func (s *server) def(r *request, root string) map[string]any {
 			return usages
 		}
 		b := declIn(cur, src, name, r.Line)
-		if via == nil { // a parameter, unless a declaration nearer to the caret hides it
+		if via == nil { // a local variable or a parameter, unless a declaration nearer to the caret hides it
 			at := r.Line - 1
-			if p, from, to := paramAt(lines, at, name, kind); p >= 0 && (b == nil || b.line-1 <= p || b.line > r.Line || !inScope(lines, b.line-1, at)) {
-				if p == at || at >= from && at < to && ownLine(lines, at, name, kind) { // the second: a key in the type of the parameter
+			p, from, to := paramAt(lines, at, name, kind)
+			first := func(l int) bool { // l is nearer to the caret than b
+				return l >= 0 && (b == nil || b.line-1 <= l || b.line > r.Line || !inScope(lines, b.line-1, at))
+			}
+			if l := localAt(lines, at, p, name, kind); l > p && first(l) {
+				if l == at {
+					return usages
+				}
+				return one(blockAt(cur, lines, l, name))
+			}
+			if first(p) {
+				if p == at || at >= from && at < to && d.ownLine(lines, at, name, kind) { // the second: a key in the type of the parameter
 					return usages
 				}
 				f := blockAt(cur, lines, from, "") // the whole function, the line of the name marked
@@ -3291,7 +3590,7 @@ func (s *server) def(r *request, root string) map[string]any {
 		if pkg != "" {
 			return none(pkg)
 		}
-		if r.Qual == "" && ownLine(lines, r.Line-1, name, kind) {
+		if r.Qual == "" && d.ownLine(lines, r.Line-1, name, kind) {
 			return usages
 		}
 		return none("")

@@ -9,6 +9,7 @@ FILES = {'uni.js': 'const имя = 1;\nconsole.log(имя)\n',
          'other.ts': 'export function x() {}\nexport function nope() {}\n',
          'types.d.ts': 'interface ISome {\n  a: string\n}\ninterface IProps {\n  b: string\n}\n',
          'props.ts': 'const mergeProps = ({ state }: { state: ISome }, { dispatch }: IProps) => ({\n  a: state.a,\n  dispatch,\n})\n',
+         'local.go': 'package a\n\nfunc f() {\n\tx := get()\n\tuse(x)\n}\n',
          'plain.js': 'function plain() { return 1; }\nplain();\n'}
 
 def f12_at(pg, needle, nth=-1, shift=1):                                         # the caret inside the last (nth) occurrence of needle, then F12
@@ -80,6 +81,10 @@ with browser() as br:
     check('D511: a parameter in the body: its function', card('const mergeProps', 'props.ts:1'), ev(pg, STATE)); key(pg, 'Escape')
     open_file(pg, 'types.d.ts'); cmd_click('ISome', 2)
     check('D511: Cmd+click on the declaration itself: where it is used', waits(pg, "pkOn() && $('pkIn').value === 'ISome' && $('df').hidden", 'the list', 4), ev(pg, STATE)); key(pg, 'Escape')
+    # D511b: a local variable of Go: a use opens the card with its declaration
+    open_file(pg, 'local.go')
+    pg.evaluate("() => { const i = ta.value.indexOf('(x)') + 1; ta.focus(); ta.setSelectionRange(i, i); }"); key(pg, 'Meta+b', .4)
+    check('D511b: Cmd+B on a use of a local variable: the card with «x :=»', card('x := get()', 'local.go:4'), ev(pg, STATE)); key(pg, 'Escape')
     check('no page errors', not pg.errs, pg.errs)
     pg.context.close(); stop(srv)
 done('def_page')

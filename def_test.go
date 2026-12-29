@@ -736,37 +736,41 @@ func TestDefD506LongLineTime(t *testing.T) {
 	}
 }
 
+const d511Types = "interface ISome {\n  a: string\n  foo(x: string): void\n}\ninterface IProps {}\n"
+
+// defClicks asks for names of one file: "line word -> answer", the answer is
+// list (the place declares the name), none (not found) or file:line.
+func defClicks(t *testing.T, file, src string, clicks ...string) {
+	t.Helper()
+	for _, c := range clicks { // "line word -> answer", the answer: list, none or file:line
+		ask, want, _ := strings.Cut(c, " -> ")
+		var d defCase
+		d.name, d.at = file+" "+c+" in "+strings.SplitN(src, "\n", 2)[0], file
+		d.files = map[string]string{"g.d.ts": d511Types, "k.ts": "export const DEFAULT = 1\nexport const flag = 2\n", "b.go": "package a\n\ntype Opt struct {\n\tN int\n}\n", "p.py": "class IPy:\n    pass\n", file: src}
+		fmt.Sscanf(ask, "%d %s", &d.line, &d.word)
+		d.word, d.qual = strings.TrimPrefix(d.word, "this."), map[bool]string{true: "this"}[strings.HasPrefix(d.word, "this.")]
+		switch want {
+		case "list":
+			d.decl = true
+		case "none":
+			d.none = true
+		default:
+			f, n, _ := strings.Cut(want, ":")
+			d.path = f
+			fmt.Sscanf(n, "%d", &d.ln)
+		}
+		runDef(t, []defCase{d})
+	}
+}
+
 // D511: the list of usages is only for a click on the declaration; a use of a
 // name leads to its declaration, or says there is none.
 func TestDefD511Use(t *testing.T) {
-	const list, lost = "list", "none"
-	dts := "interface ISome {\n  a: string\n  foo(x: string): void\n}\ninterface IProps {}\n"
-	run := func(file, src string, clicks ...string) {
-		t.Helper()
-		for _, c := range clicks { // "line word -> answer", the answer: list, none or file:line
-			ask, want, _ := strings.Cut(c, " -> ")
-			var d defCase
-			d.name, d.at = file+" "+c+" in "+strings.SplitN(src, "\n", 2)[0], file
-			d.files = map[string]string{"g.d.ts": dts, "k.ts": "export const DEFAULT = 1\nexport const flag = 2\n", "b.go": "package a\n\ntype Opt struct {\n\tN int\n}\n", "p.py": "class IPy:\n    pass\n", file: src}
-			fmt.Sscanf(ask, "%d %s", &d.line, &d.word)
-			d.word, d.qual = strings.TrimPrefix(d.word, "this."), map[bool]string{true: "this"}[strings.HasPrefix(d.word, "this.")]
-			switch want {
-			case list:
-				d.decl = true
-			case lost:
-				d.none = true
-			default:
-				f, n, _ := strings.Cut(want, ":")
-				d.path = f
-				fmt.Sscanf(n, "%d", &d.ln)
-			}
-			runDef(t, []defCase{d})
-		}
-	}
+	run := func(file, src string, clicks ...string) { t.Helper(); defClicks(t, file, src, clicks...) }
 	// the case of the owner: a type of a .d.ts in the annotation of a parameter
 	run("a.ts", "const mergeProps = ({ state }: { state: ISome }, { dispatch }: IProps) => ({\n  a: state.a,\n  dispatch,\n})\n",
 		"1 ISome -> g.d.ts:1", "1 IProps -> g.d.ts:5", "1 state -> list", "1 mergeProps -> list", "2 state -> a.ts:1", "3 dispatch -> a.ts:1")
-	run("g.d.ts", dts, "1 ISome -> list", "2 a -> list", "3 foo -> list", "3 x -> list")
+	run("g.d.ts", d511Types, "1 ISome -> list", "2 a -> list", "3 foo -> list", "3 x -> list")
 	// 1: the type of the result of an arrow function
 	run("a.ts", "const m = (q: number): ISome => {\n  return q\n}\n", "1 ISome -> g.d.ts:1", "1 q -> list", "2 q -> a.ts:1")
 	run("a.ts", "const m = async (q: number): Promise<ISome> => {\n  return q\n}\n", "1 ISome -> g.d.ts:1", "2 q -> a.ts:1")
@@ -819,4 +823,79 @@ func TestDefD511Card(t *testing.T) {
 		{name: "over lines", files: map[string]string{"a.ts": head}, at: "a.ts", word: "zz", line: 4, path: "a.ts", ln: 2, from: 1, all: 5, last: "}"},
 		{name: "catch", files: map[string]string{"a.js": "try {\n  a()\n} catch (err) {\n  log(err)\n}\nnext()\n"}, at: "a.js", word: "err", line: 4, path: "a.js", ln: 3, from: 3, all: 3, last: "}"},
 	})
+}
+
+// A local variable of Go: a use leads to the nearest declaration above in the
+// same function, a click on the declaration itself is the list.
+func TestDefD511LocalGo(t *testing.T) {
+	run := func(body string, clicks ...string) {
+		t.Helper()
+		defClicks(t, "a.go", "package a\n\nfunc f(par int) (res int, err error) {\n"+body+"}\n\nfunc g() {\n\tother := 1\n\tuse(other)\n}\n", clicks...)
+	}
+	run("\tx := 1\n\tuse(x)\n\tx = 2\n\tif x == 2 {\n\t\tuse(x)\n\t}\n", "4 x -> list", "5 x -> a.go:4", "6 x -> a.go:4", "7 x -> a.go:4", "8 x -> a.go:4")
+	run("\ta, b := two(\n\t\t1,\n\t)\n\tuse(a, b)\n", "4 b -> list", "7 a -> a.go:4", "7 b -> a.go:4")
+	run("\tvar v int\n\tconst c = 1\n\tvar m, n string\n\tuse(v, c, m, n)\n", "4 v -> list", "7 v -> a.go:4", "7 c -> a.go:5", "7 n -> a.go:6")
+	run("\tvar (\n\t\tv int\n\t\tw, z = 1, v\n\t)\n\tuse(v, z)\n", "5 v -> list", "6 v -> a.go:5", "6 z -> list", "8 v -> a.go:5", "8 z -> a.go:6")
+	run("\tfor i, v := range list {\n\t\tuse(i, v)\n\t}\n\tfor j := 0; j < 9; j++ {\n\t\tuse(j)\n\t}\n\tuse(j)\n", "4 v -> list", "5 i -> a.go:4", "5 v -> a.go:4", "8 j -> a.go:7", "10 j -> none")
+	run("\tif v, ok := m[1]; ok {\n\t\tuse(v)\n\t} else if w := 1; ok {\n\t\tuse(w)\n\t} else {\n\t\tuse(v, w)\n\t}\n\tuse(v)\n", "5 v -> a.go:4", "6 ok -> a.go:4", "7 w -> a.go:6", "9 v -> a.go:4", "9 w -> a.go:6", "11 v -> none")
+	run("\tswitch v := x.(type) {\n\tcase int:\n\t\tq := 1\n\t\tuse(v, q)\n\tcase string:\n\t\tuse(v, q)\n\t}\n", "7 v -> a.go:4", "7 q -> a.go:6", "9 v -> a.go:4", "9 q -> none")
+	run("\tselect {\n\tcase v := <-a:\n\t\tuse(v)\n\tcase <-b:\n\t\tuse(v)\n\t}\n", "6 v -> a.go:5", "8 v -> none")
+	// the nearest wins; a closed block does not count
+	run("\tx := 1\n\tif par > 0 {\n\t\tx := 2\n\t\tuse(x)\n\t}\n\tuse(x)\n", "7 x -> a.go:6", "9 x -> a.go:4")
+	run("\tx := 1\n\tdo(func(x int) {\n\t\tuse(x)\n\t})\n\tdo(func() {\n\t\tuse(x)\n\t})\n", "6 x -> a.go:5", "9 x -> a.go:4")
+	run("\tuse(par)\n\tif par := 1; par > 0 {\n\t\tuse(par)\n\t}\n\tuse(par, res)\n\terr = nil\n", "4 par -> a.go:3", "6 par -> a.go:5", "8 par -> a.go:3", "8 res -> a.go:3", "9 err -> a.go:3")
+	// not a declaration: an assignment, a comment, a string, another function
+	run("\ty = 1\n\t// y := 1\n\tuse(\"y := 1\")\n\tuse(y, other)\n", "4 y -> none", "7 y -> none", "7 other -> none")
+	// a raw text at the left edge does not end the block
+	run("\tx := 1\n\tt := `\nraw\n`\n\tuse(x, t)\n", "8 x -> a.go:4", "8 t -> a.go:5")
+	defClicks(t, "a.go", "package a\n\nvar x = 1\n\nfunc f() {\n\tuse(x)\n\tx := 2\n\tuse(x)\n}\n\nfunc g() {\n\tuse(x)\n}\n", "6 x -> a.go:3", "8 x -> a.go:7", "12 x -> a.go:3")
+}
+
+// The same for Python, where a name belongs to the whole function: its first assignment declares it.
+func TestDefD511LocalPy(t *testing.T) {
+	run := func(src string, clicks ...string) { t.Helper(); defClicks(t, "a.py", src, clicks...) }
+	run("def f(par):\n    x = 1\n    if x == 1:\n        x = 2\n        use(x)\n    x += 1\n    use(x)\n", "2 x -> list", "3 x -> a.py:2", "4 x -> a.py:2", "5 x -> a.py:2", "6 x -> a.py:2", "7 x -> a.py:2")
+	run("def f():\n    a, (b, c) = get()\n    d: Dict[str, int] = {}\n    if q:\n        e = 1\n    use(a, c, d, e)\n", "2 c -> list", "6 a -> a.py:2", "6 c -> a.py:2", "6 d -> a.py:3", "6 e -> a.py:5")
+	run("async def f():\n    for i, v in xs:\n        use(v)\n    async with a() as p, b() as q:\n        use(p, q)\n    try:\n        import mod.sub as m\n    except (A, B) as err:\n        log(err, m)\n", "2 v -> list", "3 v -> a.py:2", "5 p -> a.py:4", "5 q -> a.py:4", "9 err -> a.py:8", "9 m -> a.py:7")
+	run("def f():\n    if (m := get()):\n        use(m)\n", "2 m -> list", "3 m -> a.py:2")
+	// a parameter stays the declaration when it is assigned
+	run("def f(par):\n    par = par or 1\n    use(par)\n    g = lambda z: z\n", "1 par -> list", "2 par -> a.py:1", "3 par -> a.py:1", "4 z -> list")
+	// not a declaration: an argument of a call, an attribute, a comment, a long string, another function
+	run("def f():\n    call(x=1)\n    call(\n        x=1,\n    )\n    self.x = 1\n    # x = 1\n    \"\"\"\n    x = 1\n    \"\"\"\n    use(x)\ndef g():\n    x = 1\n", "2 x -> none", "4 x -> none", "11 x -> none")
+	// the function around, not the one beside
+	run("def f():\n    x = 1\n    def g():\n        y = 2\n        use(x)\n    use(y)\n    def h():\n        x = 3\n        use(x)\n    use(x)\n", "5 x -> a.py:2", "6 y -> none", "9 x -> a.py:8", "10 x -> a.py:2")
+	run("x = 1\nclass A:\n    x = 2\n    def m(self):\n        use(x)\n    def n(self):\n        global x\n        x = 3\n        use(x)\n    def k(self):\n        x = 4\n        use(x)\n", "5 x -> a.py:1", "9 x -> a.py:1", "12 x -> a.py:11")
+	run("def f():\n    ys = [y for y in xs]\n    use(y)\n", "2 y -> list", "3 y -> none")
+}
+
+// The card of a local variable is its statement, with the line of the name marked.
+func TestDefD511LocalCard(t *testing.T) {
+	runDef(t, []defCase{
+		{name: "go", files: map[string]string{"a.go": "package a\n\nfunc f() {\n\tx := get(\n\t\t1,\n\t)\n\tuse(x)\n}\n"}, at: "a.go", word: "x", line: 7, path: "a.go", ln: 4, from: 4, all: 3, last: ")"},
+		{name: "py", files: map[string]string{"a.py": "def f():\n    x = get(\n        1,\n    )\n    use(x)\n"}, at: "a.py", word: "x", line: 5, path: "a.py", ln: 2, from: 2, all: 3, last: ")"},
+	})
+}
+
+// A line that only looks like "name:" or "name =" is not a declaration.
+func TestDefD511OwnLine(t *testing.T) {
+	run := func(file, src string, clicks ...string) { t.Helper(); defClicks(t, file, src, clicks...) }
+	// 1: an attribute of a tag
+	run("a.tsx", "const V = () => (\n  <input\n    disabled={!ok}\n    title=\"x\"\n  />\n)\n", "3 disabled -> none", "4 title -> none")
+	run("a.tsx", "class V {\n  cnt = 0\n  static own = 1\n  render() {\n    return <input\n      disabled={!ok}\n    />\n  }\n}\n", "2 cnt -> list", "3 own -> list", "6 disabled -> none")
+	// 2: an assignment to a name nobody declares
+	run("a.js", "let q\nfunction z() {\n  undeclared = 1\n}\nlet a = 1,\n    b = 2\n", "3 undeclared -> none", "6 b -> list")
+	run("a.c", "int main() {\n  count = 0;\n  int a = 1,\n      b = 2;\n}\nenum E {\n  RED = 1,\n};\nenum F\n{\n  BLUE = 1,\n};\n", "2 count -> none", "3 a -> list", "4 b -> list", "7 RED -> list", "11 BLUE -> list")
+	// 3: an argument of a call
+	run("a.py", "requests.get(u,\n    timeout=5,\n)\nd = {\n    key: 1,\n}\nif u:\n    deep = 1\n", "2 timeout -> none", "5 key -> none", "8 deep -> list")
+	// 4: a branch of ?:
+	run("a.ts", "const v = c ?\n  yes :\n  no\nconst w = c ?\n  call(1) :\n  no\n", "2 yes -> none", "5 call -> none")
+	run("a.c", "int v = c ?\n  yes :\n  no;\n", "2 yes -> none")
+	// 5: the text of a template or of a comment
+	run("a.ts", "const t = `\n  name: ${x}\n  size = 1\n`\n/*\n  note: 1\n  mark = 2\n*/\n", "2 name -> none", "3 size -> none", "6 note -> none", "7 mark -> none")
+	run("A.java", "/*\n  note: 1\n  int mark = 2;\n*/\nclass A {\n}\n", "2 note -> none", "3 mark -> none")
+	run("a.go", "package a\n\n/*\n\tmark := 2\n*/\n", "4 mark -> none")
+	run("a.py", "s = \"\"\"\n  note = 1\n\"\"\"\n", "2 note -> none")
+	// still declarations
+	run("a.ts", "enum E {\n  Red = 1,\n}\ninterface I {\n  go(x: number): void\n  fld?: string\n}\ntype T = {\n  tfl: string\n}\nconst o = {\n  key: 1,\n}\ncall({\n  onClick: handler,\n})\nclass A {\n  one = 1\n  two: number\n  three = () => {\n    four = 1\n  }\n}\n",
+		"2 Red -> list", "5 go -> list", "6 fld -> list", "9 tfl -> list", "12 key -> list", "15 onClick -> list", "18 one -> list", "19 two -> list", "20 three -> list", "21 four -> none")
 }
