@@ -1,4 +1,4 @@
-/* the tree of the functions of the file (js/editor/rail-panel.js), in a layer of its own under that of the errors, over a spot like theirs, of the tone of the theme. It stays till Alt+E, so
+/* the tree of the functions of the file (js/editor/rail-panel.js), in a layer of its own under that of the errors, over a spot like theirs, of the tone of the theme. It stays till Alt+S, so
    it takes the mouse by its names and numbers only: what is between them is the code. From the top of the window; as tall as its tree (--rph), taller than the
    window — scrolled. Its left and width: rpLeft, RP.W; the fan left of the names: rail-fan.css. */
 #rpLayer { position: fixed; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity .12s; }

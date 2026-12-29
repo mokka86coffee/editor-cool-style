@@ -1,6 +1,6 @@
 # The thread (#rcWay) and the oval (#rcOval) from the current function of the tree to its name in the code (js/editor/rail-link.js): gone from the first event of a scroll, back after it at
 # the new place; the oval rides with the code; nothing of it is seen when the declaration is out of view or under the tree (the whole window). They are there only while the tree is seen
-# (Alt+E, rail_panel.py); closed, by whatever, it leaves no frame, no timer, no canvas, no thread and no oval. The fan itself: rail_fan.py.
+# (Alt+S, rail_panel.py); closed, by whatever, it leaves no frame, no timer, no canvas, no thread and no oval. The fan itself: rail_fan.py.
 #   python3 .claude/tests/rail_link.py
 from beacon_test import *
 
@@ -83,7 +83,7 @@ def near(q, start=True): return q.get('n') == 4 and all(abs(v) <= 3 for v in q['
 def linked(pg, word, label): ok = waits(pg, SHOWN + f" && RL.s >= 0 && RP.list[RL.s].name === '{word}'", label, 25); q = ev(pg, LINK + f"('{word}')"); check(label, ok and near(q), q)
 def frames(pg, n=6): pg.evaluate("async n => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); }", n)
 
-# the show: opened if it is not, over the file f; it stays till Alt+E
+# the show: opened if it is not, over the file f; it stays till Alt+S
 def tree(pg, f=None, n=None):
     if f: open_file(pg, f)
     if not ev(pg, "RAIL.mm === 1"): tree_open(pg)
@@ -91,7 +91,7 @@ def tree(pg, f=None, n=None):
 AWAY = "!RP.shown && !$('rail')"; SHUT = AWAY + " && RAIL.mm === 0"
 IDLE = "[RL.raf, RL.tm, rcFan.width, +rcWay.classList.contains('on'), +rcOval.classList.contains('on'), +getComputedStyle(rcOval).opacity]"
 COUNT = "[RC.draws, RL.links]"
-def shut(pg): pg.keyboard.press('Alt+e') if ev(pg, "RAIL.mm === 1") else None
+def shut(pg): pg.keyboard.press('Alt+s') if ev(pg, "RAIL.mm === 1") else None
 def closed(pg, label, how=SHUT):                                                       # the show has gone: nothing is left of it and nothing goes on
     check(label + ': the show is closed, no thread, no oval, no canvas, no timer', waits(pg, how + f" && {IDLE}.every(v => !v)", label, 4), ev(pg, IDLE))
     a = ev(pg, COUNT); time.sleep(1); check(label + ': 1 s of rest, not a frame', ev(pg, COUNT) == a, [a, ev(pg, COUNT)])
@@ -114,9 +114,9 @@ with browser() as br:
         linked(pg, 'format', '... and come to it')
         l = ev(pg, "RL.links"); at(pg, LINE("return value.toLocaleString")); frames(pg); check('another line of the same function: the thread is not touched', ev(pg, "RL.links === %d && RL.tm === 0" % l))
         ev(pg, "__reads.length = 0"); at(pg, LINE("saved.current = e.top")); ev(pg, "edBody.scrollTop = 0"); check('the change of the function reads no layout on the way of the key', ev(pg, "__reads.length") == 0, ev(pg, "__reads")); linked(pg, 'settle', 'back to settle')
-        pg.keyboard.type('a'); time.sleep(.3); check('a letter: the tree stays', ev(pg, TREE_ON)); check('... the letter is in the code', 'saved.current' in text(pg) and text(pg) != TABLE); pg.keyboard.press('Backspace'); check('... and only it', text(pg) == TABLE); shut(pg); closed(pg, 'Alt+E')
+        pg.keyboard.type('a'); time.sleep(.3); check('a letter: the tree stays', ev(pg, TREE_ON)); check('... the letter is in the code', 'saved.current' in text(pg) and text(pg) != TABLE); pg.keyboard.press('Backspace'); check('... and only it', text(pg) == TABLE); shut(pg); closed(pg, 'Alt+S')
         C1 = COUNT[:-1] + ', RAIL.parses]'; c = ev(pg, C1); pg.keyboard.type('ab'); time.sleep(.6); pg.keyboard.press('Backspace'); pg.keyboard.press('Backspace'); frames(pg); check('typing with the tree closed («подсветка» off): no parse, nothing painted, nothing counted', ev(pg, C1) == c, [c, ev(pg, C1)])
-        tree(pg, n=9); linked(pg, 'settle', 'Alt+E again: the thread and the oval are back')
+        tree(pg, n=9); linked(pg, 'settle', 'Alt+S again: the thread and the oval are back')
         # its place in the text: a line above, a letter before the name
         a0 = ev(pg, "RP.list[RL.s].a"); at(pg, 1, 0); at(pg, LINE("const GAP"), 0); ev(pg, "document.execCommand('insertText', false, '\\n')"); at(pg, LINE('saved.current = e.top') + 1); linked(pg, 'settle', 'a line above: the thread and the oval at the new line')
         at(pg, a0 + 1, 0); l = ev(pg, "RL.links"); ev(pg, "document.execCommand('insertText', false, ' ')"); check('a letter before the name: they follow', waits(pg, f"RL.links > {l}", 'follow') and near(ev(pg, LINK + "('settle')")), ev(pg, LINK + "('settle')"))
@@ -153,8 +153,8 @@ with browser() as br:
         ev(pg, "edBody.scrollTop = LH * 40"); check('its declaration scrolled out: no thread, no oval', waits(pg, GONE + " && !RL.tm && !RL.raf", 'gone')); time.sleep(.4); check('... and they stay away', ev(pg, GONE))
         ev(pg, "edBody.scrollTop = 0"); linked(pg, 'top', '... scrolled back: they are there')
         ev(pg, "gotoLine(94)"); linked(pg, 'low', 'a jump to a far function: they come there')
-        shut(pg); closed(pg, 'Alt+E again'); tree(pg); linked(pg, 'low', 'opened again: they are back')
-        c = ev(pg, "(r => [r.right - 120, r.top + 80])(edBody.getBoundingClientRect())"); pg.mouse.click(*c); time.sleep(.3); check('a click in the code: the tree stays', ev(pg, TREE_ON)); shut(pg); closed(pg, 'Alt+E')
+        shut(pg); closed(pg, 'Alt+S again'); tree(pg); linked(pg, 'low', 'opened again: they are back')
+        c = ev(pg, "(r => [r.right - 120, r.top + 80])(edBody.getBoundingClientRect())"); pg.mouse.click(*c); time.sleep(.3); check('a click in the code: the tree stays', ev(pg, TREE_ON)); shut(pg); closed(pg, 'Alt+S')
         ev(pg, "(edBody.scrollTop = 0, 0)"); time.sleep(.1); check('closed: a scroll sets no timer', ev(pg, "[RL.tm, RL.raf]") == [0, 0]); tree(pg); ev(pg, "gitToggle(true)"); closed(pg, 'the git screen', AWAY); ev(pg, "gitToggle(false)"); tree(pg); open_file(pg, 'notes.md'); closed(pg, 'a file with no functions', AWAY)
     check('no errors in the console', not pg.errs, pg.errs)
     pg.context.close(); p2 = page(br, srv.url, init=STILL); ready(p2); ev(p2, "setEdH(0)"); tree(p2, 'table.ts', 9)

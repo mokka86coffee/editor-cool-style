@@ -115,7 +115,7 @@ with browser() as br:
     def top_at(line): pg.evaluate("l => { edBody.scrollTop = l * LH; }", line); pg.mouse.move(box[0], box[1])
     def wheel(n=40, dy=120, gap=.025): [(pg.mouse.wheel(0, dy), time.sleep(gap)) for _ in range(n)]
     def full(on): pg.evaluate("on => { if (edFull !== on) setEdH(on ? EDH.length : 0); }", on); time.sleep(.6)
-    def tree(on): pg.evaluate("document.activeElement === ta || ta.focus()"); (pg.evaluate("RAIL.mm") == 1) != on and (pg.keyboard.press('Alt+e'), time.sleep(.8))
+    def tree(on): pg.evaluate("document.activeElement === ta || ta.focus()"); (pg.evaluate("RAIL.mm") == 1) != on and (pg.keyboard.press('Alt+s'), time.sleep(.8))
     def hidden(on):
         pg.evaluate("on => { if (on) { Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); Object.defineProperty(document, 'visibilityState', { get: () => 'hidden', configurable: true }); } else { delete document.hidden; delete document.visibilityState; } document.dispatchEvent(new Event('visibilitychange')); }", on)
     def info(label, js):
@@ -139,7 +139,7 @@ with browser() as br:
     rp = pg.evaluate("() => { const r = rpRows.getBoundingClientRect(); return [r.left + Math.min(60, r.width / 2), r.top + Math.min(200, r.height / 2), r.width, r.height]; }")
     measure('1д колесо над деревом функций (длинное дерево)', lambda: (pg.mouse.move(rp[0], rp[1]), wheel(30, 60)), 1, n=30, prep=lambda: (caret(300), tree(True), pg.evaluate("rpList.scrollTop = 0")))
     measure('5в мышь над деревом функций (60 движений)', lambda: [(pg.mouse.move(rp[0] + i % 7, rp[1] - 150 + i * 5), time.sleep(.016)) for i in range(60)], .5, n=60, prep=lambda: (caret(300), tree(True)))
-    measure('4в дерево функций Alt+E: показать и спрятать ×3', lambda: [(pg.keyboard.press('Alt+e'), time.sleep(.8)) for _ in range(6)], .3, n=6, prep=lambda: tree(False)); tree(False)
+    measure('4в дерево функций Alt+S: показать и спрятать ×3', lambda: [(pg.keyboard.press('Alt+s'), time.sleep(.8)) for _ in range(6)], .3, n=6, prep=lambda: tree(False)); tree(False)
     measure('1з колесо мелко (120×16 px через 16 мс, как плавная прокрутка): обычный вид', lambda: wheel(120, 16, .016), .6, n=120, prep=lambda: top_at(200))
     measure('1и колесо мелко (120×16 px): код во всё окно', lambda: wheel(120, 16, .016), .6, n=120, prep=lambda: (full(True), top_at(200))); full(False)
     measure('1к колесо мелко (120×16 px): дерево функций открыто', lambda: wheel(120, 16, .016), .6, n=120, prep=lambda: (caret(300), tree(True), top_at(200))); tree(False)

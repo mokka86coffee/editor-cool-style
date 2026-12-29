@@ -53,6 +53,6 @@ with browser() as br:
             check(w + label, r == [True, False, 0, False], r)
         if not full: continue                                                              # in the usual view the scene is under the column, not the code
         show('f23.ts'); ev(pg, "(edBody.scrollTop = 0, 0)"); pg.mouse.move(ax, 500); pg.mouse.wheel(0, 200); check(w + "over a tree that fits the wheel is the code's", waits(pg, "edBody.scrollTop > 100", 'code'), ev(pg, ST))
-    show('f60.ts'); pg.keyboard.press('Alt+e'); time.sleep(.4); s = ev(pg, "edBody.scrollTop"); pg.mouse.move(ax, 500); pg.mouse.wheel(0, 200); check("closed: the wheel there is the code's", waits(pg, f"edBody.scrollTop > {s} + 100", 'code'))
+    show('f60.ts'); pg.keyboard.press('Alt+s'); time.sleep(.4); s = ev(pg, "edBody.scrollTop"); pg.mouse.move(ax, 500); pg.mouse.wheel(0, 200); check("closed: the wheel there is the code's", waits(pg, f"edBody.scrollTop > {s} + 100", 'code'))
     check('no errors in the console', not pg.errs, pg.errs)
 done('rail_fit')

@@ -30,7 +30,7 @@ try:
     with browser() as br:
         pg = page(br, srv.url); ready(pg)
         open_file(pg, 'a.ts'); time.sleep(.4)
-        key(pg, 'Alt+e', .8)
+        key(pg, 'Alt+s', .8)
         check('the tree is open', pg.evaluate("() => !!$('rpShade')"))
         pg.evaluate("() => { DG_INK.kept = {}; }")
         r = pg.evaluate(TURNS)

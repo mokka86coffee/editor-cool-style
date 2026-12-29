@@ -11,7 +11,7 @@ import json, os, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
 def arg(name, d=None): return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else d
 ONLY = arg('--only', ''); SEC = float(arg('--sec', 4))
-import beacon_test; beacon_test.HL_OFF = False                                # the owner's default: «подсветка» is on (the tree of functions is closed at start, Alt+E opens it)
+import beacon_test; beacon_test.HL_OFF = False                                # the owner's default: «подсветка» is on (the tree of functions is closed at start, Alt+S opens it)
 from beacon_test import *
 
 SRC = os.environ.get('METER_SRC') or REPO

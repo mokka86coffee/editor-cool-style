@@ -27,7 +27,7 @@ try:
                 for k, name in (('left', 'left edge'), ('top', 'top margin'), ('height', 'height of the lines')):
                     check(f'{at}: {name} of sceneHold is that of .ed', abs(r[k][0] - r[k][1]) <= 1, r[k])
         pg.evaluate('() => setEdH(0, true)')
-        key(pg, 'Alt+e', .8)
+        key(pg, 'Alt+s', .8)
         for w, h in ((1440, 900), (1100, 640), (1920, 1200)):
             size(pg, w, h)
             r = pg.evaluate("() => [RP.h, RC.vh, rpList.clientHeight]")

@@ -283,7 +283,7 @@ function dgGo(m) {                                                              
 }
 drawAfter.push(dgDotSync);
 spotHover.push(dgPeek);
-ta.addEventListener('keydown', e => { if (!DG_MOD.has(e.key) && !(e.altKey && e.code === 'KeyE') && !((e.metaKey || e.ctrlKey) && /^[sы]$/i.test(e.key))) dgHush(); });   // Alt+E is the tree of functions, not a key for the code
+ta.addEventListener('keydown', e => { if (!DG_MOD.has(e.key) && !(e.altKey && e.code === 'KeyS') && !((e.metaKey || e.ctrlKey) && /^[sы]$/i.test(e.key))) dgHush(); });   // Alt+S is the tree of functions, not a key for the code
 ta.addEventListener('mousedown', dgHush);
 edBody.addEventListener('scroll', dgMoved, { passive: true, capture: true });               // before the others write their styles: the scroll is read with nothing to lay out
 addEventListener('resize', dgOff);

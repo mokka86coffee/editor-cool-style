@@ -137,7 +137,7 @@ with browser() as br:
     M('палитра Cmd+P: открыть и закрыть', lambda: [(pg.keyboard.press('Meta+p'), time.sleep(.8), pg.keyboard.press('Escape'), time.sleep(.6)) for _ in range(3)], n=3)
     M('осьминог Cmd+G: открыть и закрыть', lambda: [(pg.keyboard.press('Meta+g'), time.sleep(1.5), pg.keyboard.press('Meta+g'), time.sleep(.8)) for _ in range(3)], n=3)
     pg.focus('#ta')
-    M('дерево функций Alt+E: показать и спрятать', lambda: [(pg.keyboard.press('Alt+e'), time.sleep(.8), pg.keyboard.press('Alt+e'), time.sleep(.6)) for _ in range(3)], n=3)
+    M('дерево функций Alt+S: показать и спрятать', lambda: [(pg.keyboard.press('Alt+s'), time.sleep(.8), pg.keyboard.press('Alt+s'), time.sleep(.6)) for _ in range(3)], n=3)
     def commit_open(): pg.click('#cmBtn'); wait(pg, "!$('cm').hidden", 'the commit window', 5); time.sleep(1.5)
     M('окно коммита: открыть и закрыть', lambda: (commit_open(), pg.keyboard.press('Escape'), time.sleep(1)))
     CI = 'простой: открыто окно коммита'

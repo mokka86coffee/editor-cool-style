@@ -13,13 +13,13 @@
 #   tab     a change of tab between files of 304 / 99 / 3000 lines: draw, gutPut, sideFit and who asked for it (the observers of scene/sidenoise.js by
 #           place; the sizes that changed, by element: the ResizeObserver of the side menu is put again with the same work and a count)
 #   key     a character, Enter, Backspace in files of 304 and 3000 lines: lines put into #hl, records in #nums, measureText and sizes read by file:line
-#   live    Live on / off / on in another file / a character with Live on / --sec seconds with Live on; the function tree hidden and shown (Alt+E)
+#   live    Live on / off / on in another file / a character with Live on / --sec seconds with Live on; the function tree hidden and shown (Alt+S)
 # The five idle states, the git screen and the general scenarios are those of scenarios.py; this file adds what it does not count.
 import json, os, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
 def arg(name, d=None): return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else d
 ONLY = arg('--only', ''); SEC = float(arg('--sec', 10)); HOOK = float(arg('--hook', 0))
-import beacon_test; beacon_test.HL_OFF = False                                # the owner's default: «подсветка» is on (the tree of functions is closed at start, Alt+E opens it)
+import beacon_test; beacon_test.HL_OFF = False                                # the owner's default: «подсветка» is on (the tree of functions is closed at start, Alt+S opens it)
 from beacon_test import *
 
 # ---- counting git (as in scenarios.py): arguments and the parent, the server or the shell of the terminal ----
@@ -199,8 +199,8 @@ with browser() as br:
         s.take(); pg.keyboard.press('Alt+1'); x = s.settle(1.0); show('вернуться на первую вкладку', x)
         s.take(); pg.keyboard.press('Alt+2'); x = s.settle(1.0); show('на вкладку с Live', x)
         s.take(); pg.keyboard.press('Alt+l'); x = s.settle(1.0); show('Live выключить', x)
-        s.take(); pg.keyboard.press('Alt+e'); x = s.settle(1.0); show('дерево функций показать (Alt+E)', x)
-        s.take(); pg.keyboard.press('Alt+e'); x = s.settle(1.0); show('дерево функций спрятать (Alt+E)', x)
+        s.take(); pg.keyboard.press('Alt+s'); x = s.settle(1.0); show('дерево функций показать (Alt+S)', x)
+        s.take(); pg.keyboard.press('Alt+s'); x = s.settle(1.0); show('дерево функций спрятать (Alt+S)', x)
         s.close()
     section('live', live_)
 

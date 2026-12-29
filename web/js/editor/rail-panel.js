@@ -1,6 +1,6 @@
 'use strict';
 // ---- the tree of the functions of the file: a helper beside the code ----
-// Alt+E (typing.js → railTreeToggle) opens it, and only Alt+E closes it (owner, 25.12): not Esc, a click, typing, time, another file. RAIL.mm is «the tree is asked
+// Alt+S (typing.js → railTreeToggle) opens it, and only Alt+S closes it (owner, 25.12): not Esc, a click, typing, time, another file. RAIL.mm is «the tree is asked
 // for», kept in memory only; it also makes rail.js keep the list with «подсветка» off. RP.shown is «it is seen»: asked for, and nothing in its way (rpWant) — the show
 // of the errors, git, the commit window, a file without functions; it comes back by itself after them. Unseen, #rail is not in the document, no canvas, no frame, no timer.
 // Its layer #rpLayer is its own, under that of the errors (diag-show.js), with a dark like theirs (dgShade). It reads only what rail.js keeps (RAIL.list, RAIL.cur).
@@ -94,7 +94,7 @@ rpRows.addEventListener('mousedown', e => {                                     
   const r = e.target.closest('.rp-it'); if (!r || e.button !== 0) return; e.preventDefault();
   const o = RP.list && RP.list[+r.dataset.i]; if (o) gotoLine(o.a + 1);
 });
-function railTreeToggle() {                                                                  // Alt+E (typing.js); no menu item, no button, nothing is kept
+function railTreeToggle() {                                                                  // Alt+S (typing.js); no menu item, no button, nothing is kept
   if (gitOpen || !$('cm').hidden) return;                                                    // they lie over it: nothing would be seen
   if (dgOn && dgOn.items) { if (!RAIL.mm) { RAIL.mm = 1; railReset(); } return dgOff(); }      // over the show of the errors: the tree instead of it
   if (RAIL.mm) { RAIL.mm = 0; return rpTell(); }
