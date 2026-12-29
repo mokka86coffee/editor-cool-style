@@ -899,3 +899,35 @@ func TestDefD511OwnLine(t *testing.T) {
 	run("a.ts", "enum E {\n  Red = 1,\n}\ninterface I {\n  go(x: number): void\n  fld?: string\n}\ntype T = {\n  tfl: string\n}\nconst o = {\n  key: 1,\n}\ncall({\n  onClick: handler,\n})\nclass A {\n  one = 1\n  two: number\n  three = () => {\n    four = 1\n  }\n}\n",
 		"2 Red -> list", "5 go -> list", "6 fld -> list", "9 tfl -> list", "12 key -> list", "15 onClick -> list", "18 one -> list", "19 two -> list", "20 three -> list", "21 four -> none")
 }
+
+// D511c: three defects of the review of local variables.
+func TestDefD511cReview(t *testing.T) {
+	py := func(src string, clicks ...string) { t.Helper(); defClicks(t, "a.py", src, clicks...) }
+	gof := func(body string, clicks ...string) {
+		t.Helper()
+		defClicks(t, "a.go", "package a\n\nfunc f() {\n"+body+"}\n", clicks...)
+	}
+	// 1: the name of an argument is a parameter of the function called, not the local variable
+	py("def a():\n    x = 1\n    f(x=2)\n", "2 x -> list", "3 x -> none")
+	py("def a():\n    x = 1\n    f(\n        x=3,\n    )\n    f(1, # (\n        x = 3)\n", "4 x -> none", "7 x -> none")
+	py("def a():\n    x = 1\n    f(x=self.x)\n    f(\")\", x=2)\n", "3 x -> none", "4 x -> none")
+	// still a use: the value, a comparison, an assignment
+	py("def a():\n    x = 1\n    f(x=x)\n    f(y=x)\n    f(x == 2)\n    x = f(x=2)\n    x = 3\n    f(x)\n", "3 x -> a.py:2", "4 x -> a.py:2", "5 x -> a.py:2", "6 x -> a.py:2", "7 x -> a.py:2", "8 x -> a.py:2")
+	// 2: the key of a literal is a field of its type
+	gof("\tN := 1\n\t_ = Opt{N: 2}\n\t_ = &Opt{\n\t\tN: 2,\n\t}\n\tuse(N)\n", "4 N -> list", "5 N -> b.go:4", "7 N -> b.go:4", "9 N -> a.go:4")
+	gof("\tN := 1\n\t_ = []Opt{{N: 2}}\n\t_ = map[string]*Opt{\n\t\t\"}\": {N: 2}, // {\n\t\t\"b\": {\n\t\t\tN: 2,\n\t\t},\n\t}\n", "5 N -> b.go:4", "7 N -> b.go:4", "9 N -> b.go:4")
+	// still a use: the value, the key of a map or of a slice, a case
+	gof("\tN := 1\n\t_ = Opt{N: N}\n\t_ = map[int]int{N: 2}\n\t_ = []map[int]int{\n\t\t{N: 2},\n\t}\n\t_ = [...]int{\n\t\tN: 2,\n\t}\n\tswitch y {\n\tcase 1, N:\n\t}\n\t_ = xs[N:]\n",
+		"5 N -> a.go:4", "6 N -> a.go:4", "8 N -> a.go:4", "11 N -> a.go:4", "14 N -> a.go:4", "16 N -> a.go:4")
+	defClicks(t, "a.go", "package a\n\ntype M map[int]int\n\nfunc f() {\n\tN := 1\n\t_ = M{N: 2}\n}\n", "7 N -> a.go:6")
+	defClicks(t, "a.go", "package a\n\ntype T[K any] struct {\n\t// N int\n\tin struct {\n\t\tN int\n\t}\n\tM, N K // n\n}\n\ntype O struct{ N int }\n\nfunc f() {\n\tN := 1\n\t_ = T[int]{N: 2}\n\t_ = []O{{N: 2}, {N: 3}}\n\t_ = http.Opt{N: 2}\n\t_ = []struct {\n\t\tN int\n\t}{\n\t\t{N: 2},\n\t}\n\tif N == 1 {\n\t\tuse(N)\n\t}\n}\n",
+		"15 N -> a.go:8", "16 N -> a.go:11", "17 N -> none", "21 N -> none", "23 N -> a.go:14", "24 N -> a.go:14")
+	defClicks(t, "a.go", "package a\n\nfunc f(N int) {\n\tif N > 0 {\n\t\tN := 1\n\t\t_ = http.Opt{N: 2}\n\t}\n}\n", "6 N -> none")
+	// 3: := again in the same block only assigns
+	gof("\terr := g()\n\tx, err := f()\n\t_ = err\n\tif x {\n\t\ty, err := f()\n\t\tuse(err)\n\t\tz, err := f()\n\t\tuse(err)\n\t}\n\tw, err := f()\n\tuse(err)\n",
+		"4 err -> list", "5 err -> a.go:4", "5 x -> list", "6 err -> a.go:4", "8 err -> list", "9 err -> a.go:8", "10 err -> a.go:8", "10 z -> list", "11 err -> a.go:8", "13 err -> a.go:4", "14 err -> a.go:4")
+	gof("\tvar err error\n\tx, err := f()\n\tif err := h(); err != nil {\n\t\tuse(err)\n\t}\n\tif y, err := h(); y {\n\t\tz, err := f()\n\t\tuse(err)\n\t}\n\tuse(err)\n",
+		"5 err -> a.go:4", "6 err -> list", "7 err -> a.go:6", "9 err -> list", "10 err -> list", "11 err -> a.go:10", "13 err -> a.go:4")
+	gof("\tswitch y {\n\tcase 1:\n\t\ta, err := f()\n\t\tuse(err)\n\tcase 2:\n\t\tb, err := f()\n\t\tuse(err)\n\t}\n\tif y {\n\t\terr := f()\n\t} else {\n\t\terr := f()\n\t\tuse(err)\n\t}\n",
+		"6 err -> list", "7 err -> a.go:6", "9 err -> list", "10 err -> a.go:9", "15 err -> list", "16 err -> a.go:15")
+}

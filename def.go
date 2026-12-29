@@ -60,6 +60,8 @@ var (
 	goTopRe     = regexp.MustCompile(`^(?:func|var|const|type|import|package)\b|^\}`)                                  // what no function of Go goes over
 	goLabelRe   = regexp.MustCompile(`^\s*[\p{L}_][\p{L}\p{N}_]*:\s*$`)
 	goHeadRe    = regexp.MustCompile(`^\s*(?:\}\s*else\s+)?(?:if|for|switch|case)\b`) // names declared here hold in its block only
+	goTypeRe    = regexp.MustCompile(uni(`(?:\[[^\[\]{}()\n]*\]|map\[[^\[\]{}()\n]*\]|\*)*[\w.]+(?:\[[^{}()\n]*\])?$`))
+	goIndexRe   = regexp.MustCompile(uni(`^\s*(?:type\s+)?[\w]+(?:\[[^\]]*\s[^\]]*\])?\s+(?:=\s*)?(?:map)?\[`)) // a named map or slice
 	goGroupRe   = regexp.MustCompile(`^\s*(?:var|const)\s*\($`)
 	pyBlockRe   = regexp.MustCompile(`^\s*(?:async\s+)?(def|class)\b`)
 	pyNames     = `([(*\s]*[\w]+(?:[\s),]*,[(*\s]*[\w]+)*[\s),]*)` // a, (b, *c)
@@ -1587,18 +1589,21 @@ func localAt(lines []string, at, param int, name, kind string) int {
 
 // goLocal walks up to the head of the function and takes the nearest
 // declaration whose block, told by the indentation, is still open at line at.
+// "a, name :=" only assigns when the name is declared above in the same block:
+// again keeps that line while the rest of the block is looked through.
 func goLocal(lines []string, at int, name string) int {
 	n, more := regexp.QuoteMeta(name), `(?:[\w]+\s*,\s*)*`
 	short := regexp.MustCompile(uni(`^\s*(?:(?:\}\s*else\s+)?(?:if|for|switch)\s+|case\s+)?` + more + n + `\s*(?:,\s*[\w]+\s*)*:=`))
 	long := regexp.MustCompile(uni(`^\s*(?:var|const)\s+` + more + n + `(?:[^\w]|$)`))
 	member := regexp.MustCompile(uni(`^\s*` + more + n + `(?:[^\w.(]|$)`))
 	in, closed := indent(lines[at]), false // closed: a block in the row of line in has ended above line at
+	again := -1
 	for i := at; i >= 0 && at-i < maxScope; i-- {
 		l := lines[i]
 		ind := indent(l)
 		if ind == 0 && l != "" {
 			if i == at || goTopRe.MatchString(l) {
-				return -1
+				return again
 			}
 			continue // the text of a raw string, a label, the end of a long header
 		}
@@ -1609,6 +1614,9 @@ func goLocal(lines []string, at int, name string) int {
 		t := strings.TrimSpace(c)
 		if t == "" {
 			continue
+		}
+		if again >= 0 && ind < in { // the head of its block
+			return again
 		}
 		beside := i < at && ind == in
 		if ind < in {
@@ -1636,11 +1644,19 @@ func goLocal(lines []string, at int, name string) int {
 		if !strings.Contains(l, name) {
 			continue
 		}
-		if ok := long.MatchString(c) || short.MatchString(c) && (i == at || !goHeadRe.MatchString(c) || !closed && !strings.HasSuffix(t, "}") && !(beside && strings.HasPrefix(t, "case"))); ok && !inText(lines, i, name, "go") {
-			return i
+		head := goHeadRe.MatchString(c)
+		if long.MatchString(c) {
+			if !inText(lines, i, name, "go") {
+				return i
+			}
+		} else if short.MatchString(c) && (i == at || !head || again < 0 && !closed && !strings.HasSuffix(t, "}") && !(beside && strings.HasPrefix(t, "case"))) && !inText(lines, i, name, "go") {
+			if head {
+				return i
+			}
+			again = i
 		}
 	}
-	return -1
+	return again
 }
 
 // pyLocal looks in the function around line at, then in the ones around it. A
@@ -1707,6 +1723,182 @@ func pyLocal(lines []string, at, param int, name string) int {
 		}
 	}
 	return -1
+}
+
+// alien tells whether a name on line at (from 0) is not the local variable but a
+// name of what is called or made there: the argument in f(name=1) of Python, the
+// field in T{name: 1} of Go. The column is not known, so each place of the name
+// on the line has to be one; a name after a dot is not counted. field is the
+// declaration of the field, when its type is in the folder.
+func (d *defLook) alien(lines []string, at int, name, kind string) (field *defBlock, ok bool) {
+	if at < 0 || at >= len(lines) || len(lines[at]) > maxLine {
+		return nil, false
+	}
+	sign := map[string]string{"py": `\s*=(?:[^=]|$)`, "go": `\s*:(?:[^=]|$)`}[kind]
+	if sign == "" || !regexp.MustCompile(regexp.QuoteMeta(name)+sign).MatchString(lines[at]) {
+		return nil, false
+	}
+	after := regexp.MustCompile(`^` + sign)
+	var src string // the code up to the end of the line
+	if kind == "py" {
+		code, _ := pyScan(lines[:at+1])
+		src = strings.Join(code, "\n")
+	} else {
+		src = goCode(strings.Join(lines[:at+1], "\n"))
+	}
+	var open []int // the brackets not closed yet
+	found, last := false, ""
+	for i, row := 0, strings.LastIndexByte(src, '\n')+1; i < len(src); i++ {
+		switch src[i] {
+		case '(', '[', '{':
+			open = append(open, i)
+			continue
+		case ')', ']', '}':
+			open = open[:max(0, len(open)-1)]
+			continue
+		}
+		if i < row || !strings.HasPrefix(src[i:], name) {
+			continue
+		}
+		b, _ := utf8.DecodeLastRuneInString(src[:i])
+		a, _ := utf8.DecodeRuneInString(src[i+len(name):])
+		if i > 0 && (nameRune(b) || b == '.') || i+len(name) < len(src) && nameRune(a) {
+			continue
+		}
+		prev := strings.TrimRight(src[:i], " \t\r\n")
+		if len(open) == 0 || !after.MatchString(src[i+len(name):]) || prev == "" {
+			return nil, false
+		}
+		if c := prev[len(prev)-1]; c != ',' && c != src[open[len(open)-1]] {
+			return nil, false
+		}
+		if kind == "go" {
+			t := goLiteral(src, open)
+			if t == "" || t[0] == '[' || strings.HasPrefix(t, "map[") { // not a literal, or its keys are values
+				return nil, false
+			}
+			if t != last && t != "struct" {
+				if file, ls, row := d.goType(t); row >= 0 {
+					if goIndexRe.MatchString(ls[row]) {
+						return nil, false
+					}
+					field = goField(file, ls, row, name)
+				}
+			}
+			last = t
+		}
+		found = true
+	}
+	return field, found
+}
+
+// goCode is the text of Go with spaces for the comments and quotes for the strings, byte for byte.
+func goCode(src string) string {
+	out := []byte(src)
+	for i := 0; i < len(src); {
+		k := skipText(src, i, "go")
+		if k == i {
+			i++
+			continue
+		}
+		fill := byte('"')
+		if src[i] == '/' {
+			fill = ' '
+		}
+		for ; i < k; i++ {
+			if out[i] != '\n' {
+				out[i] = fill
+			}
+		}
+	}
+	return string(out)
+}
+
+// goLiteral gives the type of the literal the last open bracket belongs to, ""
+// when it is not one: gofmt puts a space before the "{" of a block. A "{" with
+// no type takes the one of the elements of the literal around.
+func goLiteral(src string, open []int) string {
+	if len(open) == 0 || src[open[len(open)-1]] != '{' {
+		return ""
+	}
+	src = src[:open[len(open)-1]]
+	if strings.HasSuffix(src, "}") { // struct{ … }{
+		k, depth := len(src)-1, 0
+		for ; k >= 0; k-- {
+			if src[k] == '}' {
+				depth++
+			} else if src[k] == '{' {
+				if depth--; depth == 0 {
+					break
+				}
+			}
+		}
+		src = strings.TrimRight(src[:max(0, k)], " ")
+	}
+	if t := goTypeRe.FindString(src); t != "" {
+		return t
+	}
+	if t := strings.TrimRight(src, " \t\r\n"); t == "" || strings.IndexByte("{,:", t[len(t)-1]) < 0 {
+		return ""
+	}
+	t := goLiteral(src, open[:len(open)-1])
+	if k := strings.IndexByte(t, '['); k == 0 || strings.HasPrefix(t, "map[") {
+		for depth := 0; k < len(t); k++ {
+			if t[k] == '[' {
+				depth++
+			} else if t[k] == ']' {
+				if depth--; depth == 0 {
+					return strings.TrimLeft(t[k+1:], "*")
+				}
+			}
+		}
+	}
+	return t
+}
+
+// goType finds the declaration of a named type of Go: in the package of the
+// file, or for pkg.T in a folder of that name. row is -1 when there is none.
+func (d *defLook) goType(t string) (file string, lines []string, row int) {
+	t, _, _ = strings.Cut(t, "[")
+	pkg, name, far := strings.Cut(t, ".")
+	if !far {
+		name = t
+	}
+	is := regexp.MustCompile(uni(`^\s*(?:type\s+)?` + regexp.QuoteMeta(name) + `(?:\[[^\]]*\s[^\]]*\])?\s+(?:=\s*)?[\w*\[]`))
+	blocks, _ := d.folder(name, "go")
+	for _, b := range blocks {
+		if dir := path.Dir(b.path); far && path.Base(dir) != pkg || !far && dir != path.Dir(d.cur) {
+			continue
+		}
+		if text, ok := d.read(b.path); ok {
+			if ls := strings.Split(text, "\n"); b.line <= len(ls) && is.MatchString(ls[b.line-1]) {
+				return b.path, ls, b.line - 1
+			}
+		}
+	}
+	return "", nil, -1
+}
+
+// goField finds the field of the struct declared on line row, or gives nil.
+func goField(file string, lines []string, row int, name string) *defBlock {
+	n := regexp.QuoteMeta(name)
+	names := `(?:[\w]+\s*,\s*)*` + n + `(?:\s*,\s*[\w]+)*\s+[\w*\[(<]`
+	if regexp.MustCompile(uni(`\sstruct\s*\{(?:.*;)?\s*` + names)).MatchString(lines[row]) { // on one line
+		return blockAt(file, lines, row, name)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(bareLine(lines[row], "go")), "struct {") {
+		return nil
+	}
+	is := regexp.MustCompile(uni(`^\s*(?:` + names + `|\*?(?:[\w]+\.)?` + n + `(?:\[.*\])?\s*(?:""\s*)?$)`)) // the second: an embedded type
+	for i := row + 1; i < len(lines); i++ {
+		if t := strings.TrimSpace(lines[i]); t != "" && indent(lines[i]) <= indent(lines[row]) {
+			break
+		}
+		if indent(lines[i]) == indent(lines[row])+1 && is.MatchString(bareLine(lines[i], "go")) && !inText(lines, i, name, "go") {
+			return blockAt(file, lines, i, name)
+		}
+	}
+	return nil
 }
 
 // pyScan gives the lines of Python with "" for a string, without comments, and
@@ -3510,7 +3702,14 @@ func (s *server) def(r *request, root string) map[string]any {
 				if l == at {
 					return usages
 				}
-				return one(blockAt(cur, lines, l, name))
+				field, other := d.alien(lines, at, name, kind)
+				if field != nil {
+					return one(field)
+				}
+				if !other {
+					return one(blockAt(cur, lines, l, name))
+				}
+				p = -1 // the local variable hides the parameter, and it is neither
 			}
 			if first(p) {
 				if p == at || at >= from && at < to && d.ownLine(lines, at, name, kind) { // the second: a key in the type of the parameter
