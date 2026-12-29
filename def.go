@@ -48,9 +48,15 @@ var (
 	pyFromRe    = regexp.MustCompile(`(?m)^from[ \t]+(\.*[\w.]*)[ \t]+import[ \t]+(?:\(([^)]*)\)|([^\n#(]+))`)
 	pyNoteRe    = regexp.MustCompile(`#[^\n]*`)
 	codeLineRe  = regexp.MustCompile(`^(?:export\s+)?(?:const|let|var|function|class|type|interface|enum|def|func)\s+[\w$]+\s*[=(:{<]`) // commented-out code, not prose
-	fnOpenRe    = regexp.MustCompile(`\bfunction\b\s*\*?\s*[\p{L}\p{N}_$]*\s*\(|^\s*(?:async\s+)?def\s+\w+\s*\(|^\s*func\s*(?:\([^)]*\)\s*)?\w*\s*(?:\[[^\]]*\])?\(`)
 	lastIdentRe = regexp.MustCompile(`[\p{L}_$][\p{L}\p{N}_$]*$`)
-	paramHeadRe = regexp.MustCompile(`\bfunction\b|=>|^\s*(?:async\s+)?def\s|^\s*func\s|^\s*(?:(?:public|private|protected|static|async)\s+)*[\w$]+\s*\([^)]*\)\s*(?::[^{]*)?\{\s*$`)
+	fnHeadRe    = regexp.MustCompile(`\bfunction\b[\s*]*[\p{L}\p{N}_$]*|^\s*(?:async\s+)?def\s+[\p{L}\p{N}_]+|^\s*func\s+[\p{L}\p{N}_]+|\bcatch\b`)
+	methHeadRe  = regexp.MustCompile(`^\s*(?:(?:export|public|private|protected|static|async|readonly|declare|abstract|override|get|set)\s+)*[*#]?([\p{L}_$][\p{L}\p{N}_$]*)\??\s*`)
+	methTailRe  = regexp.MustCompile(`^\)(?::|\s*\{)`) // after the parameters of a method: the type of its result or its body
+	goFuncRe    = regexp.MustCompile(`\bfunc\b`)
+	goGapRe     = regexp.MustCompile(`^\s*[\p{L}\p{N}_]*(?:\[[^\]]*\])?\s*`)
+	lambdaRe    = regexp.MustCompile(`\blambda\s+([^:]*):`)
+	unpackRe    = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])(?:const|let|var)\s*[{\[]`)
+	condWords   = map[string]bool{"if": true, "while": true, "for": true, "with": true, "switch": true, "catch": true} // a condition in brackets, not the parameters of a method
 	importRe    = regexp.MustCompile(`\bimport\s+(?:type\s+)?([^'";]*?)\s*\bfrom\s*['"]([^'"\n]+)['"]`)
 	importEqRe  = regexp.MustCompile(`\bimport\s+([\w$]+)\s*=\s*require\(\s*['"]([^'"\n]+)['"]\s*\)`)
 	requireRe   = regexp.MustCompile(`\b(?:const|let|var)\s+(\{[^}]*\}|[\w$]+)\s*=\s*require\(\s*['"]([^'"\n]+)['"]\s*\)`)
@@ -665,10 +671,11 @@ func declarer(name, kind string, stop time.Time) func(string) bool {
 	case "go":
 	default:
 		more = regexp.MustCompile(uni(`(?:^|[^\w$.])function\s*\*\s*` + n + `(?:[^\w$]|$)` +
-			`|(?:^|[^\w$.])(?:const|let|var)\s*[{\[][^=]*?[{\[,:\s]` + n + `\s*[,}\]=]` +
 			`|(?:^|[^\w$.])(?:const|let|var)\s+[\w$]+\s*=\s*[^,;(){}\[\]]*(?:,\s*[\w$]+\s*=\s*[^,;(){}\[\]]*)*,\s*` + n + `\s*(?:[=,;]|$)`))
 	}
-	match := func(l string) bool { return re.MatchString(l) || more != nil && more.MatchString(l) }
+	match := func(l string) bool {
+		return re.MatchString(l) || more != nil && more.MatchString(l) || kind != "py" && kind != "go" && unpacks(l, name, kind)
+	}
 	return func(l string) bool {
 		t := strings.TrimSpace(l)
 		if strings.HasPrefix(t, "//") || strings.HasPrefix(t, "/*") || (kind == "py" || kind == "") && strings.HasPrefix(t, "#") ||
@@ -1163,76 +1170,448 @@ func stmtEnd(lines []string, at int, kind string) (end int, body, ok bool) {
 	return at, body, false
 }
 
-// isParam tells whether the name at line at (from 0) is a parameter of the
-// function around it: the nearest header above with less indentation, or the
-// line itself, has the name between its brackets.
-func isParam(lines []string, at int, name string) bool {
-	if at < 0 || at >= len(lines) {
+// unpacks tells whether a const { … } or const [ … ] of the line declares the name.
+func unpacks(l, name, kind string) bool {
+	if !strings.Contains(l, name) {
 		return false
 	}
-	w := regexp.MustCompile(uni(`(?:^|[^\w$.])` + regexp.QuoteMeta(name) + `(?:[^\w$]|$)`))
-	in := indent(lines[at])
-	for i := at; i >= 0 && at-i < 300; i-- {
-		l := lines[i]
-		if strings.TrimSpace(l) == "" || i < at && indent(l) >= in {
-			continue
-		}
-		in = indent(l)
-		if paramHeadRe.MatchString(l) { // a header: its own parameter lists, not the calls on the line; an outer one may still have the name
-			for _, p := range paramLists(l) {
-				if w.MatchString(p) {
-					return true
-				}
-			}
-		}
-		if in == 0 {
-			return false
+	for _, m := range unpackRe.FindAllStringIndex(l, -1) {
+		if nameAmong(l, m[1], skipOver(l, m[1], len(l), "", false, kind), l[m[1]-1], name, kind) >= 0 {
+			return true
 		}
 	}
 	return false
 }
 
-// paramLists gives the parameter lists of the functions a line opens: before
-// each =>, after function, def and func, else the first brackets of a method.
-func paramLists(l string) []string {
-	var out []string
+const (
+	maxScope = 2000    // lines above a name where its parameter is looked for
+	maxHead  = 60      // lines of one header
+	maxLine  = 1 << 16 // a longer line is not read as a header
+)
+
+// paramAt finds the parameter a name at line at (from 0) stands for: in the
+// headers of the functions around it, the nearest first, or in the line itself.
+// A header may take several lines, and so may a const { … } above, which is
+// found here too. line has the name, from and to are the lines of the header;
+// line is -1 when the name is no parameter.
+func paramAt(lines []string, at int, name, kind string) (line, from, to int) {
+	if at < 0 || at >= len(lines) {
+		return -1, -1, -1
+	}
+	in := indent(lines[at])
+	for i := at; i >= 0 && at-i < maxScope; i-- {
+		t := strings.TrimSpace(lines[i])
+		if t == "" || i < at && indent(lines[i]) > in || len(t) > maxLine {
+			continue
+		}
+		beside := i < at && indent(lines[i]) == in // not around the name: only the end of a const { … } counts
+		if beside && t[0] != '}' && t[0] != ']' {
+			continue
+		}
+		in = indent(lines[i])
+		ends := []int{i}
+		if !beside {
+			ends = append(ends, headEnds(lines, i, 1)...)
+		}
+		for _, o := range append([]int{i}, headEnds(lines, i, -1)...) {
+			for _, c := range ends {
+				if c > i && c < at || beside && o == i {
+					continue
+				}
+				if n := headName(lines, o, c, name, kind, beside); n >= 0 {
+					return n, o, c
+				}
+			}
+		}
+	}
+	return -1, -1, -1
+}
+
+// headEnds gives the lines where the brackets left open at the end of line i
+// close (dir 1), or where those closed at its start open (dir -1). A line of
+// both kinds, "}: Props, {", leads on to the next one.
+func headEnds(lines []string, i, dir int) (out []int) {
+	opens := func(l string) bool {
+		if k := strings.Index(l, " //"); k >= 0 {
+			l = l[:k]
+		}
+		l = strings.TrimRight(l, " \t\r")
+		return l != "" && strings.IndexByte("([{", l[len(l)-1]) >= 0
+	}
+	closes := func(l string) bool {
+		l = strings.TrimLeft(l, " \t")
+		return l != "" && strings.IndexByte(")]}", l[0]) >= 0
+	}
+	near, far := opens, closes
+	if dir < 0 {
+		near, far = closes, opens
+	}
+	in := indent(lines[i])
+	for k := i; near(lines[k]); {
+		n := k + dir
+		for n >= 0 && n < len(lines) && (n-i)*dir < maxHead && (strings.TrimSpace(lines[n]) == "" || indent(lines[n]) > in) {
+			n += dir
+		}
+		if n < 0 || n >= len(lines) || (n-i)*dir >= maxHead || indent(lines[n]) != in || !far(lines[n]) || len(lines[n]) > maxLine {
+			break
+		}
+		out, k = append(out, n), n
+	}
+	return out
+}
+
+// headName gives the line where the name is declared by a list of names that
+// opens on line o and closes on line c: parameters, or const { … } over several
+// lines (the only ones looked at when vars is set). -1: there is none.
+func headName(lines []string, o, c int, name, kind string, vars bool) int {
+	l := strings.Join(lines[o:c+1], "\n")
+	if !strings.Contains(l, name) {
+		return -1
+	}
+	first, last := len(lines[o]), len(l)-len(lines[c])
+	var spans [][2]int
+	if !vars {
+		spans = paramSpans(l, kind)
+	}
+	if o < c && kind != "py" && kind != "go" {
+		for _, m := range unpackRe.FindAllStringIndex(l, -1) {
+			spans = append(spans, [2]int{m[1], skipOver(l, m[1], len(l), "", false, kind)})
+		}
+	}
+	for _, p := range spans {
+		if p[0] > first || p[1] < last || p[1] > len(l) {
+			continue
+		}
+		open := byte('(')
+		if p[0] > 0 && (l[p[0]-1] == '{' || l[p[0]-1] == '[') {
+			open = l[p[0]-1]
+		}
+		if k := nameAmong(l, p[0], p[1], open, name, kind); k >= 0 {
+			return o + strings.Count(l[:k], "\n")
+		}
+	}
+	return -1
+}
+
+// paramSpans gives the places of the parameter lists of the functions a text
+// opens: before each =>, after function, def, func and catch, and of a method.
+func paramSpans(l, kind string) (out [][2]int) {
+	add := func(o int) int { // the list that opens at o
+		if o < 0 || o >= len(l) || l[o] != '(' {
+			return -1
+		}
+		c := bracket(l, o, 1)
+		if c > o {
+			out = append(out, [2]int{o + 1, c})
+		}
+		return c
+	}
+	if kind == "go" { // the receiver, the parameters and the named results
+		for _, m := range goFuncRe.FindAllStringIndex(l, -1) {
+			for i := m[1]; ; {
+				c := add(i + len(goGapRe.FindString(l[i:])))
+				if c < 0 {
+					break
+				}
+				i = c + 1
+			}
+		}
+		return out
+	}
+	for _, m := range fnHeadRe.FindAllStringIndex(l, -1) {
+		add(pastTypes(l, m[1]))
+	}
+	if kind == "py" {
+		for _, m := range lambdaRe.FindAllStringSubmatchIndex(l, -1) {
+			out = append(out, [2]int{m[2], m[3]})
+		}
+		return out
+	}
 	for k := 0; ; {
 		j := strings.Index(l[k:], "=>")
 		if j < 0 {
 			break
 		}
 		j += k
-		e := strings.TrimRight(l[:j], " \t")
+		e := strings.TrimRight(l[:j], " \t\n")
+		if c := resultColon(e); c > 0 { // (a: A): Result =>
+			e = e[:c]
+		}
 		if strings.HasSuffix(e, ")") {
 			if o := bracket(e, len(e)-1, -1); o >= 0 {
-				out = append(out, e[o+1:len(e)-1])
+				out = append(out, [2]int{o + 1, len(e) - 1})
 			}
 		} else if id := lastIdentRe.FindString(e); id != "" {
-			out = append(out, id)
+			out = append(out, [2]int{len(e) - len(id), len(e)})
 		}
 		k = j + 2
 	}
-	for _, m := range fnOpenRe.FindAllStringIndex(l, -1) {
-		if c := bracket(l, m[1]-1, 1); c > 0 {
-			out = append(out, l[m[1]:c])
-		}
-		if strings.HasPrefix(strings.TrimSpace(l[:m[1]]), "func") { // a Go method: the receiver too
-			if o := strings.IndexByte(l, '('); o < m[1]-1 {
-				if c := bracket(l, o, 1); c > o {
-					out = append(out, l[o+1:c])
-				}
-			}
-		}
-	}
-	if len(out) == 0 {
-		if o := strings.IndexByte(l, '('); o >= 0 {
-			if c := bracket(l, o, 1); c > o {
-				out = append(out, l[o+1:c])
-			}
-		}
+	if _, o, c := method(l); o >= 0 {
+		out = append(out, [2]int{o + 1, c})
 	}
 	return out
 }
+
+// method reads a text that starts with a method, with a body or as a signature
+// with the type of its result: its name and the brackets of its parameters.
+func method(l string) (name string, open, end int) {
+	m := methHeadRe.FindStringSubmatchIndex(l)
+	if m == nil || condWords[l[m[2]:m[3]]] {
+		return "", -1, -1
+	}
+	o := pastTypes(l, m[1])
+	if o >= len(l) || l[o] != '(' {
+		return "", -1, -1
+	}
+	c := bracket(l, o, 1)
+	if c < 0 || !methTailRe.MatchString(l[c:]) {
+		return "", -1, -1
+	}
+	return l[m[2]:m[3]], o, c
+}
+
+// pastTypes steps over spaces and the <…> of a generic function.
+func pastTypes(l string, i int) int {
+	i += len(l[i:]) - len(strings.TrimLeft(l[i:], " \t\n"))
+	if i < len(l) && l[i] == '<' {
+		i = skipOver(l, i+1, len(l), ">", true, "js") + 1
+		if i < len(l) {
+			i += len(l[i:]) - len(strings.TrimLeft(l[i:], " \t\n"))
+		}
+	}
+	return min(i, len(l))
+}
+
+// resultColon finds the colon of the result type at the end of an arrow head: "(a): T" gives its place, -1 when there is no type.
+func resultColon(e string) int {
+	depth := 0
+	for i := len(e) - 1; i > 0; i-- {
+		switch e[i] {
+		case ')', ']', '}':
+			depth++
+		case '>':
+			if e[i-1] == '=' {
+				if depth == 0 {
+					return -1
+				}
+				i--
+			} else {
+				depth++
+			}
+		case '(', '[', '{', '<':
+			if depth--; depth < 0 {
+				return -1
+			}
+		case ':':
+			if depth == 0 {
+				if e[i-1] == ')' {
+					return i
+				}
+				return -1
+			}
+		case ';', ',', '=':
+			if depth == 0 {
+				return -1
+			}
+		}
+	}
+	return -1
+}
+
+// skipText gives the place after the string or the comment that starts at i; i itself when there is none.
+func skipText(l string, i int, kind string) int {
+	upTo := func(from int, end string) int {
+		if k := strings.Index(l[from:], end); k >= 0 {
+			return from + k + len(end)
+		}
+		return -1
+	}
+	k := -1
+	switch c := l[i]; {
+	case c == '"' || c == '\'' || c == '`':
+		for k = i + 1; k < len(l) && l[k] != c; k++ {
+			if l[k] == '\\' {
+				k++
+			} else if l[k] == '\n' && c != '`' {
+				return i
+			}
+		}
+		if k++; k > len(l) {
+			return i
+		}
+	case kind == "py" && c == '#' || kind != "py" && strings.HasPrefix(l[i:], "//"):
+		if k = strings.IndexByte(l[i:], '\n'); k < 0 {
+			return len(l)
+		}
+		k += i
+	case kind != "py" && strings.HasPrefix(l[i:], "/*"):
+		k = upTo(i+2, "*/")
+	}
+	return max(i, k)
+}
+
+// skipOver walks from i to the first of the bytes in stop, or to the bracket
+// that closes what i is in; brackets in between are passed whole. typ: the text
+// is a type, where < > are brackets.
+func skipOver(l string, i, end int, stop string, typ bool, kind string) int {
+	depth := 0
+	for i < end {
+		if k := skipText(l, i, kind); k > i {
+			i = k
+			continue
+		}
+		c := l[i]
+		if typ && c == '=' && i+1 < end && l[i+1] == '>' {
+			i += 2
+			continue
+		}
+		if depth == 0 && strings.IndexByte(stop, c) >= 0 {
+			return i
+		}
+		switch {
+		case strings.IndexByte("([{", c) >= 0 || typ && c == '<':
+			depth++
+		case strings.IndexByte(")]}", c) >= 0 || typ && c == '>':
+			if depth--; depth < 0 {
+				return i
+			}
+		}
+		i++
+	}
+	return end
+}
+
+// nameAmong finds a name among those a list declares, l[i:end] inside the
+// bracket open: not in a type, a default value or the key of "key: name". In a
+// C-like or an unknown language any whole word counts.
+func nameAmong(l string, i, end int, open byte, name, kind string) int {
+	end = min(end, len(l))
+	if i > end {
+		return -1
+	}
+	if kind == "go" {
+		return goAmong(l, i, end, name)
+	}
+	pat := []byte{open}
+	for i < end {
+		if k := skipText(l, i, kind); k > i {
+			i = k
+			continue
+		}
+		r, n := utf8.DecodeRuneInString(l[i:])
+		top := pat[len(pat)-1]
+		switch {
+		case nameRune(r):
+			k := i
+			for k < end {
+				r, n := utf8.DecodeRuneInString(l[k:])
+				if !nameRune(r) {
+					break
+				}
+				k += n
+			}
+			key := top == '{' && strings.HasPrefix(strings.TrimLeft(l[k:end], " \t\n"), ":")
+			if l[i:k] == name && !key {
+				return i
+			}
+			i = k
+			continue
+		case kind != "js" && kind != "py": // the type stands before the name
+		case r == '@': // a decorator
+			for i++; i < end && (l[i] == '.' || l[i] == '$' || wordByte(l[i])); i++ {
+			}
+			continue
+		case r == '(':
+			i = skipOver(l, i+1, end, "", false, kind)
+		case r == '{' || r == '[':
+			pat = append(pat, l[i])
+		case (r == '}' || r == ']') && len(pat) > 1:
+			pat = pat[:len(pat)-1]
+		case r == ':' && top != '{':
+			i = skipOver(l, i+1, end, ",=", true, kind)
+			continue
+		case r == '=':
+			i = skipOver(l, i+1, end, ",", false, kind)
+			continue
+		}
+		i += n
+	}
+	return -1
+}
+
+// goAmong is nameAmong for Go: the first word of each part, unless the list has types only.
+func goAmong(l string, i, end int, name string) int {
+	found, named := -1, false
+	for i < end {
+		k := skipOver(l, i, end, ",", false, "go")
+		part := l[i:k]
+		from := i + len(part) - len(strings.TrimLeft(part, " \t\n"))
+		word := leadNameRe.FindString(strings.TrimSpace(part))
+		if word == name && found < 0 {
+			found = from
+		}
+		named = named || word != "" && strings.ContainsAny(strings.TrimSpace(part)[len(word):], " \t")
+		i = k + 1
+	}
+	if !named {
+		return -1
+	}
+	return found
+}
+
+// outer gives the nearest line above that is indented less.
+func outer(lines []string, at int) string {
+	for i := at - 1; i >= 0 && at-i < maxScope; i-- {
+		if strings.TrimSpace(lines[i]) != "" && indent(lines[i]) < indent(lines[at]) {
+			return lines[i]
+		}
+	}
+	return ""
+}
+
+// ownLine tells whether line at (from 0) declares the name in a form declarer
+// does not know: a field, a key, a signature, a member of an enum, a local
+// variable. Asked only when no declaration was found, to tell it from a use.
+func ownLine(lines []string, at int, name, kind string) bool {
+	if at < 0 || at >= len(lines) || len(lines[at]) > maxLine {
+		return false
+	}
+	l, n := lines[at], regexp.QuoteMeta(name)
+	is := func(re string) bool { return regexp.MustCompile(uni(re)).MatchString(l) }
+	switch kind {
+	case "js":
+		for _, c := range append([]int{at}, headEnds(lines, at, 1)...) {
+			if m, _, _ := method(strings.Join(lines[at:c+1], "\n")); m == name {
+				return true
+			}
+		}
+		return is(`^\s*(?:(?:export|public|private|protected|static|readonly|declare|abstract|override|accessor)\s+)*#?`+n+`\s*(?:[?!]?:|=(?:[^=>]|$))`) ||
+			is(`^\s*(?:(?:export|declare)\s+)*(?:interface|type)\s.*[{;,]\s*(?:readonly\s+)?`+n+`\??[:(]`) ||
+			is(`(?:^|[^\w$.])(?:const|let|var)\s+(?:[^;(){}\[\]]*,\s*)?`+n+`\s*(?:[,=;:]|$)`) ||
+			is(`(?:^|\s)enum\s[^{]*\{(?:.*[,{\s])?`+n+`\s*[,=}]`) ||
+			is(`^\s*`+n+`\s*(?:,|$|/[/*])`) && regexp.MustCompile(`(?:^|\s)enum\s[^{]*\{\s*$`).MatchString(outer(lines, at))
+	case "py":
+		return is(`^\s*(?:[\w]+\s*,\s*)*`+n+`\s*(?:,\s*[\w]+\s*)*(?::[^=]*)?=(?:[^=]|$)`) || is(`^\s*`+n+`\s*:\s*\S`) ||
+			is(`(?:^|[^\w])for\s+\(?(?:[\w]+\s*,\s*)*`+n+`\s*(?:,\s*[\w]+\s*)*\)?\s+in\s`) || is(`\sas\s+`+n+`(?:[^\w]|$)`) || is(`\(\s*`+n+`\s*:=`)
+	case "go":
+		return is(`(?:^|[\s;{(])(?:[\w]+\s*,\s*)*`+n+`\s*(?:,\s*[\w]+\s*)*:=`) || is(`(?:^|\s)(?:var|const)\s+(?:[\w]+\s*,\s*)*`+n+`(?:[^\w]|$)`) ||
+			is(`(?:struct|interface)\s*\{(?:.*;)?\s*`+n+`[\s(]`) ||
+			is(`^\s+(?:(?:[\w]+\s*,\s*)*`+n+`(?:\s*,\s*[\w]+)*\s+[\w*\[(<]|`+n+`\()`) && regexp.MustCompile(`(?:^|[^\w])(?:struct|interface)\s*\{\s*$`).MatchString(outer(lines, at))
+	}
+	if is(`^\s*["']?`+n+`["']?\s*[:=](?:[^=]|$)`) || is(`^\s*(?:--|[.#@$])`+n+`(?:[^\w-]|$)`) || is(`[(,]\s*(?:mut\s+)?`+n+`\s*:`) {
+		return true
+	}
+	for _, m := range regexp.MustCompile(uni(`([\w]+)[>\]*&?]*\s+[*&]*`+n+`\s*(?:[=;,({\[):]|$)`)).FindAllStringSubmatch(l, -1) { // Type name
+		if !notTypes[m[1]] {
+			return true
+		}
+	}
+	return false
+}
+
+// notTypes are the words of C-like languages after which a name is used.
+var notTypes = map[string]bool{"return": true, "new": true, "throw": true, "else": true, "case": true, "in": true, "is": true, "as": true, "await": true, "yield": true, "delete": true,
+	"typeof": true, "instanceof": true, "goto": true, "using": true, "import": true, "package": true, "extends": true, "implements": true, "throws": true, "and": true, "or": true, "not": true, "echo": true}
 
 // bracket finds the bracket that pairs with the one at i, walking in the direction dir; -1 when there is none.
 func bracket(l string, i, dir int) int {
@@ -2729,10 +3108,10 @@ func privateThis(line, name string) bool {
 	}
 }
 
-// def answers a click on a name: decl when that line declares it or when no
-// declaration is found (the page then lists where the name is used), pkg (the
-// module) with no blocks when an import brings it from a package, otherwise
-// the blocks that declare it.
+// def answers a click on a name: decl only when that line declares it (the page
+// then lists where the name is used), pkg (the module) with no blocks when an
+// import brings it from a package, otherwise the blocks that declare it: for a
+// parameter its function, and none at all when no declaration is found.
 func (s *server) def(r *request, root string) map[string]any {
 	name := r.Text
 	if !defNameRe.MatchString(name) {
@@ -2818,7 +3197,7 @@ func (s *server) def(r *request, root string) map[string]any {
 			if b := declIn(cur, src, name, r.Line); b != nil {
 				return one(b)
 			}
-			return usages
+			return none("")
 		}
 	} else {
 		var via *binding
@@ -2832,6 +3211,20 @@ func (s *server) def(r *request, root string) map[string]any {
 			return usages
 		}
 		b := declIn(cur, src, name, r.Line)
+		if via == nil { // a parameter, unless a declaration nearer to the caret hides it
+			at := r.Line - 1
+			if p, from, to := paramAt(lines, at, name, kind); p >= 0 && (b == nil || b.line-1 <= p || b.line > r.Line || !inScope(lines, b.line-1, at)) {
+				if p == at || at >= from && at < to && ownLine(lines, at, name, kind) { // the second: a key in the type of the parameter
+					return usages
+				}
+				f := blockAt(cur, lines, from, "") // the whole function, the line of the name marked
+				if p-from >= len(f.lines) {
+					f = cutBlock(cur, lines, p, from, to)
+				}
+				f.line = p + 1
+				return map[string]any{"ok": true, "defs": []map[string]any{f.json()}}
+			}
+		}
 		if via != nil {
 			if b != nil && b.line > via.l1 && b.line <= r.Line && indent(lines[b.line-1]) > 0 && inScope(lines, b.line-1, r.Line-1) { // a local name that hides the import
 				return one(b)
@@ -2860,9 +3253,6 @@ func (s *server) def(r *request, root string) map[string]any {
 					}
 				}
 			}
-		}
-		if via == nil && isParam(lines, r.Line-1, name) {
-			return usages
 		}
 	}
 	// not led anywhere by an import: every declaration of the name in the folder, this file first
@@ -2901,7 +3291,10 @@ func (s *server) def(r *request, root string) map[string]any {
 		if pkg != "" {
 			return none(pkg)
 		}
-		return usages
+		if r.Qual == "" && ownLine(lines, r.Line-1, name, kind) {
+			return usages
+		}
+		return none("")
 	}
 	defs := make([]map[string]any, len(blocks))
 	for i, b := range blocks {

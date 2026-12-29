@@ -27,7 +27,7 @@ type defCase struct {
 	last string // the last line of the first block, trimmed
 	all  int
 	cut  bool
-	decl bool   // the answer is "this is a declaration: show the usages"
+	decl bool   // the answer is "this line declares the name: show the usages"
 	none bool   // no block at all
 	pkg  string // the answer names the package the name comes from
 }
@@ -165,7 +165,7 @@ func TestDefD72Small(t *testing.T) {
 		{name: "export const {f}", files: map[string]string{"a.ts": "export const { f, g } = obj\n", "b.ts": "import { f } from './a'\nf()\n"}, at: "b.ts", word: "f", line: 2, path: "a.ts", ln: 1},
 		{name: "let e, f", files: map[string]string{"a.js": "let e = 1, f = 2\nf + 1\n"}, at: "a.js", word: "f", line: 2, path: "a.js", ln: 1},
 		{name: "local shadows import", files: map[string]string{"lib.ts": "export const x = 1\n", "main.ts": "import { x } from './lib'\nfunction g() {\n  const x = 2\n  return x\n}\n"}, at: "main.ts", word: "x", line: 4, path: "main.ts", ln: 3},
-		{name: "./M is not m.ts", files: map[string]string{"m.ts": "export function foo() {}\n", "main.ts": "import { foo as bar } from './M'\nbar()\n"}, at: "main.ts", word: "bar", line: 2, decl: true},
+		{name: "./M is not m.ts", files: map[string]string{"m.ts": "export function foo() {}\n", "main.ts": "import { foo as bar } from './M'\nbar()\n"}, at: "main.ts", word: "bar", line: 2, none: true}, // D511: это использование, не объявление
 	})
 }
 
@@ -261,21 +261,21 @@ func TestDefD86Package(t *testing.T) {
 	runDef(t, []defCase{
 		{name: "lodash", files: map[string]string{"util.ts": "export function debounce() {}\n", "main.ts": "import { debounce } from 'lodash'\ndebounce()\n"}, at: "main.ts", word: "debounce", line: 2, pkg: "lodash"},
 		{name: "default from a package", files: map[string]string{"r.ts": "export function React() {}\n", "main.ts": "import React from 'react'\nReact\n"}, at: "main.ts", word: "React", line: 2, pkg: "react"},
-		{name: "other language", files: map[string]string{"a.js": "function foo() {}\n", "main.py": "x = \"foo\"\n"}, at: "main.py", word: "foo", line: 1, decl: true},
+		{name: "other language", files: map[string]string{"a.js": "function foo() {}\n", "main.py": "x = \"foo\"\n"}, at: "main.py", word: "foo", line: 1, none: true}, // D511: это использование, не объявление
 	})
 }
 
 func TestDefD66Members(t *testing.T) {
 	runDef(t, []defCase{
-		{name: "obj.field", files: map[string]string{"a.js": "const obj = { field: 1 }\nobj.field\n"}, at: "a.js", word: "field", qual: "obj", line: 2, decl: true},
+		{name: "obj.field", files: map[string]string{"a.js": "const obj = { field: 1 }\nobj.field\n"}, at: "a.js", word: "field", qual: "obj", line: 2, none: true}, // D511: это использование, не объявление
 		{name: "this.x", files: map[string]string{"a.js": "class A {\n  m() { return this.x }\n}\n", "b.js": "function x() {}\n"}, at: "a.js", word: "x", qual: "this", line: 2, none: true},
-		{name: "parameter", files: map[string]string{"a.js": "function f(field) {\n  return field\n}\n", "b.js": "export function field() {}\n"}, at: "a.js", word: "field", line: 2, decl: true},
+		{name: "parameter", files: map[string]string{"a.js": "function f(field) {\n  return field\n}\n", "b.js": "export function field() {}\n"}, at: "a.js", word: "field", line: 2, path: "a.js", ln: 1}, // D511: это использование, не объявление
 	})
 }
 
 func TestDefD73Unsaved(t *testing.T) {
 	runDef(t, []defCase{
-		{name: "disk line is not cut from the buffer", files: map[string]string{"a.js": "\n\nfunction foo() {}\n"}, at: "a.js", word: "foo", line: 1, src: "foo()\nconst a = 1\nconst b = 2\n", decl: true},
+		{name: "disk line is not cut from the buffer", files: map[string]string{"a.js": "\n\nfunction foo() {}\n"}, at: "a.js", word: "foo", line: 1, src: "foo()\nconst a = 1\nconst b = 2\n", none: true}, // D511: это использование, не объявление
 	})
 }
 
@@ -298,7 +298,7 @@ func TestDefReviewRegressions(t *testing.T) {
 	runDef(t, []defCase{
 		{name: "A call after ) in an arrow header line", files: map[string]string{"c.js": "$('tabs').addEventListener('mousedown', e => { if (e.altKey || e.button === 1) closeDoc(d); else show(d); });\n", "a.js": "function closeDoc(d) {\n}\n"}, at: "c.js", word: "closeDoc", line: 1, path: "a.js", ln: 1},
 		{name: "A call in a one-line function", files: map[string]string{"h.js": "function marksNow(d) { if (d === cur) queueDraw(); }\n", "q.js": "const queueDraw = () => {\n}\n"}, at: "h.js", word: "queueDraw", line: 1, path: "q.js", ln: 1},
-		{name: "A param of the outer function past a callback", files: map[string]string{"a.js": "function f(total) {\n  return run(total, (v) => {\n    return v\n  })\n}\n", "b.js": "function total() {}\n"}, at: "a.js", word: "total", line: 2, decl: true},
+		{name: "A param of the outer function past a callback", files: map[string]string{"a.js": "function f(total) {\n  return run(total, (v) => {\n    return v\n  })\n}\n", "b.js": "function total() {}\n"}, at: "a.js", word: "total", line: 2, path: "a.js", ln: 1}, // D511: это использование, не объявление
 		{name: "B top-level function before a nested let", files: map[string]string{"lang.js": "function memberMark(line, i, e) {\n  let k = e, call = false;\n}\n", "net.js": "function call(op, args) {\n}\n", "main.js": "call('x')\n"}, at: "main.js", word: "call", line: 1, path: "net.js", ln: 1},
 		{name: "1 monorepo package", files: map[string]string{"packages/ui/index.ts": "export function Button() {}\n", "app/main.ts": "import { Button } from '@org/ui'\nButton()\n"}, at: "app/main.ts", word: "Button", line: 2, path: "packages/ui/index.ts", ln: 1},
 		{name: "1 alias of a bundler", files: map[string]string{"src/x.ts": "export function make() {}\n", "src/main.ts": "import { make } from '@/x'\nmake()\n"}, at: "src/main.ts", word: "make", line: 2, path: "src/x.ts", ln: 1},
@@ -306,7 +306,7 @@ func TestDefReviewRegressions(t *testing.T) {
 		{name: "1 python src root", files: map[string]string{"src/pkg/mod.py": "def helper():\n    pass\n", "src/app/main.py": "from pkg.mod import helper\nhelper()\n", "a.py": "def helper():\n    pass\n"}, at: "src/app/main.py", word: "helper", line: 2, path: "src/pkg/mod.py", ln: 1},
 		{name: "2 local in a sibling function", files: map[string]string{"x.ts": "export const X = () => 1\n", "m.ts": "import { X } from './x'\nfunction a() {\n  const X = 1\n}\nfunction b() {\n  X()\n}\n"}, at: "m.ts", word: "X", line: 6, path: "x.ts", ln: 1},
 		{name: "2 local in the same function", files: map[string]string{"x.ts": "export const X = () => 1\n", "m.ts": "import { X } from './x'\nfunction b() {\n  const X = 1\n  X()\n}\n"}, at: "m.ts", word: "X", line: 4, path: "m.ts", ln: 3},
-		{name: "3 unicode word end", files: map[string]string{"a.js": "const имяДлинное = 1\n", "b.js": "имя\n"}, at: "b.js", word: "имя", line: 1, decl: true},
+		{name: "3 unicode word end", files: map[string]string{"a.js": "const имяДлинное = 1\n", "b.js": "имя\n"}, at: "b.js", word: "имя", line: 1, none: true}, // D511: это использование, не объявление
 		{name: "5 prose about a type", files: map[string]string{"a.ts": "// type of the event\nexport type Ev = string\nlet e: Ev\n"}, at: "a.ts", word: "Ev", line: 3, path: "a.ts", ln: 2, from: 1},
 		{name: "5 prose about a function", files: map[string]string{"a.py": "# function to parse\ndef parse():\n    pass\nparse()\n"}, at: "a.py", word: "parse", line: 4, path: "a.py", ln: 2, from: 1},
 		{name: "6 deep export * elsewhere", files: chain, at: "main.ts", word: "Foo", line: 2, path: "other.ts", ln: 1},
@@ -424,9 +424,9 @@ func TestDefD506Class(t *testing.T) {
 		{name: "private", files: map[string]string{"a.ts": "class A {\n  x = 1\n  #x = 2\n  u() { return this.#x }\n}\n"}, at: "a.ts", word: "x", line: 4, path: "a.ts", ln: 3},
 		{name: "private method, called twice", files: map[string]string{"a.ts": "class A {\n  u() { return this.#x() + this.#x() }\n  #x() {\n  }\n}\n"}, at: "a.ts", word: "x", line: 2, path: "a.ts", ln: 3},
 		{name: "private nowhere", files: with(other, "a.ts", "class A {\n  x = 1\n  u() { return this.#x }\n}\n"), at: "a.ts", word: "x", line: 3, none: true},
-		{name: "a parameter beside a private name", files: map[string]string{"a.ts": "class A {\n  #x = 2\n  u(x) {\n    this.#x = x\n  }\n}\n"}, at: "a.ts", word: "x", line: 4, decl: true},
+		{name: "a parameter beside a private name", files: map[string]string{"a.ts": "class A {\n  #x = 2\n  u(x) {\n    this.#x = x\n  }\n}\n"}, at: "a.ts", word: "x", line: 4, path: "a.ts", ln: 3}, // D511: это использование, не объявление
 		{name: "super.x as before", files: map[string]string{"a.ts": "class A extends B {\n  x() { super.x() }\n}\n", "b.ts": "class B {\n  x() {\n  }\n}\n"}, at: "a.ts", word: "x", qual: "super", line: 2, path: "b.ts", ln: 2},
-		{name: "another language as before", files: map[string]string{"A.java": "class A {\n  void m() { this.x(); }\n}\n"}, at: "A.java", word: "x", qual: "this", line: 2, decl: true},
+		{name: "another language as before", files: map[string]string{"A.java": "class A {\n  void m() { this.x(); }\n}\n"}, at: "A.java", word: "x", qual: "this", line: 2, none: true}, // D511: это использование, не объявление
 	})
 }
 
@@ -734,4 +734,89 @@ func TestDefD506LongLineTime(t *testing.T) {
 			t.Errorf("%s: took %v", name, d)
 		}
 	}
+}
+
+// D511: the list of usages is only for a click on the declaration; a use of a
+// name leads to its declaration, or says there is none.
+func TestDefD511Use(t *testing.T) {
+	const list, lost = "list", "none"
+	dts := "interface ISome {\n  a: string\n  foo(x: string): void\n}\ninterface IProps {}\n"
+	run := func(file, src string, clicks ...string) {
+		t.Helper()
+		for _, c := range clicks { // "line word -> answer", the answer: list, none or file:line
+			ask, want, _ := strings.Cut(c, " -> ")
+			var d defCase
+			d.name, d.at = file+" "+c+" in "+strings.SplitN(src, "\n", 2)[0], file
+			d.files = map[string]string{"g.d.ts": dts, "k.ts": "export const DEFAULT = 1\nexport const flag = 2\n", "b.go": "package a\n\ntype Opt struct {\n\tN int\n}\n", "p.py": "class IPy:\n    pass\n", file: src}
+			fmt.Sscanf(ask, "%d %s", &d.line, &d.word)
+			d.word, d.qual = strings.TrimPrefix(d.word, "this."), map[bool]string{true: "this"}[strings.HasPrefix(d.word, "this.")]
+			switch want {
+			case list:
+				d.decl = true
+			case lost:
+				d.none = true
+			default:
+				f, n, _ := strings.Cut(want, ":")
+				d.path = f
+				fmt.Sscanf(n, "%d", &d.ln)
+			}
+			runDef(t, []defCase{d})
+		}
+	}
+	// the case of the owner: a type of a .d.ts in the annotation of a parameter
+	run("a.ts", "const mergeProps = ({ state }: { state: ISome }, { dispatch }: IProps) => ({\n  a: state.a,\n  dispatch,\n})\n",
+		"1 ISome -> g.d.ts:1", "1 IProps -> g.d.ts:5", "1 state -> list", "1 mergeProps -> list", "2 state -> a.ts:1", "3 dispatch -> a.ts:1")
+	run("g.d.ts", dts, "1 ISome -> list", "2 a -> list", "3 foo -> list", "3 x -> list")
+	// 1: the type of the result of an arrow function
+	run("a.ts", "const m = (q: number): ISome => {\n  return q\n}\n", "1 ISome -> g.d.ts:1", "1 q -> list", "2 q -> a.ts:1")
+	run("a.ts", "const m = async (q: number): Promise<ISome> => {\n  return q\n}\n", "1 ISome -> g.d.ts:1", "2 q -> a.ts:1")
+	run("a.ts", "class A {\n  m(q: number): ISome {\n    return q\n  }\n}\n", "2 ISome -> g.d.ts:1", "2 q -> list", "3 q -> a.ts:2")
+	run("a.ts", "const m = zz => {\n  return zz\n}\n", "1 zz -> list", "2 zz -> a.ts:1")
+	run("a.ts", "function m(cb: (e: ISome) => void, w) {\n  cb(w)\n}\n", "1 ISome -> g.d.ts:1", "2 cb -> a.ts:1", "2 w -> a.ts:1")
+	// 2: default values and renamed keys
+	run("a.ts", "const m = (q = DEFAULT) => {\n  return q\n}\n", "1 DEFAULT -> k.ts:1", "2 q -> a.ts:1")
+	run("a.ts", "const m = ({ q = DEFAULT, r }: IProps) => {\n  return q\n}\n", "1 DEFAULT -> k.ts:1", "1 q -> list", "1 r -> list", "1 IProps -> g.d.ts:5")
+	run("a.ts", "const m = ({ zz, y: yy, k: { a = flag } }, w) => {\n  return zz + yy\n}\n", "1 zz -> list", "1 yy -> list", "1 y -> none", "1 w -> list", "1 a -> list", "1 flag -> k.ts:2", "2 yy -> a.ts:1")
+	run("a.ts", "function m<T extends ISome>(q: T) {\n  return q\n}\n", "1 ISome -> g.d.ts:1", "1 T -> none", "1 q -> list", "2 q -> a.ts:1")
+	run("a.ts", "const m = (q: INope) => {\n  return q\n}\n", "1 INope -> none")
+	// 3: a condition is not a header, a catch is
+	run("a.ts", "function m() {\n  if (flag) {\n    run(flag)\n  }\n  while (flag) {\n    run(flag)\n  }\n  switch (flag) {\n    case flag: run()\n  }\n  for (;flag;) {\n  }\n}\n",
+		"2 flag -> k.ts:2", "3 flag -> k.ts:2", "5 flag -> k.ts:2", "6 flag -> k.ts:2", "8 flag -> k.ts:2", "9 flag -> k.ts:2", "11 flag -> k.ts:2")
+	run("a.ts", "try {\n  a()\n} catch (err) {\n  log(err)\n}\n", "3 err -> list", "4 err -> a.ts:3")
+	// 4: const { … } with a type
+	run("a.ts", "const { a }: ISome = get()\n", "1 ISome -> g.d.ts:1", "1 a -> list")
+	run("a.ts", "const { a }: { a: ISome } = get()\n", "1 ISome -> g.d.ts:1", "1 a -> list")
+	run("a.ts", "interface IHere {}\nconst { a = DEFAULT, b }: IHere = get()\nuse(b)\n", "2 IHere -> a.ts:1", "2 DEFAULT -> k.ts:1", "2 b -> list", "3 b -> a.ts:2")
+	// 5: a declaration no pattern knows
+	run("a.ts", "class A {\n  cnt = 0\n  readonly tag: string\n  go(\n    n: number,\n  ): void {\n    use(n)\n  }\n}\n", "2 cnt -> list", "3 tag -> list", "4 go -> list", "5 n -> list", "7 n -> a.ts:5")
+	run("a.ts", "enum E {\n  Red = 1,\n  Blue,\n  Last\n}\nenum F { One, Two }\nlet v, u\nlost(1)\n", "2 Red -> list", "3 Blue -> list", "4 Last -> list", "6 Two -> list", "7 u -> list", "8 lost -> none")
+	// 7: a header over several lines
+	run("a.ts", "const m = ({\n  zz,\n  b: {\n    c,\n  },\n}: IProps) => {\n  return zz + c\n}\n", "2 zz -> list", "4 c -> list", "6 IProps -> g.d.ts:5", "7 zz -> a.ts:2", "7 c -> a.ts:4")
+	run("a.ts", "const m = ({\n  zz,\n}: {\n  zz: ISome\n}, {\n  yy,\n}: IProps): ISome => {\n  return zz + yy\n}\n", "2 zz -> list", "4 zz -> list", "4 ISome -> g.d.ts:1", "6 yy -> list", "7 ISome -> g.d.ts:1", "8 zz -> a.ts:2", "8 yy -> a.ts:6")
+	run("a.ts", "const {\n  zz,\n  q = DEFAULT,\n} = get()\nuse(zz)\nfunction f() {\n  return zz\n}\n", "2 zz -> list", "3 DEFAULT -> k.ts:1", "5 zz -> a.ts:2", "7 zz -> a.ts:2")
+	run("a.ts", "function f(dispatch) {\n  return {\n    dispatch,\n  }\n}\nrun({\n  dispatch,\n}, (x) => {\n  x()\n})\n", "3 dispatch -> a.ts:1", "7 dispatch -> none", "9 x -> a.ts:8")
+	// 8: the parameter and a const of the same name in another function
+	run("a.ts", "function p() {\n  const data = 1\n}\nfunction m(data) {\n  return data\n}\nfunction n(data) {\n  if (a) {\n    const data = 2\n    use(data)\n  }\n  return data\n}\n",
+		"2 data -> list", "4 data -> list", "5 data -> a.ts:4", "10 data -> a.ts:9", "12 data -> a.ts:7")
+	run("a.ts", "function m(data) {\n  return data\n}\nfunction p() {\n  const data = 1\n}\n", "1 data -> list", "2 data -> a.ts:1")
+	run("a.ts", "class A {\n  constructor() {\n    this.x = 1\n  }\n}\n", "3 this.x -> list")
+	// a use on the line of its declaration: the server is not told the column
+	run("a.ts", "const r = list.map(it => it.id)\n", "1 it -> list")
+	// Python and Go
+	run("a.py", "def m(q=flag, r: IPy = 1):\n    loc = q\n    for i, j in r:\n        use(loc)\n    return lost(q)\ndef n(\n    a,\n    b: IPy,\n):\n    return a\n",
+		"1 IPy -> p.py:1", "1 flag -> none", "1 r -> list", "2 loc -> list", "2 q -> a.py:1", "3 j -> list", "5 lost -> none", "7 a -> list", "8 IPy -> p.py:1", "10 a -> a.py:7")
+	run("a.go", "package a\n\nfunc (s *Srv) m(q *Opt, a, b int) (n int, err error) {\n\tv, ok := use(q)\n\tlost(b)\n\tdo(func(w *Opt) {\n\t\tw.x()\n\t})\n}\n",
+		"3 Opt -> b.go:3", "3 q -> list", "3 s -> list", "3 b -> list", "3 err -> list", "4 ok -> list", "4 q -> a.go:3", "5 b -> a.go:3", "5 lost -> none", "6 w -> list", "6 Opt -> b.go:3", "7 w -> a.go:6")
+	run("b.go", "package a\n\ntype Opt struct {\n\tN int\n}\n\ntype R interface {\n\tRead(p int) error\n}\n", "4 N -> list", "8 Read -> list")
+	run("A.java", "class A {\n  private String nm;\n  void go(int k) {\n    return lost;\n  }\n}\n", "2 nm -> list", "3 go -> list", "3 k -> list", "4 lost -> none")
+}
+
+// The card of a parameter shows its whole function, with the line of the name marked.
+func TestDefD511Card(t *testing.T) {
+	head := "const m = ({\n  zz,\n}: IProps) => {\n  return zz\n}\nnext()\n"
+	runDef(t, []defCase{
+		{name: "one line", files: map[string]string{"a.js": "function f(a) {\n  return a\n}\nnext()\n"}, at: "a.js", word: "a", line: 2, path: "a.js", ln: 1, from: 1, all: 3, last: "}"},
+		{name: "over lines", files: map[string]string{"a.ts": head}, at: "a.ts", word: "zz", line: 4, path: "a.ts", ln: 2, from: 1, all: 5, last: "}"},
+		{name: "catch", files: map[string]string{"a.js": "try {\n  a()\n} catch (err) {\n  log(err)\n}\nnext()\n"}, at: "a.js", word: "err", line: 4, path: "a.js", ln: 3, from: 3, all: 3, last: "}"},
+	})
 }

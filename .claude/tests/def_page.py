@@ -1,11 +1,14 @@
 # Go to definition on the page: names in any script, a name imported from a package, an ordinary name.
 #   python3 .claude/tests/def_page.py
+import json
 from beacon_test import *
 
 FILES = {'uni.js': 'const имя = 1;\nconsole.log(имя)\n',
          'pkg.js': "import { x } from 'left-pad';\nconsole.log(x);\n",
          'cls.ts': 'class A {\n  x() {\n    return 0;\n  }\n}\nclass B {\n  use() {\n    this.x(1);\n    this.nope();\n  }\n  x(\n    a: number,\n  ): number { return a; }\n}\n',
          'other.ts': 'export function x() {}\nexport function nope() {}\n',
+         'types.d.ts': 'interface ISome {\n  a: string\n}\ninterface IProps {\n  b: string\n}\n',
+         'props.ts': 'const mergeProps = ({ state }: { state: ISome }, { dispatch }: IProps) => ({\n  a: state.a,\n  dispatch,\n})\n',
          'plain.js': 'function plain() { return 1; }\nplain();\n'}
 
 def f12_at(pg, needle, nth=-1, shift=1):                                         # the caret inside the last (nth) occurrence of needle, then F12
@@ -61,6 +64,22 @@ with browser() as br:
     key(pg, 'Meta+Shift+f', .6); check('D506: Cmd+Shift+F from that window searches the name', ev(pg, "pkOn() && $('pkIn').value === 'nope'"), ev(pg, "$('pkIn').value")); key(pg, 'Escape')
     pg.evaluate("() => { const t = document.getElementById('ta'); t.focus(); const i = t.value.indexOf('x() {'); t.setSelectionRange(i, i); }"); key(pg, 'Meta+b', .6)
     check('D506: on the declaration of a method: where it is used', ev(pg, "pkOn() && $('pkIn').value === 'x' && $('df').hidden"), ev(pg, "[$('pkIn').value, $('df').hidden]")); key(pg, 'Escape')
+    # D511: a use leads to the declaration, also a type of another file with no import in the annotation of a parameter; the list is only for the declaration itself
+    def cmd_click(n, shift=1):
+        x, y = pg.evaluate("([n, s]) => { const i = ta.value.indexOf(n) + s, ln = lineAt(i), r = ta.getBoundingClientRect(); return [r.left + parseFloat(getComputedStyle(ta).paddingLeft) + (i - ta.value.lastIndexOf('\\n', i - 1) - .5) * CHW, r.top + (rowOf(ln) + .5) * LH]; }", [n, shift])
+        pg.keyboard.down('Meta'); pg.mouse.click(x, y); pg.keyboard.up('Meta'); time.sleep(.4)
+    STATE = "[$('df').hidden, $('dfPath').textContent, $('dfCode').textContent.slice(0, 80), pkOn()]"
+    def card(has, where): return waits(pg, "!$('df').hidden && $('dfCode').textContent.includes(%s) && $('dfPath').textContent.endsWith(%s)" % (json.dumps(has), json.dumps(where)), 'def card', 4) and ev(pg, '!pkOn()')
+    open_file(pg, 'props.ts')
+    cmd_click('ISome }', 2)
+    check('D511: Cmd+click on the type of a parameter opens its declaration, not the list', card('interface ISome', 'types.d.ts:1'), ev(pg, STATE)); key(pg, 'Escape')
+    for word, where in (('ISome', 'types.d.ts:1'), ('IProps', 'types.d.ts:4')):   # the second is past the right edge of the code, under the map: no click there
+        pg.evaluate("n => { const i = ta.value.indexOf(n) + 2; ta.focus(); ta.setSelectionRange(i, i); }", word); key(pg, 'Meta+b', .4)
+        check(f'D511: Cmd+B on the type {word} does the same', card('interface ' + word, where), ev(pg, STATE)); key(pg, 'Escape')
+    f12_at(pg, 'state.a', -1, 2)
+    check('D511: a parameter in the body: its function', card('const mergeProps', 'props.ts:1'), ev(pg, STATE)); key(pg, 'Escape')
+    open_file(pg, 'types.d.ts'); cmd_click('ISome', 2)
+    check('D511: Cmd+click on the declaration itself: where it is used', waits(pg, "pkOn() && $('pkIn').value === 'ISome' && $('df').hidden", 'the list', 4), ev(pg, STATE)); key(pg, 'Escape')
     check('no page errors', not pg.errs, pg.errs)
     pg.context.close(); stop(srv)
 done('def_page')
