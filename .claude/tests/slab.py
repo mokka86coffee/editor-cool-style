@@ -1,14 +1,14 @@
 # «Плита» at rest (D513, js/editor/slab.js, slab-draw.js): Alt+E opens it over the page and closes it, Esc closes it. As many cards as slabSplit has parts; the
 # keys never reach the code under it; what stands still is drawn once for a file and a size of the window; a frame is only its own dust. What it covers has no
 # frame and no running animation. A part opens where the mouse has come to rest, on its card or on its place on the slab, or by the arrows; its code comes up on one
-# height, the old one goes out smoothly; two clicks on a line go to it in the editor, one does nothing; selected code holds the part. Closed: no canvas, frame, timer or listener of it. A window over it keeps its own Esc; the light theme has the same dark view.
+# height, the old one goes out smoothly; two clicks on a line go to it in the editor, one does nothing; selected code holds the part. Alt+A puts the selected code into the pocket, with the file and the line; nothing selected — nothing. Closed: no canvas, frame, timer or listener of it. A window over it keeps its own Esc; the light theme has the same dark view.
 #   python3 .claude/tests/slab.py
 from beacon_test import *
 
 FIX = os.path.join(REPO, '.claude', 'tests', 'fixtures', 'slab')
 FILES = {n: open(os.path.join(FIX, n), encoding='utf-8').read() for n in ('NotePanel.tsx', 'TaskQueue.ts')}
 CLASS = 'export class Big {\n' + ''.join(f'  step{i}(x: number) {{\n' + ''.join(f'    const v{k} = x * {k} + this.step{(i + 1) % 60}(x);\n' for k in range(9)) + '  }\n\n' for i in range(60)) + '}\n'
-FILES |= {'big.ts': CLASS, 'main.go': 'package main\n\nimport "fmt"\n\nfunc one() {\n\tfmt.Println(1)\n}\n\nfunc two() {\n\tone()\n}\n', 'long.ts': 'function one(a: number) {\n  return a;\n}\n\nfunction huge(a: number) {\n' + ''.join(f'  const v{i} = one({i}); // some words to make the line long enough\n' for i in range(150)) + '}\n\nfunction two() {\n  return huge(2);\n}\n', 'notes.txt': 'one\ntwo\n', 'empty.ts': ''}
+FILES |= {'big.ts': CLASS, 'main.go': 'package main\n\nimport "fmt"\n\nfunc one() {\n\tfmt.Println(1)\n}\n\nfunc two() {\n\tone()\n}\n', 'long.ts': 'function one(a: number) {\n  return a;\n}\n\nfunction huge(a: number) {\n' + ''.join(f'  const v{i} = one({i}); // some words to make the line long enough\n' for i in range(150)) + '}\n\nfunction two() {\n  return huge(2);\n}\n', 'wrap.ts': 'function near(a: number) {\n  return a;\n}\n\nfunction far(a: number) {\n  const all = [' + ', '.join(f'near({i})' for i in range(40)) + '];\n  return all;\n}\n', 'notes.txt': 'one\ntwo\n', 'empty.ts': ''}
 # every requestAnimationFrame, by the name of what asked for it; every listener put on window or document and taken off, by the kind
 SPY = """(() => { window.__raf = {}; const r = window.requestAnimationFrame; window.requestAnimationFrame = f => { const n = f.name || '?'; __raf[n] = (__raf[n] || 0) + 1; return r.call(window, f); };
   window.__on = {}; for (const [k, d] of [['addEventListener', 1], ['removeEventListener', -1]]) { const f = EventTarget.prototype[k]; EventTarget.prototype[k] = function (t, ...a) { if (!this || this === window || this === document) __on[t] = (__on[t] || 0) + d; return f.call(this, t, ...a); }; } })()"""
@@ -38,6 +38,7 @@ with browser() as br:
     pg.set_viewport_size({'width': 1300, 'height': 820}); time.sleep(.8)
     check('another size of the window: drawn once more, for that size', ev(pg, "slabDraw.st.bases") == b + 1 and ev(pg, "document.querySelector('#sb .sb-all').width") == 1300, ev(pg, "slabDraw.st.bases"))
     pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.8); cards = ev(pg, "[...document.querySelectorAll('#sb .sb-card')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })")
+    y = ev(pg, "[[...document.querySelectorAll('#sb .sb-wing')].map(e => Math.round(e.getBoundingClientRect().top)), Math.min(...[...document.querySelectorAll('#sb .sb-card')].map(e => e.getBoundingClientRect().top)), innerHeight]"); check('the columns stand at the top, by the code', max(y[0]) < 230 and y[1] < 300, y)
     check('every card is in the window', all(l >= 0 and t >= 0 and r <= 1440 and bt <= 900 for l, t, r, bt in cards), cards[:3])
     # the windows over it
     pg.keyboard.press('Meta+p'); time.sleep(.3); check('the palette opens over it', ev(pg, "!$('pal').hidden && slabOn")); pg.keyboard.press('Escape'); time.sleep(.3)
@@ -135,7 +136,18 @@ with browser() as br:
     x1, y1 = row(59); pg.mouse.move(x + 1, y); pg.mouse.down(); pg.mouse.move(x + 90, y, steps=3); pg.mouse.move(x1 + 45, y1, steps=5); pg.mouse.up(); time.sleep(.2); t = ev(pg, "getSelection().toString()")
     check('the code is selected by the mouse, with no numbers of lines', [l.strip() for l in t.split('\n')][:2] == ['this.running++;', 'this.tell(id);'] and not any(str(n) in t for n in (57, 58, 59)), t)
     rest(*card('finish'), 1); a = pane(); rest(720, 890, 1); check('while it is selected the part neither changes nor closes', a == b and pane() == b and ev(pg, "getSelection().toString()") == t)
+    # Alt+A: the selected code into the pocket, as from the editor
+    pg.keyboard.press('Alt+a'); time.sleep(.3); c = ev(pg, "pocket.cards.map(c => [c.code, c.path, c.line])"); shown = ev(pg, "[...document.querySelectorAll('#pocket .pk-card pre')].map(e => e.textContent)")
+    check('Alt+A: a card with that code, no numbers, the file and the line in the file', len(c) == 1 and c[0][0].split('\n')[:2] == ['this.running++;', 'this.tell(id);'] and c[0][1:] == ['TaskQueue.ts', 57] and not any(str(n) in c[0][0] for n in (57, 58, 59)) and len(shown) == 1 and shown[0].strip() == c[0][0], [c, shown])
+    check('... the slab, the part and the selection stay, the file is as it was', ev(pg, "slabOn && !cur.dirty") and pane() == b and ev(pg, "getSelection().toString()") == t)
+    rest(*card('finish'), 1); check('... and the mouse does not change the part', pane() == b)
     pg.mouse.click(720, 890); rest(*card('finish')); check('a click takes the selection off, the mouse opens again', ev(pg, "getSelection().isCollapsed") and pane()['name'] == 'finish')
+    n = ev(pg, "pocket.cards.length"); a = pane(); pg.keyboard.press('Alt+a'); time.sleep(.2); check('Alt+A with nothing selected: no card, the slab and the part stay', ev(pg, "pocket.cards.length") == n and pane() == a and ev(pg, "slabOn"))
+    pg.keyboard.press('Meta+p'); time.sleep(.3); pg.keyboard.press('Alt+a'); time.sleep(.2); check('... with the palette over it too: no line of the hidden caret', ev(pg, "pocket.cards.length") == n and ev(pg, "slabOn")); pg.keyboard.press('Escape'); time.sleep(.3)
+    # two lines let go of below the code and beside it: still a card of the part's own lines
+    pg.mouse.move(720, 20); rest(*card('run')); x, y = row(67); pg.mouse.move(x + 1, y, steps=5); pg.mouse.down(); pg.mouse.move(x + 60, y + 60, steps=8); pg.mouse.up(); time.sleep(.2); t = ev(pg, "getSelection().toString()"); pg.keyboard.press('Alt+a'); time.sleep(.2)
+    c = ev(pg, "(c => [c.code, c.line, pocket.cards.length])(pocket.cards.at(-1))"); check('the mouse let go below the code: the card has what is selected', t.strip() and c[1] == 67 and c[2] == n + 1 and c[0].split() == t.split(), [t, c])
+    pg.mouse.click(720, 890); ev(pg, "pocketSet([])"); pg.mouse.move(720, 20); rest(*card('finish'))
     rest(720, 890, .3); a = pane(); time.sleep(.8); check('the mouse in an empty place: closed in .65 s, the cards as at rest', a and pane() is None and not ev(pg, "$('sb').classList.contains('open') || document.querySelector('#sb .sb-card.lit')"))
     time.sleep(.6); check('... and no canvas of it is kept', ev(pg, "[...document.querySelectorAll('#sb .sb-hot')].every(c => c.width === 0)"))
     # the arrows; the mouse stands in the empty place and does not close what they open
@@ -148,6 +160,18 @@ with browser() as br:
     # two clicks on a line
     rest(*card('run')); x, y = row(62); pg.mouse.move(x + 60, y, steps=6); pg.mouse.dblclick(x + 60, y); time.sleep(.3)
     check('two clicks on a line: the slab closes, the caret is on that line and seen, the code has the focus', ev(pg, OFF + " && document.activeElement === ta && lineAt(ta.selectionStart) === 61 && ta.selectionStart === ta.selectionEnd && getSelection().toString() === '' && rowOf(61) * LH >= edBody.scrollTop && rowOf(61) * LH < edBody.scrollTop + edBody.clientHeight"), ev(pg, "[slabOn, lineAt(ta.selectionStart), document.activeElement.id]"))
+    # ... with a folded block above that line; on the number; on the second half of a line that is carried over
+    AT = "n => slabOn ? 'open' : [lineAt(ta.selectionStart) + 1, rowOf(n - 1) * LH >= edBody.scrollTop && rowOf(n - 1) * LH < edBody.scrollTop + edBody.clientHeight]"
+    a = ev(pg, "(() => { const i = lineAt(ta.value.indexOf('cancel(')); if (!foldToggle(i)) return 0; draw(); return FOLD.list[0].n; })()"); opened(pg); rest(*card('run')); x, y = row(62); pg.mouse.move(x + 60, y, steps=6); pg.mouse.dblclick(x + 60, y); time.sleep(.3); r = pg.evaluate(AT, 62)
+    check('two clicks with a folded block above: that line of the file, seen, the block stays folded', a > 0 and r == [62, True] and ev(pg, "FOLD.list.length === 1 && rowOf(61) < 61"), [a, r]); ev(pg, "(foldAll(), draw())")
+    opened(pg); rest(*card('run')); x, y = row(60); pg.mouse.move(x + 60, y, steps=6); x = ev(pg, "document.querySelector('#sb .sb-pan.in .sb-row[data-n=\"60\"]').getBoundingClientRect().left + 50"); pg.mouse.move(x, y, steps=4); pg.mouse.dblclick(x, y); time.sleep(.3); r = pg.evaluate(AT, 60); check('two clicks on the number of a line: that line', r == [60, True], r)
+    open_file(pg, 'wrap.ts'); opened(pg); rest(*card('far')); q = ev(pg, "(r => [r.left, r.top, r.bottom, LH])(document.querySelector('#sb .sb-pan.in .sb-row[data-n=\"6\"] span').getBoundingClientRect())"); pg.mouse.move(q[0] + 80, q[2] - q[3] / 2, steps=6); pg.mouse.dblclick(q[0] + 80, q[2] - q[3] / 2); time.sleep(.3); r = pg.evaluate(AT, 6)
+    check('two clicks on the carried half of a long line: that line', q[2] - q[1] > q[3] * 1.5 and r == [6, True], [q, r])
+    # ten short stops on different cards, then Esc
+    open_file(pg, 'NotePanel.tsx'); opened(pg); xy = ev(pg, "[...document.querySelectorAll('#sb .sb-card')].slice(0, 10).map(e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })"); seen = set(); ev(pg, "window.__cv = [...document.querySelectorAll('#sb canvas')]")
+    for x, y in xy: rest(x, y, .22); seen.add(ev(pg, "slab.me.cur"))
+    r = ev(pg, "[document.querySelectorAll('#sb .sb-pan').length, slab.me.parts.length, document.querySelectorAll('#sb .sb-pan.in').length, document.querySelectorAll('#sb canvas').length]"); pg.keyboard.press('Escape'); time.sleep(.1)
+    check('ten short stops, then Esc: no canvas and no timer of it, no more blocks of code than parts', len(xy) == 10 and len(seen) >= 8 and r[0] <= r[1] and r[2] == 1 and r[3] == 6 and ev(pg, OFF + " && __cv.every(c => !c.width)"), [r, sorted(seen)]); time.sleep(1); check('... a second later too', ev(pg, OFF + " && __cv.every(c => !c.width)"))
     # long code: the wheel, over the card too; the name stands
     open_file(pg, 'long.ts'); opened(pg); rest(*card('huge')); a = pane(); h = ev(pg, "slabDraw.st.heats"); pg.mouse.wheel(0, 700); time.sleep(.5); b = pane(); check('long code: the wheel over its card scrolls it, the name stands, its threads follow', a and b and b['y'] < a['y'] - 300 and b['hy'] == a['hy'] and ev(pg, "slabDraw.st.heats") > h, [a, b])
     x, y = 720, 300; pg.mouse.move(x, y, steps=5); time.sleep(.3); pg.mouse.wheel(0, 200); time.sleep(.5); c = pane(); check('... and over the code', c['y'] < b['y'] - 100, [b, c]); check('long code comes down on the slab: it steps back', ev(pg, "$('sb').classList.contains('over')"))

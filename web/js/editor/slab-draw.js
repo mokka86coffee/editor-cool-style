@@ -6,7 +6,7 @@
 const slabDraw = (() => {
   const SX = 440, SZ = 320, CW = 292, CARDS = 790, COLUMN = 566;                             // half the slab's sides, a card's width in units of the camera; F over which the cards stop growing; the height of a column
   const SHARP = 1.5, INK = 2.5, BARS = 2.5, THREADS = 600;                                // the sharpest a canvas is, px of the slab's picture to a unit, the least step of a line that still has letters, threads at most
-  const COLUMNS = 'slab';                                                                    // where the columns stand while the cards are smaller than in the mockup: 'slab' — by the slab, they grow up; 'top' — their names as high as there, the cards go down from them
+  const COLUMNS = 'top';                                                                     // where the columns stand while the cards are smaller than in the mockup: 'slab' — by the slab, they grow up; 'top' — their names as high as there, the cards go down from them
   const COL = { c: '#6d8490', s: '#a9d99c', k: '#c9a2ff', t: '#f0cd8e', n: '#ffb983', f: '#9cc3ff', '': '#c4d2da' }, KIND = { c: 'c', s: 's', k: 'k', t: 't', t2: 't', n: 'n', u: 'n', f2: 'f', mc: 'f' };
   const GOLD = '255,170,88', PALE = '255,232,204', COLD = '150,208,255', ICE = '226,244,255';
   let W = 0, H = 0, F = 1, rows = 60, WING = [], PART = [], CV = null, DOT = null, FLY = [], DUST = [], lg = null, last = 0, OPEN = null, HG = null, side = 0;

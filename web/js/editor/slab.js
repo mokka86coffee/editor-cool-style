@@ -2,7 +2,7 @@
 // ---- «плита» (D513): the open file as cards of its parts round a glowing slab with its code, Alt+E (typing.js); Esc or Alt+E closes it. A view of its own over
 // the page (#sb): the editor under it does not change, and all it covers sleeps — slabOn (stage.js) stops the loops, html.sb-open (slab.css) hides and
 // pauses the layers. Closed, it has no frame, timer, canvas or listener on the page (those on #sb itself hear nothing then). A part opens where the mouse has come to rest, on its
-// card or on its place on the slab, or by the arrows; two clicks on a line of it go to that line in the editor. The parts come from slab-split.js, the drawing is slab-draw.js ----
+// card or on its place on the slab, or by the arrows; two clicks on a line of it go to that line in the editor, Alt+A puts its selected code into the pocket. The parts come from slab-split.js, the drawing is slab-draw.js ----
 const slab = (() => {
   const box = $('sb'), OVER = ', #oc, #wPos, #uiErr';                                        // with FX_WINDOWS (fx.js): what may lie over it, the keys are theirs then
   const TAG = { 'эффект': '#ff9d8a', 'state': '#a9d99c', 'ref': '#8fd0c8', 'memo': '#9cc3ff', 'функция': '#ffcf8a', 'хук': '#c9a2ff', 'флаг': '#c3cfd6', 'значение': '#c3cfd6', 'выход': '#ff9d8a', 'блок': '#9cc3ff' };
@@ -31,7 +31,7 @@ const slab = (() => {
   function pane(i) {                                                                         // its name and its code, made when it opens for the first time
     if (me.pans[i]) return me.pans[i];
     const p = me.parts[i], el = document.createElement('div'), kind = p.tag && p.tag !== 'return' ? p.tag + ', ' : p.el && p.sig ? (p.sig === 'иначе' ? 'иначе, ' : 'если ' + p.sig + ', ') : '';
-    const row = (l, k) => `<div class="sb-row" data-n="${p.a + k + 1}"><span style="--sb-in:${/^\s*/.exec(l)[0].replace(/\t/g, '    ').length + 2}">${slabDraw.toks(slabDraw.cut(l), me.code[0][p.a + k] || 0, me.code[1]).map(([t, c]) => c && t.trim() ? `<q class="sb-${c}">${esc(t)}</q>` : esc(t)).join('') || '<br>'}</span></div>`;
+    const row = (l, k) => `<div class="sb-row q" data-n="${p.a + k + 1}"><span style="--sb-in:${/^\s*/.exec(l)[0].replace(/\t/g, '    ').length + 2}">${slabDraw.toks(slabDraw.cut(l), me.code[0][p.a + k] || 0, me.code[1]).map(([t, c]) => c && t.trim() ? `<q class="sb-${c}">${esc(t)}</q>` : esc(t)).join('') || '<br>'}</span></div>`;
     el.className = 'sb-pan'; el.dataset.m = i; el.innerHTML = `<h2>${esc(p.name)}<small>${esc(kind)}${words(p.b - p.a + 1, 'строка', 'строки', 'строк')}: ${p.a + 1}–${p.b + 1}</small></h2><pre>${p.L.map(row).join('')}</pre>`;
     box.append(el); return me.pans[i] = el;
   }
@@ -72,6 +72,7 @@ const slab = (() => {
   box.addEventListener('wheel', e => { if (me.cur >= 0 && !e.target.closest('pre')) me.pans[me.cur].lastChild.scrollTop += e.deltaY; }, { passive: true });
   box.addEventListener('scroll', e => { if (me.cur < 0 || me.sc || e.target.parentNode !== me.pans[me.cur]) return; me.sc = requestAnimationFrame(() => { me.sc = 0; if (me.cur >= 0) heat('scroll'); }); }, true);
   box.addEventListener('transitionend', e => { if (e.target.matches('.sb-hot')) slabDraw.drop(e.target); });
+  const pocket = () => me.cur >= 0 && pocketPane(me.pans[me.cur], me.parts[me.cur].L, me.parts[me.cur].a + 1, cur.path);   // Alt+A (tools/pocket.js): the code selected in the open part; nothing selected — nothing
   function arrow(k) {                                                                        // up and down along the cards, left and right to the other column, the card on the same height
     const n = me.parts.length, c = +(k === 'ArrowRight'), top = p => p.Q[0][1], y = me.cur >= 0 ? top(me.parts[me.cur]) : 0, col = me.parts.filter(p => p.c === c); hush(); if (!n) return;
     if (k === 'ArrowDown') show((me.cur + 1) % n); else if (k === 'ArrowUp') show(me.cur < 0 ? n - 1 : (me.cur - 1 + n) % n); else if (col.length) show(col.reduce((a, p) => Math.abs(top(p) - y) < Math.abs(top(a) - y) ? p : a).i);
@@ -107,10 +108,9 @@ const slab = (() => {
     const over = covered(); if (deaf(e, over)) { e.preventDefault(); return true; }
     if (over) return false;
     if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); off(); return true; }
-    if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.code === 'KeyA') { e.preventDefault(); return true; }   // the pocket would take the line of the caret, which is not seen
     if (/^Arrow/.test(e.key) && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); arrow(e.key); return true; }
     return false;
   }
   drawAfter.push(() => { if (!slabOn || !cur) return; const f = faceNow(); if (ta.value !== me.text || f.ff !== me.face.ff || f.fw !== me.face.fw) build(); else if (f.size !== me.face.size) { me.face = f; if (me.cur >= 0) fit('size'); } });   // the file came anew from the disk, another font
-  return { on, off, key, wake, toggle: () => slabOn ? off() : on(), me };
+  return { on, off, key, wake, pocket, toggle: () => slabOn ? off() : on(), me };
 })();

@@ -61,10 +61,11 @@ function pocketLoad() {
 function pocketRoot() { pocket.seq++; pocket.loaded = false; pocket.cards = pocket.cards.filter(c => c.pin); pocketPaint(); }
 
 // Alt+A: with the definition window open (tools/def.js) the code selected in it, with the peek window open (tools/peek.js) the code selected in its
-// preview, else the editor's selection (nothing selected: the current line)
+// preview, with «плита» open (editor/slab.js) the code selected in its open part (nothing selected: nothing), else the editor's selection (nothing selected: the current line)
 function pocketPut() {
   if (!$('df').hidden) return pocketDef();
   if (pkOn() && pk.view !== 'over' && document.activeElement !== ta) { const h = pk.hits[pk.sel]; return h && pocketPane($('pkPrev'), pk.lines, pk.from, h.path); }
+  if (slabOn) return slab.pocket();
   if (pocketWait()) return;
   if (!cur) return flash('карман: нет открытого файла');
   const v = ta.value; let a = ta.selectionStart, b = ta.selectionEnd;
@@ -73,7 +74,7 @@ function pocketPut() {
 }
 // the definition shown now (df.defs[df.i]) into the pocket: the code selected in the window, or with all every line it shows (the paperclip). True: a card was made
 function pocketDef(all) { const b = df.defs[df.i]; return !!b && pocketPane($('dfCode'), b.lines, b.from, b.path, all) === true; }
-// the lines of a code window (box: the peek preview or the definition window) the selection touches, as the text of the file at path: each line from
+// the lines of a code window (box: the peek preview, the definition window or the open part of «плита») the selection touches, as the text of the file at path: each line from
 // its own element (.q, data-n its number), so the numbers (drawn by CSS) and the blank padding lines (data-n empty) stay out; a line is taken from
 // where the selection starts in it to where it ends; all: every line, no selection needed.
 // The text comes from the lines as read (lines, the first of them line from), not from the page: a line over 600 characters is shown cut with '…'
