@@ -17,7 +17,7 @@ const oc = { on: false, dir: '', gs: [], items: [], sel: -1, q: '', best: '', B:
 const OC_RING = 15, OC_GAP = 34, OC_M = 38;                                               // the ring's radius, the least step between rows, the window margin
 const ocCv = $('ocC'), ocLabs = $('ocLabs');
 const ocG = () => oc.gs[oc.gs.length - 1] || null;
-const ocLive = () => !still && vis && !gitOpen && !edFull && !document.hidden;           // the scene's loop runs: sway and grow
+const ocLive = () => !still && vis && !gitOpen && !edFull && !slabOn && !document.hidden;           // the scene's loop runs: sway and grow
 const ocMc = document.createElement('canvas').getContext('2d'), ocWid = new Map();        // label widths, measured once per text
 // the labels' fonts and letter spacing by kind (dir: a folder, grp: a group, file, n: the count): read from octo.css once, at the first opening
 const OC_FONT = {}, OC_LS = {};

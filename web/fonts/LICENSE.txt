@@ -8,6 +8,7 @@ DM Mono              SIL Open Font License 1.1, https://openfontlicense.org
 IBM Plex Mono        SIL Open Font License 1.1, https://openfontlicense.org
 JetBrains Mono       SIL Open Font License 1.1, https://openfontlicense.org
 Major Mono Display   SIL Open Font License 1.1, https://openfontlicense.org
+Manrope              SIL Open Font License 1.1, https://openfontlicense.org
 Martian Mono         SIL Open Font License 1.1, https://openfontlicense.org
 Oswald               SIL Open Font License 1.1, https://openfontlicense.org
 Share Tech Mono      SIL Open Font License 1.1, https://openfontlicense.org

@@ -49,7 +49,7 @@ function rpReveal() {                                                           
   if (y >= t && y1 <= t + h) return;
   rpList.scrollTop = y < t ? y - RC.AIR : y1 + RC.AIR - h; RC.st = rpList.scrollTop;           // the fan is painted in its place at once, not after the event of the scroll, which would cut off the light just started
 }
-const rpWant = () => !!(RAIL.mm && cur && RAIL.doc === cur && railLangOf(cur.path) && RAIL.list.length && !gitOpen && $('cm').hidden && !(dgOn && dgOn.items));
+const rpWant = () => !!(RAIL.mm && cur && RAIL.doc === cur && railLangOf(cur.path) && RAIL.list.length && !gitOpen && !slabOn && $('cm').hidden && !(dgOn && dgOn.items));
 function rpSync() {                                                                           // after each draw() and when what stood in its way has come or gone
   if (!rpWant()) return rpDown();
   if (!RP.shown && RP.list && RP.ih !== innerHeight) RP.list = null, RP.key = '';

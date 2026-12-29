@@ -197,6 +197,6 @@ function drawFrame(ms) {                                   // per frame: only th
   }
 }
 // one loop only, however many things ask for it: the scene sleeps off screen, under the git view, under the code area over the whole window, and with reduced motion
-let running = false, edFull = false;                                         // edFull: the code area covers the whole window (js/editor/height.js)
-function kick() { if (!running && !still && vis && !gitOpen && !edFull) { running = true; requestAnimationFrame(frame); } }
+let running = false, edFull = false, slabOn = false;                         // edFull: the code area covers the whole window (js/editor/height.js); slabOn: «плита» does (js/editor/slab.js), which has frames of its own
+function kick() { if (slabOn) return slab.wake(); if (!running && !still && vis && !gitOpen && !edFull) { running = true; requestAnimationFrame(frame); } }
 function frame(ms) { running = false; drawFrame(ms); kick(); }

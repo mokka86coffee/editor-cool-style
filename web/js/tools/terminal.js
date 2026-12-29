@@ -263,6 +263,7 @@ async function tmTab(back) {
 function termToggle(on, quiet) {
   if (on === undefined) on = !(tm.on && document.activeElement === tmIn);      // open → focus → close
   if (on && !quiet && toolStop(false, true)) return;   // quiet: the terminal of the last visit, opened while the page loads, before the socket
+  if (on && !quiet && slabOn) slab.off();                              // it lies under «плита», the keys would go to a field that is not seen
   if (on && edFull) setEdH(0);                                         // the code area over the whole window steps back to its first height
   tm.on = on; tmHear(tmEars, on); if (!on) tmLetGo(); tmEl.hidden = !on; if (on && (!tm.cwd || tm.zle !== false && (tm.dead || tm.asked !== ws))) tmCwd(true);   // the shell with its own line starts when the panel is shown
   if (tm.v) { tm.v.show(on); tmFit(); } hero.classList.toggle('term-on', on); $('termBtn').classList.toggle('on', on);

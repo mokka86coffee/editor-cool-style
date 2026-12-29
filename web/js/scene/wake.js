@@ -28,7 +28,7 @@ function wakeStep() {
   if (st && t > st.hold + 1700) { wakeSt = null; wakeNextAt = now + (WAKE_EVERY[0] + Math.random() * (WAKE_EVERY[1] - WAKE_EVERY[0])) * 1000; }
 }
 // nothing to see: git covers the scene, the code has been made tall and lies over the line, or the window is narrow (the hidden tab is every's own)
-function wakeSeen() { const off = gitOpen || edHi > 0 || narrow; if (wakeEl.hidden !== off) wakeEl.hidden = off; return !off; }
+function wakeSeen() { const off = gitOpen || slabOn || edHi > 0 || narrow; if (wakeEl.hidden !== off) wakeEl.hidden = off; return !off; }
 if (still) wakeEl.hidden = true;
 else addEventListener('DOMContentLoaded', () => {                                            // after every script: edHi and the scene's size are made later
   const run = every(85, wakeStep, wakeSeen); let t = 0;

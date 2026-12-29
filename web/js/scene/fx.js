@@ -23,7 +23,7 @@ const fx = { mode: [0, 1, 2].includes(+lsGet('beacon-fx', 0)) ? +lsGet('beacon-f
   pend: { n: 0, dust: 0, puff: false, wave: false }, live: false, drawn: false, last: 0, kd: null, act: performance.now(), timer: 0,
   idle: FX_IDLES.includes(+lsGet('beacon-fx-idle', 8)) ? +lsGet('beacon-fx-idle', 8) : FX_IDLE / 60e3, eatK: new Set(), eatT: 0, eatM: 0, mx: -1, my: -1, rgb: new Map(), draws: 0, waves: 0, puffs: 0, sparks: 0, dusts: 0, max: 0, leaves: 0 };
 const fxOn = () => !still && fx.mode < 2, fxSaverOn = () => !still && fx.mode === 0, fxIdleMs = () => { const w = window.__fxIdle; return typeof w === 'number' && w > 0 ? w : fx.idle * 60e3; };
-const fxFrames = () => !document.hidden && vis && !gitOpen && !still;                    // whether any frame can come: the scene's or our own
+const fxFrames = () => !document.hidden && vis && !gitOpen && !slabOn && !still;                    // whether any frame can come: the scene's or our own
 function fxCss(n) { return document.documentElement.style.getPropertyValue(n).trim() || getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
 function fxRGB(v) {                                                                         // any CSS colour as "r,g,b" for rgba(): the canvas normalises it
   let c = fx.rgb.get(v); if (c) return c;
@@ -135,7 +135,7 @@ function fxFrame(t, dt) {
 }
 // ---- the screensaver ----
 function fxBlocked() {
-  return document.hidden || !cur || !vis || gitOpen || tm.busy || cmBusy || [...docs.values()].some(d => d.lv && d.lv.busy) || [...document.querySelectorAll(FX_WINDOWS)].some(el => !el.hidden);
+  return document.hidden || !cur || !vis || gitOpen || slabOn || tm.busy || cmBusy || [...docs.values()].some(d => d.lv && d.lv.busy) || [...document.querySelectorAll(FX_WINDOWS)].some(el => !el.hidden);
 }
 function fxArm(ms) { fxMoveSync(); clearTimeout(fx.timer); fx.timer = fxSaverOn() ? setTimeout(fxIdleCheck, Math.max(20, ms == null ? fxIdleMs() : ms)) : 0; }
 function fxIdleCheck() {

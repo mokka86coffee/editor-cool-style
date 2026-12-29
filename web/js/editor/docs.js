@@ -18,6 +18,7 @@ const base = p => p.split('/').pop(), dirOf = p => p.includes('/') ? p.slice(0, 
 function unitOf(text) { if (/^\t/m.test(text)) return '\t'; const m = /^( +)\S/m.exec(text); return m && m[1].length < 4 ? ' '.repeat(m[1].length) : '    '; }
 function stash() { if (cur) { cur.text = ta.value; cur.sel = [ta.selectionStart, ta.selectionEnd]; cur.scroll = [Math.max(0, edBody.scrollTop - pkPad), edBody.scrollLeft]; } }
 function show(d) {
+  if (slabOn) slab.off();                                                                   // «плита» is a view of the file that was open
   if (pk.view === 'over') ovShow(false);                                                    // any show() ends the search over the code, the same file too: its room is gone before stash()
   stash(); cur = d; lang = langOf(d ? d.path : 'x.txt'); ta.value = d ? d.text : ''; ta.readOnly = !d;
   if (d) ta.setSelectionRange(d.sel[0], d.sel[1]);

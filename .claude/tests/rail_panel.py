@@ -94,7 +94,7 @@ with browser() as br:
     pg = page(br, srv.url); ready(pg); ev(pg, "setEdH(0)"); open_file(pg, 'few.ts'); open_file(pg, 'orders.ts'); at(pg, 11); v0 = text(pg)
     check('at rest: nothing of the tree on the page, no place kept for it', ev(pg, "!$('rail') && !$('railRain') && !document.documentElement.classList.contains('rail-on')"))
     f = ev(pg, "RC.draws"); time.sleep(.5); check('at rest: the fan is not painted', f == 0 and ev(pg, "RC.draws") == 0)
-    pg.keyboard.press('Alt+e'); time.sleep(.3); check('Alt+E is not the key of the tree: it stays closed, nothing typed', ev(pg, SHUT) and text(pg) == v0)
+    pg.keyboard.press('Alt+e'); time.sleep(.3); check('Alt+E is not the key of the tree: it stays closed, nothing typed', ev(pg, SHUT) and text(pg) == v0); ev(pg, 'slab.off()')   # it is «плита» (slab.py)
     pg.keyboard.press('Alt+s')
     if not check('Alt+S opens it, nothing typed', waits(pg, OPEN, 'the show') and text(pg) == v0): done('rail_panel')
     check('the rows are the blocks with their line numbers', ev(pg, f"JSON.stringify({ROWS}) === JSON.stringify({LIST})"), ev(pg, ROWS)[:6])
@@ -188,11 +188,11 @@ with browser() as br:
         for ln, name in ((201, 'getCompositeId'), (205, 'getBaseControlName'), (201, 'getCompositeId')):
             at(pg, ln, 17); ev(pg, "(edBody.scrollTop = 190 * LH, 0)"); time.sleep(.2); w = 'whole window' if size != '0' else 'normal view'
             POS = "[edBody.scrollTop, ta.selectionStart, ta.selectionEnd, document.activeElement === ta]"; p0 = ev(pg, POS)
-            ev(pg, SAF_E); time.sleep(.3); pe = ev(pg, POS); check(f'{w}, Option+E inside {name}: no tree, no accent, nothing moves', ev(pg, SHUT) and pe == p0 and text(pg) == v0, [p0, pe])
+            ev(pg, SAF_E); time.sleep(.2); ev(pg, 'slab.off()'); time.sleep(.2); pe = ev(pg, POS); check(f'{w}, Option+E inside {name}: no tree, no accent, nothing moves', ev(pg, SHUT) and pe == p0 and text(pg) == v0, [p0, pe])
             for by in ('Option+S', 'Alt+S'):
                 ev(pg, MAC_S); waits(pg, OPEN, 'the show'); time.sleep(.2)
                 got = ev(pg, f"[{CURROW}, RP.rows.every((e, i) => e.firstChild.textContent === RAIL.list[i].name && e.firstChild.scrollWidth <= Math.ceil(e.firstChild.getBoundingClientRect().width))]")
-                check(f'{w}, Option+S inside {name}: its whole name in the tree', got == [name, True], got); ev(pg, SAF_E); time.sleep(.2); p1 = ev(pg, POS); check('... Option+E leaves it open', ev(pg, OPEN))
+                check(f'{w}, Option+S inside {name}: its whole name in the tree', got == [name, True], got); ev(pg, SAF_E); time.sleep(.1); ev(pg, 'slab.off()'); time.sleep(.2); p1 = ev(pg, POS); check('... Option+E leaves it open', ev(pg, OPEN))
                 if by == 'Alt+S': pg.keyboard.press('Alt+s')
                 else: time.sleep(.1); ev(pg, MAC_S)
                 waits(pg, SHUT, 'closed'); time.sleep(.2); p2 = ev(pg, POS); check(f'... the code and the caret do not move, nor at the closing by {by}', p0 == p1 == p2 and p0[0] > 1000 and text(pg) == v0, [p0, p1, p2]); ev(pg, "(edBody.scrollTop = 190 * LH, 0)"); time.sleep(.1)

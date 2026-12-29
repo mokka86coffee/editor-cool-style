@@ -1,0 +1,25 @@
+/* «плита» (js/editor/slab.js, slab-draw.js), D513: a dark view of its own over the page, the same in a light theme; the numbers are the owner's mockup's.
+   Every size of a letter is a variable here; those of a card are before the camera (matrix3d) makes it smaller. */
+#sb { --sb-card-fs: 14.4px; --sb-tag-k: .8; --sb-sig-k: .8; --sb-num-k: .82; --sb-wing-fs: 20px; --sb-wing-lh: 27px; --sb-small-fs: 11px; --sb-small-lh: 16px;
+  --sb-ff: Manrope, system-ui, sans-serif; --sb-mono: var(--code-ff, monospace); --sb-mid: #9db0bc; --sb-a: 255,170,88; --sb-a2: 255,226,186;
+  position: fixed; inset: 0; z-index: 7; overflow: hidden; outline: none; color: #c6d2da; -webkit-font-smoothing: auto; user-select: none; -webkit-user-select: none;
+  background: radial-gradient(38% 46% at 80% 66%, rgba(92,132,172,.34), transparent 72%), radial-gradient(44% 40% at 16% 40%, rgba(150,82,28,.16), transparent 74%), linear-gradient(#030508, #070c13 62%, #0c131c); }
+#sb[hidden] { display: none; }
+#sb canvas { position: absolute; inset: auto; left: 0; top: 0; pointer-events: none; } #sb .sb-all { width: 100%; height: 100%; } #sb .sb-slab, .sb-card { transform-origin: 0 0; }
+.sb-card { --sb-b: min(var(--sb-card-fs), calc(var(--sb-h) * .594)); position: absolute; left: 0; top: 0; padding: 0 13px; color: #fff; display: flex; align-items: baseline; gap: 9px; white-space: nowrap; overflow: hidden; line-height: var(--sb-rl); }
+.sb-card b { font: 640 var(--sb-b)/var(--sb-rl) var(--sb-ff); text-shadow: 0 0 9px rgba(var(--sb-a2),.7), 0 0 24px rgba(var(--sb-a),.65); }
+.sb-card s { text-decoration: none; font: 600 calc(var(--sb-b) * var(--sb-tag-k))/var(--sb-rl) var(--sb-ff); color: var(--sb-kc, rgb(var(--sb-a))); }
+.sb-card i { font: 500 calc(var(--sb-b) * var(--sb-sig-k))/var(--sb-rl) var(--sb-mono); color: var(--sb-mid); }
+.sb-card u { position: absolute; right: 0; top: 0; padding: 0 11px 0 26px; text-decoration: none; font: 600 calc(var(--sb-b) * var(--sb-num-k))/var(--sb-rl) var(--sb-ff); color: var(--sb-mid); background: linear-gradient(90deg, transparent, rgba(8,13,19,.96) 40%); }
+.sb-card.tall { display: block; padding-top: 7px; } .sb-card.tall s { margin-right: 8px; } .sb-card.tall i { display: block; line-height: 18px; } .sb-card.tall u { padding-top: 7px; }
+.sb-card::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(120,160,200,.10), rgba(8,14,20,.40) 60%); border: 1px solid rgba(var(--sb-a),.24); }
+.sb-card::after { content: ""; position: absolute; left: 0; top: 0; width: 26%; height: 2px; background: linear-gradient(90deg, rgb(var(--sb-a2)), rgb(var(--sb-a)) 70%, transparent); }
+.sb-wing { position: absolute; left: 0; top: 0; font: 600 var(--sb-wing-fs)/var(--sb-wing-lh) var(--sb-ff); letter-spacing: -.01em; color: #fff; white-space: nowrap; pointer-events: none; text-shadow: 0 0 9px rgba(var(--sb-a2),.7), 0 0 26px rgba(var(--sb-a),.65); }
+.sb-wing small { display: block; font: 450 var(--sb-small-fs)/var(--sb-small-lh) var(--sb-ff); letter-spacing: 0; color: var(--sb-mid); text-shadow: none; }
+/* it is opaque: what lies under it is not painted and its endless animations stand still. By name — what may lie over it (the same list as the keys', slab.js) */
+html.sb-open .hero > :not(#sb, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #cm, #uiErr, #cmp),
+html.sb-open .hero > :not(#sb, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #cm, #uiErr, #cmp) *,
+html.sb-open .hero > :not(#sb, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #cm, #uiErr, #cmp)::before,
+html.sb-open .hero > :not(#sb, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #cm, #uiErr, #cmp)::after,
+html.sb-open .hero > :not(#sb, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #cm, #uiErr, #cmp) *::before,
+html.sb-open .hero > :not(#sb, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #cm, #uiErr, #cmp) *::after { visibility: hidden !important; animation-play-state: paused !important; }
