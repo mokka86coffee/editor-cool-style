@@ -12,7 +12,9 @@
      of the oval, p — the dot of the phrase (a branch from the ring to it), out: true — its place is not in view, no wires; ring = {x, y, r}; lane — x of the free lane where the wires go down.
      d[k] — the path data of the n wires of items[k], for the sparks. What belongs to items[k] is in <g data-i="k">. */
 const DG_RING = {};
-const DG_INK = { rgb: [5, 8, 13], a: .96, kept: {}, net: null };
+const DG_INK = { rgb: [5, 8, 13], a: .96, kept: {}, net: null,
+  /* the outline of the spot of the tree: [colour, strength on the torn edge, strength of the halo outside]. light — the layer is inverted (own.css), so white is a shade on the screen */
+  rim: { dark: [[205, 225, 235], .11, .05], light: [[255, 255, 255], .15, .07], blur: 5 } };
 const DG_ART = { rgb: { error: '255,118,92', warn: '255,206,84', ok: '95,224,181' }, ovals: new Map(), wires: ['', null] };
 /* a number 0..1 that is always the same for i: the picture does not change between two runs */
 function dgHash(i) { const q = Math.sin(i * 127.1) * 43758.5; return q - Math.floor(q); }
@@ -61,13 +63,26 @@ function dgOvalArt(w, sev, hot = false, i = 0) {
   DG_ART.ovals.set(key, art);
   return art;
 }
+function dgBlur(a, W, H, r) {                                                   // the mean over 2r + 1 points along and across, twice: a soft copy of a
+  const line = (a, W, H) => {                                                   // along the rows; the result lies on its side, so the next call goes along the columns
+    const b = new Float32Array(W * H), n = 2 * r + 1;
+    for (let j = 0; j < H; j++) {
+      const at = i => a[j * W + Math.min(W - 1, Math.max(0, i))]; let q = 0; for (let i = -r; i <= r; i++) q += at(i);
+      for (let i = 0; i < W; i++) { b[i * H + j] = q / n; q += at(i + r + 1) - at(i - r); }
+    }
+    return b;
+  };
+  for (let p = 0; p < 2; p++) a = line(line(a, W, H), H, W);
+  return a;
+}
 /* a dark ground under a text, a spot of ink with a torn edge: boxes — what stands on it, [left, top, right, bottom] in window px, all of them wholly dark; reach = {x, y, up} — how far
    the ink runs out of them to the sides, down, up; w, h — the window, the spot is cut by it. → {src, left, top, w, h} for one still node. Every point is dark up to a part of the
    reach, .25 … 1 of it, by a noise that is always the same for the same place; past the reach there is nothing, so no straight edge can show. Drawn once at half size. Two are kept, the last of each user: the black one of the
-   errors (no tone) and the one in the tone of the theme (the tree of functions, rail-panel.js): shown by turns, they do not push each other out */
+   errors (no tone) and the one in the tone of the theme (the tree of functions, rail-panel.js): shown by turns, they do not push each other out. Only that of the tree has an outline (DG_INK.rim), drawn into the same picture; the tone inside is as it was */
 function dgInkArt(boxes, reach, w, h, tone) {   // tone: its colour, or several, from the top of the window (h / 1.5) to the bottom
   const who = tone ? 'tone' : 'black'; tone = tone || [DG_INK.rgb];
-  const key = JSON.stringify([boxes, reach, w, h, tone]), old = DG_INK.kept[who]; if (old && old[0] === key) return old[1];
+  const rim = who === 'tone' ? DG_INK.rim[document.documentElement.hasAttribute('data-light') ? 'light' : 'dark'] : null;   // by who: tone is never empty here
+  const key = JSON.stringify([boxes, reach, w, h, tone, rim]), old = DG_INK.kept[who]; if (old && old[0] === key) return old[1];
   const net = DG_INK.net || (DG_INK.net = Float32Array.from({ length: 4096 }, (_, i) => dgHash(i + 11)));
   const noise = (x, y) => {
     const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), at = (p, q) => net[(q & 63) << 6 | p & 63];
@@ -76,18 +91,28 @@ function dgInkArt(boxes, reach, w, h, tone) {   // tone: its colour, or several,
   const left = Math.max(0, Math.min(...boxes.map(b => b[0])) - reach.x), top = Math.max(0, Math.min(...boxes.map(b => b[1])) - reach.up);
   const W = Math.ceil((Math.min(w, Math.max(...boxes.map(b => b[2])) + reach.x) - left) / 2), H = Math.ceil((Math.min(h, Math.max(...boxes.map(b => b[3])) + reach.y) - top) / 2);
   const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = W; c.height = H;
-  const img = g.createImageData(W, H), d = img.data;
+  const img = g.createImageData(W, H), d = img.data, S = rim && new Float32Array(W * H), F = rim && new Float32Array(W * H);   // S: how dark a point is, F: how much of the halo it may have
   const rows = Array.from({ length: H }, (_, j) => { const u = Math.min(1, (top + j * 2) / (h / 1.5)) * (tone.length - 1), n = Math.floor(u), a = tone[n], b = tone[n + 1] || a; return a.map((v, i) => Math.round(v + (b[i] - v) * (u - n))); });
   for (let j = 0, k = 0; j < H; j++) for (let i = 0; i < W; i++, k += 4) {
     const x = left + i * 2 + 1, y = top + j * 2 + 1; let far = 9;               // how far from the nearest box, in parts of the reach
     for (const b of boxes) far = Math.min(far, Math.hypot(Math.max(b[0] - x, x - b[2], 0) / reach.x, y < b[1] ? (b[1] - y) / reach.up : Math.max(y - b[3], 0) / reach.y));
     if (far >= 1) continue;
+    if (rim) F[k / 4] = Math.min(1, (1 - far) * 4);                             // the halo is gone before the end of the reach: no straight cut at the side of the picture
     let s = 1;
     if (far > 0) {
       const n = noise(x / 62, y / 62) * .46 + noise(x / 23 + 9, y / 23) * .27 + noise(x / 9, y / 9 + 7) * .17 + noise(x / 3.5 + 3, y / 3.5) * .1;
       s = Math.min(1, Math.max(0, (.25 + .75 * Math.min(1, Math.max(0, (n - .5) * 2 + .5)) - far) / .25)); s = s * s * (3 - 2 * s);
     }
+    if (rim) { S[k / 4] = s; continue; }
     d[k] = rows[j][0]; d[k + 1] = rows[j][1]; d[k + 2] = rows[j][2]; d[k + 3] = Math.round(s * DG_INK.a * 255);
+  }
+  if (rim) {
+    const [L, edge, halo] = rim, B = dgBlur(S, W, H, DG_INK.rim.blur);
+    for (let q = 0, k = 0; q < S.length; q++, k += 4) {
+      const s = S[q], e = 4 * s * (1 - s), v = 1 - (1 - edge * e * e) * (1 - halo * Math.min(1, 2 * B[q]) * (1 - s) * F[q]), a = s * DG_INK.a * (1 - v), z = v + a; if (z <= 0) continue;
+      const c = rows[Math.floor(q / W)]; for (let n = 0; n < 3; n++) d[k + n] = Math.round((L[n] * v + c[n] * a) / z);
+      d[k + 3] = Math.round(z * 255);
+    }
   }
   g.putImageData(img, 0, 0);
   return (DG_INK.kept[who] = [key, { src: c.toDataURL(), left, top, w: W * 2, h: H * 2 }])[1];
