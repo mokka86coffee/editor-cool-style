@@ -39,7 +39,7 @@ html[data-light] :is(#pal, #cm, #oc) { background: radial-gradient(70% 70% at 50
 html[data-light] #ses.ask { background: rgba(var(--lt-veil-far),.88); } html[data-light] #uiErr { background: rgba(var(--lt-veil-far),.5); }
 html[data-light] #rv { --teal: var(--lt-old); }   /* the lines that were stay teal beside the red ones that are: with one accent for both they looked the same */
 html[data-light] #fpsMeter { color: var(--lt-note) !important; }
-html[data-light] #cmp { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(var(--lt-card),.96); box-shadow: inset 0 0 0 1px rgba(var(--lt-line),.22); }
+html[data-light] #cmp { background: rgba(var(--lt-card),.96); box-shadow: inset 0 0 0 1px rgba(var(--lt-line),.22); }
 html[data-light] .hero > #ring.err:is(#ring) { filter: hue-rotate(-15deg) saturate(1.9) invert(1) hue-rotate(180deg); }   /* the error look (tabs-palette.css) under the same inversion: a brighter red than the accent */
 /* the accent is one, the red of the theme, where the dark themes have teal; every colour here is the one before the inversion */
 html[data-light] .hero > :is(.nav, #tag, .gitmark) { --teal: var(--hot); }
