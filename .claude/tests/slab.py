@@ -147,7 +147,19 @@ with browser() as br:
     # two lines let go of below the code and beside it: still a card of the part's own lines
     pg.mouse.move(720, 20); rest(*card('run')); x, y = row(67); pg.mouse.move(x + 1, y, steps=5); pg.mouse.down(); pg.mouse.move(x + 60, y + 60, steps=8); pg.mouse.up(); time.sleep(.2); t = ev(pg, "getSelection().toString()"); pg.keyboard.press('Alt+a'); time.sleep(.2)
     c = ev(pg, "(c => [c.code, c.line, pocket.cards.length])(pocket.cards.at(-1))"); check('the mouse let go below the code: the card has what is selected', t.strip() and c[1] == 67 and c[2] == n + 1 and c[0].split() == t.split(), [t, c])
-    pg.mouse.click(720, 890); ev(pg, "pocketSet([])"); pg.mouse.move(720, 20); rest(*card('finish'))
+    # a card of the pocket over the column is dragged aside: the card under it opens again
+    pg.mouse.click(720, 890); pg.mouse.move(720, 20); time.sleep(.9); BOX = "(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })(document.querySelector('#pocket .pk-card'))"
+    under = "(() => { const k = document.querySelector('#pocket').contains.bind($('pocket')); for (const e of document.querySelectorAll('#sb .sb-card')) { const r = e.getBoundingClientRect(); for (const f of [.5, .7, .85]) { const x = r.left + r.width * f, y = r.top + r.height / 2; if (k(document.elementFromPoint(x, y))) return [e.querySelector('b').textContent, x, y]; } } return null; })()"
+    u = ev(pg, under); check('a card of the pocket lies over a card of the column', u, ev(pg, BOX))
+    if u:
+        rest(u[1], u[2], 1); a = pane()
+        for _ in range(ev(pg, "pocket.cards.length")):   # each of them that is in the way
+            g = pg.evaluate("([x, y]) => { const e = document.elementFromPoint(x, y), c = e && e.closest('#pocket .pk-card'); if (!c) return null; const r = c.getBoundingClientRect(); return [r.left + 40, r.top + 9]; }", u[1:])
+            if not g: break
+            pg.mouse.move(*g); pg.mouse.down(); pg.mouse.move(g[0] - 200, g[1] + 200, steps=6); pg.mouse.move(420, 640, steps=6); pg.mouse.up(); time.sleep(.3)
+        clear = pg.evaluate("([x, y]) => !$('pocket').contains(document.elementFromPoint(x, y))", u[1:]); pg.mouse.move(720, 20); time.sleep(.3); rest(u[1], u[2]); b = pane()
+        check('it is dragged aside by the mouse, the card under it opens', a is None and clear and b and b['name'] == u[0] and ev(pg, "slabOn && pocket.cards.length > 0"), [u, a, clear, b])
+    ev(pg, "pocketSet([])"); pg.mouse.move(720, 20); rest(*card('finish'))
     rest(720, 890, .3); a = pane(); time.sleep(.8); check('the mouse in an empty place: closed in .65 s, the cards as at rest', a and pane() is None and not ev(pg, "$('sb').classList.contains('open') || document.querySelector('#sb .sb-card.lit')"))
     time.sleep(.6); check('... and no canvas of it is kept', ev(pg, "[...document.querySelectorAll('#sb .sb-hot')].every(c => c.width === 0)"))
     # the arrows; the mouse stands in the empty place and does not close what they open
@@ -176,6 +188,19 @@ with browser() as br:
     open_file(pg, 'long.ts'); opened(pg); rest(*card('huge')); a = pane(); h = ev(pg, "slabDraw.st.heats"); pg.mouse.wheel(0, 700); time.sleep(.5); b = pane(); check('long code: the wheel over its card scrolls it, the name stands, its threads follow', a and b and b['y'] < a['y'] - 300 and b['hy'] == a['hy'] and ev(pg, "slabDraw.st.heats") > h, [a, b])
     x, y = 720, 300; pg.mouse.move(x, y, steps=5); time.sleep(.3); pg.mouse.wheel(0, 200); time.sleep(.5); c = pane(); check('... and over the code', c['y'] < b['y'] - 100, [b, c]); check('long code comes down on the slab: it steps back', ev(pg, "$('sb').classList.contains('over')"))
     f = frames(pg); check('open: no frame but its own', set(f) == {'slabFrame'}, f); check('Esc closes the slab at once with a part open', closed(pg)); f = frames(pg); check('closed: no frame of it', 'slabFrame' not in f, f)
+    # an element deep in the markup: its code begins where that of any other part does; the colours are the mock-up's
+    open_file(pg, 'NotePanel.tsx'); opened(pg)
+    LEFT = "(() => { const s = document.querySelector('#sb .sb-pan.in .sb-row span'), w = document.createTreeWalker(s, 4); let n; while ((n = w.nextNode()) && !n.data.trim()); const r = document.createRange(), k = n.data.search(/\\S/); r.setStart(n, k); r.setEnd(n, k + 1); return Math.round(r.getBoundingClientRect().left - s.closest('.sb-pan').getBoundingClientRect().left); })()"
+    TONE = "t => { const w = document.createTreeWalker(document.querySelector('#sb .sb-pan.in pre'), 4); let n; while (n = w.nextNode()) if (n.data.trim() === t) return getComputedStyle(n.parentNode).color; return null; }"
+    def part(code): return pg.evaluate("c => { const p = slab.me.parts.find(p => p.L.some(l => l.includes(c))), e = document.querySelectorAll('#sb .sb-card')[slab.me.parts.indexOf(p)].getBoundingClientRect(); return [e.left + e.width / 2, e.top + e.height / 2]; }", code)
+    for w, h in ((839, 657), (1440, 900)):
+        pg.set_viewport_size({'width': w, 'height': h}); time.sleep(.6); pg.mouse.move(w / 2, 20); rest(*part('useEffect(')); a, x0 = pane(), ev(pg, LEFT); rest(*part('<article')); b, x1 = pane(), ev(pg, LEFT)
+        check(f'{w}×{h}: «article» is its own 11 lines, its code begins on the same left edge', b and b['name'] == 'article' and b['sub'] == '11 строк: 107–117' and x0 == x1, [a, b, x0, x1])
+    gold, violet, orange = 'rgb(240, 205, 142)', 'rgb(201, 162, 255)', 'rgb(255, 185, 131)'
+    got = {t: pg.evaluate(TONE, t) for t in ('<article', '<h4', '</h4', '<Button', '60')}; check('the name of a tag is gold with its bracket, a number orange', got == {'<article': gold, '<h4': gold, '</h4': gold, '<Button': gold, '60': orange}, got)
+    got = ev(pg, "slabDraw.toks('<b>text</b> <Foo.Bar x={a < b}>', 0, langOf('a.tsx')).filter(t => t[1] === 't').map(t => t[0])"); check('a closing tag right after a word, a name with a dot', got == ['<b', '</b', '<Foo.Bar'], got)
+    rest(*part('| null>')); got = pg.evaluate(TONE, 'null'); check('null is violet, as the words of the language', got == violet, got)
+    rest(*part('PAGE = ')); got = pg.evaluate(TONE, 'PAGE'); check('a name in capitals is gold', got == gold, got); closed(pg)
     # other files
     for name, least in (('TaskQueue.ts', 5), ('big.ts', 60), ('main.go', 3), ('notes.txt', 1)):
         open_file(pg, name); ok = opened(pg); r = ev(pg, "[document.querySelectorAll('#sb .sb-card').length, slabDraw.st.threads]"); check(f'{name}: opens, no more than 600 threads', ok and r[0] >= least and 0 < r[1] <= 600, r); closed(pg)

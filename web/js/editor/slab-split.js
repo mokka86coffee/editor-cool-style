@@ -4,7 +4,7 @@
 // a, b — its first and last line (from 0, inclusive); ids — the names it declares; kind — 'im' imports, 'fl' fields, 'props', 'file' or ''; d — how deep it is in the markup;
 // el — an element of the markup; self — its names are used through `this.` (Go: the receiver); own — the class or component it belongs to;
 // out — [part, line counted from the first line of this part] for each part it uses, inn — the parts that use it.
-// Every line that is not blank is in exactly one part. The order of the ways: slabClasses / slabComponent (TS, TSX) → slabRail (railParse) → slabWhole.
+// Every line that is not blank is in exactly one part, but for the closing lines after an element of the markup: they are in none. The order of the ways: slabClasses / slabComponent (TS, TSX) → slabRail (railParse) → slabWhole.
 const SLAB_CLASS = /^(?:export )?(?:default )?(?:abstract )?class (\w+)/, SLAB_COMP = /^(?:export )?(?:default )?(?:const|function) ([A-Z]\w*)/;
 const SLAB_MODS = '((?:(?:private|protected|public|static|readonly|async|get|set|override|abstract|declare)\\s+)*)';
 const SLAB_DECO = /^@[\w.]+(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?\s*/;
@@ -69,7 +69,7 @@ function slabLinks(L, parts, ext) {
 }
 
 // ---- every line gets a part ----
-// parts in the order of lines, without overlaps. Lines between them: closing brackets and tags go to the part above, comments and decorators to the part right below,
+// parts in the order of lines, without overlaps. Lines between them: closing brackets and tags go to the part above (after an element of the markup they close what is round it and are nobody's), comments and decorators to the part right below,
 // up to 3 other lines to a neighbour, more become a card of their own. share — how much of the file was in parts before that
 function slabCover(L, list) {
   list = list.slice().sort((p, q) => p.a - q.a || q.b - p.b);
@@ -78,7 +78,7 @@ function slabCover(L, list) {
   for (let k = 0; k <= parts.length; k++) {
     const prev = parts[k - 1], next = parts[k]; let x = prev ? prev.b + 1 : 0, y = next ? next.a - 1 : L.length - 1;
     const trim = () => { while (x <= y && !L[x].trim()) x++; while (y >= x && !L[y].trim()) y--; };
-    trim(); while (prev && x <= y && /^(?:<\/[\w.]*>|: null|[)}\]>;,\s])+$/.test(slabBare(L[x]).trim())) { prev.b = x++; trim(); }
+    trim(); while (prev && x <= y && /^(?:<\/[\w.]*>|: null|[)}\]>;,\s])+$/.test(slabBare(L[x]).trim())) { if (!prev.el) prev.b = x; x++; trim(); }
     while (next && y >= x && y === next.a - 1 && (slabNote(L[y]) || slabDeco(L[y]))) next.a = y--;
     trim();
     if (x <= y) {

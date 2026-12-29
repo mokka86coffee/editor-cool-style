@@ -1,6 +1,6 @@
 # «плита», step 1: slabSplit (web/js/editor/slab-split.js) on the samples of fixtures/slab and small examples, run in the page opened as a file (no server).
 #   python3 .claude/tests/slab_split.py
-# For every example: each line that is not blank is in exactly one part, the links lead to lines that exist and go both ways. Then the names of the parts, the links, the time on ~2000 lines.
+# For every example: each line that is not blank is in exactly one part (the closing lines round an element of the markup are in none), the links lead to lines that exist and go both ways. Then the names of the parts, the links, the time on ~2000 lines.
 import json, pathlib
 from beacon_test import *
 
@@ -167,10 +167,11 @@ RUN = """([path, text]) => { const w = slabSplit(text, path), all = w.flatMap(x 
   for (const p of all) { for (let i = p.a; i <= p.b; i++) n[i]++; for (const [q, k] of p.out) if (!q.inn.includes(p) || !(k >= 0 && k <= p.b - p.a) || q === p) bad.push(p.name + '>' + q.name);
     for (const q of p.inn) if (!q.out.some(o => o[0] === p)) bad.push(p.name + '<' + q.name);
     const keys = Object.keys(p).join(); if (keys !== 'tag,name,sig,kind,a,b,ids,d,el,self,own,out,inn') bad.push(keys); }
-  L.forEach((l, i) => { if (n[i] > 1 || (l.trim() && n[i] !== 1)) bad.push(`line ${i}: ${n[i]} parts`); });
+  const right = w[1].parts, first = Math.min(...right.filter(p => p.el).map(p => p.a)), shut = (l, i) => i > first && /^(?:<\/[\w.]*>|[)}\]>;,\s])+$/.test(slabBare(l).trim()), free = L.flatMap((l, i) => l.trim() && !n[i] ? [i] : []);
+  L.forEach((l, i) => { if (n[i] > 1 || (l.trim() && !n[i] && !shut(l, i))) bad.push(`line ${i}: ${n[i]} parts`); });
   const inside = w.map(x => x.parts.reduce((s, p) => s + p.out.filter(([q]) => x.parts.includes(q)).length, 0));
   return { wings: w.map(x => [x.name, x.small]), parts: w.map(x => x.parts.map(p => `${p.tag ? p.tag + ' ' : ''}${p.name} ${p.a}-${p.b}`)),
-    out: Object.fromEntries(all.map(p => [p.name, p.out.map(([q, k]) => q.name + ':' + k)])), cross: w[0].parts.some(p => p.out.concat(p.inn.map(q => [q])).some(([q]) => w[1].parts.includes(q))), inside, links: all.reduce((s, p) => s + p.out.length, 0), bad }; }"""
+    out: Object.fromEntries(all.map(p => [p.name, p.out.map(([q, k]) => q.name + ':' + k)])), cross: w[0].parts.some(p => p.out.concat(p.inn.map(q => [q])).some(([q]) => w[1].parts.includes(q))), inside, links: all.reduce((s, p) => s + p.out.length, 0), free, bad }; }"""
 with browser() as br:
     pg = page(br, pathlib.Path(REPO, 'web', 'index.html').as_uri())
     wait(pg, "typeof slabSplit === 'function'", 'slabSplit')
@@ -188,6 +189,9 @@ with browser() as br:
     check('component: logic on the left', all(x in side(0) and x not in side(1) for x in ['импорты', 'тип NotePanelProps', 'пропсы', 'хук useNotes', 'эффект keepPickedInView', 'функция pick']), r['parts'])
     check('component: markup on the right', all(x in side(1) and x not in side(0) for x in ['блок head', 'section', 'article']), r['parts'])
     check('component: exits, a block and elements on the right', [x.rsplit(' ', 1)[0] for x in r['parts'][1]][:4] == ['выход если error', 'выход если loading && !notes', 'блок head', 'section'], r['parts'][1])
+    check('component: the elements have their own lines only, as in the mock-up', r['parts'][1][-4:] == ['article 106-116', 'footer 119-122', 'footer 123-124', 'Spinner 126-126'], r['parts'][1])
+    check('component: the closing lines round them are in no part', r['free'] == [117, 118, 125, 127, 128, 129], r['free'])
+    check('elsewhere no line is left out', all(not x['free'] for n, x in R.items() if n not in ('component', 'component, noted', 'a tag being typed')), {n: x['free'] for n, x in R.items() if x['free']})
     check('component: markup uses logic', any(x.startswith('pick:') for x in r['out']['article']), r['out'])
     wings('one class', [['TaskQueue', 'src/TaskQueue.ts'], ['TaskQueue', 'продолжение, 5 карточек']])
     check('one class: the halves are linked', R['one class']['cross'], R['one class']['out'])

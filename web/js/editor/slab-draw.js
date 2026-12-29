@@ -7,7 +7,7 @@ const slabDraw = (() => {
   const SX = 440, SZ = 320, CW = 292, CARDS = 790, COLUMN = 566;                             // half the slab's sides, a card's width in units of the camera; F over which the cards stop growing; the height of a column
   const SHARP = 1.5, INK = 2.5, BARS = 2.5, THREADS = 600;                                // the sharpest a canvas is, px of the slab's picture to a unit, the least step of a line that still has letters, threads at most
   const COLUMNS = 'top';                                                                     // where the columns stand while the cards are smaller than in the mockup: 'slab' — by the slab, they grow up; 'top' — their names as high as there, the cards go down from them
-  const COL = { c: '#6d8490', s: '#a9d99c', k: '#c9a2ff', t: '#f0cd8e', n: '#ffb983', f: '#9cc3ff', '': '#c4d2da' }, KIND = { c: 'c', s: 's', k: 'k', t: 't', t2: 't', n: 'n', u: 'n', f2: 'f', mc: 'f' };
+  const COL = { c: '#6d8490', s: '#a9d99c', k: '#c9a2ff', t: '#f0cd8e', n: '#ffb983', f: '#9cc3ff', '': '#c4d2da' }, KIND = { c: 'c', s: 's', k: 'k', t: 't', t2: 't', n: 'n', u: 't', f2: 'f', mc: 'f' };
   const GOLD = '255,170,88', PALE = '255,232,204', COLD = '150,208,255', ICE = '226,244,255';
   let W = 0, H = 0, F = 1, rows = 60, WING = [], PART = [], CV = null, DOT = null, FLY = [], DUST = [], lg = null, last = 0, OPEN = null, HG = null, side = 0;
   const st = { bases: 0, dusts: 0, heats: 0 };                                                         // how many times each was drawn, for the tests
@@ -63,11 +63,16 @@ const slabDraw = (() => {
     const c = p.c, s = c ? 1 : -1, i = p.i * 131 + k * 3 + j, r = hs(i + 7), e = hs(i * 3 + 1), z = hs(i * 5 + 2), a = C(colX(c, c ? .12 + r * .86 : .88 - r * .86), 0, rowZ(p.pos + k)), o = j ? 0 : z * .8, b = at(p.Q, c ? o : 1 - o, .08 + (k + .5) / p.L.length * .84), up = (60 + e * 130) * H / 900;
     return [a, [a[0] - s * 20, a[1] - up * 1.2], [b[0] - s * (150 + z * 90), b[1] + (e - .3) * 46], b];
   }
-  function toks(line, state, lang) {                                                         // the pieces of a line as paint() colours them: [text, kind]
-    const out = [], up = []; let k = '';
+  // the pieces of a line as paint() colours them: [text, kind]; two things it does not tell apart are told here: the name of a tag (gold, with its `<` or `</`) and null, true, false (words of the language, not numbers)
+  function toks(line, state, lang) {
+    const out = [], up = []; let k = '', at = 0, tag = false;
     for (const m of paint(line, state, lang).matchAll(/<span class="([^"]*)"[^>]*>|<\/span>|([^<]+)/g)) {
       if (m[2] === undefined) { if (m[1] === undefined) k = up.pop() || ''; else { up.push(k); k = m[1].split(' ').map(x => KIND[x]).find(Boolean) || k; } continue; }
-      out.push([m[2].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&'), k]);
+      const t = m[2].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&'), word = /^[A-Za-z]/.test(t);
+      if (lang.jsx && word && k !== 's' && k !== 'c' && (line.slice(at - 2, at) === '</' || jsxTag(line, at))) { let s = ''; while (out.length && s[0] !== '<') s = out.pop()[0] + s; out.push([s + t, 't']); tag = true; }   // `<`, `/` and the name are one piece; jsxTag alone does not take `text</b>`
+      else if (tag && (t === '.' || (word && line[at - 1] === '.'))) out[out.length - 1][0] += t;   // <Foo.Bar
+      else { tag = false; out.push([t, k === 'n' && LIT.test(t) ? 'k' : k]); }
+      at += t.length;
     }
     return out;
   }
