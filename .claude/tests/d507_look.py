@@ -1,5 +1,6 @@
 # D507: the completion box (css/editor/complete.css) does not let the code under it through: the last row of a box with "more below" is the same
-# on the screen with code under it and without, also where the browser gives no blur; "more" is shown by the letters of the outer rows, not by a mask.
+# on the screen with code under it and without, also where the browser gives no blur. D510: no row but the picked one differs in brightness (no fading
+# of the outer rows), no mask.
 #   python3 .claude/tests/d507_look.py        (D507_SHOTS=<dir>: every theme, <theme>.png; «маяк» and «пыль» also scrolled, <theme>-mid.png, <theme>-end.png)
 import base64
 from beacon_test import *
@@ -16,7 +17,7 @@ def box(pg):
     ev(pg, "(() => { ta.focus(); const i = ta.value.indexOf('  call(') + 7; const e = ta.value.indexOf(')', i); ta.setSelectionRange(i, e); })()")
     if ev(pg, "ta.selectionStart !== ta.selectionEnd"): key(pg, 'Backspace')       # Escape keeps the box shut for this word: an empty place opens it anew
     for c in 'USERS': pg.keyboard.type(c); time.sleep(.03)
-    wait(pg, "CMP.open && CMP.items.length > 10 && CMP.el.classList.contains('more')", 'a box with more rows below', 25); pg.mouse.move(1400, 880); time.sleep(.7)
+    wait(pg, "CMP.open && CMP.items.length > 10", 'a box with more rows below', 25); pg.mouse.move(1400, 880); time.sleep(.7)
 def row(pg, n): return ev(pg, f"(() => {{ const r = CMP.el.querySelectorAll('.cp-i')[{n}].getBoundingClientRect(), b = CMP.el.getBoundingClientRect(); return {{ x: Math.ceil(b.left) + 1, y: Math.ceil(r.top), width: Math.floor(b.width) - 2, height: Math.floor({'b.bottom' if n == 7 else 'r.bottom'} - r.top) - 1 }}; }})()")
 def under(pg, n):                                                             # the largest difference of a channel in a row: code under the box / no code. The scene moves by itself: hidden for the two shots
     c = row(pg, n); ev(pg, "document.querySelectorAll('canvas').forEach(e => e.style.visibility = 'hidden')"); time.sleep(.2); a = pg.screenshot(clip=c)
@@ -54,12 +55,15 @@ if __name__ == '__main__':
                 check(f'«{t}», {note}: the code under the last row and the fifth does not show (≤ 6 of 255)', max(n) <= 6, n)
                 check(f'«{t}», {note}: nor the brightest code, under any row (≤ 12: the 6 % the ground lets through)', max(m) <= 12 and ev(pg, "CMP.open"), m); ev(pg, f"edBody.scrollTop = {top}"); time.sleep(.2)
         look('as is')
-        theme(pg, 0); box(pg); o = ops_of(pg)
-        check('at the top: the last row is the faintest, the first is whole, no mask', o == [1, 1, 1, .82, .82, .64, .64, .32] and masked(pg) == 'none', [o, masked(pg)])
-        down(pg, 9); o = ops_of(pg); check('in the middle: the first and the last fade, the picked one does not', ev(pg, "CMP.el.className").split().count('less') == 1 and o[0] == .64 and o[7] in (.32, 1) and 1 in o and masked(pg) == 'none', o)
-        down(pg, ev(pg, "CMP.items.length - 1 - CMP.i")); o = ops_of(pg); check('at the end: the first fades, the picked last one is whole', o[0] == .64 and o[7] == 1 and masked(pg) == 'none', o)
-        for _ in range(3): key(pg, 'ArrowUp', .06)
-        time.sleep(.35); o = ops_of(pg); check('at the end, nothing below: the last row is as in a short list', o[7] == .5, o)
+        def even(note):                                                       # D510: every row but the picked one has the same brightness
+            o = ops_of(pg); c = ev(pg, "[...new Set([...CMP.el.querySelectorAll('.cp-i:not(.on)')].map(e => getComputedStyle(e).color))]")
+            n = len(o); check(f'{note}: {n} rows, every one whole (opacity 1), one colour of letters, no mask', n >= 8 and o == [1] * n and len(c) == 1 and masked(pg) == 'none', [o, c, masked(pg)])
+        for t in ('маяк', 'пыль'):
+            theme(pg, T.index(t)); box(pg); even(f'«{t}», at the top')
+            down(pg, 9); time.sleep(.3); even(f'«{t}», scrolled to the middle')
+            down(pg, ev(pg, "CMP.items.length - 1 - CMP.i")); time.sleep(.3); even(f'«{t}», at the end')
+            for _ in range(3): key(pg, 'ArrowUp', .06)
+            time.sleep(.35); even(f'«{t}», at the end, the picked one not last')
         pg.add_style_tag(content=NOBLUR); look('no blur')
         check('console clean', not pg.errs, pg.errs)
     stop(srv); done('d507_look')
