@@ -32,6 +32,8 @@ const (
 	maxFolder   = 200   // declarations gathered from the whole folder
 	maxWindows  = 500   // places of a name looked at on one long line
 	maxReexport = 24    // files a chain of re-exports is followed through
+	maxParents  = 8     // classes looked through from this.name up
+	maxJsHead   = 80    // lines a class header, or the head of a member, may take
 	defTime     = 3 * time.Second
 )
 
@@ -61,6 +63,13 @@ var (
 	regexWords  = map[string]bool{"return": true, "typeof": true, "case": true, "in": true, "of": true, "delete": true, "void": true, "throw": true, "new": true, "else": true, "do": true, "instanceof": true, "yield": true, "await": true}
 	valueDeclRe = regexp.MustCompile(`^\s*(?:(?:export|declare|default|abstract)\s+)*(?:const|let|var|type|interface|class|enum)\b`) // not an overload: a value or a type of its own
 	stmtWordRe  = regexp.MustCompile(`^(?:export|declare|function|class|interface|type|enum|const|let|var|async|abstract|namespace|module|func|struct|def|fn|impl|trait)\b`)
+	leadNameRe  = regexp.MustCompile(`^[\p{L}_$][\p{L}\p{N}_$]*`)
+	mbrNameRe   = regexp.MustCompile(`^#?[\p{L}_$][\p{L}\p{N}_$]*`)
+	genMemberRe = regexp.MustCompile(`^\*\s*(?:#?[\p{L}_$][\p{L}\p{N}_$]*\s*[(<]|\[)`)
+	classGoesRe = regexp.MustCompile(`^(?:(?:extends|implements)(?:[^\w$]|$)|[<{])`)
+	classBaseRe = regexp.MustCompile(`(?:^|\s)extends\s+([\p{L}_$][\p{L}\p{N}_$]*)(?:\s*\.\s*([\p{L}_$][\p{L}\p{N}_$]*))?\s*(?:implements\s.*)?$`)
+	notMemberRe = regexp.MustCompile(`^\s*(?:(?:export|default|declare|abstract|async)\s+)*(?:const|let|var|function|class|type|interface|enum|namespace|module)[\s*]`)
+	memberMods  = map[string]bool{"declare": true, "public": true, "private": true, "protected": true, "static": true, "async": true, "readonly": true, "abstract": true, "override": true, "accessor": true, "get": true, "set": true}
 	nextContRe  = regexp.MustCompile(`^(?:extends|implements|instanceof|in|of|as|satisfies)(?:[^\w$]|$)`)
 )
 
@@ -1281,6 +1290,621 @@ func (d *defLook) folder(name, kind string) (blocks []*defBlock, more bool) {
 	return
 }
 
+// ---------- this.name: the member of the class around the caret, or of its parents ----------
+
+// jsMask blanks what is not code, byte for byte: comments and the text of
+// templates become spaces, strings and regular expressions zeros. The code in
+// the ${ } of a template stays. What it cannot pair on a line is left as it is.
+func jsMask(lines []string) []string {
+	const (
+		code = iota
+		comment
+		template
+		quoted // a string that goes on to the next line after a backslash
+	)
+	out := make([]string, len(lines))
+	mode, depth := code, 0
+	var tpl []int // the depth of braces at each ${ that is open
+	var last, prev, qc byte
+	word, ctlEnd := "", false
+	var ctl []bool // for each open "(": whether it follows if, while, for
+	for i, line := range lines {
+		var b []byte
+		fill := func(from, to int, c byte) {
+			if b == nil {
+				b = []byte(line)
+			}
+			for ; from < to; from++ {
+				b[from] = c
+			}
+		}
+		for j := 0; j < len(line); j++ {
+			c := line[j]
+			switch mode {
+			case quoted:
+				k := closeQuote(line, j-1, qc)
+				if k >= 0 || !strings.HasSuffix(line, `\`) {
+					mode = code
+				}
+				if k < 0 {
+					k = len(line) - 1
+				}
+				fill(j, k+1, '0')
+				j, last, word = k, '"', ""
+				continue
+			case comment:
+				k := strings.Index(line[j:], "*/")
+				if k < 0 {
+					fill(j, len(line), ' ')
+					j = len(line)
+				} else {
+					fill(j, j+k+2, ' ')
+					j, mode = j+k+1, code
+				}
+				continue
+			case template:
+				fill(j, j+1, ' ')
+				switch {
+				case c == '\\' && j+1 < len(line):
+					fill(j+1, j+2, ' ')
+					j++
+				case c == '`':
+					fill(j, j+1, '0')
+					mode, last, word = code, '"', ""
+				case c == '$' && j+1 < len(line) && line[j+1] == '{':
+					fill(j+1, j+2, ' ')
+					tpl, mode, last, word = append(tpl, depth), code, '(', ""
+					j++
+				}
+				continue
+			}
+			if c == ' ' || c == '\t' || c == '\r' {
+				continue
+			}
+			if c == '/' && j+1 < len(line) && line[j+1] == '/' {
+				fill(j, len(line), ' ')
+				break
+			}
+			if c == '/' && j+1 < len(line) && line[j+1] == '*' {
+				fill(j, j+2, ' ')
+				mode = comment
+				j++
+				continue
+			}
+			k := -1 // the last byte of a literal that starts here
+			switch {
+			case c == '"' || c == '\'':
+				if c == '\'' && j > 0 && wordByte(line[j-1]) && j+1 < len(line) && wordByte(line[j+1]) {
+					break // an apostrophe inside a word, as in the text of a JSX tag
+				}
+				if k = closeQuote(line, j, c); k < 0 && strings.HasSuffix(line, `\`) {
+					mode, qc, k = quoted, c, len(line)-1
+				}
+			case c == '`':
+				fill(j, j+1, '0')
+				mode = template
+				continue
+			case c == '/' && j+1 < len(line) && line[j+1] != '>' && line[j+1] != ' ' && line[j+1] != '=' &&
+				(strings.IndexByte("\x00(,=:[!&|?{;+-*%~^", last) >= 0 || regexWords[word] || last == '>' && prev == '=' || last == ')' && ctlEnd):
+				k = closeQuote(line, j, '/')
+			}
+			if k > 0 {
+				fill(j, k+1, '0')
+				j, prev, last, word = k, last, '"', ""
+				continue
+			}
+			if wordByte(c) {
+				k := j
+				for k < len(line) && wordByte(line[k]) {
+					k++
+				}
+				prev, last, word = last, 'a', line[j:k]
+				j = k - 1
+				continue
+			}
+			switch c {
+			case '(':
+				ctl = append(ctl, last == 'a' && ctlWords[word])
+			case ')':
+				ctlEnd = false
+				if n := len(ctl); n > 0 {
+					ctlEnd, ctl = ctl[n-1], ctl[:n-1]
+				}
+			case '{':
+				depth++
+			case '}':
+				if n := len(tpl); n > 0 && depth == tpl[n-1] {
+					fill(j, j+1, ' ')
+					tpl, mode = tpl[:n-1], template
+					continue
+				}
+				depth--
+			}
+			prev, last, word = last, c, ""
+		}
+		out[i] = line
+		if b != nil {
+			out[i] = string(b)
+		}
+	}
+	return out
+}
+
+// jsClass is a class of a file: its header, the brace that opens its body and its last line (lines from 0).
+type jsClass struct {
+	name, base, sub    string // class name extends base.sub
+	at, open, col, end int
+}
+
+// jsMember is a member of a class: the line of its name, and its first and last lines.
+type jsMember struct {
+	name          string
+	at, from, end int
+	call, body    bool   // a method; one with a body, not an overload
+	args          string // the parameters of the constructor, what is nested in them blanked
+	argsAt        int
+}
+
+// jsFile is a file as a lookup of a member sees it.
+type jsFile struct {
+	rel     string
+	lines   []string
+	mask    []string
+	classes []jsClass
+}
+
+func (d *defLook) jsFile(rel string) *jsFile {
+	src, ok := d.read(rel)
+	if !ok {
+		return nil
+	}
+	f := &jsFile{rel: rel, lines: strings.Split(src, "\n")}
+	f.mask = jsMask(f.lines)
+	f.findClasses(d.stop)
+	return f
+}
+
+// findClasses lists the classes of the file, in the order of the text.
+func (f *jsFile) findClasses(stop time.Time) {
+	opens := map[[2]int]int{}
+	for i, l := range f.mask {
+		for from := 0; ; {
+			k := strings.Index(l[from:], "class")
+			if k < 0 {
+				break
+			}
+			j := from + k
+			from = j + len("class")
+			if j > 0 && (wordByte(l[j-1]) || strings.IndexByte(".#-", l[j-1]) >= 0) || from < len(l) && wordByte(l[from]) {
+				continue
+			}
+			if c, ok := f.classHead(i, from); ok {
+				opens[[2]int{c.open, c.col}] = len(f.classes)
+				f.classes = append(f.classes, c)
+			}
+		}
+		if i&255 == 255 && time.Now().After(stop) {
+			return
+		}
+	}
+	if len(f.classes) == 0 {
+		return
+	}
+	var stack []int // for each open brace: its class, or -1
+	for i, l := range f.mask {
+		for j := 0; j < len(l); j++ {
+			switch l[j] {
+			case '{':
+				n, ok := opens[[2]int{i, j}]
+				if !ok {
+					n = -1
+				}
+				stack = append(stack, n)
+			case '}':
+				if n := len(stack); n > 0 {
+					if c := stack[n-1]; c >= 0 {
+						f.classes[c].end = i
+					}
+					stack = stack[:n-1]
+				}
+			}
+		}
+	}
+	for n := range f.classes { // a brace misread somewhere shifts the ends: the last line has to stand under the header, or the indentation decides
+		c := &f.classes[n]
+		in := indent(f.lines[c.at])
+		if c.end == c.open || c.end > c.open && indent(f.lines[c.end]) == in && strings.HasPrefix(strings.TrimSpace(f.mask[c.end]), "}") {
+			continue
+		}
+		c.end = c.open
+		for i := c.open + 1; i < len(f.lines); i++ {
+			if t := strings.TrimSpace(f.mask[i]); t != "" {
+				if indent(f.lines[i]) <= in {
+					if t[0] == '}' {
+						c.end = i
+					}
+					break
+				}
+				c.end = i
+			}
+			if i&255 == 255 && time.Now().After(stop) {
+				return
+			}
+		}
+	}
+}
+
+// classHead reads the header of a class from after the word "class" to the
+// brace of its body: a brace inside < > or ( ) belongs to a type.
+func (f *jsFile) classHead(at, col int) (c jsClass, ok bool) {
+	c = jsClass{at: at, end: -1}
+	rest := strings.TrimLeft(f.mask[at][col:], " \t")
+	if nm := leadNameRe.FindString(rest); nm != "extends" && nm != "implements" {
+		c.name, rest = nm, strings.TrimSpace(rest[len(nm):])
+	}
+	if rest == "" && c.name != "" { // "class name" at the end of a line may be prose: the next line has to go on with the header
+		for k := at + 1; k < len(f.mask) && k < at+maxJsHead && rest == ""; k++ {
+			rest = strings.TrimSpace(f.mask[k])
+		}
+		if rest != "{" && strings.HasPrefix(rest, "{") { // {value} after the text of a tag
+			return c, false
+		}
+	}
+	if !classGoesRe.MatchString(rest) || c.name == "" && rest[0] == '<' {
+		return c, false
+	}
+	var head strings.Builder
+	depth := 0
+	for k := at; k < len(f.mask) && k < at+maxJsHead; k, col = k+1, 0 {
+		l := f.mask[k]
+		for j := col; j < len(l); j++ {
+			switch ch := l[j]; {
+			case ch == '{' && depth == 0:
+				c.open, c.col = k, j
+				if m := classBaseRe.FindStringSubmatch(head.String()); m != nil {
+					c.base, c.sub = m[1], m[2]
+				}
+				return c, true
+			case ch == ';' && depth == 0:
+				return c, false
+			case strings.IndexByte("<([{", ch) >= 0:
+				if depth == 0 && ch != '<' {
+					head.WriteByte(ch) // extends mixin(Base): not a name
+				}
+				depth++
+			case ch == '>' && j > 0 && l[j-1] == '=':
+			case strings.IndexByte(">)]}", ch) >= 0:
+				if depth--; depth < 0 {
+					return c, false
+				}
+			case depth == 0:
+				head.WriteByte(ch)
+			}
+		}
+		head.WriteByte(' ')
+	}
+	return c, false
+}
+
+// members walks the body of a class from member to member; what is nested in them is stepped over.
+func (f *jsFile) members(c jsClass, stop time.Time) []jsMember {
+	var out, deep []jsMember
+	in := -1 // the indentation of the first member
+	for i := c.open + 1; i < c.end && !time.Now().After(stop); {
+		t := strings.TrimSpace(f.mask[i])
+		if t == "" || strings.IndexByte("});]", t[0]) >= 0 {
+			i++
+			continue
+		}
+		end := f.memberEnd(i, c.end-1)
+		if in < 0 {
+			in = indent(f.lines[i])
+		}
+		if m, ok := f.member(i, end); ok {
+			if indent(f.lines[i]) > in { // a line out of the row of members: either odd formatting or the inside of a member whose end was misread
+				deep = append(deep, m)
+			} else {
+				out = append(out, m)
+			}
+		}
+		i = end + 1
+	}
+	return append(out, deep...)
+}
+
+// memberEnd is the last line of the member that begins on line at, not past
+// the line to. stmtEnd takes "*gen()" and "[key]()" for the rest of the member
+// before them, and may run on after a misread bracket: a line in the row of
+// members that can only begin one ends the member before it.
+func (f *jsFile) memberEnd(at, to int) int {
+	end, _, ok := stmtEnd(f.lines, at, "js")
+	if !ok {
+		end, _ = indentEnd(f.lines, at)
+	}
+	end = max(at, min(end, to))
+	in, closed := indent(f.lines[at]), false
+	for k := at + 1; k <= end; k++ {
+		t := strings.TrimSpace(f.mask[k])
+		if t == "" {
+			continue
+		}
+		row := indent(f.lines[k]) == in
+		if row && (t[0] == '[' || genMemberRe.MatchString(t) || closed && (t[0] == '@' || t[0] == '#' || leadNameRe.MatchString(t))) {
+			return k - 1
+		}
+		closed = row && t[0] == '}' && (t == "}" || t == "};")
+	}
+	return end
+}
+
+// member reads the name of the member on the lines from…end, past its decorators and modifiers.
+func (f *jsFile) member(from, end int) (m jsMember, ok bool) {
+	s := strings.Join(f.mask[from:min(end+1, from+maxJsHead)], "\n")
+	skip := func(p int) int {
+		for p < len(s) && strings.IndexByte(" \t\r\n", s[p]) >= 0 {
+			p++
+		}
+		return p
+	}
+	p := skip(0)
+	for p < len(s) && s[p] == '@' {
+		for p++; p < len(s) && (wordByte(s[p]) || s[p] == '.'); p++ {
+		}
+		if p < len(s) && s[p] == '(' {
+			p = closeAt(s, p) + 1
+		}
+		p = skip(p)
+	}
+	for {
+		if p < len(s) && s[p] == '*' {
+			p = skip(p + 1)
+		}
+		n := len(mbrNameRe.FindString(s[p:]))
+		if n == 0 {
+			return m, false
+		}
+		q := skip(p + n)
+		if memberMods[s[p:p+n]] && q < len(s) && (s[q] == '*' || s[q] == '[' || mbrNameRe.MatchString(s[q:])) {
+			p = q
+			continue
+		}
+		if q < len(s) && strings.IndexByte("(<:=;?!}", s[q]) < 0 && !strings.Contains(s[p+n:q], "\n") {
+			return m, false
+		}
+		m = jsMember{name: s[p : p+n], at: from + strings.Count(s[:p], "\n"), from: from, end: end}
+		m.call = q < len(s) && (s[q] == '(' || s[q] == '<')
+		m.body = strings.HasSuffix(strings.TrimSpace(f.mask[end]), "}") // "x(): { a: number };" is a signature
+		if m.name == "constructor" && m.call && s[q] == '(' {
+			args, depth := []byte(s[q+1:closeAt(s, q)]), 0
+			for i, ch := range args {
+				if strings.IndexByte(")]}", ch) >= 0 {
+					depth--
+				}
+				if depth > 0 && ch != '\n' {
+					args[i] = ' '
+				}
+				if strings.IndexByte("([{", ch) >= 0 {
+					depth++
+				}
+			}
+			m.args, m.argsAt = string(args), from+strings.Count(s[:q], "\n")
+		}
+		return m, true
+	}
+}
+
+// closeAt is the place of the bracket that closes the one at s[at], or the end of s.
+func closeAt(s string, at int) int {
+	depth := 0
+	for i := at; i < len(s); i++ {
+		switch s[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			if depth--; depth == 0 {
+				return i
+			}
+		}
+	}
+	return len(s)
+}
+
+// block cuts out lines at…end with the comment and the decorators above them.
+func (f *jsFile) block(at, end int, name string) *defBlock {
+	b := cutBlock(f.rel, f.lines, at, blockStart(f.lines, at, "js"), end)
+	b.name = name
+	return b
+}
+
+// declared finds a member by name: a field, a method (of overloads the one
+// with the body), or a parameter of the constructor with a modifier.
+func (f *jsFile) declared(ms []jsMember, name string) *defBlock {
+	param := regexp.MustCompile(`(?:^|[,\s])(?:(?:public|private|protected|readonly|override)\s+)+(` + regexp.QuoteMeta(name) + `)\s*(?:[?:,=]|$)`)
+	var sig *jsMember
+	for i, m := range ms {
+		if m.name == name {
+			if !m.call || m.body {
+				return f.block(m.at, m.end, name)
+			}
+			if sig == nil {
+				sig = &ms[i]
+			}
+		}
+		if k := param.FindStringSubmatchIndex(m.args); k != nil {
+			at := m.argsAt + strings.Count(m.args[:k[2]], "\n")
+			if at == m.from { // on the line of the constructor: all of it
+				return f.block(at, m.end, name)
+			}
+			return f.block(at, at, name)
+		}
+	}
+	if sig != nil {
+		return f.block(sig.at, sig.end, name)
+	}
+	return nil
+}
+
+// assigned finds the first "this.name = " of a class: in its constructor, then
+// in the rest of it. The classes inside it have a this of their own.
+func (f *jsFile) assigned(c jsClass, ms []jsMember, name string) *defBlock {
+	re := regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])this\s*\.\s*` + regexp.QuoteMeta(name) + `\s*=(?:[^=>]|$)`)
+	own := func(i int) bool {
+		for _, o := range f.classes {
+			if o.at > c.at && o.end <= c.end && o.at <= i && i <= o.end {
+				return false
+			}
+		}
+		return true
+	}
+	look := func(from, end int) *defBlock {
+		for i := from; i <= end && i < len(f.mask); i++ {
+			if strings.Contains(f.mask[i], name) && re.MatchString(f.mask[i]) && own(i) {
+				return blockAt(f.rel, f.lines, i, "")
+			}
+		}
+		return nil
+	}
+	for _, m := range ms {
+		if m.name == "constructor" {
+			if b := look(m.from, m.end); b != nil {
+				return b
+			}
+		}
+	}
+	return look(c.open, c.end)
+}
+
+// around is the innermost class that holds line at, or nil.
+func (f *jsFile) around(at int) *jsClass {
+	var in *jsClass
+	for i := range f.classes {
+		if c := &f.classes[i]; c.at <= at && at <= c.end {
+			in = c
+		}
+	}
+	return in
+}
+
+// parent finds the class that c extends: in its file, or through an import. A
+// parent that comes from a package is answered with the name of the package.
+func (d *defLook) parent(f *jsFile, c *jsClass) (*jsFile, *jsClass, string) {
+	if c.base == "" {
+		return nil, nil, ""
+	}
+	if c.sub == "" {
+		var p *jsClass
+		for i := range f.classes { // the nearest above, or the first below
+			if o := &f.classes[i]; o.name == c.base && o.at != c.at && (p == nil || o.at < c.at) {
+				p = o
+			}
+		}
+		if p != nil {
+			return f, p, ""
+		}
+	}
+	for _, im := range imports(strings.Join(f.lines, "\n")) {
+		if im.local != c.base {
+			continue
+		}
+		if im.whole && im.orig == "*" && c.sub == "" || !im.whole && c.sub != "" {
+			return nil, nil, "" // a module is not a class, and a name inside an imported value is not followed
+		}
+		d.seen = map[string]bool{} // each step up is a question of its own
+		b := d.through(f.rel, im, c.sub, 0)
+		if b == nil {
+			if !strings.HasPrefix(im.spec, ".") && !strings.HasPrefix(im.spec, "/") && d.module(f.rel, im.spec) == "" {
+				return nil, nil, im.spec
+			}
+			return nil, nil, ""
+		}
+		g := d.jsFile(b.path)
+		if g == nil {
+			return nil, nil, ""
+		}
+		for i := range g.classes { // by name: the line may be that of an interface with the same name
+			if o := &g.classes[i]; b.name != "" && o.name == b.name {
+				return g, o, ""
+			}
+		}
+		for i := range g.classes { // export default class {, const Base = class {
+			if o := &g.classes[i]; o.at == b.line-1 {
+				return g, o, ""
+			}
+		}
+		return nil, nil, ""
+	}
+	return nil, nil, ""
+}
+
+// thisMember finds what this.name means on line at (from 0) of the asking
+// file: a member declared in the class around it or in a parent, and only when
+// none of them declares it, the first this.name = … in the same order. Not
+// found: nil, and the package a parent comes from, if one does.
+func (d *defLook) thisMember(at int, name string) (*defBlock, string) {
+	f := d.jsFile(d.cur)
+	if f == nil {
+		return nil, ""
+	}
+	c := f.around(at)
+	if c == nil { // an object, the options of a component: a method in this file that is not of a class
+		pick := -1
+		for _, i := range declLines(f.lines, name, "js", d.stop) {
+			if strings.Contains(f.mask[i], name) && !notMemberRe.MatchString(f.mask[i]) && f.around(i) == nil && (pick < 0 || i <= at) {
+				pick = i
+			}
+		}
+		if pick < 0 {
+			return nil, ""
+		}
+		return blockAt(d.cur, f.lines, pick, name), ""
+	}
+	type step struct {
+		f  *jsFile
+		c  *jsClass
+		ms []jsMember
+	}
+	var steps []step
+	pkg := ""
+	for n := 0; c != nil && n < maxParents; n++ {
+		ms := f.members(*c, d.stop)
+		if b := f.declared(ms, name); b != nil {
+			return b, ""
+		}
+		steps = append(steps, step{f, c, ms})
+		f, c, pkg = d.parent(f, c)
+	}
+	if name[0] != '#' { // a private name is always declared
+		for _, s := range steps {
+			if b := s.f.assigned(*s.c, s.ms, name); b != nil {
+				return b, ""
+			}
+		}
+	}
+	return nil, pkg
+}
+
+// privateThis tells whether every whole name on a line stands in this.#name:
+// the page sends no "this" for it, and does not say which of the names it is.
+func privateThis(line, name string) bool {
+	found := false
+	for at := 0; ; at += len(name) {
+		k := strings.Index(line[at:], name)
+		if k < 0 {
+			return found
+		}
+		at += k
+		b, _ := utf8.DecodeLastRuneInString(line[:at])
+		a, _ := utf8.DecodeRuneInString(line[at+len(name):])
+		if at > 0 && nameRune(b) || at+len(name) < len(line) && nameRune(a) {
+			continue
+		}
+		if !strings.HasSuffix(line[:at], "this.#") && !strings.HasSuffix(line[:at], "this?.#") {
+			return false
+		}
+		found = true
+	}
+}
+
 // def answers a click on a name: decl when that line declares it or when no
 // declaration is found (the page then lists where the name is used), pkg (the
 // module) with no blocks when an import brings it from a package, otherwise
@@ -1338,6 +1962,21 @@ func (s *server) def(r *request, root string) map[string]any {
 		}
 		return map[string]any{"ok": true, "defs": out}
 	}
+	if member := name; kind == "js" { // this.name: a member of the class around the caret or of its parents, and never a list of the folder
+		if r.Qual == "" && privateThis(here, name) {
+			member = "#" + name
+		}
+		if r.Qual == "this" || member != name {
+			b, from := d.thisMember(r.Line-1, member)
+			switch {
+			case b == nil:
+				return none(from)
+			case b.name == "" && b.path == cur && b.line == r.Line: // the caret is on the this.name = … that stands for the declaration
+				return usages
+			}
+			return one(b)
+		}
+	}
 	pkg := "" // the package an import names, answered only when the folder has no declaration
 	var ims []binding
 	if kind == "js" {
@@ -1351,7 +1990,7 @@ func (s *server) def(r *request, root string) map[string]any {
 				}
 			}
 		}
-		if r.Qual == "this" { // a member of this class: in this file or nowhere
+		if r.Qual == "this" { // other languages: in this file or nowhere
 			if b := declIn(cur, src, name, r.Line); b != nil {
 				return one(b)
 			}

@@ -60,6 +60,9 @@ func runDef(t *testing.T, cases []defCase) {
 			if c.decl && r["decl"] != true {
 				t.Errorf("want decl, got %d blocks %v", len(defs), first(defs))
 			}
+			if c.none && (r["decl"] == true || r["pkg"] != nil) {
+				t.Errorf("want \"not found\", got decl=%v pkg=%v", r["decl"], r["pkg"])
+			}
 			if c.none || c.decl || c.pkg != "" {
 				if len(defs) != 0 {
 					t.Errorf("want no blocks, got %v", first(defs))
@@ -162,7 +165,7 @@ func TestDefD72Small(t *testing.T) {
 		{name: "export const {f}", files: map[string]string{"a.ts": "export const { f, g } = obj\n", "b.ts": "import { f } from './a'\nf()\n"}, at: "b.ts", word: "f", line: 2, path: "a.ts", ln: 1},
 		{name: "let e, f", files: map[string]string{"a.js": "let e = 1, f = 2\nf + 1\n"}, at: "a.js", word: "f", line: 2, path: "a.js", ln: 1},
 		{name: "local shadows import", files: map[string]string{"lib.ts": "export const x = 1\n", "main.ts": "import { x } from './lib'\nfunction g() {\n  const x = 2\n  return x\n}\n"}, at: "main.ts", word: "x", line: 4, path: "main.ts", ln: 3},
-		{name: "./M is not m.ts", files: map[string]string{"m.ts": "export function foo() {}\n", "main.ts": "import { foo as bar } from './M'\nbar()\n"}, at: "main.ts", word: "bar", line: 2, none: true},
+		{name: "./M is not m.ts", files: map[string]string{"m.ts": "export function foo() {}\n", "main.ts": "import { foo as bar } from './M'\nbar()\n"}, at: "main.ts", word: "bar", line: 2, decl: true},
 	})
 }
 
@@ -265,7 +268,7 @@ func TestDefD86Package(t *testing.T) {
 func TestDefD66Members(t *testing.T) {
 	runDef(t, []defCase{
 		{name: "obj.field", files: map[string]string{"a.js": "const obj = { field: 1 }\nobj.field\n"}, at: "a.js", word: "field", qual: "obj", line: 2, decl: true},
-		{name: "this.x", files: map[string]string{"a.js": "class A {\n  m() { return this.x }\n}\n", "b.js": "function x() {}\n"}, at: "a.js", word: "x", qual: "this", line: 2, decl: true},
+		{name: "this.x", files: map[string]string{"a.js": "class A {\n  m() { return this.x }\n}\n", "b.js": "function x() {}\n"}, at: "a.js", word: "x", qual: "this", line: 2, none: true},
 		{name: "parameter", files: map[string]string{"a.js": "function f(field) {\n  return field\n}\n", "b.js": "export function field() {}\n"}, at: "a.js", word: "field", line: 2, decl: true},
 	})
 }
@@ -317,5 +320,169 @@ func TestDefLongLine(t *testing.T) {
 	runDef(t, []defCase{{name: "4 MB minified", files: map[string]string{"min.js": line, "b.js": "function e() {}\ne()\n"}, at: "b.js", word: "e", line: 2, path: "b.js", ln: 1}})
 	if d := time.Since(start); d > 2*time.Second {
 		t.Errorf("took %v", d)
+	}
+}
+
+// this.x in a class: the member of that class, whatever its form. The class A
+// before it and other.ts have an x of their own.
+func TestDefD506Forms(t *testing.T) {
+	var cases []defCase
+	for _, f := range []struct {
+		name, body string
+		ln, all    int // of the declaration inside body, from 1
+	}{
+		{"method", "x() {\n  return 1\n}", 1, 3},
+		{"async", "async x() {\n  return 1\n}", 1, 3},
+		{"getter", "get x() {\n  return 1\n}", 1, 3},
+		{"generic", "x<T>(a: T) {\n  return a\n}", 1, 3},
+		{"modifiers", "private static override async x() {\n  return 1\n}", 1, 3},
+		{"one line", "x() { return 1 }", 1, 1},
+		{"getter in one line", "get x() { return 1 }", 1, 1},
+		{"header over lines", "x(\n  a: string,\n): void {\n  a\n}", 1, 5},
+		{"callback parameter", "x(cb: () => void) {\n  cb()\n}", 1, 3},
+		{"generator", "*x() {\n  yield 1\n}", 1, 3},
+		{"arrow", "x = () => {\n  return 1\n}", 1, 3},
+		{"async arrow", "x = async (a: T) => {\n  return 1\n}", 1, 3},
+		{"arrow over lines", "private x = async (\n  a: T,\n  b: T,\n): Promise<void> => {\n  a\n};", 1, 6},
+		{"generic arrow", "x = async <K>(a: K) => {\n  a\n}", 1, 3},
+		{"call in a default", "x = (a, b = f(1)) => {\n  a\n}", 1, 3},
+		{"typed arrow", "x: F = () => {\n  1\n}", 1, 3},
+		{"wrapped arrow", "x = debounce(() => {\n  1\n}, 100)", 1, 3},
+		{"value on the next line", "x =\n  5", 1, 2},
+		{"field", "x: T;", 1, 1},
+		{"optional field", "protected readonly x?: T;", 1, 1},
+		{"definite field", "x!: T", 1, 1},
+		{"field with a value", "x = 5", 1, 1},
+		{"bare field", "x", 1, 1},
+		{"decorator", "@Input() x: T;", 1, 1},
+		{"decorator with brackets", "@Prop({ d: () => f(1) }) readonly x: T;", 1, 1},
+		{"decorator on its line", "@Input()\nx: T;", 2, 2},
+		{"constructor parameter", "constructor(private x: T) {\n  f()\n}", 1, 3},
+		{"constructor parameter over lines", "constructor(\n  a: T,\n  private readonly x: T,\n) {}", 3, 1},
+		{"not in the type of a parameter", "constructor(a: { readonly x: T }, public b: T) {}\nx = 1", 2, 1},
+		{"not in the body of the constructor", "constructor() {\n  const a = { x: 1 }\n  x()\n}\nx = 1", 5, 1},
+		{"overloads", "x(a: string): { a: number };\nx(a: number): void;\nx(a: any) {\n  return a\n}", 3, 3},
+		{"abstract", "abstract x(): void;", 1, 1},
+		{"object with the same key", "api = { x: () => 1 }\ny = {\n  x() {\n    return 1\n  },\n}\nx() {\n  return 1\n}", 7, 3},
+		{"const in a method above", "a() {\n  const x = 1\n  return x\n}\nx() {\n  return 1\n}", 5, 3},
+		{"in a comment", "/*\nx() {\n}\n*/\n// x = 1\nx() {\n  return 1\n}", 6, 0},
+		{"after a comment in the line", "/* c */ x = 1", 1, 1},
+		{"generator after a method", "a() {\n  return 1\n}\n*x() {\n  yield 1\n}\nb() {}", 4, 3},
+		{"method before a generator", "x() {\n  return 1\n}\n*b() {\n}\n[k]() {\n}", 1, 3},
+		{"after a computed name", "a: T\n[k]() {\n}\nx() {\n  return 1\n}", 4, 3},
+		{"brackets in literals", "a = '{('\nb = /[{(]/\nc = `}{ ${f({ a: `}` })} {\nx() {\n`\nd() { return \"}\" }\nx = 1", 7, 1},
+		{"a misread bracket", "a() {\n  return <p>:( {'}'}</p>\n}\nx() {\n  return 1\n}\nb() {\n  return 1\n}", 4, 3},
+		{"get and static as names", "get = 1\nstatic() {}\nx = 1", 3, 1},
+		{"private of the same name", "#x = 1\nx = 2", 2, 1},
+	} {
+		body := "  " + strings.ReplaceAll(f.body, "\n", "\n  ")
+		pre := "class A {\n  x() {\n    return 0\n  }\n}\nexport class B<T> {\n  use() {\n    this.x\n  }\n"
+		src := pre + body + "\n}\nclass C {\n  x() {\n    return 2\n  }\n}\n"
+		for _, at := range []string{"a.ts", "a.tsx"} {
+			cases = append(cases, defCase{name: f.name + " " + at, files: map[string]string{at: src, "other.ts": "export function x() {}\n"},
+				at: at, word: "x", qual: "this", line: 8, path: at, ln: 9 + f.ln, all: f.all, n: 1})
+		}
+	}
+	runDef(t, cases)
+}
+
+func TestDefD506Class(t *testing.T) {
+	use := "  use() {\n    this.x\n  }\n"
+	other := map[string]string{"other.ts": "export function x() {}\nclass Z {\n  x() {\n  }\n}\n"}
+	one := func(name, src string, line, ln int) defCase {
+		c := defCase{name: name, files: with(other, "a.tsx", src), at: "a.tsx", word: "x", qual: "this", line: line, path: "a.tsx", ln: ln, n: 1}
+		c.none = ln == 0
+		return c
+	}
+	runDef(t, []defCase{
+		one("nowhere", "class A {\n"+use+"}\n", 3, 0),
+		one("only in another class", "class A {\n"+use+"}\nclass B {\n  x() {\n  }\n}\n", 3, 0),
+		one("a brace of a type in the header", "class A extends React.Component<{\n  a: string\n}, State> {\n"+use+"  x = 1\n}\n", 5, 7),
+		one("an arrow in the header", "class A extends B<() => void, { a: 1 }> {\n"+use+"  x = 1\n}\n", 3, 5),
+		one("header over lines", "class A\n  extends B<T>\n  implements C\n{\n"+use+"  x = 1\n}\n", 6, 8),
+		one("prose is not a header", "class A {\n  r() {\n    return <p>\n      of the class name\n      {this.x}\n    </p>\n  }\n  x = 1\n}\n", 5, 8),
+		one("a class in a string", "const s = `\nclass Q {\n`\nclass A {\n"+use+"  x = 1\n}\n", 6, 8),
+		one("class expression", "const A = class {\n"+use+"  x = 1\n}\n", 3, 5),
+		one("nested: the inner one", "class A {\n  m() {\n    return class {\n      u() { this.x }\n      x = 2\n    }\n  }\n  x = 1\n}\n", 4, 5),
+		one("nested: the outer one", "class A {\n  m() {\n    return class {\n      x = 2\n    }\n  }\n  u() { this.x }\n  x = 1\n}\n", 7, 8),
+		one("an object inside the class", "class A {\n  api = { x: () => this.x() }\n  x() {\n    return 1\n  }\n}\n", 2, 3),
+		one("assigned in the constructor", "class A {\n  a() {\n    this.x = 2\n  }\n  constructor() {\n    if (this.x == 1 || this.x === 1) f()\n    this.x = 1\n  }\n"+use+"}\n", 10, 7),
+		one("assigned in a method", "class A {\n  a() {\n    this.x = 2\n  }\n"+use+"}\n", 6, 3),
+		one("assigned in a nested class only", "class A {\n  a() {\n    return class {\n      b() { this.x = 2 }\n    }\n  }\n"+use+"}\n", 9, 0),
+		one("a field goes before an assignment", "class A {\n  constructor() {\n    this.x = 1\n  }\n  x: number\n"+use+"}\n", 7, 5),
+		one("a parent's field goes before an assignment", "class P {\n  x = 0\n}\nclass A extends P {\n  constructor() {\n    this.x = 1\n  }\n"+use+"}\n", 9, 2),
+		{name: "on the assignment itself", files: map[string]string{"a.js": "class A {\n  constructor() {\n    this.x = 1\n  }\n}\n"}, at: "a.js", word: "x", qual: "this", line: 3, decl: true},
+		{name: "on the declaration", files: map[string]string{"a.ts": "class A {\n  x() {\n  }\n}\n"}, at: "a.ts", word: "x", line: 2, decl: true},
+		one("parent in the file", "class P {\n  x() {\n  }\n}\nclass Q {\n  x() {\n  }\n}\nclass A extends P {\n"+use+"}\n", 11, 2),
+		one("grandparent in one line", "class P {\n  x = 1\n}\nclass M extends P {}\nclass A extends M {\n"+use+"}\n", 7, 2),
+		one("mixin", "class P {\n  x = 1\n}\nclass A extends mix(P) {\n"+use+"}\n", 6, 0),
+		one("extends itself in a circle", "class P extends A {\n}\nclass A extends P {\n"+use+"}\n", 5, 0),
+		one("object without a class", "class Z {\n  x() {\n  }\n}\nconst o = {\n  x() {\n  },\n  z() { this.x() },\n}\n", 8, 6),
+		one("no class: not a const", "const x = 1\nfunction F() {\n  this.x\n}\n", 3, 0),
+		one("no class: not a member of one", "function F() {\n  this.x\n}\nclass Z {\n  x() {\n  }\n}\n", 2, 0),
+		{name: "unsaved text", files: map[string]string{"a.ts": "class A {\n}\n"}, src: "class A {\n" + use + "  x = 1\n}\n", at: "a.ts", word: "x", qual: "this", line: 3, path: "a.ts", ln: 5},
+		{name: "private", files: map[string]string{"a.ts": "class A {\n  x = 1\n  #x = 2\n  u() { return this.#x }\n}\n"}, at: "a.ts", word: "x", line: 4, path: "a.ts", ln: 3},
+		{name: "private method, called twice", files: map[string]string{"a.ts": "class A {\n  u() { return this.#x() + this.#x() }\n  #x() {\n  }\n}\n"}, at: "a.ts", word: "x", line: 2, path: "a.ts", ln: 3},
+		{name: "private nowhere", files: with(other, "a.ts", "class A {\n  x = 1\n  u() { return this.#x }\n}\n"), at: "a.ts", word: "x", line: 3, none: true},
+		{name: "a parameter beside a private name", files: map[string]string{"a.ts": "class A {\n  #x = 2\n  u(x) {\n    this.#x = x\n  }\n}\n"}, at: "a.ts", word: "x", line: 4, decl: true},
+		{name: "super.x as before", files: map[string]string{"a.ts": "class A extends B {\n  x() { super.x() }\n}\n", "b.ts": "class B {\n  x() {\n  }\n}\n"}, at: "a.ts", word: "x", qual: "super", line: 2, path: "b.ts", ln: 2},
+		{name: "another language as before", files: map[string]string{"A.java": "class A {\n  void m() { this.x(); }\n}\n"}, at: "A.java", word: "x", qual: "this", line: 2, decl: true},
+	})
+}
+
+func TestDefD506Import(t *testing.T) {
+	base := "export class Q {\n  x() {\n  }\n}\nexport class Base<T> {\n  x() {\n  }\n}\n"
+	use := " {\n  u() { this.x() }\n}\n"
+	c := func(name, imp, ext string, path string, ln int, kv ...string) defCase {
+		return defCase{name: name, files: with(map[string]string{"base.ts": base, "other.ts": "export function x() {}\n"}, append(kv, "a.ts", imp+"\nexport class A extends "+ext+use)...),
+			at: "a.ts", word: "x", qual: "this", line: 3, path: path, ln: ln, n: 1}
+	}
+	pkg := func(c defCase, name string) defCase { c.pkg = name; c.none = name == ""; return c }
+	runDef(t, []defCase{
+		c("named", "import { Base } from './base'", "Base<T>", "base.ts", 6),
+		c("renamed", "import { Base as P } from './base'", "P", "base.ts", 6),
+		c("namespace", "import * as b from './base'", "b.Base", "base.ts", 6),
+		c("export star", "import { Base } from './index'", "Base<T>", "base.ts", 6, "index.ts", "export * from './base'\n"),
+		c("default", "import P from './p'", "P", "p.ts", 5, "p.ts", "class Q {\n  x = 0\n}\nexport default class extends Q {\n  x = 1\n}\n"),
+		c("default by name", "import P from './p'", "P", "p.ts", 2, "p.ts", "class Base {\n  x = 1\n}\nexport default Base\n"),
+		c("class in a const", "import { P } from './p'", "P", "p.ts", 2, "p.ts", "export const P = class {\n  x = 1\n}\n"),
+		c("require", "const { P } = require('./p')", "P", "p.js", 2, "p.js", "class P {\n  x() {\n  }\n}\nmodule.exports = { P }\n"),
+		c("grandparent in a third file", "import { M } from './m'", "M", "base.ts", 6, "m.ts", "import { Base } from './base'\nexport class M extends Base<string> {}\n"),
+		c("grandparent through the same index", "import { M } from './index'", "M", "base.ts", 6, "index.ts", "export * from './m'\nexport * from './base'\n", "m.ts", "import { Base } from './index'\nexport class M extends Base<string> {}\n"),
+		c("interface of the same name above", "import { P } from './p'", "P", "p.ts", 5, "p.ts", "export interface P {\n  a: string\n}\nexport class P {\n  x = 1\n}\n"),
+		c("alias", "import { Base } from '@/base'", "Base", "src/base.ts", 6, "src/base.ts", base, "tsconfig.json", `{"compilerOptions":{"baseUrl":".","paths":{"@/*":["src/*"]}}}`),
+		c("assigned in the parent", "import { P } from './p'", "P", "p.js", 3, "p.js", "export class P {\n  constructor() {\n    this.x = 1\n  }\n}\n"),
+		pkg(c("the alias has the file, not the member", "import { P } from '@/p'", "P", "", 0, "src/p.ts", "export class P {\n}\n", "tsconfig.json", `{"compilerOptions":{"baseUrl":".","paths":{"@/*":["src/*"]}}}`), ""),
+		pkg(c("not in the parent", "import { P } from './p'", "P", "", 0, "p.ts", "export class P {\n}\n"), ""),
+		pkg(c("package", "import React from 'react'", "React.Component<{ a: string }>", "", 0), "react"),
+		pkg(c("package behind a parent", "import { M } from './m'", "M", "", 0, "m.ts", "import { E } from 'events'\nexport class M extends E {\n}\n"), "events"),
+		{name: "assigned beside a package", files: map[string]string{"a.js": "import E from 'events'\nclass A extends E {\n  constructor() {\n    this.x = 1\n  }\n  u() { this.x }\n}\n"}, at: "a.js", word: "x", qual: "this", line: 6, path: "a.js", ln: 4},
+	})
+}
+
+func TestDefD506Time(t *testing.T) {
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	os.WriteFile(filepath.Join(root, "a.ts"), []byte("x\n"), 0o644)
+	ask := func(src string, line int) (map[string]any, time.Duration) {
+		t0 := time.Now()
+		r := (&server{}).def(&request{Path: "a.ts", Text: "x", Qual: "this", Line: line, Src: src}, root)
+		return r, time.Since(t0)
+	}
+	for name, src := range map[string]string{
+		"headers":         strings.Repeat("class A {\n", 250000),
+		"headers, deeper": strings.Repeat("class A {\n class B {\n  class C {\n", 80000),
+		"open brackets":   "class A {\n" + strings.Repeat("  foo(\n", 250000),
+	} {
+		if _, d := ask(src, 2); d > 4*time.Second {
+			t.Errorf("%s: took %v", name, d)
+		}
+	}
+	for _, n := range []int{3000, 15000} {
+		src := "class A {\n  use() { this.x() }\n" + strings.Repeat("  m = async (a: string) => {\n    const s = `v ${a}`\n    if (a) { return f({ s }) }\n    return 'x'\n  }\n", n/5) + "  x() {\n  }\n}\n"
+		r, d := ask(src, 2)
+		if defs, _ := r["defs"].([]map[string]any); len(defs) != 1 {
+			t.Errorf("%d lines: not found", n)
+		}
+		t.Logf("this.x in a class of %d lines: %v", n, d)
 	}
 }

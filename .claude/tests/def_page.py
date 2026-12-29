@@ -4,6 +4,8 @@ from beacon_test import *
 
 FILES = {'uni.js': 'const имя = 1;\nconsole.log(имя)\n',
          'pkg.js': "import { x } from 'left-pad';\nconsole.log(x);\n",
+         'cls.ts': 'class A {\n  x() {\n    return 0;\n  }\n}\nclass B {\n  use() {\n    this.x(1);\n    this.nope();\n  }\n  x(\n    a: number,\n  ): number { return a; }\n}\n',
+         'other.ts': 'export function x() {}\nexport function nope() {}\n',
          'plain.js': 'function plain() { return 1; }\nplain();\n'}
 
 def f12_at(pg, needle, nth=-1, shift=1):                                         # the caret inside the last (nth) occurrence of needle, then F12
@@ -51,6 +53,14 @@ with browser() as br:
     key(pg, 'Escape'); pg.evaluate("() => { const t = document.getElementById('ta'), i = t.value.indexOf('plain'); t.focus(); t.setSelectionRange(i, i + 3); }"); key(pg, 'Meta+b', .6)
     check('D504: a part of the declared name selected: the places of the whole name', ev(pg, "pkOn() && $('pkIn').value === 'plain'"), ev(pg, "$('pkIn').value")); key(pg, 'Escape')
     sel(0, 7); key(pg, 'Meta+b', .6); check('D504: a selection wider than a name asks nothing', ev(pg, "$('df').hidden && !pkOn()"))
+    # D506: this.name is a member of the class around the caret; no list of the project for it
+    open_file(pg, 'cls.ts'); f12_at(pg, 'this.x(1)', -1, 5)
+    check('D506: this.x opens one declaration, that of its own class', waits(pg, "!$('df').hidden && /a: number/.test($('dfCode').textContent)", 'def card', 4) and ev(pg, "df.defs.length === 1 && $('dfPath').textContent.endsWith('cls.ts:11') && $('dfCode').querySelectorAll('.at').length === 1 && !pkOn()"), ev(pg, "[$('dfPath').textContent, $('dfCode').textContent, pkOn()]"))
+    key(pg, 'Escape'); f12_at(pg, 'this.nope', -1, 6)
+    check('D506: a member that is nowhere: «не найдено», the search stays closed', waits(pg, "!$('df').hidden && /«nope» не найдено/.test($('dfCode').textContent)", 'not found card', 4) and ev(pg, '!pkOn()'), ev(pg, "[$('dfCode').textContent, pkOn()]"))
+    key(pg, 'Meta+Shift+f', .6); check('D506: Cmd+Shift+F from that window searches the name', ev(pg, "pkOn() && $('pkIn').value === 'nope'"), ev(pg, "$('pkIn').value")); key(pg, 'Escape')
+    pg.evaluate("() => { const t = document.getElementById('ta'); t.focus(); const i = t.value.indexOf('x() {'); t.setSelectionRange(i, i); }"); key(pg, 'Meta+b', .6)
+    check('D506: on the declaration of a method: where it is used', ev(pg, "pkOn() && $('pkIn').value === 'x' && $('df').hidden"), ev(pg, "[$('pkIn').value, $('df').hidden]")); key(pg, 'Escape')
     check('no page errors', not pg.errs, pg.errs)
     pg.context.close(); stop(srv)
 done('def_page')
