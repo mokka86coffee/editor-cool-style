@@ -144,7 +144,7 @@ function pocketPaint() {
     const cut = c.path.lastIndexOf('/') + 1, b = document.createElement('b'); b.textContent = c.path.slice(cut);
     pa.className = 'pk-path'; pa.title = 'Перейти к месту, откуда кусок'; pa.append(c.path.slice(0, cut), b);
     hd.className = 'pk-hd'; const n = c.code.split('\n').length;
-    for (const [cls, t] of [['pk-num', String(i + 1)], ['pk-ttl', pocketTitle(c)], ['pk-meta', n + ' стр']]) { const s = document.createElement('span'); s.className = cls; s.textContent = t; hd.appendChild(s); }
+    for (const [cls, t] of [['pk-num', String(i + 1)], ['pk-ttl', pocketTitle(c)], ['pk-meta', n + ' стр']]) { const s = document.createElement('span'); s.className = cls; s.textContent = t; if (cls === 'pk-num') s.dataset.n = t; hd.appendChild(s); }   // data-n: the glow layer of the number (pocket.css)
     const lang = langOf(c.path), sc = scan(c.code, lang);
     pre.innerHTML = c.code.split('\n').map((l, k) => paint(l, sc.states[k] || 0, lang)).join('\n');
     const pin = document.createElement('button'); pin.type = 'button'; pin.className = 'pk-pin'; pin.title = c.pin ? 'Открепить' : 'Закрепить: карточка будет во всех проектах';
