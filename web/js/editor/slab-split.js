@@ -70,7 +70,7 @@ function slabLinks(L, parts, ext) {
 
 // ---- every line gets a part ----
 // parts in the order of lines, without overlaps. Lines between them: closing brackets and tags go to the part above (after an element of the markup they close what is round it and are nobody's), comments and decorators to the part right below,
-// up to 3 other lines to a neighbour (at the end of the file, under the closing lines of a component, they are nobody's too), more become a card of their own. share — how much of the file was in parts before that
+// up to 3 other lines to a neighbour, more become a card of their own; so does any code at the end of the file, under the closing lines of a component. share — how much of the file was in parts before that
 function slabCover(L, list) {
   list = list.slice().sort((p, q) => p.a - q.a || q.b - p.b);
   const parts = [], out = []; let end = -1, lost = 0;
@@ -83,9 +83,10 @@ function slabCover(L, list) {
     trim();
     if (x <= y) {
       const n = L.slice(x, y + 1).filter(l => l.trim()).length, ids = slabDecl(L, x, y); lost += n;
-      const to = n > 3 ? null : next && y === next.a - 1 ? next : prev && x === prev.b + 1 ? prev : next || prev, tail = !next && prev && prev.el && x > prev.b + 1;   // tail: `export default …` below a component, the closing lines stand between
-      if (to && !tail) { if (to === next) to.a = x; else to.b = y; if (!to.self && to.kind !== 'im') to.ids.push(...ids); }
-      else if (n > 3 || !tail) { const l = (slabCode(L, x, y) || L[x].trim()).split('\n')[0].trim(); out.push({ tag: /^(export )?(const|let|var)\b/.test(l) ? 'значение' : '', name: l.slice(0, 40), a: x, b: y, ids, right: !!(prev && prev.right) }); }
+      const tail = !next && prev && prev.el && x > prev.b + 1;   // the code below a component (`export default …`, a helper): the closing lines stand between
+      const to = n > 3 || tail ? null : next && y === next.a - 1 ? next : prev && x === prev.b + 1 ? prev : next || prev;
+      if (to) { if (to === next) to.a = x; else to.b = y; if (!to.self && to.kind !== 'im') to.ids.push(...ids); }
+      else { const l = (slabCode(L, x, y) || L[x].trim()).split('\n')[0].trim(); out.push({ tag: /^(export )?(const|let|var)\b/.test(l) ? 'значение' : '', name: l.slice(0, 40), a: x, b: y, ids, right: !!(prev && prev.right) }); }
     }
     if (next) out.push(next);
   }

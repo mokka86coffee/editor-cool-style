@@ -33,8 +33,8 @@ with browser() as br:
     for light in (False, True):
         ev(pg, f"setTheme(THEMES.findIndex((t, i) => {{ setTheme(i); return rgLight() === {str(light).lower()}; }}))"); time.sleep(.3)
         g = ev(pg, """(() => { const n = pocket.cards[0].el.querySelector('.pk-num'), s = getComputedStyle(n, '::before'), p = document.createElement('i'); p.style.color = 'var(--hot)'; n.parentNode.append(p);
-          const hot = getComputedStyle(p).color; p.remove(); return { hot, text: s.content, shadow: s.textShadow, pos: s.position, num: n.textContent }; })()""")
-        check(f'the glow, {"a light" if light else "a dark"} theme: the same digits, 10px of the theme colour, out of the flow', g['text'] == '"1"' and g['shadow'] == g['hot'] + ' 0px 0px 10px' and g['pos'] == 'absolute' and g['num'] == '1', g)
+          const hot = getComputedStyle(p).color; p.remove(); return { hot, text: s.content, wide: parseFloat(s.width), shadow: s.textShadow, pos: s.position, num: n.textContent }; })()""")
+        check(f'the glow, {"a light" if light else "a dark"} theme: the same digits, not read out twice, 10px of the theme colour, out of the flow', g['text'] == '"1" / ""' and g['wide'] > 0 and g['shadow'] == g['hot'] + ' 0px 0px 10px' and g['pos'] == 'absolute' and g['num'] == '1', g)
     pg.locator('.pk-card .pk-pin').click(); time.sleep(.5)
     check('a pinned card: the dot stays', ev(pg, "getComputedStyle(pocket.cards[0].el.querySelector('.pk-num'), '::after').content") == '"●"')
     pg.emulate_media(reduced_motion='reduce'); time.sleep(.3)

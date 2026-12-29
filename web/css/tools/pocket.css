@@ -29,7 +29,7 @@
 /* the number breathes by opacity alone: it dims to .75, and its glow is a still layer under the digits (::before, the same digits from data-n, only their shadow
    seen) that fades in and out in the same time. An animated text-shadow would lay the page out in every frame. */
 .pk-num { position: relative; isolation: isolate; font: 500 10px system-ui, sans-serif; letter-spacing: .1em; color: var(--hot); flex: none; animation: pk-glow var(--pk-t, 4.2s) ease-in-out var(--pk-d, 0s) infinite; }
-.pk-num::before { content: attr(data-n); position: absolute; left: 0; top: 0; z-index: -1; pointer-events: none; color: transparent; text-shadow: 0 0 10px var(--hot); opacity: 0; animation: pk-glow-in var(--pk-t, 4.2s) ease-in-out var(--pk-d, 0s) infinite; }
+.pk-num::before { content: attr(data-n); content: attr(data-n) / ""; position: absolute; left: 0; top: 0; z-index: -1; pointer-events: none; color: transparent; text-shadow: 0 0 10px var(--hot); opacity: 0; animation: pk-glow-in var(--pk-t, 4.2s) ease-in-out var(--pk-d, 0s) infinite; }
 html[data-light] .pk-num::before { text-shadow: 0 0 10px var(--hot); }   /* scene/light.js takes every text-shadow off the windows in a light theme, but leaves the rules with data-light */
 .pk-card.pin .pk-num::after { content: "●"; margin-left: 5px; font-size: 7px; vertical-align: 2px; text-shadow: 0 0 8px var(--hot); }
 .pk-ttl { min-width: 0; font: 500 9.5px system-ui, sans-serif; letter-spacing: .26em; text-transform: uppercase; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

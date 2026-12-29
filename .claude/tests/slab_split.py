@@ -192,10 +192,14 @@ with browser() as br:
     check('component: the elements have their own lines only, as in the mock-up', r['parts'][1][-4:] == ['article 106-116', 'footer 119-122', 'footer 123-124', 'Spinner 126-126'], r['parts'][1])
     check('component: the closing lines round them are in no part', r['free'] == [117, 118, 125, 127, 128, 129], r['free'])
     check('elsewhere no line is left out', all(not x['free'] for n, x in R.items() if n not in ('component', 'component, noted', 'a tag being typed')), {n: x['free'] for n, x in R.items() if x['free']})
-    for n, tail in (('one line', 'export default NotePanel;\n'), ('after a blank line', '\nexport default NotePanel;\n'), ('three lines', 'NotePanel.a = 1;\nNotePanel.b = 2;\nexport default NotePanel;\n')):
+    for n, tail, name in (('one line', 'export default NotePanel;\n', 'export default NotePanel;'), ('after a blank line', '\nexport default NotePanel;\n', 'export default NotePanel;'),
+                          ('three lines', "NotePanel.displayName = 'Notes';\nNotePanel.b = 2;\nexport default memo(NotePanel);\n", "NotePanel.displayName = 'Notes';"),
+                          ('a helper', '\nfunction tidy(s: string) {\n  return s.trim();\n}\n', 'function tidy(s: string) {'), ('four lines', 'NotePanel.a = 1;\n' * 4, 'NotePanel.a = 1;')):
         t = pg.evaluate(RUN, ['src/NotePanel.tsx', fix('NotePanel.tsx').rstrip('\n') + '\n' + tail]); own = [i for i, l in enumerate(tail.split('\n'), 130) if l]
-        check(f'component, the end of the file, {n}: the last element does not take it, nor the closing lines', t['parts'] == r['parts'] and t['free'] == r['free'] + own, [t['parts'][1][-2:], t['free']])
-    t = pg.evaluate(RUN, ['src/NotePanel.tsx', fix('NotePanel.tsx').rstrip('\n') + '\n' + 'NotePanel.a = 1;\n' * 4]); check('component, four lines at the end of the file: a card of their own', t['parts'][1][:-1] == r['parts'][1] and t['parts'][1][-1].endswith(' 130-133') and t['free'] == r['free'], [t['parts'][1][-2:], t['free']])
+        check(f'component, the end of the file, {n}: a card of its own on the right, the last element does not grow', t['parts'] == [r['parts'][0], r['parts'][1] + [f'{name} {own[0]}-{own[-1]}']], t['parts'][1][-2:])
+        check(f'component, the end of the file, {n}: only the closing lines are in no part', t['free'] == r['free'], t['free'])
+    t = pg.evaluate(RUN, ['src/NotePanel.tsx', fix('NotePanel.tsx').rstrip('\n').replace('shorten(note.title', 'tidy(note.title') + '\n\nfunction tidy(s: string) {\n  return s || EMPTY;\n}\n']); own = 'function tidy(s: string) {'
+    check('component, the end of the file: the card has links both ways, as any part', t['out'].get(own) == ['PAGE, EMPTY:1'] and any(x.startswith(own + ':') for x in t['out']['article']), [t['out'].get(own), t['out']['article']])
     check('component: markup uses logic', any(x.startswith('pick:') for x in r['out']['article']), r['out'])
     wings('one class', [['TaskQueue', 'src/TaskQueue.ts'], ['TaskQueue', 'продолжение, 5 карточек']])
     check('one class: the halves are linked', R['one class']['cross'], R['one class']['out'])
