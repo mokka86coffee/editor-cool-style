@@ -14,7 +14,7 @@ FILES |= {'big.ts': CLASS, 'main.go': 'package main\n\nimport "fmt"\n\nfunc one(
 SPY = """(() => { window.__raf = {}; const r = window.requestAnimationFrame; window.requestAnimationFrame = f => { const n = f.name || '?'; __raf[n] = (__raf[n] || 0) + 1; return r.call(window, f); };
   window.__on = {}; for (const [k, d] of [['addEventListener', 1], ['removeEventListener', -1]]) { const f = EventTarget.prototype[k]; EventTarget.prototype[k] = function (t, ...a) { if (!this || this === window || this === document) __on[t] = (__on[t] || 0) + d; return f.call(this, t, ...a); }; } })()"""
 ON = "slabOn && !$('sb').hidden && document.querySelectorAll('#sb .sb-card').length > 0"
-OFF = "!slabOn && $('sb').hidden && !$('sb').childNodes.length && !document.documentElement.classList.contains('sb-open') && slab.me.raf === 0 && slab.me.rz === 0 && !slab.me.tm && !slab.me.sc && !(slab.me.pans || []).length"
+OFF = "!slabOn && $('sb').hidden && !$('sb').childNodes.length && !document.documentElement.classList.contains('sb-open') && slab.me.raf === 0 && slab.me.rz === 0 && !slab.me.fl && !slab.me.ink && !slab.me.tm && !slab.me.sc && !(slab.me.pans || []).length"
 def frames(pg, s=1): return ev(pg, f"(async () => {{ window.__raf = {{}}; await new Promise(r => setTimeout(r, {s * 1000})); return __raf; }})()")
 def opened(pg): pg.keyboard.press('Alt+e'); return waits(pg, ON, 'the slab')
 def closed(pg, k='Escape'): pg.keyboard.press(k); return waits(pg, OFF, 'the end of the slab', 3)
@@ -30,14 +30,15 @@ with browser() as br:
     check('the focus has left the code', ev(pg, "document.activeElement.id") == 'sb')
     pg.keyboard.type('abc x'); pg.keyboard.press('Enter'); pg.keyboard.press('Backspace'); pg.keyboard.press('Meta+d'); pg.keyboard.press('Alt+a'); time.sleep(.2)
     check('what is typed does not change the file, Alt+A takes no line that is not seen', text(pg) == t0 and not ev(pg, "cur.dirty") and ev(pg, "!document.querySelector('.pk-card')"))
-    waits(pg, "slabDraw.st.dusts > 3", 'its frames', 10); f = frames(pg, 2); b = ev(pg, "slabDraw.st.bases")
+    waits(pg, "slabDraw.st.inks === 1 && slabDraw.st.dusts > 12", 'its frames', 20);   # without a video card the browser stands for up to 3 s after its first canvases, the letters of the slab among them
+    f = frames(pg, 2); b = ev(pg, "slabDraw.st.bases")
     check('open: no frame but its own, and they do come', set(f) == {'slabFrame'} and f['slabFrame'] > 2, [f, ev(pg, '[slabOn, vis, gitOpen, still, document.hidden, slab.me.raf, running]')])
     check('open: what stands still was drawn once', b == 1, b)
     run = ev(pg, "document.getAnimations().filter(a => a.animationName && a.playState === 'running' && a.effect.target && !a.effect.target.closest('#sb')).map(a => a.animationName + ' ' + (a.effect.target.id || a.effect.target.className))")
     check('no animation goes on under it', not run, run)
     check('nothing under it is painted: the code, the menu, the scene', ev(pg, "[ta, $('side'), $('gl'), $('ring'), $('strip')].every(e => getComputedStyle(e).visibility === 'hidden')"))
     pg.set_viewport_size({'width': 1300, 'height': 820}); time.sleep(.8)
-    check('another size of the window: drawn once more, for that size', ev(pg, "slabDraw.st.bases") == b + 1 and ev(pg, "document.querySelector('#sb .sb-all').width") == 1300, ev(pg, "slabDraw.st.bases"))
+    check('... with its letters at once', ev(pg, "slabDraw.st.inks === slabDraw.st.bases"), ev(pg, "slabDraw.st")); check('another size of the window: drawn once more, for that size', ev(pg, "slabDraw.st.bases") == b + 1 and ev(pg, "document.querySelector('#sb .sb-all').width") == 1300, ev(pg, "slabDraw.st.bases"))
     pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.8); cards = ev(pg, "[...document.querySelectorAll('#sb .sb-card')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })")
     y = ev(pg, "[[...document.querySelectorAll('#sb .sb-wing')].map(e => Math.round(e.getBoundingClientRect().top)), Math.min(...[...document.querySelectorAll('#sb .sb-card')].map(e => e.getBoundingClientRect().top)), innerHeight]"); check('the columns stand at the top, by the code', max(y[0]) < 230 and y[1] < 300, y)
     check('every card is in the window', all(l >= 0 and t >= 0 and r <= 1440 and bt <= 900 for l, t, r, bt in cards), cards[:3])
@@ -163,6 +164,12 @@ with browser() as br:
     ev(pg, "pocketSet([])"); pg.mouse.move(720, 20); rest(*card('finish'))
     rest(720, 890, .3); a = pane(); time.sleep(.8); check('the mouse in an empty place: closed in .65 s, the cards as at rest', a and pane() is None and not ev(pg, "$('sb').classList.contains('open') || document.querySelector('#sb .sb-card.lit')"))
     time.sleep(.6); check('... and no canvas of it is kept', ev(pg, "[...document.querySelectorAll('#sb .sb-hot')].every(c => c.width === 0)"))
+    # what waits (Ш5c): the cards come in the first frame, the letters of the slab in the next one; the selection of the hidden editor is let go of, not lost
+    closed(pg); ev(pg, "(ta.focus(), ta.setSelectionRange(40, 90, 'backward'), window.__let = 0, window.__rar = Selection.prototype.removeAllRanges, Selection.prototype.removeAllRanges = function () { if (document.activeElement !== ta) __let++; return __rar.call(this); }, 0)")
+    r = ev(pg, "(async () => { const n = slabDraw.st.inks, f = () => new Promise(r => requestAnimationFrame(r)); slab.on(); const o = [document.querySelectorAll('#sb .sb-card').length, slabDraw.st.inks - n, __let]; await f(); o.push(slabDraw.st.inks - n); await f(); await f(); return [...o, slabDraw.st.inks - n]; })()")
+    check('the first frame has the cards, the letters of the slab are drawn in the next one, once', r[0] > 5 and r[1] == 0 and r[3] == 0 and r[4] == 1, r); check('the hidden editor keeps no selection the browser would look for in every frame', r[2] == 1, r)
+    r = ev(pg, "(() => { const n = slabDraw.st.inks; slab.off(); slab.on(); slab.off(); return n; })()"); time.sleep(.2); check('opened and closed at once: no letters are drawn after', ev(pg, "slabDraw.st.inks") == r and ev(pg, OFF))
+    check('closed: the selection in the editor is as it was', ev(pg, "document.activeElement === ta && [ta.selectionStart, ta.selectionEnd, ta.selectionDirection].join() === '40,90,backward'"), ev(pg, "[ta.selectionStart, ta.selectionEnd, ta.selectionDirection]")); ev(pg, "(Selection.prototype.removeAllRanges = __rar, 0)"); opened(pg); time.sleep(.3)
     # the arrows; the mouse stands in the empty place and does not close what they open
     names = ev(pg, "slab.me.parts.map(p => [p.name, p.c])"); L = sum(1 for n in names if n[1] == 0); cur = lambda: ev(pg, "slab.me.cur"); got = []
     for k in ('ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft'): pg.keyboard.press(k); got.append(cur())
@@ -186,7 +193,12 @@ with browser() as br:
     r = ev(pg, "[document.querySelectorAll('#sb .sb-pan').length, slab.me.parts.length, document.querySelectorAll('#sb .sb-pan.in').length, document.querySelectorAll('#sb canvas').length]"); pg.keyboard.press('Escape'); time.sleep(.1)
     check('ten short stops, then Esc: no canvas and no timer of it, no more blocks of code than parts', len(xy) == 10 and len(seen) >= 8 and r[0] <= r[1] and r[2] == 1 and r[3] == 6 and ev(pg, OFF + " && __cv.every(c => !c.width)"), [r, sorted(seen)]); time.sleep(1); check('... a second later too', ev(pg, OFF + " && __cv.every(c => !c.width)"))
     # long code: the wheel, over the card too; the name stands
-    open_file(pg, 'long.ts'); opened(pg); rest(*card('huge')); a = pane(); h = ev(pg, "slabDraw.st.heats"); pg.mouse.wheel(0, 700); time.sleep(.5); b = pane(); check('long code: the wheel over its card scrolls it, the name stands, its threads follow', a and b and b['y'] < a['y'] - 300 and b['hy'] == a['hy'] and ev(pg, "slabDraw.st.heats") > h, [a, b])
+    open_file(pg, 'long.ts'); pg.mouse.move(720, 20); opened(pg); time.sleep(.2)
+    GO = "(() => { const at = () => { const e = slab.me.pans[slab.me.cur], p = e.lastChild; return [p.children.length, e.offsetHeight, e.classList.contains('long'), p.scrollHeight > p.clientHeight]; }, to = i => { while (slab.me.cur !== i) slab.key(new KeyboardEvent('keydown', { key: 'ArrowDown' })); }, big = slab.me.parts.findIndex(p => p.name === 'huge'); to(big); const a = at(); to((big + 1) % slab.me.parts.length); return [big, a]; })()"
+    big, a = ev(pg, GO); time.sleep(.5); n = ev(pg, f"slab.me.pans[{big}].lastChild.children.length"); check('long code opens with the lines that are seen, no more; left at once, the rest is not made', 40 <= a[0] <= 60 and a[2] and a[3] and n == a[0], [a, n])
+    rest(*card('huge')); wait(pg, "slab.me.pans[slab.me.cur].lastChild.children.length === slab.me.parts[slab.me.cur].L.length", 'all the lines'); b = ev(pg, "(() => { const e = slab.me.pans[slab.me.cur], p = slab.me.parts[slab.me.cur], r = [...e.lastChild.children]; return [r.length, e.offsetHeight, r.every((x, k) => +x.dataset.n === p.a + k + 1 && x.textContent === p.L[k]), slab.me.fl]; })()")
+    check('... opened again: all of them come, in their order, the height is the same', b == [152, a[1], True, 0], [a, b])
+    a = pane(); h = ev(pg, "slabDraw.st.heats"); pg.mouse.wheel(0, 700); time.sleep(.5); b = pane(); check('long code: the wheel over its card scrolls it, the name stands, its threads follow', a and b and b['y'] < a['y'] - 300 and b['hy'] == a['hy'] and ev(pg, "slabDraw.st.heats") > h, [a, b])
     x, y = 720, 300; pg.mouse.move(x, y, steps=5); time.sleep(.3); pg.mouse.wheel(0, 200); time.sleep(.5); c = pane(); check('... and over the code', c['y'] < b['y'] - 100, [b, c]); check('long code comes down on the slab: it steps back', ev(pg, "$('sb').classList.contains('over')"))
     f = frames(pg); check('open: no frame but its own', set(f) == {'slabFrame'}, f); check('Esc closes the slab at once with a part open', closed(pg)); f = frames(pg); check('closed: no frame of it', 'slabFrame' not in f, f)
     # an element deep in the markup: its code begins where that of any other part does; the colours are the mock-up's

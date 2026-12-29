@@ -9,8 +9,8 @@ const slabDraw = (() => {
   const COLUMNS = 'top';                                                                     // where the columns stand while the cards are smaller than in the mockup: 'slab' — by the slab, they grow up; 'top' — their names as high as there, the cards go down from them
   const COL = { c: '#6d8490', s: '#a9d99c', k: '#c9a2ff', t: '#f0cd8e', n: '#ffb983', f: '#9cc3ff', '': '#c4d2da' }, KIND = { c: 'c', s: 's', k: 'k', t: 't', t2: 't', n: 'n', u: 't', f2: 'f', mc: 'f' };
   const GOLD = '255,170,88', PALE = '255,232,204', COLD = '150,208,255', ICE = '226,244,255';
-  let W = 0, H = 0, F = 1, rows = 60, WING = [], PART = [], CV = null, DOT = null, FLY = [], DUST = [], lg = null, last = 0, OPEN = null, HG = null, side = 0;
-  const st = { bases: 0, dusts: 0, heats: 0 };                                                         // how many times each was drawn, for the tests
+  let W = 0, H = 0, F = 1, rows = 60, WING = [], PART = [], CV = null, DOT = null, FLY = [], DUST = [], lg = null, last = 0, OPEN = null, HG = null, side = 0, text = null;
+  const st = { bases: 0, inks: 0, dusts: 0, heats: 0 };                                                       // how many times each was drawn, for the tests
   const lerp = (a, b, t) => a + (b - a) * t, mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)], at = (Q, u, w) => mix(mix(Q[0], Q[1], u), mix(Q[3], Q[2], u), w);
   const hs = i => { const x = Math.sin(i * 127.1 + 31.7) * 43758.5453; return x - Math.floor(x); }, bz = (a, b, c, d, t) => { const u = 1 - t; return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d; };
   const C = (x, y, z) => { const dy = y - 560, dz = z - 1250, d = -.252 * dy - .968 * dz, u = .968 * dy - .252 * dz; return [W / 2 + F * x / d, H * .5 - F * u / d]; };   // the camera: a point of the scene on the screen
@@ -76,11 +76,14 @@ const slabDraw = (() => {
     }
     return out;
   }
-  function slabInk(A, face, states, lang) {                                                  // the slab itself with the whole file on it
-    const cv = CV.slab, w = SX * 2, h = SZ * 2, step = rowZ(1) - rowZ(0), fs = Math.min(8.4, step * 1.3), bars = step < BARS;
+  function slabBody(A) {                                                                     // the slab itself, still with nothing on it
+    const cv = CV.slab, w = SX * 2, h = SZ * 2;
     cv.width = w * INK; cv.height = h * INK; cv.style.cssText = `width:${w}px;height:${h}px;transform:${mat(w, h, A)}`;
     const g = cv.getContext('2d'); g.scale(INK, INK); const bg = g.createLinearGradient(0, 0, w, h); bg.addColorStop(0, '#0d141c'); bg.addColorStop(.6, '#0a1017'); bg.addColorStop(1, '#18222e');
-    g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, w, h, 26); g.fill();
+    g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, w, h, 26); g.fill(); return g;
+  }
+  function slabInk(g, face, states, lang) {                                                  // the whole file on it
+    st.inks++; const h = SZ * 2, step = rowZ(1) - rowZ(0), fs = Math.min(8.4, step * 1.3), bars = step < BARS;
     g.font = `${face.fw} ${fs}px ${face.ff}`; g.textBaseline = 'middle'; const cw = bars ? fs * .6 : g.measureText('0000000000').width / 10, most = Math.ceil((SX - 48) / cw);
     for (const p of PART) {
       const x0 = colX(p.c, 0) + SX, x1 = colX(p.c, 1) + SX; g.save(); g.beginPath(); g.rect(x0, 0, x1 - x0, h); g.clip(); if (bars) g.globalAlpha = .6;
@@ -95,12 +98,12 @@ const slabDraw = (() => {
       const y0 = rowZ(p.pos) + SZ - step * .75, y1 = rowZ(p.pos + p.L.length - 1) + SZ + step * .75; g.lineWidth = .7; g.strokeStyle = 'rgba(255,176,100,.34)'; g.strokeRect(x0, y0, x1 - x0, y1 - y0); g.fillStyle = 'rgba(255,190,120,.95)'; g.fillRect(x0, y0 - .7, (x1 - x0) * .2, 1.4);
     }
   }
-  // all that stands still. face: { ff, fw } of the code; states, lang: what paint() asks for
-  function base(face, states, lang) {
+  // all that stands still. face: { ff, fw } of the code; states, lang: what paint() asks for; later: the letters of the slab wait for ink() — in a long file they take as long as all the rest
+  function base(face, states, lang, later) {
     st.bases++; const A = [C(-SX, 0, -SZ), C(SX, 0, -SZ), C(SX, 0, SZ), C(-SX, 0, SZ)];
     let g = open2d(CV.bk, 1); g.save(); g.shadowColor = `rgba(${GOLD},.55)`; g.shadowBlur = 46; g.fillStyle = 'rgba(80,44,14,.5)'; g.beginPath(); A.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0], p[1])); g.closePath(); g.fill(); g.restore();   // blurred things only: one px per px
     g.globalCompositeOperation = 'lighter'; for (let i = 0; i < 80; i++) { const r = (3 + hs(i + 40) ** 2 * 13) * H / 900; glow(g, hs(i + 60) > .62 ? DOT.bc : DOT.bg, W / 2 + (hs(i) < .6 ? -1 : 1) * W * (.05 + hs(i + 90) * .4), H * (.14 + hs(i + 70) * .54), r, .12 + hs(i + 20) * .38); }
-    slabInk(A, face, states, lang);
+    const sg = slabBody(A); text = () => { text = null; slabInk(sg, face, states, lang); }; if (!later) text();
     // its side, its rim and a thread from every line to its card
     g = open2d(CV.idle, Math.min(SHARP, devicePixelRatio || 1)); const lo = [C(-SX, -16, SZ), C(SX, -16, SZ)], sd = g.createLinearGradient(A[3][0], 0, A[2][0], 0); sd.addColorStop(0, '#2a1a0e'); sd.addColorStop(.5, '#10161d'); sd.addColorStop(1, '#5d7790'); g.fillStyle = sd;
     g.beginPath(); g.moveTo(A[3][0] + 22, A[3][1]); g.lineTo(A[2][0] - 22, A[2][1]); g.quadraticCurveTo(lo[1][0] - 10, lo[1][1], lo[1][0] - 40, lo[1][1]); g.lineTo(lo[0][0] + 40, lo[0][1]); g.quadraticCurveTo(lo[0][0] + 10, lo[0][1], A[3][0] + 22, A[3][1]); g.fill();
@@ -117,6 +120,7 @@ const slabDraw = (() => {
     }
     lg = open2d(CV.live, 1); lg.globalCompositeOperation = 'lighter';
   }
+  const ink = () => { if (text) text(); };
   // the place of an open part: between the columns and down to y1; top — where the slab begins
   function room() { const inn = Math.max(0, ...PART.filter(p => !p.c).map(p => Math.max(p.Q[1][0], p.Q[2][0]))); return { x0: inn + 54, x1: W - inn - 54, y1: H * .9, top: C(0, 0, -SZ)[1] }; }
   // the open part: its place on the slab, the threads of its lines, its ties — gold from the very line to what it uses, cold from its name to those who use it. They
@@ -162,7 +166,7 @@ const slabDraw = (() => {
   }
   function free() {                                                                          // closed: not a pixel is kept
     if (CV) for (const c of Object.values(CV)) c.width = c.height = 0; if (DOT) for (const c of Object.values(DOT)) c.width = c.height = 0;
-    CV = DOT = lg = OPEN = HG = null; WING = []; PART = []; FLY = []; DUST = [];
+    CV = DOT = lg = OPEN = HG = text = null; WING = []; PART = []; FLY = []; DUST = [];
   }
-  return { set, lay, heads, base, dust, free, room, heat, cool, drop, toks, cut, st };
+  return { set, lay, heads, base, ink, dust, free, room, heat, cool, drop, toks, cut, st };
 })();

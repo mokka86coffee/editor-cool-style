@@ -6,7 +6,7 @@
 const slab = (() => {
   const box = $('sb'), OVER = ', #oc, #wPos, #uiErr';                                        // with FX_WINDOWS (fx.js): what may lie over it, the keys are theirs then
   const TAG = { 'эффект': '#ff9d8a', 'state': '#a9d99c', 'ref': '#8fd0c8', 'memo': '#9cc3ff', 'функция': '#ffcf8a', 'хук': '#c9a2ff', 'флаг': '#c3cfd6', 'значение': '#c3cfd6', 'выход': '#ff9d8a', 'блок': '#9cc3ff' };
-  const me = { raf: 0, rz: 0, builds: 0, text: '', face: null, code: null, parts: [], cards: [], heads: [], pans: [], cur: -1, tm: 0, sc: 0 };
+  const me = { raf: 0, rz: 0, builds: 0, text: '', face: null, code: null, parts: [], cards: [], heads: [], pans: [], cur: -1, tm: 0, sc: 0, fl: 0, ink: 0 };
   const words = (n, a, b, c) => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? b : c);
   const covered = () => [...document.querySelectorAll(FX_WINDOWS + OVER)].some(e => !e.hidden);
   const faceNow = () => { const s = getComputedStyle(document.documentElement); return { ff: s.getPropertyValue('--code-ff').trim() || 'monospace', fw: s.getPropertyValue('--code-fw').trim() || 400, size: ['--code-fs', '--code-lh', '--code-ls'].map(k => s.getPropertyValue(k)).join() }; };   // the font of the code from the settings
@@ -14,7 +14,7 @@ const slab = (() => {
   function slabFrame(now) { me.raf = 0; if (!live()) return; me.raf = requestAnimationFrame(slabFrame); slabDraw.dust(now); }
   function wake() { if (!me.raf && live()) me.raf = requestAnimationFrame(slabFrame); }      // also kick() (stage.js): git closed, back on the screen
 
-  function build() {                                                                         // the file into cards and the slab
+  function build(first) {                                                                    // the file into cards and the slab
     const open = me.text === ta.value ? me.cur : -1; hush(); me.cur = -1; me.pans = []; box.classList.remove('open', 'over');
     me.builds++; slabDraw.free(); const text = me.text = ta.value, lang = langOf(cur.path), wings = slabSplit(text, base(cur.path)); me.face = faceNow(); me.code = [scan(text, lang).states, lang];
     box.innerHTML = '<canvas class="sb-all sb-bk"></canvas><canvas class="sb-slab"></canvas><canvas class="sb-all sb-idle"></canvas><canvas class="sb-all sb-hot"></canvas><canvas class="sb-all sb-hot"></canvas>'
@@ -22,28 +22,41 @@ const slab = (() => {
       + wings.flatMap(w => w.parts).map((p, i) => `<div class="sb-card" data-m="${i}"><em></em>${p.tag && p.tag !== 'return' ? `<s style="--sb-kc:${TAG[p.tag] || ''}">${esc(p.tag)}</s>` : ''}<b>${esc(p.name)}</b><i>${esc(p.sig)}</i><u>${p.b - p.a + 1}</u></div>`).join('')
       + '<canvas class="sb-all sb-live"></canvas>';
     const [bk, sl, idle, hot0, hot1, lv] = box.querySelectorAll('canvas'); me.cards = [...box.querySelectorAll('.sb-card')]; me.heads = [...box.querySelectorAll('.sb-wing')];
-    me.parts = slabDraw.set(wings, text.split('\n'), { bk, slab: sl, idle, hot0, hot1, live: lv }); place(); if (open >= 0) show(open);                    // the same text in another font: the part stays open
+    me.parts = slabDraw.set(wings, text.split('\n'), { bk, slab: sl, idle, hot0, hot1, live: lv }); place(first); if (open >= 0) show(open);                    // the same text in another font: the part stays open
   }
-  function place() { slabDraw.lay(box.clientWidth, box.clientHeight, me.cards); slabDraw.heads(me.heads); slabDraw.base(me.face, ...me.code); if (me.cur >= 0) fit('size'); }
+  function place(first) {                                                                    // first: just opened — the cards come at once, the letters of the slab in the frame after; later it is on the screen and never stands empty
+    cancelAnimationFrame(me.ink); me.ink = first ? requestAnimationFrame(() => { me.ink = requestAnimationFrame(() => { me.ink = 0; slabDraw.ink(); }); }) : 0;
+    slabDraw.lay(box.clientWidth, box.clientHeight, me.cards); slabDraw.heads(me.heads); slabDraw.base(me.face, ...me.code, first); if (me.cur >= 0) fit('size');
+  }
   function sized() { clearTimeout(me.rz); me.rz = setTimeout(() => { me.rz = 0; if (slabOn) place(); }, 120); }   // while the window is dragged CSS stretches the canvases
 
   // ---- the open part ----
-  function pane(i) {                                                                         // its name and its code, made when it opens for the first time
+  function pane(i) {                                                                         // its name and an empty place for its code, made when it opens for the first time
     if (me.pans[i]) return me.pans[i];
     const p = me.parts[i], el = document.createElement('div'), kind = p.tag && p.tag !== 'return' ? p.tag + ', ' : p.el && p.sig ? (p.sig === 'иначе' ? 'иначе, ' : 'если ' + p.sig + ', ') : '';
-    const row = (l, k) => `<div class="sb-row q" data-n="${p.a + k + 1}"><span style="--sb-in:${/^\s*/.exec(l)[0].replace(/\t/g, '    ').length + 2}">${slabDraw.toks(slabDraw.cut(l), me.code[0][p.a + k] || 0, me.code[1]).map(([t, c]) => c && t.trim() ? `<q class="sb-${c}">${esc(t)}</q>` : esc(t)).join('') || '<br>'}</span></div>`;
-    el.className = 'sb-pan'; el.dataset.m = i; el.innerHTML = `<h2>${esc(p.name)}<small>${esc(kind)}${words(p.b - p.a + 1, 'строка', 'строки', 'строк')}: ${p.a + 1}–${p.b + 1}</small></h2><pre>${p.L.map(row).join('')}</pre>`;
+    el.className = 'sb-pan'; el.dataset.m = i; el.innerHTML = `<h2>${esc(p.name)}<small>${esc(kind)}${words(p.b - p.a + 1, 'строка', 'строки', 'строк')}: ${p.a + 1}–${p.b + 1}</small></h2><pre></pre>`;
     box.append(el); return me.pans[i] = el;
+  }
+  function rows(i, to) {                                                                     // the lines of its code up to line `to`; those already there stay
+    const p = me.parts[i], pre = me.pans[i].lastChild, from = pre.children.length; if (from >= to) return;
+    const row = (l, j) => { const k = from + j; return `<div class="sb-row q" data-n="${p.a + k + 1}"><span style="--sb-in:${/^\s*/.exec(l)[0].replace(/\t/g, '    ').length + 2}">${slabDraw.toks(slabDraw.cut(l), me.code[0][p.a + k] || 0, me.code[1]).map(([t, c]) => c && t.trim() ? `<q class="sb-${c}">${esc(t)}</q>` : esc(t)).join('') || '<br>'}</span></div>`; };
+    pre.insertAdjacentHTML('beforeend', p.L.slice(from, to).map(row).join(''));
+  }
+  // the lines that are not seen yet: a few in every frame, while the part is open; left half made, it goes on from there when it opens again
+  const more = () => { if (!me.fl && me.cur >= 0 && me.pans[me.cur].lastChild.children.length < me.parts[me.cur].L.length) me.fl = requestAnimationFrame(slabFill); };
+  function slabFill() {
+    me.fl = 0; if (me.cur < 0) return; const pre = me.pans[me.cur].lastChild, t = performance.now();
+    do rows(me.cur, pre.children.length + 8); while (performance.now() - t < 4 && pre.children.length < me.parts[me.cur].L.length); more();
   }
   function fit(how) {                                                                        // its place: the name and the first line are always on one height
     const p = me.parts[me.cur], el = pane(me.cur), pre = el.lastChild, r = slabDraw.room(), y = 52, w = Math.round(Math.max(160, Math.min(900, r.x1 - r.x0))), x = Math.round((r.x0 + r.x1 - w) / 2), most = r.y1 - y;
-    el.style.cssText = `width:${w}px;height:${Math.round(most)}px;transform:translate(${x}px,${y}px);--sb-ch:${CHW}px`;
-    const end = pre.lastChild, all = 106 + end.offsetTop + end.offsetHeight, h = Math.round(Math.min(all, most)), over = y + h > r.top - 4; el.style.height = h + 'px'; el.classList.toggle('long', all > most); box.classList.toggle('over', over); if (!how) pre.scrollTop = 0;
+    el.style.cssText = `width:${w}px;height:${Math.round(most)}px;transform:translate(${x}px,${y}px);--sb-ch:${CHW}px`; rows(me.cur, Math.ceil(most / LH) + 2);   // as many as fill the place even if none is carried over: with more of them it is `most` high anyway
+    const end = pre.lastChild, all = 106 + end.offsetTop + end.offsetHeight, h = Math.round(Math.min(all, most)), over = y + h > r.top - 4; el.style.height = h + 'px'; el.classList.toggle('long', all > most); box.classList.toggle('over', over); if (!how) pre.scrollTop = 0; more();
     me.b = { x, y, w, h, over, wide: Math.max(Math.min(w - 14, 92 + p.wide * CHW), 60 + p.name.length * 9) }; heat(how);
   }
   function heat(how) {
     const pre = me.pans[me.cur].lastChild, b = me.b, top = pre.scrollTop;
-    slabDraw.heat(me.parts[me.cur], b, k => { const y = b.y + 70 + pre.children[k].offsetTop - top + LH / 2; return y < b.y + 66 || y > b.y + b.h - 20 ? 0 : y; }, how);
+    slabDraw.heat(me.parts[me.cur], b, k => { const r = pre.children[k]; if (!r) return 0; const y = b.y + 70 + r.offsetTop - top + LH / 2; return y < b.y + 66 || y > b.y + b.h - 20 ? 0 : y; }, how);
   }
   function show(i) {                                                                         // the part i, -1 — none
     if (i === me.cur) return; if (held()) getSelection().removeAllRanges(); if (me.cur >= 0) me.pans[me.cur].classList.remove('in');
@@ -84,12 +97,13 @@ const slab = (() => {
     if (slabOn || !cur || gitOpen || !$('cm').hidden) return;                                // git and the commit lie over it: nothing would be seen
     if (dgOn) dgOff(); cmpClose(); if (pk.view === 'over') peekClose();                      // the search over the code is a part of the editor, not a window over it
     slabOn = true; box.hidden = false; box.focus({ preventScroll: true }); document.documentElement.classList.add('sb-open');   // the focus first: a hidden field would drop it on the page
-    build(); around(); addEventListener('resize', sized); document.addEventListener('visibilitychange', wake); wake();
+    getSelection().removeAllRanges();                                                        // the page still has its selection in the hidden field: with every change of a style (each frame of a transition) the browser goes through the whole file for a place of it that is seen. The field remembers its own, focus() gives it back
+    build(true); around(); addEventListener('resize', sized); document.addEventListener('visibilitychange', wake); wake();
     document.fonts.load('600 20px Manrope', 'aя').then(() => { if (slabOn) slabDraw.heads(me.heads); }).catch(() => {});   // the first time: the right name is moved by its width
   }
   function off() {
     if (!slabOn) return;
-    slabOn = false; if (me.raf) cancelAnimationFrame(me.raf); if (me.sc) cancelAnimationFrame(me.sc); clearTimeout(me.rz); hush(); me.raf = me.rz = me.sc = 0; removeEventListener('resize', sized); document.removeEventListener('visibilitychange', wake);
+    slabOn = false; if (me.raf) cancelAnimationFrame(me.raf); for (const f of [me.sc, me.fl, me.ink]) cancelAnimationFrame(f); clearTimeout(me.rz); hush(); me.raf = me.rz = me.sc = me.fl = me.ink = 0; removeEventListener('resize', sized); document.removeEventListener('visibilitychange', wake);
     const mine = document.activeElement === box || document.activeElement === document.body;
     slabDraw.free(); box.textContent = ''; box.hidden = true; me.text = ''; me.code = null; me.parts = []; me.cards = []; me.heads = []; me.pans = []; me.cur = -1; m.want = -1; m.hand = false; box.style.cursor = ''; box.classList.remove('open', 'over');
     document.documentElement.classList.remove('sb-open'); if (mine && cur) ta.focus({ preventScroll: true });   // after the class: a hidden field takes no focus
