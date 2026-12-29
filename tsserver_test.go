@@ -118,6 +118,10 @@ func has(list []string, name string) bool {
 
 func TestTsComplete(t *testing.T) {
 	s, _, root := tsProject(t)
+	if err := os.MkdirAll(filepath.Join(root, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(root, "sub", "deep-one.ts"), "export const deep = 1;\n")
 	view := "import {useForceUpdate} from './hooks'; const {updater, |} = useForceUpdate();\n"
 	t0 := time.Now()
 	if res := tsAsk(t, s, root, "view.tsx", view, ""); res["state"] != "starting" {
@@ -159,6 +163,24 @@ func TestTsComplete(t *testing.T) {
 	res = tsReady(t, s, root, "other.ts", "export const x = 1;\nconst o = { gamma: 2 }; o.|\n", "")
 	if !has(tsNames(res), "gamma") {
 		t.Errorf("(г) %#v", res)
+	}
+
+	// (з) the path of an import: files and folders, also with nothing typed after the slash
+	for _, c := range []struct{ text, pre, want, not string }{
+		{"import { x } from './|';\n", "", "sub other", "view"},
+		{"import { x } from './sub/|';\n", "", "deep-one", "other"},
+		{"import { x } from './su|';\n", "su", "sub", "other"},
+		{"const a = './|';\n", "", "", "sub"},
+	} {
+		names := tsNames(tsAsk(t, s, root, "view.tsx", c.text, c.pre))
+		for _, w := range strings.Fields(c.want) {
+			if !has(names, w) {
+				t.Errorf("(з) %q: no %s in %v", c.text, w, names)
+			}
+		}
+		if has(names, c.not) {
+			t.Errorf("(з) %q: %s in %v", c.text, c.not, names)
+		}
 	}
 
 	// (в) a name from another file, with its import

@@ -495,8 +495,10 @@ func (sv *tsService) waitFor(seq int, ch chan *tsResp, d time.Duration) (*tsResp
 }
 
 // memberKinds are kept with an empty prefix where the service did not say it
-// completes members: no global names without a typed letter.
-var memberKinds = map[string]bool{"property": true, "method": true, "getter": true, "setter": true, "member": true}
+// completes members: no global names without a typed letter. The last three are
+// what stands in the path of an import: a file, a folder, a package.
+var memberKinds = map[string]bool{"property": true, "method": true, "getter": true, "setter": true, "member": true,
+	"script": true, "directory": true, "external module name": true}
 
 // complete: {path, text, line, col, prefix} → {state, items}; at most 50
 // items, those whose name starts with prefix (case ignored).

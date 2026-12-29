@@ -12,6 +12,9 @@ d = project({'tsconfig.json': TSCONFIG, 'package.json': '{"name":"p"}',
              'main.ts': MAIN, 'late.ts': "\nconst q = 1;\nimport { OBJ } from './obj';\n",
              'multi.ts': "import {\n  \n} from './obj';\nconst OBJECT_WORD = 1;\n", 'nofrom.ts': 'const farLocal = 1;\n',
              'plain.js': "const thing = { usable: 1 };\nconst userWord = 2;\n",
+             'web/tsconfig.json': '{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler", "target": "es2020", "paths": {"@/*": ["./lib/*"]}}}',
+             'web/path.ts': '\n', 'web/obj.ts': 'export const o = 1;\n', 'web/other.ts': 'export const p = 1;\n', 'web/old.js': '\n',
+             'web/sub/deep.ts': 'export const deep = 1;\n', 'web/sub/two-part.ts': 'export const two = 1;\n', 'web/lib/util.ts': 'export const u = 1;\n',
              'app.go': 'package main\n\nfunc Printer() {\n}\n'})
 link_ts(d)
 MOCK = """(() => { window.__st = ''; window.__n = 0; const c = call; window.call = (op, a) => { if (op !== 'complete') return c(op, a); __n++;
@@ -77,6 +80,38 @@ with browser() as br:
     key(pg, 'Tab'); pg.keyboard.type(', f'); n = until(pg, lambda n: n, 3); check('… after a comma on the line', n == ['farHelper'], n)
     key(pg, 'Escape'); at(pg, 'ta.value.length'); pg.keyboard.type('O'); time.sleep(.4); n = names(pg); check('one letter below the import: no box', n is None, n)
     open_file(pg, 'nofrom.ts'); n = typed(pg, 'import { fa'); check('`import { fa` with no `from`: the words of the file stay', n and 'farLocal' in n, n)
+
+    # the path of an import
+    open_file(pg, 'web/path.ts')
+    def path(before, after='', word=None, t=4):                                              # the line `before` + `after`, the caret between; its last character is typed
+        key(pg, 'Escape', .05); ev(pg, 'ta.focus(); ta.select()'); pg.keyboard.insert_text(before[:-1] + after); at(pg, len(before) - 1); pg.keyboard.type(before[-1])
+        if word is None: time.sleep(.6)
+        else: until(pg, lambda n: word in n, t)
+        return names(pg)
+    def pick(name): ev(pg, f"CMP.i = CMP.items.findIndex(x => x.w === '{name}')"); key(pg, 'Tab', .1); return text(pg)
+    n = path("import { o } from './", "';", 'obj', 20); check("`from './`: files and folders", n and {'obj', 'other', 'sub', 'lib'} <= set(n) and 'import' not in n, n)
+    t = pick('obj') if n else text(pg); check('a file picked: its name, the quote stays', t == "import { o } from './obj';", t)
+    pg.keyboard.press('ControlOrMeta+z'); time.sleep(.1); t = text(pg); check('… one undo takes it back', t == "import { o } from './';", t)
+    n = path("import { o } from './", "';", 'sub'); t = pick('sub') if n else text(pg); check('a folder picked: no slash after it', t == "import { o } from './sub';", t)
+    n0 = ops(pg, 'complete'); pg.keyboard.type('/'); n = until(pg, lambda n: 'deep' in n, 4); check("`./sub/`: the files of the folder, one request", n == ['deep', 'two-part'] and ops(pg, 'complete') - n0 == 1, [n, ops(pg, 'complete') - n0])
+    pg.keyboard.type('two-p', delay=60); time.sleep(.3); n = names(pg); check('a name with `-`: still one word, no more requests', n == ['two-part'] and ops(pg, 'complete') - n0 == 1, [n, ops(pg, 'complete') - n0])
+    n0 = ops(pg, 'complete'); time.sleep(1.5); check('rest in a path: no requests', ops(pg, 'complete') == n0)
+    pg.keyboard.type("'"); time.sleep(.3); n = names(pg); check('the closing quote typed over: the box is gone', n is None and text(pg) == "import { o } from './sub/two-p';", [n, text(pg)])
+    n = path("import { o } from './ob", "';", 'obj'); check('`./ob`: obj', n == ['obj'], n)
+    n = path("import { o } from './su", "x/deep';", 'sub'); t = pick('sub') if n else text(pg); check('the middle of a path: only its part is replaced', t == "import { o } from './sub/deep';", t)
+    n = path("import { o } from './ob", '; const q = 1, r = "x", s = \'y\';', 'obj'); t = pick('obj') if n else text(pg); check('no closing quote: up to the caret', t == "import { o } from './obj; const q = 1, r = \"x\", s = 'y';", t)
+    for b, a in (("import './", "';"), ("const m = import('./", "');"), ("const m = require('./", "');"), ('export * from "./', '";'), ("import {\n  o,\n} from './", "';"), ("import a from 'a'; import b from './", "';")):
+        n = path(b, a, 'obj'); check(f'`{b.splitlines()[-1]}`: the files', n and 'obj' in n, n)
+    n = path("import { o } from '../", "';", 'web'); check('`../`: the folder above', n and 'web' in n and 'late' in n, n)
+    n = path("import { o } from '@/", "';", 'util'); print('  `@/` with paths:', n); check('`@/` with `paths`: the files of the alias', n == ['util'], n)
+    n0 = ops(pg, 'complete')
+    for b, a in (("const s = 'text from ./", "';"), ("const s = './", "';"), ("const s = 'import x from ./ob", "';"), ("const s = \"import x from './ob", "'\";"), ("// import x from './ob", "';"), ("import { o } from '.", "';"), ("import { o } from '..", "';"), ("a.require('./ob", "');")):
+        n = path(b, a); check(f'`{b}`: no box', n is None, n)
+    check('… and no requests', ops(pg, 'complete') == n0, ops(pg, 'complete') - n0)
+    n = path("const objWord = 1; import('./zzz", "');"); check('no such file: no box, no words', n is None, n)
+    ev(pg, "__st = 'starting'"); n = path("const objWord = 1; import('./ob", "');"); check('starting: no box in a path', n is None, n)
+    ev(pg, "__st = 'none'"); n = path("const objWord = 1; import('./ob", "');"); check('none: no box in a path', n is None, n); ev(pg, "(__st = '', CMP.none.clear())")
+    open_file(pg, 'web/old.js'); n = path("const m = require('./", "');", 'obj', 15); check('.js `require(`: the files', n and 'obj' in n, n)
 
     # .js: tsserver itself may give the words of the file; .go: as before
     open_file(pg, 'plain.js'); n = typed(pg, 'thing.us', .9); check('.js after a dot: the field, not the words', n == ['usable'], n)

@@ -8,13 +8,15 @@
 // time (one more is remembered); an answer counts only for the place it was asked about (file, start of the word, the line before it) and
 // for a word that still starts with what was asked, which is then filtered here as the word grows. Its names come first, the file's after.
 // After a dot, and in the braces of an import that has its `from`, only the service's names: no answer or an empty one — no box.
-const CMP = { el: null, open: false, items: [], i: 0, a: 0, pre: '', shut: -1, idx: new WeakMap(), t: 0, raf: 0, busy: false, off: false, fkey: '',
+// The path of an import (`from './|'`, `import(`, `require(`) is the one string with a box: the files and folders the service names, never words.
+const CMP = { el: null, open: false, items: [], i: 0, a: 0, pre: '', shut: -1, idx: new WeakMap(), t: 0, raf: 0, busy: false, off: false, q: '', fkey: '',
   top: 0, moved: false, want: null, ts: null, qt: 0, fly: false, again: false, none: new Map() };
 const CMP_MAX = 8, CMP_ALL = 30, CMP_BIG = 20000, CMP_WIN = 2000, CMP_TS = /\.([mc]?[jt]s|[jt]sx)$/i;
 // what a name is, in the code's own words (the code font may have no Cyrillic), and the colour of its spark: field, call, type
 const CMP_KIND = { property: 'prop', getter: 'prop', setter: 'prop', 'enum member': 'member', method: 'method', function: 'fn', 'local function': 'fn',
   var: 'var', let: 'var', 'local var': 'var', parameter: 'var', const: 'const', class: 'class', interface: 'type', type: 'type', 'type parameter': 'type',
-  enum: 'enum', module: 'module', alias: 'module', keyword: 'kw' };
+  enum: 'enum', module: 'module', alias: 'module', keyword: 'kw', script: 'file', directory: 'folder', 'external module name': 'module' };
+const CMP_PATH = new Set(['script', 'directory', 'external module name']);                // what may stand in the path of an import
 const CMP_FAM = { prop: 'f', member: 'f', method: 'm', fn: 'm', class: 't', type: 't', enum: 't', module: 't' };
 const cmpW = /[\w$Ѐ-ӿ]/, cmpHead = /[A-Za-z_$Ѐ-ӿ]/, cmpRe = /[A-Za-z_$Ѐ-ӿ][\w$Ѐ-ӿ]*/g;
 const CMP_BLOCK = ['pal', 'peek', 'pkOver', 'df', 'rv', 'cm', 'rq', 'gitView', 'ses', 'wPop'];   // a window over the code: no box
@@ -71,6 +73,18 @@ function cmpInImport(v, a, ln) {                                                
   for (let k = ln; k >= 0 && k >= ln - 40; k--) { const t = k === ln ? v.slice(starts[k], a) : lineText(k, v); if (cmpImpOpen.test(t)) return true; if (!cmpNames.test(t)) return false; }
   return false;
 }
+const cmpPathAt = /^(?:.*;)?\s*(?:(?:import|export)\b[^'"`;()=]*\bfrom|[\s\w$,Ѐ-ӿ]*\}\s*from|import)\s*$|(?:^|[^\w$.Ѐ-ӿ])(?:import|require)\s*\(\s*$/;
+function cmpPath(v, s, ln) {                                                              // the caret is in the path of an import: where its part starts (after the last `/` or the quote) and the quote, or null
+  const t = v.slice(starts[ln], s), q = Math.max(t.lastIndexOf("'"), t.lastIndexOf('"')), i = t.lastIndexOf('/') + 1;
+  if (q < 0 || !cmpPathAt.test(t.slice(0, q)) || !cmpInCode(t, q, states[ln], lang)) return null;
+  const a = Math.max(q + 1, i), part = t.slice(a);
+  return (part ? /^\.+$/.test(part) : a === q + 1) ? null : { a: starts[ln] + a, q: t[q] };                 // nothing but the quote, `.` or `..`: not asked
+}
+function cmpPathEnd(v, s, q, n) {                                                         // where `n` parts of the path end: a `/` or the closing quote; no closing quote on the line — the caret
+  const e = v.indexOf('\n', s), t = v.slice(s, e < 0 ? v.length : e); if (t.split(q).length % 2) return s;   // an even number of quotes after the caret: they belong to other strings
+  const end = t.indexOf(q); let i = -1; while (n-- > 0) { i = t.indexOf('/', i + 1); if (i < 0 || i > end) return s + end; }
+  return s + i;
+}
 function cmpWhy(v, a, s, ln, imp) {                                                       // why the service is asked here, not after a dot: in braces, or a word of 2+
   let j = a; while (j > starts[ln] && (v[j - 1] === ' ' || v[j - 1] === '\t')) j--;
   if (imp && (j === starts[ln] || v[j - 1] === ',')) return 'brace';
@@ -84,31 +98,34 @@ function cmpFrom(src) {                                                         
 function cmpUpdate() {                                                                    // after an input or an answer: the word before the caret, and the box for it or none
   const s = ta.selectionStart; if (ta.selectionEnd !== s || cmpBlocked()) return cmpClose();
   const v = ta.value; let a = s; while (a > 0 && s - a < 64 && cmpW.test(v[a - 1])) a--;
-  if (a === s) CMP.shut = -1; else if (!cmpHead.test(v[a]) || CMP.shut === a) return cmpClose();
-  const ln = lineAt(s), col = s - starts[ln]; if (col > LONG || !cmpInCode(v.slice(starts[ln], s), col, states[ln], lang)) return cmpClose();
-  const js = !!cur.path && CMP_TS.test(cur.path), dot = js && cmpDot(v, a), ts = js && !(Date.now() - (CMP.none.get(cur.path) || 0) < 30000);
-  const imp = ts && !dot && cmpInImport(v, a, ln), why = dot ? ts : ts ? cmpWhy(v, a, s, ln, imp) : s - a >= 2; if (!why) return cmpClose();
-  let z = s; while (z < v.length && z - s < 64 && cmpW.test(v[z])) z++;
+  const ln = lineAt(s), col = s - starts[ln], js = !!cur.path && CMP_TS.test(cur.path); if (col > LONG) return cmpClose();
+  const code = cmpInCode(v.slice(starts[ln], s), col, states[ln], lang), inPath = !code && js ? cmpPath(v, s, ln) : null; if (inPath) a = inPath.a;
+  if (a === s) CMP.shut = -1; else if ((!inPath && !cmpHead.test(v[a])) || CMP.shut === a) return cmpClose();
+  if (!code && !inPath) return cmpClose();
+  const dot = js && !inPath && cmpDot(v, a), ts = js && !(Date.now() - (CMP.none.get(cur.path) || 0) < 30000);
+  const imp = ts && !dot && !inPath && cmpInImport(v, a, ln), why = dot || inPath ? ts : ts ? cmpWhy(v, a, s, ln, imp) : s - a >= 2; if (!why) return cmpClose();
+  let z = s; if (inPath) z = cmpPathEnd(v, s, inPath.q, 1); else while (z < v.length && z - s < 64 && cmpW.test(v[z])) z++;
   const pre = v.slice(a, s), lp = pre.toLowerCase(), word = v.slice(a, z), got = [];
   if (ts) {                                                                               // the service's names for this place, if an answer fits; else a request in 60 ms
-    const key = cur.path + '\n' + a + '\n' + v.slice(starts[ln], a), r = CMP.ts; CMP.want = { d: cur, key, s, pre, ln, col };
+    const key = cur.path + '\n' + a + '\n' + v.slice(starts[ln], a), r = CMP.ts; CMP.want = { d: cur, key, s, pre, ln, col, cut: inPath ? cmpPathEnd(v, s, inPath.q, Infinity) : s };
     const fit = r && r.key === key && lp.startsWith(r.lp);
-    if (fit) for (const x of r.items) { if (got.length >= CMP_ALL) break; if (x.name !== word && !(dot && x.kind === 'warning') && x.name.toLowerCase().startsWith(lp)) got.push({ w: x.name, k: CMP_KIND[x.kind] || '', from: x.source ? cmpFrom(x.source) : '', ts: x }); }
+    if (fit) for (const x of r.items) { if (got.length >= CMP_ALL) break; if (x.name !== word && !(dot && x.kind === 'warning') && (!inPath || CMP_PATH.has(x.kind)) && x.name.toLowerCase().startsWith(lp)) got.push({ w: x.name, k: CMP_KIND[x.kind] || '', from: x.source ? cmpFrom(x.source) : '', ts: x }); }
     if (!fit || r.state !== 'ready' || (r.items.length >= 50 && lp.length > r.lp.length)) { clearTimeout(CMP.qt); CMP.qt = setTimeout(cmpAsk, 60); }
   }
-  const only = dot || (imp && cmpImpFrom.test(v.slice(s, s + 4000)));                      // the service's names alone; tsserver's own `warning` is a word of the file
+  const only = dot || inPath || (imp && cmpImpFrom.test(v.slice(s, s + 4000)));                      // the service's names alone; tsserver's own `warning` is a word of the file
   const items = s - a >= 2 && !only ? got.concat(cmpCandidates(pre, ln, word, (ts ? CMP_ALL : CMP_MAX) - got.length, got.map(x => x.w))) : got;
   if (!items.length) return cmpClose(true);
   const again = CMP.open && CMP.a === a, was = again && CMP.moved && CMP.items[CMP.i] ? CMP.items[CMP.i].w : null, k = was == null ? -1 : items.findIndex(x => x.w === was);
   if (!again) { CMP.moved = false; CMP.top = 0; }
-  CMP.items = items; CMP.a = a; CMP.pre = pre; CMP.i = k >= 0 ? k : again ? Math.min(CMP.i, items.length - 1) : 0; CMP.open = true; CMP.ln = ln;
+  CMP.items = items; CMP.q = inPath ? inPath.q : ''; CMP.a = a; CMP.pre = pre; CMP.i = k >= 0 ? k : again ? Math.min(CMP.i, items.length - 1) : 0; CMP.open = true; CMP.ln = ln;
   if (!CMP.raf) CMP.raf = requestAnimationFrame(cmpPaint);
 }
 function cmpAsk() {                                                                       // 60 ms after the last keystroke: one request for the place, or one more after the one in flight
   const w = CMP.want; if (!w || w.d !== cur || ta.selectionStart !== w.s) return;
   if (CMP.fly) { CMP.again = true; return; }
   CMP.fly = true; CMP.again = false; const q = { d: w.d, key: w.key, lp: w.pre.toLowerCase() };
-  call('complete', { path: w.d.path, text: ta.value, line: w.ln + 1, col: w.col + 1, prefix: w.pre }).then(r => cmpGot(q, r), () => cmpGot(q, null));
+  const v = ta.value, text = w.cut > w.s && v.slice(w.s, w.cut).includes('/') ? v.slice(0, w.s) + v.slice(w.cut) : v;   // `./su|x/deep`: the service looks in the folder of the whole path, so it gets the path up to the caret
+  call('complete', { path: w.d.path, text, line: w.ln + 1, col: w.col + 1, prefix: w.pre }).then(r => cmpGot(q, r), () => cmpGot(q, null));
 }
 function cmpGot(q, r) {                                                                    // an answer: kept only for the place it was asked about, while the caret is still there
   CMP.fly = false;
@@ -139,9 +156,9 @@ function cmpAccept() {                                                          
   const c = CMP.items[CMP.i], s = ta.selectionStart, a = CMP.a, d = cur; cmpClose(); if (!c || !d) return;
   const v0 = ta.value, ln = lineAt(s), col = s - starts[ln];
   const was = d.hist[d.hist.length - 1]; if (was) was.lock = true;
-  CMP.busy = true; ta.setSelectionRange(a, s); insert(c.w); CMP.busy = false;
+  CMP.busy = true; ta.setSelectionRange(a, CMP.q ? cmpPathEnd(v0, s, CMP.q, c.w.split('/').length) : s); insert(c.w); CMP.busy = false;
   const h = d.hist[d.hist.length - 1], at = a + c.w.length; ta.setSelectionRange(at, at); if (h) { h.s0 = [s, s]; h.s1 = [at, at]; h.lock = true; }
-  if (c.ts && c.ts.hasAction && h) cmpImport(d, c.ts, v0, a, s, ln, col, h);
+  if (c.ts && c.ts.hasAction && h && !CMP.q) cmpImport(d, c.ts, v0, a, s, ln, col, h);
 }
 function cmpImport(d, x, v0, a, s, ln, col, h) {                                          // the import line of a name from another module: into the name's step of undo, or left out after 1.5 s
   const after = ta.value; let late = false; const tm = setTimeout(() => { late = true; }, 1500);
@@ -166,7 +183,8 @@ function cmpKey(e) {                                                            
   if (plain && (k === 'ArrowDown' || k === 'ArrowUp')) { const n = CMP.items.length; CMP.i = (CMP.i + (k === 'ArrowDown' ? 1 : n - 1)) % n; CMP.moved = true; if (!CMP.raf) CMP.raf = requestAnimationFrame(cmpPaint); }
   else if (plain && (k === 'Tab' || k === 'Enter')) cmpAccept();
   else if (plain && k === 'Escape') { CMP.shut = CMP.a; cmpClose(); }
-  else { if (!(k.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) && !/^(Shift|Alt|Meta|Control|CapsLock|Backspace|Process|Dead)$/.test(k)) cmpClose(); return; }   // a character or Backspace: the input that follows decides
+  else { if (CMP.q && k === CMP.q) return cmpClose();                                    // the closing quote ends the path; typed over a pair it gives no input
+    if (!(k.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) && !/^(Shift|Alt|Meta|Control|CapsLock|Backspace|Process|Dead)$/.test(k)) cmpClose(); return; }   // a character or Backspace: the input that follows decides
   e.preventDefault(); e.stopImmediatePropagation();
 }
 addEventListener('keydown', cmpKey, true);
