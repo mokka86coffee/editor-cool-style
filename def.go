@@ -89,6 +89,10 @@ var (
 	returnObjRe = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])return\s*\(?$`)
 	hookRe      = regexp.MustCompile(`^(?:beforeCreate|created|beforeMount|mounted|beforeUpdate|updated|beforeUnmount|unmounted|beforeDestroy|destroyed|activated|deactivated|render)$`) // the hooks of a component
 	blockWords  = map[string]bool{"if": true, "while": true, "for": true, "with": true, "switch": true, "catch": true, "await": true}
+	controlRe   = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.#])(if|while|for|with|switch|catch|await)$`)            // before the "(" of a block that is not a function
+	loopNameRe  = regexp.MustCompile(`^\(\s*(?:let|const)\s(?:[^=]*?\s(?:of|in)\s|[^=]*)`)                        // the names a loop declares
+	spaceRe     = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])(?:(?:namespace|module)\s+[\p{L}\p{N}_$.]+|static)$`) // a block with a var of its own
+	varWordRe   = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])(var|let|const)\s`)
 	memberMods  = map[string]bool{"declare": true, "public": true, "private": true, "protected": true, "static": true, "async": true, "readonly": true, "abstract": true, "override": true, "accessor": true, "get": true, "set": true}
 	nextContRe  = regexp.MustCompile(`^(?:extends|implements|instanceof|in|of|as|satisfies)(?:[^\w$]|$)`)
 )
@@ -2052,6 +2056,8 @@ type jsFrame struct {
 	typ          bool     // a "(" in the type of a result
 	known        bool     // this is what function has found
 	this         *jsThis
+	read, scope  bool   // scope is known; a var inside does not get out: the body of a function
+	names        string // the code between "(" and ")" when it declares names for this "{"
 }
 
 // What stands between the ")" of parameters and a bracket after it.
@@ -2213,8 +2219,68 @@ func (n *jsNames) at(at, col int) *jsFrame {
 	return in
 }
 
+// between is the code from one place to another; a long line is not copied.
+func (f *jsFile) between(at, col, end, endCol int) string {
+	if at == end {
+		return f.mask[at][col:endCol]
+	}
+	return f.mask[at][col:] + "\n" + strings.Join(append(f.mask[at+1:end:end], f.mask[end][:endCol]), "\n")
+}
+
+// kind tells whether the block o is the body of a function, and which names
+// its head declares: the blocks of if, for, try … are not functions.
+func (f *jsFile) kind(o *jsFrame) {
+	if o.read {
+		return
+	}
+	o.read = true
+	before := f.before(o.at, o.col)
+	arrow := strings.HasSuffix(before, "=>")
+	o.scope = arrow || spaceRe.MatchString(before)
+	p := o.params
+	if p == nil || o.at-p.end > maxJsHead {
+		return
+	}
+	ret := strings.TrimSpace(f.between(p.end, p.endCol+1, o.at, o.col))
+	if arrow && ret != "=>" && !strings.HasPrefix(ret, ":") || !arrow && ret != "" && f.resultType(p, o.at, o.col) != allType {
+		return // the ( ) is not of this block
+	}
+	word := ""
+	if m := controlRe.FindStringSubmatch(f.before(p.at, p.col)); m != nil && !arrow {
+		word = m[1]
+	}
+	o.scope = o.scope || word == ""
+	if p.end-p.at > maxJsHead {
+		return
+	}
+	s := f.between(p.at, p.col, p.end, p.endCol)
+	switch word {
+	case "", "catch":
+		o.names = s
+	case "for", "await":
+		o.names = loopNameRe.FindString(s)
+	}
+}
+
+// scope is the body of the function around o, o included; nil for the top of the file.
+func (n *jsNames) scope(o *jsFrame) *jsFrame {
+	for k := 1; o != nil; k++ {
+		if k&15 == 0 && time.Now().After(n.stop) {
+			return &jsFrame{}
+		}
+		if n.f.kind(o); o.scope {
+			return o
+		}
+		if o = o.up; o != nil {
+			o = o.brace
+		}
+	}
+	return nil
+}
+
 // place is the "{" whose code declares the name seen from in, nil for the top
-// of the file; for a name with no declaration around, the "{" around in itself.
+// of the file; var and function belong to the function around them, not to a
+// block. For a name with no declaration around, the function around in.
 func (n *jsNames) place(owner string, in *jsFrame) *jsFrame {
 	name, _, _ := strings.Cut(owner, ".")
 	decl, ok := n.decl[name]
@@ -2222,7 +2288,7 @@ func (n *jsNames) place(owner string, in *jsFrame) *jsFrame {
 		decl = map[*jsFrame]bool{}
 		word := regexp.QuoteMeta(name)
 		n.word[name] = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])` + word + `(?:[^\p{L}\p{N}_$]|$)`)
-		re := regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])(?:function(?:\s*\*\s*|\s+)|(?:class|var|let|const)\s+|,\s*)(` + word + `)(?:[^\p{L}\p{N}_$]|$)`)
+		re := regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])(function(?:\s*\*\s*|\s+)|(?:class|var|let|const)\s+|,\s*)(` + word + `)(?:[^\p{L}\p{N}_$]|$)`)
 		for i, l := range n.f.mask {
 			if !strings.Contains(l, name) {
 				continue
@@ -2231,13 +2297,24 @@ func (n *jsNames) place(owner string, in *jsFrame) *jsFrame {
 				if time.Now().After(n.stop) {
 					return &jsFrame{}
 				}
-				before := strings.TrimSpace(l[max(0, k[0]-200):k[2]])
-				if strings.HasSuffix(before, ",") && !setRe.MatchString(l[k[3]:]) { // var a = 1, Name = …
+				before := strings.TrimSpace(l[max(0, k[0]-200):k[4]])
+				if strings.HasSuffix(before, ",") && !setRe.MatchString(l[k[5]:]) { // var a = 1, Name = …
 					continue
 				}
-				o := n.at(i, k[2])
+				o := n.at(i, k[4])
 				if o != nil && o.round { // a parameter, or a function that is a value
 					continue
+				}
+				kw := strings.TrimRight(l[k[2]:k[3]], " \t*")
+				if kw == "," {
+					if all := varWordRe.FindAllStringSubmatch(before, -1); all != nil {
+						kw = all[len(all)-1][1]
+					}
+				}
+				if kw == "var" || kw == "function" {
+					if fn := n.scope(o); fn != o && (kw == "var" || !exprRe.MatchString(n.f.before(i, k[2]))) {
+						o = fn
+					}
 				}
 				decl[o] = true
 			}
@@ -2254,12 +2331,9 @@ func (n *jsNames) place(owner string, in *jsFrame) *jsFrame {
 		if decl[o] {
 			return o
 		}
-		if p := o.params; p != nil && p.end-p.at <= maxJsHead {
-			s := strings.Join(n.f.mask[p.at:p.end+1], "\n")
-			s = s[p.col : len(s)-len(n.f.mask[p.end])+p.endCol]
-			if strings.Contains(s, name) && n.word[name].MatchString(s) {
-				return o
-			}
+		n.f.kind(o)
+		if strings.Contains(o.names, name) && n.word[name].MatchString(o.names) {
+			return o
 		}
 		if o = o.up; o != nil {
 			o = o.brace
@@ -2268,7 +2342,7 @@ func (n *jsNames) place(owner string, in *jsFrame) *jsFrame {
 	if decl[nil] {
 		return nil
 	}
-	return in
+	return n.scope(in)
 }
 
 func (f *jsFile) isObject(o *jsFrame) bool {

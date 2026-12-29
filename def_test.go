@@ -689,6 +689,25 @@ func TestDefD506Review(t *testing.T) {
 	one("a parameter of the same name", "function H() { this.x = 1 }\nfunction b(H) {\n  H.prototype.f = function () { use(this.x) }\n}\n", 0)
 	one("two named expressions", "on(function h() { this.x = 1 })\non(function h() { use(this.x) })\n", 0)
 	one("a wrapped prototype object", "(function () {\n  function H() { use(this.x) }\n  H.prototype = {\n    x: 1,\n  }\n})()\n", 4)
+	// the block of if, for, try … is not a function: var, function and Name.prototype are seen through it
+	one("a prototype name in if", "function P() { this.v = 1 }\nif (P) {\n  P.prototype.x = function () {}\n}\nP.prototype.go = function () { use(this.x) }\n", 3)
+	one("the caret in if typeof", "function P() { this.x = 1 }\nif (typeof P !== 'undefined') {\n  P.prototype.go = function () { use(this.x) }\n}\n", 1)
+	one("the caret in else, try after a call", "function P() { this.x = 1 }\nif (P) {\n} else {\n  f(P)\n  try {\n    P.prototype.go = function () { use(this.x) }\n  } catch (e) {}\n}\n", 1)
+	one("an imported name in if", "import P from 'p'\nif (P) {\n  P.prototype.x = 1\n}\nP.prototype.go = function () { use(this.x) }\n", 3)
+	for _, w := range []string{"if (z)", "for (;;)", "while (z)", "try", "switch (z)"} {
+		one("var in "+w, w+" {\n  var Q = function () { this.x = 1 }\n}\nQ.prototype.go = function () { use(this.x) }\n", 2)
+	}
+	one("the second of var in if", "if (z) {\n  var a = 1, Q = function () { this.x = 1 }\n}\nQ.prototype.go = function () { use(this.x) }\n", 2)
+	one("function in if", "function a() {\n  if (z) {\n    function Q() { this.x = 1 }\n  }\n  Q.prototype.go = function () { use(this.x) }\n}\n", 3)
+	for _, w := range []string{"let", "const"} {
+		one(w+" in if", "if (z) {\n  "+w+" Q = function () { this.x = 1 }\n}\nQ.prototype.go = function () { use(this.x) }\n", 0)
+	}
+	one("var in if of two functions", "function a() {\n  if (z) {\n    var h = function () { this.x = 1 }\n  }\n}\nfunction b() {\n  if (z) {\n    var h = function () { use(this.x) }\n  }\n}\n", 0)
+	one("var in if of two arrows", "const a = () => {\n  if (z) { var h = function () { this.x = 1 } }\n}\nconst b = e => {\n  if (z) { var h = function () { use(this.x) } }\n}\n", 0)
+	one("one name in two namespaces", "namespace A {\n  function H() { this.x = 1 }\n}\nnamespace B {\n  function H() {}\n  H.prototype.f = function () { use(this.x) }\n}\n", 0)
+	one("the name of catch", "function P() { this.x = 1 }\ntry {\n} catch (P) {\n  P.prototype.f = function () { use(this.x) }\n}\n", 0)
+	one("const of a loop", "function P() { this.x = 1 }\nfor (const P of all) {\n  P.prototype.f = function () { use(this.x) }\n}\n", 0)
+	one("a loop over the name", "function P() { this.x = 1 }\nfor (const k of P.list) {\n  P.prototype.f = function () { use(this.x) }\n}\n", 1)
 	// 4: a path in the text of a tag, a real comment below
 	for _, at := range []string{"a.jsx", "a.tsx"} {
 		for _, row := range []string{"Files in src/*.ts", "a/*b", "src/*.ts"} {
