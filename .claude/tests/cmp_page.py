@@ -1,7 +1,10 @@
 # D507: the names box (js/editor/complete.js) after a dot, in an import, and its freshness. After a dot in TS/JS only the service's names: no
 # answer or an empty one — no box, the words of the file never stand in; without a dot and in a .go file the words are as before; an answer does
 # not outlive the box; `import {` over several lines; one `complete` for a word, none at rest. The real TypeScript service.
+# D509: a name is found by its middle too (from one letter after a dot and in an import's braces, from three elsewhere), below the names that
+# start so; Enter does not take such a row for a word that is complete, nor in plain code until an arrow has picked it.
 #   python3 .claude/tests/cmp_page.py
+import re
 from beacon_test import *
 
 need_ts('cmp_page')
@@ -17,6 +20,8 @@ d = project({'tsconfig.json': TSCONFIG, 'package.json': '{"name":"p"}',
              'web/tsconfig.json': '{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler", "target": "es2020", "paths": {"@/*": ["./lib/*"]}}}',
              'web/path.ts': '\n', 'web/obj.ts': 'export const o = 1;\n', 'web/other.ts': 'export const p = 1;\n', 'web/old.js': '\n',
              'web/sub/deep.ts': 'export const deep = 1;\n', 'web/sub/two-part.ts': 'export const two = 1;\n', 'web/lib/util.ts': 'export const u = 1;\n',
+             'half.ts': 'export type SomeType = 1;\nexport const TailKind = 1, type2 = 2, getter = 3, a = 4;\n', 'useHalf.ts': '\n',
+             'kinds.ts': 'export type SomeType = 1;\nexport const TailKind = 1;\n', 'soft.go': '\n',
              'app.go': 'package main\n\nfunc Printer() {\n}\n'})
 link_ts(d)
 # __st — the state of every answer; __fail — so many answers fail first; __lag — ms an answer is late; __at — when each request went
@@ -104,6 +109,7 @@ with browser() as br:
     n0 = ops(pg, 'complete'); time.sleep(1.5); check('rest in a path: no requests', ops(pg, 'complete') == n0)
     pg.keyboard.type("'"); time.sleep(.3); n = names(pg); check('the closing quote typed over: the box is gone', n is None and text(pg) == "import { o } from './sub/two-p';", [n, text(pg)])
     n = path("import { o } from './ob", "';", 'obj'); check('`./ob`: obj', n == ['obj'], n)
+    n = path("import { o } from './b", "';"); check('`./b`: a path goes by the start only', n is None, n)
     n = path("import { o } from './su", "x/deep';", 'sub'); t = pick('sub') if n else text(pg); check('the middle of a path: only its part is replaced', t == "import { o } from './sub/deep';", t)
     n = path("import { o } from './ob", '; const q = 1, r = "x", s = \'y\';', 'obj'); t = pick('obj') if n else text(pg); check('no closing quote: up to the caret', t == "import { o } from './obj; const q = 1, r = \"x\", s = 'y';", t)
     for b, a in (("import './", "';"), ("const m = import('./", "');"), ("const m = require('./", "');"), ('export * from "./', '";'), ("import {\n  o,\n} from './", "';"), ("import a from 'a'; import b from './", "';")):
@@ -148,5 +154,54 @@ with browser() as br:
     open_file(pg, 'plain.js'); n = typed(pg, 'thing.us', .9); check('.js after a dot: the field, not the words', n == ['usable'], n)
     n = typed(pg, 'zzz.us', .9); check('.js, an unknown type: no box', n is None, n)
     open_file(pg, 'app.go'); n = typed(pg, 'fmt.Pr'); check('.go after a dot: the words of the file as before', n == ['Printer'], n)
+
+    # D509. A name by its middle
+    n = typed(pg, 'in'); check('.go, `in`: two letters, no names by the middle', n is None, n)
+    pg.keyboard.type('t'); time.sleep(.2); n = names(pg); check('.go, `int`: Printer', n and 'Printer' in n and 'main' not in n, n)
+    fresh(pg); pg.keyboard.insert_text('inner;\n'); time.sleep(.5); n = typed(pg, 'in'); check('.go, `in` with `inner` in the file: it, not the middles', n and n[0] == 'inner' and 'Printer' not in n, n)
+    TABLE = [('SomeType', 't', 1), ('getter', 't', 2), ('getTargetType', 't', 1), ('HTMLElement', 'el', 1), ('MAX_SIZE', 'si', 1), ('#secret', 'se', 1), ('type2', 'ty', 0), ('subTotal', 'tot', 1), ('abc', 'z', -1), ('abc', '', 0)]   # the same as in TestNameRank
+    got = [ev(pg, f"typeof cmpRank === 'function' ? cmpRank('{w}', '{q}').g : null") for w, q, _ in TABLE]; check('cmpRank: the table of nameRank', got == [g for *_, g in TABLE], got)
+
+    def put(before, after='', word=None, t=8):                                                # the file is `before` + `after`, the caret between; the last word of `before` is typed
+        k = len(before) - len(re.search(r'\w*$', before)[0]); key(pg, 'Escape', .05); ev(pg, 'ta.focus(); ta.select()'); pg.keyboard.insert_text(before[:k] + after); at(pg, k); time.sleep(.45)
+        pg.keyboard.type(before[k:], delay=40)
+        if word is None: time.sleep(.7)
+        else: until(pg, lambda n: word in n, t)
+        return names(pg)
+    def marked(name): return ev(pg, f"[...$('cmp').querySelectorAll('.cp-i')].filter(x => x.firstChild.textContent === '{name}').map(x => x.querySelector('b').textContent)[0]")
+    open_file(pg, 'useHalf.ts'); half = "} from './half';\n"
+    n = put('import { t', half, 'SomeType', 15); check('`import { t }`: by the start, by a word inside, by any place', n == ['TailKind', 'type2', 'type', 'SomeType', 'getter'], n)
+    n0 = ops(pg, 'complete'); pg.keyboard.type('y'); time.sleep(.4); n = names(pg)
+    check('… `ty`: narrowed here, no request', n == ['type2', 'type', 'SomeType'] and ops(pg, 'complete') == n0, [n, ops(pg, 'complete') - n0])
+    check('… the found letters are marked, not the first ones', marked('SomeType') == 'Ty', marked('SomeType'))
+    if n and 'SomeType' in n: key(pg, 'ArrowUp', .05); key(pg, 'Tab', .1)
+    check('… picked: the whole name', text(pg).startswith('import { SomeType}'), text(pg))
+    kinds = "} from './kinds';\n"
+    n = put('import { type', kinds, 'SomeType'); check('`import { type }`: the box is there', n == ['SomeType'], n)
+    key(pg, 'Enter', .1); t = text(pg); check('… Enter: a new line', 'import { type\n' in t, t)
+    n = put('import { type', kinds, 'SomeType'); key(pg, 'Tab', .1); t = text(pg); check('… Tab: the name', 'import { SomeType}' in t, t)
+    n = put('import { Kin', kinds, 'TailKind'); key(pg, 'Enter', .1); t = text(pg); check('`import { Kin }`, Enter: TailKind', 'import { TailKind}' in t, t)
+
+    box = 'const box = { size: 1, side: 2, maxSize: 3 };\n'
+    n = put(box + 'box.s', '', 'maxSize'); check('after a dot, one letter: the middle too, last', n == ['side', 'size', 'maxSize'], n)
+    key(pg, 'ArrowUp', .05); w = ev(pg, 'CMP.items[CMP.i].w'); pg.keyboard.type('id', delay=60); time.sleep(.3); g = ev(pg, '[CMP.i, CMP.moved]'); n = names(pg)
+    check('the picked row is gone with the next letters: the first one, not picked', w == 'maxSize' and n == ['side'] and g == [0, False], [w, n, g])
+    n = put(box + 'box.size', '', 'maxSize'); check('`box.size`: maxSize is offered', n == ['maxSize'], n)
+    key(pg, 'Enter', .1); t = text(pg); check('… Enter: a new line', t.endswith('box.size\n'), t[-20:])
+
+    # plain code
+    for f, base_ in (('useHalf.ts', 'const total = 1, subTotal = 2;\n'), ('soft.go', 'package main\n\nvar total, subTotal = 1, 2\n')):
+        open_file(pg, f); e = f[-3:]
+        n = put(base_ + 'to', '\n\n', 'total'); check(f'{e}, `to`: no middles', n and 'total' in n and 'subTotal' not in n, n)
+        pg.keyboard.type('t'); n = until(pg, lambda n: 'subTotal' in n, 4); check(f'{e}, `tot`: total, below it subTotal', n and n[0] == 'total' and 'subTotal' in n, n)
+        n = put(base_ + 'total', '\n\n'); check(f'{e}, `total` is a name: no box', n is None, n)
+        l0 = ev(pg, 'caret()[0]'); key(pg, 'ArrowDown', .05); check(f'{e}, … ↓ moves the caret', ev(pg, 'caret()[0]') == l0 + 1)
+        put(base_ + 'total'); key(pg, 'Enter', .1); t = text(pg); check(f'{e}, … Enter: a new line', t == base_ + 'total\n', t)
+        put(base_ + 'total'); key(pg, 'Tab', .1); t = text(pg); check(f'{e}, … Tab: an indent', t.startswith(base_ + 'total') and not t[len(base_) + 5:].strip() and len(t) > len(base_) + 5, t)
+    src = 'package main\n\nfunc toString() {\n}\n'
+    n = put(src + 'string'); check('.go, `string` not yet in the file: toString is offered', n == ['toString'], n)
+    key(pg, 'Enter', .1); t = text(pg); check('… Enter: a new line', t == src + 'string\n', t)
+    put(src + 'string'); key(pg, 'Tab', .1); t = text(pg); check('… Tab: toString', t == src + 'toString', t)
+    for k in ('ArrowDown', 'ArrowUp'): put(src + 'string'); key(pg, k, .05); key(pg, 'Enter', .1); t = text(pg); check(f'… {k}, Enter: toString', t == src + 'toString', t)
     check('a clean console', not pg.errs, pg.errs); stop(srv)
 done('cmp_page')

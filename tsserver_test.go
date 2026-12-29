@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -116,6 +117,19 @@ func has(list []string, name string) bool {
 	return false
 }
 
+// TestNameRank: the same table goes through cmpRank in cmp_page.py.
+func TestNameRank(t *testing.T) {
+	for _, c := range []struct {
+		name, pre string
+		want      int
+	}{{"SomeType", "t", 1}, {"getter", "t", 2}, {"getTargetType", "t", 1}, {"HTMLElement", "el", 1}, {"MAX_SIZE", "si", 1},
+		{"#secret", "se", 1}, {"type2", "ty", 0}, {"subTotal", "tot", 1}, {"abc", "z", -1}, {"abc", "", 0}} {
+		if got := nameRank(c.name, c.pre); got != c.want {
+			t.Errorf("nameRank(%q, %q) = %d, want %d", c.name, c.pre, got, c.want)
+		}
+	}
+}
+
 func TestTsComplete(t *testing.T) {
 	s, _, root := tsProject(t)
 	if err := os.MkdirAll(filepath.Join(root, "sub"), 0o755); err != nil {
@@ -148,6 +162,20 @@ func TestTsComplete(t *testing.T) {
 	if names := tsNames(res); len(names) != 1 || names[0] != "alpha" {
 		t.Errorf("(б) prefix: %#v", res)
 	}
+	// (и) by the middle too: names that start so, then a word inside, then any place
+	res = tsAsk(t, s, root, "view.tsx", "const obj = { maxSize: 1, resize: 2, size: 3, other: 4 }; obj.si|\n", "si")
+	if names := tsNames(res); strings.Join(names, " ") != "size maxSize resize" {
+		t.Errorf("(и) %v", names)
+	}
+	// (к) more than 50 names: the cut takes the middles, not a name that starts so
+	var many strings.Builder
+	for i := 0; i < 60; i++ {
+		many.WriteString("aQu" + strconv.Itoa(i) + ": 1, ")
+	}
+	res = tsAsk(t, s, root, "view.tsx", "const obj = { "+many.String()+"zed: 1, quz: 2 }; obj.qu|\n", "qu")
+	if names := tsNames(res); len(names) != 50 || names[0] != "quz" {
+		t.Errorf("(к) %d %v", len(names), names)
+	}
 	// the text replaced again after that one: the end of a CRLF text was right
 	res = tsAsk(t, s, root, "view.tsx", view, "")
 	if !has(tsNames(res), "forceUpdate") {
@@ -171,6 +199,7 @@ func TestTsComplete(t *testing.T) {
 		{"import { x } from './sub/|';\n", "", "deep-one", "other"},
 		{"import { x } from './su|';\n", "su", "sub", "other"},
 		{"const a = './|';\n", "", "", "sub"},
+		{"import { x } from './ub|';\n", "ub", "", "sub"},
 	} {
 		names := tsNames(tsAsk(t, s, root, "view.tsx", c.text, c.pre))
 		for _, w := range strings.Fields(c.want) {

@@ -57,8 +57,10 @@ with browser() as br:
     check('then the service joins, no doubles', n is not None and 'makeWidget' in n and len(n) == len(set(n)), n)
     check('the picked row stays picked when the list grows', ev(pg, "CMP.items[CMP.i].w") == picked, [picked, ev(pg, "CMP.items[CMP.i].w")])
     check('the row says where an auto-import comes from', 'hooks' in ev(pg, "$('cmp').textContent"), ev(pg, "$('cmp').textContent"))
-    sent = ops(pg, 'complete'); pg.keyboard.type('k'); time.sleep(.4)
-    check('one more letter of the same word: filtered here, no new request', ops(pg, 'complete') == sent and 'makeWidget' in (names(pg) or []), [sent, ops(pg, 'complete'), names(pg)])
+    sent = ops(pg, 'complete'); pg.keyboard.type('k'); time.sleep(.5); one = ops(pg, 'complete')
+    check('one more letter: a cut answer (50 names) is asked again once at most', one - sent <= 1 and 'makeWidget' in (names(pg) or []), [one - sent, names(pg)])
+    pg.keyboard.type('e'); time.sleep(.4)
+    check('… the next one: filtered here, no request', ops(pg, 'complete') == one and 'makeWidget' in (names(pg) or []), [ops(pg, 'complete') - one, names(pg)])
 
     # a name from another file: inserted with its import, one undo takes both back
     before = text(pg)

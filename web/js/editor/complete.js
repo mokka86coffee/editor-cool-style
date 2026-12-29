@@ -1,17 +1,18 @@
 'use strict';
 // ---- completion: after two typed characters of a name, up to 8 names that start so, from the open file (nearest the caret first) and the
-// other tabs. A keystroke costs the word before the caret, a look at the line up to it (comment or string?) and a binary search in the file's
+// other tabs; below them the names with the typed part inside (`cmpRank`): from one letter after a dot and in the braces of an import, from
+// three elsewhere. Such a row is not for an Enter that ends a line (`soft`), and a complete name in plain code opens no box for it. A keystroke costs the word before the caret, a look at the line up to it (comment or string?) and a binary search in the file's
 // ready index; the index is built once per text, after 350 ms of quiet or at the first look. More sources (names from the project) go into
 // `cmpCandidates`, the one place that gathers them.
 // In .ts/.tsx/.js… files the project's TypeScript service (tsserver.go, started when the project opens) is asked too: also right after `.`
 // and at an empty word after `{`/`,` inside braces (`const {updater, |}`). A keystroke only sets a 60 ms timer; one request is in flight at a
 // time (one more is remembered); an answer counts only for the place it was asked about (file, start of the word, the line before it) and
-// for a word that still starts with what was asked, which is then filtered here as the word grows. Its names come first, the file's after.
+// for a word that still starts with what was asked, which is then filtered here as the word grows. Its names come first, the file's after, within each rank.
 // After a dot, while a new answer is on its way, the open box keeps its rows (`old`: seen, clicked, but Tab and Enter do not take them).
 // After a dot, and in the braces of an import that has its `from`, only the service's names: no answer or an empty one — no box.
 // The path of an import (`from './|'`, `import(`, `require(`) is the one string with a box: the files and folders the service names, never words.
 const CMP = { el: null, open: false, items: [], i: 0, a: 0, pre: '', shut: -1, idx: new WeakMap(), t: 0, raf: 0, busy: false, off: false, q: '', fkey: '',
-  top: 0, moved: false, want: null, ts: null, qt: 0, fly: false, again: false, old: false, bad: 0, none: new Map() };
+  top: 0, moved: false, want: null, ts: null, qt: 0, fly: false, again: false, old: false, soft: false, bad: 0, none: new Map() };
 const CMP_MAX = 8, CMP_ALL = 30, CMP_BIG = 20000, CMP_WIN = 2000, CMP_TS = /\.([mc]?[jt]s|[jt]sx)$/i;
 // what a name is, in the code's own words (the code font may have no Cyrillic), and the colour of its spark: field, call, type
 const CMP_KIND = { property: 'prop', getter: 'prop', setter: 'prop', 'enum member': 'member', method: 'method', function: 'fn', 'local function': 'fn',
@@ -51,16 +52,29 @@ function cmpRange(list, lp, f) {                                                
 }
 function cmpNear(lines, ln) { let lo = 0, hi = lines.length; while (lo < hi) { const m = (lo + hi) >> 1; if (lines[m] < ln) lo = m + 1; else hi = m; }
   return Math.min(lo < lines.length ? lines[lo] - ln : 1e9, lo > 0 ? ln - lines[lo - 1] : 1e9); }
-function cmpCandidates(pre, ln, skip, max = CMP_MAX, have = []) {                         // the sources in order: this file, then the other tabs
+const cmpL = /\p{L}/u, cmpUp = /\p{Lu}/u, cmpLow = /\p{Ll}/u;
+function cmpHump(w, i) {                                                                  // a word begins at w[i], i > 0: MAX_Size, someType, HTMLElement
+  const c = w[i], p = w[i - 1]; if (!cmpL.test(c) || !cmpL.test(p)) return cmpL.test(c);
+  return cmpUp.test(c) && (cmpLow.test(p) || (cmpUp.test(p) && i + 1 < w.length && cmpLow.test(w[i + 1])));
+}
+function cmpRank(w, lp) {                                                                 // where the typed part stands: g 0 — at the start, 1 — at a word inside, 2 — anywhere, -1 — nowhere; `nameRank` in tsserver.go is the same rule
+  const lw = w.toLowerCase(), at = lw.indexOf(lp); if (at <= 0) return { g: at, at };
+  for (let i = at; i >= 0; i = lw.indexOf(lp, i + 1)) if (cmpHump(w, i)) return { g: 1, at: i };
+  return { g: 2, at };
+}
+function cmpCandidates(pre, ln, skip, max = CMP_MAX, have = [], mid = false) {            // the sources in order: this file, then the other tabs; with `mid` and room left, the names with `pre` inside
   const lp = pre.toLowerCase(), seen = new Set([pre, skip, ...have]), out = [];
-  const take = (arr, src) => { for (const c of arr) { if (out.length >= max) return; if (!seen.has(c.w)) { seen.add(c.w); out.push({ w: c.w, src }); } } };
+  const take = (arr, src) => { for (const c of arr) { if (out.length >= max) return; if (!seen.has(c.w)) { seen.add(c.w); out.push({ w: c.w, src, g: 0, at: 0 }); } } };
   const mine = []; cmpRange(cmpIndex(cur), lp, e => mine.push({ w: e.w, k: (e.w.startsWith(pre) ? 0 : 1e9) + cmpNear(e.lines, ln) }));
   take(mine.sort((x, y) => x.k - y.k || (x.w < y.w ? -1 : 1)), '');
   for (const d of order) {
     if (out.length >= max) break; if (d === cur) continue;
     const got = []; cmpRange(cmpIndex(d), lp, e => got.push({ w: e.w, k: e.w.startsWith(pre) ? 0 : 1 })); take(got.sort((x, y) => x.k - y.k), base(d.path));
   }
-  return out;
+  if (!mid || out.length >= max) return out;
+  const more = [], look = (d, src) => { for (const e of cmpIndex(d)) { if (!e.lw.includes(lp) || seen.has(e.w)) continue; const r = cmpRank(e.w, lp); if (r.g > 0) { seen.add(e.w); more.push({ w: e.w, src, g: r.g, at: r.at, k: src ? 1e9 : cmpNear(e.lines, ln) }); } } };
+  look(cur, ''); for (const d of order) { if (out.length + more.length >= max) break; if (d !== cur) look(d, base(d.path)); }   // a file is always looked through: its list goes by the alphabet, not by rank
+  return out.concat(more.sort((x, y) => x.g - y.g || x.k - y.k)).slice(0, max);
 }
 function cmpInCode(l, col, st, lg) { return scan(l.slice(0, col), lg, st).end === 0; }       // the line up to the caret: false inside a comment or a string
 function cmpClose(keep) { if (keep !== true) { CMP.want = CMP.ts = null; clearTimeout(CMP.qt); } if (CMP.raf) { cancelAnimationFrame(CMP.raf); CMP.raf = 0; } if (!CMP.open) return; CMP.open = CMP.old = false; CMP.items = []; if (CMP.el) CMP.el.classList.remove('on'); }
@@ -107,19 +121,27 @@ function cmpUpdate() {                                                          
   const dot = js && !inPath && cmpDot(v, a), ts = js && !(Date.now() - (CMP.none.get(cur.path) || 0) < 30000);
   const imp = ts && !dot && !inPath && cmpInImport(v, a, ln), why = dot || inPath ? ts : ts ? cmpWhy(v, a, s, ln, imp) : s - a >= 2; if (!why) return cmpClose();
   let z = s; if (inPath) z = cmpPathEnd(v, s, inPath.q, 1); else while (z < v.length && z - s < 64 && cmpW.test(v[z])) z++;
-  const pre = v.slice(a, s), lp = pre.toLowerCase(), word = v.slice(a, z), got = []; let asks = false;
+  const pre = v.slice(a, s), lp = pre.toLowerCase(), word = v.slice(a, z), got = []; let asks = false, known = false;
+  const free = !dot && !imp && !inPath, mid = !inPath && (!free || lp.length >= 3);                   // plain code: a name by its middle only from three letters; a path by the start alone
   if (ts) {                                                                               // the service's names for this place, if an answer fits; else a request in 60 ms
     const key = cur.path + '\n' + a + '\n' + v.slice(starts[ln], a), r = CMP.ts; CMP.want = { d: cur, key, s, pre, ln, col, cut: inPath ? cmpPathEnd(v, s, inPath.q, Infinity) : s };
     const fit = r && r.key === key && lp.startsWith(r.lp);
-    if (fit) for (const x of r.items) { if (got.length >= CMP_ALL) break; if (x.name !== word && !(dot && x.kind === 'warning') && (!inPath || CMP_PATH.has(x.kind)) && x.name.toLowerCase().startsWith(lp)) got.push({ w: x.name, k: CMP_KIND[x.kind] || '', from: x.source ? cmpFrom(x.source) : '', ts: x }); }
+    if (fit) for (const x of r.items) {
+      if (x.name === word) { known = true; continue; } if ((dot && x.kind === 'warning') || (inPath && !CMP_PATH.has(x.kind))) continue;
+      const { g, at } = cmpRank(x.name, lp); if (g === 0 || (g > 0 && mid)) got.push({ w: x.name, g, at, k: CMP_KIND[x.kind] || '', from: x.source ? cmpFrom(x.source) : '', ts: x });
+    }
+    got.sort((x, y) => x.g - y.g || (x.ts.sort < y.ts.sort ? -1 : x.ts.sort > y.ts.sort ? 1 : x.w < y.w ? -1 : x.w > y.w ? 1 : 0));
     if (!fit || (r.items.length >= 50 && lp.length > r.lp.length)) { asks = true; clearTimeout(CMP.qt); CMP.qt = setTimeout(cmpAsk, 60); }
   }
   const only = dot || inPath || (imp && cmpImpFrom.test(v.slice(s, s + 4000)));                      // the service's names alone; tsserver's own `warning` is a word of the file
-  const items = s - a >= 2 && !only ? got.concat(cmpCandidates(pre, ln, word, (ts ? CMP_ALL : CMP_MAX) - got.length, got.map(x => x.w))) : got;
+  const max = ts ? CMP_ALL : CMP_MAX, items = (s - a >= 2 && !only ? got.concat(cmpCandidates(pre, ln, word, max, got.map(x => x.w), mid && !ts)).sort((x, y) => x.g - y.g) : got).slice(0, max);
+  const inner = items.length > 0 && items[0].g > 0;                                       // no name starts so, only the middles
+  if (inner && !known) cmpRange(cmpIndex(cur), word.toLowerCase(), e => { if (e.w === word) known = true; });
+  if (inner && free && known) return cmpClose(true);                                      // the name is complete: Tab, Enter and the arrows are not for the box
   if (!items.length) { if (dot && asks && CMP.open && CMP.a === a) { CMP.old = true; return; } return cmpClose(true); }   // the answer replaces the rows or closes the box
   const again = CMP.open && CMP.a === a, was = again && CMP.moved && CMP.items[CMP.i] ? CMP.items[CMP.i].w : null, k = was == null ? -1 : items.findIndex(x => x.w === was);
-  if (!again) { CMP.moved = false; CMP.top = 0; }
-  CMP.items = items; CMP.q = inPath ? inPath.q : ''; CMP.a = a; CMP.pre = pre; CMP.i = k >= 0 ? k : again ? Math.min(CMP.i, items.length - 1) : 0; CMP.open = true; CMP.old = false; CMP.ln = ln;
+  if (k < 0) CMP.moved = false; if (!again) CMP.top = 0;                                  // the row picked with the arrows is gone: the first one, not picked
+  CMP.items = items; CMP.q = inPath ? inPath.q : ''; CMP.a = a; CMP.pre = pre; CMP.i = Math.max(0, k); CMP.soft = inner && (free || known); CMP.open = true; CMP.old = false; CMP.ln = ln;
   if (!CMP.raf) CMP.raf = requestAnimationFrame(cmpPaint);
 }
 function cmpAsk() {                                                                       // 60 ms after the last keystroke: one request for the place, or one more after the one in flight
@@ -149,7 +171,7 @@ function cmpPaint() {                                                           
   const n = CMP.pre.length, N = CMP.items.length;                                         // 8 rows at a time: the window follows the picked one
   CMP.top = Math.max(0, Math.min(CMP.i < CMP.top ? CMP.i : CMP.i >= CMP.top + CMP_MAX ? CMP.i - CMP_MAX + 1 : CMP.top, N - CMP_MAX));
   el.innerHTML = CMP.items.slice(CMP.top, CMP.top + CMP_MAX).map((c, j) => { const i = CMP.top + j, tag = c.k || c.from ? `<em data-k="${CMP_FAM[c.k] || ''}">${c.from ? `<i>${esc(c.from)}</i>` : ''}${c.k}</em>` : c.src ? `<em>${esc(c.src)}</em>` : '';
-    return `<div class="cp-i${i === CMP.i ? ' on' : ''}" data-i="${i}"><span><b>${esc(c.w.slice(0, n))}</b>${esc(c.w.slice(n))}</span>${tag}</div>`; }).join('');
+    return `<div class="cp-i${i === CMP.i ? ' on' : ''}" data-i="${i}"><span>${esc(c.w.slice(0, c.at))}<b>${esc(c.w.slice(c.at, c.at + n))}</b>${esc(c.w.slice(c.at + n))}</span>${tag}</div>`; }).join('');
   const v = ta.value, ln = CMP.ln, r = edBody.getBoundingClientRect(), x0 = r.left + GUT + 16 + colX(lineText(ln, v), CMP.a - starts[ln]) - edBody.scrollLeft - 14, y0 = r.top + rowOf(ln) * LH - edBody.scrollTop;
   if (y0 + LH < r.top || y0 > r.bottom) return cmpClose();
   const h = el.offsetHeight, w = el.offsetWidth, y = y0 + LH + 4 + h > innerHeight - 6 ? y0 - h - 4 : y0 + LH + 4, x = Math.max(6, Math.min(x0, innerWidth - w - 6));
@@ -184,6 +206,7 @@ function cmpKey(e) {                                                            
   if (!CMP.open || e.isComposing) return;
   const k = e.key, plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
   if (CMP.old && (k === 'Tab' || k === 'Enter')) return cmpClose();                       // the rows are not for what is typed: the key works as with no box
+  if (CMP.soft && !CMP.moved && plain && k === 'Enter') return cmpClose();                // only names by the middle and none picked: Enter ends the line, Tab and a click insert
   if (plain && (k === 'ArrowDown' || k === 'ArrowUp')) { const n = CMP.items.length; CMP.i = (CMP.i + (k === 'ArrowDown' ? 1 : n - 1)) % n; CMP.moved = true; if (!CMP.raf) CMP.raf = requestAnimationFrame(cmpPaint); }
   else if (plain && (k === 'Tab' || k === 'Enter')) cmpAccept();
   else if (plain && k === 'Escape') { CMP.shut = CMP.a; cmpClose(); }

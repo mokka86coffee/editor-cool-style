@@ -14,11 +14,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -504,8 +506,41 @@ func (sv *tsService) waitFor(seq int, ch chan *tsResp, d time.Duration) (*tsResp
 var memberKinds = map[string]bool{"property": true, "method": true, "getter": true, "setter": true, "member": true,
 	"script": true, "directory": true, "external module name": true}
 
+// pathKinds are found by the start of the name only.
+var pathKinds = map[string]bool{"script": true, "directory": true, "external module name": true}
+
+// nameRank says where the typed letters (pre, in lower case) stand in a name,
+// case ignored: 0 — at its start, 1 — at the start of a word inside it, 2 —
+// anywhere else, -1 — nowhere. cmpRank in complete.js is the same rule.
+func nameRank(name, pre string) int {
+	low := strings.ToLower(name)
+	if !strings.Contains(low, pre) {
+		return -1
+	}
+	if strings.HasPrefix(low, pre) {
+		return 0
+	}
+	rs, lr, p := []rune(name), []rune(low), []rune(pre)
+	for i := 1; i+len(p) <= len(lr); i++ {
+		if slices.Equal(lr[i:i+len(p)], p) && wordStart(rs, i) {
+			return 1
+		}
+	}
+	return 2
+}
+
+// wordStart: a word begins at rs[i], i > 0: MAX_Size, someType, HTMLElement.
+func wordStart(rs []rune, i int) bool {
+	c, prev := rs[i], rs[i-1]
+	if !unicode.IsLetter(c) || !unicode.IsLetter(prev) {
+		return unicode.IsLetter(c)
+	}
+	return unicode.IsUpper(c) && (unicode.IsLower(prev) || unicode.IsUpper(prev) && i+1 < len(rs) && unicode.IsLower(rs[i+1]))
+}
+
 // complete: {path, text, line, col, prefix} → {state, items}; at most 50
-// items, those whose name starts with prefix (case ignored).
+// items, those with prefix in the name (case ignored), by nameRank first; the
+// parts of an import's path only by their start.
 func (s *server) complete(r *request, root string) map[string]any {
 	p, err := resolveIn(root, r.Path)
 	if err != nil {
@@ -540,24 +575,34 @@ func (s *server) complete(r *request, root string) map[string]any {
 		return res
 	}
 	pre := strings.ToLower(r.Prefix)
-	items := []tsItem{}
+	type ranked struct {
+		tsItem
+		rank int
+	}
+	found := []ranked{}
 	for _, e := range body.Entries {
 		if pre == "" && !body.IsMember && !memberKinds[e.Kind] {
 			continue
 		}
-		if !strings.HasPrefix(strings.ToLower(e.Name), pre) {
+		rank := nameRank(e.Name, pre)
+		if rank < 0 || rank > 0 && pathKinds[e.Kind] {
 			continue
 		}
-		items = append(items, tsItem{e.Name, e.Kind, e.SortText, e.Source, e.HasAction, e.Data})
+		found = append(found, ranked{tsItem{e.Name, e.Kind, e.SortText, e.Source, e.HasAction, e.Data}, rank})
 	}
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].Sort != items[j].Sort {
-			return items[i].Sort < items[j].Sort
+	sort.SliceStable(found, func(i, j int) bool {
+		a, b := &found[i], &found[j]
+		if a.rank != b.rank {
+			return a.rank < b.rank
 		}
-		return items[i].Name < items[j].Name
+		if a.Sort != b.Sort {
+			return a.Sort < b.Sort
+		}
+		return a.Name < b.Name
 	})
-	if len(items) > 50 {
-		items = items[:50]
+	items := []tsItem{}
+	for _, f := range found[:min(len(found), 50)] {
+		items = append(items, f.tsItem)
 	}
 	res["items"] = items
 	return res
