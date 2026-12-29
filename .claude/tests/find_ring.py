@@ -33,13 +33,35 @@ PROJ = {'app.ts': 'let one = 1;\nlet two = 2;\nlet three = 3;\nbeam(one);\n' + '
   'src/c/a_very_long_file_name_that_does_not_fit_into_the_column_' + 'x' * 30 + '.ts': 'beam;\n', 'z/flood.ts': 'flood;\n' * 450, 'z/pressed.js': 'y ' * 400 + 'faraway;\n',
   # D505: the same names in different folders; a long line with a short name; a long folder with a long name
   **{p: 'sameName;\n' for p in ('index.ts', 'a/common/index.ts', 'b/common/index.ts', 'x/d/e.ts', 'd/e.ts', 'k/only.ts')}, **{p: 'stretched(' + 'argument, ' * 20 + ');\n' for p in ('ui/Button.tsx', 'orders/index.ts', 'payments/index.ts', 'widgets/index.ts')}, 'k/ok.ts': 'stretched(' + 'argument, ' * 20 + ');\n',
+  # D508: 'toned' is declared in three files and used in them and in three more
+  **{f'tone/{n}.ts': ('export const toned = 1;\n' if n in 'bdf' else '') + 'toned;\ntoned;\n' for n in 'abcdef'},
   'src/integration-gateway-adapters-of-the-bank/payments-and-orders.controller.service.ts': 'export function lengthyName(' + 'a: string, ' * 9 + 'b) {}\n'}
 ROWS = "[...document.querySelectorAll('#pkList .pr')].map(r => [r.querySelector('.w').textContent, r.querySelector('.x').textContent, (r.querySelector('.f') || {}).textContent || ''])"
 SHOWN = "[pk.hits[pk.sel].path, $('pkPath').textContent.slice(1), +($('pkPrev').querySelector('.hit') || { dataset: {} }).dataset.n, [...$('pkPrev').querySelectorAll('mark.me')].map(m => m.textContent).join('')]"
 def across(pg, q, n): ev(pg, "peekOpen('proj')"); pg.fill('#pkIn', q); waits(pg, f"pk.q === '{q}' && pk.note !== 'ищу…' && pk.hits.length === {n} && !!$('pkPrev').querySelector('.hit')", q); ev(pg, FRAMES)
+# D508: the threads as rgFan draws them, a row for a row: [its file, chosen, the colours of its lines, their opacities, widths]; the order of the calls: the usual rows by two lines, then the chosen one by three
+THREADS = """(() => { const c = $('pkFan').getContext('2d'), L = []; c.stroke = () => L.push([c.strokeStyle, +c.globalAlpha.toFixed(3), +c.lineWidth.toFixed(2)]); rgFan(); delete c.stroke;
+  const f = r => pk.hits[RG.list[r.i][0]].path || '', row = (r, l) => [f(r), r.on, [...new Set(l.map(x => x[0]))], l.map(x => x[1]), l.map(x => x[2])], on = RG.rows.find(r => r.on);
+  return [...RG.rows.filter(r => !r.on).map((r, k) => [r.i, row(r, L.slice(k * 2, k * 2 + 2))]), [on.i, row(on, L.slice(-3))]].sort((a, b) => a[0] - b[0]).map(x => x[1]); })()"""
+def by_file(rows):
+    """One colour in a row and in a file, another one in the next file."""
+    of = {}; return all(len(r[2]) == 1 and of.setdefault(r[0], r[2][0]) == r[2][0] for r in rows) and all(a[0] == b[0] or a[2] != b[2] for a, b in zip(rows, rows[1:]))
+def tones(rows): return {r[0]: r[2][0] for r in rows}
+def file_colours(pg):
+    across(pg, 'beam', 29); a = ev(pg, THREADS); check('D508: the threads of a file are of one colour, those of the next file of another', len(tones(a)) >= 3 and by_file(a), a)
+    check('D508: the usual ones are seen, the chosen one is the thickest', all(.6 <= r[3][0] <= .75 for r in a[1:]) and a[0][1] and a[0][3:] == [[1, .5, .5], [1.9, .85, .85]], a)
+    key(pg, 'ArrowDown', .3); b = ev(pg, THREADS); check('D508: another row is chosen: the colours stay, its own too', b[1][1] and by_file(b) and tones(a) == tones(b), b); key(pg, 'Escape')
+    ev(pg, "peekOpen('proj', true)"); pg.fill('#pkIn', 'toned'); ev(pg, "(pk.def = true, peekRun(true))"); waits(pg, "pk.note !== 'ищу…' && !!document.querySelector('#pkList .pr.def')", 'the declarations'); ev(pg, FRAMES)
+    d = ev(pg, THREADS); order = [r[0] for r in d]; twice_in = [f for f in set(order) if any(x == f and y != f and f in order[i + 1:] for i, (x, y) in enumerate(zip(order, order[1:])))]
+    check('«определение», D508: a file met twice has one colour, the neighbours differ', len(twice_in) >= 2 and len(tones(d)) >= 5 and by_file(d), d)
+    was = tones(d); i = ev(pg, 'themeI'); dust = ev(pg, "THEMES.findIndex(t => t[0] === 'пыль')"); ev(pg, f'setTheme({dust})'); ev(pg, FRAMES); l = ev(pg, THREADS); ev(pg, f'setTheme({i})'); ev(pg, FRAMES)
+    check('D508: a new theme over the open window: its own colours, and back', by_file(l) and not set(tones(l).values()) & set(was.values()) and tones(ev(pg, THREADS)) == was, l); key(pg, 'Escape')
+    find(pg, 'x'); f = ev(pg, THREADS); hot, ln = ev(pg, "(() => { const c = document.createElement('canvas').getContext('2d'); return [RG.hot, RG.ln].map(v => (c.strokeStyle = v, c.strokeStyle)); })()")
+    check('in the file, D508: the threads as they were', len(f) > 3 and all(r[2] == [hot if r[1] else ln] and (r[1] or all(.16 <= o <= .42 for o in r[3])) for r in f), f); key(pg, 'Escape')
 def twice(pg, sel): b = pg.locator(sel).bounding_box(); pg.mouse.dblclick(b['x'] + 90, b['y'] + b['height'] / 2); time.sleep(.4)
 def project_search(br, BIN):
     srv = start(BIN, project(PROJ)); pg = page(br, srv.url, TIMERS); waits(pg, lambda s: s['ses'] == '' and s['ws'] == 1, 'the page to connect'); open_file(pg, 'app.ts')
+    file_colours(pg)
     across(pg, 'beam', 29); rows = ev(pg, ROWS)
     check('project: the window of the mockup, the number, which one', ev(pg, "$('peek').className") == 'rg' and count(pg) == ['29', '1-е'] and ev(pg, "$('pkScope').firstChild.data") == 'в проекте', (ev(pg, "$('peek').className"), count(pg)))
     check('project: a file is named by its first row only', [r[2] for r in rows[:5]] == ['app.ts', 'a/first.ts', '', 'b/second.ts', ''] and rows[0][:2] == ['4', 'beam(one);'], rows)

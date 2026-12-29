@@ -1,12 +1,12 @@
 'use strict';
 // ---- the look of the search window, in the file and across the project (the owner's mockup, D498) ---- a spot of ink with a torn edge in place of a window; at the top the field lies on a strip of torn paper with a
 // wax seal, the number of the places pressed in it (a light theme), or in a tear of the paper, the number in a hole beside it (a dark one). Under it the found names, a row for a place (across the project for a line, as the server finds them; the first row of a file has its folder and name),
-// threads run to them from the seal; on the right the code, every place in an oval, and a thread from the chosen row along its line to its place. peek.js finds and chooses.
+// threads run to them from the seal, across the project of one colour for the rows of a file (D508); on the right the code, every place in an oval, and a thread from the chosen row along its line to its place. peek.js finds and chooses.
 // The ink, the strip, the tear and the seal are pictures counted by a worker (find-relief.js) once for a size and a tone, first after the page has loaded, and kept; till they come a flat
 // ground stands under the text. Nothing is drawn each frame: #pkFan (the seal -> the rows) sways 4 times a second, its fastest line moves .4 of a pixel a second; #pkWay (the row -> the
 // place) is drawn with a choice and a scroll, the seal with a new number. Closed: no timer, no frame, no observer, no worker
-const RG = { on: false, g: null, t: 0, raf: 0, late: 0, hits: null, list: [], first: [], names: null, rows: [], end: 0, me: null, from: 0, to: 0, hot: '', hr: '', ln: '', ink: '', face: '', acc: 0,
-  job: null, made: { ink: new Map(), obj: new Map(), seal: new Map() }, shown: {}, drawn: {}, num: '', wax: null, press: 0, hit: null, dig: null };   // job: the worker at work and what for; made: the pictures by their keys, two of a kind; shown, drawn: the tone and the key of the picture on each canvas; num: the number on the seal
+const RG = { on: false, g: null, t: 0, raf: 0, late: 0, hits: null, list: [], first: [], names: null, tone: null, files: [], rows: [], end: 0, me: null, from: 0, to: 0, hot: '', hr: '', ln: '', ink: '', face: '', acc: 0,
+  job: null, made: { ink: new Map(), obj: new Map(), seal: new Map() }, shown: {}, drawn: {}, num: '', wax: null, press: 0, hit: null, dig: null };   // job: the worker at work and what for; made: the pictures by their keys, two of a kind; shown, drawn: the tone and the key of the picture on each canvas; num: the number on the seal; tone: path -> which of files, the four colours of the threads
 const RG_TOP = 80;   // the canvases of the threads start here
 const RG_MORE = 50;   // the list is wider than the mockup's by this, the code begins as much further (the owner, D505). Not in rgSizes: the pictures, the seal and the threads are placed by col and stay
 const rgHs = i => { const q = Math.sin(i * 127.1 + 4.7) * 43758.5; return q - Math.floor(q); };
@@ -27,6 +27,8 @@ function rgColours() {
   const s = getComputedStyle($('pkFan')), g = $('pkFan').getContext('2d'); RG.hot = s.getPropertyValue('--hot').trim(); RG.ln = s.color; RG.ink = s.getPropertyValue('--rg-ink').trim();
   const p = getComputedStyle($('pkPrev')); RG.face = p.fontSize + p.fontFamily + p.fontWeight;
   g.fillStyle = RG.hot; const c = g.fillStyle; RG.hr = c[0] === '#' ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)).join() : (c.match(/[\d.]+/g) || []).slice(0, 3).join();
+  // the colours of the files: the four levels of the theme (--lv1…4), read from its row, not from the page: light.js gives a window other ones. A light theme: turned as the code in the windows is
+  const l = rgLight(); RG.files = (l ? [0, 2, 1, 3] : [0, 1, 3, 2]).map(k => { const c = [1, 3, 5].map(i => parseInt(THEMES[themeI][6][k].slice(i, i + 2), 16)); return `rgb(${l ? ltTurn(c, 1.3) : c})`; });
 }
 const rgLook = new MutationObserver(() => {
   const was = RG.hot + RG.ln + RG.ink, face = RG.face; rgColours(); if (face !== RG.face) { rgGeo(); pk.made = null; peekPaint(); }   // the font or its size, from the menu
@@ -38,7 +40,7 @@ function rgShow(on) {
     rgGeo(); rgColours(); rgAsk(RG.g); rgPutAll(); rgLook.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-scene', 'data-light'] });
     document.addEventListener('visibilitychange', rgTimer); return;
   }
-  rgLook.disconnect(); document.removeEventListener('visibilitychange', rgTimer); cancelAnimationFrame(RG.raf); clearTimeout(RG.late); cancelAnimationFrame(RG.press); if (RG.hit) RG.hit.cancel(); rgDrop(); RG.raf = RG.late = RG.press = 0; RG.num = ''; RG.rows = []; RG.list = []; RG.hits = RG.me = null; rgTimer();
+  rgLook.disconnect(); document.removeEventListener('visibilitychange', rgTimer); cancelAnimationFrame(RG.raf); clearTimeout(RG.late); cancelAnimationFrame(RG.press); if (RG.hit) RG.hit.cancel(); rgDrop(); RG.raf = RG.late = RG.press = 0; RG.num = ''; RG.rows = []; RG.list = []; RG.hits = RG.me = RG.tone = null; rgTimer();
   $('pkPrev').textContent = ''; pk.made = null;                                             // the code goes with the window, also when the search goes over the code: left here, the next opening would lay it out only to throw it away
 }
 // a new size of the page: the places at once, the pictures as they were until the size has settled
@@ -102,6 +104,14 @@ addEventListener('load', () => (window.requestIdleCallback || (f => setTimeout(f
 function rgList() {
   if (RG.hits === pk.hits) return; RG.hits = pk.hits; RG.list = []; RG.first = []; RG.names = pk.hits.length && !pk.hits[0].m ? rgNames([...new Set(pk.hits.map(h => h.path))]) : null;
   pk.hits.forEach((h, i) => { RG.first.push(RG.list.length); for (let k = 0; k < (h.m ? h.m.length : 1); k++) RG.list.push([i, k]); });
+  RG.tone = RG.names && rgTones(pk.hits.map(h => h.path));
+}
+// path -> 0…3: the files in the order they come take the colours in turn, but for those of the files they stand next to; the declarations come first, so a file may stand in two places
+function rgTones(paths) {
+  const by = new Map(), near = new Map(paths.map(p => [p, new Set()])); let c = -1;
+  paths.forEach((p, i) => { if (i && p !== paths[i - 1]) { near.get(p).add(paths[i - 1]); near.get(paths[i - 1]).add(p); } });
+  for (const [p, beside] of near) { const no = new Set([...beside].map(q => by.get(q))); c = (c + 1) % 4; for (let k = 0; k < 3 && no.has(c); k++) c = (c + 1) % 4; by.set(p, c); }
+  return by;
 }
 // across the project: path -> [the folders, the name] as a row shows them: the nearest folder, and one more for as long as two files read the same and the path has more
 function rgNames(paths) {
@@ -129,7 +139,7 @@ function rgRows() {
   if (pk.note !== 'ищу…' || !RG.num) rgNumber(all + (all && pk.more ? '+' : '')); $('pkScope').innerHTML = `${peekWhere()}${all ? `<small>${c + 1}-е</small>` : ''}`;
   $('peek').classList.toggle('empty', !n); if (!n) return `<div class="pr none">${esc(pk.note)}</div>`;
   return RG.list.slice(a, a + n).map(([i, k], r) => {
-    const h = pk.hits[i], name = !h.m && (!r || pk.hits[i - 1].path !== h.path) ? rgFile(h.path) : '', on = a + r === c, top = r * g.st + (g.st - 30) / 2; RG.rows.push({ y: 168 + top + 15, i: a + r, on });
+    const h = pk.hits[i], name = !h.m && (!r || pk.hits[i - 1].path !== h.path) ? rgFile(h.path) : '', on = a + r === c, top = r * g.st + (g.st - 30) / 2; RG.rows.push({ y: 168 + top + 15, i: a + r, on, f: RG.tone ? RG.tone.get(h.path) : -1 });
     return `<div class="pr${on ? ' on' : ''}${h.def ? ' def' : ''}" data-i="${a + r}" style="top:${top}px"><span class="w"><u>${h.line}</u></span><span class="x">${rgWord(h, k)}</span>${name}</div>`;
   }).join('');
 }
@@ -173,7 +183,7 @@ function rgFan() {
   const g = RG.g, c = $('pkFan').getContext('2d'), t = still ? 1 : performance.now() / 1000, sx = g.x - 28, sy = 92; c.clearRect(0, 0, g.w, g.h);
   const line = (r, k, n) => {
     const s = r.i * 7 + k, o = rgHs(s) - .5, x = 25 + o * 9 + Math.sin(t * .5 + s) * .8, len = r.y - sy, turn = Math.min(30, len * .5);
-    c.strokeStyle = r.on ? RG.hot : RG.ln; c.globalAlpha = r.on ? (k ? .5 : 1) : .16 + rgHs(s + 2) * .26; c.lineWidth = r.on && !k ? 1.9 : .85; c.beginPath(); c.moveTo(sx + o * 3, sy);
+    c.strokeStyle = r.f >= 0 ? RG.files[r.f] : r.on ? RG.hot : RG.ln; c.globalAlpha = r.on ? (k ? .5 : 1) : r.f >= 0 ? .6 + rgHs(s + 2) * .15 : .16 + rgHs(s + 2) * .26; c.lineWidth = r.on && !k ? 1.9 : .85; c.beginPath(); c.moveTo(sx + o * 3, sy);
     c.bezierCurveTo(sx + o * 3 - 20, sy + Math.min(46, len * .4), x, sy + Math.min(30, len * .3), x, r.y - turn); c.bezierCurveTo(x, r.y - turn * .25, x + 8, r.y, 58, r.y + (k - (n - 1) / 2) * .5); c.stroke();
   };
   for (const r of RG.rows) if (!r.on) for (let k = 0; k < 2; k++) line(r, k, 2);
