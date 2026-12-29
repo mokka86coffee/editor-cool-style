@@ -7,6 +7,7 @@
 // and at an empty word after `{`/`,` inside braces (`const {updater, |}`). A keystroke only sets a 60 ms timer; one request is in flight at a
 // time (one more is remembered); an answer counts only for the place it was asked about (file, start of the word, the line before it) and
 // for a word that still starts with what was asked, which is then filtered here as the word grows. Its names come first, the file's after.
+// After a dot, and in the braces of an import that has its `from`, only the service's names: no answer or an empty one — no box.
 const CMP = { el: null, open: false, items: [], i: 0, a: 0, pre: '', shut: -1, idx: new WeakMap(), t: 0, raf: 0, busy: false, off: false, fkey: '',
   top: 0, moved: false, want: null, ts: null, qt: 0, fly: false, again: false, none: new Map() };
 const CMP_MAX = 8, CMP_ALL = 30, CMP_BIG = 20000, CMP_WIN = 2000, CMP_TS = /\.([mc]?[jt]s|[jt]sx)$/i;
@@ -59,11 +60,20 @@ function cmpCandidates(pre, ln, skip, max = CMP_MAX, have = []) {               
   return out;
 }
 function cmpInCode(l, col, st, lg) { return scan(l.slice(0, col), lg, st).end === 0; }       // the line up to the caret: false inside a comment or a string
-function cmpClose(keep) { if (keep !== true) { CMP.want = null; clearTimeout(CMP.qt); } if (CMP.raf) { cancelAnimationFrame(CMP.raf); CMP.raf = 0; } if (!CMP.open) return; CMP.open = false; CMP.items = []; if (CMP.el) CMP.el.classList.remove('on'); }
+function cmpClose(keep) { if (keep !== true) { CMP.want = CMP.ts = null; clearTimeout(CMP.qt); } if (CMP.raf) { cancelAnimationFrame(CMP.raf); CMP.raf = 0; } if (!CMP.open) return; CMP.open = false; CMP.items = []; if (CMP.el) CMP.el.classList.remove('on'); }
 function cmpBlocked() { if (CMP.off || !cur || sess || document.activeElement !== ta) return true; for (const id of CMP_BLOCK) { const e = $(id); if (e && !e.hidden) return true; } return false; }
-function cmpWhy(v, a, s, ln) {                                                            // why the service is asked here: after a dot, in braces, or a word of 2+
-  if (a > 1 && v[a - 1] === '.' && /[\w$)\]Ѐ-ӿ]/.test(v[a - 2])) { let b = a - 1; while (b > 0 && cmpW.test(v[b - 1])) b--; if (!/^\d/.test(v.slice(b, a - 1))) return 'dot'; }
+function cmpDot(v, a) {                                                                   // a member of something: `a.b`, `a?.b`, `a!.b`; not `1.`, not a spread
+  if (v[a - 1] !== '.' || v[a - 2] === '.') return false;
+  let b = a - 1; while (b > 0 && cmpW.test(v[b - 1])) b--; return !/\d/.test(v[b]);
+}
+const cmpNames = /^[\s\w$,Ѐ-ӿ]*$/, cmpImpOpen = /^\s*import\b[^'"`{}]*\{[\s\w$,Ѐ-ӿ]*$/, cmpImpFrom = /^[\s\w$,Ѐ-ӿ]*\}\s*from\b/;
+function cmpInImport(v, a, ln) {                                                          // in the braces of an `import {`, its line or up to 40 above through lines of names only
+  for (let k = ln; k >= 0 && k >= ln - 40; k--) { const t = k === ln ? v.slice(starts[k], a) : lineText(k, v); if (cmpImpOpen.test(t)) return true; if (!cmpNames.test(t)) return false; }
+  return false;
+}
+function cmpWhy(v, a, s, ln, imp) {                                                       // why the service is asked here, not after a dot: in braces, or a word of 2+
   let j = a; while (j > starts[ln] && (v[j - 1] === ' ' || v[j - 1] === '\t')) j--;
+  if (imp && (j === starts[ln] || v[j - 1] === ',')) return 'brace';
   if (j > starts[ln] && (v[j - 1] === '{' || v[j - 1] === ',')) { let n = 0; for (let k = starts[ln]; k < j; k++) { const c = v.charCodeAt(k); if (c === 123) n++; else if (c === 125) n--; } if (n > 0) return 'brace'; }
   return s - a >= 2 ? 'word' : '';
 }
@@ -76,17 +86,18 @@ function cmpUpdate() {                                                          
   const v = ta.value; let a = s; while (a > 0 && s - a < 64 && cmpW.test(v[a - 1])) a--;
   if (a === s) CMP.shut = -1; else if (!cmpHead.test(v[a]) || CMP.shut === a) return cmpClose();
   const ln = lineAt(s), col = s - starts[ln]; if (col > LONG || !cmpInCode(v.slice(starts[ln], s), col, states[ln], lang)) return cmpClose();
-  const ts = !!cur.path && CMP_TS.test(cur.path) && !(Date.now() - (CMP.none.get(cur.path) || 0) < 30000);
-  const why = ts ? cmpWhy(v, a, s, ln) : s - a >= 2 ? 'word' : ''; if (!why) return cmpClose();
+  const js = !!cur.path && CMP_TS.test(cur.path), dot = js && cmpDot(v, a), ts = js && !(Date.now() - (CMP.none.get(cur.path) || 0) < 30000);
+  const imp = ts && !dot && cmpInImport(v, a, ln), why = dot ? ts : ts ? cmpWhy(v, a, s, ln, imp) : s - a >= 2; if (!why) return cmpClose();
   let z = s; while (z < v.length && z - s < 64 && cmpW.test(v[z])) z++;
   const pre = v.slice(a, s), lp = pre.toLowerCase(), word = v.slice(a, z), got = [];
   if (ts) {                                                                               // the service's names for this place, if an answer fits; else a request in 60 ms
     const key = cur.path + '\n' + a + '\n' + v.slice(starts[ln], a), r = CMP.ts; CMP.want = { d: cur, key, s, pre, ln, col };
     const fit = r && r.key === key && lp.startsWith(r.lp);
-    if (fit) for (const x of r.items) { if (got.length >= CMP_ALL) break; if (x.name !== word && x.name.toLowerCase().startsWith(lp)) got.push({ w: x.name, k: CMP_KIND[x.kind] || '', from: x.source ? cmpFrom(x.source) : '', ts: x }); }
+    if (fit) for (const x of r.items) { if (got.length >= CMP_ALL) break; if (x.name !== word && !(dot && x.kind === 'warning') && x.name.toLowerCase().startsWith(lp)) got.push({ w: x.name, k: CMP_KIND[x.kind] || '', from: x.source ? cmpFrom(x.source) : '', ts: x }); }
     if (!fit || r.state !== 'ready' || (r.items.length >= 50 && lp.length > r.lp.length)) { clearTimeout(CMP.qt); CMP.qt = setTimeout(cmpAsk, 60); }
   }
-  const items = s - a >= 2 ? got.concat(cmpCandidates(pre, ln, word, (ts ? CMP_ALL : CMP_MAX) - got.length, got.map(x => x.w))) : got;
+  const only = dot || (imp && cmpImpFrom.test(v.slice(s, s + 4000)));                      // the service's names alone; tsserver's own `warning` is a word of the file
+  const items = s - a >= 2 && !only ? got.concat(cmpCandidates(pre, ln, word, (ts ? CMP_ALL : CMP_MAX) - got.length, got.map(x => x.w))) : got;
   if (!items.length) return cmpClose(true);
   const again = CMP.open && CMP.a === a, was = again && CMP.moved && CMP.items[CMP.i] ? CMP.items[CMP.i].w : null, k = was == null ? -1 : items.findIndex(x => x.w === was);
   if (!again) { CMP.moved = false; CMP.top = 0; }
@@ -105,7 +116,7 @@ function cmpGot(q, r) {                                                         
   const w = CMP.want;
   if (r && r.ok && w && w.d === q.d && w.d === cur && w.key === q.key && w.pre.toLowerCase().startsWith(q.lp) && ta.selectionStart === w.s) {
     CMP.ts = { key: q.key, lp: q.lp, state: r.state, items: r.items || [] };
-    if (r.state === 'ready') cmpUpdate(); else if (r.state !== 'none') { clearTimeout(CMP.qt); CMP.qt = setTimeout(cmpAsk, 400); }   // starting or busy: asked again soon, the file's words meanwhile
+    if (r.state === 'ready') cmpUpdate(); else if (r.state !== 'none') { clearTimeout(CMP.qt); CMP.qt = setTimeout(cmpAsk, 400); }   // starting or busy: asked again soon; meanwhile the file's words, after a dot nothing
   }
   if (CMP.again) { CMP.again = false; cmpAsk(); }
 }

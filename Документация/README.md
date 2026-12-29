@@ -34,7 +34,7 @@
 
 | Модуль | Сценарии |
 |---|---|
-| Окно редактора | `smoke` `d34` `d41` `d42` `d60` `d99` `d134` `draw_count` `esc_default` `f1` `f2` `f3` `f6` `f10` `f13` `f14` `f15` `f16` `f20` `conflict_click` `hist_record` `key_pause` `line_nums` `pinned_context` `row_paint` `tabs` |
+| Окно редактора | `smoke` `d34` `d41` `d42` `d60` `d99` `d134` `draw_count` `esc_default` `f1` `f2` `f3` `f6` `f10` `f13` `f14` `cmp_page` `f15` `f16` `f20` `conflict_click` `hist_record` `key_pause` `line_nums` `pinned_context` `row_paint` `tabs` |
 | Дерево функций | `rail_block` `rail_panel` `rail_parse` `rail_rain` |
 | Окно коммита | `commit_all` `commit_flow` `commit_race` `commit_term` `commit_watch` |
 | Окно терминала | `d51` `f21` `term_full` `term_mouse` `term_orphan` `term_screen` `term_shell` `term_stop` `term_view` `term_zle` `terminal` |
