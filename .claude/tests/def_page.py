@@ -36,6 +36,21 @@ with browser() as br:
     key(pg, 'Escape'); key(pg, 'Meta+g', .5)
     check('D483: Cmd+G opens the tree', ev(pg, 'oc.on'))
     key(pg, 'Meta+g', .4); check('D483: Cmd+G closes it, from its own box', ev(pg, '!oc.on'))
+    # D504: a selected name (a double click, or the place the search leaves selected) is a name under the caret too, for Cmd+B and Cmd+click
+    SEL = "([n, a, b]) => { const t = document.getElementById('ta'), i = t.value.lastIndexOf(n); t.focus(); t.setSelectionRange(i + a, i + b); }"
+    CARD = "!$('df').hidden && /function plain/.test($('dfCode').textContent)"
+    def sel(a, b): key(pg, 'Escape'); pg.evaluate(SEL, ['plain();', a, b]); time.sleep(.2)
+    sel(0, 5); key(pg, 'Meta+b', .4); check('D504: Cmd+B on a selected name opens the definition', waits(pg, CARD, 'def card', 3))
+    sel(0, 5); key(pg, 'Meta+f', .4); key(pg, 'Escape', .3); key(pg, 'Meta+b', .4); check('D504: Cmd+B after the search over the code is closed with Esc', waits(pg, CARD, 'def card', 3))
+    sel(2, 2); key(pg, 'Meta+f', .4); pg.fill('#pkIn', 'plai'); time.sleep(.3); key(pg, 'ArrowDown'); key(pg, 'Enter', .4)
+    was = ev(pg, 'ta.selectionEnd - ta.selectionStart'); key(pg, 'Meta+b', .4)
+    check('D504: Cmd+B on a part of a name the search has gone to', was == 4 and ev(pg, "!$('df').hidden || pkOn()"), was)
+    if ev(pg, 'pkOn()'): check('D504: on the declaration the whole name is searched', ev(pg, "$('pkIn').value") == 'plain', ev(pg, "$('pkIn').value")); key(pg, 'Escape')
+    sel(0, 5); x, y = pg.evaluate("() => { const i = ta.value.lastIndexOf('plain();'), r = ta.getBoundingClientRect(); return [r.left + parseFloat(getComputedStyle(ta).paddingLeft) + 2.5 * CHW, r.top + (rowOf(lineAt(i)) + .5) * LH]; }")
+    pg.keyboard.down('Meta'); pg.mouse.click(x, y); pg.keyboard.up('Meta'); check('D504: Cmd+click on a selected name opens the definition', waits(pg, CARD, 'def card', 3))
+    key(pg, 'Escape'); pg.evaluate("() => { const t = document.getElementById('ta'), i = t.value.indexOf('plain'); t.focus(); t.setSelectionRange(i, i + 3); }"); key(pg, 'Meta+b', .6)
+    check('D504: a part of the declared name selected: the places of the whole name', ev(pg, "pkOn() && $('pkIn').value === 'plain'"), ev(pg, "$('pkIn').value")); key(pg, 'Escape')
+    sel(0, 7); key(pg, 'Meta+b', .6); check('D504: a selection wider than a name asks nothing', ev(pg, "$('df').hidden && !pkOn()"))
     check('no page errors', not pg.errs, pg.errs)
     pg.context.close(); stop(srv)
 done('def_page')

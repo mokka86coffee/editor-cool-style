@@ -3,11 +3,11 @@
 // on the line that declares it, the search window opens with every place it is used. The caret stays where it is ----
 const df = { defs: [], i: 0, seq: 0, wait: 0, t: 0, name: '', at: null, more: false, pkg: '' };   // wait: the seq of the request still on its way (0 when none), t: when it was sent
 function nameAt() {                                                                        // the name at the caret and what stands before its dot. A caret just after the name (the right half of its last letter) still belongs to it
-  if (!cur || ta.selectionStart !== ta.selectionEnd) return null;
+  if (!cur) return null;                                                                   // a selection counts while it stays inside one name: a double click, or the place found that the search leaves selected
   const v = ta.value, W = /[\p{L}\p{N}_$]/u; let at = ta.selectionStart;
   if (at > 0 && !W.test(v[at] || '') && W.test(v[at - 1])) at--;
   let i = at, j = at; while (i > 0 && W.test(v[i - 1])) i--; while (j < v.length && W.test(v[j])) j++;
-  const name = v.slice(i, j); if (!name || /^\d/.test(name) || name.length > 80 || !codeWord(i, j)) return null;
+  const name = v.slice(i, j); if (!name || ta.selectionEnd > j || /^\d/.test(name) || name.length > 80 || !codeWord(i, j)) return null;
   let qual = ''; if (v[i - 1] === '.' && v[i - 2] !== '.') { let e = v[i - 2] === '?' ? i - 2 : i - 1, k = e; while (k > 0 && W.test(v[k - 1])) k--; qual = v.slice(k, e) || '?'; }   // "?": a field of something that has no name
   return { name, qual, s: i, line: lineAt(i) + 1 };
 }

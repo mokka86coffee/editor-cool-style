@@ -70,7 +70,7 @@ function peekOpen(scope, def) {
   if (over && pk.view === 'over' && !inTa) { palette(false); $('pkIn').focus(); return $('pkIn').select(); }
   pk.scope = scope; palette(false); if (over) rgShow(false); $('peek').hidden = over; ovShow(over);
   if (!was || document.activeElement !== $('pkIn')) {                                      // start from the selection, or the word under the caret
-    let w = a !== b ? v.slice(a, b) : '';
+    const n = def && nameAt(); let w = n ? n.name : a !== b ? v.slice(a, b) : '';          // «определение»: the whole name, also when only a part of it is selected
     if (!w && cur) { let i = a, j = a; while (i > 0 && /[\w$]/.test(v[i - 1])) i--; while (j < v.length && /[\w$]/.test(v[j])) j++; w = v.slice(i, j); }
     if (w && !w.includes('\n') && w.length <= 80) $('pkIn').value = w;
   }
