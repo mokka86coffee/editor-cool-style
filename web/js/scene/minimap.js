@@ -2,10 +2,11 @@
 // ---- the minimap «созвездие»: the whole file as a strip of dots at the right edge of the code ----
 // A dot is a line (or a group of lines when the file is taller than the strip): the longer the line, the larger and brighter the dot, the deeper
 // its indentation, the further right. Changed lines (the change marks, `cur.marks`) glow in the gutter's colours (added green, changed amber,
-// next to removed lines red), and neighbours are joined by a thin line; matches of the search window in this file are white. The dots are painted on the canvas only when the text, the marks, the matches, the
+// next to removed lines red; on light themes in colours of their own, larger, with a dark outline), and neighbours are joined by a thin line; matches of the search window in this file are white. The dots are painted on the canvas only when the text, the marks, the matches, the
 // size, the font or the theme change; scrolling only moves the frame (a DOM element over the canvas). Nothing animates while idle, except the beacons
 // of TypeScript and ESLint messages (`mapBeacons`), which blink by one CSS animation and cost the page no frames.
 const MAP_W = 58, MAP_GAP = 8, MAP_MIN = 520, MAP_PAD = 6, MAP_PITCH = 4, MAP_BIG = 5000;   // strip width, gap to the code, narrowest code area that keeps it, top/bottom margin, max px per line, lines after which an edit waits for a pause
+const MAP_MARK = 1.7, MAP_MARK_RIM = 2.4, MAP_RIM = 3.3;   // the radius of a changed line's dot; of one with an outline (light themes), and of the outline's disc under it
 const mmap = { on: lsGet('beacon-map', 1) ? 1 : 0, shown: false, redraws: 0, ms: 0, W: MAP_W, H: 0, B: 0, k: 1, n: 1, pitch: 1,
   s: null, d: null, mk: null, hits: null, dgBy: undefined, dgEdit: -1, dgP: 0, lh: 0, len: null, ind: null, q: 0, t: 0, drag: null, hot: '', col: null };
 const mapEl = document.createElement('div'), mapCv = document.createElement('canvas'), mapBox = document.createElement('i'), mapDg = document.createElement('div'), mapCx = mapCv.getContext('2d');
@@ -14,7 +15,9 @@ mapDg.className = 'mdgs'; mapEl.append(mapCv, mapBox, mapDg); $('ed').appendChil
 
 function mapColours() {                                                                    // read once per theme: canvas needs plain values
   const cs = getComputedStyle(mapEl), g = n => cs.getPropertyValue(n).trim();
-  mmap.col = Object.assign({ hot: g('--hot') || g('--teal'), dot: g('--mute') || g('--ink'), hit: '#fff' }, mapMarkColours());
+  // light themes give the marks colours of their own and a dark outline, `--mka`, `--mkc`, `--mkd`, `--mko` (css/scene/minimap.css, D501)
+  const own = g('--mkd') ? { add: `rgb(${g('--mka')})`, chg: `rgb(${g('--mkc')})`, del: `rgb(${g('--mkd')})`, rim: `rgb(${g('--mko')})` } : mapMarkColours();
+  mmap.col = Object.assign({ hot: g('--hot') || g('--teal'), dot: g('--mute') || g('--ink'), hit: '#fff' }, own);
 }
 function mapMarkColours() {                     // the colours of the gutter's marks (css/editor/marks.css): green bar added, amber bar changed, red tick deletion
   const hl = $('hl'), probe = (cls, el, pseudo, def) => { const l = document.createElement('span'); l.className = cls; l.style.visibility = 'hidden';
@@ -74,6 +77,11 @@ function mapPaint() {
     cx.strokeStyle = col.hot; cx.globalAlpha = .55; cx.lineWidth = 1; cx.beginPath();   // changed dots in a row are joined, like stars of one constellation
     for (let j = 0; j + 1 < pick.length; j++) if (ch(pick[j]) && ch(pick[j + 1])) { cx.moveTo(mapX(pick[j]), mapY(pick[j])); cx.lineTo(mapX(pick[j + 1]), mapY(pick[j + 1])); }
     cx.stroke();
+    if (col.rim) {                                                                       // the outline: one path of discs under all the changed dots, so neighbours share one contour
+      cx.fillStyle = col.rim; cx.globalAlpha = .75; cx.beginPath();
+      for (const i of pick) if (ch(i)) { const x = mapX(i), y = mapY(i); cx.moveTo(x + MAP_RIM, y); cx.arc(x, y, MAP_RIM, 0, 6.2832); }
+      cx.fill();
+    }
     for (const i of pick) {
       const l = Math.min(len[i], 70) / 70, h = hit.has(i), c = ch(i); if (!len[i] && !h && !c) continue;
       const x = mapX(i), y = mapY(i), tw = .82 + .18 * Math.sin(i * 1.7);                  // brightness varies a little from line to line and stays fixed for each dot
@@ -81,11 +89,15 @@ function mapPaint() {
       if (h) { fill = col.hit; r = 1.5; a = .95; glow = 7; }
       const dl = c && del(i);
       const bar = mk && mk[i] & 2 ? col.chg : col.add;
-      if (c) { fill = dl ? col.del : bar; r = 1.7; a = 1; glow = 9; }
+      if (c) { fill = dl ? col.del : bar; r = col.rim ? MAP_MARK_RIM : MAP_MARK; a = 1; glow = col.rim ? 0 : 9; }
       cx.globalAlpha = a; cx.fillStyle = fill; cx.shadowColor = fill; cx.shadowBlur = glow;
       cx.beginPath(); cx.arc(x, y, r, 0, 6.2832); cx.fill();
       if (h && c) { cx.shadowBlur = 0; cx.strokeStyle = col.hit; cx.globalAlpha = .9; cx.beginPath(); cx.arc(x, y, r + 2.2, 0, 6.2832); cx.stroke(); }
-      else if (dl && mk && mk[i] & 3) { cx.shadowBlur = 0; cx.strokeStyle = bar; cx.globalAlpha = .9; cx.beginPath(); cx.arc(x, y, r + 2.2, 0, 6.2832); cx.stroke(); }
+      else if (dl && mk && mk[i] & 3) {
+        cx.shadowBlur = 0; cx.globalAlpha = .9; cx.beginPath(); cx.arc(x, y, r + 2.2, 0, 6.2832);
+        if (col.rim) { cx.strokeStyle = col.rim; cx.lineWidth = 2.6; cx.stroke(); cx.lineWidth = 1; }   // the ring lies outside the dot's outline, so it has its own
+        cx.strokeStyle = bar; cx.stroke();
+      }
     }
     cx.shadowBlur = 0; cx.globalAlpha = 1;
   }

@@ -17,5 +17,13 @@
   background: rgb(var(--mdc)); box-shadow: 0 0 6px 1px rgba(var(--mdc), .85); animation: mdgBeat 1.1s ease-in-out infinite; }
 #map .mdg.warn::before { animation-duration: 1.7s; }
 @keyframes mdgBeat { 0%, 100% { opacity: 1; } 50% { opacity: .1; } }
+/* light themes (D501): the strip goes through the filter of `#ed` (css/scene/own.css), which turns the gutter's colours nearly black. Here are the marks'
+   colours BEFORE the filter: added, changed, removed, the outline; on the screen about 101 205 140, 231 147 62, 255 106 93, 16 23 29. The strip reads
+   them in mapColours (js/scene/minimap.js); no `--mkd` = the gutter's colours, no outline. The beacons: 7 px, the outline is the still background of
+   `.mdg`; no `background` in `::before`, or reduced motion would lose its hollow core */
+html[data-light] #map { --mka: 0, 80, 30; --mkc: 130, 65, 0; --mkd: 185, 65, 55; --mko: 175, 180, 185; }
+html[data-light] #map .mdg { --mdc: var(--mkd); background: radial-gradient(circle, transparent 3.2px, rgba(var(--mko), .75) 3.6px 4.4px, transparent 4.8px); }
+html[data-light] #map .mdg.warn { --mdc: var(--mkc); }
+html[data-light] #map .mdg::before { left: 2px; top: 2px; width: 5px; height: 5px; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { #map .mdg::before { animation: none; background: transparent; } }
 #side #mapBtn.off { color: rgba(170,205,210,.6); } #side #mapBtn.off:hover { color: #fff; }
