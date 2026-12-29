@@ -3,6 +3,7 @@
 # frame and no running animation. A part opens where the mouse has come to rest, on its card or on its place on the slab, or by the arrows; its code comes up on one
 # height, the old one goes out smoothly; two clicks on a line go to it in the editor, one does nothing; selected code holds the part. Alt+A puts the selected code into the pocket, with the file and the line; nothing selected — nothing. Closed: no canvas, frame, timer or listener of it. A window over it keeps its own Esc; the light theme has the same dark view.
 #   python3 .claude/tests/slab.py
+import json
 from beacon_test import *
 
 FIX = os.path.join(REPO, '.claude', 'tests', 'fixtures', 'slab')
@@ -199,6 +200,9 @@ with browser() as br:
     gold, violet, orange = 'rgb(240, 205, 142)', 'rgb(201, 162, 255)', 'rgb(255, 185, 131)'
     got = {t: pg.evaluate(TONE, t) for t in ('<article', '<h4', '</h4', '<Button', '60')}; check('the name of a tag is gold with its bracket, a number orange', got == {'<article': gold, '<h4': gold, '</h4': gold, '<Button': gold, '60': orange}, got)
     got = ev(pg, "slabDraw.toks('<b>text</b> <Foo.Bar x={a < b}>', 0, langOf('a.tsx')).filter(t => t[1] === 't').map(t => t[0])"); check('a closing tag right after a word, a name with a dot', got == ['<b', '</b', '<Foo.Bar'], got)
+    for l in ('const m = new Map<string, Task>();', 'if (a < b) {'): got = ev(pg, f"slabDraw.toks({json.dumps(l)}, 0, langOf('a.tsx'))"); check(f'no name of a tag in «{l}»', got and not any(t[1] == 't' and t[0].startswith('<') for t in got), got)   # `string` and `Task` are gold as types; a tag is one piece with its `<`
+    for l in ("const s = 'a null b';", 'const s = "null";', 'const s = `null`;', 'go(); // a null b', 'go(); /* null */'):
+        got = [t for t in ev(pg, f"slabDraw.toks({json.dumps(l)}, 0, langOf('a.tsx'))") if 'null' in t[0]]; check(f'null is not a word of the language in «{l}»', got and all(t[1] != 'k' for t in got), got)
     rest(*part('| null>')); got = pg.evaluate(TONE, 'null'); check('null is violet, as the words of the language', got == violet, got)
     rest(*part('PAGE = ')); got = pg.evaluate(TONE, 'PAGE'); check('a name in capitals is gold', got == gold, got); closed(pg)
     # other files
