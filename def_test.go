@@ -502,7 +502,7 @@ func TestDefD506NoClass(t *testing.T) {
 		c("in one line", "const z = { x: 1 }\nconst o = { x: 0, inc() { this.x++ } }\n", 2, 2),
 		last,
 		c("method", "const o = {\n  x() {\n  },\n  u() { this.x() }\n}\n", 4, 2),
-		c("arrow", "const o = {\n  a: 1, x: () => {},\n  u: () => this.x()\n}\n", 3, 2),
+		c("arrow", "const o = {\n  a: 1, x: () => {},\n  u: () => this.x()\n}\n", 3, 0),
 		c("shorthand", "const x = 1\nconst o = {\n  a, x,\n  u() { this.x }\n}\n", 4, 3),
 		c("below the caret", "f({\n  async u() {\n    if (a) {\n      this.x\n    }\n  },\n  get x() { return 1 },\n})\n", 4, 7),
 		c("a value inside the method", "const o = {\n  x: 1,\n  u() {\n    return { x: this.x }\n  },\n}\n", 4, 2),
@@ -580,4 +580,75 @@ func TestDefD506Time(t *testing.T) {
 		}
 		t.Logf("this.x in a class of %d lines: %v", n, d)
 	}
+}
+
+// What this.x means outside of a class when something else of the same name is nearer: never the wrong one.
+func TestDefD506Foreign(t *testing.T) {
+	c := func(name, src string, line, ln int) defCase {
+		return defCase{name: name, files: map[string]string{"a.js": src}, at: "a.js", word: "x", qual: "this", line: line, path: "a.js", ln: ln, n: 1, none: ln == 0}
+	}
+	vue := func(data, use string) string {
+		return "export default {\n  " + data + ",\n  " + use + ",\n}\n"
+	}
+	runDef(t, []defCase{
+		// 1: an arrow has the this of what is around it
+		c("arrow as a value", "function C() {\n  this.x = 5\n  foo({ x: 10, cb: () => this.x })\n}\n", 3, 2),
+		c("arrow with a body as a value", "function C() {\n  this.x = 5\n  foo({\n    x: 10,\n    cb: () => {\n      this.x\n    },\n  })\n}\n", 6, 2),
+		c("arrow over lines", "function C() {\n  this.x = 5\n  foo({\n    x: 10,\n    cb: (a) =>\n      a + this.x,\n  })\n}\n", 6, 2),
+		c("typed arrow", "function C() {\n  this.x = 5\n  foo({ x: 10, cb: (a): T => { this.x } })\n}\n", 3, 2),
+		c("arrow in a method", "const o = {\n  x: 1,\n  u() {\n    foo({ x: 10, cb: () => { this.x } })\n  },\n}\n", 4, 2),
+		c("arrow without a function around", "const o = {\n  x: 1,\n  u: () => { this.x },\n}\n", 3, 0),
+		c("a value in a function", "function C() {\n  this.x = 5\n  foo({ x: 10, y: this.x })\n}\n", 3, 2),
+		c("a function as a value", "function C() {\n  this.x = 5\n  foo({ x: 10, cb: function () { this.x } })\n}\n", 3, 3),
+		// 2: data is a function that returns an object
+		c("data is a plain object", "const o = {\n  data: { x: 1 },\n  run() { return this.x },\n}\n", 3, 0),
+		c("data returns, used in a method", vue("data() {\n    return { x: 1 }\n  }", "run() { this.x }"), 5, 3),
+		c("data: function", vue("data: function () {\n    return { x: 1 }\n  }", "computed: { a() { return this.x } }"), 5, 3),
+		c("data: arrow", vue("data: () => ({\n    x: 1,\n  })", "watch: { a() { this.x } }"), 5, 3),
+		c("data: arrow with a body", vue("data: () => {\n    return { x: 1 }\n  }", "methods: { a() { this.x } }"), 5, 3),
+		c("an object inside data()", vue("data() {\n    const f = () => ({ x: 1 })\n    return { a: f() }\n  }", "methods: { a() { this.x } }"), 6, 0),
+		c("plain data beside methods", vue("data: { x: 1 }", "methods: { a() { this.x } }"), 3, 0),
+		c("methods of any object", "const o = {\n  methods: { x() {} },\n  run() { this.x() },\n}\n", 3, 0),
+		c("methods in a hook", "export default {\n  methods: { x() {} },\n  mounted() { this.x() },\n}\n", 3, 2),
+		c("a watcher of the same name", vue("data() {\n    return { x: 1 }\n  }", "watch: { x() { this.x } }"), 5, 3),
+		c("an option of the same name", vue("x: 'a',\n  data() {\n    return { x: 1 }\n  }", "methods: { a() { this.x } }"), 6, 4),
+		c("a debounced method", vue("data() {\n    return { x: 1 }\n  }", "methods: { a: _.debounce(function () { this.x }, 9) }"), 5, 3),
+		// 3: the owner is around the caret, not above it
+		c("a helper inside the function", "A.prototype.x = 1\nB.prototype.x = 2\nB.prototype.f = function () {\n  function helper() {}\n  this.x\n}\n", 5, 2),
+		c("a function above", "A.prototype.x = 1\nfunction A() {}\nB.prototype.f = function () {\n  this.x\n}\n", 4, 0),
+		c("prototype of another name", "A.prototype.x = 1\nfunction B() {\n  this.x\n}\n", 3, 0),
+		c("prototype as an object", "function F() {\n  this.x = 1\n}\nF.prototype = {\n  u() { this.x },\n}\n", 5, 2),
+		c("a method of the prototype object", "function F() {\n  this.x()\n}\nF.prototype = {\n  x() {\n  },\n}\n", 2, 5),
+		// 4: an assignment of the same owner only
+		c("assigned in another function", "function A() { this.x = 1 }\nconst b = {\n  f() { return this.x },\n}\n", 3, 0),
+		c("assigned in another function, one line", "function A() { this.x = 1 }; const b = { f() { return this.x } }\n", 1, 0),
+		c("assigned in another function below", "function B() {\n  this.x\n}\nfunction A() {\n  this.x = 1\n}\n", 2, 0),
+		c("assigned in the constructor", "function A() {\n  this.x = 1\n}\nfunction B() {\n  this.x = 2\n}\nA.prototype.f = function () {\n  this.x\n}\n", 8, 2),
+		c("assigned in a constructor in a const", "const A = function () {\n  this.x = 1\n}\nA.prototype.f = function () {\n  this.x\n}\n", 5, 2),
+		c("assigned in a method of the object", "const o = {\n  a() {\n    this.x = 1\n  },\n  b() { this.x },\n}\n", 5, 3),
+		c("assigned in a hook", vue("created() {\n    this.x = 1\n  }", "methods: { a() { this.x } }"), 5, 3),
+		c("assigned in a nested function", "function A() {\n  function h() {\n    this.x = 1\n  }\n  this.x\n}\n", 5, 0),
+		c("used in a nested function", "function A() {\n  this.x = 1\n  on(function () { this.x })\n}\n", 3, 0),
+		c("used in a bound function", "function A() {\n  this.x = 1\n  on(function () {\n    this.x\n  }.bind(this))\n}\n", 4, 2),
+		c("used in a method made in the constructor", "function A() {\n  this.x = 1\n  this.f = function () {\n    this.x\n  }\n}\n", 4, 2),
+		c("used in a default parameter", "function A() {\n  this.x = 1\n  return {\n    f(a = this.x) {\n    },\n  }\n}\n", 4, 0),
+		c("blocks are not functions", "function A() {\n  this.x = 1\n  for (const a of b) {\n    if (a) {\n      try { f() } catch (e) { this.x }\n    }\n  }\n}\n", 5, 2),
+		c("no function at all", "function A() { this.x = 1 }\nthis.x\n", 2, 0),
+	})
+	// 5: a comment after code on its line
+	var cases []defCase
+	for _, at := range []string{"a.js", "a.tsx", "a.ts"} {
+		m := func(name, body string, ln int) {
+			d := c(name+" "+at, "class A {\n  u() { this.x }\n"+body+"}\n", 2, ln)
+			d.files, d.at, d.path = map[string]string{at: d.files["a.js"]}, at, at
+			cases = append(cases, d)
+		}
+		m("a comment after a value", "  limit = 10 /*was:\n  x = 5;\n  */\n", 0)
+		m("a comment after a value, the name below", "  limit = 10 /*was:\n  x = 5;\n  */\n  x = 6\n", 6)
+		m("a comment after a name", "  limit = max/*was:\n  x = 5;\n  */\n  x = 6\n", 6)
+		m("a comment without a colon", "  limit = 10 /*was\n  x = 5;\n  */\n  x = 6\n", 6)
+		m("a comment without a colon, nowhere", "  limit = 10; /*was\n  x = 5;\n  */\n", 0)
+		m("a comment after a value, not closed", "  limit = 10 /*was\n  x = 5;\n", 4)
+	}
+	runDef(t, cases)
 }

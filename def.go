@@ -70,9 +70,22 @@ var (
 	classBaseRe = regexp.MustCompile(`(?:^|\s)extends\s+([\p{L}_$][\p{L}\p{N}_$]*)(?:\s*\.\s*([\p{L}_$][\p{L}\p{N}_$]*))?\s*(?:implements\s.*)?$`)
 	tagTextRe   = regexp.MustCompile(`(?:^|[^\w$.)\]])</?[\w.:-]*(?:\s[^<>]*)?>[^<>{}=()]*$`) // a tag and the text after it
 	objOpenRe   = regexp.MustCompile(`(?:^|[^=])(?:[(,=:\[?|&]|\b(?:return|default))$`)       // a "{" after it opens an object, not a block
-	dataOpenRe  = regexp.MustCompile(`(?:\breturn\s*\(?|=>\s*\(|\bdata\s*:)$`)
-	partOpenRe  = regexp.MustCompile(`\b(?:methods|computed|watch)\s*:$`)
-	ownerRe     = regexp.MustCompile(`^\s*(?:([\p{L}\p{N}_$.]+)\.prototype\.[\p{L}\p{N}_$]+\s*=|(?:export\s+)?function\s+([\p{L}\p{N}_$]+))`)
+	partOpenRe  = regexp.MustCompile(`(?:^|[{,\s])(methods|computed|watch)\s*:$`)
+	fnWordRe    = regexp.MustCompile(`^(|.*[^\p{L}\p{N}_$.])function\s*\*?\s*([\p{L}\p{N}_$]*)\s*(?:<[^()]*>)?$`)
+	methodRe    = regexp.MustCompile(`(?:^|[{,\s*}])([\p{L}\p{N}_$]+|#?[\p{L}\p{N}_$]+|\[.*\])\s*(?:<[^()]*>)?$`)
+	keyRe       = regexp.MustCompile(`(?:^|[{,])\s*([\p{L}\p{N}_$]+)\s*:\s*((?:[\p{L}\p{N}_$]+\.)*(?:debounce|throttle)\(\s*)?(?:async)?$`)
+	ownFnRe     = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])this\s*\.\s*[\p{L}\p{N}_$]+\s*=\s*(?:async)?$`)
+	protoFnRe   = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])([\p{L}\p{N}_$.]+)\.prototype\.[\p{L}\p{N}_$]+\s*=\s*(?:async)?$`)
+	protoObjRe  = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])([\p{L}\p{N}_$.]+)\.prototype\s*=$`)
+	constFnRe   = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])([\p{L}\p{N}_$.]+)\s*(?::[^=]*)?=\s*(?:async)?$`)
+	setRe       = regexp.MustCompile(`^\s*=(?:[^=>]|$)`)
+	boundRe     = regexp.MustCompile(`^\s*(?:\.\s*bind\(\s*this\s*[,)]|,\s*this\s*\))`) // function () {}.bind(this), map(function () {}, this)
+	blockWordRe = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])(?:do|try|else|finally)$`)
+	dataFnRe    = regexp.MustCompile(`^(?:async\s+)?data\s*(?:\(|:\s*(?:async\s+)?(?:function\b|[\p{L}\p{N}_$]+\s*=>|\([^()]*\)\s*(?::[^=]*)?=>))`)
+	arrowObjRe  = regexp.MustCompile(`=>\s*\($`)
+	returnObjRe = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])return\s*\(?$`)
+	hookRe      = regexp.MustCompile(`^(?:beforeCreate|created|beforeMount|mounted|beforeUpdate|updated|beforeUnmount|unmounted|beforeDestroy|destroyed|activated|deactivated|render)$`) // the hooks of a component
+	blockWords  = map[string]bool{"if": true, "while": true, "for": true, "with": true, "switch": true, "catch": true, "await": true}
 	memberMods  = map[string]bool{"declare": true, "public": true, "private": true, "protected": true, "static": true, "async": true, "readonly": true, "abstract": true, "override": true, "accessor": true, "get": true, "set": true}
 	nextContRe  = regexp.MustCompile(`^(?:extends|implements|instanceof|in|of|as|satisfies)(?:[^\w$]|$)`)
 )
@@ -1303,7 +1316,8 @@ func (d *defLook) folder(name, kind string) (blocks []*defBlock, more bool) {
 // The text of a JSX tag is not parsed, so a "/*" or a single "`" in it looks
 // like the start of a literal and would blank the file up to the next one or to
 // its end. One that has no end on its line and stands as in prose (strayOpen,
-// not in .ts) is therefore blanked alone. Where that is not enough, the caller
+// not in .ts) is therefore blanked alone; a "/*" that a "*/" below closes only
+// after a tag on its line: after code it is a comment. Where that is not enough, the caller
 // asks again with alone: then no template goes over a line, and a comment does
 // only from the start of a line. text is the lines without such openers, for
 // stmtEnd; whole is false when a literal was still open at the end.
@@ -1315,10 +1329,9 @@ func jsMask(lines []string, jsx, alone bool, stop time.Time) (out, text []string
 		quoted // a string that goes on to the next line after a backslash
 	)
 	out, text = append([]string(nil), lines...), lines
-	lastEnd := len(lines) // alone: the last line that can close a comment
-	if alone {
-		for lastEnd--; lastEnd >= 0 && !strings.Contains(lines[lastEnd], "*/"); lastEnd-- {
-		}
+	lastEnd := len(lines) - 1 // the last line that can close a comment
+	for lastEnd >= 0 && !strings.Contains(lines[lastEnd], "*/") {
+		lastEnd--
 	}
 	mode, depth := code, 0
 	var tpl []int // the depth of braces at each ${ that is open
@@ -1398,7 +1411,7 @@ func jsMask(lines []string, jsx, alone bool, stop time.Time) (out, text []string
 				if noEnd {
 					first := strings.TrimSpace(line[:j]) == ""
 					glued := j+2 < len(line) && strings.IndexByte(" \t\r*", line[j+2]) < 0
-					if alone && (!first || glued || lastEnd <= i) || jsx && !first && strayOpen(line, j, "") && (glued || line[j-1] != ' ' || tagTextRe.MatchString(line[max(0, j-200):j])) {
+					if alone && (!first || glued || lastEnd <= i) || jsx && !first && (lastEnd <= i && strayOpen(line, j, "") || tagTextRe.MatchString(line[max(0, j-200):j])) {
 						stray(j, 2)
 						j++
 						continue
@@ -2020,122 +2033,326 @@ func (f *jsFile) entry(es []jsEntry, name string) *jsEntry {
 	return nil
 }
 
+// jsFrame is a "{" or a "(" of a file with what is around it.
+type jsFrame struct {
+	at, col      int
+	end, endCol  int // where it closes; end is -1 when it does not
+	round        bool
+	up, brace    *jsFrame // the one around it; the nearest "{", itself included
+	args         *jsFrame // the last ( ) closed directly inside, while it is open
+	params, body *jsFrame // of a "{": the ( ) before it; of a "(": the "{" after it
+}
+
+// jsThis is what this means at a place: the ordinary function around it, and
+// what that function belongs to, an object or a constructor.
+type jsThis struct {
+	fn    *jsFrame
+	obj   *jsFrame // the object the function is an entry of
+	key   string   // under this name
+	comp  *jsFrame // the component, when obj is its methods, computed or watch
+	part  string   // which of them
+	owner string   // Name: function Name, Name = function, Name.prototype.f = function, Name.prototype = { }
+}
+
+func (a *jsThis) same(b *jsThis) bool {
+	root := func(t *jsThis) *jsFrame {
+		if t.comp != nil {
+			return t.comp
+		}
+		return t.obj
+	}
+	return a.fn == b.fn || root(a) != nil && root(a) == root(b) || a.owner != "" && a.owner == b.owner
+}
+
+func (f *jsFile) isObject(o *jsFrame) bool {
+	return o != nil && !o.round && objOpenRe.MatchString(f.before(o.at, o.col))
+}
+
+// whose climbs from a place to the nearest ordinary function: arrows and
+// blocks have the this of what is around them. nil: there is none.
+func (f *jsFile) whose(in *jsFrame, stop time.Time) *jsThis {
+	for n := 0; in != nil; in, n = in.up, n+1 {
+		if n&255 == 255 && time.Now().After(stop) {
+			return nil
+		}
+		b := in
+		if b.round { // the parameters belong to the function as well
+			b = b.body
+		}
+		if b != nil && b.params != nil {
+			if t := f.function(b); t != nil {
+				return t
+			}
+		}
+	}
+	return nil
+}
+
+// function tells what this is in the block b, when that is the body of an ordinary function.
+func (f *jsFile) function(b *jsFrame) *jsThis {
+	p := b.params
+	if b.at-p.end > maxJsHead {
+		return nil
+	}
+	ret := strings.Join(f.mask[p.end:b.at+1], "\n") // between the ")" and the "{": nothing, or the type of the result
+	ret = strings.TrimSpace(ret[p.endCol+1 : len(ret)-len(f.mask[b.at])+b.col])
+	if ret != "" && (ret[0] != ':' || strings.Contains(ret, ";") || strings.HasSuffix(ret, "=>") || objOpenRe.MatchString(ret) || blockWordRe.MatchString(ret)) {
+		return nil
+	}
+	t := &jsThis{fn: b}
+	head := f.before(p.at, p.col)
+	m := fnWordRe.FindStringSubmatch(head)
+	if m == nil {
+		k := methodRe.FindStringSubmatch(head)
+		if k != nil && blockWords[k[1]] {
+			return nil
+		}
+		if k != nil && f.isObject(b.up) {
+			t.obj, t.key = b.up, k[1]
+		}
+	} else {
+		if b.end >= 0 && boundRe.MatchString(f.mask[b.end][b.endCol+1:]) {
+			return nil
+		}
+		left := strings.TrimSpace(m[1])
+		if left == "" {
+			left = f.before(p.at, 0)
+		}
+		k := keyRe.FindStringSubmatch(left)
+		o := b.up
+		if k != nil && k[2] != "" && o != nil { // key: debounce(function
+			o = o.up
+		}
+		if ownFnRe.MatchString(left) { // this.f = function: called on the same object
+			return nil
+		} else if k != nil && f.isObject(o) {
+			t.obj, t.key = o, k[1]
+		} else if k := protoFnRe.FindStringSubmatch(left); k != nil {
+			t.owner = k[1]
+		} else if k := constFnRe.FindStringSubmatch(left); k != nil {
+			t.owner = k[1]
+		} else {
+			t.owner = m[2]
+		}
+	}
+	if t.obj != nil {
+		pre := f.before(t.obj.at, t.obj.col)
+		if k := protoObjRe.FindStringSubmatch(pre); k != nil {
+			t.owner = k[1]
+		} else if k := partOpenRe.FindStringSubmatch(pre); k != nil && f.isObject(t.obj.up) {
+			t.comp, t.part = t.obj.up, k[1]
+		}
+	}
+	return t
+}
+
+// option finds a name in what the options of a component give to its this:
+// what data() returns, computed and methods. An object with neither data() nor
+// a hook around the caret (sure) is not a component.
+func (f *jsFile) option(es []jsEntry, name string, sure bool, stop time.Time) *defBlock {
+	last := len(f.mask) - 1
+	if o := f.entry(es, "data"); o != nil && dataFnRe.MatchString(strings.Join(f.mask[o.at:min(o.end+1, o.at+maxJsHead)], "\n")[o.col:]) {
+		sure = true
+		depth, from := 0, o.col
+		for i := o.at; i <= o.end && !time.Now().After(stop); i, from = i+1, 0 {
+			for j := from; j < len(f.mask[i]); j++ {
+				switch f.mask[i][j] {
+				case '{':
+					if t := f.before(i, j); depth == 0 && arrowObjRe.MatchString(t) || depth == 1 && returnObjRe.MatchString(t) {
+						if e := f.entry(f.entries(i, j, last, ',', stop), name); e != nil {
+							return f.block(e.at, e.end, name)
+						}
+					}
+					depth++
+				case '}':
+					depth--
+				}
+			}
+		}
+	}
+	if !sure {
+		return nil
+	}
+	for _, part := range []string{"computed", "methods"} {
+		o := f.entry(es, part)
+		if o == nil {
+			continue
+		}
+		for i, from := o.at, o.col; i <= o.end; i, from = i+1, 0 {
+			if j := strings.IndexByte(f.mask[i][from:], '{'); j >= 0 {
+				if j += from; strings.HasSuffix(f.before(i, j), ":") {
+					if e := f.entry(f.entries(i, j, last, ',', stop), name); e != nil {
+						return f.block(e.at, e.end, name)
+					}
+				}
+				break
+			}
+		}
+	}
+	return nil
+}
+
 // thisOutside finds what this.name means outside of all classes, in this file
-// only: an entry of the object whose function holds the caret (for the options
-// of a component also what data returns, methods and computed), then
-// Name.prototype.name = …, then this.name = …, the nearest above first.
+// only and only in what the ordinary function around the caret belongs to: an
+// entry of its object (for a component also what data returns, computed and
+// methods), Name.prototype.name = … or an entry of Name.prototype = { }, then
+// this.name = … in a function of the same owner, the nearest above first.
 func (f *jsFile) thisOutside(at int, name string, stop time.Time) *defBlock {
 	if at < 0 || at >= len(f.mask) {
 		return nil
 	}
+	type place struct {
+		at int
+		in *jsFrame
+	}
 	q := regexp.QuoteMeta(name)
-	col := len(f.mask[at])
-	if k := regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])this\s*\??\.\s*` + q + `(?:[^\p{L}\p{N}_$]|$)`).FindStringIndex(f.mask[at]); k != nil {
-		col = k[0]
-	}
-	var stack [][2]int // the braces open at the caret
-	for i := 0; i <= at; i++ {
-		if i&255 == 255 && time.Now().After(stop) {
-			return nil
-		}
-		l := f.mask[i]
-		if i == at {
-			l = l[:col]
-		}
-		for j := 0; j < len(l); j++ {
-			if l[j] == '{' {
-				stack = append(stack, [2]int{i, j})
-			} else if n := len(stack); l[j] == '}' && n > 0 {
-				stack = stack[:n-1]
-			}
-		}
-	}
-	last := len(f.mask) - 1
-	inside := false // a function, or a block of one, stands between the object and the caret
-	for n := len(stack) - 1; n >= 0 && !time.Now().After(stop); n-- {
-		p := stack[n]
-		pre := f.before(p[0], p[1])
-		if !objOpenRe.MatchString(pre) {
-			inside = true
-			continue
-		}
-		es := f.entries(p[0], p[1], last, ',', stop)
-		if !inside { // x: () => this.y has no brace of its own; { a: this.y } is only a value
-			for k := len(es) - 1; k >= 0; k-- {
-				if e := es[k]; e.at < at || e.at == at && e.col <= col {
-					t := strings.Join(f.mask[e.at:at+1], "\n")
-					inside = strings.Contains(t[e.col:len(t)-len(f.mask[at])+col], "=>")
-					break
-				}
-			}
-			if !inside {
-				continue
-			}
-		}
-		if e := f.entry(es, name); e != nil {
-			return f.block(e.at, e.end, name)
-		}
-		for _, part := range []string{"data", "computed", "methods"} {
-			o := f.entry(es, part)
-			if o == nil {
-				continue
-			}
-			for i := o.at; i <= o.end && !time.Now().After(stop); i++ {
-				from := 0
-				if i == o.at {
-					from = o.col
-				}
-				for j := from; j < len(f.mask[i]); j++ {
-					if f.mask[i][j] != '{' {
-						continue
-					}
-					if t := f.before(i, j); part == "data" && dataOpenRe.MatchString(t) || part != "data" && strings.HasSuffix(t, ":") {
-						if e := f.entry(f.entries(i, j, o.end, ',', stop), name); e != nil {
-							return f.block(e.at, e.end, name)
-						}
-					}
-					if part != "data" { // only the object itself
-						i = o.end
-						break
-					}
-				}
-			}
-		}
-		if !partOpenRe.MatchString(pre) { // the methods of a component have the this of the component
-			break
-		}
-	}
-	owner := ""
-	for i := at; i >= 0 && owner == ""; i-- {
-		if m := ownerRe.FindStringSubmatch(f.mask[i]); m != nil {
-			owner = m[1] + m[2]
-		}
-		if i&255 == 255 && time.Now().After(stop) {
-			return nil
-		}
-	}
+	use := regexp.MustCompile(`this\s*\??\.\s*` + q)
 	proto := regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])([\p{L}\p{N}_$.]+)\.prototype\.` + q + `\s*=(?:[^=>]|$)`)
-	set := regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])this\s*\.\s*` + q + `\s*=(?:[^=>]|$)`)
-	onProto, own, assigned := -1, false, -1
+	var asked, sets []place // this.name on the line of the caret; this.name = … in the file
+	type named struct {
+		owner string
+		at    int
+		obj   *jsFrame
+	}
+	var protos []named
+	var in *jsFrame
+	var outer jsFrame // holds what is closed outside of all brackets
 	for i, l := range f.mask {
 		if i&255 == 255 && time.Now().After(stop) {
-			break
+			return nil
 		}
-		if !strings.Contains(l, name) {
-			continue
+		var cols [][2]int // the places on this line, and whether each is an assignment
+		if strings.Contains(l, name) {
+			for _, k := range use.FindAllStringIndex(l, -1) {
+				b, _ := utf8.DecodeLastRuneInString(l[:k[0]])
+				a, _ := utf8.DecodeRuneInString(l[k[1]:])
+				if k[0] > 0 && (b == '.' || nameRune(b)) || k[1] < len(l) && nameRune(a) {
+					continue
+				}
+				set := 0
+				if setRe.MatchString(l[k[1]:]) {
+					set = 1
+				}
+				cols = append(cols, [2]int{k[0], set})
+			}
+			for _, m := range proto.FindAllStringSubmatch(l, -1) {
+				protos = append(protos, named{owner: m[1], at: i})
+			}
 		}
-		if m := proto.FindStringSubmatch(l); m != nil && (onProto < 0 || !own && m[1] == owner) {
-			onProto, own = i, m[1] == owner
-		}
-		if (assigned < 0 || i < at) && set.MatchString(l) && f.around(i) == nil {
-			assigned = i
+		for j := 0; j < len(l); j++ {
+			if len(cols) > 0 && cols[0][0] == j {
+				if i == at {
+					asked = append(asked, place{i, in})
+				}
+				if cols[0][1] == 1 && f.around(i) == nil {
+					sets = append(sets, place{i, in})
+				}
+				cols = cols[1:]
+			}
+			c := l[j]
+			if c != '{' && c != '(' && c != '}' && c != ')' {
+				continue
+			}
+			around := in
+			if around == nil {
+				around = &outer
+			}
+			switch c {
+			case '{', '(':
+				n := &jsFrame{at: i, col: j, end: -1, round: c == '(', up: in, brace: around.brace}
+				if c == '{' {
+					n.brace = n
+					if p := around.args; p != nil {
+						n.params, around.args = p, nil
+						p.body = n
+					}
+					if strings.Contains(l[:j], ".prototype") {
+						if m := protoObjRe.FindStringSubmatch(f.before(i, j)); m != nil {
+							protos = append(protos, named{m[1], i, n})
+						}
+					}
+				}
+				in = n
+			case ')':
+				if in != nil && in.round {
+					in.end, in.endCol = i, j
+					if around = in.up; around == nil {
+						around = &outer
+					}
+					around.args, in = in, in.up
+				}
+			case '}': // a "(" left open inside is from the text of a tag
+				if in != nil && in.brace != nil {
+					in = in.brace
+					in.end, in.endCol = i, j
+					in = in.up
+				}
+			}
 		}
 	}
-	if onProto >= 0 {
-		return blockAt(f.rel, f.lines, onProto, name)
+	if len(asked) == 0 {
+		return nil
 	}
-	if assigned >= 0 {
-		return blockAt(f.rel, f.lines, assigned, "")
+	t := f.whose(asked[0].in, stop)
+	for _, a := range asked[1:] { // the request has no column: names that mean different things are not told apart
+		if o := f.whose(a.in, stop); (o == nil) != (t == nil) || t != nil && !t.same(o) {
+			return nil
+		}
+	}
+	if t == nil {
+		return nil
+	}
+	last := len(f.mask) - 1
+	find := func(o *jsFrame) *defBlock {
+		if e := f.entry(f.entries(o.at, o.col, last, ',', stop), name); e != nil {
+			return f.block(e.at, e.end, name)
+		}
+		return nil
+	}
+	if t.comp != nil {
+		if t.part != "watch" { // a watcher has the name of what it watches
+			if b := find(t.obj); b != nil {
+				return b
+			}
+		}
+		if b := f.option(f.entries(t.comp.at, t.comp.col, last, ',', stop), name, true, stop); b != nil {
+			return b
+		}
+	} else if t.obj != nil {
+		if b := f.option(f.entries(t.obj.at, t.obj.col, last, ',', stop), name, hookRe.MatchString(t.key), stop); b != nil {
+			return b
+		}
+		if b := find(t.obj); b != nil {
+			return b
+		}
+	}
+	if t.owner != "" {
+		for _, p := range protos {
+			if p.owner != t.owner {
+				continue
+			}
+			if p.obj == nil {
+				return blockAt(f.rel, f.lines, p.at, name)
+			}
+			if b := find(p.obj); b != nil {
+				return b
+			}
+		}
+	}
+	mine := func(p place) bool {
+		o := f.whose(p.in, stop)
+		return o != nil && t.same(o)
+	}
+	below := sort.Search(len(sets), func(i int) bool { return sets[i].at >= at })
+	for i := below - 1; i >= 0 && !time.Now().After(stop); i-- {
+		if mine(sets[i]) {
+			return blockAt(f.rel, f.lines, sets[i].at, "")
+		}
+	}
+	for i := below; i < len(sets) && !time.Now().After(stop); i++ {
+		if mine(sets[i]) {
+			return blockAt(f.rel, f.lines, sets[i].at, "")
+		}
 	}
 	return nil
 }
