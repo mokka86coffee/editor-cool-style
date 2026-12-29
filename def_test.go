@@ -652,3 +652,67 @@ func TestDefD506Foreign(t *testing.T) {
 	}
 	runDef(t, cases)
 }
+
+// What a review of D506c found: a wrong place, or none where there is one.
+func TestDefD506Review(t *testing.T) {
+	in := func(at, name, src string, line, ln int) defCase {
+		return defCase{name: name, files: map[string]string{at: src}, at: at, word: "x", qual: "this", line: line, path: at, ln: ln, n: 1, none: ln == 0}
+	}
+	var cases []defCase
+	// 1: the braces of the type of a result are not the body
+	for _, ty := range []string{"{a:number}", "Promise<{a:number}>", "Array<{a: () => void}>", "{a:number}[]", "A | {a:1; b:2}", "[{a:1}, B]", "(a: {b:1}) => void", "(a: {b:1}) => {c:1}",
+		"asserts v is {a:1}", "typeof import('a')", "A extends {a:1} ? {b:1} : {c:1}", "{\n    a: number\n  }", "'a' | 'b'", "A['b']", "this", "`a`"} {
+		n := strings.Count(ty, "\n")
+		cases = append(cases, in("a.ts", "result "+ty, "function A() {\n  this.x = 1\n  const o = {\n    x: 2,\n    f(): "+ty+" { return this.x },\n  }\n}\n", 5+n, 4))
+		cases = append(cases, in("a.ts", "result of a function "+ty, "function A() {\n  this.x = 1\n  on(function (): "+ty+" {\n    this.x\n  })\n}\n", 4+n, 0))
+	}
+	one := func(name, src string, ln int) { // the caret is on the line with "use"
+		line := 1 + strings.Count(src[:strings.Index(src, "use")], "\n")
+		cases = append(cases, in("a.ts", name, src, line, ln))
+	}
+	one("a call in a ternary is not a function", "function A() {\n  this.x = 1\n  const o = a ? f(b) : { c: 1 }\n  if (a) {\n    use(this.x)\n  }\n}\n", 2)
+	one("a call in a ternary before a function", "function A() {\n  this.x = 1\n  const o = a ? f(b) : c < d\n  on(function () { use(this.x) })\n}\n", 0)
+	one("a call in a case", "function A() {\n  this.x = 1\n  switch (a) {\n    case f(b): {\n      use(this.x)\n    }\n  }\n}\n", 2)
+	// 2: the key of the object is before what its data() returns
+	one("a key beside data()", "const api = {\n  x: 1,\n  data() { return { x: 2 } },\n  run() { use(this.x) },\n}\n", 2)
+	one("a method below data()", "const api = {\n  data() { return { x: 2 } },\n  run() { use(this.x) },\n  x() {},\n}\n", 4)
+	one("no key beside data()", "const api = {\n  data() { return { x: 2 } },\n  run() { use(this.x) },\n}\n", 2)
+	one("an option in a hook", "export default {\n  x: 'a',\n  data() { return { x: 2 } },\n  mounted() { use(this.x) },\n}\n", 3)
+	// 3: owners of one name are one when they are declared in one place
+	one("one name in two functions", "function a() {\n  const h = function () { this.x = 1 }\n}\nfunction b() {\n  const h = function () { use(this.x) }\n}\n", 0)
+	one("one constructor name in two functions", "function a() {\n  function H() { this.x = 1 }\n}\nfunction b() {\n  function H() {}\n  H.prototype.f = function () { use(this.x) }\n}\n", 0)
+	one("one name in two blocks", "if (a) {\n  const h = function () { this.x = 1 }\n} else {\n  const h = function () { use(this.x) }\n}\n", 0)
+	one("one prototype name in two functions", "function a() {\n  function H() {}\n  H.prototype.x = 1\n}\nfunction b() {\n  function H() { use(this.x) }\n}\n", 0)
+	one("one prototype object name in two functions", "function a() {\n  function H() {}\n  H.prototype = { x: 1 }\n}\nfunction b() {\n  function H() { use(this.x) }\n}\n", 0)
+	one("a constructor inside a wrapper", "(function () {\n  function H() { this.x = 1 }\n  H.prototype.f = function () { use(this.x) }\n})()\n", 2)
+	one("a constructor from the top of the file", "function H() { this.x = 1 }\nfunction b() {\n  H.prototype.f = function () { use(this.x) }\n}\n", 1)
+	one("a parameter of the same name", "function H() { this.x = 1 }\nfunction b(H) {\n  H.prototype.f = function () { use(this.x) }\n}\n", 0)
+	one("two named expressions", "on(function h() { this.x = 1 })\non(function h() { use(this.x) })\n", 0)
+	one("a wrapped prototype object", "(function () {\n  function H() { use(this.x) }\n  H.prototype = {\n    x: 1,\n  }\n})()\n", 4)
+	// 4: a path in the text of a tag, a real comment below
+	for _, at := range []string{"a.jsx", "a.tsx"} {
+		for _, row := range []string{"Files in src/*.ts", "a/*b", "src/*.ts"} {
+			cases = append(cases, in(at, "a row of text "+row+" "+at, "function P() {\n  return (\n    <p>\n      "+row+"\n    </p>\n  )\n}\nconst o = {\n  x: 2,\n  /** d */\n  u() { this.x },\n}\n", 11, 9))
+		}
+		cases = append(cases, in(at, "a comment after a name "+at, "const o = {\n  a: b/*was\n  x: 1,\n  */,\n  c, d/* was\n  x: 3,\n  */,\n  u() { this.x },\n}\n", 8, 0))
+	}
+	runDef(t, cases)
+}
+
+func TestDefD506LongLineTime(t *testing.T) {
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	os.WriteFile(filepath.Join(root, "a.js"), []byte("x\n"), 0o644)
+	for name, src := range map[string]string{
+		"side by side":  strings.Repeat("function f(){this.x=1}", 8000),
+		"nested":        strings.Repeat("function f(){this.x;", 8000) + strings.Repeat("}", 8000),
+		"nested blocks": "function f(){" + strings.Repeat("if(a){this.x;", 8000) + strings.Repeat("}", 8001),
+	} {
+		t0 := time.Now()
+		(&server{}).def(&request{Path: "a.js", Text: "x", Qual: "this", Line: 1, Src: src + "\n"}, root)
+		d := time.Since(t0)
+		t.Logf("8000 on a line, %s: %v", name, d)
+		if d > time.Second {
+			t.Errorf("%s: took %v", name, d)
+		}
+	}
+}

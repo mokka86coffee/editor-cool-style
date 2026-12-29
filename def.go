@@ -33,6 +33,7 @@ const (
 	maxWindows  = 500   // places of a name looked at on one long line
 	maxReexport = 24    // files a chain of re-exports is followed through
 	maxParents  = 8     // classes looked through from this.name up
+	maxType     = 4096  // bytes the type of a result may take
 	maxJsHead   = 80    // lines a class header, or the head of a member, may take
 	defTime     = 3 * time.Second
 )
@@ -70,6 +71,8 @@ var (
 	classBaseRe = regexp.MustCompile(`(?:^|\s)extends\s+([\p{L}_$][\p{L}\p{N}_$]*)(?:\s*\.\s*([\p{L}_$][\p{L}\p{N}_$]*))?\s*(?:implements\s.*)?$`)
 	tagTextRe   = regexp.MustCompile(`(?:^|[^\w$.)\]])</?[\w.:-]*(?:\s[^<>]*)?>[^<>{}=()]*$`) // a tag and the text after it
 	objOpenRe   = regexp.MustCompile(`(?:^|[^=])(?:[(,=:\[?|&]|\b(?:return|default))$`)       // a "{" after it opens an object, not a block
+	typeWords   = map[string]bool{"keyof": true, "typeof": true, "readonly": true, "unique": true, "infer": true, "new": true, "abstract": true, "asserts": true, "import": true}
+	codeWords   = map[string]bool{"function": true, "return": true, "if": true, "for": true, "while": true, "const": true, "let": true, "var": true}
 	partOpenRe  = regexp.MustCompile(`(?:^|[{,\s])(methods|computed|watch)\s*:$`)
 	fnWordRe    = regexp.MustCompile(`^(|.*[^\p{L}\p{N}_$.])function\s*\*?\s*([\p{L}\p{N}_$]*)\s*(?:<[^()]*>)?$`)
 	methodRe    = regexp.MustCompile(`(?:^|[{,\s*}])([\p{L}\p{N}_$]+|#?[\p{L}\p{N}_$]+|\[.*\])\s*(?:<[^()]*>)?$`)
@@ -80,9 +83,9 @@ var (
 	constFnRe   = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])([\p{L}\p{N}_$.]+)\s*(?::[^=]*)?=\s*(?:async)?$`)
 	setRe       = regexp.MustCompile(`^\s*=(?:[^=>]|$)`)
 	boundRe     = regexp.MustCompile(`^\s*(?:\.\s*bind\(\s*this\s*[,)]|,\s*this\s*\))`) // function () {}.bind(this), map(function () {}, this)
-	blockWordRe = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])(?:do|try|else|finally)$`)
 	dataFnRe    = regexp.MustCompile(`^(?:async\s+)?data\s*(?:\(|:\s*(?:async\s+)?(?:function\b|[\p{L}\p{N}_$]+\s*=>|\([^()]*\)\s*(?::[^=]*)?=>))`)
 	arrowObjRe  = regexp.MustCompile(`=>\s*\($`)
+	exprRe      = regexp.MustCompile(`(?:[(,=:?&|!+\[]|(?:^|[^\p{L}\p{N}_$.])(?:return|new|typeof|void|throw|await|yield))$`) // a function after it is a value: its name is seen only inside it
 	returnObjRe = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])return\s*\(?$`)
 	hookRe      = regexp.MustCompile(`^(?:beforeCreate|created|beforeMount|mounted|beforeUpdate|updated|beforeUnmount|unmounted|beforeDestroy|destroyed|activated|deactivated|render)$`) // the hooks of a component
 	blockWords  = map[string]bool{"if": true, "while": true, "for": true, "with": true, "switch": true, "catch": true, "await": true}
@@ -1317,7 +1320,7 @@ func (d *defLook) folder(name, kind string) (blocks []*defBlock, more bool) {
 // like the start of a literal and would blank the file up to the next one or to
 // its end. One that has no end on its line and stands as in prose (strayOpen,
 // not in .ts) is therefore blanked alone; a "/*" that a "*/" below closes only
-// after a tag on its line: after code it is a comment. Where that is not enough, the caller
+// after a tag on its line or as in a path (pathOpen): after code it is a comment. Where that is not enough, the caller
 // asks again with alone: then no template goes over a line, and a comment does
 // only from the start of a line. text is the lines without such openers, for
 // stmtEnd; whole is false when a literal was still open at the end.
@@ -1411,7 +1414,7 @@ func jsMask(lines []string, jsx, alone bool, stop time.Time) (out, text []string
 				if noEnd {
 					first := strings.TrimSpace(line[:j]) == ""
 					glued := j+2 < len(line) && strings.IndexByte(" \t\r*", line[j+2]) < 0
-					if alone && (!first || glued || lastEnd <= i) || jsx && !first && (lastEnd <= i && strayOpen(line, j, "") || tagTextRe.MatchString(line[max(0, j-200):j])) {
+					if alone && (!first || glued || lastEnd <= i) || jsx && !first && (lastEnd <= i && strayOpen(line, j, "") || glued && pathOpen(line, j) || tagTextRe.MatchString(line[max(0, j-200):j])) {
 						stray(j, 2)
 						j++
 						continue
@@ -1498,6 +1501,11 @@ func strayOpen(line string, j int, word string) bool {
 	}
 	c := left[len(left)-1]
 	return wordByte(c) || c == '.' || c == '/' || tagTextRe.MatchString(left)
+}
+
+// pathOpen tells whether a "/*" stands as in a path, src/*.ts, on a line with no code before it.
+func pathOpen(line string, j int) bool {
+	return j > 0 && (wordByte(line[j-1]) || line[j-1] == '/') && !strings.ContainsAny(line[:j], ";=({")
 }
 
 // balanced tells whether the braces of a masked text pair up.
@@ -2041,6 +2049,120 @@ type jsFrame struct {
 	up, brace    *jsFrame // the one around it; the nearest "{", itself included
 	args         *jsFrame // the last ( ) closed directly inside, while it is open
 	params, body *jsFrame // of a "{": the ( ) before it; of a "(": the "{" after it
+	typ          bool     // a "(" in the type of a result
+	known        bool     // this is what function has found
+	this         *jsThis
+}
+
+// What stands between the ")" of parameters and a bracket after it.
+const (
+	noType   = iota // not the type of a result
+	openType        // a type that is not finished: the bracket belongs to it
+	allType         // a whole type: a "{" after it opens the body
+)
+
+// resultType reads the text from the ")" that closes p to line i, column j.
+func (f *jsFile) resultType(p *jsFrame, i, j int) int {
+	if i-p.end > maxJsHead {
+		return noType
+	}
+	var s string
+	for n, from := p.end, p.endCol+1; n <= i; n, from = n+1, 0 { // most often there is no ":", and nothing to read
+		l := f.mask[n]
+		if n == i {
+			l = l[:j]
+		}
+		if l = l[from:]; s == "" {
+			if l = strings.TrimLeft(l, " \t\r"); l != "" && l[0] != ':' {
+				return noType
+			}
+		}
+		if len(s)+len(l) > maxType {
+			return noType
+		}
+		if l != "" {
+			s += l + "\n"
+		}
+	}
+	if s == "" {
+		return noType
+	}
+	return typeText(s[1:])
+}
+
+// typeText steps over a TypeScript type, its nested brackets whole.
+func typeText(s string) int {
+	var open []byte // the brackets that are open
+	want, params, ifs, word := true, false, 0, ""
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+			continue
+		}
+		if wordByte(c) {
+			k := i
+			for i+1 < len(s) && wordByte(s[i+1]) {
+				i++
+			}
+			w := s[k : i+1]
+			switch {
+			case codeWords[w]:
+				return noType
+			case len(open) > 0:
+			case !want && (w == "is" || w == "extends"):
+				want = true
+			case want:
+				want = typeWords[w]
+			case word != "0" || w != "0": // the two ends of a masked template
+				return noType
+			}
+			if word = w; len(open) == 0 {
+				params = false
+			}
+			continue
+		}
+		word = ""
+		arrow := c == '=' && i+1 < len(s) && s[i+1] == '>'
+		if c == '=' && !arrow {
+			return noType
+		}
+		if arrow {
+			i++
+		}
+		if n := len(open); n > 0 {
+			switch top := open[n-1]; {
+			case strings.IndexByte("([{<", c) >= 0:
+				open = append(open, c)
+			case strings.IndexByte(")]}", c) >= 0 && top != "([{"[strings.IndexByte(")]}", c)], c == ';' && top != '{':
+				return noType
+			case strings.IndexByte(")]}", c) >= 0, c == '>' && top == '<':
+				open = open[:n-1]
+			}
+			continue
+		}
+		was := params
+		params = false
+		switch {
+		case arrow && was, c == '.' && !want, c == '|', c == '&', c == '-' && want:
+			want = true
+		case c == '?' && !want:
+			want, ifs = true, ifs+1
+		case c == ':' && !want && ifs > 0:
+			want, ifs = true, ifs-1
+		case c == '<', c == '[': // before the parameters of a function type, or after a name
+			open = append(open, c)
+			want = want && c == '<'
+		case (c == '(' || c == '{') && want:
+			open = append(open, c)
+			want, params = false, c == '('
+		default:
+			return noType
+		}
+	}
+	if want || len(open) > 0 {
+		return openType
+	}
+	return allType
 }
 
 // jsThis is what this means at a place: the ordinary function around it, and
@@ -2054,14 +2176,99 @@ type jsThis struct {
 	owner string   // Name: function Name, Name = function, Name.prototype.f = function, Name.prototype = { }
 }
 
-func (a *jsThis) same(b *jsThis) bool {
+// same tells whether two functions have one this. Owners of one name are one
+// only when the name is declared in one place.
+func (a *jsThis) same(b *jsThis, names *jsNames) bool {
 	root := func(t *jsThis) *jsFrame {
 		if t.comp != nil {
 			return t.comp
 		}
 		return t.obj
 	}
-	return a.fn == b.fn || root(a) != nil && root(a) == root(b) || a.owner != "" && a.owner == b.owner
+	return a.fn == b.fn || root(a) != nil && root(a) == root(b) ||
+		a.owner != "" && a.owner == b.owner && names.place(a.owner, a.fn.up) == names.place(b.owner, b.fn.up)
+}
+
+// jsNames finds where the names of owners are declared.
+type jsNames struct {
+	f    *jsFile
+	all  []*jsFrame // the brackets of the file in their order
+	stop time.Time
+	decl map[string]map[*jsFrame]bool // for a name: the "{" its declarations stand in, nil for the top of the file
+	word map[string]*regexp.Regexp    // the whole name
+}
+
+// at finds the innermost bracket around a place.
+func (n *jsNames) at(at, col int) *jsFrame {
+	i := sort.Search(len(n.all), func(i int) bool { o := n.all[i]; return o.at > at || o.at == at && o.col >= col })
+	if i == 0 {
+		return nil
+	}
+	in := n.all[i-1]
+	for o := in; o != nil; o = o.up { // what is around a closed bracket may be closed too
+		if o.end >= 0 && (o.end < at || o.end == at && o.endCol < col) {
+			in = o.up
+		}
+	}
+	return in
+}
+
+// place is the "{" whose code declares the name seen from in, nil for the top
+// of the file; for a name with no declaration around, the "{" around in itself.
+func (n *jsNames) place(owner string, in *jsFrame) *jsFrame {
+	name, _, _ := strings.Cut(owner, ".")
+	decl, ok := n.decl[name]
+	if !ok {
+		decl = map[*jsFrame]bool{}
+		word := regexp.QuoteMeta(name)
+		n.word[name] = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])` + word + `(?:[^\p{L}\p{N}_$]|$)`)
+		re := regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])(?:function(?:\s*\*\s*|\s+)|(?:class|var|let|const)\s+|,\s*)(` + word + `)(?:[^\p{L}\p{N}_$]|$)`)
+		for i, l := range n.f.mask {
+			if !strings.Contains(l, name) {
+				continue
+			}
+			for _, k := range re.FindAllStringSubmatchIndex(l, -1) {
+				if time.Now().After(n.stop) {
+					return &jsFrame{}
+				}
+				before := strings.TrimSpace(l[max(0, k[0]-200):k[2]])
+				if strings.HasSuffix(before, ",") && !setRe.MatchString(l[k[3]:]) { // var a = 1, Name = …
+					continue
+				}
+				o := n.at(i, k[2])
+				if o != nil && o.round { // a parameter, or a function that is a value
+					continue
+				}
+				decl[o] = true
+			}
+		}
+		n.decl[name] = decl
+	}
+	if in != nil {
+		in = in.brace
+	}
+	for o, k := in, 1; o != nil; k++ {
+		if k&15 == 0 && time.Now().After(n.stop) {
+			return &jsFrame{} // equal to no other
+		}
+		if decl[o] {
+			return o
+		}
+		if p := o.params; p != nil && p.end-p.at <= maxJsHead {
+			s := strings.Join(n.f.mask[p.at:p.end+1], "\n")
+			s = s[p.col : len(s)-len(n.f.mask[p.end])+p.endCol]
+			if strings.Contains(s, name) && n.word[name].MatchString(s) {
+				return o
+			}
+		}
+		if o = o.up; o != nil {
+			o = o.brace
+		}
+	}
+	if decl[nil] {
+		return nil
+	}
+	return in
 }
 
 func (f *jsFile) isObject(o *jsFrame) bool {
@@ -2072,7 +2279,7 @@ func (f *jsFile) isObject(o *jsFrame) bool {
 // blocks have the this of what is around them. nil: there is none.
 func (f *jsFile) whose(in *jsFrame, stop time.Time) *jsThis {
 	for n := 0; in != nil; in, n = in.up, n+1 {
-		if n&255 == 255 && time.Now().After(stop) {
+		if n&15 == 15 && time.Now().After(stop) {
 			return nil
 		}
 		b := in
@@ -2080,8 +2287,11 @@ func (f *jsFile) whose(in *jsFrame, stop time.Time) *jsThis {
 			b = b.body
 		}
 		if b != nil && b.params != nil {
-			if t := f.function(b); t != nil {
-				return t
+			if !b.known {
+				b.this, b.known = f.function(b), true
+			}
+			if b.this != nil {
+				return b.this
 			}
 		}
 	}
@@ -2096,7 +2306,7 @@ func (f *jsFile) function(b *jsFrame) *jsThis {
 	}
 	ret := strings.Join(f.mask[p.end:b.at+1], "\n") // between the ")" and the "{": nothing, or the type of the result
 	ret = strings.TrimSpace(ret[p.endCol+1 : len(ret)-len(f.mask[b.at])+b.col])
-	if ret != "" && (ret[0] != ':' || strings.Contains(ret, ";") || strings.HasSuffix(ret, "=>") || objOpenRe.MatchString(ret) || blockWordRe.MatchString(ret)) {
+	if ret != "" && f.resultType(p, b.at, b.col) != allType {
 		return nil
 	}
 	t := &jsThis{fn: b}
@@ -2118,12 +2328,19 @@ func (f *jsFile) function(b *jsFrame) *jsThis {
 		if left == "" {
 			left = f.before(p.at, 0)
 		}
-		k := keyRe.FindStringSubmatch(left)
+		var k []string
+		if left != "" && strings.IndexByte(":(c", left[len(left)-1]) >= 0 {
+			k = keyRe.FindStringSubmatch(left)
+		}
 		o := b.up
 		if k != nil && k[2] != "" && o != nil { // key: debounce(function
 			o = o.up
 		}
-		if ownFnRe.MatchString(left) { // this.f = function: called on the same object
+		if left == "" || strings.IndexByte("=:(c", left[len(left)-1]) < 0 { // no key, "=" or async before it
+			if !exprRe.MatchString(left) {
+				t.owner = m[2]
+			}
+		} else if ownFnRe.MatchString(left) { // this.f = function: called on the same object
 			return nil
 		} else if k != nil && f.isObject(o) {
 			t.obj, t.key = o, k[1]
@@ -2131,7 +2348,7 @@ func (f *jsFile) function(b *jsFrame) *jsThis {
 			t.owner = k[1]
 		} else if k := constFnRe.FindStringSubmatch(left); k != nil {
 			t.owner = k[1]
-		} else {
+		} else if !exprRe.MatchString(left) {
 			t.owner = m[2]
 		}
 	}
@@ -2194,8 +2411,8 @@ func (f *jsFile) option(es []jsEntry, name string, sure bool, stop time.Time) *d
 
 // thisOutside finds what this.name means outside of all classes, in this file
 // only and only in what the ordinary function around the caret belongs to: an
-// entry of its object (for a component also what data returns, computed and
-// methods), Name.prototype.name = … or an entry of Name.prototype = { }, then
+// entry of its object (then, for a component, what data returns, computed and
+// methods; in a hook these are first), Name.prototype.name = … or an entry of Name.prototype = { }, then
 // this.name = … in a function of the same owner, the nearest above first.
 func (f *jsFile) thisOutside(at int, name string, stop time.Time) *defBlock {
 	if at < 0 || at >= len(f.mask) {
@@ -2210,12 +2427,13 @@ func (f *jsFile) thisOutside(at int, name string, stop time.Time) *defBlock {
 	proto := regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])([\p{L}\p{N}_$.]+)\.prototype\.` + q + `\s*=(?:[^=>]|$)`)
 	var asked, sets []place // this.name on the line of the caret; this.name = … in the file
 	type named struct {
-		owner string
-		at    int
-		obj   *jsFrame
+		owner   string
+		at, col int
+		obj     *jsFrame
 	}
 	var protos []named
 	var in *jsFrame
+	names := &jsNames{f: f, stop: stop, decl: map[string]map[*jsFrame]bool{}, word: map[string]*regexp.Regexp{}}
 	var outer jsFrame // holds what is closed outside of all brackets
 	for i, l := range f.mask {
 		if i&255 == 255 && time.Now().After(stop) {
@@ -2235,8 +2453,8 @@ func (f *jsFile) thisOutside(at int, name string, stop time.Time) *defBlock {
 				}
 				cols = append(cols, [2]int{k[0], set})
 			}
-			for _, m := range proto.FindAllStringSubmatch(l, -1) {
-				protos = append(protos, named{owner: m[1], at: i})
+			for _, m := range proto.FindAllStringSubmatchIndex(l, -1) {
+				protos = append(protos, named{owner: l[m[2]:m[3]], at: i, col: m[2]})
 			}
 		}
 		for j := 0; j < len(l); j++ {
@@ -2262,16 +2480,20 @@ func (f *jsFile) thisOutside(at int, name string, stop time.Time) *defBlock {
 				n := &jsFrame{at: i, col: j, end: -1, round: c == '(', up: in, brace: around.brace}
 				if c == '{' {
 					n.brace = n
-					if p := around.args; p != nil {
+					if p := around.args; p != nil && f.resultType(p, i, j) != openType {
 						n.params, around.args = p, nil
 						p.body = n
 					}
-					if strings.Contains(l[:j], ".prototype") {
+					if strings.Contains(l[max(0, j-200):j], ".prototype") || strings.TrimSpace(l[max(0, j-200):j]) == "" {
 						if m := protoObjRe.FindStringSubmatch(f.before(i, j)); m != nil {
-							protos = append(protos, named{m[1], i, n})
+							protos = append(protos, named{m[1], i, j, n})
 						}
 					}
 				}
+				if c == '(' && around.args != nil {
+					n.typ = f.resultType(around.args, i, j) == openType
+				}
+				names.all = append(names.all, n)
 				in = n
 			case ')':
 				if in != nil && in.round {
@@ -2279,7 +2501,10 @@ func (f *jsFile) thisOutside(at int, name string, stop time.Time) *defBlock {
 					if around = in.up; around == nil {
 						around = &outer
 					}
-					around.args, in = in, in.up
+					if !in.typ {
+						around.args = in
+					}
+					in = in.up
 				}
 			case '}': // a "(" left open inside is from the text of a tag
 				if in != nil && in.brace != nil {
@@ -2294,8 +2519,12 @@ func (f *jsFile) thisOutside(at int, name string, stop time.Time) *defBlock {
 		return nil
 	}
 	t := f.whose(asked[0].in, stop)
-	for _, a := range asked[1:] { // the request has no column: names that mean different things are not told apart
-		if o := f.whose(a.in, stop); (o == nil) != (t == nil) || t != nil && !t.same(o) {
+	for _, a := range asked[1:] {
+		if time.Now().After(stop) {
+			return nil
+		}
+		// the request has no column: names that mean different things are not told apart
+		if o := f.whose(a.in, stop); (o == nil) != (t == nil) || t != nil && !t.same(o, names) {
 			return nil
 		}
 	}
@@ -2319,16 +2548,22 @@ func (f *jsFile) thisOutside(at int, name string, stop time.Time) *defBlock {
 			return b
 		}
 	} else if t.obj != nil {
-		if b := f.option(f.entries(t.obj.at, t.obj.col, last, ',', stop), name, hookRe.MatchString(t.key), stop); b != nil {
+		hook := hookRe.MatchString(t.key)
+		if !hook { // not known to be a component: its own key is before what data() returns
+			if b := find(t.obj); b != nil {
+				return b
+			}
+		}
+		if b := f.option(f.entries(t.obj.at, t.obj.col, last, ',', stop), name, hook, stop); b != nil {
 			return b
 		}
-		if b := find(t.obj); b != nil {
+		if b := find(t.obj); hook && b != nil {
 			return b
 		}
 	}
 	if t.owner != "" {
 		for _, p := range protos {
-			if p.owner != t.owner {
+			if p.owner != t.owner || names.place(p.owner, names.at(p.at, p.col)) != names.place(t.owner, t.fn.up) {
 				continue
 			}
 			if p.obj == nil {
@@ -2341,7 +2576,7 @@ func (f *jsFile) thisOutside(at int, name string, stop time.Time) *defBlock {
 	}
 	mine := func(p place) bool {
 		o := f.whose(p.in, stop)
-		return o != nil && t.same(o)
+		return o != nil && t.same(o, names)
 	}
 	below := sort.Search(len(sets), func(i int) bool { return sets[i].at >= at })
 	for i := below - 1; i >= 0 && !time.Now().After(stop); i-- {
