@@ -430,6 +430,99 @@ func TestDefD506Class(t *testing.T) {
 	})
 }
 
+// What a class loses to a literal that never opened: text of JSX tags, and literals that nobody closed.
+func TestDefD506Stray(t *testing.T) {
+	var cases []defCase
+	add := func(name, body string, ln int) { // ln: from 1 inside the body; 0: not found
+		src := "class Z {\n  x() {\n  }\n}\nclass A {\n  use() {\n    this.x\n  }\n" + body + "\n}\nclass C {\n  x() {\n  }\n}\n"
+		for _, at := range []string{"a.tsx", "a.jsx"} {
+			c := defCase{name: name + " " + at, files: map[string]string{at: src, "o.ts": "export function x() {}\n"}, at: at, word: "x", qual: "this", line: 7, path: at, ln: 8 + ln, n: 1}
+			c.none = ln == 0
+			cases = append(cases, c)
+		}
+	}
+	x := "\n  x() {\n    return 1\n  }"
+	tag := func(s string) string {
+		return "  r() {\n    return (\n      <div>\n        <p>" + s + "</p>\n      </div>\n    )\n  }"
+	}
+	row := func(s string) string {
+		return "  r() {\n    return (\n      <p>\n        " + s + "\n      </p>\n    )\n  }"
+	}
+	doc := "\n  /** a doc */\n  b() {}"
+	tpl := "\n  b = `\n  c {\n  `"
+	for name, s := range map[string]string{"a comment": "src/*.ts", "a comment after a space": "all /* files", "a comment first": "/*.ts", "a template": "press ` key", "a template first": "` key", "a template after a comma": "yes, ` key",
+		"an apostrophe": "don't", "an apostrophe at the end": "the dogs' bowl", "a comment in braces": "{/* it's { a } real */}"} {
+		add(name, tag(s)+x, 8)
+		add(name+", on its line", row(s)+x, 8)
+		add(name+", a comment below", tag(s)+x+doc, 8)
+		add(name+", a comment between", tag(s)+doc+x, 10)
+		add(name+", a template below", tag(s)+x+tpl, 8)
+		add(name+", twice", tag(s)+x+"\n"+tag(s), 8)
+		add(name+", nowhere", tag(s), 0)
+	}
+	add("a method in one line", "  r() { return <p>src/*.ts</p> }"+x, 2)
+	add("a comment over lines in braces", row("{/* a {\n        x() {\n        */}")+x, 10)
+	add("a real template over lines", "  r() {\n    return `\n  x() {\n    ${f({ a: 1 })} ${ {a:1} } }}\n  `\n  }"+x, 7)
+	add("a real template with a tag", "  r = css<P>`\n  x() {\n  `"+x, 4)
+	add("a comment not closed", "  x() {\n    return 1\n  }\n  /* later", 1)
+	add("a template not closed", "  a = `\n  b() {\n  }"+x, 4)
+	runDef(t, cases)
+}
+
+func TestDefD506OneLine(t *testing.T) {
+	c := func(name, src string, line, ln int) defCase {
+		return defCase{name: name, files: map[string]string{"a.ts": src}, at: "a.ts", word: "x", qual: "this", line: line, path: "a.ts", ln: ln, n: 1, none: ln == 0}
+	}
+	use := "  u() { this.x }\n}\n"
+	runDef(t, []defCase{
+		c("beside the brace", "class A { x = 1; b = 2;\n"+use, 2, 1),
+		c("second beside the brace", "class A { a = 1; private x = 2;\n"+use, 2, 1),
+		c("second in a row", "class A {\n  a = 1; x = 2;\n"+use, 3, 2),
+		c("after a method", "class A {\n  a() { return 1 } x() { return 2 }\n"+use, 3, 2),
+		c("all in one line", "const x = 0\nclass A { a = { x: 1 }; x = 2; u() { this.x } }\n", 2, 2),
+		c("constructor beside the brace", "class A { constructor(private x: T) {}\n"+use, 2, 1),
+		c("a method that begins beside the brace", "class A { a() {\n    x = 1\n  }\n  x = 2\n"+use, 5, 4),
+		c("nested values are not members", "class A { a = { x: 1 }; b = f(1, x);\n  c() { x = 1; x() }\n"+use, 3, 0),
+		c("own before the parent's", "class P {\n  x = 0\n}\nclass A extends P { a = 1; x = 2;\n"+use, 5, 4),
+	})
+}
+
+func TestDefD506NoClass(t *testing.T) {
+	c := func(name, src string, line, ln int) defCase {
+		return defCase{name: name, files: map[string]string{"a.js": src, "o.js": "export function x() {}\n"}, at: "a.js", word: "x", qual: "this", line: line, path: "a.js", ln: ln, n: 1, none: ln == 0}
+	}
+	usage := c("the only assignment", "function F() {\n  this.x = 1\n}\n", 2, 0)
+	usage.none, usage.decl = false, true
+	last := c("a value over lines", "const o = {\n  x: function () {\n    return 1\n  },\n  u() { this.x() }\n}\n", 5, 2)
+	last.all, last.last = 3, "},"
+	vue := func(use string) string {
+		return "const z = { x: 0 }\nexport default {\n  name: 'a',\n  data() {\n    const q = { x: 5 }\n    return {\n      a: 1,\n" + use
+	}
+	runDef(t, []defCase{
+		c("in one line", "const z = { x: 1 }\nconst o = { x: 0, inc() { this.x++ } }\n", 2, 2),
+		last,
+		c("method", "const o = {\n  x() {\n  },\n  u() { this.x() }\n}\n", 4, 2),
+		c("arrow", "const o = {\n  a: 1, x: () => {},\n  u: () => this.x()\n}\n", 3, 2),
+		c("shorthand", "const x = 1\nconst o = {\n  a, x,\n  u() { this.x }\n}\n", 4, 3),
+		c("below the caret", "f({\n  async u() {\n    if (a) {\n      this.x\n    }\n  },\n  get x() { return 1 },\n})\n", 4, 7),
+		c("a value inside the method", "const o = {\n  x: 1,\n  u() {\n    return { x: this.x }\n  },\n}\n", 4, 2),
+		c("a nested key is not one", "const o = {\n  a: { x: 1 },\n  u() { this.x }\n}\n", 3, 0),
+		c("another object", "const z = {\n  x() {\n  },\n}\nconst o = {\n  u() { this.x }\n}\n", 6, 0),
+		c("an object around the function", "const o = {\n  x: 1,\n  u() {\n    return { v() { this.x } }\n  },\n}\n", 4, 0),
+		c("vue data", vue("      x: 1,\n    }\n  },\n  methods: {\n    u() { this.x }\n  },\n}\n"), 12, 8),
+		c("vue methods", vue("    }\n  },\n  methods: {\n    x() {\n    },\n  },\n  mounted() { this.x() },\n}\n"), 14, 11),
+		c("vue computed", vue("    }\n  },\n  computed: {\n    x() { return 1 },\n  },\n  watch: {\n    a() { this.x }\n  },\n}\n"), 14, 11),
+		c("vue data in an arrow", "export default {\n  data: () => ({\n    x: 1,\n  }),\n  methods: {\n    u() { this.x }\n  },\n}\n", 6, 3),
+		c("prototype", "function F() {\n}\nF.prototype.u = function () {\n  this.x()\n}\nF.prototype.x = function () {\n}\n", 4, 6),
+		c("prototype of its own function", "G.prototype.x = 1\nF.prototype.x = 2\nF.prototype.u = function () {\n  this.x\n}\n", 4, 2),
+		c("prototype before an assignment", "function F() {\n  this.x = 1\n}\nF.prototype.x = 2\nF.prototype.u = function () { this.x }\n", 5, 4),
+		c("assigned: the nearest above", "function F() {\n  this.x = 1\n}\nfunction G() {\n  this.x = 2\n  this.x\n}\nfunction H() {\n  this.x = 3\n}\n", 6, 5),
+		c("assigned: below", "function F() {\n  if (this.x == 1) f()\n  this.x = 3\n}\n", 2, 3),
+		c("assigned in a class", "class A {\n  a() {\n    this.x = 1\n  }\n}\nfunction F() {\n  this.x\n}\n", 7, 0),
+		usage,
+	})
+}
+
 func TestDefD506Import(t *testing.T) {
 	base := "export class Q {\n  x() {\n  }\n}\nexport class Base<T> {\n  x() {\n  }\n}\n"
 	use := " {\n  u() { this.x() }\n}\n"
@@ -471,6 +564,8 @@ func TestDefD506Time(t *testing.T) {
 	for name, src := range map[string]string{
 		"headers":         strings.Repeat("class A {\n", 250000),
 		"headers, deeper": strings.Repeat("class A {\n class B {\n  class C {\n", 80000),
+		"objects":         strings.Repeat("a = { u() { this.x\n", 250000),
+		"openers":         "class A {\n" + strings.Repeat("  a = `\n  /* b\n", 120000) + "`",
 		"open brackets":   "class A {\n" + strings.Repeat("  foo(\n", 250000),
 	} {
 		if _, d := ask(src, 2); d > 4*time.Second {

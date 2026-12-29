@@ -68,7 +68,11 @@ var (
 	genMemberRe = regexp.MustCompile(`^\*\s*(?:#?[\p{L}_$][\p{L}\p{N}_$]*\s*[(<]|\[)`)
 	classGoesRe = regexp.MustCompile(`^(?:(?:extends|implements)(?:[^\w$]|$)|[<{])`)
 	classBaseRe = regexp.MustCompile(`(?:^|\s)extends\s+([\p{L}_$][\p{L}\p{N}_$]*)(?:\s*\.\s*([\p{L}_$][\p{L}\p{N}_$]*))?\s*(?:implements\s.*)?$`)
-	notMemberRe = regexp.MustCompile(`^\s*(?:(?:export|default|declare|abstract|async)\s+)*(?:const|let|var|function|class|type|interface|enum|namespace|module)[\s*]`)
+	tagTextRe   = regexp.MustCompile(`(?:^|[^\w$.)\]])</?[\w.:-]*(?:\s[^<>]*)?>[^<>{}=()]*$`) // a tag and the text after it
+	objOpenRe   = regexp.MustCompile(`(?:^|[^=])(?:[(,=:\[?|&]|\b(?:return|default))$`)       // a "{" after it opens an object, not a block
+	dataOpenRe  = regexp.MustCompile(`(?:\breturn\s*\(?|=>\s*\(|\bdata\s*:)$`)
+	partOpenRe  = regexp.MustCompile(`\b(?:methods|computed|watch)\s*:$`)
+	ownerRe     = regexp.MustCompile(`^\s*(?:([\p{L}\p{N}_$.]+)\.prototype\.[\p{L}\p{N}_$]+\s*=|(?:export\s+)?function\s+([\p{L}\p{N}_$]+))`)
 	memberMods  = map[string]bool{"declare": true, "public": true, "private": true, "protected": true, "static": true, "async": true, "readonly": true, "abstract": true, "override": true, "accessor": true, "get": true, "set": true}
 	nextContRe  = regexp.MustCompile(`^(?:extends|implements|instanceof|in|of|as|satisfies)(?:[^\w$]|$)`)
 )
@@ -1295,21 +1299,38 @@ func (d *defLook) folder(name, kind string) (blocks []*defBlock, more bool) {
 // jsMask blanks what is not code, byte for byte: comments and the text of
 // templates become spaces, strings and regular expressions zeros. The code in
 // the ${ } of a template stays. What it cannot pair on a line is left as it is.
-func jsMask(lines []string) []string {
+//
+// The text of a JSX tag is not parsed, so a "/*" or a single "`" in it looks
+// like the start of a literal and would blank the file up to the next one or to
+// its end. One that has no end on its line and stands as in prose (strayOpen,
+// not in .ts) is therefore blanked alone. Where that is not enough, the caller
+// asks again with alone: then no template goes over a line, and a comment does
+// only from the start of a line. text is the lines without such openers, for
+// stmtEnd; whole is false when a literal was still open at the end.
+func jsMask(lines []string, jsx, alone bool, stop time.Time) (out, text []string, whole bool) {
 	const (
 		code = iota
 		comment
 		template
 		quoted // a string that goes on to the next line after a backslash
 	)
-	out := make([]string, len(lines))
+	out, text = append([]string(nil), lines...), lines
+	lastEnd := len(lines) // alone: the last line that can close a comment
+	if alone {
+		for lastEnd--; lastEnd >= 0 && !strings.Contains(lines[lastEnd], "*/"); lastEnd-- {
+		}
+	}
 	mode, depth := code, 0
 	var tpl []int // the depth of braces at each ${ that is open
 	var last, prev, qc byte
 	word, ctlEnd := "", false
 	var ctl []bool // for each open "(": whether it follows if, while, for
 	for i, line := range lines {
+		if i&255 == 255 && time.Now().After(stop) {
+			return out, text, true
+		}
 		var b []byte
+		noTick, noEnd := false, false // the rest of the line has no "`", no "*/"
 		fill := func(from, to int, c byte) {
 			if b == nil {
 				b = []byte(line)
@@ -1317,6 +1338,13 @@ func jsMask(lines []string) []string {
 			for ; from < to; from++ {
 				b[from] = c
 			}
+		}
+		stray := func(j, n int) { // n bytes that open nothing
+			fill(j, j+n, ' ')
+			if &text[0] == &lines[0] {
+				text = append([]string(nil), lines...)
+			}
+			text[i] = text[i][:j] + strings.Repeat(" ", n) + text[i][j+n:]
 		}
 		for j := 0; j < len(line); j++ {
 			c := line[j]
@@ -1366,6 +1394,16 @@ func jsMask(lines []string) []string {
 				break
 			}
 			if c == '/' && j+1 < len(line) && line[j+1] == '*' {
+				noEnd = noEnd || !strings.Contains(line[j+2:], "*/")
+				if noEnd {
+					first := strings.TrimSpace(line[:j]) == ""
+					glued := j+2 < len(line) && strings.IndexByte(" \t\r*", line[j+2]) < 0
+					if alone && (!first || glued || lastEnd <= i) || jsx && !first && strayOpen(line, j, "") && (glued || line[j-1] != ' ' || tagTextRe.MatchString(line[max(0, j-200):j])) {
+						stray(j, 2)
+						j++
+						continue
+					}
+				}
 				fill(j, j+2, ' ')
 				mode = comment
 				j++
@@ -1381,6 +1419,11 @@ func jsMask(lines []string) []string {
 					mode, qc, k = quoted, c, len(line)-1
 				}
 			case c == '`':
+				noTick = noTick || strings.IndexByte(line[j+1:], '`') < 0
+				if noTick && (alone || jsx && j > 0 && strayOpen(line, j, word) && (line[j-1] == ' ' || !wordByte(line[j-1]))) {
+					stray(j, 1)
+					continue
+				}
 				fill(j, j+1, '0')
 				mode = template
 				continue
@@ -1422,12 +1465,43 @@ func jsMask(lines []string) []string {
 			}
 			prev, last, word = last, c, ""
 		}
-		out[i] = line
 		if b != nil {
 			out[i] = string(b)
 		}
+		if alone && (mode == template || len(tpl) > 0) {
+			mode, tpl = code, nil
+		}
 	}
-	return out
+	return out, text, mode == code && len(tpl) == 0
+}
+
+// strayOpen tells whether what stands on a line before a "/*" or a "`" is
+// prose: the text of a tag, or a word that no operator follows. word is the
+// last one, when a template may go on after it (return `…`).
+func strayOpen(line string, j int, word string) bool {
+	left := strings.TrimRight(line[max(0, j-200):j], " \t")
+	if left == "" || regexWords[word] || word == "default" {
+		return false
+	}
+	c := left[len(left)-1]
+	return wordByte(c) || c == '.' || c == '/' || tagTextRe.MatchString(left)
+}
+
+// balanced tells whether the braces of a masked text pair up.
+func balanced(mask []string) bool {
+	depth := 0
+	for _, l := range mask {
+		for j := 0; j < len(l); j++ {
+			if l[j] == '{' {
+				depth++
+			} else if l[j] == '}' {
+				if depth--; depth < 0 {
+					return false
+				}
+			}
+		}
+	}
+	return depth == 0
 }
 
 // jsClass is a class of a file: its header, the brace that opens its body and its last line (lines from 0).
@@ -1449,7 +1523,8 @@ type jsMember struct {
 type jsFile struct {
 	rel     string
 	lines   []string
-	mask    []string
+	mask    []string // jsMask
+	text    []string
 	classes []jsClass
 }
 
@@ -1459,7 +1534,15 @@ func (d *defLook) jsFile(rel string) *jsFile {
 		return nil
 	}
 	f := &jsFile{rel: rel, lines: strings.Split(src, "\n")}
-	f.mask = jsMask(f.lines)
+	ext := strings.ToLower(path.Ext(rel))
+	jsx := ext != ".ts" && ext != ".mts" && ext != ".cts"
+	var whole bool
+	f.mask, f.text, whole = jsMask(f.lines, jsx, false, d.stop)
+	if !whole || !balanced(f.mask) { // a literal that never opened, or was never closed, has hidden code
+		if mask, text, _ := jsMask(f.lines, jsx, true, d.stop); !whole || balanced(mask) {
+			f.mask, f.text = mask, text
+		}
+	}
 	f.findClasses(d.stop)
 	return f
 }
@@ -1586,11 +1669,91 @@ func (f *jsFile) classHead(at, col int) (c jsClass, ok bool) {
 	return c, false
 }
 
-// members walks the body of a class from member to member; what is nested in them is stepped over.
+// jsEntry is a member of a class or an entry of an object by its place: line and column of its start, last line.
+type jsEntry struct {
+	at, col, end int
+	body         bool // ended by the brace of a body
+}
+
+// entries lists what stands directly inside the brace at line at, column col:
+// sep is ";" for a class (a body and the end of a line end a member too) and
+// "," for an object.
+func (f *jsFile) entries(at, col, last int, sep byte, stop time.Time) (out []jsEntry) {
+	depth, seen := 0, at
+	fresh, open := false, false
+	done := func(end int, body bool) {
+		if open {
+			out[len(out)-1].end, out[len(out)-1].body, open = end, body, false
+		}
+	}
+	for i := at; i <= last && i < len(f.mask); i++ {
+		if i&255 == 255 && time.Now().After(stop) {
+			break
+		}
+		l, j := f.mask[i], 0
+		if i == at {
+			j = col
+		}
+		for ; j < len(l); j++ {
+			c := l[j]
+			if c == ' ' || c == '\t' || c == '\r' {
+				continue
+			}
+			if fresh && depth == 1 && c != sep && c != '}' {
+				out = append(out, jsEntry{at: i, col: j, end: i})
+				fresh, open = false, true
+			}
+			switch c {
+			case '(', '[', '{':
+				if depth++; depth == 1 {
+					fresh = true
+				}
+			case ')', ']', '}':
+				if depth--; depth <= 0 {
+					done(seen, false)
+					return out
+				}
+				if depth == 1 && c == '}' && sep == ';' {
+					if rest := strings.TrimLeft(l[j+1:], " \t"); rest == "" || strings.IndexByte("{.|&[(),?:", rest[0]) < 0 {
+						done(i, true)
+						fresh = true
+					}
+				}
+			case sep:
+				if depth == 1 {
+					done(seen, false)
+					fresh = true
+				}
+			}
+			seen = i
+		}
+		if sep == ';' && depth == 1 {
+			done(i, false)
+		}
+	}
+	return out
+}
+
+// members walks the body of a class from member to member; what is nested in
+// them is stepped over. It goes by lines; the members that begin in the middle
+// of one, after another or after the brace of the class, are added from entries.
 func (f *jsFile) members(c jsClass, stop time.Time) []jsMember {
 	var out, deep []jsMember
 	in := -1 // the indentation of the first member
-	for i := c.open + 1; i < c.end && !time.Now().After(stop); {
+	next := c.open + 1
+	for _, e := range f.entries(c.open, c.col, c.end, ';', stop) {
+		if e.at != c.open && strings.TrimSpace(f.mask[e.at][:e.col]) == "" {
+			continue
+		}
+		if m, ok := f.member(e.at, e.col, e.end); ok {
+			m.body = e.body
+			deep = append(deep, m)
+		}
+		if e.at == c.open {
+			next = max(next, e.end+1)
+		}
+	}
+	for i := next; i < c.end && !time.Now().After(stop); {
 		t := strings.TrimSpace(f.mask[i])
 		if t == "" || strings.IndexByte("});]", t[0]) >= 0 {
 			i++
@@ -1600,7 +1763,7 @@ func (f *jsFile) members(c jsClass, stop time.Time) []jsMember {
 		if in < 0 {
 			in = indent(f.lines[i])
 		}
-		if m, ok := f.member(i, end); ok {
+		if m, ok := f.member(i, 0, end); ok {
 			if indent(f.lines[i]) > in { // a line out of the row of members: either odd formatting or the inside of a member whose end was misread
 				deep = append(deep, m)
 			} else {
@@ -1617,7 +1780,7 @@ func (f *jsFile) members(c jsClass, stop time.Time) []jsMember {
 // before them, and may run on after a misread bracket: a line in the row of
 // members that can only begin one ends the member before it.
 func (f *jsFile) memberEnd(at, to int) int {
-	end, _, ok := stmtEnd(f.lines, at, "js")
+	end, _, ok := stmtEnd(f.text, at, "js")
 	if !ok {
 		end, _ = indentEnd(f.lines, at)
 	}
@@ -1637,9 +1800,9 @@ func (f *jsFile) memberEnd(at, to int) int {
 	return end
 }
 
-// member reads the name of the member on the lines from…end, past its decorators and modifiers.
-func (f *jsFile) member(from, end int) (m jsMember, ok bool) {
-	s := strings.Join(f.mask[from:min(end+1, from+maxJsHead)], "\n")
+// member reads the name of the member on the lines from…end, from column col, past its decorators and modifiers.
+func (f *jsFile) member(from, col, end int) (m jsMember, ok bool) {
+	s := strings.Join(f.mask[from:min(end+1, from+maxJsHead)], "\n")[col:]
 	skip := func(p int) int {
 		for p < len(s) && strings.IndexByte(" \t\r\n", s[p]) >= 0 {
 			p++
@@ -1836,6 +1999,147 @@ func (d *defLook) parent(f *jsFile, c *jsClass) (*jsFile, *jsClass, string) {
 	return nil, nil, ""
 }
 
+// before is the code that stands before a place: on its line, or else on the nearest line above that has any.
+func (f *jsFile) before(at, col int) string {
+	t := strings.TrimSpace(f.mask[at][max(0, col-200):col])
+	for n := 0; t == "" && at > 0 && n < maxJsHead; n++ {
+		at--
+		t = strings.TrimSpace(f.mask[at])
+	}
+	return t
+}
+
+// entry finds a name among the entries of an object.
+func (f *jsFile) entry(es []jsEntry, name string) *jsEntry {
+	re := regexp.MustCompile(`^(?:(?:async|get|set)\s+)*\*?\s*` + regexp.QuoteMeta(name) + `\s*(?:[(:,}<]|$)`)
+	for i, e := range es {
+		if re.MatchString(f.mask[e.at][e.col:]) {
+			return &es[i]
+		}
+	}
+	return nil
+}
+
+// thisOutside finds what this.name means outside of all classes, in this file
+// only: an entry of the object whose function holds the caret (for the options
+// of a component also what data returns, methods and computed), then
+// Name.prototype.name = …, then this.name = …, the nearest above first.
+func (f *jsFile) thisOutside(at int, name string, stop time.Time) *defBlock {
+	if at < 0 || at >= len(f.mask) {
+		return nil
+	}
+	q := regexp.QuoteMeta(name)
+	col := len(f.mask[at])
+	if k := regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])this\s*\??\.\s*` + q + `(?:[^\p{L}\p{N}_$]|$)`).FindStringIndex(f.mask[at]); k != nil {
+		col = k[0]
+	}
+	var stack [][2]int // the braces open at the caret
+	for i := 0; i <= at; i++ {
+		if i&255 == 255 && time.Now().After(stop) {
+			return nil
+		}
+		l := f.mask[i]
+		if i == at {
+			l = l[:col]
+		}
+		for j := 0; j < len(l); j++ {
+			if l[j] == '{' {
+				stack = append(stack, [2]int{i, j})
+			} else if n := len(stack); l[j] == '}' && n > 0 {
+				stack = stack[:n-1]
+			}
+		}
+	}
+	last := len(f.mask) - 1
+	inside := false // a function, or a block of one, stands between the object and the caret
+	for n := len(stack) - 1; n >= 0 && !time.Now().After(stop); n-- {
+		p := stack[n]
+		pre := f.before(p[0], p[1])
+		if !objOpenRe.MatchString(pre) {
+			inside = true
+			continue
+		}
+		es := f.entries(p[0], p[1], last, ',', stop)
+		if !inside { // x: () => this.y has no brace of its own; { a: this.y } is only a value
+			for k := len(es) - 1; k >= 0; k-- {
+				if e := es[k]; e.at < at || e.at == at && e.col <= col {
+					t := strings.Join(f.mask[e.at:at+1], "\n")
+					inside = strings.Contains(t[e.col:len(t)-len(f.mask[at])+col], "=>")
+					break
+				}
+			}
+			if !inside {
+				continue
+			}
+		}
+		if e := f.entry(es, name); e != nil {
+			return f.block(e.at, e.end, name)
+		}
+		for _, part := range []string{"data", "computed", "methods"} {
+			o := f.entry(es, part)
+			if o == nil {
+				continue
+			}
+			for i := o.at; i <= o.end && !time.Now().After(stop); i++ {
+				from := 0
+				if i == o.at {
+					from = o.col
+				}
+				for j := from; j < len(f.mask[i]); j++ {
+					if f.mask[i][j] != '{' {
+						continue
+					}
+					if t := f.before(i, j); part == "data" && dataOpenRe.MatchString(t) || part != "data" && strings.HasSuffix(t, ":") {
+						if e := f.entry(f.entries(i, j, o.end, ',', stop), name); e != nil {
+							return f.block(e.at, e.end, name)
+						}
+					}
+					if part != "data" { // only the object itself
+						i = o.end
+						break
+					}
+				}
+			}
+		}
+		if !partOpenRe.MatchString(pre) { // the methods of a component have the this of the component
+			break
+		}
+	}
+	owner := ""
+	for i := at; i >= 0 && owner == ""; i-- {
+		if m := ownerRe.FindStringSubmatch(f.mask[i]); m != nil {
+			owner = m[1] + m[2]
+		}
+		if i&255 == 255 && time.Now().After(stop) {
+			return nil
+		}
+	}
+	proto := regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])([\p{L}\p{N}_$.]+)\.prototype\.` + q + `\s*=(?:[^=>]|$)`)
+	set := regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$.])this\s*\.\s*` + q + `\s*=(?:[^=>]|$)`)
+	onProto, own, assigned := -1, false, -1
+	for i, l := range f.mask {
+		if i&255 == 255 && time.Now().After(stop) {
+			break
+		}
+		if !strings.Contains(l, name) {
+			continue
+		}
+		if m := proto.FindStringSubmatch(l); m != nil && (onProto < 0 || !own && m[1] == owner) {
+			onProto, own = i, m[1] == owner
+		}
+		if (assigned < 0 || i < at) && set.MatchString(l) && f.around(i) == nil {
+			assigned = i
+		}
+	}
+	if onProto >= 0 {
+		return blockAt(f.rel, f.lines, onProto, name)
+	}
+	if assigned >= 0 {
+		return blockAt(f.rel, f.lines, assigned, "")
+	}
+	return nil
+}
+
 // thisMember finds what this.name means on line at (from 0) of the asking
 // file: a member declared in the class around it or in a parent, and only when
 // none of them declares it, the first this.name = … in the same order. Not
@@ -1846,17 +2150,11 @@ func (d *defLook) thisMember(at int, name string) (*defBlock, string) {
 		return nil, ""
 	}
 	c := f.around(at)
-	if c == nil { // an object, the options of a component: a method in this file that is not of a class
-		pick := -1
-		for _, i := range declLines(f.lines, name, "js", d.stop) {
-			if strings.Contains(f.mask[i], name) && !notMemberRe.MatchString(f.mask[i]) && f.around(i) == nil && (pick < 0 || i <= at) {
-				pick = i
-			}
-		}
-		if pick < 0 {
+	if c == nil {
+		if name[0] == '#' {
 			return nil, ""
 		}
-		return blockAt(d.cur, f.lines, pick, name), ""
+		return f.thisOutside(at, name, d.stop), ""
 	}
 	type step struct {
 		f  *jsFile
@@ -1974,7 +2272,7 @@ func (s *server) def(r *request, root string) map[string]any {
 			case b.name == "" && b.path == cur && b.line == r.Line: // the caret is on the this.name = … that stands for the declaration
 				return usages
 			}
-			return one(b)
+			return map[string]any{"ok": true, "defs": []map[string]any{b.json()}} // a member has no other declaration at the top of the file
 		}
 	}
 	pkg := "" // the package an import names, answered only when the folder has no declaration
