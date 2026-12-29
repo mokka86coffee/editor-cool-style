@@ -203,6 +203,35 @@ func TestTsComplete(t *testing.T) {
 	}
 }
 
+// TestTsCompleteFailed: a request the service failed is "busy", asked again by
+// the page; its "No content available." is a ready answer with no names.
+func TestTsCompleteFailed(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("no node")
+	}
+	s, _, root := saveEnv(t)
+	lib := filepath.Join(root, "node_modules", "typescript", "lib")
+	writeTo(t, filepath.Join(root, "node_modules", "typescript", "package.json"), `{"version":"5.9.0"}`)
+	writeTo(t, filepath.Join(lib, "tsserver.js"), `const fail = { 2: 'Error processing request. Debug Failure.', 3: 'No content available.' };
+require('readline').createInterface({ input: process.stdin }).on('line', l => {
+  const m = JSON.parse(l), no = m.command === 'completionInfo' && fail[m.arguments.line];
+  const b = JSON.stringify({ seq: 0, type: 'response', request_seq: m.seq, success: !no, message: no || undefined, body: no ? undefined : { isMemberCompletion: true, entries: [{ name: 'field', kind: 'property', sortText: '11' }] } });
+  process.stdout.write('Content-Length: ' + (b.length + 1) + '\r\n\r\n' + b + '\n');
+});
+`)
+	put(t, filepath.Join(root, "a.ts"), "a.\n")
+	t.Cleanup(tsStopAll)
+	tsReady(t, s, root, "a.ts", "a.|\n", "")
+	for _, q := range []struct {
+		text, state string
+		n           int
+	}{{"a.|\n", "ready", 1}, {"\na.|\n", "busy", 0}, {"\n\na.|\n", "ready", 0}, {"a.|\n", "ready", 1}} {
+		if res := tsAsk(t, s, root, "a.ts", q.text, ""); res["state"] != q.state || len(tsNames(res)) != q.n || res["items"] == nil {
+			t.Errorf("%q: %#v, want %s and %d names", q.text, res, q.state, q.n)
+		}
+	}
+}
+
 func TestTsNone(t *testing.T) {
 	s, _, root := saveEnv(t)
 	put(t, filepath.Join(root, "a.ts"), "")

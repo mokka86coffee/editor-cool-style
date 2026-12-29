@@ -482,6 +482,10 @@ func (sv *tsService) waitFor(seq int, ch chan *tsResp, d time.Duration) (*tsResp
 		if r == nil {
 			return nil, "starting" // the process ended: the next request starts it
 		}
+		if !r.Success && r.Message == "No content available." { // not a failure: there is nothing at this place
+			r.Body = json.RawMessage("null")
+			return r, "ready"
+		}
 		if !r.Success {
 			return nil, "ready"
 		}
@@ -514,6 +518,9 @@ func (s *server) complete(r *request, root string) map[string]any {
 	}
 	resp, state := sv.query(p, r.Text, true, "completionInfo", map[string]any{"file": p, "line": r.Line, "offset": r.Col,
 		"includeExternalModuleExports": true, "includeInsertTextCompletions": false}, time.Now().Add(tsWait))
+	if resp == nil && state == "ready" {
+		state = "busy" // the request failed: no answer, the page asks again
+	}
 	res["state"] = state
 	if resp == nil {
 		return res

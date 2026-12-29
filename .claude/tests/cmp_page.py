@@ -11,14 +11,20 @@ d = project({'tsconfig.json': TSCONFIG, 'package.json': '{"name":"p"}',
              'obj.ts': "export const OBJ = { USER: 'u', ADMIN: 'a', GUEST: 'g' };\nexport const farHelper = 1;\n",
              'main.ts': MAIN, 'late.ts': "\nconst q = 1;\nimport { OBJ } from './obj';\n",
              'multi.ts': "import {\n  \n} from './obj';\nconst OBJECT_WORD = 1;\n", 'nofrom.ts': 'const farLocal = 1;\n',
+             'wide.ts': 'export const WIDE = { ' + ', '.join(f'aa{i:02d}: {i}' for i in range(60)) + ', queLast: 1, queMore: 2 };\nconst queWord = 1;\n',
+             'priv.ts': 'const secretWord = 1;\nclass Vault {\n  #secret = 1;\n  shown = 2;\n  run() {\n    \n  }\n}\n',
              'plain.js': "const thing = { usable: 1 };\nconst userWord = 2;\n",
              'web/tsconfig.json': '{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler", "target": "es2020", "paths": {"@/*": ["./lib/*"]}}}',
              'web/path.ts': '\n', 'web/obj.ts': 'export const o = 1;\n', 'web/other.ts': 'export const p = 1;\n', 'web/old.js': '\n',
              'web/sub/deep.ts': 'export const deep = 1;\n', 'web/sub/two-part.ts': 'export const two = 1;\n', 'web/lib/util.ts': 'export const u = 1;\n',
              'app.go': 'package main\n\nfunc Printer() {\n}\n'})
 link_ts(d)
-MOCK = """(() => { window.__st = ''; window.__n = 0; const c = call; window.call = (op, a) => { if (op !== 'complete') return c(op, a); __n++;
-  return __st ? Promise.resolve({ ok: true, state: __st, items: [] }) : c(op, a); }; })()"""
+# __st — the state of every answer; __fail — so many answers fail first; __lag — ms an answer is late; __at — when each request went
+MOCK = """(() => { window.__st = ''; window.__n = window.__fail = window.__lag = 0; window.__at = []; const c = call; window.call = (op, a) => { if (op !== 'complete') return c(op, a); __n++; __at.push(performance.now());
+  const st = __st || (__fail > 0 && __fail-- ? 'busy' : ''), lag = __lag; if (st) return Promise.resolve({ ok: true, state: st, items: [] });
+  return lag ? c(op, a).then(r => new Promise(ok => setTimeout(ok, lag, r))) : c(op, a); }; })()"""
+WATCH = "(() => { window.__seen = []; clearInterval(window.__w); window.__w = setInterval(() => __seen.push(CMP.open), 30); })()"
+SEEN = "(() => { clearInterval(__w); const k = __seen.indexOf(true); return [__seen.length, k < 0 ? -1 : __seen.slice(k).filter(x => !x).length]; })()"   # polls; closed ones after the first open
 
 def names(pg): pg.evaluate("new Promise(r => requestAnimationFrame(() => r()))"); return ev(pg, "CMP.open ? CMP.items.map(x => x.w) : null")
 def at(pg, i): ev(pg, f"(() => {{ ta.focus(); const i = {i}; ta.setSelectionRange(i, i); ta.dispatchEvent(new Event('keyup')); }})()"); time.sleep(.05)
@@ -112,6 +118,31 @@ with browser() as br:
     ev(pg, "__st = 'starting'"); n = path("const objWord = 1; import('./ob", "');"); check('starting: no box in a path', n is None, n)
     ev(pg, "__st = 'none'"); n = path("const objWord = 1; import('./ob", "');"); check('none: no box in a path', n is None, n); ev(pg, "(__st = '', CMP.none.clear())")
     open_file(pg, 'web/old.js'); n = path("const m = require('./", "');", 'obj', 15); check('.js `require(`: the files', n and 'obj' in n, n)
+
+    # 60 fields: the service gives 50, the one typed is not among them; the box stays until the next answer
+    open_file(pg, 'wide.ts'); fresh(pg); pg.keyboard.type('WIDE.'); n = until(pg, lambda n: 'aa00' in n, 15); check('60 fields: the first 50, no `queLast`', n and 'queLast' not in n, n)
+    fresh(pg); ev(pg, '__lag = 300'); ev(pg, WATCH); pg.keyboard.type('WIDE.'); until(pg, lambda n: n); pg.keyboard.type('que', delay=120); n = until(pg, lambda n: 'queLast' in n, 4); sn = ev(pg, SEEN)
+    check('`que` typed: the box never closed on the way', sn[0] > 10 and sn[1] == 0, sn); check('… and the fields are in it', n == ['queLast', 'queMore'], n)
+    ev(pg, WATCH); key(pg, 'Backspace', .15); key(pg, 'Backspace', .15); key(pg, 'Backspace', .15); n = until(pg, lambda n: 'aa00' in n, 4); sn = ev(pg, SEEN)
+    check('Backspace to the dot: never closed, the whole list again', sn[1] == 0 and n and 'aa00' in n, [sn, n])
+    pg.keyboard.type('zz'); time.sleep(.15); o = ev(pg, 'CMP.open'); time.sleep(1.2); n = names(pg); check('no such field: open while asked, closed by the empty answer', o and n is None, [o, n])
+    fresh(pg); pg.keyboard.type('WIDE.'); until(pg, lambda n: n); pg.keyboard.type('que'); time.sleep(.1); key(pg, 'Enter', .1); t = text(pg)
+    check('Enter while the rows are the old ones: a new line, no foreign name', t.rstrip().endswith('WIDE.que') and names(pg) is None, t[-40:])
+    fresh(pg); pg.keyboard.type('WIDE.'); until(pg, lambda n: n); ev(pg, "__st = 'busy'"); pg.keyboard.type('que'); time.sleep(.3); o = ev(pg, 'CMP.open'); time.sleep(1.5); n = names(pg)
+    check('three failures: the old rows do not stay', o and n is None, [o, n]); ev(pg, "(__st = '', __lag = 0)")
+
+    # a private field
+    open_file(pg, 'priv.ts'); at(pg, "ta.value.indexOf('run() {') + 12"); pg.keyboard.type('this.'); until(pg, lambda n: n, 15); pg.keyboard.type('#'); n = until(pg, lambda n: n == ['#secret'], 3); check('`this.#`: the private field', n == ['#secret'], n)
+    pg.keyboard.type('se', delay=60); time.sleep(.5); n = names(pg); check('`this.#se`: it, not the words of the file', n == ['#secret'], n)
+    key(pg, 'Tab', .1); t = text(pg); check('picked: one `#`', '    this.#secret\n' in t, t)
+    for _ in range(5): key(pg, 'Backspace', .02)
+    key(pg, 'Escape', .05); pg.keyboard.type(';this.#s', delay=20); n = until(pg, lambda n: n, 3); check('`this.#s` asked with its letters', n == ['#secret'], n)
+
+    # a failed request is asked again, three times at most, no oftener than 400 ms
+    open_file(pg, 'wide.ts'); fresh(pg); ev(pg, '__fail = 2, __at.length = 0, 0'); pg.keyboard.type('WIDE.'); n = until(pg, lambda n: n, 4); g = ev(pg, '__at.slice(1).map((t, i) => Math.round(t - __at[i]))')
+    check('two failures, then an answer: the fields by themselves', n and 'aa00' in n and len(g) == 2 and min(g) >= 395, [n, g])
+    fresh(pg); ev(pg, "__st = 'busy', __at.length = 0, 0"); pg.keyboard.type('WIDE.'); time.sleep(2.5); k = ev(pg, '__at.length'); check('failures only: three requests, no box', k == 3 and names(pg) is None, k)
+    ev(pg, "__st = ''"); time.sleep(.6); k = ev(pg, '__at.length'); pg.keyboard.type('q'); n = until(pg, lambda n: n, 3); check('… the next letter asks again', k == 3 and n == ['queLast', 'queMore'], [k, n])
 
     # .js: tsserver itself may give the words of the file; .go: as before
     open_file(pg, 'plain.js'); n = typed(pg, 'thing.us', .9); check('.js after a dot: the field, not the words', n == ['usable'], n)

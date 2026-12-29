@@ -7,10 +7,11 @@
 // and at an empty word after `{`/`,` inside braces (`const {updater, |}`). A keystroke only sets a 60 ms timer; one request is in flight at a
 // time (one more is remembered); an answer counts only for the place it was asked about (file, start of the word, the line before it) and
 // for a word that still starts with what was asked, which is then filtered here as the word grows. Its names come first, the file's after.
+// After a dot, while a new answer is on its way, the open box keeps its rows (`old`: seen, clicked, but Tab and Enter do not take them).
 // After a dot, and in the braces of an import that has its `from`, only the service's names: no answer or an empty one — no box.
 // The path of an import (`from './|'`, `import(`, `require(`) is the one string with a box: the files and folders the service names, never words.
 const CMP = { el: null, open: false, items: [], i: 0, a: 0, pre: '', shut: -1, idx: new WeakMap(), t: 0, raf: 0, busy: false, off: false, q: '', fkey: '',
-  top: 0, moved: false, want: null, ts: null, qt: 0, fly: false, again: false, none: new Map() };
+  top: 0, moved: false, want: null, ts: null, qt: 0, fly: false, again: false, old: false, bad: 0, none: new Map() };
 const CMP_MAX = 8, CMP_ALL = 30, CMP_BIG = 20000, CMP_WIN = 2000, CMP_TS = /\.([mc]?[jt]s|[jt]sx)$/i;
 // what a name is, in the code's own words (the code font may have no Cyrillic), and the colour of its spark: field, call, type
 const CMP_KIND = { property: 'prop', getter: 'prop', setter: 'prop', 'enum member': 'member', method: 'method', function: 'fn', 'local function': 'fn',
@@ -62,9 +63,9 @@ function cmpCandidates(pre, ln, skip, max = CMP_MAX, have = []) {               
   return out;
 }
 function cmpInCode(l, col, st, lg) { return scan(l.slice(0, col), lg, st).end === 0; }       // the line up to the caret: false inside a comment or a string
-function cmpClose(keep) { if (keep !== true) { CMP.want = CMP.ts = null; clearTimeout(CMP.qt); } if (CMP.raf) { cancelAnimationFrame(CMP.raf); CMP.raf = 0; } if (!CMP.open) return; CMP.open = false; CMP.items = []; if (CMP.el) CMP.el.classList.remove('on'); }
+function cmpClose(keep) { if (keep !== true) { CMP.want = CMP.ts = null; clearTimeout(CMP.qt); } if (CMP.raf) { cancelAnimationFrame(CMP.raf); CMP.raf = 0; } if (!CMP.open) return; CMP.open = CMP.old = false; CMP.items = []; if (CMP.el) CMP.el.classList.remove('on'); }
 function cmpBlocked() { if (CMP.off || !cur || sess || document.activeElement !== ta) return true; for (const id of CMP_BLOCK) { const e = $(id); if (e && !e.hidden) return true; } return false; }
-function cmpDot(v, a) {                                                                   // a member of something: `a.b`, `a?.b`, `a!.b`; not `1.`, not a spread
+function cmpDot(v, a) {                                                                   // a member of something: `a.b`, `a?.b`, `a!.b`; `a.#b`; not `1.`, not a spread
   if (v[a - 1] !== '.' || v[a - 2] === '.') return false;
   let b = a - 1; while (b > 0 && cmpW.test(v[b - 1])) b--; return !/\d/.test(v[b]);
 }
@@ -98,32 +99,33 @@ function cmpFrom(src) {                                                         
 function cmpUpdate() {                                                                    // after an input or an answer: the word before the caret, and the box for it or none
   const s = ta.selectionStart; if (ta.selectionEnd !== s || cmpBlocked()) return cmpClose();
   const v = ta.value; let a = s; while (a > 0 && s - a < 64 && cmpW.test(v[a - 1])) a--;
-  const ln = lineAt(s), col = s - starts[ln], js = !!cur.path && CMP_TS.test(cur.path); if (col > LONG) return cmpClose();
+  const ln = lineAt(s), col = s - starts[ln], js = !!cur.path && CMP_TS.test(cur.path); if (js && v[a - 1] === '#' && v[a - 2] === '.') a--;   // `this.#name`: the service's name has the `#`
+  if (col > LONG) return cmpClose();
   const code = cmpInCode(v.slice(starts[ln], s), col, states[ln], lang), inPath = !code && js ? cmpPath(v, s, ln) : null; if (inPath) a = inPath.a;
-  if (a === s) CMP.shut = -1; else if ((!inPath && !cmpHead.test(v[a])) || CMP.shut === a) return cmpClose();
+  if (a === s) CMP.shut = -1; else if ((!inPath && v[a] !== '#' && !cmpHead.test(v[a])) || CMP.shut === a) return cmpClose();
   if (!code && !inPath) return cmpClose();
   const dot = js && !inPath && cmpDot(v, a), ts = js && !(Date.now() - (CMP.none.get(cur.path) || 0) < 30000);
   const imp = ts && !dot && !inPath && cmpInImport(v, a, ln), why = dot || inPath ? ts : ts ? cmpWhy(v, a, s, ln, imp) : s - a >= 2; if (!why) return cmpClose();
   let z = s; if (inPath) z = cmpPathEnd(v, s, inPath.q, 1); else while (z < v.length && z - s < 64 && cmpW.test(v[z])) z++;
-  const pre = v.slice(a, s), lp = pre.toLowerCase(), word = v.slice(a, z), got = [];
+  const pre = v.slice(a, s), lp = pre.toLowerCase(), word = v.slice(a, z), got = []; let asks = false;
   if (ts) {                                                                               // the service's names for this place, if an answer fits; else a request in 60 ms
     const key = cur.path + '\n' + a + '\n' + v.slice(starts[ln], a), r = CMP.ts; CMP.want = { d: cur, key, s, pre, ln, col, cut: inPath ? cmpPathEnd(v, s, inPath.q, Infinity) : s };
     const fit = r && r.key === key && lp.startsWith(r.lp);
     if (fit) for (const x of r.items) { if (got.length >= CMP_ALL) break; if (x.name !== word && !(dot && x.kind === 'warning') && (!inPath || CMP_PATH.has(x.kind)) && x.name.toLowerCase().startsWith(lp)) got.push({ w: x.name, k: CMP_KIND[x.kind] || '', from: x.source ? cmpFrom(x.source) : '', ts: x }); }
-    if (!fit || r.state !== 'ready' || (r.items.length >= 50 && lp.length > r.lp.length)) { clearTimeout(CMP.qt); CMP.qt = setTimeout(cmpAsk, 60); }
+    if (!fit || (r.items.length >= 50 && lp.length > r.lp.length)) { asks = true; clearTimeout(CMP.qt); CMP.qt = setTimeout(cmpAsk, 60); }
   }
   const only = dot || inPath || (imp && cmpImpFrom.test(v.slice(s, s + 4000)));                      // the service's names alone; tsserver's own `warning` is a word of the file
   const items = s - a >= 2 && !only ? got.concat(cmpCandidates(pre, ln, word, (ts ? CMP_ALL : CMP_MAX) - got.length, got.map(x => x.w))) : got;
-  if (!items.length) return cmpClose(true);
+  if (!items.length) { if (dot && asks && CMP.open && CMP.a === a) { CMP.old = true; return; } return cmpClose(true); }   // the answer replaces the rows or closes the box
   const again = CMP.open && CMP.a === a, was = again && CMP.moved && CMP.items[CMP.i] ? CMP.items[CMP.i].w : null, k = was == null ? -1 : items.findIndex(x => x.w === was);
   if (!again) { CMP.moved = false; CMP.top = 0; }
-  CMP.items = items; CMP.q = inPath ? inPath.q : ''; CMP.a = a; CMP.pre = pre; CMP.i = k >= 0 ? k : again ? Math.min(CMP.i, items.length - 1) : 0; CMP.open = true; CMP.ln = ln;
+  CMP.items = items; CMP.q = inPath ? inPath.q : ''; CMP.a = a; CMP.pre = pre; CMP.i = k >= 0 ? k : again ? Math.min(CMP.i, items.length - 1) : 0; CMP.open = true; CMP.old = false; CMP.ln = ln;
   if (!CMP.raf) CMP.raf = requestAnimationFrame(cmpPaint);
 }
 function cmpAsk() {                                                                       // 60 ms after the last keystroke: one request for the place, or one more after the one in flight
   const w = CMP.want; if (!w || w.d !== cur || ta.selectionStart !== w.s) return;
   if (CMP.fly) { CMP.again = true; return; }
-  CMP.fly = true; CMP.again = false; const q = { d: w.d, key: w.key, lp: w.pre.toLowerCase() };
+  clearTimeout(CMP.qt); CMP.fly = true; CMP.again = false; const q = { d: w.d, key: w.key, lp: w.pre.toLowerCase() };
   const v = ta.value, text = w.cut > w.s && v.slice(w.s, w.cut).includes('/') ? v.slice(0, w.s) + v.slice(w.cut) : v;   // `./su|x/deep`: the service looks in the folder of the whole path, so it gets the path up to the caret
   call('complete', { path: w.d.path, text, line: w.ln + 1, col: w.col + 1, prefix: w.pre }).then(r => cmpGot(q, r), () => cmpGot(q, null));
 }
@@ -131,9 +133,11 @@ function cmpGot(q, r) {                                                         
   CMP.fly = false;
   if (r && r.ok && r.state === 'none') CMP.none.set(q.d.path, Date.now());
   const w = CMP.want;
-  if (r && r.ok && w && w.d === q.d && w.d === cur && w.key === q.key && w.pre.toLowerCase().startsWith(q.lp) && ta.selectionStart === w.s) {
-    CMP.ts = { key: q.key, lp: q.lp, state: r.state, items: r.items || [] };
-    if (r.state === 'ready') cmpUpdate(); else if (r.state !== 'none') { clearTimeout(CMP.qt); CMP.qt = setTimeout(cmpAsk, 400); }   // starting or busy: asked again soon; meanwhile the file's words, after a dot nothing
+  if (w && w.d === q.d && w.d === cur && w.key === q.key && w.pre.toLowerCase().startsWith(q.lp) && ta.selectionStart === w.s) {
+    const st = r && r.ok ? r.state : 'none', more = st === 'starting' || (st === 'busy' && ++CMP.bad < 3);
+    if (st === 'ready') { CMP.bad = 0; CMP.ts = { key: q.key, lp: q.lp, items: r.items || [] }; cmpUpdate(); }
+    else { if (more) { clearTimeout(CMP.qt); CMP.qt = setTimeout(cmpAsk, 400); }           // starting or busy (late or failed): asked again soon, after three busy in a row only with the next letter
+      if (CMP.old && !(more && st === 'busy')) cmpClose(true); }
   }
   if (CMP.again) { CMP.again = false; cmpAsk(); }
 }
@@ -180,6 +184,7 @@ function cmpImport(d, x, v0, a, s, ln, col, h) {                                
 function cmpKey(e) {                                                                      // before every other handler, and only while the box is open
   if (!CMP.open || e.isComposing) return;
   const k = e.key, plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
+  if (CMP.old && (k === 'Tab' || k === 'Enter')) return cmpClose();                       // the rows are not for what is typed: the key works as with no box
   if (plain && (k === 'ArrowDown' || k === 'ArrowUp')) { const n = CMP.items.length; CMP.i = (CMP.i + (k === 'ArrowDown' ? 1 : n - 1)) % n; CMP.moved = true; if (!CMP.raf) CMP.raf = requestAnimationFrame(cmpPaint); }
   else if (plain && (k === 'Tab' || k === 'Enter')) cmpAccept();
   else if (plain && k === 'Escape') { CMP.shut = CMP.a; cmpClose(); }
@@ -191,7 +196,7 @@ addEventListener('keydown', cmpKey, true);
 ta.addEventListener('input', e => {
   clearTimeout(CMP.t); CMP.t = setTimeout(() => { const d = cur, x = d && CMP.idx.get(d); if (x && x.text !== ta.value) CMP.idx.set(d, { text: ta.value, list: cmpBuild(ta.value, ta.selectionStart) }); }, 350);   // 350 ms of quiet: the open file's index again, if it has one
   if (CMP.busy || e.isComposing || (e.inputType !== 'insertText' && e.inputType !== 'deleteContentBackward')) return cmpClose();
-  cmpUpdate();
+  CMP.bad = 0; cmpUpdate();
 });
 ta.addEventListener('blur', () => { if (!CMP.busy) cmpClose(); });
 ta.addEventListener('mousedown', cmpClose);
