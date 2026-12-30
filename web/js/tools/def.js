@@ -16,6 +16,7 @@ function nameAt() {                                                             
 const DF_SOFT = new Set('from as async await type namespace declare readonly public private protected static get set of implements interface enum match use mod final auto override union impl signed'.split(' '));
 let dfLine = null;                                                                         // the last line looked at: [number, text, start state, its string and comment stretches]
 function codeWord(s, e) {
+  if (lang.json) return false;                                                             // JSON declares nothing: its keys and the words of the scripts are painted, but they are not names
   const w = ta.value.slice(s, e); if (lang.kw.has(w) && !DF_SOFT.has(w)) return false;
   const ln = lineAt(s), l = lineText(ln, ta.value); if (l.length > 2000) return true;      // the highlighter leaves such lines plain: all code
   if (!dfLine || dfLine[0] !== ln || dfLine[1] !== l || dfLine[2] !== states[ln]) {

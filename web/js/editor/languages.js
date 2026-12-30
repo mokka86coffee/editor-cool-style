@@ -21,7 +21,7 @@ function langOf(path) {
   if (/^(sh|bash|zsh|fish|yml|yaml|toml|rb|ini|conf|env|dockerfile|makefile|gitignore|mk)$/.test(ext) || name.startsWith('.env')) return L('sh', '#', null, false);
   if (/^(html|htm|xml|svg)$/.test(ext)) return L(null, null, ['<!--', '-->'], false);
   if (ext === 'sql') return L(null, '--', ['/*', '*/'], false);
-  if (ext === 'json') return L(null, null, null, false);
+  if (ext === 'json') return Object.assign(L(null, null, null, false), { json: true, pkg: name === 'package.json' });   // json: a key is told from a text value; pkg: the section "scripts" holds shell commands
   return L(null, null, null, false, false);                                               // plain text: no strings, an apostrophe is just an apostrophe
 }
 // Is the "/" at s[i] the start of a regular expression, and where does it end: the index after its closing "/" and flags, or 0 — a division, "</div>", "/>", a slash of
@@ -69,9 +69,11 @@ function rxEnd(s, i, jsx) {
   return 0;
 }
 // one pass over the text: where each line starts, and whether it starts inside a block comment (1) or a template string (2). st: the state it starts in;
+// 5: inside the section "scripts" of package.json (lang.pkg), up to its first "}"; it is code, so end gives 0 for it.
 // end: the state it ends in, also 3 — in a line comment, 4 — in a string not closed (a part of a line, cmpInCode)
+const reScripts = /"scripts"\s*:\s*\{/y;
 function scan(text, lang, st = 0) {
-  const starts = [0], states = [st], n = text.length, B0 = lang.block && lang.block[0], B1 = lang.block && lang.block[1], LC = lang.line, raw = !!lang.raw;
+  const starts = [0], states = [st], n = text.length, B0 = lang.block && lang.block[0], B1 = lang.block && lang.block[1], LC = lang.line, raw = !!lang.raw, pkg = !!lang.pkg;
   let i = 0, col = 0, maxLen = 0, end = 0;
   // `a ${b ? `c` : d}`: the states know no ${ }, "c" between the inner backticks is code to them. sub: a ${ is open in the template, so the next backtick
   // opens an inner template; inner: the "code" now is the text of an inner one, and a "/" there is only a slash
@@ -92,14 +94,16 @@ function scan(text, lang, st = 0) {
       let j = i + 1, open = true;
       while (j < n) { const c = text.charCodeAt(j); if (c === 10) break; if (c === 92 && text.charCodeAt(j + 1) !== 10 && j + 1 < n) { j += 2; continue; } j++; if (c === ch) { open = false; break; } }
       if (open && j >= n) end = 4;
+      if (pkg && st === 0) { reScripts.lastIndex = i; if (reScripts.test(text)) st = 5; }
       col += j - i - 1; i = j; continue;
     }
     if (lang.tpl && ch === 96) { st = 2; sub = inner; i++; continue; }
     if (ch === 47 && lang.rx && !inner) { const e = rxEnd(text, i, lang.jsx); if (e) { col += e - i - 1; i = e; continue; } }
+    if (pkg && ch === 125) st = 0;
     i++;
   }
   if (col > maxLen) maxLen = col;
-  return { starts, states, maxLen, end: end || st };
+  return { starts, states, maxLen, end: end || (st === 5 ? 0 : st) };
 }
 const reWord = /[A-Za-z_$Ѐ-ӿ][\w$Ѐ-ӿ]*/y, reNum = /\d[\w.]*/y, reSp = /\s+/y;
 // member chains (a.b.c, a?.b, a!.b, a line that starts with .b): the name at i comes after such a dot when something that can own a member stands before the dot,
@@ -175,6 +179,34 @@ function tplBody(line, i, lang) {                                               
   }
   return [out + span('s', buf), i, true];
 }
+// a value of the section "scripts" of package.json, raw as it stands in the file, with its quotes: NAME= and $NAME, ${NAME}, %NAME% are k, the "=" and the signs
+// between commands o (never br: brackets.js does not count them), a flag x, the name of a command f2, the rest s. cmd: the next plain word is a command — at the
+// start, after a sign between commands and after NAME=value; at: a word can start here; q: the quote that is open, inside it only variables are painted.
+// Every step takes at least one sign and no regular expression goes back over what it took: one pass
+const shEsc = /\\\\(?:\\.|[$|;&'])|\\./y, shVar = /\$\{[A-Za-z_][^{}]*\}|\$[A-Za-z_]\w*|%[A-Za-z_]\w+%/y, shName = /[A-Za-z_]\w*(?==(?!=))/y, shFlag = /--?[A-Za-z\d][\w.:-]*/y,
+  shCmd = /[^\s'"\\|;&<>(){}$%!=]+/y, shRun = /[^\s'"\\|;&$%]+/y, shQuoted = /[^'"\\$%]+/y;
+function shPaint(raw) {
+  let out = '', buf = '"', i = 1, q = '', cmd = true, at = true, m;
+  const take = re => { re.lastIndex = i; return (m = re.exec(raw)) ? m[0] : ''; }, put = (c, w) => { if (buf) out += span('s', buf); buf = ''; out += span(c, w); i += w.length; };
+  while (i < raw.length) {
+    const ch = raw[i]; let w;
+    if (ch === '\\' && (w = q === "'" ? raw.substr(i, 2) : take(shEsc))) {
+      if (w === '\\"') { if (!q) { q = '"'; if (at) cmd = false; } else if (q === '"') q = ''; }
+      at = !q && (w === '\\n' || w === '\\t'); buf += w; i += w.length;
+    } else if ((ch === '$' || ch === '%') && (w = take(shVar))) { put('k', w); if (at && !q) cmd = false; at = false; }
+    else if (ch === "'" && q !== '"') { if (q) q = ''; else { q = "'"; if (at) cmd = false; } at = false; buf += ch; i++; }
+    else if (q) { w = take(shQuoted) || ch; buf += w; i += w.length; }
+    else if (ch === ' ') { at = true; buf += ch; i++; }
+    else if (ch === '|' || ch === ';' || ch === '&' && raw[i + 1] === '&') { put('o', ch); if (raw[i] === ch && ch !== ';') put('o', ch); cmd = at = true; }
+    else if (at && (w = take(shName))) { put('k', w); put('o', '='); cmd = true; at = false; }
+    else if (at && (w = take(shFlag))) { put('x', w); cmd = at = false; }
+    else if (at && cmd && (ch === '(' || ch === '{' || ch === '!')) { buf += ch; i++; }
+    else if (at && cmd && (w = take(shCmd))) { put('f2', w); cmd = at = false; }
+    else { w = take(shRun) || ch; buf += w; i += w.length; at = false; }
+  }
+  return buf ? out + span('s', buf) : out;
+}
+const reKey = /\s*:/y;
 function paint(line, st, lang) {
   if (line.length > 2000) return esc(line);                                                // minified monsters stay plain
   let out = '', i = 0, rx = 0, m;                                                          // rx: the end of the regular expression i is in: its words and signs are painted as in the code, but a quote, a // or a /* in it opens nothing
@@ -185,7 +217,7 @@ function paint(line, st, lang) {
     if (i >= rx) {
       if (lang.line && line.startsWith(lang.line, i)) { out += span('c', line.slice(i)); break; }
       if (lang.block && line.startsWith(lang.block[0], i)) { const e = line.indexOf(lang.block[1], i + lang.block[0].length), end = e < 0 ? line.length : e + lang.block[1].length; out += span('c', line.slice(i, end)); i = end; continue; }
-      if (lang.str && (ch === "'" || ch === '"')) { let j = i + 1; while (j < line.length) { if (line[j] === '\\') { j += 2; continue; } if (line[j++] === ch) break; } out += span('s', line.slice(i, j)); i = j; continue; }
+      if (lang.str && (ch === "'" || ch === '"')) { let j = i + 1; while (j < line.length) { if (line[j] === '\\') { j += 2; continue; } if (line[j++] === ch) break; } const w = line.slice(i, j); if (lang.json && ch === '"') { reKey.lastIndex = j; out += reKey.test(line) ? span('x', w) : st === 5 ? shPaint(w) : span('s', w); } else out += span('s', w); i = j; continue; }
       if (lang.tpl && ch === '`') { const r = tplBody(line, i + 1, lang); out += span('s', '`') + r[0]; i = r[1]; continue; }
       if (ch === '/' && lang.rx) rx = rxEnd(line, i, lang.jsx);
     }
@@ -193,6 +225,7 @@ function paint(line, st, lang) {
     if ((m = reSp.exec(line))) { out += m[0]; i += m[0].length; continue; }
     if ((m = reNum.exec(line))) { out += span('n', m[0]); i += m[0].length; continue; }
     if ((m = reWord.exec(line))) { const w = m[0]; out += span((LIT.test(w) ? 'n' : lang.kw.has(w) ? 'k' : /^[A-Z][A-Z0-9_]+$/.test(w) ? 'u' : isCall(line, i + w.length, lang.ts) ? 'f2' : TYPES.test(w) ? 't' : (lang.ts ? reType : reTypeOld).test(w) && !(lang.jsx && jsxTag(line, i)) ? 't2' : i > 0 && line[i - 1] === '.' ? 'v' : 'x') + (lang.mem && i > 0 && line.charCodeAt(i - 1) === 46 ? memberMark(line, i, i + w.length) : ''), w); i += w.length; continue; }
+    if (st === 5 && ch === '}') st = 0;                                                     // the section "scripts" ends here, the rest of the line is outside it
     out += span(ch === ':' || (ch === '.' && (line[i + 1] === '.' || line[i - 1] === '.' || (line[i + 1] >= '0' && line[i + 1] <= '9'))) || ((ch === '.' || ch === ',') && !lang.code) ? 'p' : ch === ';' || ch === ',' || ch === '.' || '()[]{}'.includes(ch) ? 'o br' : 'o', ch); i++;   // operators and brackets are drawn larger, in a language with keywords also commas and the dot of a.b; a colon, the dots of "..." and the dot of ".5" stay small, as do dots and commas in prose, markup and data
   }
   return out;

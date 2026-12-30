@@ -26,7 +26,8 @@ function rvOpen(h) {
   const c0 = Math.max(0, h.b - RV_CTX), c1 = Math.min(B.length, h.b + h.nb + RV_CTX); let html = '';
   for (let i = c0; i < h.b; i++) html += row('ctx', i + 1, ' ', text(B[i], states[i], L));
   // .cut: the row the dividing line stands above (revert.css): the first «сейчас» row, or the first «было» row when nothing came instead
-  if (h.na) { const k = Math.min(h.na, RV_MAX), st = scan(A.slice(h.a, h.a + k).join('\n'), L).states; for (let i = 0; i < k; i++) html += row(!i && !h.nb ? 'old cut' : 'old', h.a + i + 1, '−', text(A[h.a + i], st[i], L)); if (h.na > k) html += note(h.na - k); }
+  // package.json: the lines above the change are the same in both texts, so «было» starts in the state of «сейчас» (inside "scripts" or not)
+  if (h.na) { const k = Math.min(h.na, RV_MAX), st = scan(A.slice(h.a, h.a + k).join('\n'), L, L.pkg ? states[h.b] || 0 : 0).states; for (let i = 0; i < k; i++) html += row(!i && !h.nb ? 'old cut' : 'old', h.a + i + 1, '−', text(A[h.a + i], st[i], L)); if (h.na > k) html += note(h.na - k); }
   if (h.nb) { const k = Math.min(h.nb, RV_MAX); for (let i = h.b; i < h.b + k; i++) html += row(i === h.b ? 'new cut' : 'new', i + 1, '+', text(B[i], states[i], L)); if (h.nb > k) html += note(h.nb - k); }
   for (let i = h.b + h.nb; i < c1; i++) html += row('ctx', i + 1, ' ', text(B[i], states[i], L));
   code.innerHTML = html;
