@@ -21,7 +21,9 @@ import (
 // project's ESLint rules (the ESLint host with fix: true), then the formatter
 // (fmtText, as the op fmt does it). A step that is not ready, fails or takes
 // too long is skipped and the others go on; a step never sees a text the
-// steps before it did not hand over whole. Any other file is formatted only.
+// steps before it did not hand over whole. A Go file has two steps: its imports,
+// unused and missing together, by gopls (goImports), then gofmt. Any other file
+// is formatted only.
 var (
 	fixImportsWait = 2 * time.Second // unused and missing imports together
 	fixMissingWait = 1200 * time.Millisecond
@@ -58,7 +60,11 @@ func (s *server) fix(c *conn, r *request, root string) (res map[string]any) {
 	}
 	text := r.Text
 	var asks []fixAsk
-	if s.label == "" && len(text) <= maxFile && fixExt[strings.ToLower(filepath.Ext(p))] {
+	if s.label == "" && len(text) <= maxFile && isGo(p) {
+		t, state := goImports(root, p, text) // gopls.go; no ESLint, and nobody is asked
+		step("imports", state)
+		text = t
+	} else if s.label == "" && len(text) <= maxFile && fixExt[strings.ToLower(filepath.Ext(p))] {
 		text, asks = fixImports(root, p, text, step)
 		t, state := fixLint(root, p, text)
 		step("eslint", state)

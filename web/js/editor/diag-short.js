@@ -116,6 +116,17 @@ const DG_ROWS = [
   ['eqeqeq', /^Expected '(.+?)' and instead saw '(.+?)'/, 'нужно $1 вместо $2'],
   ['no-empty', null, 'пустой блок'],
   ['no-unresolved', /^Unable to resolve path to module '(.+?)'/, 'нет модуля $1'],
+
+  // Go: the code is the name gopls gives (gopls.go), the texts are those of go 1.27
+  ['UndeclaredName UndeclaredImportedName', /^undefined: (.+)$/, 'нет имени $1'],
+  ['MissingFieldOrMethod', /^\S+ undefined \(type .+ has no field or method (\w+)/, 'нет поля или метода $1'],
+  ['UnusedImport', /^"(.+?)" imported (?:as \S+ )?and not used/, 'импорт $1 не используется'],
+  ['UnusedVar', /^declared and not used: (.+)$/, '$1 не используется'],
+  ['IncompatibleAssign', /^cannot use .+ \((?:.* of (?:\w+ )?type (.+?)|untyped (\w+) .*|.*)\) as (.+?) value in (argument)?/, g => dgNeed(g[1] || g[2] || '', g[3], !!g[4])],
+  ['WrongArgCount', /^not enough arguments in call to (.+)$/, 'не хватает аргументов у $1'],
+  ['WrongArgCount', /^too many arguments in call to (.+)$/, 'лишние аргументы у $1'],
+  ['MissingReturn', null, 'нет <b>return</b> в конце'],
+  ['BrokenImport', /^could not import (\S+)/, 'нет модуля $1'],
 ];
 const DG_SHORT = new Map();                                                               // code → its rows, in order
 for (const [codes, re, say] of DG_ROWS) for (const c of codes.split(' ')) DG_SHORT.set(c, [...DG_SHORT.get(c) || [], [re, say]]);

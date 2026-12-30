@@ -132,7 +132,9 @@ var commands = map[string]command{
 		c.mu.Unlock()
 		if p, err := resolveIn(root, r.Path); err == nil {
 			tsClose(p)
+			goClose(p)
 		}
+		s.goIdleCheck() // the last .go file: gopls stops a minute later
 		return map[string]any{"ok": true}
 	}},
 	// path, text

@@ -1,7 +1,7 @@
 # F16: fixing on save (js/tools/format.js, op `fix` in fix.go). With «формат» on, saving a .ts file takes the unused imports out (the real
 # TypeScript service) and applies ESLint's fixes (a stub here: var → let), the disk gets that text, one Cmd+Z brings the typed text back, the
 # messages after the save are those of the fixed text. «формат» off: saved as typed, no `fix`. An edit while `fix` is on its way: the answer
-# is thrown away, the buffer is saved as it is. A .go file: no `fix`. A name typed by hand gets its import on the save when it can come
+# is thrown away, the buffer is saved as it is. A .go file: `fix` too, its imports are in gopls_save.py. A name typed by hand gets its import on the save when it can come
 # from one place only; a name with two is left as it is and kept in FIX_ASK, and `importApply` gives the import from the picked place.
 #   python3 .claude/tests/f16.py
 from beacon_test import *
@@ -83,7 +83,7 @@ with browser() as br:
 
     open_file(pg, 'app.go'); base = ops(pg, 'fix'); ev(pg, "(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); })()")
     pg.keyboard.type('\n'); save(pg); time.sleep(.5)
-    check('a .go file: no `fix`', ops(pg, 'fix') == base and ops(pg, 'fmt') == 1, [ops(pg, 'fix') - base, ops(pg, 'fmt')])
+    check('a .go file: one `fix` (gopls_save.py), no `fmt`', ops(pg, 'fix') == base + 1 and ops(pg, 'fmt') == 0, [ops(pg, 'fix') - base, ops(pg, 'fmt')])
     check('a clean console', not pg.errs, pg.errs)
     stop(srv)
 done('f16')

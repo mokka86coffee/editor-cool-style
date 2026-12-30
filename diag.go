@@ -1,5 +1,5 @@
 // Messages about a saved file (F15): the errors of the project's TypeScript
-// service (tsserver.go) and the messages of the project's ESLint, through a
+// service (tsserver.go) or of gopls (gopls.go) and the messages of the project's ESLint, through a
 // host process of Beacon's own (live/eslint-host.js). The op diag.
 package main
 
@@ -46,6 +46,16 @@ func (s *server) diag(r *request, root string) map[string]any {
 	ask := map[string]func(root, p, text string) map[string]any{"ts": tsDiag, "lint": lintDiag, "imports": tsImports}[r.Src]
 	if ask == nil {
 		return fail("unknown src")
+	}
+	if isGo(p) { // gopls (gopls.go); there is no ESLint for Go, and no places to choose an import from
+		if r.Src == "ts" {
+			ask = goDiag
+			defer s.goIdleCheck() // asked about a file closed since: the service it has started is not left
+		} else {
+			ask = func(root, p, text string) map[string]any {
+				return map[string]any{"ok": true, "state": "none", "items": []diagItem{}}
+			}
+		}
 	}
 	if r.Mtime == 0 {
 		return ask(root, p, r.Text)

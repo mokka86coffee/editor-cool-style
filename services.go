@@ -11,7 +11,8 @@ import (
 // The services a project gets as soon as it is open, so that the first
 // completion finds them ready. One row per kind of project: the package that
 // tells it (its path in a folder, "" when not there) and the start of its
-// service. A project of no kind here (Go, Python, ...) starts nothing.
+// service. A project of no kind here (Python, ...) starts nothing; gopls is
+// started by the first .go file opened (gopls.go).
 var projectServices = []struct {
 	in   func(dir string) string
 	warm func(root, found string)
@@ -26,6 +27,7 @@ var projectServices = []struct {
 func servicesOpen(root string) {
 	tsStopOther(root)
 	lintStopOther(root)
+	goStopOther(root)
 	if root == "" {
 		return
 	}

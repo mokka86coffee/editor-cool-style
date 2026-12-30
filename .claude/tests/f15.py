@@ -1,12 +1,12 @@
 # F15: after a save, what TypeScript and ESLint say about the file marks its place in the line, red or yellow, no text there (js/editor/diag.js,
 # spots.js, op `diag`; Р2); the count and the text on hover: diag_show.py. Nothing before the save, no `diag` while typing; fixed and saved: gone;
-# an edited line loses its mark; a .go file asks nothing; a Live value and a mark share a line; typing 30 keys in 5000 lines with 50 messages within +25 % of typing without them.
+# an edited line loses its mark; a .go file with no gopls: nothing; a Live value and a mark share a line; typing 30 keys in 5000 lines with 50 messages within +25 % of typing without them.
 # ESLint here is a stub module in node_modules/eslint (the real one is not on this machine).
 #   python3 .claude/tests/f15.py        (F15_SHOT=<dir>: f15-a.png «лёд» + Martian Mono + one size up, f15-b.png the lines ×2, f15-c.png default theme)
 import json, subprocess
 from beacon_test import *
 
-need_ts('f15')
+need_ts('f15'); os.environ['BEACON_GOPLS'] = 'off'
 STUB = r"""class ESLint {
   constructor(o) { this.cwd = o.cwd; }
   async lintText(text, o) {
@@ -107,7 +107,7 @@ with browser() as br:
     check('Р68: another file on the disk: asked by the text, the answer is for it', ev(pg, "[...cur.dg.by.keys()]") == [ln] and asked.count(['ts', True]) == 1 and asked.count(['ts', False]) == 1, [asked, ln, ev(pg, "[...cur.dg.by.keys()]")])
 
     open_file(pg, 'app.go'); sent = ops(pg, 'diag'); to_end_of(pg, 3); pg.keyboard.type('\n\tprintln(1)'); save(pg); time.sleep(.5)
-    check('a .go file: no `diag`', ops(pg, 'diag') == sent, ops(pg, 'diag') - sent)
+    check('a .go file: asked once for each source, as .ts is (gopls_page.py has the answers); gopls off here: nothing marked', ops(pg, 'diag') == sent + 2 and notes(pg) == [], [ops(pg, 'diag') - sent, notes(pg)])
 
     open_file(pg, 'live.js'); time.sleep(.2); ev(pg, "$('liveBtn').click()"); time.sleep(.3); to_end_of(pg, 2); pg.keyboard.type(' '); save(pg)
     wait(pg, "document.querySelector('#hl .lv') && document.querySelector('#hl .sp-u, #hl .sp-line')", 'Live value and mark', 15); frame(pg)

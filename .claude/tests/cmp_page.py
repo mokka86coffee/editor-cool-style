@@ -6,6 +6,7 @@
 #   python3 .claude/tests/cmp_page.py
 import re
 from beacon_test import *
+os.environ['BEACON_GOPLS'] = 'off'                                                           # the words of a .go file without gopls
 
 need_ts('cmp_page')
 WORDS = ''.join(f'const USERS_CONST_{i} = {i};\n' for i in range(7))

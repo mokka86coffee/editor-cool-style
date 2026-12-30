@@ -87,6 +87,7 @@ func (s *server) leave(c *conn) {
 	delete(s.sesConns, c)
 	s.ses.Unlock()
 	s.watchKick(0) // its files are not watched any more (watch.go)
+	s.goLeave(c)
 }
 
 func (s *server) inSession(c *conn) bool {

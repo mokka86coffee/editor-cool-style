@@ -1,10 +1,11 @@
 # F14 (level 1): the completion box asks the project's TypeScript service in .ts/.tsx/.js… files (js/editor/complete.js). The owner's example
 # `const {updater, |} = useForceUpdate();` offers the other fields; after `obj.` the fields; a name from another file goes in with its import
-# line, one undo takes both back; while the service is on its way the file's words show at once and the service's join them; a .go file sends
-# no `complete` at all; a late answer for another place does not repaint the box; a closed box leaves Tab alone.
+# line, one undo takes both back; while the service is on its way the file's words show at once and the service's join them; a .go file without
+# gopls sends one `complete`, hears `none` and asks no more; a late answer for another place does not repaint the box; a closed box leaves Tab alone.
 #   python3 .claude/tests/f14.py        (F14_SHOT=<dir>: f14-a.png «лёд» + Martian Mono + one size up, f14-b.png the box ×2, f14-c.png auto-import)
 import subprocess
 from beacon_test import *
+os.environ['BEACON_GOPLS'] = 'off'
 
 need_ts('f14')
 HOOKS = ("export function useForceUpdate() { const updater = 1; const forceUpdate = () => {}; return { updater, forceUpdate }; }\n"
@@ -91,10 +92,10 @@ with browser() as br:
     put_line(pg, 'zqx'); time.sleep(.5); check('nothing for zqx: no box', names(pg) is None)
     key(pg, 'Tab'); time.sleep(.3); check('closed box: Tab indents as before', text(pg).split('\n')[-1].rstrip(' ') == 'zqx' and len(text(pg).split('\n')[-1]) > 3 and names(pg) is None, [repr(text(pg)[-10:]), names(pg), ev(pg, 'document.activeElement.id')])
 
-    # a .go file: no request at all
+    # a .go file and no gopls: one request, answered `none`, then none for 30 s (with gopls: gopls_page.py)
     open_file(pg, 'app.go'); sent = ops(pg, 'complete')
     put_line(pg, 'ma'); time.sleep(.2); put_line(pg, 'fmt.'); time.sleep(.2); pg.keyboard.type('Pr'); time.sleep(.4)
-    check('a .go file: no `complete` sent', ops(pg, 'complete') == sent, ops(pg, 'complete') - sent)
+    check('a .go file, no gopls: one `complete`, no more', ops(pg, 'complete') == sent + 1, ops(pg, 'complete') - sent)
 
     if SHOT:
         ev(pg, "setTheme(THEMES.findIndex(t => t[0] === 'лёд')); setFont(FONTS.findIndex(f => f[0] === 'Martian Mono')); setSize(1)"); time.sleep(.3)

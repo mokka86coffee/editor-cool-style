@@ -8,12 +8,13 @@
 // and at an empty word after `{`/`,` inside braces (`const {updater, |}`). A keystroke only sets a 60 ms timer; one request is in flight at a
 // time (one more is remembered); an answer counts only for the place it was asked about (file, start of the word, the line before it) and
 // for a word that still starts with what was asked, which is then filtered here as the word grows. Its names come first, the file's after, within each rank.
+// .go is asked the same way, of gopls (gopls.go). Without gopls the answer is `none` and the box is made of words, as in any other language.
 // After a dot, while a new answer is on its way, the open box keeps its rows (`old`: seen, clicked, but Tab and Enter do not take them).
 // After a dot, and in the braces of an import that has its `from`, only the service's names: no answer or an empty one — no box.
 // The path of an import (`from './|'`, `import(`, `require(`) is the one string with a box: the files and folders the service names, never words.
 const CMP = { el: null, open: false, items: [], i: 0, a: 0, pre: '', shut: -1, idx: new WeakMap(), t: 0, raf: 0, busy: false, off: false, q: '', fkey: '',
   top: 0, moved: false, want: null, ts: null, qt: 0, fly: false, again: false, old: false, soft: false, bad: 0, none: new Map() };
-const CMP_MAX = 8, CMP_ALL = 30, CMP_BIG = 20000, CMP_WIN = 2000, CMP_TS = /\.([mc]?[jt]s|[jt]sx)$/i;
+const CMP_MAX = 8, CMP_ALL = 30, CMP_BIG = 20000, CMP_WIN = 2000, CMP_TS = /\.([mc]?[jt]s|[jt]sx)$/i, CMP_GO = /\.go$/i;
 // what a name is, in the code's own words (the code font may have no Cyrillic), and the colour of its spark: field, call, type
 const CMP_KIND = { property: 'prop', getter: 'prop', setter: 'prop', 'enum member': 'member', method: 'method', function: 'fn', 'local function': 'fn',
   var: 'var', let: 'var', 'local var': 'var', parameter: 'var', const: 'const', class: 'class', interface: 'type', type: 'type', 'type parameter': 'type',
@@ -113,13 +114,13 @@ function cmpFrom(src) {                                                         
 function cmpUpdate() {                                                                    // after an input or an answer: the word before the caret, and the box for it or none
   const s = ta.selectionStart; if (ta.selectionEnd !== s || cmpBlocked()) return cmpClose();
   const v = ta.value; let a = s; while (a > 0 && s - a < 64 && cmpW.test(v[a - 1])) a--;
-  const ln = lineAt(s), col = s - starts[ln], js = !!cur.path && CMP_TS.test(cur.path); if (js && v[a - 1] === '#' && v[a - 2] === '.') a--;   // `this.#name`: the service's name has the `#`
+  const ln = lineAt(s), col = s - starts[ln], js = !!cur.path && CMP_TS.test(cur.path), go = !!cur.path && CMP_GO.test(cur.path); if (js && v[a - 1] === '#' && v[a - 2] === '.') a--;   // `this.#name`: the service's name has the `#`
   if (col > LONG) return cmpClose();
   const code = cmpInCode(v.slice(starts[ln], s), col, states[ln], lang), inPath = !code && js ? cmpPath(v, s, ln) : null; if (inPath) a = inPath.a;
   if (a === s) CMP.shut = -1; else if ((!inPath && v[a] !== '#' && !cmpHead.test(v[a])) || CMP.shut === a) return cmpClose();
   if (!code && !inPath) return cmpClose();
-  const dot = js && !inPath && cmpDot(v, a), ts = js && !(Date.now() - (CMP.none.get(cur.path) || 0) < 30000);
-  const imp = ts && !dot && !inPath && cmpInImport(v, a, ln), why = dot || inPath ? ts : ts ? cmpWhy(v, a, s, ln, imp) : s - a >= 2; if (!why) return cmpClose();
+  const ts = (js || go) && !(Date.now() - (CMP.none.get(cur.path) || 0) < 30000), dot = (js || ts) && !inPath && cmpDot(v, a);   // .go with no gopls: a dot is as in any other language, the words of the file
+  const imp = ts && js && !dot && !inPath && cmpInImport(v, a, ln), why = dot || inPath ? ts : ts ? cmpWhy(v, a, s, ln, imp) : s - a >= 2; if (!why) return cmpClose();
   let z = s; if (inPath) z = cmpPathEnd(v, s, inPath.q, 1); else while (z < v.length && z - s < 64 && cmpW.test(v[z])) z++;
   const pre = v.slice(a, s), lp = pre.toLowerCase(), word = v.slice(a, z), got = []; let asks = false, known = false;
   const free = !dot && !imp && !inPath, mid = !inPath && (!free || lp.length >= 3);                   // plain code: a name by its middle only from three letters; a path by the start alone
@@ -131,7 +132,8 @@ function cmpUpdate() {                                                          
       const { g, at } = cmpRank(x.name, lp); if (g === 0 || (g > 0 && mid)) got.push({ w: x.name, g, at, k: CMP_KIND[x.kind] || '', from: x.source ? cmpFrom(x.source) : '', ts: x });
     }
     got.sort((x, y) => x.g - y.g || (x.ts.sort < y.ts.sort ? -1 : x.ts.sort > y.ts.sort ? 1 : x.w < y.w ? -1 : x.w > y.w ? 1 : 0));
-    if (!fit || (r.items.length >= 50 && lp.length > r.lp.length)) { asks = true; clearTimeout(CMP.qt); CMP.qt = setTimeout(cmpAsk, 60); }
+    if (!fit || ((go || r.items.length >= 50) && lp.length > r.lp.length)) {   // gopls leaves out part of what is not imported yet: asked with every letter
+      asks = true; clearTimeout(CMP.qt); CMP.qt = setTimeout(cmpAsk, 60); }
   }
   const only = dot || inPath || (imp && cmpImpFrom.test(v.slice(s, s + 4000)));                      // the service's names alone; tsserver's own `warning` is a word of the file
   const max = ts ? CMP_ALL : CMP_MAX, items = (s - a >= 2 && !only ? got.concat(cmpCandidates(pre, ln, word, max, got.map(x => x.w), mid && !ts)).sort((x, y) => x.g - y.g) : got).slice(0, max);
@@ -158,6 +160,7 @@ function cmpGot(q, r) {                                                         
   if (w && w.d === q.d && w.d === cur && w.key === q.key && w.pre.toLowerCase().startsWith(q.lp) && ta.selectionStart === w.s) {
     const st = r && r.ok ? r.state : 'none', more = st === 'starting' || (st === 'busy' && ++CMP.bad < 3);
     if (st === 'ready') { CMP.bad = 0; CMP.ts = { key: q.key, lp: q.lp, items: r.items || [] }; cmpUpdate(); }
+    else if (st === 'none' && r && r.ok && CMP_GO.test(q.d.path)) cmpUpdate();            // no gopls: the box of this very letter from the words of the file
     else { if (more) { clearTimeout(CMP.qt); CMP.qt = setTimeout(cmpAsk, 400); }           // starting or busy (late or failed): asked again soon, after three busy in a row only with the next letter
       if (CMP.old && !(more && st === 'busy')) cmpClose(true); }
   }

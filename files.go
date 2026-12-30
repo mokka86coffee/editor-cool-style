@@ -142,6 +142,9 @@ func (s *server) open(c *conn, r *request, root string) map[string]any {
 	c.mu.Lock()
 	c.watch[r.Path] = watched{root, mtimeMs(st)}
 	c.mu.Unlock()
+	if isGo(r.Path) {
+		s.goWarm(root, r.Path, text) // gopls starts, or hears the text (gopls.go)
+	}
 	return map[string]any{"ok": true, "text": text, "mtime": mtimeMs(st), "crlf": crlf}
 }
 

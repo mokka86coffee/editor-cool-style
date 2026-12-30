@@ -546,6 +546,9 @@ func (s *server) complete(r *request, root string) map[string]any {
 	if err != nil {
 		return fail(err.Error())
 	}
+	if isGo(p) {
+		return goComplete(root, p, r)
+	}
 	res := map[string]any{"ok": true, "state": "none", "items": []tsItem{}}
 	sv := tsFor(root, p)
 	if sv == nil || r.Line < 1 || r.Col < 1 {
@@ -574,21 +577,33 @@ func (s *server) complete(r *request, root string) map[string]any {
 	if json.Unmarshal(resp.Body, &body) != nil {
 		return res
 	}
-	pre := strings.ToLower(r.Prefix)
+	list := make([]tsItem, 0, len(body.Entries))
+	for _, e := range body.Entries {
+		list = append(list, tsItem{e.Name, e.Kind, e.SortText, e.Source, e.HasAction, e.Data})
+	}
+	res["items"] = rankItems(list, r.Prefix, body.IsMember)
+	return res
+}
+
+// rankItems picks what the page gets, for TypeScript and Go alike: at most 50
+// names with prefix in them, by nameRank first. member: the place is after a
+// dot, where an empty prefix lets every kind through.
+func rankItems(list []tsItem, prefix string, member bool) []tsItem {
+	pre := strings.ToLower(prefix)
 	type ranked struct {
 		tsItem
 		rank int
 	}
 	found := []ranked{}
-	for _, e := range body.Entries {
-		if pre == "" && !body.IsMember && !memberKinds[e.Kind] {
+	for _, e := range list {
+		if pre == "" && !member && !memberKinds[e.Kind] {
 			continue
 		}
 		rank := nameRank(e.Name, pre)
 		if rank < 0 || rank > 0 && pathKinds[e.Kind] {
 			continue
 		}
-		found = append(found, ranked{tsItem{e.Name, e.Kind, e.SortText, e.Source, e.HasAction, e.Data}, rank})
+		found = append(found, ranked{e, rank})
 	}
 	sort.SliceStable(found, func(i, j int) bool {
 		a, b := &found[i], &found[j]
@@ -604,8 +619,7 @@ func (s *server) complete(r *request, root string) map[string]any {
 	for _, f := range found[:min(len(found), 50)] {
 		items = append(items, f.tsItem)
 	}
-	res["items"] = items
-	return res
+	return items
 }
 
 // completeApply: {path, line, col, name, source, data[, text]} → {edits}: the
@@ -614,6 +628,9 @@ func (s *server) completeApply(r *request, root string) map[string]any {
 	p, err := resolveIn(root, r.Path)
 	if err != nil {
 		return fail(err.Error())
+	}
+	if isGo(p) {
+		return goCompleteApply(r)
 	}
 	res := map[string]any{"ok": true, "state": "none", "edits": []tsEdit{}}
 	sv := tsFor(root, p)

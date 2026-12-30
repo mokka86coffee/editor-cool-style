@@ -1,7 +1,7 @@
 'use strict';
 // ---- formatting on save: the buffer goes through the project's prettier or gofmt (server op fmt) before save writes it ----
-// A JavaScript or TypeScript file is fixed first (op fix, F16): unused imports out, ESLint's fixes, then prettier, all in one answer.
-const FIX_EXT = /\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/i;
+// A JavaScript or TypeScript file is fixed first (op fix, F16): unused imports out, ESLint's fixes, then prettier, all in one answer; a Go file too: its imports by gopls, then gofmt.
+const FIX_EXT = /\.(ts|tsx|js|jsx|mts|cts|mjs|cjs|go)$/i;
 let fixGone = false;   // the server has no fix (an older one): such files are only formatted
 let fmtOn = lsGet('beacon-fmt', 1) ? 1 : 0, fmtGone = false;   // fmtGone: the server has no fmt (an older one): saves go as typed
 function fmtPaint() { const b = $('fmtBtn'); b.textContent = 'формат'; b.classList.toggle('off', !fmtOn); }
@@ -55,11 +55,11 @@ async function fmtBuf(d, text) {
   try { return await fmtAsk(d, text); } finally { clearInterval(tk); }
 }
 const FMT_STEP = { imports: 'импорты', missing: 'недостающие импорты', eslint: 'eslint', format: 'prettier' };
-function fmtSlow(steps) {
+function fmtSlow(steps, path) {
   if (!Array.isArray(steps)) return '';
   const all = steps.reduce((n, s) => n + (+s.ms || 0), 0); if (all < 1000) return '';
   const top = steps.reduce((x, s) => (+s.ms || 0) > (+x.ms || 0) ? s : x, steps[0]);
-  return 'формат ' + (all / 1000).toFixed(1) + ' с, дольше всех ' + (FMT_STEP[top.step] || top.step) + ' ' + (top.ms / 1000).toFixed(1) + ' с' + (top.state === 'changed' || top.state === 'same' ? '' : ' (' + top.state + ')');
+  return 'формат ' + (all / 1000).toFixed(1) + ' с, дольше всех ' + (top.step === 'format' && /\.go$/i.test(path) ? 'gofmt' : FMT_STEP[top.step] || top.step) + ' ' + (top.ms / 1000).toFixed(1) + ' с' + (top.state === 'changed' || top.state === 'same' ? '' : ' (' + top.state + ')');
 }
 const FIX_ASK = new Map();   // path → ask of its last fix, [{name, line, col, sources: [{source, label}]}]: missing names with the places to import from (then ask of the last diag), for the box of the error (importApply)
 async function fmtAsk(d, text) {
@@ -74,7 +74,7 @@ async function fmtAsk(d, text) {
     return [now(), e.message === 'cancelled' ? 'отменён более новым' : e.message];
   }
   if (op === 'fix') { diKeep(d.path, r.ask); if (d.dg) d.dg.past = true; }                 // past: what is still on its way about the save before is old now (diag.js)
-  const slow = fmtSlow(r.steps);
+  const slow = fmtSlow(r.steps, d.path);
   if (r.same) return [now(), '', slow];
   if (typeof r.text !== 'string') return [now(), 'пустой ответ'];
   if (d !== cur || ta.value !== text) return [now(), 'текст изменился, пока шёл формат'];

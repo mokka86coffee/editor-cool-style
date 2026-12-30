@@ -1,4 +1,4 @@
-// F15 · what TypeScript and ESLint say about the file, asked only after a save (op `diag`, diag.go; ESLint through live/eslint-host.js).
+// F15 · what TypeScript (gopls for .go, the same `src: 'ts'`) and ESLint say about the file, asked only after a save (op `diag`, diag.go; ESLint through live/eslint-host.js).
 // The request names the saved file by its mtime and the server reads it from the disk; the text goes only when the file there is another by then (Р68).
 // Each document keeps its own set (d.dg): {text: the saved text asked about, mtime: of that save, ts, lint: the answers, by: line → items, edit: the first line
 // changed since, -1 when none, at: when the answers came}. Р2 (owner, 2026-12-18): no message text in the line and no dot on the edge (D158,
@@ -7,7 +7,7 @@
 // and the text on hover are diag-show.js: it asks here (`dgList`, `dgHit`) and collects nothing itself. Only lines in view, from `draw()` (view.js asks `spotsFor`): nothing is measured per key.
 // After an edit the changed line and every line below it lose their marks (Live has no way to move them with their lines) until the next
 // save. Typing costs one `lineAt` in `beforeinput`; the mouse costs a map lookup and one column on its line.
-const DG_EXT = /\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/i, DG_SRC = ['ts', 'lint'], DG_RANK = { error: 2, warn: 1 };
+const DG_EXT = /\.(ts|tsx|js|jsx|mts|cts|mjs|cjs|go)$/i, DG_SRC = ['ts', 'lint'], DG_RANK = { error: 2, warn: 1 };
 
 function dgSaved(d, text) {                                                               // save() (docs.js), when the server has the text
   if (!DG_EXT.test(d.path)) return;
