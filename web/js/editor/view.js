@@ -197,4 +197,14 @@ function reveal() {                                                             
   if (y < edBody.scrollTop + LH) edBody.scrollTop = Math.max(0, y - LH); else if (y + LH > edBody.scrollTop + h * .62) edBody.scrollTop = y + LH - h * .62;
   if (x < edBody.scrollLeft + 30) edBody.scrollLeft = Math.max(0, x - 90); else if (x > edBody.scrollLeft + w - 50) edBody.scrollLeft = x - w + 130;
 }
-function relayout() { measure(); rescan(); draw(); }
+function relayout() { measure(); rescan(); draw(); faceWait(); }
+// A web font not loaded yet is measured by the glyphs of the fallback one. WebKit (Safari) sends no `loadingdone` (boot.js), so the faces of the code
+// are waited for here, once per font and weight: the plain one and the heavier one of the brackets, with the letters `measure` asks about. The code is
+// laid out again only when the measures came out different
+let faceKey = '';
+function faceWait() {
+  const cs = getComputedStyle(hl), k = cs.fontWeight + ' ' + cs.fontFamily, fw = +cs.fontWeight || 400; if (k === faceKey || !document.fonts) return;
+  faceKey = k;
+  const face = w => document.fonts.load(`${w} ${cs.fontSize} ${cs.fontFamily}`, '0(éωж'), now = () => [CHW.toFixed(3), WIDE, document.documentElement.style.getPropertyValue('--code-bls')].join();
+  Promise.allSettled([face(fw), face(fw + 100)]).then(() => { if (k !== faceKey) return; const was = now(); measure(); if (now() !== was) { rescan(); draw(); } });
+}
