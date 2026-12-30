@@ -1,0 +1,30 @@
+/* ---------- the variables of a script of package.json (js/editor/pkg-win.js): the list on an arc, the thread from the chosen one to the big field. The places come from the script (pvLay, pvFit);
+   the layer lets the mouse through, only the words, the field and the buttons take it ---------- */
+#pv { --pv-ui: var(--caps); --pv-mono: var(--code-ff, var(--mono)); --pv-label: 12px/18px; --pv-row: 12.5px/26px; --pv-do: 12.5px/24px; --pv-esc: 11px/24px; --pv-big: 21px/44px;
+  position: fixed; inset: 0; z-index: 7; pointer-events: none; font-variant-ligatures: none; transition: opacity .45s .12s; }
+#pv[hidden] { display: block; opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .35s; }   /* .35s: the code comes back by then, and the end of it empties the layer (pvGone) */
+#pv > * { position: absolute; pointer-events: auto; } #pv[hidden] > * { pointer-events: none; }
+#pv > .shade { pointer-events: none; background: rgba(8,13,15,.9); box-shadow: 0 0 60px 54px rgba(8,13,15,.9); border-radius: 60px; }
+#pv > canvas { pointer-events: none; inset: auto; }
+#pvBig { height: 74px; }
+#pvBig label { display: block; overflow: hidden; font: 400 var(--pv-label) var(--pv-mono); color: #ffb066; white-space: nowrap; cursor: inherit; }
+#pvBig label i { margin-left: 12px; font: 400 var(--pv-label) var(--pv-ui); color: #8fa1a8; }
+#pvWas { margin-left: 16px; color: #8fa1a8; text-decoration: none; cursor: var(--mcp, pointer); } #pvWas:hover { color: #fff; }
+#pvVal { display: block; width: 100%; height: 44px; margin: 0; padding: 0; border: 0; outline: 0; border-radius: 0; background: none; font: 400 var(--pv-big) var(--pv-mono); font-variant-ligatures: none; letter-spacing: 0;
+  color: #f4f9fa; caret-color: #ffb066; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; }
+#pvVal::selection { background: rgba(255,170,92,.32); color: #fff; } #pv.none #pvVal { caret-color: transparent; } #pv.sw #pvVal { cursor: var(--mcp, pointer); }
+#pvBig::after { content: ""; position: absolute; left: 0; right: 0; bottom: 8px; height: 1px; pointer-events: none; background: linear-gradient(90deg, rgba(255,170,92,.95), rgba(255,170,92,.35) 60%, transparent); box-shadow: 0 0 10px rgba(255,170,92,.4); }
+.pv-r { height: 26px; font: 400 var(--pv-row) var(--pv-mono); white-space: nowrap; cursor: var(--mcp, pointer); color: #8fa1a8; }
+.pv-r span { margin-left: 14px; color: #b5d99c; } .pv-r:hover { color: #c3ced3; } .pv-r.cur { color: #fff; } .pv-r.ch span { color: #ffb066; } .pv-r.off { opacity: .55; }
+#pvDo { display: flex; gap: 20px; white-space: nowrap; }
+#pvDo button { padding: 0; border: 0; background: none; font: 400 var(--pv-do) var(--pv-ui); color: #8fa1a8; } #pvDo button:hover { color: #fff; }
+#pvDo b { margin-left: 7px; font: 400 var(--pv-esc) var(--pv-mono); color: #55676e; }
+/* the code under it: the line of the script stays, the rest is dim; to the right the lines go out (--pv-a, --pv-b: pvMask). pv-out: on the way back */
+#ed:is(.pv-on, .pv-out) :is(#hl .l, #nums, #stick, #map, #rlBox, #foldCol, #cfLayer, #dgDot) { transition: opacity .35s; }
+#ed.pv-on :is(#hl .l.sd, #nums, #stick, #map, #rlBox, #foldCol, #cfLayer, #dgDot) { opacity: .16; }
+#ed.pv-on #hl { -webkit-mask-image: linear-gradient(90deg, #000 var(--pv-a), transparent var(--pv-b)); mask-image: linear-gradient(90deg, #000 var(--pv-a), transparent var(--pv-b)); }
+#ed.pv-on #hl .l.cur::after, #ed.pv-on #hl .l.cur > i { display: none; }
+::highlight(pvNew) { color: #ffb066; } ::highlight(pvCur) { color: #fff; text-shadow: 0 0 12px rgba(255,170,92,.9); }
+/* a light scene: the letters turn by themselves (light.js); the spot is the paper of the theme, not a grey shadow */
+html[data-light] #pv > .shade { background: color-mix(in srgb, var(--lt-paper) 90%, transparent); box-shadow: 0 0 60px 54px color-mix(in srgb, var(--lt-paper) 90%, transparent); }
+@media (prefers-reduced-motion: reduce) { #pv, #pv[hidden], #ed:is(.pv-on, .pv-out) :is(#hl .l, #nums, #stick, #map, #rlBox, #foldCol, #cfLayer, #dgDot) { transition: none; } }

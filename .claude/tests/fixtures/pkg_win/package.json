@@ -1,0 +1,29 @@
+{
+  "name": "harbor-notes",
+  "version": "2.4.1",
+  "private": true,
+  "scripts": {
+    "start": "npm run dev:shop",
+    "dev:shop": "cross-env APP_ENV=shop NODE_OPTIONS=--max-old-space-size=4096 API_URL=http://localhost:4010 NO_PROXY=true MOCKS=off webpack serve --config webpack.dev.js --port 3000 --progress",
+    "dev:admin": "cross-env APP_ENV=admin NODE_OPTIONS=--max-old-space-size=4096 API_URL=http://localhost:4020 NO_PROXY=true MOCKS=on webpack serve --config webpack.dev.js --port 3001 --progress",
+    "dev:stage": "cross-env npm_lifecycle_event=dev --max-old-space-size=4096 NO_WS_PROXY=true ARM=stage NODE_ENV=development PROXY_TARGET=https://notes-root-stage-preview.west2-harbor01-notes-lk4-dev1.shard1.west2-harbor01.harbor.example webpack-dev-server --progress --port 8001",
+    "test": "cross-env TZ=UTC jest",
+    "test:ci": "cross-env TZ=UTC jest --coverage --maxWorkers=2",
+    "test:debug": "node --inspect-brk=9229 ./node_modules/jest/bin/jest.js --watch --runInBand",
+    "translate": "node tools/translate.js --lang=ru --update",
+    "lint": "eslint src --ext .ts,.tsx --max-warnings=0 --cache",
+    "types": "tsc --noEmit -p ./tsconfig.json",
+    "build": "npm run test:ci && cross-env NODE_ENV=production PUBLIC_PATH=/app/ webpack --config webpack.prod.js --progress",
+    "deploy": "npm run build && node tools/deploy.js --target=stage"
+  },
+  "engines": {
+    "node": ">=20",
+    "npm": ">=10"
+  },
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zustand": "^5.0.3",
+    "date-fns": "^4.1.0"
+  }
+}
