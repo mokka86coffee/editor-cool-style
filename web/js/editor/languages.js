@@ -179,33 +179,38 @@ function tplBody(line, i, lang) {                                               
   }
   return [out + span('s', buf), i, true];
 }
-// a value of the section "scripts" of package.json, raw as it stands in the file, with its quotes: NAME= and $NAME, ${NAME}, %NAME% are k, the "=" and the signs
-// between commands o (never br: brackets.js does not count them), a flag x, the name of a command f2, the rest s. cmd: the next plain word is a command — at the
-// start, after a sign between commands and after NAME=value; at: a word can start here; q: the quote that is open, inside it only variables are painted.
-// Every step takes at least one sign and no regular expression goes back over what it took: one pass
+// a value of the section "scripts" of package.json, raw as it stands in the file, with its quotes. The only parser of a script: shPaint colours by it, pkg-vars.js
+// finds the variables by it. It calls hit(kind, from, to), places in raw, left to right: NAME before "=", $NAME, ${NAME}, %NAME% are k, the "=" and the signs
+// between commands o (never br: brackets.js does not count them), a flag x, the name of a command f2; gap: a sign that ends a word (a space, \n, \t, a single &,
+// < > and round brackets, out of quotes); the rest is not told. cmd: the next plain word is a command — at the start, after a sign between commands and after
+// NAME=value; at: a word can start here; q: the quote that is open, inside it only variables are told.
+// Every step takes at least one sign and no regular expression goes back over what it took: one pass. Only numbers go round: nothing is cut out or put in a list
 const shEsc = /\\\\(?:\\.|[$|;&'])|\\./y, shVar = /\$\{[A-Za-z_][^{}]*\}|\$[A-Za-z_]\w*|%[A-Za-z_]\w+%/y, shName = /[A-Za-z_]\w*(?==(?!=))/y, shFlag = /--?[A-Za-z\d][\w.:-]*/y,
-  shCmd = /[^\s'"\\|;&<>(){}$%!=]+/y, shRun = /[^\s'"\\|;&$%]+/y, shQuoted = /[^'"\\$%]+/y;
-function shPaint(raw) {
-  let out = '', buf = '"', i = 1, q = '', cmd = true, at = true, m;
-  const take = re => { re.lastIndex = i; return (m = re.exec(raw)) ? m[0] : ''; }, put = (c, w) => { if (buf) out += span('s', buf); buf = ''; out += span(c, w); i += w.length; };
-  while (i < raw.length) {
-    const ch = raw[i]; let w;
-    if (ch === '\\' && (w = q === "'" ? raw.substr(i, 2) : take(shEsc))) {
-      if (w === '\\"') { if (!q) { q = '"'; if (at) cmd = false; } else if (q === '"') q = ''; }
-      at = !q && (w === '\\n' || w === '\\t'); buf += w; i += w.length;
-    } else if ((ch === '$' || ch === '%') && (w = take(shVar))) { put('k', w); if (at && !q) cmd = false; at = false; }
-    else if (ch === "'" && q !== '"') { if (q) q = ''; else { q = "'"; if (at) cmd = false; } at = false; buf += ch; i++; }
-    else if (q) { w = take(shQuoted) || ch; buf += w; i += w.length; }
-    else if (ch === ' ') { at = true; buf += ch; i++; }
-    else if (ch === '|' || ch === ';' || ch === '&' && raw[i + 1] === '&') { put('o', ch); if (raw[i] === ch && ch !== ';') put('o', ch); cmd = at = true; }
-    else if (at && (w = take(shName))) { put('k', w); put('o', '='); cmd = true; at = false; }
-    else if (at && (w = take(shFlag))) { put('x', w); cmd = at = false; }
-    else if (at && cmd && (ch === '(' || ch === '{' || ch === '!')) { buf += ch; i++; }
-    else if (at && cmd && (w = take(shCmd))) { put('f2', w); cmd = at = false; }
-    else { w = take(shRun) || ch; buf += w; i += w.length; at = false; }
+  shCmd = /[^\s'"\\|;&<>(){}$%!=]+/y, shRun = /[^\s'"\\|;&<>()$%]+/y, shQuoted = /[^'"\\$%]+/y;
+function shWalk(raw, hit) {
+  const n = raw.length, take = re => { re.lastIndex = i; return re.test(raw) ? re.lastIndex : 0; };   // the end of the piece, or 0
+  let i = 1, q = '', cmd = true, at = true, e;
+  while (i < n) {
+    const ch = raw[i];
+    if (ch === '\\' && (e = q === "'" ? Math.min(i + 2, n) : take(shEsc))) {
+      const c = e - i === 2 ? raw[i + 1] : '';
+      if (c === '"') { if (!q) { q = '"'; if (at) cmd = false; } else if (q === '"') q = ''; }
+      at = !q && (c === 'n' || c === 't'); if (at) hit('gap', i, e); i = e;
+    } else if ((ch === '$' || ch === '%') && (e = take(shVar))) { hit('k', i, e); if (at && !q) cmd = false; at = false; i = e; }
+    else if (ch === "'" && q !== '"') { if (q) q = ''; else { q = "'"; if (at) cmd = false; } at = false; i++; }
+    else if (q) i = take(shQuoted) || i + 1;
+    else if (ch === ' ') { at = true; hit('gap', i, ++i); }
+    else if (ch === '|' || ch === ';' || ch === '&' && raw[i + 1] === '&') { hit('o', i, ++i); if (raw[i] === ch && ch !== ';') hit('o', i, ++i); cmd = at = true; }
+    else if (at && (e = take(shName))) { hit('k', i, e); hit('o', e, i = e + 1); cmd = true; at = false; }
+    else if (at && (e = take(shFlag))) { hit('x', i, e); cmd = at = false; i = e; }
+    else if (at && cmd && (ch === '(' || ch === '{' || ch === '!')) { if (ch === '(') hit('gap', i, i + 1); i++; }
+    else if (at && cmd && (e = take(shCmd))) { hit('f2', i, e); cmd = at = false; i = e; }
+    else { if ((e = take(shRun))) i = e; else { if (ch === '&' || ch === '<' || ch === '>' || ch === '(' || ch === ')') hit('gap', i, i + 1); i++; } at = false; }
   }
-  return buf ? out + span('s', buf) : out;
 }
+let shpRaw = '', shpOut = '', shpAt = 0;                                                      // of shPaint, never inside itself; shpAt: painted up to here
+function shHit(c, a, b) { if (c === 'gap') return; if (a > shpAt) shpOut += span('s', shpRaw.slice(shpAt, a)); shpOut += span(c, shpRaw.slice(a, b)); shpAt = b; }
+function shPaint(raw) { shpRaw = raw; shpOut = ''; shpAt = 0; shWalk(raw, shHit); return shpAt < raw.length ? shpOut + span('s', raw.slice(shpAt)) : shpOut; }   // what is not told is s
 const reKey = /\s*:/y;
 function paint(line, st, lang) {
   if (line.length > 2000) return esc(line);                                                // minified monsters stay plain
