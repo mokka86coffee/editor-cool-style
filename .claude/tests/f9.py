@@ -54,10 +54,10 @@ with browser() as br:
     sel(pg, 2, col=4); r0 = rect(pg, 0); el(pg, 0, 'pre').click(); time.sleep(.5)
     cu = ev(pg, "(() => { const g = x => getComputedStyle(x).cursor, c = pocket.cards[0].el; return [g(c.querySelector('.pk-top')), g(c.querySelector('.pk-pin')), g(c.querySelector('pre')), g($('pocketBtn')), g($('mapBtn')), g($('fxBtn')), g($('fxIdleBtn')), g($('fmtBtn')), g($('termBtn')), g($('ta'))]; })()")
     check('cursor: head and pin as a menu item, code of a card as the code, new menu items as the others', cu[0] == cu[1] == cu[3] == cu[4] == cu[5] == cu[6] == cu[7] == cu[8] and cu[2] == cu[9] and cu[0] != cu[2], cu)
-    LOOK = "(() => { const c = pocket.cards[0].el, g = x => getComputedStyle(x), s = g(c); return [s.backgroundColor, s.borderTopColor, s.borderRightColor, s.borderBottomColor, s.borderLeftColor, s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth, s.boxShadow, s.opacity, s.filter, s.transform, g(c.querySelector('.pk-pin')).opacity, g(c.querySelector('.pk-pin svg')).stroke, ...['::before', '::after'].flatMap(w => { const p = getComputedStyle(c, w); return [p.content, p.backgroundImage, p.animationName, p.animationDuration, p.animationDelay]; })]; })()"
+    LOOK = "(() => { const c = pocket.cards[0].el, g = x => getComputedStyle(x), s = g(c); return [s.backgroundColor, s.borderTopColor, s.borderRightColor, s.borderBottomColor, s.borderLeftColor, s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth, s.boxShadow, s.opacity, s.filter, s.transform, g(c.querySelector('.pk-pin')).opacity, g(c.querySelector('.pk-pin svg')).stroke, ...[c, c.querySelector('.pk-gl')].flatMap(e => ['::before', '::after'].map(w => [e, w])).flatMap(([e, w]) => { const p = getComputedStyle(e, w); return [p.content, p.backgroundImage, p.animationName, p.animationDuration, p.animationDelay]; })]; })()"
     pg.mouse.move(5, 5); time.sleep(.5); look0 = ev(pg, LOOK); el(pg, 0, '.pk-ttl').hover(); time.sleep(.5); look1 = ev(pg, LOOK); pg.mouse.move(5, 5); time.sleep(.2)
     al = re.findall(r'[\d.]+', look0[0]); alpha = float(al[3]) if len(al) > 3 else 1
-    check('hover changes nothing in the look of a card; no frame on all four sides, two lit corners of gradient lines; the backing is see-through but dark', look0 == look1 and not all(w == '1px' for w in look0[5:9]) and all(look0[i] == '""' and look0[i + 1].count('linear-gradient') == 4 and look0[i + 2] == 'pk-breathe' for i in (15, 20)) and .7 <= alpha <= .9, [look0, look1])
+    check('hover changes nothing in the look of a card; no frame on all four sides, two lit corners of gradient lines, still, and the same two in the breathing glow layer; the backing is see-through but dark', look0 == look1 and not all(w == '1px' for w in look0[5:9]) and all(look0[i] == '""' and look0[i + 1].count('linear-gradient') == 4 and look0[i + 2] == a for i, a in ((15, 'none'), (20, 'none'), (25, 'pk-glow-in'), (30, 'pk-glow-in'))) and .7 <= alpha <= .9, [look0, look1])
     check('a click on the code inserts nothing and moves nothing', text(pg) == before and rect(pg, 0) == r0)
     p = ev(pg, "(() => { const r = pocket.cards[1].el.querySelector('pre').getBoundingClientRect(); return [r.left + 2, r.top + 6]; })()")
     pg.mouse.move(*p); pg.mouse.down(); pg.mouse.move(p[0] + 60, p[1] + 2, steps=5); pg.mouse.up(); time.sleep(.4)
@@ -112,8 +112,10 @@ with browser() as br:
     pg = page(br, srv.url); ready(pg)
     check('a new run keeps the cards and the pin', waits(pg, "pocket.cards.length === 8", 'cards', 5) and cards(pg)[0][0] == 'const a = 1;' and cards(pg)[0][3])
     r3 = rect(pg, i); check('a new run keeps the dragged card in its place', abs(r3[0] - r1[0]) <= 2 and abs(r3[1] - r1[1]) <= 2, [r1, r3])
-    pg.set_viewport_size({'width': 640, 'height': 420}); time.sleep(.4); r4 = [rect(pg, k) for k in range(8)]
-    check('after a resize every card is inside the window', all(r[0] >= 0 and r[1] >= 0 and r[2] <= 640 and r[3] <= 420 for r in r4), r4)
+    pg.set_viewport_size({'width': 640, 'height': 420})   # the page hears of the new size in its own time: wait for it, then read all the cards in one go (all are placed in one pass)
+    R4 = "pocket.cards.map(c => { const e = c.el; return [e.offsetLeft, e.offsetTop, e.offsetLeft + e.offsetWidth, e.offsetTop + e.offsetHeight]; })"
+    in4 = waits(pg, f"innerWidth === 640 && {R4}.every(r => r[0] >= 0 && r[1] >= 0 && r[2] <= 640 && r[3] <= 420)", 'the cards inside the smaller window', 5); r4 = ev(pg, R4)
+    check('after a resize every card is inside the window', in4 and len(r4) == 8 and all(r[0] >= 0 and r[1] >= 0 and r[2] <= 640 and r[3] <= 420 for r in r4), r4)
     pd = os.path.join(H, '.beacon', 'pocket'); files = sorted(os.listdir(pd)); pinned = json.load(open(os.path.join(pd, 'pinned.json')))
     own = [json.load(open(os.path.join(pd, f))) for f in files if f != 'pinned.json']
     check('pinned.json has the pinned card, the project file the 7 others; only code/path/line/first/pin/root/pos', len(pinned) == 1 and len(own) == 1 and len(own[0]) == 7

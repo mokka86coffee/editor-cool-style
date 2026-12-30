@@ -150,7 +150,8 @@ function pocketPaint() {
     const pin = document.createElement('button'); pin.type = 'button'; pin.className = 'pk-pin'; pin.title = c.pin ? 'Открепить' : 'Закрепить: карточка будет во всех проектах';
     pin.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1.5h4M5 1.5v3.2L3 7h6L7 4.7V1.5M6 7v3.5"/></svg>'; hd.appendChild(pin);   // fixed markup, no text from the card
     top.className = 'pk-top'; top.title = '2×клик к месту · Alt+клик выбросить';
-    top.append(pa, hd); el.append(top, pre); pocketEl.appendChild(el); c.el = el;
+    const gl = document.createElement('i'); gl.className = 'pk-gl'; gl.setAttribute('aria-hidden', 'true');   // the breathing glow of the two corners (pocket.css)
+    top.append(pa, hd); el.append(top, pre, gl); pocketEl.appendChild(el); c.el = el;
     top.addEventListener('pointerdown', e => { if (e.button === 0 && !pin.contains(e.target)) pocketDrag(c, e); });
     top.addEventListener('dblclick', e => { if (!pin.contains(e.target)) pocketGo(c); });
     pin.addEventListener('click', () => { if (pocketWait()) return; c.pin = !c.pin; pocketSet(pocket.cards); });
