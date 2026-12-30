@@ -1,4 +1,4 @@
-/* the tree of folders and files (js/tools/octo.js, the view «корень» in octo-root.js): Cmd/Ctrl+G, over the dimmed code. The numbers are the owner's mockup's.
+/* the tree of folders and files (js/tools/octo.js, the views «корень» in octo-root.js and «листы» in octo-sheets.js): Cmd/Ctrl+G, over the dimmed code. The numbers are the owner's mockup's.
    The gold is --ocA, set by octo.js together with the ground under the view; a light scene gets the other colours from the twins (light.js) */
 #oc { position: absolute; z-index: 8; inset: 0; animation: ocIn .22s both; -webkit-font-smoothing: auto; --ocF: "JetBrains Code", var(--mono); }   /* the weight of the mockup's letters: the usual smoothing, and the face that has a 400 (JetBrains Mono of fonts.css has not) */
 #oc[hidden] { display: none; }
@@ -6,6 +6,9 @@
 /* while it is open: nothing but the scene under it (#pos, the line and the column, stands where the hint is) */
 #ed, #strip, #term, #pos { transition: opacity .3s; } html.oc-open :is(#ed, #strip, #term, #pos) { opacity: .13; }
 #ocC { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+/* «листы»: the paper under the names. No filter and no mask: a sheet is drawn once, the dark of those behind is in its canvas */
+#ocPl { position: absolute; inset: 0; isolation: isolate; overflow: hidden; pointer-events: none; }
+.oc-plate { position: absolute; left: 0; top: 0; transform-origin: 0 0; animation: ocIn .5s both; }
 #ocLabs { position: absolute; inset: 0; overflow: hidden; }
 .oc-it { position: absolute; left: 0; top: 0; height: 22px; font: 12.5px/22px var(--ocF); font-variant-ligatures: none; white-space: nowrap; cursor: var(--mcp); color: #b9c6cc; }
 #ocLabs.mv .oc-it { will-change: transform; }
@@ -21,6 +24,10 @@
 .oc-it u { display: inline-block; width: 5px; height: 5px; border-radius: 9px; margin: 0 0 2px 9px; background: #ff8d5f; box-shadow: 0 0 7px #ff8d5f; } .oc-it u.new { background: #79dfa0; box-shadow: 0 0 7px #79dfa0; } .oc-it.dir u { opacity: .55; }
 #ocQ { position: absolute; left: 50%; top: 20px; transform: translateX(-50%); white-space: nowrap; pointer-events: none; font: 20px/30px var(--ocF); font-variant-ligatures: none; color: #fff; text-shadow: 0 0 16px rgba(var(--ocA), .8); }
 #ocQ s { text-decoration: none; margin-left: 14px; font: 12px/30px var(--ocF); color: #8a9ba3; text-shadow: none; }
+/* the two views, by the mouse only: the focus stays in the box of the letters */
+#ocNav { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 4px; }
+#ocNav button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; margin: 0; padding: 6px 11px; font: 500 12.5px/18px var(--caps); letter-spacing: normal; color: #8a9ba3; cursor: var(--mcp); }
+#ocNav button:hover, #ocNav .on { color: #fff; } #ocNav .on { border-bottom-color: rgb(var(--ocA)); }
 #ocSay { position: absolute; right: 24px; bottom: 17px; pointer-events: none; font: 12px/18px var(--caps); color: #8a9ba3; } @media (max-width: 1150px) { #ocSay { display: none; } }
 #ocIn { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { #oc { animation: none; } #ed, #strip, #term, #pos, .oc-it span { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #oc, .oc-plate { animation: none; } #ed, #strip, #term, #pos, .oc-it span { transition: none; } }

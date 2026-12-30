@@ -5,6 +5,7 @@
 // max: how far it scrolls; box: what of the window the canvas has to cover. Numbers are the mockup's. The place of a row is arithmetic from its number:
 // rows is built again only when another set of folders is open, lay() gives the visible rows only.
 const OC_ROOT = {
+  id: 'root',
   ST: 22, TOP: 96, IN: 62, max: 0, x: 0, scr: 0, key: null, tree: null, rows: [], ix: new Map(), opens: [], base: new Map(), deep: 0, was: null, box: null,
   dim: () => `radial-gradient(56% 78% at 47% 48%, ${ocVeil(.93)} 45%, ${ocVeil(0)})`,
   fold() {                                                                                  // the open part of the tree as a flat list
@@ -52,26 +53,26 @@ const OC_ROOT = {
       this.trunk(g, y0, last, Math.min(end, H - 44), dy, lv, thick, wx);
       for (const n of by.get(d) || []) {
         const q = oc.pos.get(n), y = q.y + 11, o = q.o * (n.dir ? .95 : .55), yy = Math.max(y0, y - 13); if (o < .02 || yy > end + 14) continue;
-        const x = wx(yy); ocVein(g, [x, yy, x + 2, y - 3, q.x - 34, y + 1, q.x - (n.dir ? 14 : 9), y], n.dir ? 4.2 : 2.2, n.dir ? 1.8 : .7, `rgba(${path.has(n) ? C.lit : n.dir ? '176,134,84' : C.wire},${o})`);
+        const x = wx(yy); ocVein(g, [x, yy, x + 2, y - 3, q.x - 34, y + 1, q.x - (n.dir ? 14 : 9), y], n.dir ? 4.2 : 2.2, n.dir ? 1.8 : .7, `rgba(${path.has(n) ? C.lit : n.dir ? C.bark : C.wire},${o})`);
       }
     }
     for (const [n, q] of oc.pos) if (n.up) ocDot(g, n, q.x - 11, q.y + 11, q.o);
     ocOrb(g, oc.pos.get(oc.root).x + 16, 80, 46, .55 * C.glow, C.gold, C.core);
   },
   trunk(g, y0, last, yb, dy, lv, thick, wx) {
-    const H = oc.h, ya = y0 < 60 ? y0 + 3 * Math.ceil((60 - y0) / 3) : y0; if (yb <= ya + 2) return;
+    const H = oc.h, C = oc.cols, ya = y0 < 60 ? y0 + 3 * Math.ceil((60 - y0) / 3) : y0; if (yb <= ya + 2) return;
     const Lf = [], Rt = [], Hl = [];
     for (let y = ya; y <= yb; y += 3) {
       const s = y + dy, i = Math.round(s), x = wx(y), h = ocLerp(thick, 1, (y - y0) / Math.max(1, last - y0)) / 2, b = (ocNoise(s / 7, lv + 50) - .5) * h * .7;
       Lf.push([x - h + b * .6, y]); Rt.push([x + h + b, y]); Hl.push([x - h * .35 + b * .4, y]);
       if (ocHash(i, lv + 40) > .80) {                                                       // a rootlet
-        const e = ocHash(i, 7) > .28 ? -1 : 1, l = 9 + ocHash(i, 8) * 30; g.strokeStyle = `rgba(206,164,110,${.2 * ocCl(0, 1, (H - 50 - y) / 40)})`; g.lineWidth = .7;
+        const e = ocHash(i, 7) > .28 ? -1 : 1, l = 9 + ocHash(i, 8) * 30; g.strokeStyle = `rgba(${C.hair},${.2 * ocCl(0, 1, (H - 50 - y) / 40)})`; g.lineWidth = .7;
         g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + e * l * .5, y + 3, x + e * l, y + 7 + ocHash(i, 9) * 14); g.stroke();
       }
     }
-    const gy = g.createLinearGradient(0, 60, 0, H - 44); for (const [t, c] of [[0, '232,184,120,1'], [.12, '160,120,74,1'], [.6, '124,94,60,1'], [.94, '110,84,56,.9'], [1, '110,84,56,0']]) gy.addColorStop(t, `rgba(${c})`);
+    const gy = g.createLinearGradient(0, 60, 0, H - 44); [[0, 1], [.12, 1], [.6, 1], [.94, .9], [1, 0]].forEach(([t, a], i) => gy.addColorStop(t, `rgba(${C.trunk[Math.min(3, i)]},${a})`));
     g.fillStyle = gy; g.beginPath(); Lf.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); Rt.reverse().forEach(p => g.lineTo(p[0], p[1])); g.closePath(); g.fill();
-    const hg = g.createLinearGradient(0, 60, 0, H - 60); hg.addColorStop(0, 'rgba(255,226,178,.9)'); hg.addColorStop(1, 'rgba(255,226,178,0)');
+    const hg = g.createLinearGradient(0, 60, 0, H - 60); hg.addColorStop(0, `rgba(${C.shine},.9)`); hg.addColorStop(1, `rgba(${C.shine},0)`);
     g.strokeStyle = hg; g.lineWidth = Math.max(.7, thick * .16); g.beginPath(); Hl.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke();
   },
   at(n) { const p = oc.pos.get(n); return p ? [p.x - 11, p.y + 11] : null; },

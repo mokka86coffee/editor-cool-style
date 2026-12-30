@@ -1,10 +1,11 @@
-# The tree of folders and files (js/tools/octo.js), Cmd/Ctrl+G, the view «корень» (octo-root.js): the owner's mockup of 30.12.
+# The tree of folders and files (js/tools/octo.js), Cmd/Ctrl+G, the views «корень» (octo-root.js) and «листы» (octo-sheets.js) and the switch between them: the owner's mockup of 30.12.
 # Opening on the open file and without one; every cell of the table of keys (arrows, Enter, Backspace that closes nothing, letters, Esc), clicks, the wheel;
 # marks of changed and new files and of the folders over them; no «..» anywhere; the places and sizes are the mockup's numbers (±1 px);
 # 300 files in a folder and a path of 10 levels: the chosen one is in the window, names do not cross, the trunk keeps its width;
 # the variables of a script, the other windows, the code over the whole window, reduced motion, not a git folder, every light theme.
 #   python3 .claude/tests/octo.py        (OCTO_SRC=<folder>: another copy of the sources)
 from beacon_test import *
+import base64
 
 def tree_files():
     f = {'README.md': '# r\n', 'package.json': '{"scripts": {"a": "go run .", "b": "x"}}\n'}
@@ -13,7 +14,7 @@ def tree_files():
     for n in ('Button.tsx', 'Card.tsx', 'deepest.ts'): f[f'src/app/components/ui/{n}'] = 'export {};\n'
     for i in range(300): f[f'huge/h{i:03d}.ts'] = 'x\n'
     f['/'.join(f'l{i}' for i in range(10)) + '/bottom.js'] = 'x\n'
-    f['zoo/<b>x&y.md'] = 'x\n'
+    f['zoo/<b>x&y.md'] = 'x\n'; f['src/tests/component-with-a-very-long-name-indeed.controller.tsx'] = 'x\n'
     return f
 def changed_repo():
     d = project(tree_files(), git=True)
@@ -26,6 +27,11 @@ def opened(pg): return ev(pg, "[...oc.open].filter(Boolean).sort()")
 def rows(pg): return ev(pg, "OC_ROOT.rows.map(n => n.path)")
 def rest(pg): return waits(pg, '!oc.on || !oc.raf', 'the end of the motion', 10)
 def put(pg, path): ev(pg, f"(ocSeek(oc.by.get({path!r})), ocShow('now'))"); rest(pg)      # choose a name, the way to it opens
+def screen_y(pg, boxes):                                                                  # the mean lightness of boxes [x, y, w, h] of the window, read off a screenshot: what is seen, not what a canvas holds
+    b = base64.b64encode(pg.screenshot()).decode(); q = pg.context.browser.new_page()
+    try: return q.evaluate("""async ([b, B]) => { const m = new Image(); m.src = 'data:image/png;base64,' + b; await m.decode(); const c = document.createElement('canvas'); c.width = m.width; c.height = m.height; const g = c.getContext('2d'); g.drawImage(m, 0, 0);
+      return B.map(r => { const D = g.getImageData(...r).data; let s = 0; for (let i = 0; i < D.length; i += 4) s += .213 * D[i] + .715 * D[i + 1] + .072 * D[i + 2]; return Math.round(s / D.length * 40) / 10; }); }""", [b, boxes])
+    finally: q.close()
 def press(pg, *ks):
     for k in ks: key(pg, k, .05)
     rest(pg); return sel(pg)
@@ -100,6 +106,8 @@ with browser() as br:
     ev(pg, "(oc.open = new Set(['']), ocSeek(oc.by.get('src')), ocShow('now'))"); t0 = text(pg); pg.keyboard.type('deepest'); rest(pg)
     check('letters open the way to a file deep in closed folders, the code is untouched', sel(pg) == 'src/app/components/ui/deepest.ts' and ev(pg, "+document.querySelector('.oc-it.sel').style.opacity") == 1 and text(pg) == t0 and opened(pg) == ['src', 'src/app', 'src/app/components', 'src/app/components/ui'], [sel(pg), opened(pg)])
     check('the letters and the path at the top, the same letters gold in the name', ev(pg, "$('ocQ').textContent") == 'deepestsrc/app/components/ui/deepest.ts' and ev(pg, "document.querySelector('.oc-it.sel em').textContent") == 'deepest', ev(pg, "$('ocQ').textContent"))
+    check('the folders opened by the letters stay open, as in the mockup: another word, then Esc', (key(pg, 'Escape', .1), ev(pg, "(oc.open = new Set(['']), ocSeek(oc.root), ocShow('now'))"), pg.keyboard.type('h299'), key(pg, 'Escape', .1), pg.keyboard.type('bottom'), rest(pg), key(pg, 'Escape', .1), set(opened(pg)))[-1] >= set(['huge'] + ['/'.join(f'l{i}' for i in range(n + 1)) for n in range(10)]), opened(pg))
+    ev(pg, "(oc.open = new Set(['']), ocSeek(oc.by.get('src')), ocShow('now'))"); pg.keyboard.type('deepest'); rest(pg)
     key(pg, 'Backspace', .05); check('Backspace erases a letter', ev(pg, "oc.q") == 'deepes' and is_open(pg))
     key(pg, 'Escape', .1); check('Esc clears the letters first', is_open(pg) and ev(pg, "oc.q === '' && !$('ocQ').textContent")); key(pg, 'Escape', .1); check('the second Esc closes', not is_open(pg))
     key(pg, 'Meta+g', .3); pg.keyboard.type('zzqq'); s = sel(pg); key(pg, 'Enter', .3)
@@ -129,8 +137,10 @@ with browser() as br:
         check(f'{w}×{h}: 72 steps down 300 files: the chosen one is always in the window', all(ok) and sel(pg) == 'huge/h072.ts', [ok, sel(pg)])
         b = ev(pg, THICK); check(f'{w}×{h}: the trunk keeps its width (≤ 16) and its length while it scrolls', a == b and a['1'][0] == 16, [a, b])
         check(f'{w}×{h}: names only for what is seen, none cross', ev(pg, "document.querySelectorAll('.oc-it').length") <= 45 and not crossing(pg), [ev(pg, "document.querySelectorAll('.oc-it').length"), crossing(pg)[:3]])
+        NOISE = "(() => { const f = OC_ROOT.trunk, o = {}; OC_ROOT.trunk = (g, y0, last, yb, dy, lv, t, wx) => { if (lv) o[lv] = [40, 41, 97, 230, 1001].map(d => +wx(y0 + d).toFixed(3)).concat(+(y0 + dy).toFixed(3)); }; try { ocPaint(performance.now()); } finally { OC_ROOT.trunk = f; } return o; })()"; n0 = ev(pg, NOISE)
         s0 = ev(pg, 'oc.scr'); pg.mouse.move(700, 400); pg.mouse.wheel(0, 440); waits(pg, f'oc.scr === {s0} + 440', 'the wheel', 3); rest(pg)
         check(f'{w}×{h}: the wheel scrolls, the choice stays', ev(pg, 'oc.scr') == s0 + 440 and sel(pg) == 'huge/h072.ts', [s0, ev(pg, 'oc.scr')])
+        n1 = ev(pg, NOISE); check(f'{w}×{h}: the bends of the trunk and its rootlets are the same after the wheel', n0 == n1 and len(n0['1']) == 6, [n0, n1])
         pg.mouse.wheel(0, 99999); waits(pg, 'oc.scr === OC_ROOT.max', 'the end', 3); rest(pg); check(f'{w}×{h}: to the last row, in the window', ev(pg, f"(() => {{ const r = {el('README.md')}.getBoundingClientRect(); return r.bottom <= innerHeight - 30; }})()"))
         put(pg, 'huge'); ev(pg, "window.__o = []"); key(pg, 'ArrowLeft', .02)
         check(f'{w}×{h}: the folder of 300 is closed: the rows under it come from below, not out of nothing', ev(pg, "oc.T.get(oc.by.get('src')).y0 > oc.h"), ev(pg, "oc.T.get(oc.by.get('src'))")); rest(pg)
@@ -155,10 +165,82 @@ with browser() as br:
     # ---- themes: the gold in every dark one, the accent in the light ones; the letters are ink there ----
     key(pg, 'Meta+g', .3)
     for i in range(ev(pg, 'THEMES.length')):
-        ev(pg, f"(setTheme({i}), ocFresh(), $('ocIn').focus())"); time.sleep(.25)
+        ev(pg, f"(setTheme({i}), ocFresh(), $('ocIn').focus())"); time.sleep(.25); waits(pg, "!$('ocLabs').getAnimations({ subtree: true }).length", 'the colours have changed', 10)
         r = ev(pg, "(() => { const L = SC().light, y = q => { const e = document.querySelector(q); if (!e) return null; const c = getComputedStyle(e).color.match(/[\\d.]+/g); return .213 * c[0] + .715 * c[1] + .072 * c[2]; }; return { light: !!L, gold: $('oc').style.getPropertyValue('--ocA') === (L ? L.acc.join() : '236,182,112'), ink: [y('.oc-it.sel .oc-nm'), y('.oc-it.dir:not(.on, .sel) .oc-nm'), y('.oc-it:not(.dir, .sel) .oc-nm')], bg: $('oc').style.background.slice(0, 60) }; })()")
         check(f'theme {i + 1}: the gold or the accent, the letters are read on their ground', r['gold'] and all(v is None or (v < 135 if r['light'] else v > 135) for v in r['ink']), r)
     ev(pg, "setTheme(0)"); ev(pg, 'ocClose(true)')
+
+    # ==== «листы» and the switch ====
+    VIEW = "[oc.view.id, lsGet('beacon-tree', ''), [...document.querySelectorAll('#ocNav .on')].map(e => e.textContent).join()]"
+    nav = lambda v: (pg.click(f'#ocNav [data-v={v}]'), rest(pg))
+    both = lambda: ev(pg, '[oc.dir.path, oc.sel.path]')
+    go = lambda *ks: (press(pg, *ks), both())[1]
+    NP = "OC_SHEETS.pl.size === $('ocPl').children.length ? OC_SHEETS.pl.size : -1"
+    key(pg, 'Meta+g', .4); put(pg, 'src/app/components/ui/Card.tsx')
+    check('the switch: two views, «корень» is on, no digits', ev(pg, "[...document.querySelectorAll('#ocNav button')].map(e => e.textContent)") == ['корень', 'листы'] and ev(pg, VIEW) == ['root', '', 'корень'], ev(pg, VIEW))
+    N = ev(pg, "(() => { const h = $('oc').getBoundingClientRect(), r = $('ocNav').getBoundingClientRect(), b = document.querySelector('#ocNav .on'), s = getComputedStyle(b), t = $('ocSay').getBoundingClientRect(); return [(r.left + r.right) / 2 - h.left - h.width / 2, h.bottom - r.bottom, s.fontSize, s.fontWeight, s.lineHeight, s.borderBottomWidth, s.borderBottomColor, s.padding, b.getBoundingClientRect().height, h.right - t.right, h.bottom - t.bottom]; })()")
+    check('the switch stands where the mockup has it, the hint too', abs(N[0]) <= 1 and N[1] == 10 and N[2:8] == ['12.5px', '500', '18px', '2px', 'rgb(236, 182, 112)', '6px 11px'] and N[8] == 32 and N[9:] == [24, 17], N)
+    nav('sheets'); check('a click: «листы», the chosen one stays, its folder is on top; the focus is kept, the choice is written', ev(pg, VIEW) == ['sheets', 'sheets', 'листы'] and both() == ['src/app/components/ui', 'src/app/components/ui/Card.tsx'] and ev(pg, "document.activeElement === $('ocIn')") and ev(pg, NP) == 5, [ev(pg, VIEW), both(), ev(pg, NP)])
+    ev(pg, "(oc.open = new Set(['']))"); nav('root'); check('back to «корень»: the way to the chosen one is open, no paper is left', sel(pg) == 'src/app/components/ui/Card.tsx' and opened(pg) == ['src', 'src/app', 'src/app/components', 'src/app/components/ui'] and ev(pg, "!$('ocPl').childNodes.length && !OC_SHEETS.pl.size && !!document.querySelector('.oc-it.sel')"), [sel(pg), opened(pg)])
+    nav('sheets'); key(pg, '4', .1); check('a digit is a letter here too', ev(pg, "oc.q === '4' && oc.view.id === 'sheets'")); key(pg, 'Escape', .1)
+    check('Esc clears the letters first', is_open(pg)); key(pg, 'Escape', .1); check('the second Esc closes: the sheets are freed', not is_open(pg) and ev(pg, "!$('ocPl').childNodes.length && !OC_SHEETS.pl.size && $('ocC').width === 0"))
+    pg.reload(); ready(pg)
+    if not ev(pg, "$('pal').hidden"): key(pg, 'Escape')
+    open_file(pg, 'src/main.ts'); key(pg, 'Meta+g', .4); rest(pg); check('the choice is kept over a reload', ev(pg, VIEW) == ['sheets', 'sheets', 'листы'] and both() == ['src', 'src/main.ts'], [ev(pg, VIEW), both()])
+    check('«листы»: no «..»', not ev(pg, "[...document.querySelectorAll('.oc-it')].some(e => e.textContent.trim().startsWith('..'))"))
+
+    pg.set_viewport_size({'width': 1728, 'height': 1000}); time.sleep(.3); put(pg, 'src/app/components'); rest(pg)
+    P = ev(pg, "({ W: oc.w, H: oc.h, p: Object.fromEntries([...oc.pos].map(([n, p]) => [n.path, [p.x, p.y, p.o]])), pl: [...OC_SHEETS.pl.values()].map(s => [...s.at, s.h, +s.c.style.zIndex, +s.dark.toFixed(2)]) })")
+    X = round(P['W'] / 2 - 440); Y = round(max(190, min(300, P['H'] * .31)))
+    want = {'': [X + 162, Y - 74, .75], 'src': [X + 104, Y - 24, .75], 'src/app': [X + 46, Y + 26, 1], 'src/app/components': [X + 62, Y + 82, 1], 'src/app/index.ts': [X + 62 + 740 / 3, Y + 82, 1], 'src/app/new.ts': [X + 62 + 740 / 3, Y + 110, 1]}
+    check('names stand by the numbers of the mockup', set(P['p']) == set(want) and all(abs(P['p'][k][i] - v[i]) <= 1 for k, v in want.items() for i in range(3)), P['p'])
+    check('three sheets by the numbers of the mockup, those behind darker', [[round(v, 2) for v in s] for s in P['pl']] == [[X + 76, Y - 130, 260, 0, .26], [X + 18, Y - 80, 260, 1, .13], [X - 40, Y - 30, 260, 2, 0]], P['pl'])
+
+    # the keys
+    put(pg, 'src/server')
+    check('↓ ↑ the next and the one above', [go('ArrowDown'), go('ArrowUp', 'ArrowUp'), go('ArrowUp')] == [['src', 'src/tests'], ['src', 'src/app'], ['src', 'src/app']], both())
+    check('← in the first column does not go up; → goes to the next column, not into the folder', [go('ArrowLeft'), go('ArrowRight'), go('ArrowRight')] == [['src', 'src/app'], ['src', 'src/main.ts'], ['src', 'src/main.ts']], both())
+    check('← back to the folders', go('ArrowDown', 'ArrowLeft') == ['src', 'src/server'], both()); go('ArrowUp')
+    check('Enter: a new sheet on top, its first name', go('Enter') == ['src/app', 'src/app/components'] and ev(pg, NP) == 3, [both(), ev(pg, NP)])
+    check('Backspace takes the sheet away, the folder left is chosen', go('Backspace') == ['src', 'src/app'] and ev(pg, NP) == 2, [both(), ev(pg, NP)])
+    check('Backspace at the project: nothing', [go('Backspace'), go('Backspace')] == [['', 'src'], ['', 'src']] and ev(pg, NP) == 1 and is_open(pg), both())
+    t0 = text(pg); pg.keyboard.type('deepest'); rest(pg); check('letters: the sheet of the file found, the code is untouched', both() == ['src/app/components/ui', 'src/app/components/ui/deepest.ts'] and text(pg) == t0 and ev(pg, NP) == 5, both())
+    key(pg, 'Backspace', .1); check('Backspace with letters takes a letter', ev(pg, 'oc.q') == 'deepes' and both()[0] == 'src/app/components/ui'); key(pg, 'Escape', .1)
+    a = both(); pg.keyboard.type('zzqq'); key(pg, 'Enter', .2); check('no such name: Enter opens nothing', is_open(pg) and 'ничего не найдено' in ev(pg, "$('ocQ').textContent") and ev(pg, 'cur.path') == 'src/main.ts'); key(pg, 'Escape', .1)
+
+    # clicks
+    put(pg, 'src/app/components/ui/Card.tsx'); click(pg, 'src'); check('a click on a level behind: its sheet is on top', both()[0] == 'src' and ev(pg, NP) == 2, both())
+    click(pg, 'src/app'); check('a click on a folder goes in', both() == ['src/app', 'src/app/components'], both())
+    a = both(); h = ev(pg, "(() => { const r = $('oc').getBoundingClientRect(); return [r.left, r.top]; })()"); pg.mouse.click(h[0] + X + 600, h[1] + Y + 200); time.sleep(.1)
+    check('a click on the paper: nothing', is_open(pg) and both() == a); pg.mouse.click(h[0] + X + 300, h[1] + Y + 500); time.sleep(.1); check('a click on the ground round it closes', not is_open(pg))
+    key(pg, 'Meta+g', .4); rest(pg); click(pg, 'src/theme.ts'); check('a click on a file opens it', waits(pg, "cur && cur.path === 'src/theme.ts' && !oc.on", 'theme.ts'))
+    key(pg, 'Meta+g', .4); go('ArrowUp'); key(pg, 'Enter', .3); check('Enter opens a file', waits(pg, "cur && cur.path === 'src/routes.ts' && !oc.on", 'routes.ts'))
+    key(pg, 'Meta+g', .4); check('the open file and the changed one are marked', ev(pg, "document.querySelector('.oc-it.now').ocN.path") == 'src/routes.ts' and waits(pg, "!!document.querySelector('.oc-it.dir u')", 'marks'))
+
+    # a long way, many files, a long name
+    CL = """(() => { const h = $('oc').getBoundingClientRect(), B = [...document.querySelectorAll('.oc-it')].filter(e => +e.style.opacity > .05).map(e => [e.ocN.path, e.getBoundingClientRect()]), r = [];
+      for (const [p, b] of B) { if (b.left < h.left || b.top < h.top || b.right > h.right || b.bottom > h.bottom) r.push('out ' + p); for (const [q, c] of B) if (p < q && b.left < c.right && c.left < b.right && b.top + 1 < c.bottom && c.top + 1 < b.bottom) r.push(p + ' x ' + q); } return r.slice(0, 4); })()"""
+    SEEN = "(() => { const p = oc.pos.get(oc.sel), V = OC_SHEETS; return !!p && p.o > .9 && p.y >= V.Y + 80 && p.y + 22 <= V.Y + 82 + V.Rmax * 28; })()"
+    for w, h in ((1440, 900), (1024, 700)):
+        pg.set_viewport_size({'width': w, 'height': h}); time.sleep(.3); T = f' {w}×{h}'
+        put(pg, '/'.join(f'l{i}' for i in range(10)) + '/bottom.js'); check('«листы», ten folders deep: all the sheets, nothing crosses or leaves the window' + T, ev(pg, NP) == 11 and not ev(pg, CL) and ev(pg, SEEN), [ev(pg, NP), ev(pg, CL)])
+        put(pg, 'huge/h299.ts'); check('«листы», 300 files: the last one is seen, names only for the rows of the sheet' + T, ev(pg, SEEN) and not ev(pg, CL) and ev(pg, "document.querySelectorAll('.oc-it').length <= 3 * OC_SHEETS.Rmax + 8"), ev(pg, CL))
+        ok = [(press(pg, *['ArrowUp'] * 12), ev(pg, SEEN))[1] for _ in range(4)]; check('«листы»: 48 steps up, the chosen one is always seen' + T, all(ok) and sel(pg) == 'huge/h251.ts', [ok, sel(pg)])
+        s0 = ev(pg, 'oc.scr'); pg.mouse.move(w / 2, h / 2); pg.mouse.wheel(0, -300); waits(pg, f'oc.scr === {s0} - 300', 'the wheel', 3); rest(pg); check('«листы»: the wheel scrolls the sheet, the choice stays' + T, ev(pg, 'oc.scr') == s0 - 300 and sel(pg) == 'huge/h251.ts')
+    LONG = 'src/tests/component-with-a-very-long-name-indeed.controller.tsx'; put(pg, LONG); r = ev(pg, f"(() => {{ const e = {el(LONG)}; return [e.textContent, e.querySelector('.oc-nm').title, e.getBoundingClientRect().width, OC_SHEETS.col]; }})()")
+    check('a long name is cut to its column, the extension is whole, all of it in the title', r[0].endswith('….tsx') and r[1] == LONG.split('/')[-1] and r[2] <= r[3] - 28, r)
+    pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.3)
+    for n in ('пыль', 'закат', 'штукатурка', 'оригами'):
+        ev(pg, f"(setTheme(THEMES.findIndex(t => t[0] === '{n}')), ocFresh(), $('ocIn').focus())"); rest(pg)
+        px = ev(pg, "(() => { const s = [...OC_SHEETS.pl.values()].find(s => !s.b), D = s.c.getContext('2d').getImageData(500, 200, 1, 1).data; return [OC_SHEETS.pl.size === $('ocPl').children.length, ...D]; })()")
+        check(f'«{n}»: light paper, the trunk and the branches in the colour of the theme', px[0] and min(px[1:4]) > 175 and px[4] == 255 and ev(pg, "[oc.cols.bark, oc.cols.hair, ...oc.cols.trunk].every(c => c === SC().light.acc.join())"), px)
+        waits(pg, "[...$('ocPl').children].every(c => c.getAnimations().every(a => a.playState === 'finished'))", 'the sheets have come', 10)
+        x, y, w, h = ev(pg, "(() => { const s = [...OC_SHEETS.pl.values()].find(s => !s.b); return [s.at[0] + 40, s.at[1] + 30, OC_SHEETS.w, s.h].map(Math.round); })()")
+        top, r1, r2, ground, under = Y = screen_y(pg, [[x + 60, y + h - 40, 120, 20], [x + w + 15, y + 60, 25, 60], [x + w + 72, y, 25, 60], [x - 90, y + h - 60, 40, 40], [x + 100, y + h + 5, 200, 3]])
+        check(f'«{n}»: on the screen the sheet is lighter than the ground, a shadow at its edge, those behind darker', top - ground > 2 and ground - under > 12 and top - r1 > 10 and r1 - r2 > 8, Y)
+    ev(pg, 'setTheme(0)'); ev(pg, 'ocClose(true)')
+    ev(pg, "edFull = true"); key(pg, 'Meta+g', .3); rest(pg); key(pg, 'Enter', 0); check('«листы», the code over the whole window: at once in its place', ev(pg, "[...OC_SHEETS.pl.values()].every(s => s.at[0] === s.to[0] && s.at[1] === s.to[1])")); ev(pg, "(ocClose(true), edFull = false, kick())")
+    ev(pg, "lsSet('beacon-tree', 'root')")
 
     # ---- reduced motion ----
     pg.emulate_media(reduced_motion='reduce'); pg.reload(); ready(pg)

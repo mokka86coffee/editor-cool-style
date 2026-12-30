@@ -1,4 +1,4 @@
-# The price of the tree of files (js/tools/octo.js, octo-root.js), in counts, not in time: what is built and drawn for one action of the owner.
+# The price of the tree of files (js/tools/octo.js, octo-root.js, octo-sheets.js), in counts, not in time: what is built and drawn for one action of the owner.
 # One show per opening, no gitchanges; the same marks or the same list: nothing; at rest no frame at all; closed: nothing; names only for what is seen;
 # a letter: one show; an arrow: the list is not built again, two names are written; the wheel: once a frame.
 #   python3 .claude/tests/octo_cost.py      (OCTO_SRC=<folder>: another copy of the sources)
@@ -42,6 +42,18 @@ with browser() as br:
     check('20 turns of the wheel in one frame: one show, all of the way', r == [0, 1, 200], r)
     ms = ev(pg, "(() => { const t = []; for (let i = 0; i < 40; i++) { const a = performance.now(); ocPaint(a); t.push(performance.now() - a); } return t.sort((a, b) => a - b)[20]; })()"); print(f'  a picture of the root with 3000 rows open: {ms:.2f} ms (the median)')
     ms = ev(pg, "(() => { const t = []; for (let i = 0; i < 20; i++) { oc.list = []; const a = performance.now(); ocIndex(); t.push(performance.now() - a); } return t.sort((a, b) => a - b)[10]; })()"); print(f'  the index of 3006 files: {ms:.2f} ms (the median)')
+
+    # ---- «листы»: the paper is drawn once ----
+    ev(pg, "(() => { window.DRAWN = 0; const f = ocSheet; ocSheet = (...a) => { DRAWN++; return f(...a); }; ocPick('sheets'); ocSeek(oc.by.get('src/app/a.ts')); ocShow(); })()"); rest(pg); time.sleep(.6); n = ev(pg, 'DRAWN')
+    key(pg, 'ArrowDown', .1); key(pg, 'Backspace', .1); rest(pg); n = ev(pg, 'DRAWN'); s = shows(pg)
+    for k in ('ArrowRight', 'ArrowDown', 'ArrowUp', 'ArrowLeft'): key(pg, k, .05)
+    rest(pg); check('«листы»: an arrow is one show and draws no paper', shows(pg) == s + 4 and ev(pg, 'DRAWN') == n, [shows(pg) - s, ev(pg, 'DRAWN') - n])
+    ev(pg, "(ocSeek(oc.by.get('src/app')), ocShow())"); rest(pg); n = ev(pg, 'DRAWN'); key(pg, 'Enter', .1); rest(pg); check('«листы»: going in draws one sheet', ev(pg, 'DRAWN') == n + 1, ev(pg, 'DRAWN') - n)
+    ev(pg, '__fr = {}'); dr = ev(pg, 'oc.draws'); time.sleep(2); check('«листы» at rest, 2 s: no frame, no picture', not ev(pg, '__fr').get('ocFrame') and ev(pg, 'oc.draws') == dr, ev(pg, '__fr'))
+    check('«листы»: no filter, no mask, no layer kept', ev(pg, "[...document.querySelectorAll('.oc-plate, #ocPl')].every(e => { const s = getComputedStyle(e); return s.filter === 'none' && s.maskImage === 'none' && s.willChange === 'auto'; })"))
+    print('  the paper of', ev(pg, 'OC_SHEETS.pl.size'), 'sheets,', ev(pg, "([...$('ocPl').children].reduce((a, c) => a + c.width * c.height * 4, 0) / 1048576).toFixed(1)"), 'MB')
+    ev(pg, "window.KEPT = [...$('ocPl').children, ocCv]; ocClose(true)"); check('«листы» closed: every canvas is 0×0', ev(pg, "KEPT.length > 2 && KEPT.every(c => !c.width && !c.height) && !$('ocPl').childNodes.length && !OC_SHEETS.pl.size"))
+    ev(pg, "(ocOpen(), 0)"); rest(pg); ev(pg, "ocPick('root')"); rest(pg)
 
     # ---- a new list under the open tree; the letters typed before the answer ----
     ev(pg, 'ocClose(true)'); ev(pg, "(() => { const f = window.call; window.gate = null; window.call = function (op, ...a) { const r = f.call(this, op, ...a); return op === 'tree' ? new Promise(ok => window.gate = ok).then(() => r) : r; }; })()"); GATE = "(() => { const g = window.gate; window.gate = null; if (g) g(); })()"

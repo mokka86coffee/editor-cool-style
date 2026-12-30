@@ -45,8 +45,9 @@ with browser() as br:
     ev(a, 'setTheme(5)'); until(lambda: kept().get('beacon-theme') == '"уголь"')
     ev(b, 'setFont(4)'); check('the font from a stale page does not take the theme back', until(lambda: kept().get('beacon-font') == '4') and kept().get('beacon-theme') == '"уголь"', kept())
     ev(b, '(setSyn(1), setSize(2), sndToggle())'); check('quick changes all arrive', until(lambda: (kept().get('beacon-syn'), kept().get('beacon-size'), kept().get('beacon-snd')) == ('1', '2', '0')), kept())
+    ev(b, "ocPick('sheets')"); check('the view of the tree of folders too', until(lambda: kept().get('beacon-tree') == '"sheets"'), kept())
     ev(b, 'pomoToggle()'); check('the focus too', until(lambda: 't0' in kept().get('beacon-pomo', '')), kept())
-    a.reload(); check('back on the first port: all of it', waits(a, "themeI === 5 && fi === 4 && synI === 1 && szI === 2 && !sndOn && !!pomo && " + IDLE, 'the settings', 30), ev(a, '[themeI, fi, synI, szI, sndOn, pomo]'))
+    a.reload(); check('back on the first port: all of it', waits(a, "lsGet('beacon-tree', '') === 'sheets' && themeI === 5 && fi === 4 && synI === 1 && szI === 2 && !sndOn && !!pomo && " + IDLE, 'the settings', 30), ev(a, '[themeI, fi, synI, szI, sndOn, pomo]'))
 
     # the page is loaded again before the change has left it: the change is kept, not taken back by the file
     ev(a, "(WebSocket.prototype.send = () => {}, setTheme(7), location.reload())"); check('a change and a reload at once: the change stays', waits(a, "themeI === 7 && " + IDLE, 'the change', 30) and until(lambda: kept().get('beacon-theme') == '"океан"'), (ev(a, 'themeI'), kept().get('beacon-theme')))

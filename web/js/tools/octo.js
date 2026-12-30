@@ -1,13 +1,16 @@
 'use strict';
 // ---- the tree of folders and files: Cmd/Ctrl+G, over the dimmed code; Cmd/Ctrl+P (palette.js) stays as it is ----
 // Data: `tree`/`fileList` of palette.js (asked again on every opening, by treeLoad), statuses from the radar's rd.chg (scene/radar.js).
-// Here: the state, the keys, the letters, the names on the screen and the motion. How it looks and where the keys lead is a view: OC_ROOT (octo-root.js).
-// A view may also have: plates() after every lay(), slide(k) in every frame of a motion (true: one more frame), free() at the closing.
+// Here: the state, the keys, the letters, the names on the screen and the motion. How it looks and where the keys lead is a view: OC_ROOT (octo-root.js), OC_SHEETS (octo-sheets.js);
+// #ocNav changes it (ocPick), the choice is kept in beacon-tree.
+// A view may also have: plates() after every lay(), slide(k) in every frame of a motion (true: one more frame), free() at the closing and when the other view comes,
+// paper(x, y): the point is on something of the view, a click there does not close.
 // What a view reads and moves: oc.w, oc.h the size; oc.sel the chosen node, oc.dir its folder; oc.open the paths of the open folders ('' the project);
 // oc.scr the scroll; oc.keep bring the chosen into the window; oc.pos node → { x, y, o } now. A node: { name, path, dir, kids, up, lv, low }, the project has lv -1 and up null.
 // One canvas (the root and its branches) and a name in DOM only for what is seen. At rest there are no frames: ocShow starts the motion, ocPaint stops it by itself.
 // Closed = no work: #oc hidden, no names, the canvas 0×0, ocTick returns at once, no frame, no timer.
-const OC_GOLD = '236,182,112';                                                              // the gold of the mockup: here for the canvas, --ocA for css, nowhere else
+const OC_GOLD = '236,182,112';                                                              // the gold of the mockup: here for the canvas, --ocA for css, nowhere else; the bark and the lights are made of it (ocTone)
+const OC_VIEWS = { root: OC_ROOT, sheets: OC_SHEETS };
 const oc = { on: false, view: OC_ROOT, root: null, by: new Map(), all: [], list: null, dir: null, sel: null, open: new Set(['']), scr: 0, keep: false, pos: new Map(), w: 0, h: 0,
   q: '', miss: false, want: '', st: new Map(), inn: new Set(), chgRef: null, th: -1, sig: '', cols: null,
   // els: node → its element and what is written in it; T: node → from where to where it goes; spot: the light of the chosen one, it catches up; shows, draws: counts for the tests
@@ -37,12 +40,14 @@ function ocIndex() {
 function ocSeek(n) { oc.sel = n; oc.dir = n.up || oc.root; for (let q = n.up; q; q = q.up) oc.open.add(q.path); oc.keep = true; }   // choose it and open the way to it
 
 // ---- statuses and colours: read again only when the radar's list or the theme is another one (an O(1) check) ----
+const ocTone = (c, m, w) => c.split(',').map(v => Math.min(255, Math.round(v * m + 255 * w))).join();   // a colour darker by m, w of white added
 function ocMarks() {
   oc.chgRef = rd.chg; oc.th = themeI; oc.st = new Map(); oc.inn = new Set();
   for (const f of rd.chg) if ((f.st === 'M' || f.st === 'A') && oc.by.has(f.path)) { oc.st.set(f.path, f.st); for (let q = oc.by.get(f.path).up; q.up; q = q.up) oc.inn.add(q.path); }   // deleted files are not in the tree
   // on the light ground: the accent for the gold, ink for the rest; an added light is not seen there, so it is a plain one, weaker
-  const L = SC().light, ink = c => L ? ltText(c.split(',').map(Number)).join() : c, gold = L ? L.acc.join() : OC_GOLD;
-  oc.cols = { gold, lit: L ? gold : '240,190,122', core: L ? gold : '255,236,206', wire: L ? L.oc.file : '134,116,92', now: L ? L.oc.up : '255,255,255',
+  const L = SC().light, ink = c => L ? ltText(c.split(',').map(Number)).join() : c, gold = L ? L.acc.join() : OC_GOLD, tone = (m, w) => L ? gold : ocTone(gold, m, w);
+  oc.cols = { gold, lit: tone(.926, .084), core: tone(.35, .676), wire: L ? L.oc.file : tone(.333, .217),
+    bark: tone(.745, 0), hair: tone(.78, .086), trunk: [tone(.89, .086), tone(.675, 0), tone(.525, 0), tone(.47, 0)], shine: L ? ocTone(gold, .5, .5) : tone(.537, .503), now: L ? L.oc.up : '255,255,255',
     js: ink('240,208,110'), ts: ink('111,182,255'), file: L ? L.oc.file : '190,204,212', glow: L ? .35 : 1, mix: L ? 'source-over' : 'lighter' };
   $('oc').style.setProperty('--ocA', gold); $('oc').style.background = oc.view.dim();
 }
@@ -118,10 +123,18 @@ function ocDot(g, n, x, y, o) {
 }
 
 // ---- open, close, keys ----
+// the other view: what is chosen stays, its folder is the sheet on top, the way to it is open in «корень»; the names appear in their places
+function ocNavOn() { for (const b of $('ocNav').children) b.classList.toggle('on', b.dataset.v === oc.view.id); }
+function ocPick(id) {
+  if (!OC_VIEWS[id] || oc.view.id === id) return;
+  if (oc.view.free) oc.view.free(); oc.view = OC_VIEWS[id]; lsSet('beacon-tree', id); ocNavOn(); if (!oc.on) return;
+  for (const n of [...oc.els.keys()]) ocDrop(n); oc.T.clear(); oc.spot = null; oc.scr = 0; $('oc').style.background = oc.view.dim(); ocSeek(oc.sel); ocShow('first');
+}
 function ocSize() { const r = $('oc').getBoundingClientRect(); oc.w = r.width; oc.h = r.height; }
 function ocOpen() {
   if (toolStop(false, true)) return;                                                       // offline, away, under the session card
   palette(false); if (pkOn()) peekClose(); pvClose(false);                                  // the variables of a script would take the arrows, Enter and Esc
+  oc.view = OC_VIEWS[lsGet('beacon-tree', 'root')] || OC_ROOT; ocNavOn();                  // read here: store.js is loaded later than this file
   oc.on = true; oc.q = ''; oc.miss = false; $('oc').hidden = false; document.documentElement.classList.add('oc-open');
   ocSize(); ocIndex(); ocMarks(); ocSeek(cur && oc.by.get(cur.path) || oc.root); ocShow('first');
   if (cur && !oc.by.has(cur.path)) oc.want = cur.path;                                      // the list has not come yet
@@ -141,7 +154,10 @@ function ocEnter() { if (oc.miss) return; oc.keep = true; ocAct(oc.sel); }
 function ocStep(dx, dy) { oc.q = ''; oc.miss = false; oc.keep = true; oc.view.step(dx, dy); ocShow(); }
 function ocBack() { oc.keep = true; oc.view.back(); ocShow(); }
 $('oc').addEventListener('mousedown', e => { if (e.target !== $('ocIn')) e.preventDefault(); });   // the focus stays in the box: letters keep coming
-$('oc').addEventListener('click', e => { const l = e.target.closest('.oc-it'); if (!l) ocClose(true); else if (l.ocN.up || oc.view.plates) ocAct(l.ocN); });   // the empty ground closes; the project's name does nothing in «корень»
+$('oc').addEventListener('click', e => {
+  if (e.target.closest('#ocNav')) { const b = e.target.closest('button'); if (b) ocPick(b.dataset.v); return; }
+  const l = e.target.closest('.oc-it'), r = $('oc').getBoundingClientRect(); if (!l) { if (!oc.view.paper || !oc.view.paper(e.clientX - r.left, e.clientY - r.top)) ocClose(true); } else if (l.ocN.up || oc.view.plates) ocAct(l.ocN);
+});   // the empty ground closes; the project's name does nothing in «корень»
 $('oc').addEventListener('wheel', e => {                                                    // once a frame at most, without a motion
   oc.scr = ocCl(0, oc.view.max || 0, oc.scr + e.deltaY); oc.whl = true; if (!oc.raf) oc.raf = requestAnimationFrame(ocFrame);
 }, { passive: true });
