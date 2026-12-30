@@ -1,85 +1,58 @@
-# The price of the octopus (js/tools/octo.js), in counts, not in time: what is built and drawn for one action of the owner.
-# Р36: one opening = one level built, no gitchanges; a new list or new marks rebuild only a level they change; a resize builds once.
-# Р39: 25 moves of the mouse in one frame = one search and one picture at most, the geometry is not read; the keys go on from the hovered item.
-# Р40: the letters are compared with the names once per letter, not per picture; the points of the rays go to one buffer.
-#   python3 .claude/tests/octo_cost.py
+# The price of the tree of files (js/tools/octo.js, octo-root.js), in counts, not in time: what is built and drawn for one action of the owner.
+# One show per opening, no gitchanges; the same marks or the same list: nothing; at rest no frame at all; closed: nothing; names only for what is seen;
+# a letter: one show; an arrow: the list is not built again, two names are written; the wheel: once a frame.
+#   python3 .claude/tests/octo_cost.py      (OCTO_SRC=<folder>: another copy of the sources)
 from beacon_test import *
 
 def files():
-    f = {'README.md': '# r\n', 'src/main.ts': 'x\n', 'src/routes.ts': 'x\n', 'src/theme.ts': 'x\n', 'src/app/a.ts': 'x\n', 'src/server/b.ts': 'x\n', 'lib/z.ts': 'x\n'}
-    for i in range(120): f[f'huge/h{i:03d}.ts'] = 'x\n'
+    f = {'README.md': '# r\n', 'src/main.ts': 'x\n', 'src/routes.ts': 'x\n', 'src/theme.ts': 'x\n', 'src/app/a.ts': 'x\n', 'lib/z.ts': 'x\n'}
+    for d in range(30):
+        for i in range(100): f[f'big/d{d:02d}/f{i:03d}.ts'] = 'x\n'
     return f
-def wrap(pg, name):   # counts the calls of a global function of the page: window.n_<name>
-    ev(pg, f"(() => {{ const f = window.{name}; window.n_{name} = 0; window.{name} = function (...a) {{ window.n_{name}++; return f.apply(this, a); }}; }})()")
-def zero(pg, *names): ev(pg, ';'.join(f'window.n_{n} = 0' for n in names))
-def n(pg, name): return ev(pg, f'window.n_{name}')
 def frames(pg, k=4): ev(pg, f"(async () => {{ for (let i = 0; i < {k}; i++) await new Promise(requestAnimationFrame); }})()")   # a headless page may stand for seconds: wait for frames, not for time
-def fresh(pg, d): ev(pg, f"ocGo({d!r})"); time.sleep(.6); frames(pg)          # a level, grown
+def rest(pg): waits(pg, '!oc.raf', 'the end of the motion', 15)
+def shows(pg): return ev(pg, 'oc.shows')
 
-BIN = build(os.environ.get('OCTO_SRC') or REPO)                              # OCTO_SRC: another copy of the sources, to see the counts «before»
+BIN = build(os.environ.get('OCTO_SRC') or REPO)
 with browser() as br:
     d = project(files(), git=True); open(os.path.join(d, 'src/main.ts'), 'a').write('// changed\n')
-    srv = start(BIN, d, home=tempfile.mkdtemp(prefix='home-', dir=TMP)); pg = page(br, srv.url); ready(pg)
+    srv = start(BIN, d, home=tempfile.mkdtemp(prefix='home-', dir=TMP))
+    pg = page(br, srv.url, init="window.__fr = {}; { const f = window.requestAnimationFrame; window.requestAnimationFrame = c => { __fr[c.name] = (__fr[c.name] || 0) + 1; return f.call(window, c); }; }"); ready(pg)
     if not ev(pg, "$('pal').hidden"): key(pg, 'Escape')
     open_file(pg, 'src/main.ts'); waits(pg, "rd.chg.length === 1", 'radar'); time.sleep(1)
+    ev(pg, "(() => { const f = window.call; window.asked = []; window.call = function (op, ...a) { window.asked.push(op); return f.call(this, op, ...a); }; })()")
 
-    # ---- Р36: one level per opening ----
-    wrap(pg, 'ocLevel'); ev(pg, "(() => { const f = window.call; window.asked = []; window.call = function (op, ...a) { window.asked.push(op); return f.call(this, op, ...a); }; })()")
-    key(pg, 'Meta+g', 1.5); frames(pg); a = ev(pg, 'window.asked')
-    check('an opening on an unchanged folder builds the level once', n(pg, 'ocLevel') == 1, [n(pg, 'ocLevel')])
+    s = shows(pg) or 0; key(pg, 'Meta+g', 1.5); rest(pg); a = ev(pg, 'window.asked')
+    check('an opening shows the tree once', shows(pg) == s + 1, [s, shows(pg)])
     check('an opening asks the tree and no gitchanges', 'tree' in a and 'gitchanges' not in a, a)
-    zero(pg, 'ocLevel'); ev(pg, "rd.chg = rd.chg.map(f => ({ ...f }))"); frames(pg)
-    check('the same marks in a new array: no build', n(pg, 'ocLevel') == 0, [n(pg, 'ocLevel')])
-    ev(pg, "rd.chg = [...rd.chg, { path: 'lib/z.ts', st: 'M' }]"); frames(pg)
-    check('a mark in another folder: no build, but it is known', n(pg, 'ocLevel') == 0 and ev(pg, "oc.st.get('lib/z.ts') === 'M'"), [n(pg, 'ocLevel')])
-    ev(pg, "rd.chg = [...rd.chg, { path: 'src/routes.ts', st: 'M' }]"); frames(pg)
-    check('a mark on this level: one build, the dot is there', n(pg, 'ocLevel') == 1 and ev(pg, "document.querySelectorAll('#ocLabs .oc-dot').length") == 2, [n(pg, 'ocLevel')])
-    key(pg, 'Escape', .3); open(os.path.join(d, 'src/zeta.ts'), 'w').write('x\n'); key(pg, 'Meta+g', 1.5)
-    check('a new file on the disk is on the level after an opening', ev(pg, "oc.items.some(it => it.name === 'zeta.ts')"), ev(pg, 'oc.items.map(it => it.name)'))
-    frames(pg); zero(pg, 'ocLevel'); pg.set_viewport_size({'width': 1300, 'height': 820}); time.sleep(.3); frames(pg)
-    check('a new window size: built again, at the new size', 1 <= n(pg, 'ocLevel') <= 2 and ev(pg, "oc.w === $('oc').clientWidth && oc.h === $('oc').clientHeight"), [n(pg, 'ocLevel')])
-    print('  #oc in', ev(pg, "(() => { const p = $('oc').offsetParent, r = $('oc').getBoundingClientRect(); return [p.id || p.tagName, r.left, r.top, r.width, r.height, innerWidth, innerHeight]; })()"))
+    s = shows(pg); ev(pg, "rd.chg = rd.chg.map(f => ({ ...f }))"); frames(pg); check('the same marks in a new array: nothing', shows(pg) == s, shows(pg) - s)
+    ev(pg, "setFiles([...fileList])"); ev(pg, 'ocRenew()'); check('the same list in a new array: the nodes stay, nothing is shown', shows(pg) == s and ev(pg, 'oc.list === fileList'), shows(pg) - s)
+    ev(pg, "rd.chg = [...rd.chg, { path: 'src/routes.ts', st: 'M' }]"); frames(pg); check('a new mark: one show, the dot is there', shows(pg) == s + 1 and ev(pg, "document.querySelectorAll('.oc-it:not(.dir) u').length") == 2, shows(pg) - s)
+    rest(pg); ev(pg, '__fr = {}'); dr = ev(pg, 'oc.draws'); time.sleep(2); f = ev(pg, '__fr')
+    check('open and at rest, 2 s: not one frame of the tree, not one picture; the scene goes on', not f.get('ocFrame') and ev(pg, 'oc.draws') == dr and (f.get('frame') or 0) > 5, [f, ev(pg, 'oc.draws') - dr])
+    check('at rest no layer is kept for a motion', ev(pg, "!$('ocLabs').classList.contains('mv') && getComputedStyle(document.querySelector('.oc-it')).willChange === 'auto' && getComputedStyle($('ocC')).willChange === 'auto'"))
 
-    # ---- Р39: the mouse, once a frame ----
-    fresh(pg, 'src'); ev(pg, "(() => { window.rects = 0; $('oc').getBoundingClientRect = function () { window.rects++; return Element.prototype.getBoundingClientRect.call(this); }; })()")
-    MOVES = """(() => { const w = innerWidth, h = innerHeight, at = [...document.querySelectorAll('#ocLabs .oc-lab')].map(l => [l, l.getBoundingClientRect()]), d0 = oc.draws; window.rects = 0;
-      for (let i = 0; i < 5; i++) $('oc').dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 5 + i, clientY: 5 }));
-      for (let i = 0; i < 20; i++) { const [l, r] = at[i % at.length]; l.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: r.left + 3, clientY: r.top + 3 })); }
-      return [oc.draws - d0, window.rects, 19 % at.length]; })()"""
-    r = ev(pg, MOVES); check('25 moves in one frame: no picture outside the frame, #oc is not measured', r[:2] == [0, 0], r)
-    frames(pg, 2); check('the frame takes the last of them', ev(pg, 'oc.sel') == r[2] and ev(pg, "[...document.querySelectorAll('#ocLabs .oc-lab')].map((l, i) => l.classList.contains('sel') ? i : -1).filter(i => i >= 0)") == [r[2]], [ev(pg, 'oc.sel'), r[2]])
-    e = ev(pg, "(() => { const it = oc.items[0], g = it.g, k = 8, P = Array.isArray(g[0]) ? g[k] : [g[2 * k], g[2 * k + 1]]; $('oc').dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: oc.cx + P[0], clientY: oc.cy + P[1] })); return $('oc').dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: oc.cx + P[0] + 1, clientY: oc.cy + P[1] })); })()")
-    frames(pg, 2); check('near a ray, off the label: its item', ev(pg, 'oc.sel') == 0, ev(pg, 'oc.sel'))
-    s = ev(pg, "(() => { const i = oc.items.findIndex(it => it.name === 'routes.ts'), l = document.querySelectorAll('#ocLabs .oc-lab')[i]; l.dispatchEvent(new MouseEvent('mousemove', { bubbles: true })); $('ocIn').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); return oc.items[oc.sel].name; })()")
-    frames(pg, 2); check('a move and an arrow in one frame: the arrow goes on from the hovered item and stays', s == 'theme.ts' and ev(pg, 'oc.items[oc.sel].name') == s, [s, ev(pg, 'oc.items[oc.sel].name')])
-    wrap(pg, 'ocMark'); wrap(pg, 'ocDraw'); r = ev(pg, "(() => { window.n_ocMark = window.n_ocDraw = 0; ocUp(); return [n_ocMark, n_ocDraw, oc.dir, oc.items[oc.sel].name]; })()")
-    check('going up marks and draws once, the folder we came from is selected', r == [1, 1, '', 'src'], r)
-    ev(pg, "edFull = true"); frames(pg, 3); fr = ev(pg, "(() => { const l = document.querySelectorAll('#ocLabs .oc-lab')[0]; window.n_ocDraw = 0; for (let i = 0; i < 5; i++) l.dispatchEvent(new MouseEvent('mousemove', { bubbles: true })); return [running, oc.sel]; })()")
-    frames(pg, 3); check('the scene stands: the mouse still selects, one picture', fr[0] is False and ev(pg, 'oc.sel') == 0 and n(pg, 'ocDraw') == 1, [fr, ev(pg, 'oc.sel'), n(pg, 'ocDraw')])
-    ev(pg, "edFull = false; kick()"); frames(pg)
+    # ---- 3000 rows open ----
+    ev(pg, "(() => { for (const n of oc.all) if (n.dir) oc.open.add(n.path); ocSeek(oc.by.get('big/d10/f050.ts')); ocShow(); })()"); m = ev(pg, "document.querySelectorAll('.oc-it').length"); rest(pg)
+    check('3000 rows open: names only for what is seen', ev(pg, 'OC_ROOT.rows.length') > 3000 and m <= 80 and ev(pg, "document.querySelectorAll('.oc-it').length") <= 50, [m, ev(pg, "document.querySelectorAll('.oc-it').length")])
+    ev(pg, """(() => { window.R0 = OC_ROOT.rows; window.wr = 0; new MutationObserver(l => { for (const m of l) if (m.attributeName === 'class' && m.target.classList.contains('oc-it')) wr++; }).observe($('ocLabs'), { subtree: true, attributes: true, attributeFilter: ['class'] }); })()""")
+    s = shows(pg); key(pg, 'ArrowDown', .1); rest(pg); check('an arrow: one show, the list is not built again, two names get another class', shows(pg) == s + 1 and ev(pg, 'OC_ROOT.rows === R0') and ev(pg, 'wr') == 2, [shows(pg) - s, ev(pg, 'wr')])
+    s = shows(pg); pg.keyboard.type('f'); check('a letter: one show', shows(pg) == s + 1, shows(pg) - s); key(pg, 'Escape'); rest(pg)
+    r = ev(pg, "(async () => { const s = oc.shows, y = oc.scr; for (let i = 0; i < 20; i++) $('oc').dispatchEvent(new WheelEvent('wheel', { deltaY: 10, bubbles: true })); const a = oc.shows - s; for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); return [a, oc.shows - s, oc.scr - y]; })()")
+    check('20 turns of the wheel in one frame: one show, all of the way', r == [0, 1, 200], r)
+    ms = ev(pg, "(() => { const t = []; for (let i = 0; i < 40; i++) { const a = performance.now(); ocPaint(a); t.push(performance.now() - a); } return t.sort((a, b) => a - b)[20]; })()"); print(f'  a picture of the root with 3000 rows open: {ms:.2f} ms (the median)')
+    ms = ev(pg, "(() => { const t = []; for (let i = 0; i < 20; i++) { oc.list = []; const a = performance.now(); ocIndex(); t.push(performance.now() - a); } return t.sort((a, b) => a - b)[10]; })()"); print(f'  the index of 3006 files: {ms:.2f} ms (the median)')
 
-    # ---- Р40: the picture ----
-    fresh(pg, 'huge'); ev(pg, "(() => { const f = String.prototype.includes; window.cmps = 0; String.prototype.includes = function (q, ...a) { if (q === '7' && oc.q === q) window.cmps++; return f.call(this, q, ...a); }; })()")
-    pg.keyboard.type('7'); c0 = ev(pg, 'window.cmps'); d0 = ev(pg, 'oc.draws'); waits(pg, f'oc.draws >= {d0} + 8', 'pictures', 20); c1 = ev(pg, 'window.cmps')
-    check('a letter over a group of 120: compared once, then 8 pictures without a comparison', 0 < c0 <= 121 and c1 == c0, [c0, c1])
-    check('the group is lit, «7» is shown', ev(pg, "oc.items.filter(ocHit).length") == 1 and '7' in ev(pg, "$('ocQ').textContent"))
-    key(pg, 'Enter', .5); check('Enter opens the match in the group, not its first file', waits(pg, "cur && cur.path === 'huge/h007.ts' && !oc.on", 'h007'), ev(pg, 'cur && cur.path'))
-    key(pg, 'Meta+g', .5); fresh(pg, 'src'); frames(pg)
-    check('the points of a ray: one shared buffer', ev(pg, "!Array.isArray(ocGeom(oc.items[0], 0, 0, 1)) && oc.items.every(it => it.g instanceof Float64Array)"))
+    # ---- a new list under the open tree; the letters typed before the answer ----
+    ev(pg, 'ocClose(true)'); ev(pg, "(() => { const f = window.call; window.gate = null; window.call = function (op, ...a) { const r = f.call(this, op, ...a); return op === 'tree' ? new Promise(ok => window.gate = ok).then(() => r) : r; }; })()"); GATE = "(() => { const g = window.gate; window.gate = null; if (g) g(); })()"
+    os.rename(os.path.join(d, 'lib/z.ts'), os.path.join(d, 'lib/qqw.ts')); ev(pg, 'ocOpen()'); pg.keyboard.type('qqw'); b0 = ev(pg, "$('ocQ').textContent")
+    ev(pg, GATE); waits(pg, "fileList.includes('lib/qqw.ts')", 'the new list'); time.sleep(.2)
+    check('letters typed before the answer: the new file is found when the list comes', 'ничего не найдено' in b0 and ev(pg, 'oc.sel.path') == 'lib/qqw.ts' and not ev(pg, 'oc.miss'), [b0, ev(pg, 'oc.sel.path')])
+    s = ev(pg, "(ocLetters(''), oc.sel.path)"); ev(pg, "setFiles(fileList.filter(p => p !== 'lib/qqw.ts' && p !== 'lib/z.ts')); ocRenew()"); rest(pg)
+    check('the chosen file and its folder are gone: the nearest one above is chosen, no name is left', s == 'lib/qqw.ts' and ev(pg, 'oc.sel.path') == '' and not ev(pg, "[...document.querySelectorAll('.oc-it')].some(e => /lib|qqw/i.test(e.textContent))"), ev(pg, 'oc.sel.path'))
 
-    # ---- the hint under the letters comes from the whole project: a new list renews it on an unchanged level ----
-    ev(pg, "(() => { const f = window.call; window.gate = null; window.call = function (op, ...a) { const r = f.call(this, op, ...a); return op === 'tree' ? new Promise(ok => window.gate = ok).then(() => r) : r; }; })()")
-    if ev(pg, 'oc.on'): ev(pg, 'ocClose(true)')
-    open_file(pg, 'src/main.ts'); GATE = "(() => { const g = window.gate; window.gate = null; if (g) g(); })()"
-    if ev(pg, '!!window.gate'): ev(pg, GATE); time.sleep(.5)                 # the palette asked the tree too
-    os.rename(os.path.join(d, 'lib/z.ts'), os.path.join(d, 'lib/qqw.ts'))
-    ev(pg, 'ocOpen()'); pg.keyboard.type('qqw'); b0 = [ev(pg, 'oc.best'), ev(pg, "$('ocQ').textContent")]
-    zero(pg, 'ocLevel'); ev(pg, GATE); waits(pg, "fileList.includes('lib/qqw.ts')", 'the new list'); time.sleep(.2)
-    check('letters typed before the tree answer: the new file is found, the level not rebuilt', b0[0] == '' and 'ничего не найдено' in b0[1] and ev(pg, 'oc.best') == 'lib/qqw.ts' and 'lib/qqw.ts' in ev(pg, "$('ocQ').textContent") and n(pg, 'ocLevel') == 0, [b0, ev(pg, 'oc.best'), n(pg, 'ocLevel')])
-    ev(pg, 'ocClose(true)'); ev(pg, "setFiles([...new Set([...fileList, 'lib/qqw.ts'])])"); os.remove(os.path.join(d, 'lib/qqw.ts'))
-    ev(pg, 'ocOpen()'); pg.keyboard.type('qqw'); b0 = ev(pg, 'oc.best')
-    ev(pg, GATE); waits(pg, "!fileList.includes('lib/qqw.ts')", 'the new list'); time.sleep(.2)
-    check('a deleted file is no longer offered to Enter', b0 == 'lib/qqw.ts' and ev(pg, 'oc.best') == '' and 'ничего не найдено' in ev(pg, "$('ocQ').textContent"), [b0, ev(pg, 'oc.best')])
-    ev(pg, 'ocClose(true)')
+    # ---- closed ----
+    ev(pg, 'ocClose(true)'); ev(pg, '__fr = {}'); dr = ev(pg, 'oc.draws'); time.sleep(1.5)
+    check('closed: no names, the canvas 0×0, no frame, no picture', ev(pg, "!$('ocLabs').childNodes.length && $('ocC').width === 0 && $('ocC').height === 0 && !oc.raf && oc.pos.size === 0") and not ev(pg, '__fr').get('ocFrame') and ev(pg, 'oc.draws') == dr, ev(pg, '__fr'))
     check('no page errors', not pg.errs, pg.errs); pg.context.close(); stop(srv)
 done('octo_cost')

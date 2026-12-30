@@ -2,8 +2,8 @@
 #   S=<scratchpad>; BEACON_PW=1 BEACON_QUIET=1 $S/pwvenv/bin/python .claude/tests/meter/fifth.py [--only save,octo,nums] [--sec 4]
 #   METER_SRC=<another copy of the sources>: the same counters «before» (what an older revision lacks reads as 0 or «нет»)
 #   save   Cmd+S on a file of 304 and of 3000 lines: messages to the server by command and their bytes, against the bytes of the text
-#   octo   the octopus (tools/octo.js): an opening, 2 s of it standing open, 25 real moves of the mouse, 25 moves inside one frame, a letter over
-#          a folder of 120 files: levels built (ocLevel), pictures (ocDraw), sizes read (getBoundingClientRect / client* / offset* by file:line)
+#   octo   the tree of files (tools/octo.js): an opening, 2 s of it standing open, an arrow, a letter, the wheel in a folder of 120 files:
+#          shows (ocShow), pictures (ocPaint), sizes read (getBoundingClientRect / client* / offset* by file:line)
 #   nums   the line numbers (#nums, editor/view.js): what a character, Enter, ArrowDown, the wheel write there (records of a MutationObserver),
 #          writes of --gut on <html>, lines put into #hl; a change of tab between files of 99 / 304 / 3000 lines; Enter at 999 lines
 # Counted without fixed pauses where the page can tell (frames, a silent socket); a stretch of --sec seconds only where the count is «per frame».
@@ -100,18 +100,13 @@ with browser() as br:
         def show(label, x, *names):
             out(label, f'{fn(x, *names)} · кадров сцены {x["frames"]} · чтений размеров из octo.js: getBoundingClientRect {pick(x["rect"], "octo") or 0}, client*/offset* {pick(x["size"], "octo") or 0} · холст {pick(x["cv"], "oc") or 0}'
                 + (f' · команд {x["out"]}' if x['out'] else ''))
-        s.take(); pg.keyboard.press('Meta+g'); wait(pg, 'oc.on', 'the octopus'); x = s.settle(1.0); show('открытие (Cmd+G и пока сокет не стихнет)', x, 'ocOpen', 'ocLevel', 'ocPlace', 'ocLabels', 'ocSize', 'ocMark', 'ocDraw')
-        s.take(); time.sleep(2); x = s.take(); show('открыт, человек ничего не делает, 2 с', x, 'ocLevel', 'ocMark', 'ocDraw', 'ocTick')
-        at = pg.evaluate("() => [...document.querySelectorAll('#ocLabs .oc-lab')].map(l => { const r = l.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })")
-        s.frames(2); s.take()
-        for i in range(25): p = at[i % len(at)]; pg.mouse.move(p[0] + i % 3, p[1])
-        s.frames(3); x = s.take(); show(f'25 настоящих движений мыши по {len(at)} подписям', x, 'ocAt', 'ocHover', 'ocSelMark', 'ocMark', 'ocLevel', 'ocDraw')
-        r = pg.evaluate("""() => { const at = [...document.querySelectorAll('#ocLabs .oc-lab')].map(l => [l, l.getBoundingClientRect()]), d0 = oc.draws; __m.take(); __xt();
-          for (let i = 0; i < 25; i++) { const [l, r] = at[i % at.length]; l.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: r.left + 3, clientY: r.top + 3 })); }
-          const x = __xt(); return { draws: oc.draws - d0, rect: x.rect, size: x.size, fn: __m.take().fn }; }""")
-        s.frames(2); x = s.take(); out('25 движений внутри одного кадра', f'до кадра: картинок {r["draws"]}, getBoundingClientRect {pick(r["rect"], "octo") or 0}, client*/offset* {pick(r["size"], "octo") or 0}, {fn(r, "ocAt", "ocHover")}; за два кадра после: {fn(x, "ocHover", "ocSelMark", "ocDraw")}')
-        ev(pg, "ocGo('huge')"); time.sleep(.8); s.frames(3); n = ev(pg, 'oc.items.length'); pg.evaluate("() => { __x.q = '7'; }"); s.take()
-        pg.keyboard.type('7'); s.frames(8); x = s.take(); show(f'буква «7» в папке на 120 файлов (на уровне {n} пунктов), 8 кадров', x, 'ocLetters', 'ocHits', 'ocLevel', 'ocLabels', 'ocMark', 'ocDraw'); out('  сравнений буквы с именами', x['cmp'])
+        N = ('ocShow', 'ocPaint', 'ocIndex', 'ocMarks', 'ocFind')
+        s.take(); pg.keyboard.press('Meta+g'); wait(pg, 'oc.on', 'the tree'); x = s.settle(1.0); show('открытие (Cmd+G и пока сокет не стихнет)', x, 'ocOpen', *N)
+        s.take(); time.sleep(2); x = s.take(); show('открыт, человек ничего не делает, 2 с', x, 'ocTick', *N)
+        ev(pg, "(ocSeek(oc.by.get('huge/h000.ts')), ocShow('now'))"); s.frames(3); s.take()
+        pg.keyboard.press('ArrowDown'); x = s.settle(1.0); show('стрелка вниз в папке на 120 файлов', x, 'ocStep', *N)
+        pg.keyboard.type('7'); s.frames(8); x = s.take(); show('буква «7», 8 кадров', x, 'ocLetters', *N)
+        pg.mouse.move(700, 400); pg.mouse.wheel(0, 300); x = s.settle(1.0); show('колесо', x, *N)
         s.close()
     section('octo', octo_)
 

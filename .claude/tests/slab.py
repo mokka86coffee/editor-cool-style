@@ -71,9 +71,9 @@ with browser() as br:
       seen[0].observe($('wake'), { childList: true, subtree: true, characterData: true }); seen[1].observe($('coins'), { subtree: true, attributes: true, attributeFilter: ['class'] }); seen[2].observe($('ringName'), { childList: true, subtree: true });
       wakeSt = null; wakeNextAt = performance.now() + 60000;   // no phrase: it stands still for up to 8 s
       rnSpinAt = Math.min(rnSpinAt || 1e12, performance.now() + 700); coinAt = Math.min(coinAt, Date.now() + 700); if (!slabOn) { clearTimeout(rnSpinT); rnSpinT = 0; rnSpinRun(); coinRun(); }
-      window.__raf = {}; await new Promise(r => setTimeout(r, 2000)); o.frame = __raf.frame || 0; o.hidden = $('wake').hidden; seen.forEach(x => x.disconnect()); o.fx = fxFrames(); o.oc = ocLive(); o.rn = rnSeen(); return o; })()"""
-    goes = lambda o: not o['hidden'] and o['line'] > 5 and o['coin'] > 0 and o['spin'] > 0 and o['frame'] > 5 and o['fx'] and o['oc'] and o['rn']
-    asleep = lambda o: o['hidden'] and not (o['line'] or o['coin'] or o['spin'] or o['frame'] or o['fx'] or o['oc'] or o['rn'])
+      window.__raf = {}; await new Promise(r => setTimeout(r, 2000)); o.frame = __raf.frame || 0; o.hidden = $('wake').hidden; seen.forEach(x => x.disconnect()); o.fx = fxFrames(); o.rn = rnSeen(); return o; })()"""
+    goes = lambda o: not o['hidden'] and o['line'] > 5 and o['coin'] > 0 and o['spin'] > 0 and o['frame'] > 5 and o['fx'] and o['rn']
+    asleep = lambda o: o['hidden'] and not (o['line'] or o['coin'] or o['spin'] or o['frame'] or o['fx'] or o['rn'])
     o = ev(pg, LIFE); check('before it: the line, the coins, the spin and the scene go on', goes(o), o)
     for k in ('Escape', 'Alt+e', 'Alt+1', 'Alt+t'):
         if not ev(pg, "cur.path === 'NotePanel.tsx'"): open_file(pg, 'NotePanel.tsx')

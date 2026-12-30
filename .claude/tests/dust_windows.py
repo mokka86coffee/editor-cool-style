@@ -17,12 +17,12 @@ SC_ = sys.argv[1] if len(sys.argv) > 1 else 'dust'; TH = LIGHTED[SC_]; ON = f"se
 _check = check
 def check(name, *a): _check(name.replace('«пыль»', TH['name']).replace('«пыли»', TH['name']), *a)
 # window -> the element with its ground, the letters looked at
-WIN = {'pal': ('#pal', ['#palIn', '.pi b', '.pi.on b']), 'oc': ('#oc', ['.oc-nm', '.oc-ex', '#ocMid b']), 'cm': ('.cm-box', ['#cmMsg', '#cmFiles label', '.cm-sub', '#cmOut .tl.ok', '#cmOut .tl.cmd']),
+WIN = {'pal': ('#pal', ['#palIn', '.pi b', '.pi.on b']), 'oc': ('#oc', ['.oc-nm', '.oc-ex', '.oc-it small']), 'cm': ('.cm-box', ['#cmMsg', '#cmFiles label', '.cm-sub', '#cmOut .tl.ok', '#cmOut .tl.cmd']),
        'peek': ('#peek', ['#pkIn', '.pr .w', '#pkPath']), 'df': ('#df', ['#dfPath', '#dfCode', '.pk-foot']), 'rv': ('#rv', ['#rvPath', '#rvCode', '.pk-foot']),
        'pocket': ('.pk-card', ['.pk-path', '.x']), 'ses': ('.ses-box', ['#sesT', '#sesD']), 'wPop': ('#wPop', ['h3', '.st']), 'wPos': ('#wPos', ['h3', '.st']), 'cmp': ('#cmp', ['.cp-i', '.cp-i.on', '.cp-i em']),
        'uiErr': ('.ue-box', ['.ue-text', '.ue-cap']), 'gitView': ('#gitView', [])}
 # the ground: the most solid colour of the background, and the letters, as luminances; an element that is not there is put in for the moment of the question
-LOOK = """(([id, box, letters]) => { const w = document.getElementById(id); if (!w) return null; const was = w.hidden; w.hidden = false;
+LOOK = """(([id, box, letters]) => { const w = document.getElementById(id); if (!w) return null; if (id === 'oc') { ocOpen(); ocClose(false); } const was = w.hidden; w.hidden = false;
   const cs = s => [...s.matchAll(/rgba?\\(([^)]*)\\)|color\\(srgb ([^)]*)\\)/g)].map(m => { const v = (m[1] || m[2]).split(/[\\s,/]+/).map(Number), k = m[2] ? 255 : 1; return { y: k * (.213 * v[0] + .715 * v[1] + .072 * v[2]), a: v[3] ?? 1 }; });
   const b = !box ? w : w.matches(box) ? w : w.querySelector(box), g = getComputedStyle(b), all = cs(g.backgroundColor + ' ' + g.backgroundImage).sort((a, b) => b.a - a.a), out = { bg: all[0], filter: g.filter + getComputedStyle(w).filter, ink: {} };
   for (const q of letters) { let e = w.querySelector(q), made = null; if (!e) { let at = b; for (const p of q.split(' ')) { const n = document.createElement(/^[a-z]/.test(p) ? p.match(/^[a-z0-9]+/)[0] : 'span'); if (/#/.test(p)) { const h = p.match(/#(\\w+)/)[1]; const have = document.getElementById(h); if (have) { at = have; continue; } n.id = h; } n.className = (p.match(/\\.[\\w-]+/g) || []).map(c => c.slice(1)).join(' '); at.appendChild(n); made = made || n; at = n; } e = at; }
@@ -160,8 +160,8 @@ with browser() as br:
     ev(pg, 'setSyn(0)')
     key(pg, 'Meta+p'); wait(pg, "!$('pal').hidden && $('palList').children.length", 'the files'); snap(pg, 'files'); key(pg, 'Escape')
     ev(pg, "(palette('dirs'), true)"); time.sleep(.3); snap(pg, 'folders'); key(pg, 'Escape')
-    key(pg, 'Meta+g', .9); snap(pg, 'tree'); ring = ev(pg, "[...document.querySelectorAll('#oc .oc-nm')].map(e => getComputedStyle(e.parentElement).getPropertyValue('--hc'))")
-    check('the tree of files: the rings are ink on the light', ring and all(Y([int(v) for v in c.split(',')]) < 135 for c in ring), ring); key(pg, 'Escape')
+    key(pg, 'Meta+g', .9); snap(pg, 'tree'); ring = ev(pg, "['gold', 'now', 'js', 'ts', 'file'].map(k => oc.cols[k])")
+    check('the tree of files: the knots are ink on the light', ring and all(Y([int(v) for v in c.split(',')]) < 135 for c in ring), ring); key(pg, 'Escape')
     ev(pg, "(peekOpen('proj'), true)"); pg.fill('#pkIn', 'saveAll'); wait(pg, "$('pkPrev').children.length > 1", 'the found place'); snap(pg, 'search'); key(pg, 'Escape')
     ev(pg, "(peekOpen('file'), true)"); pg.fill('#pkIn', 'row'); time.sleep(.4); snap(pg, 'find'); key(pg, 'Escape')
     pg.click('#cmBtn'); wait(pg, "!$('cm').hidden && $('cmFiles').children.length", 'the commit window'); snap(pg, 'commit'); key(pg, 'Escape')
