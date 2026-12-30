@@ -1,5 +1,5 @@
 'use strict';
-// ---- palette: Ctrl+P shows the folder as a tree and finds a file by name, Alt+O (or "~/" or "/" in the box) picks another folder; Ctrl+G is the octopus (tools/octo.js) ----
+// ---- palette: Ctrl+P shows the folder as a tree and finds a file by name, Alt+O (or "~/" or "/" in the box) picks another folder; Ctrl+G is the folder tree (tools/octo.js) ----
 // treeLoad: the one place that asks the server for the file list. Only the latest request sets it (treeSeq: the server answers tree off its read loop,
 // out of order); an earlier one waits for the latest (treeAsk), so whoever asked goes on with the list that is set
 let sshLabel = '', palSel = 0, palHits = [], palMode = 'tree', palSeq = 0, treeSeq = 0, treeAsk = null, tree = null; const expanded = new Set(['']), dirCache = new Map();
@@ -10,7 +10,7 @@ function rank(q, p) {
   return j < q.length ? -1 : 1000 - (last - first) - p.length;
 }
 function setFiles(list) {                                                                   // the flat list from the server, also folded into a tree
-  rdWake();                                                                                 // the octopus in a narrow window needs the marks the radar did not load
+  rdWake();                                                                                 // the folder tree in a narrow window needs the marks the radar did not load
   fileList = list; tree = { dirs: new Map(), files: [] };
   for (const p of list) { const parts = p.split('/'); let n = tree, at = ''; for (let i = 0; i < parts.length - 1; i++) { at += (at ? '/' : '') + parts[i]; if (!n.dirs.has(parts[i])) n.dirs.set(parts[i], { path: at, dirs: new Map(), files: [] }); n = n.dirs.get(parts[i]); } n.files.push(p); }
 }
