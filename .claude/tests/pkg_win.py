@@ -99,6 +99,33 @@ with browser() as br:
     stage(pg); click(pg, 1, 6, ()); check('a press on the code closes it, the caret goes there', not on(pg) and code(pg) and ev(pg, 'caret()[0]') == 1)
     stage(pg); click(pg, SHOP, 8); check('Cmd+click on another script opens that one', on(pg) and ev(pg, 'pv.ln') == SHOP and name(pg) == 'APP_ENV'); esc(pg)
 
+    # ---- the script stays seen: at the opening the code goes up till the line is 36 px over the highest thing of the window
+    TASK = lambda k: ''.join(f'    "{k}:{i}": "node tools/{k}{i}.js",\n' for i in range(30))
+    LONGF = PKG.replace('    "dev:stage"', TASK('one') + '    "dev:stage"').replace('    "test": "cross-env TZ=UTC jest"', TASK('two') + '    "test": "cross-env TZ=UTC CI=1 jest"')
+    s3 = start(BIN, project({'package.json': LONGF}), cwd=REPO, home=tempfile.mkdtemp(prefix='home-', dir=TMP)); p1, pg = pg, page(br, s3.url, SPY + STILL); pg.set_viewport_size({'width': 1728, 'height': 1000}); ready(pg); open_file(pg, 'package.json')
+    G = LONGF.split('\n'); g8 = next(i for i, l in enumerate(G) if '"dev:stage"' in l); g2 = next(i for i, l in enumerate(G) if '"test": "cross' in l)
+    low = lambda ln, up=4: ev(pg, f"(edBody.scrollLeft = 0, edBody.scrollTop = rowOf({ln}) * LH - edBody.clientHeight + {up} * LH, draw(), edBody.scrollTop)")
+    def press(ln):                                                          # not click(): that one scrolls the code by itself
+        x, y = ev(pg, f"[ta.getBoundingClientRect().left + parseFloat(getComputedStyle(ta).paddingLeft) + colX(lineText({ln}, ta.value), 8), ta.getBoundingClientRect().top + (rowOf({ln}) + .5) * LH]")
+        pg.keyboard.down('Meta'); pg.mouse.click(x, y); pg.keyboard.up('Meta'); time.sleep(.12)
+    # the highest thing, by the picture: the first painted row of the canvas (the ticks) or the first word of the list; gap: from the foot of the line to it; seen: the line is in the field, under the lines that stick
+    GAP = """(ln => { const c = $('pv').querySelector('canvas'), D = c.height / pv.box[3], w = 14 * D, x = (innerWidth * .325 - (1 - Math.cos(pvOff(0, pv.script.vars.length) / 250)) * 190 - 30 - pv.box[0]) * D, d = c.getContext('2d').getImageData(x, 0, w, c.height).data;
+      let i = 3; while (i < d.length && d[i] < 40) i += 4; const top = Math.min(c.getBoundingClientRect().top + Math.floor((i >> 2) / w) / D, document.querySelector('.pv-r').getBoundingClientRect().top);
+      const e = hl.children[rowOf(ln) - hlTop].getBoundingClientRect(), b = edBody.getBoundingClientRect(); return { gap: top - e.bottom, seen: e.top >= b.top + LH && e.bottom <= b.bottom, st: edBody.scrollTop }; })"""
+    full = lambda: ev(pg, "document.documentElement.classList.contains('edfull')")
+    for size in ('the usual field', 'the whole window'):
+        if size != 'the usual field':
+            for _ in range(4):
+                if not full(): pg.keyboard.press('Meta+e'); time.sleep(.4)
+            check('the code is over the whole window', full())
+        for ln, n in ((g8, 8), (g2, 2)):
+            st = low(ln); press(ln); r = ev(pg, f'{GAP}({ln})'); check(f'{size}, {n} fields: the line is 36 px over the window, and is seen', on(pg) and ev(pg, 'pv.script.vars.length') == n and abs(r['gap'] - 36) <= 2 and r['seen'] and r['st'] > st, [st, r])
+            pg.keyboard.type('zz'); check('... typing does not move the code', 'zz' in line(pg, ln) and ev(pg, 'edBody.scrollTop') == r['st'], ev(pg, 'edBody.scrollTop'))
+            esc(pg); time.sleep(.3); check('... Esc leaves it there', not on(pg) and code(pg) and ev(pg, 'edBody.scrollTop') == r['st'], ev(pg, 'edBody.scrollTop')); pg.keyboard.press('Meta+z')
+        st = ev(pg, f"(edBody.scrollTop = (rowOf({g8}) - 5) * LH, draw(), edBody.scrollTop)"); press(g8); check(f'{size}: a line that is high already: the code stands', on(pg) and ev(pg, 'edBody.scrollTop') == st, [st, ev(pg, 'edBody.scrollTop')]); esc(pg)
+    low(g8); press(g8); time.sleep(.6); ev(pg, "(__raf = {}, __ink = 0, __tm = 0)"); time.sleep(1); r = ev(pg, "[__raf.pvGlide || 0, __raf.draw || 0, __ink, __tm, pv.raf]"); check('after the scroll: at rest not a frame, not a timer', on(pg) and r == [0, 0, 0, 0, 0], r); esc(pg)
+    check('the console is clean after it', not pg.errs, pg.errs); stop(s3); pg.close(); pg = p1
+
     # ---- a long value, line breaks, a file name
     stage(pg, 'PROXY_TARGET'); low = ev(pg, "$('pvBig').getBoundingClientRect().bottom"); h = ev(pg, "$('pvVal').offsetHeight")
     check('a long value takes more lines and is not cut', h > 44 and ev(pg, "$('pvVal').scrollHeight <= $('pvVal').clientHeight + 1") and ev(pg, "getComputedStyle($('pvVal')).fontSize") == '17px', h)

@@ -11,6 +11,7 @@ const pvCut = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 // the places, px of the window: d is counted along the arc from its middle
 const pvArc = d => [innerWidth * .325 - (1 - Math.cos(d / 250)) * 190, innerHeight * .44 + Math.sin(d / 250) * 250];
 const pvStep = n => Math.min(36, 430 / Math.max(1, n)), pvOff = (i, n) => (i - (n - 1) / 2) * pvStep(n);
+const pvTicks = n => Math.round((pvOff(n - 1, n) + 26) / 7.2);                             // the ticks of the arc on each side of its middle
 
 // the script under the mouse: { ln, script, i }, i: the field there or -1; null when it is not a script
 function pvAt(e) {
@@ -36,8 +37,14 @@ function pvOpen(ln, script, i) {
     + script.vars.map((f, k) => `<div class="pv-r" data-i="${k}"></div>`).join('') + '<div id="pvDo"><button type="button" tabindex="-1" data-do="back">Вернуть как было</button><button type="button" tabindex="-1" data-do="esc">Закрыть<b>esc</b></button></div>';
   el.classList.toggle('none', !n); el.hidden = false; pkHook = pv.hook; $('ed').classList.remove('pv-out'); $('ed').classList.add('pv-on');
   addEventListener('resize', pvLay); addEventListener('wheel', pvWheel, { passive: false }); document.addEventListener('mousedown', pvPress, true);
-  pvLay(); if (n) pvPick(i, true); else { $('pvBig').firstChild.textContent = 'В этом скрипте менять нечего'; $('pvVal').readOnly = true; $('pvVal').focus({ preventScroll: true }); }
+  pvShow(); pvLay(); if (n) pvPick(i, true); else { $('pvBig').firstChild.textContent = 'В этом скрипте менять нечего'; $('pvVal').readOnly = true; $('pvVal').focus({ preventScroll: true }); }
   draw();
+}
+// at the opening the code goes up till the foot of the line is 36 px over the highest thing of the window: the upper tick, the first word of the list, or the big field when there is no
+// list. A line that is higher already does not move, and it never goes under the lines that stick to the top. At once, before the places are counted: one picture, no frame between
+function pvShow() {
+  const n = pv.script.vars.length, top = n ? Math.min(pvArc(-pvTicks(n) * 7.2)[1], pvArc(pvOff(0, n))[1] - 13) : innerHeight * .44 - 43;
+  const y = ta.getBoundingClientRect().top + rowOf(pv.ln) * LH, over = Math.min(y + LH + 36 - top, y - edBody.getBoundingClientRect().top - 2 * LH); if (over > 0) edBody.scrollTop += over;
 }
 function pvClose(back) {                                                                   // back: the keyboard goes to the code
   if (!pv.on) return; pv.on = false; const el = $('pv'), mine = el.contains(document.activeElement);
@@ -140,7 +147,7 @@ function pvInk() {
   const hot = light ? light.acc.join() : '', warm = hot || '255,190,120', cold = light ? [1, 3, 5].map(i => parseInt(light.css.note.slice(i, i + 2), 16)).join() : '180,200,205', line = hot || '255,190,124', dot = hot || '255,200,140';
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(D, 0, 0, D, -pv.box[0] * D, -pv.box[1] * D);
   g.globalCompositeOperation = light ? 'source-over' : 'lighter'; g.lineCap = 'round';      // light added to paper is not seen
-  const N = Math.round((pvOff(n - 1, n) + 26) / 7.2);
+  const N = pvTicks(n);
   for (let i = -N; i <= N; i++) {
     const d = i * 7.2, p = pvArc(d), near = Math.exp(-(((d - pv.ky) / 20) ** 2)), m = i % 5 === 0;
     g.strokeStyle = `rgba(${near > .15 || m ? warm : cold},${Math.min(1, (m ? .5 : .26) + near * .6)})`; g.lineWidth = 1 + near * .5;
