@@ -2,10 +2,11 @@
 // ---- «плита» (D513): its drawing. The camera stands still, so everything that does not move is drawn once — for a file, a size of the window, a font (base);
 // a frame is only the dust on the threads, soft dots, one px per px (dust). An open part has a canvas of its own, drawn when it opens and when its code is
 // scrolled (heat); a frame then has a dot on each of its ties too. The numbers are those of the owner's mockup, but for one: the cards never grow
-// over the size they have there in a window with F = 790 (K, the architect's П4). Opened, closed and listened to in slab.js; the parts come from slab-split.js ----
+// over the size they have there in a window with F = CARDS (K, the architect's П4), and in a small window their letters are not less than LEAST. Opened, closed and listened to in slab.js; the parts come from slab-split.js ----
 const slabDraw = (() => {
-  const SX = 440, SZ = 320, CW = 292, CARDS = 790, COLUMN = 566;                             // half the slab's sides, a card's width in units of the camera; F over which the cards stop growing; the height of a column
+  const SX = 440, SZ = 320, CW = 292, CARDS = 1150, COLUMN = 566;                             // half the slab's sides, a card's width in units of the camera; F over which the cards stop growing; the height of a column
   const SHARP = 1.5, INK = 2.5, BARS = 2.5, THREADS = 600;                                // the sharpest a canvas is, px of the slab's picture to a unit, the least step of a line that still has letters, threads at most
+  const LETTERS = 14.4, LEAST = 11;                                                         // the letters of a name on a card: units of the card, as in the mockup (in a full window CARDS makes them about 13 px); the least px of them on the screen, where the card has the place
   const COLUMNS = 'top';                                                                     // where the columns stand while the cards are smaller than in the mockup: 'slab' — by the slab, they grow up; 'top' — their names as high as there, the cards go down from them
   const COL = { c: '#6d8490', s: '#a9d99c', k: '#c9a2ff', t: '#f0cd8e', n: '#ffb983', f: '#9cc3ff', '': '#c4d2da' }, KIND = { c: 'c', s: 's', k: 'k', t: 't', t2: 't', n: 'n', u: 't', f2: 'f', mc: 'f' };
   const GOLD = '255,170,88', PALE = '255,232,204', COLD = '150,208,255', ICE = '226,244,255';
@@ -51,7 +52,8 @@ const slabDraw = (() => {
       const step = Math.min(84, high / p.of), ch = step - Math.max(3, Math.min(7, step * .12)), s = p.c ? 1 : -1, y = high - p.row * step, tab = p.el ? Math.min(6, p.d) * 13 : 0, cw = CW - tab, u0 = p.c ? tab : 0;
       const q = (u, y) => { const k = K * (p.c ? CW - u : u); return C(s * (X - k * .87), up + K * y, 40 - k * .5); };
       p.Q = [q(u0, y), q(CW, y), q(CW, y - ch), q(u0, y - ch)];
-      const el = cards[p.i], tall = ch > 50; el.classList.toggle('tall', tall); el.style.cssText = `width:${cw}px;height:${ch}px;--sb-h:${ch}px;--sb-rl:${tall ? 26 : ch}px;transform:${mat(cw, ch, p.Q)}`;
+      const tallOf = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) / ch, e0 = tallOf(p.Q[0], p.Q[3]), seen = Math.min(e0, (e0 + tallOf(p.Q[1], p.Q[2])) / 2), fs = Math.max(LETTERS, Math.min(LEAST / seen, (cw - 58) / (.65 * (p.name.length + .8 * p.tag.length))));   // px of the screen to a unit, by the edge or the middle of the card, whichever is farther: the name is between them; a long name with its tag grows only as far as the number of lines
+      const el = cards[p.i], tall = ch > 50; el.classList.toggle('tall', tall); el.style.cssText = `width:${cw}px;height:${ch}px;--sb-h:${ch}px;--sb-card-fs:${fs}px;--sb-rl:${tall ? 26 : ch}px;transform:${mat(cw, ch, p.Q)}`;
       const z0 = rowZ(p.pos) - 1.5, z1 = rowZ(p.pos + p.L.length - 1) + 1.5; p.q = [C(colX(p.c, 0), 0, z0), C(colX(p.c, 1), 0, z0), C(colX(p.c, 1), 0, z1), C(colX(p.c, 0), 0, z1)];
     }
   }

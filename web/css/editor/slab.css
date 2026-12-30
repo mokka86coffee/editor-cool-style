@@ -1,12 +1,12 @@
 /* «плита» (js/editor/slab.js, slab-draw.js), D513: a dark view of its own over the page, the same in a light theme; the numbers are the owner's mockup's.
    Every size of a letter is a variable here; those of a card are before the camera (matrix3d) makes it smaller. */
-#sb { --sb-card-fs: 14.4px; --sb-tag-k: .8; --sb-sig-k: .8; --sb-num-k: .82; --sb-wing-fs: 20px; --sb-wing-lh: 27px; --sb-title-fs: 15px; --sb-title-lh: 23px; --sb-small-fs: 11px; --sb-small-lh: 16px;
+#sb { --sb-tag-k: .8; --sb-sig-k: .8; --sb-num-k: .82; --sb-wing-fs: 20px; --sb-wing-lh: 27px; --sb-title-fs: 15px; --sb-title-lh: 23px; --sb-small-fs: 11px; --sb-small-lh: 16px;
   --sb-ff: Manrope, system-ui, sans-serif; --sb-mono: var(--code-ff, monospace); --sb-mid: #9db0bc; --sb-a: 255,170,88; --sb-a2: 255,226,186;
   position: fixed; inset: 0; z-index: 7; overflow: hidden; outline: none; color: #c6d2da; -webkit-font-smoothing: auto; user-select: none; -webkit-user-select: none;
   background: radial-gradient(38% 46% at 80% 66%, rgba(92,132,172,.34), transparent 72%), radial-gradient(44% 40% at 16% 40%, rgba(150,82,28,.16), transparent 74%), linear-gradient(#030508, #070c13 62%, #0c131c); }
 #sb[hidden] { display: none; }
 #sb canvas { position: absolute; inset: auto; left: 0; top: 0; pointer-events: none; } #sb .sb-all { width: 100%; height: 100%; } #sb .sb-slab, .sb-card { transform-origin: 0 0; }
-.sb-card { --sb-b: min(var(--sb-card-fs), calc(var(--sb-h) * .594)); position: absolute; left: 0; top: 0; padding: 0 13px; color: #fff; display: flex; align-items: baseline; gap: 9px; white-space: nowrap; overflow: hidden; line-height: var(--sb-rl); }
+.sb-card { --sb-b: min(var(--sb-card-fs), calc(var(--sb-h) * .66)); position: absolute; left: 0; top: 0; padding: 0 13px; color: #fff; display: flex; align-items: baseline; gap: 9px; white-space: nowrap; overflow: hidden; line-height: var(--sb-rl); }
 .sb-card b { font: 640 var(--sb-b)/var(--sb-rl) var(--sb-ff); text-shadow: 0 0 9px rgba(var(--sb-a2),.7), 0 0 24px rgba(var(--sb-a),.65); }
 .sb-card s { text-decoration: none; font: 600 calc(var(--sb-b) * var(--sb-tag-k))/var(--sb-rl) var(--sb-ff); color: var(--sb-kc, rgb(var(--sb-a))); }
 .sb-card i { font: 500 calc(var(--sb-b) * var(--sb-sig-k))/var(--sb-rl) var(--sb-mono); color: var(--sb-mid); }
