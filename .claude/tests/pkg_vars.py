@@ -1,9 +1,9 @@
 # The variables of a script of package.json (web/js/editor/pkg-vars.js, and shWalk in languages.js, the one parser of a script): what is a variable, where
-# its value stands in the line, and the line with a new value. Nothing on the screen uses it yet. The colours stay as they were: OLD is shPaint as it was
+# its value stands in the line, the line with a new value, a switch taken out and put back. Nothing on the screen uses it yet. The colours stay as they were: OLD is shPaint as it was
 # before shWalk, word for word, and the new one gives the same markup, sign for sign.
 #   python3 .claude/tests/pkg_vars.py
 from beacon_test import *
-import json
+import json, random, re, shlex, subprocess
 
 OLD = r"""
 const shEsc = /\\\\(?:\\.|[$|;&'])|\\./y, shVar = /\$\{[A-Za-z_][^{}]*\}|\$[A-Za-z_]\w*|%[A-Za-z_]\w+%/y, shName = /[A-Za-z_]\w*(?==(?!=))/y, shFlag = /--?[A-Za-z\d][\w.:-]*/y,
@@ -55,6 +55,25 @@ SET = r"""([c, i, w]) => {
   if (n.vars[i].fixed) return 'the new value is fixed';
   const f = JSON.parse(pre + r.line + post); if (f.scripts.z !== 'B=1 q') return 'the file changed'; return f.scripts.k;
 }"""
+# the fields: [kind, sep, name, value]; FROM: the text from the start of the word to the end of the value
+KINDS = r"""c => { const l = '    "k": ' + JSON.stringify(c) + ',', s = pkgScriptAt(l, 8); return s.vars.map(v => [v.kind, v.sep, v.name, v.value]); }"""
+FROM = r"""c => { const l = '    "k": ' + JSON.stringify(c) + ',', s = pkgScriptAt(l, 8); return s.vars.map(v => JSON.parse('"' + l.slice(v.at, v.b) + '"')); }"""
+# steps on one list of fields, as an open window makes them: [i, 'text'] a value, [i, true | false] a switch. The script after every step (null: refused, the line stays);
+# in words, what is wrong with the list that came back: every field must stand where the list says
+STEPS = r"""([c, steps]) => {
+  let l = '    "k": ' + JSON.stringify(c) + ',', s = pkgScriptAt(l, 8); const n = s.vars.length, out = [];
+  for (const [i, w] of steps) {
+    const r = typeof w === 'string' ? pkgVarSet(l, s, i, w) : pkgVarOn(l, s, i, w); if (!r) { out.push(null); continue; }
+    const old = s; l = r.line; s = r.script;
+    if (s.vars.length !== n || s.a !== old.a || l[s.a] !== '"' || l.slice(s.b) !== ',') return 'the list is broken';
+    for (const v of s.vars) {
+      if (!v.on) { if (v.a !== v.b || v.at !== v.a) return 'an absent switch has a length'; continue; }
+      const t = l.slice(v.at, v.b), name = JSON.stringify(v.name).slice(1, -1); if (v.kind !== 'pos' && !t.startsWith(name + (v.kind === 'sw' ? '' : v.sep))) return 'a wrong place: ' + t;
+      const x = { a: v.a, b: v.b }; if (v.kind !== 'sw') { pvRead(x, l); if (x.value !== v.value) return 'a wrong value: ' + x.value + ' for ' + v.value; }
+    }
+    out.push(JSON.parse(l.slice(s.a, s.b)));
+  }
+  return out; }"""
 AWKWARD = ['', '"', "it's $", '\\', 'a \\; b', '$', '%', '${A', 'a "b \\"c|d\\" e" | f', '$(date +%s)', '<b>&amp;', 'Привет=1 мир', '\t\n x', 'A==b', '-', '|||', 'A=', "'",
   'vite', 'A=1 B=2 vite --w -x --port=$PORT', 'A=$(date +%s) x', 'A=`id` x', 'A=(x) y', 'A=$B=c', 'A=x\\', 'A=C:\\ x', "a --define:X='\"prod\"' b", '${A:-${B} c} d', 'A=${B:-x y} z',
   'a>b<c(d)e', '(cd a && b)', '{ a; }', '! a', '( ( a', 'a 2>&1 & b', 'set "A=1" && x', 'A="x y"B \'p q\' z', 'a\\ b', '\\"x\\" \'\\\' "$A\\"%B1%"', 'a \\| b \\& c \\$D', '-- a - b --1 -1', 'a\r\fb c',
@@ -66,8 +85,8 @@ srv = start(binary, project({'package.json': PKG, 'data.json': PKG}, git=True), 
 with browser() as br:
     pg = page(br, srv.url, OPS); ready(pg); open_file(pg, 'package.json'); time.sleep(.3)
     def is_(name, got, want): check(name, got == want, f'{got} != {want}')
-    have = pg.evaluate("[typeof shWalk, typeof pkgScriptAt, typeof pkgText, typeof pkgVarSet]"); is_('the functions are there', have, ['function'] * 4)
-    if have != ['function'] * 4: pg.context.close(); stop(srv); done('pkg_vars'); raise SystemExit(1)
+    have = pg.evaluate("[typeof shWalk, typeof pkgScriptAt, typeof pkgText, typeof pkgVarSet, typeof pvWords, typeof pkgVarOn]"); is_('the functions are there', have, ['function'] * 6)
+    if have != ['function'] * 6: pg.context.close(); stop(srv); done('pkg_vars'); raise SystemExit(1)
 
     # the colours: the old markup, sign for sign
     pg.evaluate("s => { window.oldPaint = (0, eval)('(() => {' + s + ' return shPaint; })()'); }", OLD)
@@ -85,13 +104,13 @@ with browser() as br:
       for (let k = 0; k < 60; k++) for (const j of k & 1 ? [0, 1] : [1, 0]) { shPaint = j ? now : oldPaint; const a = performance.now(); for (let i = 0; i < l.length; i++) paint(l[i], s[i], L); if (k > 9) T[j].push(performance.now() - a); }
       shPaint = now; return T.map(x => x.sort((a, b) => a - b)[25]); }"""
     was, now = pg.evaluate(big); print(f'   paint, 2000 scripts, the median of 50: {was:.2f} ms before, {now:.2f} ms now')
-    check('painting is not slower', now < was * 1.25 + .3, [was, now])
+    check('painting is not slower', now < was * 1.1 + .1, [was, now])
 
     # reading
     def rd(name, c, want): is_('read: ' + name, pg.evaluate(READ, c), want)
     V = lambda n, v, q='', fixed=False, part=0, cmd='x': [n, v, q, fixed, part, cmd]
     rd('one', 'PORT=3000 x', [V('PORT', '3000')])
-    rd('nothing: a key, a switch, a word, -p=3', 'x src/a --watch src -w --force -p=3 $A ${B} %CC%', [])
+    rd('nothing: a word, $NAME', 'x src $A ${B} %CC% -- a', [])
     rd('an empty value', 'A= x', [V('A', '')]); rd('an empty value at the end', 'x --a=', [V('--a', '')])
     rd('= : / in a value', 'A=b=c U=http://localhost:8080/a?x=1 x', [V('A', 'b=c'), V('U', 'http://localhost:8080/a?x=1')])
     rd('quotes', 'A="x y" B=\'p q\' x', [V('A', 'x y', '"'), V('B', 'p q', "'")])
@@ -115,6 +134,23 @@ with browser() as br:
     is_("'$(id)' is a plain text", fixed("A='$(id) `a`' x"), [False])
     is_('a value written with \\u is only to read', pg.evaluate(r"""pkgScriptAt('"k": "A=a\\u0020b x"').vars.map(v => v.fixed)"""), [True])
     is_('C:\\users is not \\u', pg.evaluate(READ, 'A="C:\\users" x'), [V('A', 'C:\\users', '"')])
+
+    # the fields of the window
+    def kn(c, *want): is_('fields: ' + c, pg.evaluate(KINDS, c), [list(w) for w in want])
+    flag, sw, env, pos = (lambda n, v: ('flag', ' ', n, v)), (lambda n: ('sw', '', n, '')), (lambda n, v: ('env', '=', n, v)), (lambda v: ('pos', '', '', v))
+    eq = lambda n, v: ('flag', '=', n, v)
+    kn('cross-env APP_ENV=shop NODE_OPTIONS=--max-old-space-size=4096 vite --port 8001 --mode prod --progress', env('APP_ENV', 'shop'), env('NODE_OPTIONS', '--max-old-space-size=4096'), flag('--port', '8001'), flag('--mode', 'prod'), sw('--progress'))
+    kn('node --inspect-brk=9229 ./node_modules/.bin/jest -w', eq('--inspect-brk', '9229'), pos('./node_modules/.bin/jest'), sw('-w'))
+    kn('eslint src --ext .ts,.tsx --max-warnings 0', flag('--ext', '.ts,.tsx'), flag('--max-warnings', '0')); kn('tsc --noEmit -p ./tsconfig.json', sw('--noEmit'), flag('-p', './tsconfig.json'))
+    kn('x --f=v --f v -p=3', eq('--f', 'v'), flag('--f', 'v'), eq('-p', '3')); kn('x --a 1 --a 2 -w -w', flag('--a', '1'), flag('--a', '2'), sw('-w'), sw('-w'))
+    kn('npm run test:ci && cross-env A="x y" node tools/deploy.js --b c', env('A', 'x y'), pos('tools/deploy.js'), flag('--b', 'c'))
+    kn('npm run x -- --port 3', flag('--port', '3')); kn('npm ./a', ); kn('npm run ./a', pos('./a')); kn('./run.sh a', ); kn('"./my run.sh" $D/a.js', pos('$D/a.js')); kn('A=1 $D/x -w', env('A', '1'), sw('-w'))
+    kn('grep "src/**/*.ts" $F ./$X/a.js', pos('src/**/*.ts'), pos('./$X/a.js')); kn("x --a 'b c' --d $E", flag('--a', 'b c'), flag('--d', '$E'))
+    kn('x --a && b', sw('--a')); kn('x --a & node b', sw('--a')); kn('x --a 2>&1', sw('--a')); kn('x --a > b', sw('--a')); kn('(x --a)', sw('--a')); kn('x --a B=1 -1 -- c', sw('--a'), env('B', '1'), sw('-1'))
+    kn('x --a ./b\\ c.js -w', flag('--a', './b\\ c.js'), sw('-w'))
+    is_('from the start of the word', pg.evaluate(FROM, 'A="1 2" x --b=3 --c  4 ./d -w'), ['A="1 2"', '--b=3', '--c  4', './d', '-w'])
+    is_('the number and the name of the command', [v[4:] for v in pg.evaluate(READ, 'x -a && y -b 1 ./c')], [[0, 'x'], [1, 'y'], [1, 'y']])
+    is_('only to read, the new kinds', [fixed(c) for c in ('x --a $(date)', 'x --a `id`', 'x ./a\\ b', 'x ./$(id)', 'x --a$(id)', 'x --a "b', 'x -I"a b"')], [[True]] * 7)
 
     # the pair under the column
     two = '    "a\\"1": "A=1 x", "b": "B=2 y" }, "c": "C=3 z"'
@@ -144,6 +180,59 @@ with browser() as br:
         is_('the same value, the same line: ' + c, pg.evaluate(r"""c => { const l = '"k": ' + JSON.stringify(c), s = pkgScriptAt(l), r = pkgVarSet(l, s, 0, s.vars[0].value); return r.line === l && r.a === s.vars[0].a && r.b === s.vars[0].b; }""", c), True)
     whole = pg.evaluate(r"""t => { const l = t.split('\n'), i = l.findIndex(x => x.includes('"last"')), s = pkgScriptAt(l[i]), r = pkgVarSet(l[i], s, 0, 'a "b" \\ c'); l[i] = r.line; const o = JSON.parse(l.join('\n')); return [o.scripts.last, o.after, o.scripts.two]; }""", PKG)
     is_('the whole file is JSON after a write in the last script', whole, ['Z="a \\"b\\" \\ c" a', 'A=1 b', 'A=1 x && A="2 3" y'])
+    # the list of fields stays while the window is open
+    def st(c, steps, *want): is_(f'steps: {c} {steps}', pg.evaluate(STEPS, [c, steps]), list(want))
+    st('x --port 8001 -w', [[0, 'abc'], [0, ''], [0, '-5'], [0, '9'], [0, '8001']], 'x --port abc -w', 'x --port "" -w', 'x --port -5 -w', 'x --port 9 -w', 'x --port 8001 -w')
+    st('x --mode prod && y', [[0, 'a b'], [0, 'dev']], 'x --mode "a b" && y', 'x --mode dev && y')
+    st('x ./a.js --f=v --f v', [[0, 'b'], [0, ''], [0, 'c d'], [1, '1'], [2, '2'], [1, '']], 'x b --f=v --f v', 'x "" --f=v --f v', 'x "c d" --f=v --f v', 'x "c d" --f=1 --f v', 'x "c d" --f=1 --f 2', 'x "c d" --f= --f 2')
+    st('x --a 1 --a 1 && y --b 2 ./c', [[1, '3'], [2, '#4'], [3, '#d']], 'x --a 1 --a 3 && y --b 2 ./c', 'x --a 1 --a 3 && y --b "#4" ./c', 'x --a 1 --a 3 && y --b "#4" "#d"')
+    st('A=1 x --a=1 --b 1 --c ~/d', [[0, '#'], [1, '#'], [2, '~'], [3, '~/e'], [3, '/f'], [3, '~/d']], 'A=# x --a=1 --b 1 --c ~/d', 'A=# x --a=# --b 1 --c ~/d', 'A=# x --a=# --b "~" --c ~/d', 'A=# x --a=# --b "~" --c ~/e', 'A=# x --a=# --b "~" --c /f', 'A=# x --a=# --b "~" --c ~/d')
+    st("x --a ' b ' --c=\"d\" --e f", [[0, 'g'], [0, ' b '], [1, 'h i'], [1, 'd'], [2, '"j k'], [2, '"j k"'], [2, 'f']], "x --a 'g' --c=\"d\" --e f", "x --a ' b ' --c=\"d\" --e f", "x --a ' b ' --c=\"h i\" --e f", "x --a ' b ' --c=\"d\" --e f",
+       "x --a ' b ' --c=\"d\" --e \"\\\"j k\"", "x --a ' b ' --c=\"d\" --e \"j k\"", "x --a ' b ' --c=\"d\" --e f")
+    st('x --a 1 --b="\\\\\\\\c"', [[0, '\\\\d\\e'], [1, '\\\\f']], 'x --a "\\\\\\\\d\\e" --b="\\\\\\\\c"', 'x --a "\\\\\\\\d\\e" --b="\\\\\\\\f"')   # two \ in a row are doubled: the shell makes one of them
+    st('x --a b>c.log', [[0, '2']], 'x --a "2">c.log')
+    st('x --a 1 -w', [[0, '$(id)'], [0, '`id`'], [0, 'a\\'], [1, 'z'], [0, False], [9, '1'], [9, True]], *[None] * 7); st('x --a $(id) --b$(id)', [[0, '1'], [1, False]], None, None)
+    # a switch: out, and back to its place
+    st('x -w', [[0, False], [0, True], [0, False], [0, True]], 'x', 'x -w', 'x', 'x -w'); st('x -w', [[0, False], [0, False], [0, True], [0, True]], 'x', 'x', 'x -w', 'x -w')
+    st('x -a -b -c 1', [[0, False], [1, False], [1, True], [0, True]], 'x -b -c 1', 'x -c 1', 'x -b -c 1', 'x -a -b -c 1')
+    st('x -a -b -c 1', [[1, False], [0, False], [0, True], [2, '22'], [1, True]], 'x -a -c 1', 'x -c 1', 'x -a -c 1', 'x -a -c 22', 'x -a -b -c 22')
+    st('A=1 x -w -w && y ./z', [[1, False], [0, 'long one'], [3, './q'], [1, True]], 'A=1 x -w && y ./z', 'A="long one" x -w && y ./z', 'A="long one" x -w && y ./q', 'A="long one" x -w -w && y ./q')
+    st('x -a&& y -b', [[0, False], [1, False], [0, True], [1, True]], 'x && y -b', 'x && y', 'x -a&& y', 'x -a&& y -b'); st('-w', [[0, False], [0, True]], '', '-w'); st('x 2 -w>c', [[0, False], [0, True]], 'x 2 >c', 'x 2 -w>c')
+    st('x\t-a\t-b', [[0, False], [1, False], [1, True], [0, True]], 'x\t-b', 'x', 'x\t-b', 'x\t-a\t-b')
+    is_('an absent switch takes no value', pg.evaluate("""() => { const l = '"k": "x -w"', s = pkgScriptAt(l), r = pkgVarOn(l, s, 0, false); return [pkgVarSet(r.line, r.script, 0, 'a'), s.vars[0].on, r.script.vars[0].on]; }"""), [None, True, False])
+    # made up steps on one list, then every field back to what it was: the very same script
+    rng, mix = random.Random(5), 'A=1 B="2 3" x --m=3 --n 4 -v -w ./f.js --o \'5\' -u && C= y -v --n 4 -z>g.log'
+    kinds = [v[0] for v in pg.evaluate(KINDS, mix)]; first_v = [v[3] for v in pg.evaluate(KINDS, mix)]; bad = []
+    for _ in range(300):
+        steps = [[i, rng.random() < .5 if kinds[i] == 'sw' else ''.join(rng.choice(['a', ' ', '"', "'", '\\', '$B', '&&', '|', '-', '#', '~', '=', '2', '>', '(']) for _ in range(rng.randint(0, 4)))] for i in (rng.randrange(len(kinds)) for _ in range(12))]
+        back = [[i, True if kinds[i] == 'sw' else first_v[i]] for i in rng.sample(range(len(kinds)), len(kinds))]
+        g = pg.evaluate(STEPS, [mix, steps + back])
+        if isinstance(g, str) or g[-1] != mix: bad.append([steps, g if isinstance(g, str) else g[-1]])
+    is_('300 made up rows of steps, and all back', bad[:2], [])
+
+    # what is written, read by others: python's shlex and /bin/sh, never by the parser of the project. The words are only printed (printf is a part of sh; no PATH, an empty folder)
+    tpl = 'x A=1 --m=3 --n 4 ./f.js -w B="5" --q "6" --r \'7\' --s=\'8\' z'; base = shlex.split(tpl); where = [(1, 'A='), (2, '--m='), (4, ''), (5, ''), (7, 'B='), (9, ''), (11, ''), (12, '--s=')]
+    names = [v[0] for v in pg.evaluate(KINDS, tpl)]; vals = [i for i, k in enumerate(names) if k != 'sw']; is_('the template has these fields', len(vals), len(where))
+    def typed(w):                                                                             # what a person means by the text in the field
+        s = re.sub(r'[\x00-\x1f\x7f]', ' ', w).strip(' '); return s[1:-1] if len(s) > 1 and s[0] in '"\'' and s.find(s[0], 1) == len(s) - 1 else s
+    P = ['a', 'b7', '2', ' ', ' ', '"', "'", '\\', '\\\\', '&&', '&', '|', ';', '(', ')', '<', '>', '=', '--c=', 'C=', '%', '#', '~', '*', '?', '!', ':', '/', '.', '-', 'ж', '\t', '\n', ',']
+    ask = [[rng.randrange(len(vals)), ''.join(rng.choice(P) for _ in range(rng.randint(0, 6)))] for _ in range(2000)]
+    lines = pg.evaluate("""([c, ask]) => { const l = '    "k": ' + JSON.stringify(c), s = pkgScriptAt(l, 8); return ask.map(([i, w]) => { const r = pkgVarSet(l, s, i, w); return r && r.line; }); }""", [tpl, [[vals[k], w] for k, w in ask]])
+    cases = []
+    for (k, w), l in zip(ask, lines):
+        if l is not None: want = list(base); at_, pre = where[k]; want[at_] = pre + typed(w); cases.append((w, json.loads('{' + l + '}')['k'], want))
+    check('most of the made up values are written', len(cases) > 1200, len(cases)); print(f'   {len(cases)} of 2000 written, the rest refused')
+    refused = [w for (k, w), l in zip(ask, lines) if l is None and '\\' not in w]; is_('only a value with a \\ is refused here', refused[:3], [])
+    def words(c):
+        try: return shlex.split(c)                                                           # knows no comments: # is the business of sh
+        except ValueError as e: return str(e)
+    is_('shlex reads the value that was typed, and the same neighbours', [(w, c, words(c)) for w, c, want in cases if words(c) != want][:3], [])
+    empty = tempfile.mkdtemp(prefix='sh-', dir=TMP)
+    out = subprocess.run(['/bin/sh'], input='set -f\n' + ''.join("set -- " + c + "\nprintf '%s\\0' \"$@\" '<end>'\n" for _, c, _ in cases), capture_output=True, text=True, cwd=empty, env={'PATH': '', 'HOME': '/nobody', 'LC_ALL': 'en_US.UTF-8'}, timeout=60)
+    got = [g.split('\0')[:-1] for g in out.stdout.split('<end>\0')][:-1]; is_('the shell has nothing to say', [out.stderr[:200], out.returncode, len(got), os.listdir(empty)], ['', 0, len(cases), []])
+    is_('and /bin/sh reads the same', [(w, c, g) for (w, c, want), g in zip(cases, got) if g != want][:3], [])
+    is_('a value that runs a command is refused in every field', pg.evaluate("""([c, I]) => { const l = '"k": ' + JSON.stringify(c), s = pkgScriptAt(l); return I.flatMap(i => ['$(id)', 'a`id`', '"$(id)"', 'b $(id) c'].filter(w => s.vars[i].q !== "'" && pkgVarSet(l, s, i, w))); }""", [tpl, vals]), [])
+
     # any value: either refused, or written and read back as it is; the neighbours stand. SET says in words what went wrong
     fuzz = r"""set => { const go = eval(set), P = ['a', ' ', '"', "'", '\\', '$', '${B}', '&&', '|', ';', '(', ')', '=', '--c=', 'C=', '%', '<', 'ж', ':', '`', '}'], C = ['A=1 B=2 x --m=3 && A=4 y', 'A="1" B=\'2\' x --m="3" ; A= y'];
       let s = 11, done = 0; const r = n => (s = s * 48271 % 2147483647) % n, bad = []; for (let i = 0; i < 20000; i++) { let w = ''; for (let k = r(6) + 1; k--;) w += P[r(P.length)]; const c = C[i & 1], j = r(4), g = go([c, j, w]); if (g === null) continue; done++; if (!/^A=/.test(g) || !/ y$/.test(g)) bad.push([c, j, w, g]); } return [done > 5000, bad.slice(0, 3)]; }"""
