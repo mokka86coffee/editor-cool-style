@@ -24,8 +24,11 @@ function pkgScriptAt(line, col) {
 function pvWords(raw) {
   const words = []; let a = 1, kind = '', eq = -1, part = 0, sign = -1;                      // sign: where the last sign between commands ends
   const end = (b, next) => {
-    const p = words[words.length - 1];
-    if (b > a) words.push({ a, b, kind: kind || (!p || p.part !== part || p.kind === 'k' && pvSpace.test(raw.slice(p.b, a)) ? 'f2' : ''), eq, part });
+    const p = words[words.length - 1], same = p && p.part === part;
+    // NAME=value after a flag (-e A=1) is the value of the flag: a plain word, and the word after it is no command
+    const val = same && kind === 'k' && p.kind === 'x' && p.eq < 0 && pvSpace.test(raw.slice(p.b, a));
+    if (val || same && p.val && kind === 'f2') { kind = ''; eq = -1; }
+    if (b > a) words.push({ a, b, val, kind: kind || (!same || p.kind === 'k' && pvSpace.test(raw.slice(p.b, a)) ? 'f2' : ''), eq, part });
     a = next; kind = ''; eq = -1;
   };
   shWalk(raw, (c, x, y) => {
@@ -42,7 +45,7 @@ const pvSpace = /^(?: |\\[nt])+$/, pvPlain = w => JSON.parse('"' + w + '"');
 // The fields of a script, off: its place in the line. kind: env (NAME=value), flag (sep '=' or ' '), sw (a switch: a flag with no value), pos (a file or a path, no name).
 // at: where the word starts; a, b: the value, up to the end of its word (of a switch the whole word); v0, raw0: the value and its text as they were when the script was read;
 // on: false for a switch that is taken out; part: the number of the command; cmd: its name — for NAME= the one after it, or else before it (export A=1), for the rest before it.
-// The word after a flag is its value, unless it is a flag, NAME=, or the 2 of 2>&1: cut out alone, the flag would leave it behind
+// The word after a flag is its value (NAME=value too), unless it is a flag or the 2 of 2>&1: cut out alone, the flag would leave it behind
 function pvVars(raw, off) {
   const words = pvWords(raw), vars = [];
   for (let i = 0; i < words.length; i++) {
