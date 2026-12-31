@@ -31,7 +31,7 @@ type request struct {
 	Boot   string          `json:"boot"`   // hello: the bootStamp of the tab's first hello, '' before it
 	Root   string          `json:"root"`   // all but the commands marked anywhere: the folder the page has open, as hello and chroot named it in "dir"
 	Qual   string          `json:"qual"`   // def: what stands before the dot, for a.b
-	From   string          `json:"from"`   // gitdiff: the old name of a renamed file
+	From   string          `json:"from"`   // gitdiff, linehistat: the old name of a renamed file
 	Src    string          `json:"src"`    // def: the text of the file as the page has it, when it is not saved; diag: "ts", "lint" or "imports"
 	Buf    bool            `json:"buf"`    // def: src is sent, even when it is the empty string
 	Col    int             `json:"col"`    // complete, completeApply: the caret's column, 1-based, in UTF-16 units
@@ -49,7 +49,7 @@ type request struct {
 	Cols int    `json:"cols"` // term, termsize: the grid of the page's terminal, for the live shell
 	Rows int    `json:"rows"`
 	S    string `json:"s"` // termkeys: raw bytes for the terminal
-	N    int    `json:"n"` // termack: how much output the page has taken in, in UTF-16 units
+	N    int    `json:"n"` // termack: how much output the page has taken in, in UTF-16 units; linehist: how many lines, from line on
 
 	On bool `json:"on"` // seen: the tab is on the screen
 
@@ -283,6 +283,14 @@ var commands = map[string]command{
 	// hash; the changes of every file of a commit at once
 	"gitsheet": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
 		return gitSheet(root, r.Hash)
+	}},
+	// path, line, n; the commits that changed these lines
+	"linehist": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return s.lineHist(root, r.Path, r.Line, r.N)
+	}},
+	// hash, path, from; the file before and after one of these commits
+	"linehistat": {beside, inFolder, func(s *server, c *conn, r *request, root string) map[string]any {
+		return lineHistAt(root, r.Hash, r.Path, r.From)
 	}},
 
 	// ---------- what the page keeps on the server ----------

@@ -14,10 +14,10 @@ import (
 // order matters; live, term and termopen start a program and answer at once.
 const (
 	wasAll = "branch chroot close coins coinssave commitkill complete completeApply def diag dirs fix fmt gitbranchdel gitchanges gitdiff gitfetch gitfind " +
-		"githead gitlog gitmsg gitprep gitpush gitpushdel gitsheet gitshow gitstage hello importApply live livestop meets meetssave open peek pocket " +
+		"githead gitlog gitmsg gitprep gitpush gitpushdel gitsheet gitshow gitstage hello importApply linehist linehistat live livestop meets meetssave open peek pocket " +
 		"pocketsave prefs prefssave reqcurl reqs reqsend reqssave reqstop save search seen tasks taskssave tcomplete term termack terminput termkeys termkill termopen termsize tree"
 	wasSlow = "branch complete completeApply def diag fix fmt gitbranchdel gitchanges gitdiff gitfetch gitfind githead gitlog gitprep gitpush " +
-		"gitpushdel gitsheet gitshow importApply peek reqsend search tcomplete tree"
+		"gitpushdel gitsheet gitshow importApply linehist linehistat peek reqsend search tcomplete tree"
 	wasFree = "chroot close commitkill dirs hello livestop reqstop seen termack termkill"
 	wasRepo = "gitbranchdel gitfetch gitpushdel gitstage save"
 )
