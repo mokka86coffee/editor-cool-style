@@ -1,6 +1,6 @@
 // The errors of the file (owner, 2026-12-25): #dgDot — a small still ring with the count under the lower left corner of the code; the window of one
 // error (#dgPop) while the mouse is on its place: an oval round the word and the full text under it, over the code; it stays for DG_T.linger after the mouse
-// has left; the show of all of them («all»), after a save with errors and on a click on the small ring: the code goes dim, up to six ovals and phrases left of the code
+// has left; the show of all of them («all»), after a save that found an error (warnings alone do not open it) and on a click on the small ring: the code goes dim, up to six ovals and phrases left of the code
 // on a dark ground, threads to a ring with the count, a phrase under the mouse opens the same window under its error; the error is out of view — 20 px right of the phrase; it goes by itself after DG_T.hold, by a click in the code or a key; a scroll leaves it. A click on a phrase
 // goes to its line and leaves the window of that error there (dgPin) with no time of its own: it goes when he does something in the code.
 // The messages come from diag.js only (`dgList`, `dgHit`); the short phrase is m.short (diag-short.js), the ring and the threads dgRingArt, dgWiresArt (diag-ring.js).
@@ -34,7 +34,10 @@ function dgDotSync() {                                                          
       const [sev, n] = key.split(' '); dgDot.className = sev; dgDot.innerHTML = dgRingHtml(sev) + `<b>${n}</b>`;
     }
   }
-  if (now && dg.by && dgStay(dg)) dgShowAll(dgFreshList(dg));
+  if (now && dg.by && dgStay(dg)) {                                                         // the show opens by itself only for an error among the fresh answers (owner, 31.12); warnings come along with it
+    const fresh = dgFreshList(dg);
+    if (fresh.some(m => m.sev === 'error')) dgShowAll(fresh);
+  }
 }
 const dgGreenEnd = () => { if (dgGreen) { dgGreen = null; dgDotSync(); } };                  // the flash is over, or its ring was hidden: the ring goes
 function dgRingHtml(sev) {                                                                 // the two halves of the ring; without diag-ring.js — two plain circles
@@ -258,7 +261,7 @@ function dgShowAll(list = dgList(cur && cur.dg)) {                              
 let dgActs = 0, dgDoc = null;                                                              // dgActs: keys and clicks in the code, changes of the file
 const dgMark = dg => { dg.at0 = [dgActs, edBody.scrollTop, edBody.scrollLeft].join(); };
 const dgStay = dg => dg.at0 === [dgActs, edBody.scrollTop, edBody.scrollLeft].join();
-function dgShowFresh(d, dg) {                                                              // diag.js: both sources have said their last word about a save; the show, or the green flash when the last error is gone, comes with the draw of these answers
+function dgShowFresh(d, dg) {                                                              // diag.js: both sources have said their last word about a save; the show (dgDotSync opens it for errors only), or the green flash when the last mark is gone, comes with the draw of these answers
   if (d === cur && dg.show && (dg.by ? dgStay(dg) && performance.now() - dg.t0 <= DG_T.late : dg.had && dg.got.length === DG_SRC.length)) { dgFresh = dg; queueDraw(); }
 }
 function dgOpen(i) {                                                                       // the window of phrase i, -1: none

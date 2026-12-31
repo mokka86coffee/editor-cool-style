@@ -260,15 +260,30 @@ with browser() as br:
     # a source that is busy: its errors of the save before stay in the code, the show after the save is of the fresh ones only
     def save(): ev(pg, '(window.__was = cur.dg)'); pg.keyboard.press('Meta+s'); wait(pg, 'cur.dg !== __was && cur.dg.left === 0', 'the answers', 25)
     restart(); answer(TS, LINT); save(); wait(pg, '(' + SHOWN + ')()', 'the show', 15); pg.keyboard.press('Escape'); wait(pg, OFF, 'away')
-    ev(pg, "(window.__st = { ts: 'busy' })"); answer('[]', LINT); save(); ok = waits(pg, '(' + SHOWN + ')()', 'the show', 15); r = ev(pg, "[[...document.querySelectorAll('.dg-ph')].map(e => e.textContent.includes('useMemo')), $('dgRing') && $('dgRing').textContent.trim()]")
+    ev(pg, "(window.__st = { ts: 'busy' })"); answer('[]', LINT.replace("sev: 'warn'", "sev: 'error'")); save(); ok = waits(pg, '(' + SHOWN + ')()', 'the show', 15); r = ev(pg, "[[...document.querySelectorAll('.dg-ph')].map(e => e.textContent.includes('useMemo')), $('dgRing') && $('dgRing').textContent.trim()]")
     check('one source is busy: the show is of the fresh answer only', ok and r == [[True], '1'], r); check('... the marks and the small ring keep the rest', dot() == '4', dot()); pg.keyboard.press('Escape'); wait(pg, OFF, 'away')
+    answer('[]', LINT); save(); time.sleep(.6); check('one source is busy, the fresh answer is a warning only: no show, the ring keeps the errors', ev(pg, OFF) and ev(pg, '__up') == 0 and dot() == '4' and ev(pg, "$('dgDot').className") == 'error', [dot(), ev(pg, '__up')])
     ev(pg, "(window.__st = { ts: 'busy', lint: 'busy' })"); answer('[]', '[]'); save(); time.sleep(.6); check('both are busy: no show', ev(pg, OFF) and ev(pg, '__up') == 0 and dot() == '4', dot())
 
+    # warnings only (owner, 31.12): the show does not open after the save; the marks and the ring stay, a click on the ring opens it
+    restart(); ev(pg, "(window.__st = {})"); answer('[]', LINT); save(); time.sleep(.6)
+    r = ev(pg, "[$('dgDot') && $('dgDot').className, !!hl.querySelector('.sp-u.warn'), !!document.querySelector('.mdg.warn')]")
+    check('a save with warnings only: no show; a yellow ring «1», the mark in the code and on the map', ev(pg, OFF) and ev(pg, '__up') == 0 and dot() == '1' and r == ['warn', True, True], [r, dot(), ev(pg, '__up')])
+    if os.environ.get('WARN_SHOT'): pg.screenshot(path=os.environ['WARN_SHOT'] + '/warn-quiet-save.png')
+    ring_click(); check('... a click on the ring: the show of the warning', ev(pg, "document.querySelectorAll('.dg-ph').length") == 1)
+    if os.environ.get('WARN_SHOT'): time.sleep(.8); pg.screenshot(path=os.environ['WARN_SHOT'] + '/warn-quiet-click.png')
+    pg.keyboard.press('Escape'); wait(pg, OFF, 'away')
+    answer(TS, LINT); save(); wait(pg, '(' + SHOWN + ')()', 'the show', 15); answer('[]', LINT); save(); time.sleep(.6)
+    check('the show stands, the errors are fixed, warnings are left: the save takes it away and it does not come back', ev(pg, OFF) and dot() == '1', [dot(), ev(pg, OFF)])
+    pg.keyboard.press('Escape'); wait(pg, OFF, 'away')
+
     # the answers come 4 s after the save: the show, unless he has gone on (a key, a click, a scroll, another file) since
-    def late(act, ts='[]', n='1', show=False):
+    ONE = "[{ line: 15, col: 6, endLine: 15, endCol: 14, sev: 'error', code: '2769', msg: 'No overload matches this call.' }]"
+    def late(act, ts=ONE, n='2', show=False):
         restart(); put(TS, LINT); ev(pg, '(window.__st = {}, window.__late = 4000)'); answer(ts, LINT); ev(pg, '(window.__was = cur.dg)'); pg.keyboard.press('Meta+s'); wait(pg, 'cur.dg !== __was', 'the save'); time.sleep(.5); act(); wait(pg, 'cur.dg.left === 0', 'the answers', 25); ok = waits(pg, '__up > 0', 'the show', 10 if show else 1.5); r = [ok, dot(), dot() == n]
         ev(pg, '(window.__late = 0)'); pg.keyboard.press('Escape'); wait(pg, OFF, 'away'); pg.evaluate("() => { edBody.scrollTop = 0; }"); time.sleep(.2); return r
     r = late(lambda: None, show=True); check('answers after 4 s, he waits: the show', r[0] and r[2], r)
+    r = late(lambda: None, ts='[]', n='1'); check('warnings only after 4 s, he waits: no show', not r[0] and r[2], r)
     for what, act in (('a key', lambda: pg.keyboard.press('ArrowRight')), ('a click in the code', lambda: pg.mouse.click(700, 300)), ('a scroll', lambda: pg.evaluate("() => { edBody.scrollTop = 30; }")), ('another file and back', lambda: (open_file(pg, 'b.tsx'), open_file(pg, 'Table.tsx')))):
         r = late(act); check(f'answers after 4 s, {what} since the save: no show, the count is new', not r[0] and r[2], r)
     restart(); put(TS, LINT); ev(pg, "(window.__st = { ts: 'busy', lint: 'busy' })"); answer('[]', '[]'); save(); ev(pg, "(window.__st = {})")
