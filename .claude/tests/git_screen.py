@@ -8,6 +8,7 @@
 # D143 two badges of the same size, branches (fork icon) then tags (diamond), each counting and showing on hover only its own names;
 # the branch list has no browser title;
 # D455 a history read answered after a later one is dropped whole (its refusal too), the fetch it owed is not lost;
+# D457 the event "repo" makes the open screen read again: no network, nothing moves; the closed one reads nothing;
 # D151 a click on a hash (history row, the open commit's line) copies the full hash and does not open the commit; the message opens it;
 # wrap: a long diff line wraps (no sideways scroll), the number and +/- on its first visual line, the rest under the text, a double click gives its number.
 # All the above in the view «по файлу» (localStorage beacon-gitview=file); sheet: the view «все сразу» (default) — one gitsheet, sticky headers,
@@ -400,7 +401,7 @@ with browser() as br:
     open(os.path.join(mate, 'a.txt'), 'a').write('more\n'); git4(mate, 'commit', '-qam', 'from the mate'); git4(mate, 'push', '-q', 'origin', 'main')
     p4, F4, ok, sent = opened('a new commit')
     got = waits(p4, lambda s: F4("[...document.querySelectorAll('.cm .m')].some(m => m.textContent.endsWith('from the mate'))"), 'the new commit', 5)
-    check('Р62: в удалённом новый коммит → история перечитана, он в списке', ok and got and sent.count('gitlog') == 2, sent)
+    check('Р62: в удалённом новый коммит → история перечитана, он в списке', ok and got and sent.count('gitlog') in (2, 3), sent)   # the third: the event "repo" of the branch now behind (D457)
     p4.context.close(); stop(srv4)
     # D455: a read of the history answered after a later one draws nothing, neither its answer nor its refusal; the fetch it owed is made by the later one
     d5 = project({'a.txt': lines50}, git=True); git4(d5, 'branch', '-M', 'main'); git4(d5, 'checkout', '-qb', 'side'); open(os.path.join(d5, 's.txt'), 'w').write('s\n'); git4(d5, 'add', '-A'); git4(d5, 'commit', '-qm', 'side tip')
@@ -418,6 +419,41 @@ with browser() as br:
         fw5("__late", 'the late answer', 5); time.sleep(.8); r = [F5(PICK), F5(SEL), 'side tip' in F5(ROWS), F5("__sent.filter(o => o === 'gitfetch').length")]
         check(f'D455: чтение по фокусу опоздало ({how}) → на экране выбранная ветка и её верхний коммит, fetch не потерян', r == ['side', 'side tip', True, 1], r)
     F5("window.dispatchEvent(new Event('focus'))"); time.sleep(1); check('D455: следующее чтение по фокусу — та же ветка', F5(PICK) == 'side', F5(PICK))
+    # D457: the event "repo" makes the open screen read the repository again: one gitlog, no network, nothing on the screen moves; closed it reads nothing
+    F5(BR5('main')); fw5(f"{PICK} === 'main' && {SEL} === 'main tip'", 'main shown'); time.sleep(1)
+    for k in range(4): open(os.path.join(d5, f'big{k}.txt'), 'w').write(lines50 * 2)
+    git4(d5, 'add', '-A'); git4(d5, 'commit', '-qm', 'big')
+    for k in range(40): git4(d5, 'commit', '-q', '--allow-empty', '-m', f'filler {k}')
+    F5("dispatchEvent(new Event('focus'))"); fw5(f"{ROWS}.includes('filler 39')", 'the fillers'); time.sleep(1)
+    row = lambda t: f"[...document.querySelectorAll('.cm')].find(r => r.querySelector('.m').textContent === '{t}').click()"
+    F5(row('big')); fw5("document.querySelectorAll('#diff .fs').length === 4 && !/читаю/.test(document.getElementById('diff').textContent)", 'the big commit'); time.sleep(.5)
+    TOPS = "[document.getElementById('graph').scrollTop, document.getElementById('diff').scrollTop, (document.querySelector('.f.on') || {title: ''}).title.split(' ')[0]]"; 
+    def still():   # the place once it has stopped moving: sections drawn for the first time (content-visibility) shift it a little by themselves
+        a = None
+        for _ in range(12):
+            b = F5(TOPS)
+            if a == b: break
+            a = b; time.sleep(1.2)
+        return b
+    OPS = lambda o: F5(f"__sent.filter(o => o === '{o}').length")
+    F5("document.getElementById('graph').scrollTop = 300; document.getElementById('diff').scrollTop = 2300; document.getElementById('branches').dispatchEvent(new Event('mouseenter'))"); time.sleep(.5); t0 = still(); F5("__sent.length = 0")
+    git4(d5, 'commit', '-q', '--allow-empty', '-m', 'from outside')
+    ok = fw5(f"{ROWS}.includes('from outside')", 'the outside commit', 6); time.sleep(3)
+    check('D457: коммит из другой программы появился сам, без сети и без перечитывания выбранного', ok and [OPS(o) for o in ('gitlog', 'gitfetch', 'gitshow')] == [1, 0, 0], F5("__sent.slice()"))
+    check('D457: выбранный коммит, прокрутка графа и листа, файл, раскрытый список веток на месте', F5(SEL) == 'big' and F5(TOPS) == t0 and t0[0] == 300 and t0[1] > 2000 and F5("!document.getElementById('branches').classList.contains('fold')"), (F5(SEL), t0, F5(TOPS)))
+    F5("document.getElementById('branches').dispatchEvent(new Event('mouseleave'))"); time.sleep(.6)
+    for k in range(4): open(os.path.join(d5, f'big{k}.txt'), 'w').write((lines50 * 2).replace('\n', '!\n'))
+    fw5(f"{ROWS}.includes('Незакоммиченные')", 'the worktree row', 6); F5(row('Незакоммиченные изменения')); FULL = "document.querySelectorAll('#diff .fs').length >= 4 && !/читаю/.test(document.getElementById('diff').textContent)"
+    fw5(FULL, 'the worktree'); time.sleep(1); F5("document.querySelectorAll('#diff .fs.shut > .f').forEach(h => h.click())"); time.sleep(1); fw5("document.querySelectorAll('#diff .more').length === 4", 'cut files', 5)
+    F5("document.querySelector('#diff .more').click()"); time.sleep(1); F5("document.getElementById('diff').scrollTop = 6500"); time.sleep(.5)
+    F5("window.__blink = 0; new MutationObserver(() => { if ([...document.querySelectorAll('#diff .fs')].some(s => /^big/.test(s.querySelector('.f').title) && /читаю/.test(s.textContent))) __blink++; }).observe(document.getElementById('diff'), { childList: true, subtree: true })"); t0 = still()
+    open(os.path.join(d5, 'znew.txt'), 'w').write('z\n'); ok = fw5("[...document.querySelectorAll('#diff .f')].some(f => f.title.startsWith('znew'))", 'the new file', 6); time.sleep(1)
+    check('D457: «сейчас» перечитано само: новый файл в листе, место, файл и раскрытое «ещё N строк» те же, лист не мигнул', ok and F5(TOPS) == t0 and t0[1] > 5000 and F5("document.querySelectorAll('#diff .more').length") == 3 and F5('__blink') == 0, (t0, F5(TOPS), F5('__blink')))
+    F5("document.querySelector('#viewB i[data-v=file]').click()"); time.sleep(.5); F5("document.querySelector('#files .f[data-i=\"2\"]').click()"); fw5("document.querySelectorAll('#diff .dl').length > 150", 'the third file'); F5("document.getElementById('diff').scrollTop = 900"); time.sleep(.3); t0 = still()
+    open(os.path.join(d5, 'a0.txt'), 'w').write('z\n'); ok = fw5("[...document.querySelectorAll('#files .f')].some(f => f.title.startsWith('a0'))", 'the new file in the list', 6); time.sleep(1)
+    check('D457: вид «по файлу»: тот же файл и место', ok and F5(TOPS) == t0 and t0[1] == 900 and t0[2].startswith('big'), (t0, F5(TOPS)))
+    ev(p5, 'gitToggle(false)'); time.sleep(.5); F5("__sent.length = 0"); git4(d5, 'commit', '-q', '--allow-empty', '-m', 'while closed'); time.sleep(2.5); check('D457: экран закрыт → ничего не читает', F5("__sent.slice()") == [], F5("__sent.slice()"))
+    ev(p5, 'gitToggle(true)'); check('D457: открыт снова → коммит на месте', fw5(f"{ROWS}.includes('while closed')", 'the closed commit', 6))
     check('D455: нет ошибок в консоли', not p5.errs, p5.errs[:3])
     p5.context.close(); stop(srv5)
 done('git_screen')

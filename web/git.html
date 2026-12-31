@@ -241,7 +241,7 @@ function lost() { out = true; online = false; try { ws.close(); } catch (e) {} i
 function connect() {
   const w = ws = new WebSocket(`ws://${location.host}/ws`); out = false;
   ws.onopen = async () => { online = true; try { const h = await call('hello'); if (h.old) { out = true; online = false; try { ws.close(); } catch (e) {} return; } if (h.busy) return lost(); } catch (e) { return; } load(); };
-  ws.onmessage = m => { let o; try { o = JSON.parse(m.data); } catch (e) { return; } if (o.ev === 'session') return lost(); if (o.ev) return; const p = pend.get(o.id); if (!p) return; pend.delete(o.id); o.ok ? p[0](o) : p[1](new Error(o.err || 'error')); };
+  ws.onmessage = m => { let o; try { o = JSON.parse(m.data); } catch (e) { return; } if (o.ev === 'session') return lost(); if (o.ev === 'repo') return repoSoon(o.dir); if (o.ev) return; const p = pend.get(o.id); if (!p) return; pend.delete(o.id); o.ok ? p[0](o) : p[1](new Error(o.err || 'error')); };
   ws.onclose = () => { if (w !== ws) return; online = false; for (const p of pend.values()) p[1](new Error('offline')); pend.clear(); if (!out) setTimeout(connect, 1500); };
 }
 function mock(op, a) {
@@ -303,25 +303,35 @@ let shownDir = null;   // the tab's folder BR and CM were read for
 // reads may overlap (the focus and a click on a branch): only the last one asked is shown. An earlier one, answered or refused, touches nothing and ends
 // with the last, so what waits for it finds the screen drawn; the fetch it owed (no afterFetch) is made by the last
 let loadN = 0, loadP = null, owed = false;
-function load(afterFetch) { if (!afterFetch) owed = true; return loadP = readLog(++loadN); }
-async function readLog(my) {
+// quiet: read because of the event "repo", not of a hand (repoSoon): the chosen commit is not read again, a commit never changes
+function load(afterFetch, quiet) { if (!afterFetch) owed = true; clearTimeout(evT); evT = 0; evDue = false; return loadP = readLog(++loadN, quiet); }
+async function readLog(my, quiet) {
   const dir = demo ? '' : myDir(); let r;
   try { r = await call('gitlog', { path: extra }); }
   catch (e) { if (my !== loadN) return loadP; owed = false; if (!demo && dir !== myDir()) return; shownDir = null; BR = []; CM = []; render(); return empty(e.message === 'unknown command' ? 'сервер старой версии: остановите его и запустите заново' : e.message === 'not a repository' ? 'эта папка не в git-репозитории' : e.message === 'folder changed' ? FOLDER : e.message === 'no parent' ? NOPARENT : 'нет связи с сервером'); }
   if (my !== loadN) return loadP; const fetchIt = owed; owed = false;
   if (!demo && dir !== myDir()) return;   // read for a folder the tab has left: a newer load shows the new one
-  shownDir = dir; const keep = sel >= 0 && CM[sel] ? CM[sel].h : null;
+  shownDir = dir; const old = sel >= 0 && CM[sel] ? CM[sel] : null, keep = old && old.h;
   prefix = r.prefix || ''; shown = r.all ? '*' : r.scope || r.branch || ''; if (!r.all && !r.scope) extra = '';
   const loc = r.branches || []; nLocal = loc.length; maxRemotes = r.maxRemotes || 15; BR = loc.concat(r.remotes || []); CM = r.commits || [];
   // what is changed and not committed yet sits on top of HEAD as a row of its own (only when the graph shows the current branch)
   if (r.dirty && (r.all || !r.scope) && (r.head ? CM.some(c => c.h === r.head) : !CM.length)) CM.unshift({ h: 'WORKTREE', p: r.head ? [r.head] : [], a: 'вы', t: Date.now() / 1000 | 0, s: 'Незакоммиченные изменения', d: '', wt: true });
   $('curB').textContent = r.branch || ''; $('curF').textContent = r.flags ? `[${r.flags}]` : '';
   if (Date.now() > (say.until || 0)) $('note').textContent = demo ? 'макет · данные выдуманы' : '';
-  render(); if (!load.once) { load.once = true; brEl.classList.add('fold'); backdrop(); }
+  let i = keep ? CM.findIndex(c => c.h === keep) : -1; const same = quiet && i >= 0 && !CM[i].wt; if (i >= 0) sel = i;
+  if (same) CM[i] = Object.assign(old, { d: '' }, CM[i]);   // the same object: what is being read for it goes on
+  const top = brEl.scrollTop; render(); brEl.scrollTop = top; if (!load.once) { load.once = true; brEl.classList.add('fold'); backdrop(); }
   if (!CM.length) return empty('коммитов пока нет');
-  let i = keep ? CM.findIndex(c => c.h === keep) : -1; if (i < 0) i = CM[0] && CM[0].wt ? 0 : Math.max(0, CM.findIndex(c => /(^|, )HEAD/.test(c.d || '')));   // something uncommitted: that is what you came to look at
-  select(i, true);
+  if (i < 0) i = CM[0] && CM[0].wt ? 0 : Math.max(0, CM.findIndex(c => /(^|, )HEAD/.test(c.d || '')));   // something uncommitted: that is what you came to look at
+  if (same) $('chT').innerHTML = labelsOf(CM[i]).map(r => refChip(r, laneOf(CM[i]))).join(''); else select(i, true);
   if (fetchIt) fetchNow(false);
+}
+// the repository is another one (the event "repo", sent only then: reading makes none): the screen, while it is seen, reads again without the network.
+// A burst is one read; a choice of side going on ends first. Closed or hidden: nothing, opening and the focus read by themselves
+let evT = 0, evDue = false;
+function repoSoon(dir) {
+  if (evT || demo || asleep() || dir !== myDir()) return;
+  evT = setTimeout(() => { evT = 0; if (cfBusy) evDue = true; else if (online && !asleep()) load(true, true); }, 200);
 }
 function empty(msg) { $('chB').hidden = true; $('chH').textContent = ''; $('chT').innerHTML = ''; $('chS').textContent = ''; $('files').innerHTML = ''; $('diff').innerHTML = `<div class="empty">${esc(msg)}</div>`; $('ring').style.display = 'none'; }
 
@@ -409,14 +419,16 @@ function agoTick() { if (asleep()) { clearInterval(agoT); agoT = 0; return; } co
 
 /* ---------- a commit, its files, a diff ---------- */
 async function select(i, quiet) {
-  if (!CM[i]) return; const back = view === 'sheet' && shownH === CM[i].h ? spot() : null;   // the same commit read again (the window got the focus back): the sheet keeps its place
-  sel = i; mark(); const c = CM[i], my = ++selSeq; shownH = c.h; S = []; ++sheetN;
+  if (!CM[i]) return; const again = shownH === CM[i].h && files.length > 0;   // the same commit read again (the focus is back, the disk changed): what is shown stays until the answer, then keeps its place
+  sel = i; mark(); const c = CM[i], my = ++selSeq; shownH = c.h; ++sheetN; if (!again) S = [];
   if (!quiet && !(qHid && qHid[i])) { const y = GEO.y(i); if (y < graph.scrollTop + GEO.rh || y > graph.scrollTop + graph.clientHeight * .8) graph.scrollTop = Math.max(0, y - graph.clientHeight * .35); }
   const label = c.wt ? 'рабочая папка' : c.h.slice(0, 7), who = c.wt ? (c.p.length ? 'относительно последнего коммита' : 'коммитов ещё нет') : `${esc(c.a)} · ${ago(c.t)} назад`;
-  $('chB').hidden = true; $('chH').textContent = c.s; $('chT').innerHTML = labelsOf(c).map(r => refChip(r, laneOf(c))).join(''); $('chS').innerHTML = `<b${c.wt ? '' : ' class="hc"'}>${label}</b> · ${who}`;
-  files = []; $('files').innerHTML = ''; $('diff').innerHTML = '<div class="empty">читаю…</div>'; reMark();   // never the previous commit's files under this one's name
-  let r; try { r = await call('gitshow', { hash: c.h }); } catch (e) { if (my === selSeq) { $('files').innerHTML = ''; $('diff').innerHTML = `<div class="empty">не удалось прочитать коммит</div>`; } return; }
+  if (!again) { $('chB').hidden = true; $('chH').textContent = c.s; } $('chT').innerHTML = labelsOf(c).map(r => refChip(r, laneOf(c))).join(''); if (!again) $('chS').innerHTML = `<b${c.wt ? '' : ' class="hc"'}>${label}</b> · ${who}`;
+  if (!again) { files = []; $('files').innerHTML = ''; $('diff').innerHTML = '<div class="empty">читаю…</div>'; reMark(); }   // never the previous commit's files under this one's name
+  let r; try { r = await call('gitshow', { hash: c.h }); } catch (e) { if (my === selSeq) { files = []; S = []; $('files').innerHTML = ''; $('diff').innerHTML = `<div class="empty">не удалось прочитать коммит</div>`; } return; }
   if (my !== selSeq) return;
+  const was = again && files[fileSel] ? files[fileSel].path : null, back = was && view === 'sheet' ? spot() : null;
+  if (back) back.had = new Map(files.map((f, k) => [f.path, { all: S[k] && S[k].all, el: secEl(k) }]));
   files = r.files || []; $('chH').textContent = (r.msg || c.s).split('\n')[0]; $('chH').title = r.msg || '';
   $('chB').textContent = r.body || ''; $('chB').hidden = !r.body; c.body = r.body || '';   // the body: the history search finds it in commits opened before
   const more = r.total > files.length ? r.total - files.length : 0;   // the server lists the first few hundred and says how many there are
@@ -424,7 +436,8 @@ async function select(i, quiet) {
   moreNote = more ? `<div class="empty" id="more">… и ещё ${more}: здесь показаны первые ${files.length}</div>` : '';
   if (!files.length) { $('files').innerHTML = moreNote; $('diff').innerHTML = `<div class="empty">${c.p.length > 1 ? 'слияние без собственных изменений' : 'в коммите нет изменённых файлов'}</div>`; return; }
   if (view === 'sheet') return buildSheet(back);
-  $('files').innerHTML = listHTML(); showFile(0);
+  const top = again ? $('files').scrollTop : 0, k = was ? files.findIndex(f => f.path === was) : -1;
+  $('files').innerHTML = listHTML(); $('files').scrollTop = top; diffP = readDiff(Math.max(0, k), k >= 0);
 }
 const bars = n => n < 0 ? 0 : n === 0 ? 0 : Math.min(5, 1 + Math.floor(Math.log2(n)));
 const goBtn = f => { const why = f.k === 'D' ? 'файл удалён, открывать нечего' : !f.path.startsWith(prefix) ? 'файл вне открытой в редакторе папки' : ''; return `<button type="button" class="ic go" ${why ? 'disabled' : ''} title="${why || 'Открыть в редакторе'}" aria-label="Открыть ${esc(f.path)} в редакторе"><svg viewBox="0 0 16 16"><path d="M9 3h4v4M13 3L7.5 8.5M6.5 3.5H3.5v9h9v-3"/></svg></button>`; };
@@ -448,16 +461,16 @@ function shutOf(f, p) { const m = memOf(); return m.has(f.path) ? m.get(f.path) 
 function spot() { const e = secEl(fileSel); return e && files[fileSel] ? { path: files[fileSel].path, off: $('diff').scrollTop - e.offsetTop } : null; }
 function onFile(k) { fileSel = k; document.querySelectorAll('.f[data-i]').forEach(e => e.classList.toggle('on', +e.dataset.i === k)); }
 async function buildSheet(back) {
-  const c = CM[sel], d = $('diff'), my = ++sheetN; ++fileSeq; S = files.map(() => ({}));
+  const c = CM[sel], d = $('diff'), my = ++sheetN, had = back && back.had; ++fileSeq; S = files.map(f => ({ all: !!(had && had.has(f.path) && had.get(f.path).all) }));
   $('files').innerHTML = '';
   d.innerHTML = files.map((f, k) => `${groupOf(k)}<section class="fs${shutOf(f) ? ' shut' : ''}" data-i="${k}">${fileRow(f, k)}<div class="fb"><div class="empty">читаю…</div></div></section>`).join('') + moreNote;
+  const put = b => { const k = b ? files.findIndex(f => f.path === b.path) : -1; if (k >= 0) { d.scrollTop = secEl(k).offsetTop + b.off; onFile(k); } else { d.scrollTop = 0; onFile(0); } jumpAt = d.scrollTop; };
+  if (had) { files.forEach((f, k) => { const o = had.get(f.path); if (o && o.el) secEl(k).lastElementChild.replaceWith(o.el.lastElementChild); }); put(back); }   // the changes shown before stay in sight until the new ones are here
   let r = {}; try { r = await call('gitsheet', { hash: c.h }); } catch (e) {}   // a server without gitsheet: each file is read by gitdiff
-  if (my !== sheetN || CM[sel] !== c) return;
+  if (my !== sheetN || CM[sel] !== c) return; const at = had ? spot() : back;
   const parts = r.parts || {}, later = [];
   files.forEach((f, k) => { const s = S[k], e = secEl(k); s.part = parts[f.path]; e.classList.toggle('shut', shutOf(f, s.part)); if (e.classList.contains('shut')) return; if (s.part && !s.part.big) fillBody(k); else later.push(k); });
-  const kb = back ? files.findIndex(f => f.path === back.path) : -1;
-  if (kb >= 0) { d.scrollTop = secEl(kb).offsetTop + back.off; onFile(kb); } else { d.scrollTop = 0; onFile(0); }
-  jumpAt = d.scrollTop;
+  put(at);
   for (const k of later) { await fillBody(k); if (my !== sheetN) return; }   // left out of the answer (too many): one by one
 }
 function loadFull(k) {
@@ -475,7 +488,7 @@ async function fillBody(k) {
   }
   const part = !s.all && s.full == null && s.part && !s.part.big;
   if (!part && s.full == null) {
-    e.lastElementChild.innerHTML = '<div class="empty">читаю…</div>'; await loadFull(k);
+    if (!e.querySelector('.fb .dl')) e.lastElementChild.innerHTML = '<div class="empty">читаю…</div>'; await loadFull(k);
     if (S0 !== S || !(e = secEl(k))) return;
     if (s.full == null) { e.lastElementChild.innerHTML = '<div class="empty">не удалось прочитать изменения</div>'; return; }
   }
@@ -510,7 +523,7 @@ showView();
 // the diff of the chosen file while it is read: opening that file waits for it, to land on its first change
 let diffP = null;
 function showFile(k) { if (view === 'sheet') return goSection(k); return diffP = readDiff(k); }
-async function readDiff(k) {
+async function readDiff(k, stay) {   // stay: the same file read again, it keeps its place
   fileSel = k; firstLine = 0; document.querySelectorAll('.f').forEach((e, i) => e.classList.toggle('on', i === k));
   const f = files[k], c = CM[sel], my = ++fileSeq; if (!f || !c) return;
   if (cfHere(f)) {                                                                       // a file in conflict: its blocks with the choice of side
@@ -519,11 +532,11 @@ async function readDiff(k) {
     $('diff').innerHTML = r ? cfHTML(k, r.text) : '<div class="empty">не удалось прочитать файл</div>';
     const a = $('diff').querySelector('.cfx .dl'); firstLine = a ? +a.dataset.n || 0 : 0; reMark(); return;
   }
-  $('diff').innerHTML = '<div class="empty">читаю…</div>';
+  if (!stay) $('diff').innerHTML = '<div class="empty">читаю…</div>';
   let r; try { r = await call('gitdiff', { hash: c.h, path: f.path, from: f.from || '' }); } catch (e) { if (my === fileSeq) $('diff').innerHTML = `<div class="empty">не удалось прочитать изменения</div>`; return; }
-  if (my !== fileSeq) return;
+  if (my !== fileSeq) return; const top = stay ? $('diff').scrollTop : 0;
   $('diff').innerHTML = patchHTML(r.patch || '', f); { const a = $('diff').querySelector('.dl.add') || $('diff').querySelector('.dl:not(.hunk):not(.del)'); firstLine = a ? +a.dataset.n || 0 : 0; }
-  $('diff').insertAdjacentHTML('beforeend', (r.cut ? `<div class="empty">… дальше обрезано, файл слишком большой</div>` : '')); $('diff').scrollTop = 0; reMark();
+  $('diff').insertAdjacentHTML('beforeend', (r.cut ? `<div class="empty">… дальше обрезано, файл слишком большой</div>` : '')); $('diff').scrollTop = top; reMark();
 }
 /* ---------- conflicts (K1): the blocks of a file left in conflict, with the choice of side, in both views ---------- */
 // Only on the uncommitted row and only for a file inside the folder open in the editor. The blocks are found, named and resolved by the
@@ -565,7 +578,7 @@ async function cfChoose(x, side) {
     await call('gitstage', { path: f.path, push: true });
     say(`${name}: конфликтов не осталось · добавлен в индекс`); await load(true);
   } catch (e) { say(e.message === 'conflict' ? `${name}: файл изменился на диске · блоки перечитаны` : `${name}: не удалось записать выбор · ${e.message}`, true); await again(); }
-  finally { cfBusy = false; x.removeAttribute('aria-busy'); }
+  finally { cfBusy = false; x.removeAttribute('aria-busy'); if (evDue) { evDue = false; repoSoon(myDir()); } }
 }
 // lim: at most so many lines (0: all), info.rest gets how many are left; info is given by the sheet only
 function patchHTML(patch, f, lim, info) {
