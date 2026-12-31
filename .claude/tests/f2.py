@@ -4,6 +4,7 @@
 # buffer is saved as it is. Prettier runs only when the project has a prettier configuration. The switch «формат» in the left menu turns it off and is remembered over a reload.
 #   python3 .claude/tests/f2.py       (gofmt must be on the PATH; the prettier here is a fake shell script, no node needed)
 from beacon_test import *
+os.environ['BEACON_GOPLS'] = 'off'   # formatting only: the imports by gopls are gopls_save.py's
 
 BAD = 'package main\n\nimport  "fmt"\n\nfunc main() {\n\tfmt.Println("hi")\n}\n'
 GOOD = BAD.replace('import  "fmt"', 'import "fmt"')
@@ -13,6 +14,11 @@ open(os.path.join(bin_, 'prettier'), 'w').write("#!/bin/sh\nsleep 1.5\nsed 's/  
 open(os.path.join(d, '.prettierrc'), 'w').write('{}\n')  # prettier formats only a project that has its configuration
 disk = lambda f: open(os.path.join(d, f), encoding='utf-8').read()
 TAG = "$('tagS').textContent"
+def until(f, t=15):                                                         # the save is an answer of the server: waited for, not timed
+    end = time.time() + t
+    while not f() and time.time() < end: time.sleep(.1)
+    return f()
+def told(why): return waits(pg, f"{TAG}.includes('без форматирования') && {TAG}.includes({why!r})", why, 15)
 def caret_at(pg, needle): pg.evaluate("n => { const t = document.getElementById('ta'); t.focus(); const i = t.value.indexOf(n); t.setSelectionRange(i, i); }", needle)
 def at_caret(pg): return pg.evaluate("(() => { const t = document.getElementById('ta'); return t.value.slice(t.selectionStart, t.selectionStart + 7); })()")
 
@@ -22,7 +28,7 @@ with browser() as br:
     pg = page(br, srv.url); ready(pg)
 
     open_file(pg, 'bad.go'); caret_at(pg, 'Println'); save(pg)
-    waits(pg, f"document.getElementById('ta').value === {GOOD!r}", 'formatted buffer', 6)
+    waits(pg, f"document.getElementById('ta').value === {GOOD!r} && {TAG} === 'записан на диск'", 'formatted and saved', 15)
     check('a badly formatted .go file: the buffer and the file on disk are both formatted, the tab is saved',
           text(pg) == GOOD and disk('bad.go') == GOOD and ev(pg, TAG) == 'записан на диск', [text(pg), ev(pg, TAG)])
     check('the caret stays on the same token', at_caret(pg) == 'Println', at_caret(pg))
@@ -33,18 +39,19 @@ with browser() as br:
     check('a formatter error: the file is saved as typed, the status line shows the error',
           disk('broken.go') == 'package main\nfunc main( {\n' and 'без форматирования' in ev(pg, TAG) and 'expected' in ev(pg, TAG), ev(pg, TAG))
 
-    open_file(pg, 'slow.js'); type_text(pg, 'let  b  =  2\n'); key(pg, 'Meta+s', .3); pg.keyboard.type('zz'); time.sleep(2.5)
+    open_file(pg, 'slow.js'); type_text(pg, 'let  b  =  2\n'); key(pg, 'Meta+s', .3); pg.keyboard.type('zz'); until(lambda: disk('slow.js') == 'let  b  =  2\nzz')
     check('typing while the formatter works: nothing typed is lost, the save still happens',
           text(pg) == 'let  b  =  2\nzz' and disk('slow.js') == text(pg), [text(pg), disk('slow.js')])
 
-    pg.evaluate("window.__call = call; call = (op, a) => op === 'fmt' ? Promise.reject(new Error('unknown command')) : __call(op, a); 0")
-    open_file(pg, 'old.go'); type_text(pg, 'package  main\n'); save(pg)
-    check('a server without fmt (unknown command): saved as typed, the status line says unformatted',
-          disk('old.go') == 'package  main\n' and 'без форматирования' in ev(pg, TAG), ev(pg, TAG))
-    pg.evaluate("fmtGone = false; call = (op, a) => op === 'fmt' ? Promise.reject(new Error('cancelled')) : __call(op, a); 0")
-    open_file(pg, 'cut.go'); type_text(pg, 'package  main\n'); save(pg)
-    check('fmt cancelled: saved as typed, the status line says unformatted',
-          disk('cut.go') == 'package  main\n' and 'без форматирования' in ev(pg, TAG), ev(pg, TAG))
+    # a .go file is saved through op fix, which falls back to fmt (format.js): the stubs answer for both
+    pg.evaluate("window.__call = call; call = (op, a) => op === 'fix' || op === 'fmt' ? Promise.reject(new Error('unknown command')) : __call(op, a); 0")
+    open_file(pg, 'old.go'); type_text(pg, 'package  main\n'); save(pg); said = told('сервер без формата')
+    check('a server without fix and fmt (unknown command): saved as typed, the status line says unformatted',
+          said and disk('old.go') == 'package  main\n' and text(pg) == disk('old.go'), [disk('old.go'), ev(pg, TAG)])
+    pg.evaluate("fixGone = false; fmtGone = false; call = (op, a) => op === 'fix' || op === 'fmt' ? Promise.reject(new Error('cancelled')) : __call(op, a); 0")
+    open_file(pg, 'cut.go'); type_text(pg, 'package  main\n'); save(pg); said = told('отменён более новым')
+    check('the formatting cancelled: saved as typed, the status line says unformatted',
+          said and disk('cut.go') == 'package  main\n' and text(pg) == disk('cut.go'), [disk('cut.go'), ev(pg, TAG)])
     pg.evaluate("call = __call; 0")
 
     os.remove(os.path.join(d, '.prettierrc')); open_file(pg, 'slow.js'); type_text(pg, 'let  c  =  3\n'); save(pg); tag = ev(pg, TAG); time.sleep(2)
