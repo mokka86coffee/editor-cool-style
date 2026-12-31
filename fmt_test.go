@@ -120,6 +120,24 @@ func TestFmtPrettierErrors(t *testing.T) {
 	}
 }
 
+// an empty answer with exit 0 is an error, never the file's new text; a text of
+// blanks only may be made empty.
+func TestFmtEmptyAnswer(t *testing.T) {
+	unixOnly(t)
+	s, c, root := saveEnv(t)
+	writeTo(t, filepath.Join(root, ".prettierrc"), "{}\n")
+	for _, body := range []string{"exit 0", "printf '\\n  \\n'"} {
+		fakePrettier(t, root, body)
+		if res := s.fmtText(c, &request{Path: "a.js", Text: "let a\n"}, root); res["ok"] != false || res["err"] != "formatter returned nothing" {
+			t.Errorf("%s: %#v", body, res)
+		}
+	}
+	fakePrettier(t, root, "exit 0")
+	if res := s.fmtText(c, &request{Path: "a.js", Text: "  \n\n"}, root); res["ok"] != true || res["text"] != "" {
+		t.Errorf("blanks only: %#v", res)
+	}
+}
+
 // prettier with endOfLine: crlf answers \r\n for the page's \n: no change.
 func TestFmtCRLF(t *testing.T) {
 	unixOnly(t)

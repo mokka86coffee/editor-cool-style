@@ -154,7 +154,8 @@ func (w *cappedBuf) result() (string, bool) {
 // buffer, not the file on disk) with the project's prettier (only when the
 // project has a prettier configuration) or with gofmt, and
 // answers the formatted text, same: true when there is nothing to change or no
-// formatter for the file, or the formatter's error. A newer fmt of the same
+// formatter for the file, or the formatter's error; an empty answer for a text
+// that is not empty is an error too. A newer fmt of the same
 // connection stops the one in progress. On a server reached over SSH nothing
 // is formatted.
 func (s *server) fmtText(c *conn, r *request, root string) map[string]any {
@@ -257,6 +258,10 @@ func (s *server) fmtText(c *conn, r *request, root string) map[string]any {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	if text == r.Text {
 		return fmtSame()
+	}
+	// an empty answer for a text that is not empty would wipe the file: not a formatting
+	if strings.TrimSpace(text) == "" && strings.TrimSpace(r.Text) != "" {
+		return fail("formatter returned nothing")
 	}
 	return map[string]any{"ok": true, "text": text}
 }
