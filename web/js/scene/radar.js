@@ -105,10 +105,10 @@ function rdItems() {
 }
 function rdLow(x0, x1) { return rdItems().reduce((y, r) => r.left < x1 && r.right > x0 ? Math.min(y, r.top - 6) : y, H - 8); }
 function rdPaint() {
+  rdColors();                                                                      // before the way out below: the ring takes them with no changed files too
   const L = rd.lay; rdBox.hidden = !L; if (L) rdPathPaint();
   const all = L ? L.files.length : 0; rdList.hidden = !all;
   if (!all) { rd.top = 0; rdHover(-1); return; }
-  rdColors();
   while (rdRows.children.length < Math.min(RD_ROWS, all)) rdRows.insertAdjacentHTML('beforeend', '<div class="rd-row"><i></i><span class="rd-n"></span><span class="rd-w"></span></div>');
   rdPlace(L, all);
   rdThumb.hidden = all <= L.n;
@@ -181,7 +181,11 @@ rdList.addEventListener('wheel', e => {
 rdThumb.addEventListener('pointerdown', e => { if (e.button) return; rdThumb.setPointerCapture(e.pointerId); rd.drag = [e.clientY, rd.top]; rdThumb.classList.add('on'); });
 rdThumb.addEventListener('pointermove', e => { const L = rd.lay; if (rd.drag && L && L.run > 0) rdTo(rd.drag[1] + (e.clientY - rd.drag[0]) / L.run * (L.files.length - L.n)); });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) rdThumb.addEventListener(ev, () => { rd.drag = null; rdThumb.classList.remove('on'); });
-// a new theme sets --hot on <html>, a new height of the code field --edh: the folder name on the ring keeps off it, the column stays
-new MutationObserver(() => { if (!rd.lay) return; const th = rd.th !== themeI; if (th || rd.eh !== edHi) { rd.th = themeI; rd.eh = edHi; ringName(); if (th) rdPaint(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+// a new theme sets --hot on <html>: the colours of the ring, of the dots and of the caption of the row under the pointer, with the radar off too (own.css turns the light ring by --rdh);
+// a new height of the code field --edh: the folder name on the ring keeps off it, the column stays
+new MutationObserver(() => {
+  const th = rd.th !== themeI; if (!th && (!rd.lay || rd.eh === edHi)) return;
+  rd.th = themeI; rd.eh = edHi; if (rd.lay) ringName(); if (th) { rdPaint(); if (rd.hov) tagText(); }
+}).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
 // the bottom row gets its items later (the weather, the coins): the column stands off them
 new ResizeObserver(() => { const L = rd.lay; if (L && L.files.length && JSON.stringify(rdItems()) !== rd.items) rdPaint(); }).observe($('strip'));

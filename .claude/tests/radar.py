@@ -167,6 +167,30 @@ with browser() as br:
         check(f'«{th}»: the rows and the names stand as with the folder cut', at == was, [(a, b) for a, b in zip(at, was) if a != b][:2])
     end(srv, pg, 'long names')
 
+    # ---- a theme is chosen: the ring, the dots and the caption are in its colours at once, without a save; the same with no changed files and in a folder
+    # not under git (the empty list left the ring as it was); «космос» and «океан» have no radar colour of their own: orange ----
+    LOOK = """(() => { const t = THEMES[themeI], s = hero.style, dot = [...rdRows.children].find(g => !g.hidden && g.rdF && g.rdF.st === 'M' && !rdList.hidden);
+      const e = document.createElement('i'); e.style.color = s.getPropertyValue('--rdc'); hero.append(e); const col = getComputedStyle(e).color; e.remove();
+      return { th: t[0], want: (['космос', 'океан'].includes(t[0]) ? 0 : t[4]) + 'deg', rdh: s.getPropertyValue('--rdh'), rdc: s.getPropertyValue('--rdc'), own: SC().rdCol || RD_OWN[t[0]] || RD_DEF, ring: getComputedStyle($('ring')).filter,
+        dot: dot ? getComputedStyle(dot).getPropertyValue('--c').trim() : null, cap: rd.hov ? getComputedStyle($('tagS')).color === col : null }; })()"""
+    def coloured(q, name, dot=False, cap=False):
+        return q['th'] == name and q['rdh'] == q['want'] and q['rdc'] == q['own'] and q['ring'].startswith(f"hue-rotate({q['want']})") and ('saturate(0.4)' in q['ring']) == (name == 'гроза') and (not dot or q['dot'] == q['own']) and (not cap or q['cap'] is True)
+    def pick(pg, name): return ev(pg, f"(async () => {{ setTheme(THEMES.findIndex(t => t[0] === {name!r})); await 0; return {LOOK}; }})()")   # looked at in the same task: nothing is waited for
+    WALK = ('маяк', 'лёд', 'кислота', 'уголь', 'янтарь', 'пурпур', 'гроза', 'космос', 'океан', 'пыль', 'лёд', 'планета', 'маяк')
+    for what, d, n in (('no changes', repo(12, []), 0), ('not under git', project({'a.txt': 'x\n'}), 0), ('3 changed files', repo(12, [0, 1, 2]), 3)):
+        srv, pg = fresh(br, d); loaded(pg, n); waits(pg, 'rd.chg.length || rd.msg', 'the answer of git')
+        for th in WALK: q = pick(pg, th); check(f'{what}, → «{th}»: the ring and the dots take its colour at once', coloured(q, th, dot=n > 0), q)
+        if n:
+            time.sleep(.3); r = ev(pg, ROWS)[1]; pg.mouse.move(r['x'], r['y']); waits(pg, 'rd.hov', 'a row under the pointer')
+            for th in ('лёд', 'кислота'): q = pick(pg, th); check(f'→ «{th}» with a row under the pointer: the caption is in its colour', coloured(q, th, dot=True, cap=True), q)
+            pg.mouse.move(5, 5)
+        pick(pg, 'лёд'); pg.reload(); ready(pg); loaded(pg, n); q = ev(pg, LOOK); check(f'{what}, the page opened in «лёд»: its colour from the start', coloured(q, 'лёд', dot=n > 0), q)
+        resize(pg, 820, 800); q = pick(pg, 'пыль'); check(f'{what}, no radar (820 px), → «пыль»: no turn of the theme before is left on the light ring', not ev(pg, '!!rd.lay') and q['rdh'] in ('', '0deg'), q)
+        resize(pg, 1440, 900); end(srv, pg, f'theme colours, {what}')
+    srv, pg = fresh(br, repo(12, [])); loaded(pg, 0); open_file(pg, 'pkg0/sub0/f0.ts'); was = text(pg); pick(pg, 'лёд')
+    type_text(pg, was + '// x\n'); save(pg); ok = loaded(pg, 1); q = pick(pg, 'кислота'); check('a file edited and saved, → «кислота»: its colour', ok and coloured(q, 'кислота', dot=True), q)
+    type_text(pg, was); save(pg); ok = loaded(pg, 0); q = pick(pg, 'пурпур'); check('the edit taken back and saved, → «пурпур»: its colour, not the one before', ok and coloured(q, 'пурпур'), q); end(srv, pg, 'edit, save, theme')
+
     # ---- a narrow window ----
     srv, pg = fresh(br, repo(10, [1, 2]), w=820, h=800); time.sleep(1); check('narrow window (820 px): no column', ev(pg, "!rd.lay && getComputedStyle(rdBox).display === 'none'"))
     resize(pg, 1440, 900); check('a wide one again: the column', loaded(pg, 2) and waits(pg, "rd.lay && getComputedStyle(rdBox).display !== 'none'", 'the column') and len(ev(pg, ROWS)) == 2); end(srv, pg, 'narrow')
