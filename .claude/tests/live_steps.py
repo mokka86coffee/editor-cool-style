@@ -14,6 +14,7 @@ FILES = {'a.js': 'const a = 1 + 2;\na //?\n',
          'flood.js': 'let i = 0;\nsetInterval(() => console.log(i++), 0);\n',
          'sync.js': 'let i = 0;\nwhile (true) console.log(i++);\n',
          'fifty.js': 'for (let i = 0; i < 50; i++) console.log(i);\n',
+         'deaf.js': "require('fs').writeFileSync(__dirname + '/pid', String(process.pid));\nprocess.on('SIGTERM', () => {});\nsetInterval(() => {}, 1000);\nconsole.log('deaf');\n",
          'late.js': "setTimeout(() => console.log('late'), 2000);\n",
          'burst.js': "setTimeout(() => { for (let i = 0; i < 20000; i++) console.log(i); }, 1000);\n",
          'slow.js': 'const b = await new Promise(r => setTimeout(() => r(7), 3000));\nb //?\n',
@@ -193,6 +194,19 @@ with browser() as br:
     save(pg); waits(pg, lambda s: not live_state(pg)['busy'], 'the run after save', 15); ok = waits(pg, bright, 'bright values', 2)
     pg.focus('#ta'); pg.keyboard.type('x'); time.sleep(.3); d = ev(pg, dim); key(pg, 'Meta+z', .4)
     check('12e saved: bright; an edit dims, its undo brings the brightness back', ok and d and ev(pg, bright), [ok, d, ev(pg, LV)])
+    key(pg, 'Alt+l'); open_file(pg, 'a.js')
+
+    # 13. a file that ignores SIGTERM (as servers do) and holds a timer is stopped at the limit all the same: its process is gone
+    pidfile = os.path.join(srv.dir, 'pid')
+    open_file(pg, 'deaf.js'); pg.focus('#ta'); t0 = time.time(); key(pg, 'Alt+l')
+    over = waits(pg, lambda s: not live_state(pg)['busy'], 'the end of deaf.js', 20); took = round(time.time() - t0, 1)
+    pid = int(open(pidfile).read())                                              # written by the run itself
+    def alive():
+        try: os.kill(pid, 0); return True                                        # signal 0: only asks
+        except ProcessLookupError: return False
+    gone = waits(pg, lambda s: not alive(), 'its process to be gone', 2); r = ev(pg, LINE + "(4)")
+    check('13 SIGTERM ignored: over at 15 s, the value shown, the process gone', over and gone and 14 < took < 18 and r['tail'] == ['deaf'] and not ev(pg, UE)['shown'], [over, gone, took, r])
+    if alive(): os.kill(pid, 9)                                                  # this run's own process, when the check failed
     key(pg, 'Alt+l'); open_file(pg, 'a.js')
 
     check('6 no page errors', not pg.errs, pg.errs)

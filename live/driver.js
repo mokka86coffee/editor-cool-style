@@ -150,7 +150,7 @@ function main({ file, root, timeoutMs }) {
   // .ts/.tsx is compiled on the way. So the limit is generous, and when it is hit the reason is said, not hidden.
   const limit = timeoutMs || 15000
   let synced = false
-  const stop = () => { try { child.kill() } catch {} }
+  const stop = () => { try { child.kill('SIGKILL') } catch {} } // not SIGTERM: a handler in the run file (servers have one) would keep it alive
   const killTimer = setTimeout(() => {
     if (!synced) fault('timeout', `остановлено через ${Math.round(limit / 1000)} с: файл не успел выполниться (очень тяжёлые импорты или бесконечный цикл)`, Math.round(limit / 1000))
     stop()
