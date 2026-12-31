@@ -164,6 +164,10 @@ async function cmSaveDirty() {                                                  
   if (!cmEl.hidden) cmMsg.focus();
   return !ds.some(d => d.dirty && docs.has(d.path));
 }
+function cmUnsaved() {                                                                      // why cmSaveDirty failed. A file changed on disk is told here alone, by name; any other reason save() has said itself
+  const cf = order.filter(d => d.dirty && d.conflict).map(d => base(d.path));
+  return cf.length ? cf.join(', ') + (cf.length > 1 ? ' изменены' : ' изменён') + ' на диске · коммит не запускаю' : 'не все файлы сохранены: коммит не запускаю';
+}
 function cmNone() { const boxes = [...$('cmFiles').querySelectorAll('input')]; return boxes.length > 0 && boxes.every(b => !b.checked); }
 async function cmOpen() {
   if (toolStop()) return;
@@ -172,7 +176,7 @@ async function cmOpen() {
   if (cm.opening) return;                                                                   // a second Alt+K while the list is still loading must not start a second git and call the first one busy
   cm.opening = true;
   try {
-    if (!await cmSaveDirty()) return flash('не все файлы сохранены: коммит не запускаю', true);   // a save still formatting returns without a word (docs.js)
+    if (!await cmSaveDirty()) return flash(cmUnsaved(), true);   // a save still formatting returns without a word (docs.js)
     let r; cm.old = false; try { r = await repoList(true, true); } catch (e) { return flash(ERR[e.message] || 'git не ответил', true); }   // D144: opening takes everything ("git add -A" on the server, a merge conflict fixed on disk included); a tick taken off lives only while the window is open
     if (r.none) return flash('здесь нет репозитория', true);
     if (!r.files.length && cm.phase === 'pushfail' && cm.pushDir === myDir) { cmFilesPaint(r, false); cmPaint(); cmEl.hidden = false; cmGrow(); return cmMsg.focus(); }   // the last push failed here and there is nothing newer: its window as it was, the disk pushes again. With new edits it is a usual opening: the push of the new commit takes the old one along
@@ -259,7 +263,7 @@ async function cmRetry(arm) {                                                   
   const shut = cm.shut, gone = () => shut !== cm.shut || cmEl.hidden;                       // closed while saving or asking git: start nothing behind the closed window
   const stop = (note, state) => { if (arm) { cm.armed = false; cm.restart = false; cmBusy = false; cm.phase = 'bad'; cmState('bad', state); } cmNote(note); cm.old = true; cmWake(); };
   try {
-    if (!await cmSaveDirty()) { if (gone()) return; cm.armed = false; cm.restart = false; cmBusy = false; cm.phase = 'bad'; cmState('bad', 'не сохранено'); return cmNote('не все файлы сохранены: коммит не запускаю'); }
+    if (!await cmSaveDirty()) { if (gone()) return; cm.armed = false; cm.restart = false; cmBusy = false; cm.phase = 'bad'; cmState('bad', 'не сохранено'); if (order.some(d => d.dirty && d.conflict)) snd('err'); return cmNote(cmUnsaved()); }
     if (gone()) return;
     let my, r; do { my = ++cmChgSeq; r = await cmAsk(); if (gone()) return; } while (arm && my !== cmChgSeq);   // ticks changed meanwhile: ask again, the start over must go on
     if (my !== cmChgSeq) return;

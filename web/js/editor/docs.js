@@ -36,11 +36,11 @@ async function openFile(path, quiet) {
   catch (e) { if (quiet) flash(quiet); else flash(ERR[e.message] || e.message, true); return false; }
   finally { opening.delete(path); }
 }
-// commit: the commit window saves (cmSaveDirty). A file changed on disk is not written then, and the leave to overwrite it, d.force, is neither used nor given: it belongs to the second Cmd+S
+// commit: the commit window saves (cmSaveDirty). A file changed on disk is not written then, and the leave to overwrite it, d.force, is neither used nor given: it belongs to the second Cmd+S; the window says why (cmUnsaved)
 async function save(commit) {
   const d = cur; if (!d) return;
   if (!online) return flash(offMsg(), true);
-  let text = ta.value; const warn = () => { d.conflict = true; if (commit) return flash('изменён на диске · не записан', true); d.force = true; setTimeout(() => { d.force = false; }, 5000); flash('изменён на диске · ещё раз, чтобы перезаписать', true); };
+  let text = ta.value; const warn = () => { d.conflict = true; if (commit) return; d.force = true; setTimeout(() => { d.force = false; }, 5000); flash('изменён на диске · ещё раз, чтобы перезаписать', true); };
   if (d.conflict && (commit || !d.force)) return warn();                                  // the first press only warns, the second one overwrites
   if (d.fmting) return;                                                                   // the formatter is still on it: that save is coming
   let fmtErr = '', fmtNote = '';

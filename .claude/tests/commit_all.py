@@ -91,9 +91,10 @@ with browser() as br:
     def d1(pg):
         disk = lambda: open(os.path.join(d7, 'mod.txt')).read()
         open_file(pg, 'mod.txt'); type_text(pg, 'mine\n'); put(d7, 'mod.txt', 'theirs\n'); wait(pg, "cur.conflict", 'the change on disk to be seen', 10)
-        key(pg, 'Alt+k', 1); key(pg, 'Alt+k', 1.5); m = ev(pg, "flashMsg && flashMsg[0]")
+        ev(pg, "(() => { const was = snd; window.__errs = 0; snd = k => { if (k === 'err') __errs++; return was(k); }; })()"); key(pg, 'Alt+k', 1); n = ev(pg, '__errs'); key(pg, 'Alt+k', 1.5); m = ev(pg, "flashMsg && flashMsg[0]")
         check('D1 Alt+K twice: the disk keeps the text of the other program', disk() == 'theirs\n', disk())
         check('D1 the commit does not start, the status line says why', ev(pg, "$('cm').hidden") and git(d7, 'rev-parse', 'HEAD') == was and 'коммит не запускаю' in (m or ''), m)
+        check('D1 … names the file and the reason, one sound', 'mod.txt' in (m or '') and 'изменён на диске' in (m or '') and n == 1, (m, n))
         ev(pg, "cmEl.hidden || cmClose()"); pg.focus('#ta'); key(pg, 'Meta+s', .2); key(pg, 'Alt+k', 1.5)
         check('D1 one Cmd+S, then Alt+K: still not written', disk() == 'theirs\n', disk())
         ev(pg, "cmEl.hidden || cmClose()"); pg.focus('#ta'); key(pg, 'Meta+s', .4); key(pg, 'Meta+s', 1)
