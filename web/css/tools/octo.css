@@ -14,10 +14,11 @@
 #ocLabs.mv .oc-it { will-change: transform; }
 .oc-it::before { content: ""; position: absolute; left: -10px; top: -2px; right: -12px; bottom: -2px; }   /* the field of a click */
 .oc-it span { transition: color .18s, text-shadow .18s; } .oc-it .oc-ex { color: #5b6c73; }
-.oc-it.dir { font: 500 11px/22px var(--caps); letter-spacing: .17em; text-transform: uppercase; color: #e2d3bd; }
+.oc-it.dir { font: 500 11px/22px var(--caps); letter-spacing: .17em; text-transform: uppercase; color: #dedede; }
 .oc-it.ttl { font: 500 15px/24px var(--caps); letter-spacing: .24em; }
 .oc-it small { font: 10.5px/22px var(--ocF); letter-spacing: 0; color: #5b6c73; margin-left: 7px; }
-.oc-it:hover span { color: #fff; } .oc-it.on span { color: rgb(var(--ocA)); }
+.oc-it:hover span, .oc-it.on span { color: #fff; }
+html[data-light] .oc-it.on span { color: rgb(var(--ocA)); }   /* no white on a light ground: the open way is the accent there */
 .oc-it.sel span { color: #fff; text-shadow: 0 0 14px rgba(var(--ocA), .95), 0 0 3px rgba(var(--ocA), .4); }
 .oc-it.now .oc-nm { color: #fff; border-bottom: 1px solid rgba(255,255,255,.55); }
 .oc-it em { font-style: normal; color: rgb(var(--ocA)); }

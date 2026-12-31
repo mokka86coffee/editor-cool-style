@@ -63,6 +63,8 @@ with browser() as br:
     open_file(pg, 'src/main.ts'); key(pg, 'Meta+g', .4); rest(pg)
     check('with a file: its folder is open, the file is chosen', is_open(pg) and sel(pg) == 'src/main.ts' and opened(pg) == ['src'], [sel(pg), opened(pg)])
     check('the open file is marked', ev(pg, "[...document.querySelectorAll('.oc-it.now')].map(e => e.textContent)") == ['main.ts'])
+    C = "['.oc-it.ttl span', '.oc-it.dir.on:not(.ttl) span', '.oc-it.dir:not(.on, .sel, .ttl) span'].map(q => getComputedStyle(document.querySelector(q)).color)"
+    check('folder letters are white, the open way brighter: no gold, no cream', waits(pg, f"String({C}) === 'rgb(255, 255, 255),rgb(255, 255, 255),rgb(222, 222, 222)'", 'white', 3), ev(pg, C))
     check('folders first, then files, by alphabet', [p for p in rows(pg) if p.startswith('src')] == ['src', 'src/app', 'src/server', 'src/tests', 'src/main.ts', 'src/routes.ts', 'src/theme.ts'], rows(pg))
     check('the marks have come', waits(pg, 'oc.st.size === 3', 'statuses'), ev(pg, '[...oc.st]')); put(pg, 'src/app/components/ui/Card.tsx')
     U = lambda p: ev(pg, f"(() => {{ const u = {el(p)}.querySelector('u'); return u && [u.className, u.title]; }})()")
@@ -166,8 +168,8 @@ with browser() as br:
     key(pg, 'Meta+g', .3)
     for i in range(ev(pg, 'THEMES.length')):
         ev(pg, f"(setTheme({i}), ocFresh(), $('ocIn').focus())"); time.sleep(.25); waits(pg, "!$('ocLabs').getAnimations({ subtree: true }).length", 'the colours have changed', 10)
-        r = ev(pg, "(() => { const L = SC().light, y = q => { const e = document.querySelector(q); if (!e) return null; const c = getComputedStyle(e).color.match(/[\\d.]+/g); return .213 * c[0] + .715 * c[1] + .072 * c[2]; }; return { light: !!L, gold: $('oc').style.getPropertyValue('--ocA') === (L ? L.acc.join() : '236,182,112'), ink: [y('.oc-it.sel .oc-nm'), y('.oc-it.dir:not(.on, .sel) .oc-nm'), y('.oc-it:not(.dir, .sel) .oc-nm')], bg: $('oc').style.background.slice(0, 60) }; })()")
-        check(f'theme {i + 1}: the gold or the accent, the letters are read on their ground', r['gold'] and all(v is None or (v < 135 if r['light'] else v > 135) for v in r['ink']), r)
+        r = ev(pg, "(() => { const L = SC().light, y = q => { const e = document.querySelector(q); if (!e) return null; const c = getComputedStyle(e).color.match(/[\\d.]+/g); return .213 * c[0] + .715 * c[1] + .072 * c[2]; }; return { light: !!L, gold: $('oc').style.getPropertyValue('--ocA') === (L ? L.acc.join() : '236,182,112'), ink: [y('.oc-it.sel .oc-nm'), y('.oc-it.dir:not(.on, .sel) .oc-nm'), y('.oc-it:not(.dir, .sel) .oc-nm')], on: getComputedStyle(document.querySelector('.oc-it.on span')).color === (L ? `rgb(${L.acc.join(', ')})` : 'rgb(255, 255, 255)'), bg: $('oc').style.background.slice(0, 60) }; })()")
+        check(f'theme {i + 1}: the gold or the accent, the letters are read on their ground, the open way white or the accent', r['gold'] and r['on'] and all(v is None or (v < 135 if r['light'] else v > 135) for v in r['ink']), r)
     ev(pg, "setTheme(0)"); ev(pg, 'ocClose(true)')
 
     # ==== «листы» and the switch ====
