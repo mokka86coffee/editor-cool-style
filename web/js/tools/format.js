@@ -48,11 +48,12 @@ function fmtNear(V, W, k) {
 // history. It answers [what to save, why it is saved unformatted or '']: '' when formatted or when there is nothing to change
 // (same); otherwise the buffer as it is (no fmt on the server, an error, a newer fmt, the text changed meanwhile, another file in
 // front) with the reason, so a save is never lost to the formatter and the status line says it went unformatted.
-// While it waits the status line counts the seconds; a fix slower than a second answers, third, which step took the time (D134).
+// While it waits the status line counts the seconds, and after a refused close of the tab (d.fmtStay, closeDoc) it says why the tab stays; a fix slower than a second answers, third, which step took the time (D134).
+const FMT_STAY = 'ещё идёт форматирование · вкладка не закрыта';
 async function fmtBuf(d, text) {
   const t0 = performance.now(), sec = () => ((performance.now() - t0) / 1000).toFixed(1) + ' с';
-  const tk = setInterval(() => { if (d === cur) flash('форматирую… ' + sec()); }, 300);
-  try { return await fmtAsk(d, text); } finally { clearInterval(tk); }
+  const tk = setInterval(() => { if (d === cur) flash((d.fmtStay ? FMT_STAY + ' · ' : 'форматирую… ') + sec()); }, 300);
+  try { return await fmtAsk(d, text); } finally { clearInterval(tk); d.fmtStay = false; }
 }
 const FMT_STEP = { imports: 'импорты', missing: 'недостающие импорты', eslint: 'eslint', format: 'prettier' };
 function fmtSlow(steps, path) {

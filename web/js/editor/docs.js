@@ -60,6 +60,7 @@ async function save() {
 }
 function closeDoc(d) {
   if (!d) return;
+  if (d.fmting) { d.fmtStay = true; return flash(FMT_STAY, true); }                       // its save is still coming; not counted as the first press of the two below (format.js)
   if (d.dirty && !d.closing) { d.closing = true; setTimeout(() => { d.closing = false; }, 3000); return flash('не сохранён · ещё раз, чтобы закрыть', true); }
   if (d.lv && d.lv.on) liveStop(d);                                                      // its run stops with the tab, as by the Live button
   if (online) call('close', { path: d.path }).catch(() => {});

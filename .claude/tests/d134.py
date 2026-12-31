@@ -1,6 +1,8 @@
 # D134: the caret after a save with «формат» (js/tools/format.js, fmtCaret). The fixed text has other indents and fewer blank lines;
 # the caret stays before the same character (counted without whitespace), not on the same line number and column. While the fix is
 # on its way the status line says the file is being formatted; a slow fix tells which step took the time.
+# D478: a tab whose file is being formatted does not close: the status line says so until the formatter answers, the disk gets the text on the
+# screen, and then the tab closes as usual; the same for a second Cmd+S in a clean tab.
 #   python3 .claude/tests/d134.py
 from beacon_test import *
 
@@ -16,7 +18,8 @@ module.exports = { ESLint };
 """
 A = "const f = (rest: object) => {\n\n\n    call({\n            a: 1,\n            ...rest,\n    });\n};\nexport { f };\n"
 d = project({'package.json': '{"name":"p"}', 'node_modules/eslint/package.json': '{"name":"eslint","main":"index.js"}', 'node_modules/eslint/index.js': STUB,
-             'a.ts': A, 'slow.ts': '// SLOW\n' + A})
+             'a.ts': A, 'slow.ts': '// SLOW\n' + A, 'close.ts': '// SLOW\n' + A})
+disk = lambda n: open(os.path.join(d, n)).read()
 
 binary = build()
 with browser() as br:
@@ -45,5 +48,22 @@ with browser() as br:
     check('… then the caret is before «a: 1»', ev(pg, "ta.selectionStart") == v.index('a: 1'), [ev(pg, "ta.selectionStart"), v.index('a: 1')])
     m = ev(pg, "flashMsg && flashMsg[0]")
     check('… and a slow fix names the step that took the time', bool(m) and 'eslint' in m, m)
+
+    # D478
+    tabs = lambda: ev(pg, "order.map(x => x.path)")
+    open_file(pg, 'close.ts'); ev(pg, "ta.focus(), ta.setSelectionRange(ta.value.length, ta.value.length)"); pg.keyboard.type('// typed')
+    key(pg, 'Meta+s', .2); key(pg, 'Alt+w', .7)
+    m = ev(pg, "flashMsg && flashMsg[0]")
+    check('D478 the tab stays while its file is being formatted', 'close.ts' in tabs() and ev(pg, "!!cur && cur.path === 'close.ts'"), tabs())
+    check('… the status line says why, longer than the tick of the counter', bool(m) and 'вкладка не закрыта' in m, m)
+    waits(pg, "!cur || !cur.fmting && !cur.dirty", 'saved', 10); time.sleep(.5)
+    check('… the disk has the typed text, formatted', '// typed' in disk('close.ts') and '\n\n\n' not in disk('close.ts'), repr(disk('close.ts')))
+    if 'close.ts' in tabs():
+        key(pg, 'Meta+s', .5); m = ev(pg, "flashMsg && flashMsg[0]")
+        check('… the next save counts the seconds as before', bool(m) and m.startswith('форматирую'), m)
+        key(pg, 'Alt+w', .2); check('D478 a second Cmd+S in a clean tab: one close does not close it', 'close.ts' in tabs(), tabs())
+        time.sleep(3)                                                    # not by the page: a closed tab is gone from it while its save is still coming
+        check('… and the disk keeps the text', '// typed' in disk('close.ts'), repr(disk('close.ts')))
+        key(pg, 'Alt+w', .3); check('… after the formatter the tab closes at once', 'close.ts' not in tabs(), tabs())
     stop(srv)
 done('d134')
