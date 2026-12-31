@@ -3,6 +3,7 @@
 # under «конфликты», each block has «наша / их / обе»; a choice writes the file on disk and the blocks are counted again; after the last block
 # the file is added to the index (no unmerged entry, no markers) and leaves the group; a file with blocks left is not added; the file open in
 # the editor with unsaved changes is not touched, a window says to save it first; a file name with markup stays text.
+# D479: a line `=======` inside a side: no buttons, a line says to edit it in the editor, the file is not written; with a base part (diff3) the choice is right.
 # Н9: while the merge goes on the commit window keeps its ticks: one taken off comes back, «снять все» takes nothing off; a tick can still be put on.
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
@@ -74,6 +75,31 @@ with browser() as br:
     check('по файлу: «обе» → обе стороны (наша первой), файл в индексе', ok and staged('<b>x.txt') and t.index('nine-ours') < t.index('nine-theirs') and '=======' not in t, t[:120])
     check('по файлу: группы «конфликты» больше нет', fw("!document.querySelector('#files > .fg') && !document.querySelector('#diff .cfx')", 'no group', 8))
     check('ok.txt не тронут и не в индексе', not staged('ok.txt'))
+    # D479: the marker line inside our side, without and with a base part
+    if not pg.evaluate('gitOpen'): pg.evaluate('gitToggle(true)')
+    F("document.querySelector('#viewB i[data-v=sheet]')?.click()"); SHOTS = os.environ.get('D479_SHOTS')
+    d2 = project({'odd.md': 'Title\n\nend\n', 'odd3.md': 'Title\n\nend\n'}, git=True); g2 = lambda *c: subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.editor=true'] + list(c), cwd=d2, capture_output=True, text=True)
+    put2 = lambda f, t: open(os.path.join(d2, f), 'w').write(t); get2 = lambda f: open(os.path.join(d2, f)).read(); g2('checkout', '-qb', 'other')
+    for f in ('odd.md', 'odd3.md'): put2(f, 'Theirs\n\nend\n')
+    g2('commit', '-qam', 'theirs'); g2('checkout', '-q', '-')
+    for f in ('odd.md', 'odd3.md'): put2(f, 'Heading\n=======\nours\n\nend\n')
+    g2('commit', '-qam', 'ours'); g2('merge', 'other'); g2('checkout', '--conflict=diff3', '--', 'odd3.md'); was2 = get2('odd.md')
+    check('D479 setup: git оставил блоки со строкой ======= внутри нашей стороны', was2.count('=======') == 2 and '|||||||' in get2('odd3.md'), (was2, get2('odd3.md')))
+    srv2 = start(binary, d2)
+    for th in ('пыль', '') if SHOTS else ('',):
+        pg2 = page(br, srv2.url, init=f"localStorage.setItem('beacon-theme', JSON.stringify('{th}'))" if th else ''); ready(pg2); key(pg2, 'Alt+g'); fr2 = lambda: next(f for f in pg2.frames if '/git' in f.url)
+        waits(pg2, lambda s: fr2().evaluate("document.querySelectorAll('#diff .cfx').length === 2"), 'two blocks', 12)
+        if SHOTS: time.sleep(1); pg2.screenshot(path=os.path.join(SHOTS, f"d479-{'dust' if th else 'dark'}.png"))
+        if th: pg2.context.close()
+        if not th:
+            S2 = lambda n: f"[...document.querySelectorAll('#diff .fs')].find(s => s.querySelector('.f').title.startsWith('{n} ') || s.querySelector('.f').title === '{n}')"
+            r = fr2().evaluate(f"(s => [s.querySelectorAll('.cfk').length, s.querySelector('.cfh').textContent, s.querySelectorAll('.cu, .ct').length])({S2('odd.md')})")
+            check('D479: неясный блок → кнопок нет, сказано поправить в редакторе, стороны не окрашены', r[0] == 0 and 'лишняя строка =======' in r[1] and r[2] == 0, r)
+            fr2().evaluate(f"{S2('odd3.md')}.querySelector('.cfk.u').click()"); ok = waits(pg2, lambda s: '<<<<<<<' not in get2('odd3.md'), 'odd3 written', 6)
+            check('D479: diff3 → «наша» пишет нашу сторону целиком, вместе со строкой =======', ok and get2('odd3.md') == 'Heading\n=======\nours\n\nend\n', get2('odd3.md'))
+            time.sleep(1); check('D479: файл с неясным блоком на диске не изменён', get2('odd.md') == was2, get2('odd.md')); check('D479: нет ошибок в консоли', not pg2.errs, pg2.errs[:3])
+            if SHOTS: pg2.context.close()
+    stop(srv2)
     # Н9: the commit window during the merge
     if pg.evaluate('gitOpen'): pg.evaluate('gitToggle(false)')
     g('config', 'user.name', 't'); g('config', 'user.email', 't@t')

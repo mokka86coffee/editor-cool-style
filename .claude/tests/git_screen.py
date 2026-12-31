@@ -427,7 +427,7 @@ with browser() as br:
     F5("dispatchEvent(new Event('focus'))"); fw5(f"{ROWS}.includes('filler 39')", 'the fillers'); time.sleep(1)
     row = lambda t: f"[...document.querySelectorAll('.cm')].find(r => r.querySelector('.m').textContent === '{t}').click()"
     F5(row('big')); fw5("document.querySelectorAll('#diff .fs').length === 4 && !/читаю/.test(document.getElementById('diff').textContent)", 'the big commit'); time.sleep(.5)
-    TOPS = "[document.getElementById('graph').scrollTop, document.getElementById('diff').scrollTop, (document.querySelector('.f.on') || {title: ''}).title.split(' ')[0]]"; 
+    TOPS = "[document.getElementById('graph').scrollTop, document.getElementById('diff').scrollTop, (document.querySelector('.f.on') || {title: ''}).title.split(' ')[0]]";
     def still():   # the place once it has stopped moving: sections drawn for the first time (content-visibility) shift it a little by themselves
         a = None
         for _ in range(12):

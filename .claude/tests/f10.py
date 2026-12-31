@@ -6,9 +6,9 @@
 # very start and end, diff3, broken markers, CRLF. Hover lights a side and strikes the other. No keys: Alt+U/N/B/J change nothing and are not
 # taken. Marks on the tab, the minimap and the commit window go with the last conflict. Captions apart from each other and the code at the
 # largest size in «лёд» with Azeret Mono. 50 blocks in 5000 lines: 10 typed characters, at most 10 scans. Reduced motion: no ghost, no flash.
-# A clean console.
+# A clean console. D479: a line `=======` inside a side: with a base part it is text of the top side, without one the block is odd and nothing is chosen.
 #   python3 .claude/tests/f10.py        (F11_SHOTS=<folder>: f11-a.png, the stash case in package.json; f11-b.png, a merge in a .ts file)
-import subprocess
+import json, subprocess
 from beacon_test import *
 
 def blk(o, t, nu='HEAD', nt='feature', base=None, nl='\n'):
@@ -23,6 +23,7 @@ FIFTY = ''.join((blk([f'o{i}'], [f't{i}']) if i % 100 == 50 else f'line {i}\n') 
 files = {'two.txt': TWO, 'd3.txt': 'x\n' + blk(['o'], ['t'], base=['b']) + 'y\n', 'crlf.txt': 'p\r\n' + blk(['o'], ['t'], nl='\r\n') + 'q\r\n',
          'edges.txt': blk(['s1'], ['s2']) + 'middle\n' + blk(['e1'], ['e2']).rstrip('\n'), 'empty.txt': 'x\n' + blk([], ['t1']) + 'y\n',
          'row.txt': blk(['a'], ['b']) + blk(['c'], ['d']), 't20.txt': T20, 'broken.txt': 'x\n<<<<<<< a\no\n=======\nt\ny\n<<<<<<< b\n<<<<<<< c\no\n>>>>>>> d\n',
+         'odd.txt': 'x\n' + blk(['Title', '=======', 'text'], ['t']) + 'y\n', 'odd3.txt': 'x\n' + blk(['Title', '=======', 'text'], ['t'], base=['b']) + 'y\n',
          'plain.ts': 'const a = 1;\n', 'fifty.txt': FIFTY, 'package.json': PKG, 'grid.ts': TS, 'rm.txt': 'x\n' + blk(['o'], ['t']) + 'y\n',
          'm.txt': 'one\ntwo\n', 'c.txt': 'one\ntwo\n', 'r.txt': 'one\ntwo\n', 's.txt': 'one\ntwo\n'}
 d = project(files, git=True)
@@ -55,6 +56,19 @@ with browser() as br:
         click(C(sel, i)); check(name, text(pg) == want, repr(text(pg)[:80]))
         undo(pg); check(name + ': one Cmd+Z restores the whole conflict', text(pg) == files[f], repr(text(pg)[:80]))
         if again: click(C(again[0], again[1])); check(name + ': chosen again', text(pg) == again[2], repr(text(pg)[:80])); undo(pg)
+    # D479: the scan: [first line, base, middle, last line, odd] of each block
+    SC = lambda t: ev(pg, f"cfScan({json.dumps(t)}).map(b => [b.a, b.base, b.mid, b.z, !!b.odd])")
+    for name, t, want in (('a plain block', blk(['o'], ['t']), [[0, -1, 2, 4, False]]), ('diff3', blk(['o'], ['t'], base=['b']), [[0, 2, 4, 6, False]]),
+                          ('======= in ours', blk(['T', '=======', 'o'], ['t']), [[0, -1, 2, 6, True]]), ('======= in theirs', blk(['o'], ['T', '=======', 't']), [[0, -1, 2, 6, True]]),
+                          ('diff3, ======= in ours', blk(['T', '=======', 'o'], ['t'], base=['b']), [[0, 4, 6, 8, False]]), ('diff3, ======= twice in ours', blk(['T', '=======', 'o', '======='], ['t'], base=['b']), [[0, 5, 7, 9, False]]),
+                          ('diff3, ======= in theirs', blk(['o'], ['T', '======='], base=['b']), [[0, 2, 4, 7, True]]), ('||||||| as text of theirs', blk(['o'], ['||||||| x', 't']), [[0, -1, 2, 5, False]]),
+                          ('CRLF, ======= in ours', blk(['T', '=======', 'o'], ['t'], nl='\r\n'), [[0, -1, 2, 6, True]]), ('an odd block and a plain one', blk(['T', '======='], ['t']) + blk(['o'], ['t']), [[0, -1, 2, 5, True], [6, -1, 8, 10, False]])):
+        r = SC(t); check('D479: ' + name, r == want, r)
+    open_file(pg, 'odd.txt'); time.sleep(.3); at(pg, 0); ev(pg, "(() => { window.__fl = []; const f = flash; flash = (...a) => { __fl.push(a[0]); return f(...a); }; })()")
+    for sel in ('.cf-cap.u .who', '.cf-cap.n .who', '.cf-mid .both', '.cf-strip.u'):
+        ev(pg, '__fl.length = 0'); click(C(sel)); r = ev(pg, '__fl.slice()'); check(f'D479: an odd block, {sel}: the text whole, the caption says why', text(pg) == files['odd.txt'] and any('лишняя строка =======' in x for x in r), (text(pg)[:80], r))
+    check('D479: an odd block is counted as a conflict', ev(pg, 'cfBlocks().length') == 1)
+    open_file(pg, 'odd3.txt'); time.sleep(.3); at(pg, 0); chose('D479: diff3 with ======= in ours, ours', 'odd3.txt', '.cf-cap.u .who', 0, 'x\nTitle\n=======\ntext\ny\n', ('.cf-cap.n .who', 0, 'x\nt\ny\n'))
     open_file(pg, 'two.txt'); time.sleep(.3)
     check('two blocks: counter 2', tag(pg) == 'конфликтов: 2', tag(pg))
     nest = ev(pg, "(() => { const p = paintTabs, v = ta.value; let d = 0, m = 0; paintTabs = () => { d++; m = Math.max(m, d); try { p(); } finally { d--; } }; try { ta.value = 'plain\\n'; paintTabs(); draw(); return [m, !!document.querySelector('.tab.on.cf')]; } finally { paintTabs = p; ta.value = v; draw(); } })()")

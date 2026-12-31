@@ -554,6 +554,7 @@ function cfHTML(k, v) {
   const w = edWin(), bl = w ? w.cfScan(v) : []; if (!bl.length) return '<div class="empty">маркеров конфликта в файле нет</div>';
   const L = v.split('\n'), run = (a, z, cls) => { let o = ''; for (let i = a; i < z; i++) o += `<span class="dl ${cls}" data-n="${i + 1}">${esc((L[i] || '').replace(/\r$/, '')) || ' '}</span>`; return o; };
   return bl.map((b, j) => {
+    if (b.odd) return `<div class="cfx" data-i="${k}" data-j="${j}" data-o="${b.a0}"><div class="cfh cap"><span>строка ${b.a + 1}</span><span class="odd">в блоке лишняя строка ======= · поправьте в редакторе</span></div>` + run(b.a + 1, b.z, '') + '</div>';   // which line parts the sides is unknown: no side is offered or coloured
     const [top, bot] = w.cfWho(b), ob = b.base >= 0 ? b.base : b.mid;
     return `<div class="cfx" data-i="${k}" data-j="${j}" data-o="${b.a0}"><div class="cfh cap"><span>строка ${b.a + 1}</span>`
       + `<button type="button" class="cfk u" data-k="u" title="Оставить нашу сторону">наша · ${esc(top)}</button>`
@@ -571,7 +572,7 @@ async function cfChoose(x, side) {
   cfBusy = true; x.setAttribute('aria-busy', 'true');
   try {
     const r = await call('open', { path }), v = r.text, b = w.cfScan(v)[j];
-    if (!b || b.a0 !== +x.dataset.o) { say(`${name}: файл изменился на диске · блоки перечитаны`, true); return await again(); }   // not the block that was shown: choose nothing
+    if (!b || b.odd || b.a0 !== +x.dataset.o) { say(`${name}: файл изменился на диске · блоки перечитаны`, true); return await again(); }   // not the block that was shown: choose nothing
     const end = b.z1 < v.length ? b.z1 + 1 : b.z1, t = v.slice(0, b.a0) + w.cfKeep(v, b, side) + v.slice(end);
     await call('save', { path, text: t, mtime: r.mtime, crlf: r.crlf });
     if (w.cfScan(t).length) return await again();   // awaited: the buttons stay off until the new blocks are drawn (a second quick click would hit the next block)

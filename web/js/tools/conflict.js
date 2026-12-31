@@ -2,7 +2,9 @@
 // ---- merge conflicts in the open file: the blocks git leaves after a merge, a rebase, a cherry-pick or a stash pop ----
 // A block is a line starting with `<<<<<<<` (seven characters, then a space or the end of the line), an optional `|||||||` line opening the
 // base part (diff3 style), a line that is exactly `=======` and a line starting with `>>>>>>>`, in that order and unnested; a CR before the
-// newline is not part of the line. The side between `<<<<<<<` and `|||||||`/`=======` is ours (the top), the side between `=======` and
+// newline is not part of the line. With a `|||||||` line the middle is looked for after it: a `=======` before it is text of the top side. One
+// more `=======` after the middle leaves it unknown which of them is the marker: the block is `odd`, and no side of it is ever applied (`cfAct`
+// says so in the caption, the git screen shows a line instead of the buttons). The side between `<<<<<<<` and `|||||||`/`=======` is ours (the top), the side between `=======` and
 // `>>>>>>>` theirs (the bottom). Markers without their pair stay plain text.
 // The blocks are kept until the text changes: typing and paste (an `input` event, seen first by a capturing listener on the window) and every
 // script that sets `ta.value` (a file switch, undo and redo, a reload from disk; the property of `ta` is wrapped for that) raise `cf.dirty`.
@@ -53,16 +55,19 @@ function cfCount(d) {                                                           
 function cfScan(v) {
   const out = [];
   if (v.indexOf('<<<<<<<') < 0) return out;
-  let st = 0, b = null;
+  let st = 0, b = null, was = null;                                                         // was: the middle found before a `|||||||` line
   for (let p = 0, ln = 0; ; ln++) {
     let e = v.indexOf('\n', p); if (e < 0) e = v.length;
     const c = v.charCodeAt(p);
     if (c === 60 || c === 124 || c === 61 || c === 62) {                                    // only lines that begin with a marker character are read
       const l = v.slice(p, e > p && v.charCodeAt(e - 1) === 13 ? e - 1 : e);
-      if (c === 60 && CF_OPEN.test(l)) { b = { a: ln, a0: p, a1: e, base: -1, b0: -1, bn: '', mid: -1, m0: -1, m1: -1, nu: l.slice(8).trim() }; st = 1; }
-      else if (st === 1 && c === 124 && CF_BASE.test(l)) { b.base = ln; b.b0 = p; b.bn = l.slice(8).trim(); st = 2; }
-      else if (st && st < 3 && l === '=======') { b.mid = ln; b.m0 = p; b.m1 = e; st = 3; }
-      else if (st === 3 && c === 62 && CF_CLOSE.test(l)) { b.z = ln; b.z0 = p; b.z1 = e; b.nt = l.slice(8).trim(); out.push(b); b = null; st = 0; }
+      if (c === 60 && CF_OPEN.test(l)) { b = { a: ln, a0: p, a1: e, base: -1, b0: -1, bn: '', mid: -1, m0: -1, m1: -1, odd: false, nu: l.slice(8).trim() }; st = 1; }
+      else if (st && b.base < 0 && c === 124 && CF_BASE.test(l)) { was = st === 3 ? { mid: b.mid, m0: b.m0, m1: b.m1, odd: b.odd } : null; b.base = ln; b.b0 = p; b.bn = l.slice(8).trim(); b.odd = false; st = 2; }
+      else if (st && l === '=======') { if (st === 3) b.odd = true; else { b.mid = ln; b.m0 = p; b.m1 = e; st = 3; } }
+      else if (st && c === 62 && CF_CLOSE.test(l) && (st === 3 || (st === 2 && was))) {
+        if (st === 2) Object.assign(b, was, { base: -1, b0: -1, bn: '' });                 // no middle after the `|||||||` line: it was text of the bottom side
+        b.z = ln; b.z0 = p; b.z1 = e; b.nt = l.slice(8).trim(); out.push(b); b = null; st = 0;
+      }
     }
     if (e >= v.length) break;
     p = e + 1;
@@ -101,6 +106,7 @@ function cfPick(bl, at) { for (const b of bl) if (b.z1 >= at) return b; return n
 function cfAct(k, b, sel) {                                                               // sel: the selection to keep in the history (else the current one)
   if (!cur || !b) return;
   if (ta.readOnly) return flash('конфликты: файл только для чтения');
+  if (b.odd) return flash('в блоке лишняя строка ======= · поправьте руками');
   const v = ta.value, end = b.z1 < v.length ? b.z1 + 1 : b.z1, kept = cfKeep(v, b, k), w = v.slice(0, b.a0) + kept + v.slice(end), at = Math.min(b.a0, w.length);
   const nO = (b.base >= 0 ? b.base : b.mid) - b.a - 1, nT = b.z - b.mid - 1, nK = k === 'u' ? nO : k === 'n' ? nT : nO + nT;
   if (!cfCalm()) cf.flash = { a: b.a, z: b.a + nK - 1, t: performance.now() };
