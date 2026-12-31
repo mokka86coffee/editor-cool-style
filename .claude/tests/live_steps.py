@@ -14,6 +14,8 @@ FILES = {'a.js': 'const a = 1 + 2;\na //?\n',
          'flood.js': 'let i = 0;\nsetInterval(() => console.log(i++), 0);\n',
          'sync.js': 'let i = 0;\nwhile (true) console.log(i++);\n',
          'fifty.js': 'for (let i = 0; i < 50; i++) console.log(i);\n',
+         'late.js': "setTimeout(() => console.log('late'), 2000);\n",
+         'burst.js': "setTimeout(() => { for (let i = 0; i < 20000; i++) console.log(i); }, 1000);\n",
          'main.go': 'package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println(1 + 2)\n}\n'}
 SHOT = os.environ.get('LIVE_SHOT', '')
 # the page's animations: only transform/opacity are animated; an endless one is the dots' alone
@@ -126,7 +128,8 @@ with browser() as br:
     key(pg, 'Escape'); key(pg, 'Alt+l')
     open_file(pg, 'err.js'); pg.focus('#ta'); key(pg, 'Alt+l')
     ok = waits(pg, lambda s: not live_state(pg)['busy'] and live_state(pg)['items'] > 0, 'the error at its line', 15)
-    check('9c an error in the code: at its line, no window', ok and not ev(pg, UE)['shown'] and ev(pg, "document.querySelectorAll('#hl .lv.error').length") > 0, [ev(pg, UE), live_state(pg)])
+    red = waits(pg, "document.querySelectorAll('#hl .lv.error').length > 0", 'the note drawn', 2)
+    check('9c an error in the code: at its line, no window', ok and not ev(pg, UE)['shown'] and red, [ev(pg, UE), live_state(pg)])
     key(pg, 'Alt+l'); open_file(pg, 'a.js')
     # 9d. a fault of file A that came while A was in the background is dropped when Live goes to B: back on A, no window
     ev(pg, "(d => { d.lv = d.lv || {}; Object.assign(d.lv, { on: true, busy: false, items: new Map(), run: -1, fault: 'запуск Live занял больше 15 с' }); })(docs.get('lib.go')); 0")
@@ -154,6 +157,19 @@ with browser() as br:
     ok = waits(pg, lambda s: not live_state(pg)['busy'] and live_state(pg)['items'] > 0, 'fifty values', 15); r = ev(pg, LINE + "(1)")
     check('10c fifty values: all shown', ok and r['n'] == 50 and r['tail'][4] == '49', r)
     key(pg, 'Alt+l')
+
+    # 11. (D473) what a timer prints after the end of the file is shown, and the run is over right after it, not at the limit;
+    #     a file with nothing left to do ends at once; everything sent just before the end arrives. (An endless setInterval: 10a.)
+    def run(name):
+        open_file(pg, name); pg.focus('#ta'); t0 = time.time(); key(pg, 'Alt+l')
+        over = waits(pg, lambda s: not live_state(pg)['busy'], 'the end of ' + name, 20)
+        r = dict(ev(pg, LINE + "(1)"), over=over, took=round(time.time() - t0, 1), win=ev(pg, UE)['shown']); key(pg, 'Alt+l'); return r
+    r = run('late.js')
+    check('11a a timer of 2 s after the end of the file: its value is shown, the run is over right after it', r['over'] and r['tail'] == ['late'] and 2 <= r['took'] < 6 and not r['win'], r)
+    r = run('burst.js')
+    check('11b 20 000 values just before the end: the count is whole, the last one is shown', r['over'] and r['n'] == 205 and r['tail'] == ['… ещё 19796', '19996', '19997', '19998', '19999'] and r['took'] < 8, r)
+    r = run('fifty.js')
+    check('11c no timers: over at once', r['over'] and r['n'] == 50 and r['took'] < 2.5, r)
 
     check('6 no page errors', not pg.errs, pg.errs)
     stop(srv)

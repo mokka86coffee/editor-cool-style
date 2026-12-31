@@ -2,6 +2,7 @@
 // window, document, localStorage the moment it is imported; in plain Node that is "window is not defined" on the
 // first import and nothing else runs. If the project has jsdom (most front-end projects do, for Jest), a real one is
 // set up; otherwise light stand-ins that let the imports through.
+// It also lets the process end by itself once the file is through (see the end of this file).
 'use strict'
 const path = require('path')
 const Module = require('module')
@@ -75,3 +76,14 @@ function withStandIns() {
 }
 
 try { if (!withJsdom()) withStandIns() } catch { try { withStandIns() } catch {} }
+
+// The channel to driver.js alone would keep the process alive for ever. runtime.js says 'sync-done' when the file and its tests are through:
+// from then on only the file's own work (timers, connections) holds the process, and it ends when that is done.
+if (process.send) {
+  const send = process.send
+  process.send = function (m, ...rest) {
+    const r = send.call(process, m, ...rest)
+    if (m && m.type === 'sync-done' && process.channel) process.channel.unref()
+    return r
+  }
+}
