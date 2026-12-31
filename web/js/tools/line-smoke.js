@@ -33,8 +33,9 @@ void main() {
   let cGl = null, cBolt = null, g = null, card = null;                                                      // card: the program and the textures; null while the context is lost
   let made = '', job = null, rest = null, front = 0;                                                                     // made: the size whose threads are whole on the card; job: the weaving under way; front: how far they are woven
   let at = 0, back = 0, grow = 0, lit = 0, bolt = [], age = 0, drawn = -1, last = 0, redo = false;          // at: the warm place on the way; back: the commit as the picture follows it; age, drawn: of the lightning
+  let dead = false;                                                           // the shader did not link: a plain ground, no frames
   let top = 1.5, was = 0, since = 0, sum = 0, count = 0, slow = 0;                                          // the measure of the frames; top: the most dots to a pixel, only goes down
-  const spot = () => S.n > 1 ? .07 + S.i / (S.n - 1) * .82 : .22, ask = () => { if (on && !raf && !document.hidden) raf = requestAnimationFrame(frame); };
+  const spot = () => S.n > 1 ? .07 + S.i / (S.n - 1) * .82 : .22, ask = () => { if (on && !dead && !raf && !document.hidden) raf = requestAnimationFrame(frame); };
 
   // ---- the card. The program is not asked for its state before it is ready: asking makes the page wait for the compiler
   function setup() {
@@ -44,11 +45,11 @@ void main() {
       g.activeTexture(g.TEXTURE0 + k); g.bindTexture(g.TEXTURE_2D, g.createTexture()); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 1, 1, 0, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4));
       for (const [a, b] of [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR]]) g.texParameteri(g.TEXTURE_2D, a, b);
     }
-    card = { p, u: null, x: g.getExtension('KHR_parallel_shader_compile') };
+    card = { p, max: g.getParameter(g.MAX_TEXTURE_SIZE), u: null, x: g.getExtension('KHR_parallel_shader_compile') };
   }
   function compiled() {
     if (!card || card.u) return true; if (card.x && !g.getProgramParameter(card.p, card.x.COMPLETION_STATUS_KHR)) return false;
-    if (!g.getProgramParameter(card.p, g.LINK_STATUS)) { if (!g.isContextLost()) console.warn('line-smoke:', g.getProgramInfoLog(card.p)); card = null; return true; }
+    if (!g.getProgramParameter(card.p, g.LINK_STATUS)) { if (!g.isContextLost()) { console.warn('line-smoke:', g.getProgramInfoLog(card.p)); dead = true; cancelAnimationFrame(raf); raf = 0; drop(); dismiss(); cGl.style.display = 'none'; } card = null; return true; }
     g.useProgram(card.p); card.u = {}; for (const k of 'A B R P O AX T V G Z K1 K2'.split(' ')) card.u[k] = g.getUniformLocation(card.p, k); g.uniform1i(card.u.B, 1); return true;
   }
   function send(tex, soft, to) { if (card) [tex, soft].forEach((c, k) => { g.activeTexture(g.TEXTURE0 + k); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, c); }); front = Math.max(front, to); }
@@ -64,12 +65,12 @@ void main() {
   function dismiss() { if (rest) rest.terminate(); rest = null; }
   function drop() { if (job && job.w) { job.w.terminate(); URL.revokeObjectURL(job.url); } job = null; }
   function weave() {
-    const q = Math.min(1.6, dpr()), key = [W, H, q].join(); if (!card || made === key || job && job.key === key) return; drop(); dismiss(); const j = job = { key, w: null, url: '', loom: null, sent: 0 }, whole = made !== '';
+    if (!card) return; const q = Math.min(1.6, dpr(), card.max / W, card.max / H), key = [W, H, q].join(); if (made === key) return drop(); if (job && job.key === key) return; drop(); dismiss(); const j = job = { key, w: null, url: '', loom: null, sent: 0 }, whole = made !== '';
     const hand = () => { if (j.w) { j.w.terminate(); URL.revokeObjectURL(j.url); j.w = null; } j.c = document.createElement('canvas'); j.loom = lineLoom(j.c, W, H, q); j.small = document.createElement('canvas'); j.whole = whole; };
     if (typeof OffscreenCanvas === 'undefined') return hand();
     try { j.url = URL.createObjectURL(new Blob([[lineCourse, lineLoom, lineWeaveWorker].join('\n'), '\nlineWeaveWorker()'], { type: 'text/javascript' })); j.w = new Worker(j.url); } catch (e) { URL.revokeObjectURL(j.url); return hand(); }
-    j.w.onerror = e => { e.preventDefault(); if (job === j) { hand(); ask(); } };
-    j.w.onmessage = ({ data }) => { if (job !== j) return; send(data.tex, data.soft, data.front); data.tex.close(); if (data.front > 1) { URL.revokeObjectURL(j.url); job = null; made = key; rest = j.w; if (!on) dismiss(); } ask(); };
+    const fall = () => { if (job === j) { hand(); ask(); } }; j.w.onerror = e => { e.preventDefault(); fall(); };
+    j.w.onmessage = ({ data }) => { if (job !== j) return; if (data.error) { console.warn('line-weave:', data.error); return fall(); } send(data.tex, data.soft, data.front); data.tex.close(); if (data.front > 1) { URL.revokeObjectURL(j.url); job = null; made = key; rest = j.w; if (!on) dismiss(); } ask(); };
     j.w.postMessage({ W, H, q, whole });
   }
   function byHand(now) {

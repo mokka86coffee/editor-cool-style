@@ -53,14 +53,16 @@ function lineLoom(c, W, H, q) {
   }
   return { one, body, left: () => jobs.length - done, front: () => done < jobs.length ? jobs[done].t : 9 };
 }
-// the worker: { W, H, q, whole } in, { tex, soft, front } out, three times as the smoke gets longer, or once when whole
+// the worker: { W, H, q, whole } in, { tex, soft, front } out, three times as the smoke gets longer, or once when whole; { error } when it cannot weave
 function lineWeaveWorker() {
   onmessage = async ({ data: { W, H, q, whole } }) => {
-    const c = new OffscreenCanvas(1, 1), L = lineLoom(c, W, H, q), small = new OffscreenCanvas(1, 1), all = L.left();
-    for (const part of whole ? [1] : [.4, .72, 1]) {
-      while (all - L.left() < all * part) L.one();
-      const soft = L.body(small), tex = part < 1 ? await createImageBitmap(c) : c.transferToImageBitmap(); postMessage({ tex, soft, front: L.front() }, [tex, soft.data.buffer]);
-    }
-    c.width = c.height = 1;
+    try {
+      const c = new OffscreenCanvas(1, 1), L = lineLoom(c, W, H, q), small = new OffscreenCanvas(1, 1), all = L.left();
+      for (const part of whole ? [1] : [.4, .72, 1]) {
+        while (all - L.left() < all * part) L.one();
+        const soft = L.body(small), tex = part < 1 ? await createImageBitmap(c) : c.transferToImageBitmap(); postMessage({ tex, soft, front: L.front() }, [tex, soft.data.buffer]);
+      }
+      c.width = c.height = 1;
+    } catch (e) { postMessage({ error: String(e) }); }      // an error here does not come to the page by itself
   };
 }

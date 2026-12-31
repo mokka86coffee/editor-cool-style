@@ -7,12 +7,13 @@ from beacon_test import *
 
 # every frame and timer asked for by the two files, the workers, the textures sent to the card
 SPY = r"""(() => {
-  const S = window.__s = { raf: 0, timer: 0, ms: [], gaps: [], up: [], works: 0, weave: 0, long: [], fake: 0, noWorker: false };
+  const S = window.__s = { raf: 0, timer: 0, ms: [], gaps: [], up: [], works: 0, weave: 0, long: [], fake: 0, noWorker: false, noCtx: false };
   const mine = () => /line-(smoke|weave)/.test(new Error().stack); let was = 0, clock = 0;
   const raf = window.requestAnimationFrame; window.requestAnimationFrame = f => { if (!mine()) return raf.call(window, f);
     return raf.call(window, t => { S.raf++; if (was) S.gaps.push(t - was); was = t; const a = performance.now(); f(S.fake ? (clock = (clock || t) + S.fake) : t); S.ms.push(performance.now() - a); }); };
   for (const n of ['setTimeout', 'setInterval']) { const real = window[n]; window[n] = (f, ms, ...a) => { if (!mine()) return real.call(window, f, ms, ...a); return real.call(window, () => { S.timer++; f(); }, ms); }; }
   const W = window.Worker; window.Worker = class extends W { constructor(...a) { if (S.noWorker) throw Error('no worker'); super(...a); if (!mine()) return; S.works++; const t = performance.now(); this.addEventListener('message', () => S.weave = performance.now() - t); } };
+  const B = window.Blob; window.Blob = class extends B { constructor(a, o) { super(S.noCtx && mine() ? ["OffscreenCanvas.prototype.getContext = () => { throw Error('no 2d'); };\n", ...a] : a, o); } };
   const T = WebGLRenderingContext.prototype.texImage2D; WebGLRenderingContext.prototype.texImage2D = function (...a) { if (this.canvas.id !== 'lhGl' || a.length > 6) return T.apply(this, a);
     const t = performance.now(); T.apply(this, a); S.up.push([a[5].width, Math.round((performance.now() - t) * 10) / 10]); };
   new PerformanceObserver(l => l.getEntries().forEach(e => S.long.push(Math.round(e.duration)))).observe({ entryTypes: ['longtask'] });
@@ -99,5 +100,25 @@ with browser() as br:
     pg = page(br, srv.url, init=SPY); pg.emulate_media(reduced_motion='reduce'); pg.reload(); put(pg); opened(pg); check('reduced motion: woven', woven(pg)); a = frames(pg, 1.5)
     check('reduced motion: the picture stands', a == (0, 0), a); w = look(pg, WARM)[0]; check('reduced motion: the picture is there', warmth(w) > 25, w); shot(pg, 'LOOK')
     n = spy(pg)['raf']; pg.evaluate(f'lhSmoke.go({st(7)})'); time.sleep(1); check('reduced motion: one frame for a commit', spy(pg)['raf'] == n + 1, spy(pg)['raf'] - n); check('and the warm place is there', warmth(look(pg, FAR)[0]) > 0)
-    check('no errors with reduced motion', not pg.errs, pg.errs)
+    check('no errors with reduced motion', not pg.errs, pg.errs); pg.context.close()
+
+    # A → B → A before B is woven: what was woven for B does not reach the card
+    pg = page(br, srv.url, init=SPY); put(pg); opened(pg); woven(pg)
+    pg.set_viewport_size({'width': 1200, 'height': 800}); pg.evaluate('lhSmoke.size()'); wait(pg, '__s.works === 2', 'the weaving of B', 10)
+    pg.set_viewport_size({'width': 1440, 'height': 900}); pg.evaluate('lhSmoke.size()'); time.sleep(5)
+    check('back to the old size: the threads on the card are of it', big(pg)[-1][0] == 1440, spy(pg)['up']); pg.evaluate('lhSmoke.close()'); pg.context.close()
+
+    pg = page(br, srv.url, init=SPY); put(pg); pg.evaluate('__s.noCtx = true'); opened(pg)                  # the worker fails inside its message
+    check('a failing worker: woven in the page', woven(pg, 1, 40)); w = look(pg, WARM)[0]; check('a failing worker: the smoke is there', warmth(w) > 25, w)
+    check('a failing worker: no errors', not pg.errs, pg.errs); pg.evaluate('lhSmoke.close()'); pg.context.close()
+
+    pg = page(br, srv.url, init=SPY); put(pg)                                                                # the shader does not link
+    pg.evaluate("""(() => { const P = WebGLRenderingContext.prototype, f = P.getProgramParameter; P.getProgramParameter = function (p, n) { return this.canvas.id === 'lhGl' && n === this.LINK_STATUS ? false : f.call(this, p, n); }; })()""")
+    opened(pg); time.sleep(2); a = frames(pg, 1.5); check('no shader: the canvas is hidden', pg.evaluate("getComputedStyle(document.getElementById('lhGl')).display") == 'none')
+    check('no shader: no frame, no timer', a == (0, 0), a); n = spy(pg)['raf']; pg.evaluate(f'lhSmoke.go({st(3)}); lhSmoke.size()'); time.sleep(1); check('no shader: a commit and a size wake nothing', spy(pg)['raf'] == n)
+    check('no shader: no errors', not pg.errs, pg.errs); pg.evaluate('lhSmoke.close()'); pg.context.close()
+
+    pg = page(br, srv.url, init=SPY); put(pg)                                                                # a card with a small limit of a texture
+    pg.evaluate("""(() => { const P = WebGLRenderingContext.prototype, f = P.getParameter; P.getParameter = function (n) { return this.canvas.id === 'lhGl' && n === this.MAX_TEXTURE_SIZE ? 1000 : f.call(this, n); }; })()""")
+    opened(pg); check('a small card: woven', woven(pg)); check('a small card: the texture is within its limit', max(u[0] for u in big(pg)) == 1000, spy(pg)['up']); pg.evaluate('lhSmoke.close()'); pg.context.close()
 stop(srv); done('line_smoke')
