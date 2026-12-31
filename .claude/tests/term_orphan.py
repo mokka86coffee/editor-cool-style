@@ -194,7 +194,7 @@ def live_stops(binary, how, n):
     if how == 'livestop': w.call('livestop')
     elif how == 'close': w.s.close()
     elif how != 'end': s.p.send_signal(how); s.p.wait(5)
-    gone = gone_within(kids + sl, 4.5)
+    gone = gone_within(kids + sl, 18 if how == 'end' else 4.5)                 # 'end': since D473 a run lasts while the file's child lives, up to the limit of 15 s; then the group is killed
     print(f'      g {how}: runner {kids} child {sl} gone in {gone and round(gone, 2)} s')
     check(f'g: Live {how}: the runner and its child are gone', r.get('ok') and sl and (kids or how == 'end') and gone is not None, (r, kids, sl, alive(kids + sl)))
     reap(kids + sl)
