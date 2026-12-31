@@ -9,6 +9,8 @@
 #   D28  a file named "-x.txt" is unticked, ticked and committed
 #   D31  all ticks off: the window says so, the old log is gone, Cmd+Enter neither ticks everything nor runs "git add -A"
 #   D32  the window closed during push: push goes on and ends; Alt+K shows it while it runs
+#   D453 push failed with the window open, then Esc: with nothing new to commit Alt+K shows that window again and the disk pushes; with
+#        new edits it is the usual window, and its push takes both commits; the failed push of one folder is never repeated in another
 #   D144 opening the window takes everything ("git add -A"): after a merge with a conflict fixed on disk (the merge commit goes through),
 #        after a page reload with a file staged by hand; a conflict block left in a file stops the commit and the window names the file
 #   NV   the tick "без проверок": git commit --no-verify, the pre-commit hook does not run (ticked at once after opening too: the stop
@@ -92,6 +94,40 @@ with browser() as br:
     open(hook, 'w').write('#!/bin/sh\nexit 0\n'); pg.click('#cmGo')
     ok = waits(pg, "cm.phase === 'done'", 'the second push', 15)
     check('D32e the disk pushes again after the remote is fixed', ok and git(bare, 'rev-parse', 'HEAD') == git(d, 'rev-parse', 'HEAD'), ev(pg, 'cm.phase'))
+    stop(srv)
+# ---- D453: a failed push outlives Esc
+d = project({'a.txt': 'one\n'}, git=True); other = project({'z.txt': 'one\n'}, git=True)
+bare = bare_remote(d); obare = bare_remote(other); hook = os.path.join(bare, 'hooks', 'pre-receive')
+def remote(ok): open(hook, 'w').write('#!/bin/sh\nexit %d\n' % (0 if ok else 1)); os.chmod(hook, 0o755)
+def head(r): return git(r, 'rev-parse', '-q', '--verify', 'main').strip()
+def fail_push(subject):                                                       # a commit whose push fails while the window is open, then Esc
+    remote(False); open(os.path.join(d, 'a.txt'), 'a').write(subject + '\n'); key(pg, 'Alt+k'); wait(pg, "!$('cm').hidden && cm.phase === 'ready'", 'git to wait (%s)' % subject, 10)
+    pg.focus('#cmMsg'); key(pg, 'Meta+a', .05); pg.keyboard.type(subject); ev(pg, "$('cmPush').checked = true"); pg.click('#cmGo')
+    ok = waits(pg, "cm.phase === 'pushfail' && !cmBusy", 'the push to fail', 15); pg.focus('#cmMsg'); key(pg, 'Escape', .3); return ok and ev(pg, "$('cm').hidden")
+with browser() as br:
+    srv = start(binary, d, cwd=REPO, home=TMP); pg = page(br, srv.url); ready(pg); ev(pg, "localStorage.setItem('beacon-commit-msg', '')")
+    f = fail_push('D453 one'); key(pg, 'Alt+k'); back = waits(pg, "!$('cm').hidden", 'the window again', 5)
+    c = ev(pg, "({phase: cm.phase, state: $('cmState').textContent, bad: cmEl.classList.contains('bad'), log: cmOut.textContent})")
+    check('D453a push failed, Esc, Alt+K with nothing new: the window is back with "push не прошёл"', f and back and c['phase'] == 'pushfail' and c['state'] == 'push не прошёл' and c['bad'] and 'push не прошёл' in c['log'], c)
+    remote(True); ok = back and (pg.click('#cmGo') or waits(pg, "cm.phase === 'done'", 'the push again', 15))
+    check('D453b the disk pushes that commit', ok and head(bare) == head(d), (ev(pg, 'cm.phase'), head(bare), head(d))); ev(pg, 'cmClose()')
+
+    f = fail_push('D453 two'); remote(True); open(os.path.join(d, 'a.txt'), 'a').write('new work\n'); key(pg, 'Alt+k')
+    ok = waits(pg, "!$('cm').hidden && cm.phase === 'ready'", 'the usual window', 10); c = ev(pg, "({phase: cm.phase, log: cmOut.textContent})")
+    check('D453c push failed, Esc, a new edit, Alt+K: the usual window, the hooks run', f and ok and 'push не прошёл' not in c['log'], c)
+    pg.focus('#cmMsg'); key(pg, 'Meta+a', .05); pg.keyboard.type('D453 three'); pg.click('#cmGo'); ok = waits(pg, "cm.phase === 'done'", 'commit and push', 15)
+    check('D453d its commit and push take both commits', ok and head(bare) == head(d) and git(bare, 'log', '-2', '--format=%s', 'main').split('\n')[:2] == ['D453 three', 'D453 two'], git(bare, 'log', '-3', '--format=%s', 'main')); ev(pg, 'cmClose()')
+
+    f = fail_push('D453 four'); remote(True); was = head(bare); mine = ev(pg, 'myDir')
+    pg.evaluate('p => chroot(p)', other); wait(pg, f"myDir !== {mine!r}", 'the other folder', 10); ev(pg, 'palette(false)'); ev(pg, 'cmOpen()'); time.sleep(.5)
+    c = ev(pg, "({hidden: $('cm').hidden, flash: flashMsg && flashMsg[0]})")
+    check('D453e another folder with nothing to commit: no window of the failed push', f and c['hidden'] and 'нечего коммитить' in (c['flash'] or '') and head(obare) == '' and head(bare) == was, (c, head(obare)))
+    ev(pg, "$('cm').hidden = false"); ev(pg, 'cmDisk()'); time.sleep(1); c = ev(pg, "({phase: cm.phase, note: $('cmNote').textContent})"); ev(pg, "$('cm').hidden = true")
+    check('D453f the disk of that push in another folder pushes nothing', head(obare) == '' and c['phase'] == 'pushfail' and 'другой папк' in c['note'], (c, head(obare)))
+    other2 = ev(pg, 'myDir'); pg.evaluate('p => chroot(p)', d); wait(pg, f"myDir !== {other2!r}", 'the first folder', 10); ev(pg, 'palette(false)'); ev(pg, 'cmOpen()')
+    back = waits(pg, "!$('cm').hidden && cm.phase === 'pushfail'", 'the window of the failed push', 5); ok = back and (pg.click('#cmGo') or waits(pg, "cm.phase === 'done'", 'the push again', 15))
+    check('D453g back in its own folder: the window and the push again', ok and head(bare) == head(d) != was, (ev(pg, 'cm.phase'), head(bare), head(d)))
+    check('D453 no page errors', not pg.errs, pg.errs)
     stop(srv)
 # ---- D126: the post-commit hook runs to its end, and may commit again itself (husky: "git add" + "git commit -n")
 d = project({'a.txt': 'one\n', 'version.txt': 'v1\n'}, git=True)
