@@ -181,21 +181,15 @@ func TestLineHistNames(t *testing.T) {
 	ren := r.commit("two", now, lhLines(20, map[int]string{7: "seven"}))
 	check := func() {
 		t.Helper()
-		for _, root := range []string{r.dir, filepath.Join(r.dir, "web")} {
-			path := now
-			if root != r.dir {
-				path = strings.TrimPrefix(now, "web/")
-			}
-			items, _ := r.hist(root, path, 7, 1)
-			if lhMsgs(items) != "two,one" {
-				t.Fatalf("got %v", items)
-			}
-			lhWant(t, items[0], now, was, [2]int{7, 1}, [2]int{7, 1})
-			lhWant(t, items[1], was, "", [2]int{0, 0}, [2]int{7, 1})
-			at := lineHistAt(root, ren, now, was)
-			if at["old"] != lhLines(20, nil) || at["new"] != lhLines(20, map[int]string{7: "seven"}) {
-				t.Errorf("linehistat in %s: %v", root, at)
-			}
+		items, _ := r.hist(r.dir, now, 7, 1)
+		if lhMsgs(items) != "two,one" {
+			t.Fatalf("got %v", items)
+		}
+		lhWant(t, items[0], now, was, [2]int{7, 1}, [2]int{7, 1})
+		lhWant(t, items[1], was, "", [2]int{0, 0}, [2]int{7, 1})
+		at := lineHistAt(r.dir, ren, now, was)
+		if at["old"] != lhLines(20, nil) || at["new"] != lhLines(20, map[int]string{7: "seven"}) {
+			t.Errorf("linehistat: %v", at)
 		}
 	}
 	check()
@@ -285,5 +279,102 @@ func TestLineHistRefuses(t *testing.T) {
 	bin := r.git("rev-parse", "HEAD")
 	if res := lineHistAt(r.dir, bin, "bin.dat", ""); res["ok"] != true || res["none"] != true {
 		t.Errorf("not text: %v", res)
+	}
+}
+
+// The answer is in UTF-8 whatever the repository asks git log to print in.
+func TestLineHistEncoding(t *testing.T) {
+	r := newLhRepo(t)
+	r.commit("Сообщение", "a.txt", "a\n")
+	r.git("config", "i18n.logOutputEncoding", "cp1251")
+	items, _ := r.hist(r.dir, "a.txt", 1, 1)
+	if len(items) != 1 || items[0]["a"] != "Автор" || items[0]["msg"] != "Сообщение" {
+		t.Errorf("want Cyrillic whole, got %v", items)
+	}
+}
+
+// Every git started by the two operations is told not to fetch missing objects.
+func TestLineHistNoLazyFetch(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the git that records its environment is a shell script")
+	}
+	r := newLhRepo(t)
+	h := r.commit("one", "a.txt", "a\n")
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	log := filepath.Join(bin, "log")
+	script := "#!/bin/sh\necho \"${GIT_NO_LAZY_FETCH:-unset} $*\" >> '" + log + "'\nexec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_NO_LAZY_FETCH", "")
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	r.hist(r.dir, "a.txt", 1, 1)
+	if res := lineHistAt(r.dir, h, "a.txt", ""); res["ok"] != true {
+		t.Fatal(res)
+	}
+	out, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if len(calls) != 6 { // the root twice, the committed text, the log, the two sides
+		t.Errorf("calls: %q", calls)
+	}
+	for _, c := range calls {
+		if !strings.HasPrefix(c, "1 ") {
+			t.Errorf("may fetch: %s", c)
+		}
+	}
+}
+
+// A file that is committed but cannot be shown is not said to have no history.
+func TestLineHistNotText(t *testing.T) {
+	r := newLhRepo(t)
+	r.commit("bin", "bin.dat", "a\x00b\n")
+	r.commit("big", "big.txt", strings.Repeat("a\n", 1<<20+1))
+	r.write("new.txt", "a\n")
+	for path, want := range map[string]string{"bin.dat": "the file is too large or not text",
+		"big.txt": "the file is too large or not text", "new.txt": "the file has no history"} {
+		if res := (&server{}).lineHist(r.dir, path, 1, 1); res["err"] != want {
+			t.Errorf("%s: %v", path, res)
+		}
+	}
+}
+
+// Only a folder that is itself the root of a repository has a line history.
+func TestLineHistRootOnly(t *testing.T) {
+	r := newLhRepo(t)
+	h := r.commit("one", "web/a.txt", "a\n")
+	plain := t.TempDir()
+	put(t, filepath.Join(plain, "a.txt"), "a\n")
+	for _, root := range []string{filepath.Join(r.dir, "web"), plain, filepath.Join(r.dir, ".git")} {
+		path := "a.txt"
+		if strings.HasSuffix(root, ".git") {
+			path = "HEAD"
+		}
+		if res := (&server{}).lineHist(root, path, 1, 1); res["ok"] != false || res["err"] != "no git in this folder" {
+			t.Errorf("linehist in %s: %v", root, res)
+		}
+		if res := lineHistAt(root, h, "web/a.txt", ""); res["ok"] != false || res["err"] != "no git in this folder" {
+			t.Errorf("linehistat in %s: %v", root, res)
+		}
+	}
+}
+
+// No more than 3000 lines may be asked about; a longer choice starts no git.
+func TestLineHistTooMany(t *testing.T) {
+	r := newLhRepo(t)
+	r.commit("one", "a.txt", lhLines(3001, nil))
+	if items, _ := r.hist(r.dir, "a.txt", 1, 3000); len(items) != 1 {
+		t.Errorf("3000 lines: %v", items)
+	}
+	for _, root := range []string{r.dir, t.TempDir()} { // the text is the same where git would not be asked at all
+		if res := (&server{}).lineHist(root, "a.txt", 1, 3001); res["ok"] != false || res["err"] != "too many lines" {
+			t.Errorf("3001 lines: %v", res)
+		}
 	}
 }

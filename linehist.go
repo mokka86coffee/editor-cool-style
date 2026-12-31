@@ -1,4 +1,5 @@
 // The history of chosen lines of a file: which commits changed them (linehist), and the file before and after one of these commits (linehistat).
+// Both work only when the opened folder is itself the root of a repository.
 package main
 
 import (
@@ -17,7 +18,7 @@ import (
 
 const (
 	lineHistMax   = 60      // commits in one answer; "more" says there are others
-	lineHistLines = 5000    // lines that may be asked about at once
+	lineHistLines = 3000    // lines that may be asked about at once
 	lineHistOut   = 4 << 20 // bytes of git's output that are read
 	lineHistWait  = 15 * time.Second
 )
@@ -33,8 +34,14 @@ const (
 // one past the end when they were added last), or 0 with the file itself. Merges are left out: git
 // gives no change for them, and the commits they brought are in the list.
 func (s *server) lineHist(root, rel string, line, n int) map[string]any {
-	if line < 1 || n < 1 || n > lineHistLines {
+	if line < 1 || n < 1 {
 		return fail("bad request")
+	}
+	if n > lineHistLines {
+		return fail("too many lines")
+	}
+	if !lineHistRoot(root) {
+		return fail("no git in this folder")
 	}
 	p, err := resolveIn(root, rel)
 	if err != nil {
@@ -45,10 +52,14 @@ func (s *server) lineHist(root, rel string, line, n int) map[string]any {
 		return fail("bad path")
 	}
 	// git itself would cut a range that ends after the last line without a word
-	text, ok := s.gitHead(root, rel)["text"].(string)
-	if !ok {
+	head, err := lineHistBlob(root, "HEAD:./"+filepath.ToSlash(in))
+	if err != nil {
 		return fail("the file has no history")
 	}
+	if !lineHistText(head) {
+		return fail("the file is too large or not text")
+	}
+	text := string(head)
 	have := strings.Count(text, "\n")
 	if text != "" && !strings.HasSuffix(text, "\n") {
 		have++
@@ -59,9 +70,9 @@ func (s *server) lineHist(root, rel string, line, n int) map[string]any {
 	ctx, cancel := context.WithTimeout(context.Background(), lineHistWait)
 	defer cancel()
 	// everything the user's settings could change in the lines that are parsed is named
-	cmd := gitProc(ctx, gitReads, root, "-c", "diff.relative=false", "log",
+	cmd := lineHistProc(ctx, root, "-c", "diff.relative=false", "log",
 		fmt.Sprintf("-L%d,%d:%s", line, line+n-1, filepath.ToSlash(in)), "-n", strconv.Itoa(lineHistMax+1), "--no-merges",
-		"-M", "--no-color", "--no-ext-diff", "--no-textconv", "--no-show-signature", "--src-prefix=a/", "--dst-prefix=b/",
+		"-M", "--no-color", "--no-ext-diff", "--no-textconv", "--no-show-signature", "--encoding=UTF-8", "--src-prefix=a/", "--dst-prefix=b/",
 		"--format=%x01%H%x00%at%x00%an%x00%B%x00")
 	pipe, err := cmd.StdoutPipe()
 	if err != nil || cmd.Start() != nil {
@@ -80,6 +91,36 @@ func (s *server) lineHist(root, rel string, line, n int) map[string]any {
 	}
 	more := cut || len(items) > lineHistMax
 	return map[string]any{"ok": true, "items": items[:min(len(items), lineHistMax)], "more": more}
+}
+
+// lineHistProc is a git of the line history: it only reads, and in a partial
+// clone it does not go to the network for objects that are not here.
+func lineHistProc(ctx context.Context, root string, args ...string) *exec.Cmd {
+	cmd := gitProc(ctx, gitReads, root, args...)
+	cmd.Env = append(cmd.Env, "GIT_NO_LAZY_FETCH=1")
+	return cmd
+}
+
+// lineHistRoot: the folder is itself the top of a work tree, not a folder
+// inside one. git prints the top and then the way down to the folder, which is
+// empty at the top; in .git and in a bare repository it fails.
+func lineHistRoot(root string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	out, err := lineHistProc(ctx, root, "rev-parse", "--show-toplevel", "--show-prefix").Output()
+	return err == nil && bytes.HasSuffix(out, []byte("\n\n"))
+}
+
+// lineHistBlob is the content of a file git has; a folder is refused, as in gitHead.
+func lineHistBlob(root, name string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	return lineHistProc(ctx, root, "cat-file", "blob", name).Output()
+}
+
+// lineHistText: small enough and text, as gitHead takes it.
+func lineHistText(b []byte) bool {
+	return len(b) <= 2<<20 && bytes.IndexByte(b[:min(len(b), 4096)], 0) < 0
 }
 
 // lineHunkRe is the header of a hunk: where its lines were and where they are.
@@ -174,13 +215,15 @@ func lineHistAt(root, hash, path, from string) map[string]any {
 	if !hashRe.MatchString(hash) || path == "" || strings.ContainsRune(path+from, 0) {
 		return fail("bad request")
 	}
+	if !lineHistRoot(root) {
+		return fail("no git in this folder")
+	}
 	if from == "" {
 		from = path
 	}
 	res := map[string]any{"ok": true}
 	for _, side := range [][2]string{{"new", hash + "^{commit}:" + path}, {"old", hash + "^:" + from}} {
-		// cat-file blob: a folder is refused, as in gitHead
-		out, err := git(root, "cat-file", "blob", side[1])
+		out, err := lineHistBlob(root, side[1])
 		if err != nil {
 			var exit *exec.ExitError
 			if side[0] == "old" && errors.As(err, &exit) && exit.ExitCode() > 0 { // git answered that there is none
@@ -188,7 +231,7 @@ func lineHistAt(root, hash, path, from string) map[string]any {
 			}
 			return fail("cannot read the file")
 		}
-		if len(out) > 2<<20 || bytes.IndexByte(out[:min(len(out), 4096)], 0) >= 0 {
+		if !lineHistText(out) {
 			return map[string]any{"ok": true, "none": true}
 		}
 		res[side[0]] = strings.ReplaceAll(strings.ToValidUTF8(string(out), "?"), "\r\n", "\n")
