@@ -11,6 +11,9 @@ FILES = {'a.js': 'const a = 1 + 2;\na //?\n',
          'lib.go': 'package lib\n\nfunc Two() int { return 2 }\n',
          'loop.js': 'while (true) {}\n',
          'err.js': "const x = 1;\nthrow new Error('boom');\n",
+         'flood.js': 'let i = 0;\nsetInterval(() => console.log(i++), 0);\n',
+         'sync.js': 'let i = 0;\nwhile (true) console.log(i++);\n',
+         'fifty.js': 'for (let i = 0; i < 50; i++) console.log(i);\n',
          'main.go': 'package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println(1 + 2)\n}\n'}
 SHOT = os.environ.get('LIVE_SHOT', '')
 # the page's animations: only transform/opacity are animated; an endless one is the dots' alone
@@ -131,6 +134,26 @@ with browser() as br:
     open_file(pg, 'lib.go'); waits(pg, "false", 'a window that should not come', .4)
     check('9d fault of a file Live left: no window on return', not ev(pg, UE)['shown'], ev(pg, UE))
     key(pg, 'Escape'); open_file(pg, 'a.js')
+
+    # 10. (D472) a print in a loop does not flood the page: a line gets its first 200 values, the note how many are not shown and the last four;
+    #     the page answers meanwhile; the run is over at the limit of 15 s; a short loop is shown whole
+    LINE = "(n => { const a = (cur.lv.items.get(n) || []).map(i => i.text); return {n: a.length, tail: a.slice(-5)}; })"
+    ev(pg, "window.__lvN = 0; { const f = onLive; onLive = m => { window.__lvN++; f(m); }; } 0")
+    def flood(name, line, limit=22):
+        ev(pg, "window.__lvN = 0"); open_file(pg, name); pg.focus('#ta'); t0 = time.time(); key(pg, 'Alt+l')
+        waits(pg, lambda s: live_state(pg)['items'] > 0, 'the first value', 10); time.sleep(3); t1 = time.time(); ev(pg, "1"); lag = time.time() - t1
+        over = waits(pg, lambda s: not live_state(pg)['busy'], 'the end of ' + name, limit); took = time.time() - t0
+        r = dict(ev(pg, LINE + f"({line})"), events=ev(pg, "window.__lvN"), over=over, took=round(took, 1), lag=round(lag, 2), win=ev(pg, UE)['shown'])
+        key(pg, 'Escape'); key(pg, 'Alt+l'); return r
+    r = flood('flood.js', 2)
+    check('10a setInterval printing: at most 205 values at the line, the last ones shown, over at 15 s, no window', r['over'] and r['n'] == 205 and r['events'] < 215 and r['tail'][0].startswith('… ещё ')
+          and r['tail'][4].isdigit() and int(r['tail'][4]) > 200 and 14 < r['took'] < 18 and r['lag'] < .5 and not r['win'], r)
+    r = flood('sync.js', 2)
+    check('10b an endless loop that prints: at most 205 values, over at 15 s, the window says so', r['over'] and 0 < r['n'] <= 205 and r['events'] < 215 and r['took'] < 18 and r['lag'] < .5 and r['win'], r)
+    open_file(pg, 'fifty.js'); pg.focus('#ta'); key(pg, 'Alt+l')
+    ok = waits(pg, lambda s: not live_state(pg)['busy'] and live_state(pg)['items'] > 0, 'fifty values', 15); r = ev(pg, LINE + "(1)")
+    check('10c fifty values: all shown', ok and r['n'] == 50 and r['tail'][4] == '49', r)
+    key(pg, 'Alt+l')
 
     check('6 no page errors', not pg.errs, pg.errs)
     stop(srv)

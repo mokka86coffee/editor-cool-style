@@ -68,21 +68,22 @@ function main({ file, root, timeoutMs }) {
   // the Go runner (the extension's, unchanged) says its start errors as values: only those exact messages, with their own line and kind,
   // are taken for a fault — the program's output (kind value/log, or its stderr joined with other lines) never is
   const GO_MS = 30000
-  // A print in an endless loop must not flood the page: a source line sends its first GO_MAX values, of the rest only the last few,
-  // at the end of the run, after a note how many are not shown. A long text is cut (the page shows 240 characters of it).
-  const GO_MAX = 200, GO_LAST = 4, GO_LEN = 2000
+  // A print in an endless loop must not flood the page (Go, JS and TS alike): a source line sends its first LINE_MAX values, of the rest only
+  // the last few, at the end of the run (its own or by the limit), after a note how many are not shown. A long text is cut (the page shows
+  // 240 characters of it). The marks of tests are not counted here: a failed test must not go missing.
+  const LINE_MAX = 200, LINE_LAST = 4, TEXT_MAX = 2000
   const seen = new Map() // line → { n, last }
-  const goValue = (line, { text, kind }) => {
-    const item = { text: text.length > GO_LEN ? text.slice(0, GO_LEN) + '…' : text, kind }
+  const lineValue = (line, { text, kind, full }) => {
+    const item = { text: text.length > TEXT_MAX ? text.slice(0, TEXT_MAX) + '…' : text, kind, full }
     if (!seen.has(line)) seen.set(line, { n: 0, last: [] })
     const s = seen.get(line)
-    if (++s.n <= GO_MAX) return emit(line, item)
+    if (++s.n <= LINE_MAX) return emit(line, item)
     s.last.push(item)
-    if (s.last.length > GO_LAST) s.last.shift()
+    if (s.last.length > LINE_LAST) s.last.shift()
   }
-  const goFinish = () => {
+  const lineFinish = () => {
     for (const [line, { n, last }] of seen) {
-      if (n > GO_MAX + GO_LAST) emit(line, { text: `… ещё ${n - GO_MAX - GO_LAST}`, kind: 'log' })
+      if (n > LINE_MAX + LINE_LAST) emit(line, { text: `… ещё ${n - LINE_MAX - LINE_LAST}`, kind: 'log' })
       for (const item of last) emit(line, item)
     }
     finish()
@@ -92,7 +93,7 @@ function main({ file, root, timeoutMs }) {
     const inner = item.kind === 'log' && /^@@live-compile:(\d+) (.*)$/.exec(t) // a value from inside a call marked «fmt.Println(f()) //?»: to its own line
     if (inner) return goEmit(+inner[1], { text: inner[2].replace(/\bmain\./g, ''), kind: 'value' })
     if (item.kind === 'value' && t.startsWith(GO_HEX)) { // goPrints
-      for (const text of Buffer.from(t.slice(GO_HEX.length), 'hex').toString().split('\n')) if (text) goValue(line, { text, kind: 'log' })
+      for (const text of Buffer.from(t.slice(GO_HEX.length), 'hex').toString().split('\n')) if (text) lineValue(line, { text, kind: 'log' })
       return
     }
     if (faulted && line == null) return                                       // what a cut run left in stderr (signal: killed)
@@ -100,14 +101,14 @@ function main({ file, root, timeoutMs }) {
     if (line === 1 && item.kind === 'error' && t === 'Live Compile для Go: нужна func main()') return fault('nofunc', t)
     if (line == null && item.kind === 'warn' && t === `Live Compile: остановлено через ${GO_MS} мс (liveCompile.goTimeoutMs)`) return fault('timeout', t, GO_MS / 1000)
     if (line == null && item.kind === 'error' && /^Не удалось запустить [^\n]*\. Укажи путь в настройке liveCompile\.goPath$/.test(t)) return fault('nogo', t)
-    if (line != null && (item.kind === 'value' || item.kind === 'log')) return goValue(line, { text: t, kind: item.kind })
+    if (line != null && (item.kind === 'value' || item.kind === 'log')) return lineValue(line, { text: t, kind: item.kind })
     emit(line, item)
   }
   let open = 1
   const finish = () => { if (--open === 0) { out({ type: 'done' }); process.exit(0) } }
 
   if (isGo) {
-    const h = runGo({ source: goPrints(source), sourcePath: file, isUntitled: false, goBinary: findGo(process.env.BEACON_GO || ''), timeoutMs: GO_MS }, goEmit, goFinish)
+    const h = runGo({ source: goPrints(source), sourcePath: file, isUntitled: false, goBinary: findGo(process.env.BEACON_GO || ''), timeoutMs: GO_MS }, goEmit, lineFinish)
     kills.push(() => h.kill())
     return
   }
@@ -159,11 +160,15 @@ function main({ file, root, timeoutMs }) {
   // quiet period, then the process is ended instead of being left to the limit
   const settle = (ms) => { clearTimeout(idle); idle = setTimeout(stop, ms) }
   child.on('message', (m) => {
-    if (m.type === 'value') { emit(m.orig ? m.line : mapLine(lineMap, m.line), m); if (synced) settle(400) }
+    if (m.type === 'value') {
+      const line = (m.orig ? m.line : mapLine(lineMap, m.line)) || 1
+      if (m.kind === 'pass' || m.kind === 'fail') emit(line, m); else lineValue(line, { ...m, text: String(m.text) })
+      if (synced) settle(400)
+    }
     else if (m.type === 'tests') { out({ type: 'tests', pass: m.pass, fail: m.fail }); if (synced) settle(400) }
     else if (m.type === 'sync-done') { synced = true; settle(Date.now() - t0 > 3000 ? 300 : 600) }
   })
-  child.on('exit', () => { if (finished) return; finished = true; clearTimeout(killTimer); clearTimeout(idle); finish() })
+  child.on('exit', () => { if (finished) return; finished = true; clearTimeout(killTimer); clearTimeout(idle); lineFinish() })
   child.send({ code, filename: file, tsDir, root, webpackConfig: '' })
 }
 
