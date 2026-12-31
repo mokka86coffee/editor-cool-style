@@ -203,5 +203,6 @@ function kick() { if (slabOn) return slab.wake(); if (!running && !still && vis 
 let woke = true; document.addEventListener('visibilitychange', () => { woke = true; });   // a hidden tab gets no frames, though the loop is `running`
 function frame(ms) {
   running = false; if (woke) { woke = false; fpsN = -1; fpsT = ms / 1000; slow = 0; }     // -1: this frame opens the window and is not counted in it
-  drawFrame(ms); kick(); if (!running) woke = true;
+  drawFrame(ms); kick(); if (running) return;
+  woke = true; if (boltF) { boltF = 0; document.getElementById('hl').style.filter = ''; }      // asleep in the middle of a strike: no frame would come to take its light off the code
 }
