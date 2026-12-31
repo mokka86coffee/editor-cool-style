@@ -2,7 +2,9 @@
 # tsserver, slow in getCodeFixes: the error is marked before the places are known; they grow under the open window, which neither closes nor moves; an
 # answer about an earlier save is dropped, one about a file he has left changes nothing on the screen. D370: the plate never comes up right under the
 # mouse; an old answer does not replace what the formatter of a newer save has found; a name already imported by a click does not come back.
+# D440: the file written over from outside — no mark on a line that is another one now.
 #   python3 .claude/tests/diag_late.py
+import json
 from beacon_test import *
 
 FAKE = r"""const fs = require('fs');
@@ -17,7 +19,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
 files = {'tsconfig.json': TSCONFIG, 'package.json': '{"name":"p"}', 'node_modules/typescript/package.json': '{"version":"5.9.0"}', 'node_modules/typescript/lib/tsserver.js': FAKE,
          'node_modules/typescript/lib/delay': '0', 'one.ts': 'export const twice = 1;\n', 'two.ts': 'export const twice = 2;\n', 'o1.ts': 'export const other = 1;\n', 'o2.ts': 'export const other = 2;\n',
          'long.ts': ''.join(f'export const v{i} = {i};\n' for i in range(120))}
-files.update({f'{n}.ts': '// начало\n' for n in ('warm', 'a', 'b', 'c', 'e', 'f', 'g', 'h', 'k', 'free')})
+files.update({f'{n}.ts': '// начало\n' for n in ('warm', 'a', 'b', 'c', 'e', 'f', 'g', 'h', 'k', 'p', 'q', 'free')})
 d = project(files)
 slow = lambda ms: open(os.path.join(d, 'node_modules/typescript/lib/delay'), 'w').write(str(ms))
 ROWS = "[...document.querySelectorAll('#dgPop .im-i')].map(e => e.textContent)"
@@ -97,5 +99,23 @@ with browser() as br:
     ev(pg, "(diKeep(cur.path, [{ name: 'twice', line: 2, col: 18, sources: ['./one', './two'].map(source => ({ source, label: '' })) }]), 0)"); hover(pg); pg.locator('#dgPop .im-i').nth(1).click(); got = waits(pg, "/from ['\"]\\.\\/two/.test(ta.value)", 'import', 5)
     let(); waits(pg, ASK + " !== ''", 'the late places', 3); check('a name imported by a click does not come back, the other one comes', got and ev(pg, ASK) == 'other', [got, ev(pg, ASK)])
     ev(pg, "(window.__hold = false)")
+    # D440: the file is written over from outside, he has changed nothing: a mark is not left on a line that is another one now
+    MARKS = "[...hl.children].filter(r => r.querySelector('.sp-u, .sp-line')).map(r => (/twice|other/.exec(r.textContent) || ['a foreign line'])[0]).join()"; STATE = '[' + MARKS + ', cur.dg.edit, dgList(cur.dg).length]'
+    def outside(name, body):
+        p = os.path.join(d, name); open(p, 'w').write(body); n = os.stat(p).st_mtime + 5; os.utime(p, (n, n)); return waits(pg, f"docs.get('{name}').saved === {json.dumps(body)}", 'the text from the disk', 10)
+    HEAD, MID, LOW = 'export const m = twice;\n', ''.join(f'export const v{i} = {i};\n' for i in range(5)), 'export const n = other;\n'
+    ev(pg, "(FIX_ASK.clear(), 0)")
+    for name, where in (('p.ts', 'the open tab'), ('q.ts', 'a tab out of view')):
+        open_file(pg, name); typed(pg, HEAD + MID + LOW); wait(pg, "cur.dg.by.size === 2 && !cur.dg.left", 'both errors'); waits(pg, MARKS + " === 'twice,other'", 'both marks', 3); was = text(pg); both = ev(pg, STATE)
+        check(f'{where}: both errors are marked after the save', both == ['twice,other', -1, 2], both)
+        if name == 'q.ts': open_file(pg, 'free.ts')
+        n = ops(pg, 'diag'); new = was.replace('export const v2', '// new\n// lines\nexport const v2'); got = outside(name, new)
+        if name == 'q.ts': open_file(pg, name)
+        time.sleep(.2); now = ev(pg, STATE); check(f'{where}, lines put in from outside: the error above them stays, the one below is not marked', got and now[0] == 'twice' and now[2] == 1, now)
+        check(f'{where}: nothing is asked anew', ops(pg, 'diag') == n, ops(pg, 'diag') - n)
+        got = outside(name, '// top\n' + new); time.sleep(.2); now = ev(pg, STATE); check(f'{where}, written over once more, higher: no mark', got and now[0] == '' and now[2] == 0, now)
+        got = outside(name, was); time.sleep(.2); now = ev(pg, STATE); check(f'{where}, the saved text is back on the disk: both marks are back', got and now == both, now)
+    ev(pg, "(window.__e = [], new MutationObserver(() => __e.push(document.querySelectorAll('#hl .sp-u, #hl .sp-line').length)).observe($('hl'), { subtree: true, childList: true }), ta.focus(), ta.setSelectionRange(ta.value.length, ta.value.length))")
+    pg.keyboard.type('// end\n'); save(pg); wait(pg, "!cur.dirty && !cur.dg.left", 'the answers'); time.sleep(.2); w = ev(pg, '__e'); check('an ordinary save: the marks do not blink', w and min(w) == 2, w)
     check('a clean console', not pg.errs, pg.errs); stop(srv)
 done('diag_late')

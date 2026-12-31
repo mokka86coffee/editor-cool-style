@@ -6,7 +6,7 @@
 // no column — the whole line; a message over several lines marks each of them (`dgIndex` puts it on every line, the rest whole). The count
 // and the text on hover are diag-show.js: it asks here (`dgList`, `dgHit`) and collects nothing itself. Only lines in view, from `draw()` (view.js asks `spotsFor`): nothing is measured per key.
 // After an edit the changed line and every line below it lose their marks (Live has no way to move them with their lines) until the next
-// save. Typing costs one `lineAt` in `beforeinput`; the mouse costs a map lookup and one column on its line.
+// save; a file written over from outside loses them the same way, from the first line that differs. Typing costs one `lineAt` in `beforeinput`; the mouse costs a map lookup and one column on its line.
 const DG_EXT = /\.(ts|tsx|js|jsx|mts|cts|mjs|cjs|go)$/i, DG_SRC = ['ts', 'lint'], DG_RANK = { error: 2, warn: 1 };
 
 function dgSaved(d, text) {                                                               // save() (docs.js), when the server has the text
@@ -75,13 +75,15 @@ ta.addEventListener('beforeinput', e => {                                       
 });
 
 let dgCurLn = -1, dgDraw = null;                                                           // the caret's line; dgDraw: what this draw() paints
+function dgDiff(v, t) {                                                                    // v: the text of the field, t: the text asked about; the first line that differs
+  let k = 0; const n = Math.min(v.length, t.length); while (k < n && v.charCodeAt(k) === t.charCodeAt(k)) k++;
+  return lineAt(Math.max(0, k - 1));
+}
 function dgFor(d, ln) {                                                                    // from draw(): the lines with messages, or null; ln: the caret's line
   dgCurLn = ln; dgDraw = null; const dg = d && d.dg; if (!dg || !dg.by) return null;
-  if (dg.edit >= 0 && !d.dirty && d.saved === dg.text) dg.edit = -1;                       // undone back to the text asked about
-  else if (dg.edit < 0 && d.dirty && ta.value !== dg.text) {                               // changed without typing (undo, a reload): once
-    const v = ta.value, t = dg.text; let k = 0; const n = Math.min(v.length, t.length); while (k < n && v.charCodeAt(k) === t.charCodeAt(k)) k++;
-    dg.edit = lineAt(Math.max(0, k - 1));
-  }
+  if (!d.dirty) {                                                                          // the text of the file: asked about, or another one from the disk (onDiskChange). of, cut: the text compared last and what came of it, so a draw costs two comparisons
+    if (dg.of !== d.saved || dg.edit !== dg.cut) { dg.of = d.saved; dg.edit = dg.cut = d.saved === dg.text ? -1 : dgDiff(d.saved, dg.text); }   // edit is another one: typed and undone back
+  } else if (dg.edit < 0 && ta.value !== dg.text) dg.edit = dgDiff(ta.value, dg.text);     // changed without typing (undo): once
   return (dgDraw = dg);
 }
 SPOT_SRC.dg = { list: n => dgDraw && dgShown(dgDraw, n) ? dgDraw.by.get(n) : null };       // the place, through spotPaint (spots.js)
