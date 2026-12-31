@@ -35,7 +35,7 @@ html[data-light] #stick .sl:last-child { box-shadow: 0 6px 10px -8px rgba(255,25
 html[data-light]:not(.side-open, .side-pin, .edfull) #side { z-index: 6; }
 html[data-light] .hero > #ring:is(#ring) { filter: hue-rotate(var(--rdh, 0deg)) invert(1) hue-rotate(180deg); }   /* only the project's name is left in it; over the radar's own turn of the hue (radar.css) */
 /* the windows: their light colours are made from their own rules (light.js); here only what differs. Under a window without a box the page fades into a light veil, not into the dark */
-html[data-light] :is(#pal, #cm) { background: radial-gradient(70% 70% at 50% 40%, rgba(var(--lt-veil),.97), rgba(var(--lt-veil-far),.9)); }
+html[data-light] :is(#pal, #cm, #ocNew) { background: radial-gradient(70% 70% at 50% 40%, rgba(var(--lt-veil),.97), rgba(var(--lt-veil-far),.9)); }
 html[data-light] #ses.ask { background: rgba(var(--lt-veil-far),.88); } html[data-light] #uiErr { background: rgba(var(--lt-veil-far),.5); }
 html[data-light] #rv { --teal: var(--lt-old); }   /* the lines that were stay teal beside the red ones that are: with one accent for both they looked the same */
 html[data-light] #fpsMeter { color: var(--lt-note) !important; }

@@ -80,7 +80,7 @@ function ocFace(n, s) {                                                         
 function ocShow(how) {
   const L = oc.view.lay(), T = new Map(), path = new Set(), add = []; if (oc.view.plates) oc.view.plates(); for (let q = oc.sel.up; q; q = q.up) path.add(q);
   for (const o of L) {
-    const n = o.n, f = ocFace(n, o.lab || n.name), c = 'oc-it' + (n.dir ? ' dir' : '') + (o.ttl ? ' ttl' : '') + (n === oc.sel ? ' sel' : path.has(n) ? ' on' : '') + (cur && !n.dir && n.path === cur.path ? ' now' : '');
+    const n = o.n, f = ocFace(n, o.lab || n.name) + ocPlus(o), c = 'oc-it' + (n.dir ? ' dir' : '') + (o.ttl ? ' ttl' : '') + (n === oc.sel ? ' sel' : path.has(n) ? ' on' : '') + (cur && !n.dir && n.path === cur.path ? ' now' : '');
     let e = oc.els.get(n); if (!e) { e = { el: document.createElement('div'), f: '', c: '', tf: '', o: -1 }; e.el.ocN = n; oc.els.set(n, e); add.push(e.el); }
     if (e.f !== f) e.el.innerHTML = e.f = f; if (e.c !== c) e.el.className = e.c = c;
     const p = oc.pos.get(n) || { x: o.x0 ?? o.x - (how === 'first' ? 0 : 14), y: o.y0 ?? o.y, o: o.o0 ?? 0 }; T.set(n, { x0: p.x, y0: p.y, o0: p.o, x: o.x, y: o.y, o: o.o });
@@ -142,23 +142,26 @@ function ocOpen() {
   if (online && !away) treeLoad().then(() => { if (oc.on) ocRenew(); }).catch(() => {});
 }
 function ocClose(refocus) {
-  if (!oc.on) return; oc.on = false; $('oc').hidden = true; document.documentElement.classList.remove('oc-open'); cancelAnimationFrame(oc.raf); oc.raf = 0; oc.q = ''; oc.spot = null;
+  if (!oc.on) return; oc.on = false; ocNewClose(); $('oc').hidden = true; document.documentElement.classList.remove('oc-open'); cancelAnimationFrame(oc.raf); oc.raf = 0; oc.q = ''; oc.spot = null;
   if (oc.view.free) oc.view.free();
   oc.els.clear(); oc.pos.clear(); oc.T.clear(); ocLabs.innerHTML = ''; ocCv.width = ocCv.height = 0;                                                            // the buffer is freed
   if (refocus && cur) ta.focus({ preventScroll: true });
 }
 function ocToggle() { if (oc.on) ocClose(true); else ocOpen(); }
-function ocEsc() { if (oc.q) ocLetters(''); else ocClose(true); }
+function ocEsc() { if (ocNw) ocNewClose(); else if (oc.q) ocLetters(''); else ocClose(true); }
 function ocAct(n) { if (!n.dir) { ocClose(true); return openFile(n.path); } oc.q = ''; oc.miss = false; oc.view.enter(n); ocShow(); }
 function ocEnter() { if (oc.miss) return; oc.keep = true; ocAct(oc.sel); }
 function ocStep(dx, dy) { oc.q = ''; oc.miss = false; oc.keep = true; oc.view.step(dx, dy); ocShow(); }
 function ocBack() { oc.keep = true; oc.view.back(); ocShow(); }
-$('oc').addEventListener('mousedown', e => { if (e.target !== $('ocIn')) e.preventDefault(); });   // the focus stays in the box: letters keep coming
+let ocDown = null;                                                                          // where the button went down: a name selected in #ocNewIn and released on the ground is not a click on the ground
+$('oc').addEventListener('mousedown', e => { ocDown = e.target; if (e.target !== $('ocIn') && e.target !== $('ocNewIn')) e.preventDefault(); });   // the focus stays in the box: letters keep coming
 $('oc').addEventListener('click', e => {
+  if (e.target.closest('#ocNew')) { if (e.target.closest('#ocNewGo')) ocNewGo(); else if (e.target === $('ocNew') && ocDown === e.target) ocNewClose(); return; }   // octo-new.js
   if (e.target.closest('#ocNav')) { const b = e.target.closest('button'); if (b) ocPick(b.dataset.v); return; }
-  const l = e.target.closest('.oc-it'), r = $('oc').getBoundingClientRect(); if (!l) { if (!oc.view.paper || !oc.view.paper(e.clientX - r.left, e.clientY - r.top)) ocClose(true); } else if (l.ocN.up || oc.view.plates) ocAct(l.ocN);
+  const l = e.target.closest('.oc-it'), r = $('oc').getBoundingClientRect(); if (l && e.target.closest('.oc-add')) ocNewOpen(l.ocN.path); else if (!l) { if (!oc.view.paper || !oc.view.paper(e.clientX - r.left, e.clientY - r.top)) ocClose(true); } else if (l.ocN.up || oc.view.plates) ocAct(l.ocN);
 });   // the empty ground closes; the project's name does nothing in «корень»
 $('oc').addEventListener('wheel', e => {                                                    // once a frame at most, without a motion
+  if (ocNw) return;
   oc.scr = ocCl(0, oc.view.max || 0, oc.scr + e.deltaY); oc.whl = true; if (!oc.raf) oc.raf = requestAnimationFrame(ocFrame);
 }, { passive: true });
 // letters go to oc.q; spaces before the first letter are dropped; an IME composition is left alone until it ends
@@ -179,5 +182,6 @@ $('ocIn').addEventListener('keydown', e => {
   e.preventDefault();
 });
 // another window took the focus (the palette, Cmd+F, the terminal, git, the theme button): the tree closes, without touching their files
-$('ocIn').addEventListener('blur', () => setTimeout(() => { if (oc.on && document.hasFocus() && document.activeElement !== $('ocIn')) ocClose(false); }, 0));
+function ocBlur() { setTimeout(() => { const a = document.activeElement; if (oc.on && document.hasFocus() && a !== $('ocIn') && a !== $('ocNewIn')) ocClose(false); }, 0); }
+$('ocIn').addEventListener('blur', ocBlur);
 new ResizeObserver(([e]) => { if (oc.on && (Math.abs(e.contentRect.width - oc.w) > .1 || Math.abs(e.contentRect.height - oc.h) > .1)) { ocSize(); oc.keep = true; ocShow('now'); } }).observe($('oc'));

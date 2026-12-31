@@ -103,7 +103,7 @@ const OC_SHEETS = {
     const extra = n => 14 + 7 * String(n.kids.length).length + 14;                         // the number of the names inside, the dot of a change
     P.forEach((n, l) => {
       const b = P.length - 1 - l, t = b ? 'dir' : 'ttl';
-      L.push({ n, x: this.X + 46 + b * this.dx, y: this.Y + 26 - b * this.dy, o: b ? .75 : 1, ttl: !b, lab: ocShFit(n.name, t, this.w - 76 - extra(n)) });
+      L.push({ n, x: this.X + 46 + b * this.dx, y: this.Y + 26 - b * this.dy, o: b ? .75 : 1, ttl: !b, lab: ocShFit(n.name, t, this.w - 76 - extra(n) - (b ? 0 : 30)) });   // 30: the plus of the open folder
     });
     const seen = y => ocCl(0, 1, (y + 26) / 26) * ocCl(0, 1, (room - y) / S);
     D.kids.forEach((n, j) => {
