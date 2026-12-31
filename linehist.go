@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -21,6 +22,7 @@ const (
 	lineHistLines = 3000    // lines that may be asked about at once
 	lineHistOut   = 4 << 20 // bytes of git's output that are read
 	lineHistWait  = 15 * time.Second
+	lineHistHunks = 5000 // hunks of a file in one commit; "hmore" says there are others
 )
 
 // lineHist gives the commits that changed n lines of a file, from line (from
@@ -211,6 +213,7 @@ func patchName(s, prefix string) string {
 // and "new". path and from are as linehist named them; without from the name
 // was the same. There is no "old" where the commit has no parent or the file
 // was not there yet. Text too big or not text at all, on either side: "none".
+// With "old" come the hunks of the whole file, as lineHistMarks puts them.
 func lineHistAt(root, hash, path, from string) map[string]any {
 	if !hashRe.MatchString(hash) || path == "" || strings.ContainsRune(path+from, 0) {
 		return fail("bad request")
@@ -236,5 +239,91 @@ func lineHistAt(root, hash, path, from string) map[string]any {
 		}
 		res[side[0]] = strings.ReplaceAll(strings.ToValidUTF8(string(out), "?"), "\r\n", "\n")
 	}
+	if _, ok := res["old"]; ok {
+		if !lineHistMarks(res, root, hash+"^:"+from, hash+"^{commit}:"+path) {
+			return fail("cannot read the file")
+		}
+	}
 	return res
+}
+
+// lineHistMarks puts into res the hunks between two files git has: "h" does not
+// count spaces and indents, "hs" counts every change; "hmore" says that one of
+// the two has more than are given.
+func lineHistMarks(res map[string]any, root, old, new string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	var (
+		hs     [][4]int
+		moreS  bool
+		errS   error
+		spaced = make(chan struct{})
+	)
+	go func() {
+		defer close(spaced)
+		hs, moreS, errS = lineHistDiff(ctx, root, old, new)
+	}()
+	h, more, err := lineHistDiff(ctx, root, old, new, "-w")
+	<-spaced
+	if err != nil || errS != nil {
+		return false
+	}
+	res["h"], res["hs"] = h, hs
+	if more || moreS {
+		res["hmore"] = true
+	}
+	return true
+}
+
+// lineHistDiff gives the hunks between two files git has, each
+// [oStart, oCount, nStart, nCount] as in "@@ -oStart,oCount +nStart,nCount @@"
+// of git diff -U0: where nothing is on a side, the start is the line the change
+// comes after. more: there are others.
+func lineHistDiff(ctx context.Context, root, old, new string, how ...string) (h [][4]int, more bool, err error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	// the settings and the attributes that change which hunks there are are overridden
+	args := append([]string{"-c", "diff.noprefix=false", "-c", "diff.algorithm=myers", "diff",
+		"--no-color", "--no-ext-diff", "--no-textconv", "--text", "-U0", "--inter-hunk-context=0"}, how...)
+	cmd := lineHistProc(ctx, root, append(args, old, new, "--")...)
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, false, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, false, err
+	}
+	lim := &io.LimitedReader{R: pipe, N: lineHistOut + 1}
+	r := bufio.NewReader(lim)
+	h = [][4]int{}
+	start := true // the next piece begins a line
+	for !more {
+		l, rerr := r.ReadSlice('\n') // a long line of the patch comes in pieces and is not kept
+		if m := lineHunkRe.FindSubmatch(l); start && m != nil {
+			if len(h) == lineHistHunks {
+				more = true
+				break
+			}
+			num := func(b []byte) int {
+				if len(b) == 0 {
+					return 1
+				}
+				v, _ := strconv.Atoi(string(b))
+				return v
+			}
+			h = append(h, [4]int{num(m[1]), num(m[2]), num(m[3]), num(m[4])})
+		}
+		start = rerr != bufio.ErrBufferFull
+		if rerr != nil && start {
+			break
+		}
+	}
+	more = more || lim.N == 0
+	if more {
+		cancel() // what is left unread is not needed
+	}
+	if err := cmd.Wait(); err != nil && !more {
+		return nil, false, err
+	}
+	return h, more, nil
 }

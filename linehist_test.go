@@ -378,3 +378,73 @@ func TestLineHistTooMany(t *testing.T) {
 		}
 	}
 }
+
+// The hunks of the whole file, as linehistat gives them for one commit.
+func TestLineHistHunks(t *testing.T) {
+	r := newLhRepo(t)
+	check := func(hash, path, from string, want [][4]int) {
+		t.Helper()
+		res := lineHistAt(r.dir, hash, path, from)
+		if got, _ := res["h"].([][4]int); res["ok"] != true || got == nil || !reflect.DeepEqual(got, want) || res["hmore"] != nil {
+			t.Errorf("h of %s: %v hmore=%v, want %v", path, res["h"], res["hmore"], want)
+		}
+	}
+	spaced := func(hash string, want [][4]int) {
+		t.Helper()
+		if got := lineHistAt(r.dir, hash, "s.txt", "")["hs"]; !reflect.DeepEqual(got, want) {
+			t.Errorf("hs: %v, want %v", got, want)
+		}
+	}
+	born := r.commit("born", "a.txt", lhLines(50, nil))
+	if res := lineHistAt(r.dir, born, "a.txt", ""); res["ok"] != true || res["h"] != nil || res["hs"] != nil {
+		t.Errorf("the first commit: %v %v", res["h"], res["hs"])
+	}
+	edit := map[int]string{2: "two", 40: "forty"}
+	h := r.commit("edit", "a.txt", lhLines(50, edit)+"end\n")
+	check(h, "a.txt", "", [][4]int{{2, 1, 2, 1}, {40, 1, 40, 1}, {50, 0, 51, 1}})
+
+	r.commit("base", "b.txt", "a\nb\nc\nd\ne\n")
+	h = r.commit("put", "b.txt", "a\nb\nnew\nc\nd\ne\n")
+	check(h, "b.txt", "", [][4]int{{2, 0, 3, 1}})
+	h = r.commit("drop", "b.txt", "a\nb\nnew\nc\ne\n")
+	check(h, "b.txt", "", [][4]int{{5, 1, 4, 0}})
+
+	r.git("mv", "a.txt", "c.txt")
+	h = r.commit("moved", "c.txt", lhLines(50, map[int]string{2: "two", 7: "seven", 40: "forty"})+"end\n")
+	check(h, "c.txt", "a.txt", [][4]int{{7, 1, 7, 1}})
+
+	r.commit("base", "s.txt", "one\n\ttwo\nthree\nfour\nfive\n")
+	h = r.commit("mixed", "s.txt", "one\n        two\nthree\nFOUR\nfive\n")
+	check(h, "s.txt", "", [][4]int{{4, 1, 4, 1}})
+	spaced(h, [][4]int{{2, 1, 2, 1}, {4, 1, 4, 1}})
+	h = r.commit("spaces", "s.txt", "  one\ntwo\nthr ee\n\tFOUR\nfive  \n")
+	check(h, "s.txt", "", [][4]int{})
+	spaced(h, [][4]int{{1, 5, 1, 5}})
+
+	h = r.commit("again", "c.txt", lhLines(50, map[int]string{10: "ten", 13: "thirteen"})+"end\n")
+	want := [][4]int{{2, 1, 2, 1}, {7, 1, 7, 1}, {10, 1, 10, 1}, {13, 1, 13, 1}, {40, 1, 40, 1}}
+	check(h, "c.txt", "", want)
+	for _, kv := range [][2]string{{"diff.noprefix", "true"}, {"diff.interHunkContext", "20"}, {"diff.algorithm", "histogram"},
+		{"color.ui", "always"}, {"diff.external", "false"}} {
+		r.git("config", kv[0], kv[1])
+	}
+	r.write(".git/info/attributes", "*.txt -diff\n")
+	check(h, "c.txt", "", want)
+}
+
+// More hunks than are given: the first of them, and hmore.
+func TestLineHistHunksMany(t *testing.T) {
+	r := newLhRepo(t)
+	n := 2*lineHistHunks + 10
+	set := map[int]string{}
+	for i := 1; i <= n; i += 2 {
+		set[i] = "x"
+	}
+	r.commit("one", "a.txt", lhLines(n, nil))
+	h := r.commit("two", "a.txt", lhLines(n, set))
+	res := lineHistAt(r.dir, h, "a.txt", "")
+	got, _ := res["h"].([][4]int)
+	if len(got) != lineHistHunks || res["hmore"] != true || got[0] != [4]int{1, 1, 1, 1} {
+		t.Errorf("%d hunks, hmore=%v", len(got), res["hmore"])
+	}
+}
