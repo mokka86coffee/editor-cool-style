@@ -5,6 +5,7 @@
 #   M1 a conflict fixed on disk, never "git add"-ed: in the commit, the merge is finished
 #   M2 opened with markers: refused; fixed on disk, the disk button: the merge is finished
 #   M3 (Н9) the tick of the fixed file cannot be taken off while the merge goes on: the merge commit holds the fixed file, not our version
+#   D1 (D439) an unsaved file changed on disk: Alt+K, twice in a row and after one Cmd+S too, leaves the disk alone and opens nothing; Cmd+S twice writes it
 #   python3 .claude/tests/commit_all.py [binary]        (no binary: build this tree)
 import os, sys, subprocess, tempfile, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
@@ -85,4 +86,18 @@ with browser() as br:
         commit(pg)
         check('M3 the merge is finished with the fixed file', merged(d6) and git(d6, 'show', 'HEAD:c.txt') == 'both\n' and status(d6) == '', (merged(d6), git(d6, 'show', 'HEAD:c.txt'), status(d6)))
     run(d6, m3)
+
+    d7 = repo(); was = git(d7, 'rev-parse', 'HEAD')
+    def d1(pg):
+        disk = lambda: open(os.path.join(d7, 'mod.txt')).read()
+        open_file(pg, 'mod.txt'); type_text(pg, 'mine\n'); put(d7, 'mod.txt', 'theirs\n'); wait(pg, "cur.conflict", 'the change on disk to be seen', 10)
+        key(pg, 'Alt+k', 1); key(pg, 'Alt+k', 1.5); m = ev(pg, "flashMsg && flashMsg[0]")
+        check('D1 Alt+K twice: the disk keeps the text of the other program', disk() == 'theirs\n', disk())
+        check('D1 the commit does not start, the status line says why', ev(pg, "$('cm').hidden") and git(d7, 'rev-parse', 'HEAD') == was and 'коммит не запускаю' in (m or ''), m)
+        ev(pg, "cmEl.hidden || cmClose()"); pg.focus('#ta'); key(pg, 'Meta+s', .2); key(pg, 'Alt+k', 1.5)
+        check('D1 one Cmd+S, then Alt+K: still not written', disk() == 'theirs\n', disk())
+        ev(pg, "cmEl.hidden || cmClose()"); pg.focus('#ta'); key(pg, 'Meta+s', .4); key(pg, 'Meta+s', 1)
+        check('D1 Cmd+S twice writes the text of the editor', disk() == 'mine\n' and not ev(pg, "cur.dirty || cur.conflict"), disk())
+        key(pg, 'Alt+k'); ready_(pg); check('D1 … and Alt+K opens the window', [p for p, _ in ticks(pg)] == ['mod.txt'], ticks(pg))
+    run(d7, d1)
 done('commit_all')

@@ -157,9 +157,9 @@ async function cmRestage(files) {                                               
   cm.staging = (cm.staging || 0) + 1;
   try { for (const f of files) { await call('gitstage', { path: f.path, push: true }); f.partly = false; } } finally { repo.list = null; cm.staging--; cmWake(); }
 }
-async function cmSaveDirty() {                                                              // D138: unsaved buffers go to disk first, the way Cmd+S saves them (formatter included)
+async function cmSaveDirty() {                                                              // D138: unsaved buffers go to disk first, the way Cmd+S saves them (formatter included), but for a file changed on disk: it stays unsaved (docs.js)
   const ds = order.filter(d => d.dirty), back = cur; if (!ds.length) return true;
-  for (const d of ds) { if (!docs.has(d.path)) continue; if (d !== cur) show(d); await save(); }
+  for (const d of ds) { if (!docs.has(d.path)) continue; if (d !== cur) show(d); await save(true); }
   if (back && cur !== back && docs.has(back.path)) show(back);
   if (!cmEl.hidden) cmMsg.focus();
   return !ds.some(d => d.dirty && docs.has(d.path));

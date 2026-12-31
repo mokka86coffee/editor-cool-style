@@ -36,16 +36,17 @@ async function openFile(path, quiet) {
   catch (e) { if (quiet) flash(quiet); else flash(ERR[e.message] || e.message, true); return false; }
   finally { opening.delete(path); }
 }
-async function save() {
+// commit: the commit window saves (cmSaveDirty). A file changed on disk is not written then, and the leave to overwrite it, d.force, is neither used nor given: it belongs to the second Cmd+S
+async function save(commit) {
   const d = cur; if (!d) return;
   if (!online) return flash(offMsg(), true);
-  let text = ta.value; const warn = () => { d.conflict = true; d.force = true; setTimeout(() => { d.force = false; }, 5000); flash('изменён на диске · ещё раз, чтобы перезаписать', true); };
-  if (d.conflict && !d.force) return warn();                                              // the first press only warns, the second one overwrites
+  let text = ta.value; const warn = () => { d.conflict = true; if (commit) return flash('изменён на диске · не записан', true); d.force = true; setTimeout(() => { d.force = false; }, 5000); flash('изменён на диске · ещё раз, чтобы перезаписать', true); };
+  if (d.conflict && (commit || !d.force)) return warn();                                  // the first press only warns, the second one overwrites
   if (d.fmting) return;                                                                   // the formatter is still on it: that save is coming
   let fmtErr = '', fmtNote = '';
   if (fmtOn) { d.fmting = true; try { [text, fmtErr, fmtNote] = await fmtBuf(d, text); } finally { d.fmting = false; } }   // format.js; never stands in the way of the save
   try {
-    const r = await call('save', { path: d.path, text, mtime: d.mtime, crlf: d.crlf, force: !!d.force });
+    const r = await call('save', { path: d.path, text, mtime: d.mtime, crlf: d.crlf, force: !commit && !!d.force });
     d.saved = text; d.mtime = r.mtime; d.crlf = r.crlf; d.conflict = d.force = false; d.dirty = (d === cur ? ta.value : d.text) !== text;
     ringEl.classList.remove('ping'); void ringEl.offsetWidth; ringEl.classList.add('ping'); clearTimeout(save.t); save.t = setTimeout(() => ringEl.classList.remove('ping'), 760); if (fmtErr) flash('записан без форматирования · ' + fmtErr, true); else { flash(fmtNote ? 'записан · ' + fmtNote : 'записан на диск'); snd('save'); }
     typeof dgSaved === 'function' && dgSaved(d, text);                                     // TypeScript and ESLint look at what was saved (editor/diag.js)
