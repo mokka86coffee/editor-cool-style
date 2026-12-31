@@ -13,7 +13,8 @@ const NONE = new Set(), LIT = /^(true|false|null|undefined|nil|None|True|False|N
 function langOf(path) {
   const name = path.split('/').pop().toLowerCase(), ext = name.includes('.') ? name.split('.').pop() : name;
   const L = (kw, line, block, tpl, str = true) => ({ kw: kw ? KWS[kw] : NONE, line, block, tpl, str, code: !!kw, mem: (kw === 'js' || kw === 'go' || kw === 'py' || kw === 'c') && ext !== 'vue' && ext !== 'svelte' });   // code: a language with keywords, its dots and commas are drawn larger; mem: a.b is a member chain here (not in vue and svelte, where a line may be a CSS selector)
-  if (/^(js|jsx|ts|tsx|mjs|cjs|vue|svelte)$/.test(ext)) return Object.assign(L('js', '//', ['/*', '*/'], true), { ts: ext === 'ts' || ext === 'tsx', jsx: ext !== 'ts', rx: true });   // ts: TypeScript types and type arguments; jsx: <Tag> can stand in the code; rx: /regular expressions/
+  const ts = /^[mc]?ts$/.test(ext);                                                         // .mts and .cts are .ts by another name
+  if (ts || /^(js|jsx|tsx|mjs|cjs|vue|svelte)$/.test(ext)) return Object.assign(L('js', '//', ['/*', '*/'], true), { ts: ts || ext === 'tsx', jsx: !ts, rx: true });   // ts: TypeScript types and type arguments; jsx: <Tag> can stand in the code; rx: /regular expressions/
   if (ext === 'go') return Object.assign(L('go', '//', ['/*', '*/'], true), { raw: true });   // raw: in `...` a backslash is a backslash, it escapes nothing
   if (/^(c|h|cpp|hpp|cc|java|kt|kts|swift|rs|cs|php|scala|dart|proto)$/.test(ext)) return L('c', '//', ['/*', '*/'], false);
   if (/^(css|scss|less)$/.test(ext)) return L(null, ext === 'css' ? null : '//', ['/*', '*/'], false);

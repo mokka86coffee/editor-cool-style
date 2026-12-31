@@ -5,7 +5,7 @@
 // `list` goes in the order of the file, a parent always before its children. ext: the file's extension; other languages give an empty list.
 // What is not recognised is not a block; a broken file never throws here (an unclosed block ends by indentation).
 const RAIL_JS = /^(js|jsx|ts|tsx|mjs|cjs)$/, RAIL_KW = /^(if|for|while|switch|catch|function|return|else|do|try|with|typeof|new|await|import|export|super|this)$/;
-function railLangOf(path) { const e = String(path || '').split('/').pop().toLowerCase().split('.').pop(); return RAIL_JS.test(e) ? e : e === 'go' ? 'go' : ''; }
+function railLangOf(path) { const e = String(path || '').split('/').pop().toLowerCase().split('.').pop(); return RAIL_JS.test(e) ? e : /^[mc]ts$/.test(e) ? 'ts' : e === 'go' ? 'go' : ''; }   // .mts and .cts are .ts by another name
 function railParse(text, ext) {
   ext = String(ext || '').toLowerCase(); const js = RAIL_JS.test(ext), go = ext === 'go', jsx = ext === 'jsx' || ext === 'tsx';
   const list = []; if (!js && !go) return { list, ok: true };

@@ -164,7 +164,14 @@ with browser() as br:
     wait(pg, "typeof railParse === 'function'", 'railParse')
     for name, (ext, src, want) in CASES.items():
         got = pg.evaluate(SHOW, [ext, src]); check(name, got == want, json.dumps(got, ensure_ascii=False))
-    check('railLangOf: ts/tsx/js/go yes, vue/md no', pg.evaluate("['a.ts','b.TSX','c.mjs','d.go','e.vue','f.md'].map(railLangOf).join(',')") == 'ts,tsx,mjs,go,,', pg.evaluate("['a.ts','b.TSX','c.mjs','d.go','e.vue','f.md'].map(railLangOf).join(',')"))
+    got = pg.evaluate("['a.ts','b.TSX','c.mjs','d.go','e.vue','f.md','g.mts','h.CTS'].map(railLangOf).join(',')"); check('railLangOf: ts/tsx/js/go yes, .mts and .cts as ts, vue/md no', got == 'ts,tsx,mjs,go,,,ts,ts', got)
+    # D442: .mts and .cts are painted as .ts, line for line, type arguments and regular expressions too
+    PAINTED = "([p, src]) => { const L = langOf(p), st = scan(src, L).states; return src.split('\\n').map((l, i) => paint(l, st[i], L)); }"
+    TS = "import { a } from 'node:fs';\ntype Row<T> = { id: number; next?: Row<T> };\nconst RE = /[`\"']x/g, r = <Row<string>>get<Row<string>[]>(`n ${a}`);\nexport const id = <T>(x: T): T => x; // note\nexport class S { private m = new Map<string, number>(); }"
+    want = pg.evaluate(PAINTED, ['a.ts', TS])
+    for p in ('a.mts', 'a.cts'): got = pg.evaluate(PAINTED, [p, TS]); check(f'{p} is painted as a.ts', got == want and '<' in ''.join(got), [x for x in zip(got, want) if x[0] != x[1]][:2])
+    js = pg.evaluate("['a.ts', 'a.mts', 'a.cts', 'a.tsx', 'a.mjs', 'a.cjs', 'a.vue'].map(p => { const L = langOf(p); return p + ' ' + !!L.ts + ' ' + !!L.jsx; })")
+    check('types and <Tag> by the extension', js == ['a.ts true false', 'a.mts true false', 'a.cts true false', 'a.tsx true true', 'a.mjs false true', 'a.cjs false true', 'a.vue false true'], js)
     for ext, lines in BIG.items():
         for n in (200, 1200, 4900):
             rx, ms = pg.evaluate(COST, [ext, '\n'.join(lines[:n])]); print(f'     {ext}, {n} lines: {rx} regular expressions, {ms:.2f} ms')
