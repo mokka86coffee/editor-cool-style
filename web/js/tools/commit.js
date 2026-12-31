@@ -127,7 +127,7 @@ function onCommit(o) {
   if (o.k === 'wait') { cmAdd('… хук post-commit оставил работать свои процессы · жду их конца' + ($('cmPush').checked ? ', push после' : '')); return cmState('save', 'хук post-commit ещё работает'); }   // D133: the commit is not over yet, nor is it pushed
   cmEnd(o);
 }
-function cmFail(text) { cmBusy = false; cm.phase = 'bad'; cmClock(false); if (cmOut.querySelector('.idle')) cmOut.textContent = ''; cmAdd('✘ ' + text, 'err'); cmState('bad', 'не запустилось'); cmNote(text); }
+function cmFail(text) { cmBusy = false; cm.armed = false; cm.phase = 'bad'; cmClock(false); if (cmOut.querySelector('.idle')) cmOut.textContent = ''; cmAdd('✘ ' + text, 'err'); cmState('bad', 'не запустилось'); cmNote(text); }
 // cmHalt: the run of git is over (haltRuns in net.js). The window stops its clock, says what became of the commit and stays open with the message
 // as typed; cut off while git was saving, the commit may have been made, so the phase is 'lost' and the next press of the disk looks at HEAD
 // first (cmDisk)
@@ -181,14 +181,14 @@ async function cmOpen() {
     cmPrep(true, r);
   } finally { cm.opening = false; }
 }
-async function cmPrep(all, taken) {                                                         // start git: the hooks run now, while the message is being written. taken: the answer of the opening, which has taken everything already and names the conflicts
-  if (!all && cmNone()) { cmBusy = false; cm.restart = false; cm.phase = 'bad'; cmClock(false); cmOut.textContent = ''; cmLog.line = null; cmLog.carry = ''; $('cmRun').textContent = ''; cmAdd('✘ не выбрано ни одного файла', 'err'); cmState('bad', 'не выбрано'); cmNote('не выбрано ни одного файла'); return; }   // the log of the last run no longer applies
+async function cmPrep(all, taken, armed) {                                                  // start git: the hooks run now, while the message is being written. taken: the answer of the opening, which has taken everything already and names the conflicts. armed: a start over for a changed tick (cm.restart) keeps the Enter pressed before it; any other start begins without
+  if (!all && cmNone()) { cmBusy = false; cm.armed = false; cm.restart = false; cm.phase = 'bad'; cmClock(false); cmOut.textContent = ''; cmLog.line = null; cmLog.carry = ''; $('cmRun').textContent = ''; cmAdd('✘ не выбрано ни одного файла', 'err'); cmState('bad', 'не выбрано'); cmNote('не выбрано ни одного файла'); return; }   // the log of the last run no longer applies
   cm.all = !!all; cm.took = new Set([...$('cmFiles').querySelectorAll('input')].filter(b => b.checked).map(b => cmList[+b.dataset.i]).filter(f => f && (all || !f.partly)).map(f => f.path));   // what this try takes (cmAgain)
-  cm.phase = 'hook'; cm.armed = false; cm.restart = false; cmBusy = true; cmOut.textContent = ''; cmLog.line = null; cmLog.carry = ''; $('cmRun').textContent = '';
-  cmAdd('запускаю git…', 'idle'); cmState('hook', 'идут проверки'); cmClock(true);
+  cm.phase = 'hook'; cm.armed = !!armed; cm.restart = false; cmBusy = true; cmOut.textContent = ''; cmLog.line = null; cmLog.carry = ''; $('cmRun').textContent = '';
+  cmAdd('запускаю git…', 'idle'); cmState('hook', 'идут проверки'); if (armed) cmState('hook armed', 'сохраню после проверок'); cmClock(true);
   cm.head = null; const prep = cm.prep = (cm.prep || 0) + 1; if (repo.watch && repo.head) cm.head = repo.head.slice(repo.head.lastIndexOf('\n') + 1); else call('gitlog').then(r => { if (cm.prep === prep) cm.head = r.head || ''; }).catch(() => {});   // HEAD before this commit: a save cut off half-way is checked against it (cmDisk)
   cm.nohook = $('cmNoHook').checked; let r; try { r = await (taken && (taken.markers || taken.markErr) ? taken : call('gitprep', { def: !!all && !taken, noHook: cm.nohook })); }
-  catch (e) { const why = e && e.message || 'ошибка'; if (cm.phase !== 'hook') return; if (why === 'cancelled' && cm.restart === true) return cmPrep(false); return cmFail(why === 'busy' ? 'прошлый запуск git ещё не закончился: попробуйте через пару секунд' : why === 'offline' ? offMsg() : 'сервер ответил: ' + (ERR[why] || why)); }   // not hook: haltRuns already said why
+  catch (e) { const why = e && e.message || 'ошибка'; if (cm.phase !== 'hook') return; if (why === 'cancelled' && cm.restart === true) return cmPrep(false, null, cm.armed); return cmFail(why === 'busy' ? 'прошлый запуск git ещё не закончился: попробуйте через пару секунд' : why === 'offline' ? offMsg() : 'сервер ответил: ' + (ERR[why] || why)); }   // not hook: haltRuns already said why
   if (r.markers || r.markErr) {                                                             // D144: a file is still in conflict (unresolved, or a conflict block in it), or git could not tell: git is not started
     if (cm.phase !== 'hook') return; const t = r.markers ? 'нельзя закоммитить: есть конфликты — ' + r.markers.join(', ') : 'не удалось проверить маркеры конфликта: ' + r.markErr;
     cmBusy = false; cm.armed = false; cm.restart = false; cm.phase = 'bad'; cmClock(false); cmOut.textContent = ''; cmLog.line = null;
@@ -212,13 +212,13 @@ async function cmSubmit() {
   cmNote(''); lsSet('beacon-commit-msg', cmMsg.value); lsSet('beacon-commit-push', $('cmPush').checked ? 1 : 0);
   if (cm.phase === 'hook') { cm.armed = true; return cmState('hook armed', 'сохраню после проверок'); }
   cm.subj = msg.split('\n')[0]; cm.phase = 'save'; cmState('save', 'запись коммита'); cmClock(true);
-  try { await call('gitmsg', { text: msg }); } catch (e) { if (cm.phase !== 'save') return; cm.phase = 'ready'; cmClock(false); cmState('rdy', 'жду сообщение'); cmNote('не удалось передать сообщение: ' + (e && e.message || 'ошибка')); }
+  try { await call('gitmsg', { text: msg }); } catch (e) { if (cm.phase !== 'save') return; cm.phase = 'ready'; if (!cm.restart) cm.armed = false; cmClock(false); cmState('rdy', 'жду сообщение'); cmNote('не удалось передать сообщение: ' + (e && e.message || 'ошибка')); }
 }
 async function cmEnd(o) {
   const was = cm.phase; cmClock(false); cmBusy = false; cmLog.line = null;
   if (cm.closing) return;
   if (cm.restart === 'fresh') { cm.phase = 'hook'; cmBusy = true; cmState('hook armed', 'сохраняю файлы'); return cmRetry(true); }   // busy till git runs again: Enter must not go to the git just killed
-  if (cm.restart) return cmPrep(false);
+  if (cm.restart) return cmPrep(false, null, cm.armed);
   if (was === 'push') {
     if (o.code === 0 && !o.killed) { cmAdd('✔ закоммичено и запушено', 'ok'); cmState('ok', 'готово'); cm.phase = 'done'; flash('закоммичено и запушено'); snd('save'); }
     else { cmAdd('✘ коммит сделан, но push не прошёл' + (o.killed ? ' (остановлен)' : ', код ' + o.code), 'err'); cmState('bad', 'push не прошёл'); cm.phase = 'pushfail'; flash('push не прошёл', true); }
