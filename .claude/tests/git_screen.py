@@ -7,6 +7,7 @@
 # D142 branches join the tags: the row is hash and message only, the labels counted left of the hash, the names (as the old .ref) on hovering;
 # D143 two badges of the same size, branches (fork icon) then tags (diamond), each counting and showing on hover only its own names;
 # the branch list has no browser title;
+# D455 a history read answered after a later one is dropped whole (its refusal too), the fetch it owed is not lost;
 # D151 a click on a hash (history row, the open commit's line) copies the full hash and does not open the commit; the message opens it;
 # wrap: a long diff line wraps (no sideways scroll), the number and +/- on its first visual line, the rest under the text, a double click gives its number.
 # All the above in the view «по файлу» (localStorage beacon-gitview=file); sheet: the view «все сразу» (default) — one gitsheet, sticky headers,
@@ -401,4 +402,22 @@ with browser() as br:
     got = waits(p4, lambda s: F4("[...document.querySelectorAll('.cm .m')].some(m => m.textContent.endsWith('from the mate'))"), 'the new commit', 5)
     check('Р62: в удалённом новый коммит → история перечитана, он в списке', ok and got and sent.count('gitlog') == 2, sent)
     p4.context.close(); stop(srv4)
+    # D455: a read of the history answered after a later one draws nothing, neither its answer nor its refusal; the fetch it owed is made by the later one
+    d5 = project({'a.txt': lines50}, git=True); git4(d5, 'branch', '-M', 'main'); git4(d5, 'checkout', '-qb', 'side'); open(os.path.join(d5, 's.txt'), 'w').write('s\n'); git4(d5, 'add', '-A'); git4(d5, 'commit', '-qm', 'side tip')
+    git4(d5, 'checkout', '-q', 'main'); open(os.path.join(d5, 'm.txt'), 'w').write('m\n'); git4(d5, 'add', '-A'); git4(d5, 'commit', '-qm', 'main tip')
+    HOLD = """window.__hold = ''; window.__sent = []; { const s = WebSocket.prototype.send; WebSocket.prototype.send = function (x) { const o = JSON.parse(x); __sent.push(o.op);
+      if (o.op !== 'gitlog' || !__hold) return s.call(this, x); if (__hold === 'bad') o.op = 'nosuch'; __hold = ''; setTimeout(() => { s.call(this, JSON.stringify(o)); window.__late = true; }, 1200); }; }"""
+    srv5 = start(binary, d5); p5 = page(br, srv5.url, init=HOLD); ready(p5); key(p5, 'Alt+g'); F5 = lambda js: next(f for f in p5.frames if '/git' in f.url).evaluate(js)
+    fw5 = lambda js, what, t=8: waits(p5, lambda s: F5(js), what, t)
+    ROWS = "[...document.querySelectorAll('.cm .m')].map(m => m.textContent).join('|')"; PICK = "(document.querySelector('.br.pick span') || {}).textContent"; SEL = "(document.querySelector('.cm.sel .m') || {}).textContent"
+    BR5 = lambda n: f"(document.getElementById('branches').classList.remove('fold'), [...document.querySelectorAll('.br')].find(b => b.firstChild.textContent === '{n}').click())"
+    fw5("document.querySelectorAll('#diff .fs').length > 0 && document.getElementById('fetchB').className !== 'run'", 'the screen of D455', 12)
+    for how in ('slow', 'bad'):
+        F5(BR5('main')); fw5(f"{PICK} === 'main' && {SEL} === 'main tip'", 'main shown'); time.sleep(.5)
+        F5(f"__late = false; __hold = '{how}'; {{ const n = Date.now; Date.now = () => n() + 120000; }} __sent.length = 0; dispatchEvent(new Event('focus')); {BR5('side')}")
+        fw5("__late", 'the late answer', 5); time.sleep(.8); r = [F5(PICK), F5(SEL), 'side tip' in F5(ROWS), F5("__sent.filter(o => o === 'gitfetch').length")]
+        check(f'D455: чтение по фокусу опоздало ({how}) → на экране выбранная ветка и её верхний коммит, fetch не потерян', r == ['side', 'side tip', True, 1], r)
+    F5("window.dispatchEvent(new Event('focus'))"); time.sleep(1); check('D455: следующее чтение по фокусу — та же ветка', F5(PICK) == 'side', F5(PICK))
+    check('D455: нет ошибок в консоли', not p5.errs, p5.errs[:3])
+    p5.context.close(); stop(srv5)
 done('git_screen')

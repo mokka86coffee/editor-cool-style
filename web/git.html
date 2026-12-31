@@ -300,10 +300,15 @@ function hashOf(c, col) {
 }
 
 let shownDir = null;   // the tab's folder BR and CM were read for
-async function load(afterFetch) {
+// reads may overlap (the focus and a click on a branch): only the last one asked is shown. An earlier one, answered or refused, touches nothing and ends
+// with the last, so what waits for it finds the screen drawn; the fetch it owed (no afterFetch) is made by the last
+let loadN = 0, loadP = null, owed = false;
+function load(afterFetch) { if (!afterFetch) owed = true; return loadP = readLog(++loadN); }
+async function readLog(my) {
   const dir = demo ? '' : myDir(); let r;
   try { r = await call('gitlog', { path: extra }); }
-  catch (e) { if (!demo && dir !== myDir()) return; shownDir = null; BR = []; CM = []; render(); return empty(e.message === 'unknown command' ? 'сервер старой версии: остановите его и запустите заново' : e.message === 'not a repository' ? 'эта папка не в git-репозитории' : e.message === 'folder changed' ? FOLDER : e.message === 'no parent' ? NOPARENT : 'нет связи с сервером'); }
+  catch (e) { if (my !== loadN) return loadP; owed = false; if (!demo && dir !== myDir()) return; shownDir = null; BR = []; CM = []; render(); return empty(e.message === 'unknown command' ? 'сервер старой версии: остановите его и запустите заново' : e.message === 'not a repository' ? 'эта папка не в git-репозитории' : e.message === 'folder changed' ? FOLDER : e.message === 'no parent' ? NOPARENT : 'нет связи с сервером'); }
+  if (my !== loadN) return loadP; const fetchIt = owed; owed = false;
   if (!demo && dir !== myDir()) return;   // read for a folder the tab has left: a newer load shows the new one
   shownDir = dir; const keep = sel >= 0 && CM[sel] ? CM[sel].h : null;
   prefix = r.prefix || ''; shown = r.all ? '*' : r.scope || r.branch || ''; if (!r.all && !r.scope) extra = '';
@@ -316,7 +321,7 @@ async function load(afterFetch) {
   if (!CM.length) return empty('коммитов пока нет');
   let i = keep ? CM.findIndex(c => c.h === keep) : -1; if (i < 0) i = CM[0] && CM[0].wt ? 0 : Math.max(0, CM.findIndex(c => /(^|, )HEAD/.test(c.d || '')));   // something uncommitted: that is what you came to look at
   select(i, true);
-  if (!afterFetch) fetchNow(false);
+  if (fetchIt) fetchNow(false);
 }
 function empty(msg) { $('chB').hidden = true; $('chH').textContent = ''; $('chT').innerHTML = ''; $('chS').textContent = ''; $('files').innerHTML = ''; $('diff').innerHTML = `<div class="empty">${esc(msg)}</div>`; $('ring').style.display = 'none'; }
 
