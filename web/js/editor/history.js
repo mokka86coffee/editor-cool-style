@@ -23,7 +23,8 @@ function histRecord() {
 // swapText puts w in place of the current file's text as one step of the history of its own (one Cmd/Ctrl+Z gives the old text back).
 // Only the part that differs is replaced, through insert, the way typing and paste go: the unsaved mark, the marks. caret(p, q) is where the
 // caret goes, p and q being the lengths of the unchanged head and tail; sel0 is where undo puts it back (the same place when not given). fold: the folded blocks
-// it opens on the way are folded again (the formatter; foldBack, fold.js).
+// it opens on the way are folded again (foldBack, fold.js). Only the formatter gives fold, and its answer comes seconds after Cmd+S: when the keyboard is
+// in another field by then (the palette, the terminal, the frame of git), the text is replaced without insert, which would take the focus to the code.
 function swapText(w, caret, sel0, fold) {
   const d = cur, v = ta.value; if (!d || v === w) return;
   let p = 0, q = 0; const m = Math.min(v.length, w.length);
@@ -31,7 +32,9 @@ function swapText(w, caret, sel0, fold) {
   while (q < m - p && v.charCodeAt(v.length - 1 - q) === w.charCodeAt(w.length - 1 - q)) q++;
   const was = d.hist[d.hist.length - 1]; if (was) was.lock = true;                         // not glued to the typing before it
   const kept = fold ? foldKeep() : null;
-  ta.setSelectionRange(p, v.length - q); insert(w.slice(p, w.length - q));
+  const at0 = document.activeElement;
+  if (fold && at0 && at0 !== ta && at0 !== document.body) { ta.setRangeText(w.slice(p, w.length - q), p, v.length - q, 'end'); ta.dispatchEvent(new Event('input')); }
+  else { ta.setSelectionRange(p, v.length - q); insert(w.slice(p, w.length - q)); }
   const at = caret(p, q); ta.setSelectionRange(at[0], at[1]); const op = d.hist[d.hist.length - 1]; if (op) { op.s0 = sel0 || at; op.s1 = at; op.lock = true; }
   foldBack(kept);
 }

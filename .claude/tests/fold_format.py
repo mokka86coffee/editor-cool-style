@@ -2,6 +2,7 @@
 # a small script, as in f2.py: every tab becomes two spaces, runs of spaces after a letter one, `;;` a line break, and `gone(` in a header becomes `other(`.
 #   kept   — a change between two blocks; a change in a header's indent, inside a block, above and below; headers with one text; the disk and the buffer are right;
 #   opened — a header the formatter wrote anew; Cmd+Z gives the text back.
+#   away   — the keyboard is in the palette when the answer comes (D481): the same, and it stays in the palette.
 #   python3 .claude/tests/fold_format.py
 import json, os, re, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beacon_test import *
@@ -15,6 +16,7 @@ FILES = {
     'all.css': 'let  a = 1;;\n' + fn('one', '\t') + MID + fn('two', '\t') + 'let  z = 1;;\n',
     'same.css': 'let  a = 1;;\n' + fn('one', '\t') + fn('two', '\t') + fn('three', '\t') + 'let  z = 1;\n',
     'gone.css': 'let  a = 1;\n' + fn('gone') + fn('two') + 'let  z = 1;\n',
+    'away.css': fn('one') + MID + fn('two') + 'let z = 1;\n',
     'plain.css': fn('one') + MID + fn('two'),
 }
 d = project({**FILES, '.prettierrc': '{}\n'}, git=True); b = os.path.join(d, 'node_modules', '.bin'); os.makedirs(b)
@@ -47,5 +49,8 @@ with browser() as br:
 
     had, want = go('gone.css', [1, 9]); check('a header the formatter wrote anew: open; the other: folded', heads() == ['function two(a) {'], heads())
     had, want = go('plain.css', []); check('nothing folded: nothing is', heads() == [] and js("FOLD.nat === '' && FOLD.doc === ''"))
+    open_file(pg, 'away.css'); js("() => { ta.focus(); foldToggle(0); foldToggle(9); palette('tree'); save(); }"); want = fmt(FILES['away.css'])
+    ok = waits(pg, f"ta.value === {json.dumps(want)} && !cur.dirty", 'formatted', 6); js(FRAMES, 3)
+    check('away: formatted, both blocks folded, the keyboard still in the palette', ok and disk('away.css') == want and hidden() == [6, 6] and js(LOOK) is True and js("document.activeElement.id") == 'palIn', [ok, hidden(), js(LOOK), js("document.activeElement.id")])
     check('no page errors', not pg.errs, pg.errs[:3])
 stop(srv); done('fold_format')

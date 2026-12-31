@@ -3,13 +3,15 @@
 # on its way the status line says the file is being formatted; a slow fix tells which step took the time.
 # D478: a tab whose file is being formatted does not close: the status line says so until the formatter answers, the disk gets the text on the
 # screen, and then the tab closes as usual; the same for a second Cmd+S in a clean tab.
+# D481: the answer of the formatter does not take the keyboard: what is typed in the palette or the terminal meanwhile stays there, the
+# code is formatted all the same, and one Cmd+Z gives the typed text back.
 #   python3 .claude/tests/d134.py
 from beacon_test import *
 
 STUB = r"""class ESLint {
   constructor(o) { this.fix = !!o.fix; }
   async lintText(text, o) {
-    if (this.fix && text.includes('SLOW')) await new Promise(r => setTimeout(r, 1500));
+    if (this.fix && text.includes('SLOW')) await new Promise(r => setTimeout(r, text.includes('SLOWER') ? 2500 : 1500));
     if (this.fix) return [{ filePath: o.filePath, messages: [], output: text.replace(/\n\n\n/g, '\n').replace(/\n {12}/g, '\n        ') }];
     return [{ filePath: o.filePath, messages: [] }];
   }
@@ -18,7 +20,7 @@ module.exports = { ESLint };
 """
 A = "const f = (rest: object) => {\n\n\n    call({\n            a: 1,\n            ...rest,\n    });\n};\nexport { f };\n"
 d = project({'package.json': '{"name":"p"}', 'node_modules/eslint/package.json': '{"name":"eslint","main":"index.js"}', 'node_modules/eslint/index.js': STUB,
-             'a.ts': A, 'slow.ts': '// SLOW\n' + A, 'close.ts': '// SLOW\n' + A})
+             'a.ts': A, 'slow.ts': '// SLOW\n' + A, 'close.ts': '// SLOWER\n' + A, 'pal.ts': '// SLOWER\n' + A, 'term.ts': '// SLOWER\n' + A})
 disk = lambda n: open(os.path.join(d, n)).read()
 
 binary = build()
@@ -52,18 +54,37 @@ with browser() as br:
     # D478
     tabs = lambda: ev(pg, "order.map(x => x.path)")
     open_file(pg, 'close.ts'); ev(pg, "ta.focus(), ta.setSelectionRange(ta.value.length, ta.value.length)"); pg.keyboard.type('// typed')
-    key(pg, 'Meta+s', .2); key(pg, 'Alt+w', .7)
+    key(pg, 'Meta+s', .2); key(pg, 'Alt+w', .45)
     m = ev(pg, "flashMsg && flashMsg[0]")
     check('D478 the tab stays while its file is being formatted', 'close.ts' in tabs() and ev(pg, "!!cur && cur.path === 'close.ts'"), tabs())
     check('… the status line says why, longer than the tick of the counter', bool(m) and 'вкладка не закрыта' in m, m)
-    waits(pg, "!cur || !cur.fmting && !cur.dirty", 'saved', 10); time.sleep(.5)
+    waits(pg, "!cur || !cur.fmting && !cur.dirty", 'saved', 15); time.sleep(.5)
     check('… the disk has the typed text, formatted', '// typed' in disk('close.ts') and '\n\n\n' not in disk('close.ts'), repr(disk('close.ts')))
     if 'close.ts' in tabs():
         key(pg, 'Meta+s', .5); m = ev(pg, "flashMsg && flashMsg[0]")
         check('… the next save counts the seconds as before', bool(m) and m.startswith('форматирую'), m)
         key(pg, 'Alt+w', .2); check('D478 a second Cmd+S in a clean tab: one close does not close it', 'close.ts' in tabs(), tabs())
-        time.sleep(3)                                                    # not by the page: a closed tab is gone from it while its save is still coming
+        time.sleep(6)                                                    # not by the page: a closed tab is gone from it while its save is still coming
         check('… and the disk keeps the text', '// typed' in disk('close.ts'), repr(disk('close.ts')))
         key(pg, 'Alt+w', .3); check('… after the formatter the tab closes at once', 'close.ts' not in tabs(), tabs())
+
+    # D481
+    def away(name, opened, box):
+        open_file(pg, name); ev(pg, "ta.focus(), ta.setSelectionRange(ta.value.length, ta.value.length)"); pg.keyboard.type('// typed'); was = text(pg)
+        i = was.index('a: 1'); ev(pg, f"ta.setSelectionRange({i}, {i})")
+        key(pg, 'Meta+s', .2); opened(); pg.keyboard.type('zq')
+        early = ev(pg, "cur.fmting"); wait(pg, "!cur.fmting", 'the formatter', 15); pg.keyboard.type('xj'); time.sleep(.4)
+        v = text(pg); got = box()
+        check(f'D481 {name}: the letters typed before and after the answer are in the other field', early and 'zqxj' in got, [early, got])
+        check('… not in the file; the code is formatted and on the disk', 'xj' not in v and '\n\n\n' not in v and '// typed' in v and disk(name) == v, repr(v))
+        check('… the caret of the code is before «a: 1»', ev(pg, "ta.selectionStart") == v.index('a: 1'), [ev(pg, "ta.selectionStart"), v.index('a: 1')])
+        return was
+    def undo(was):
+        pg.focus('#ta'); key(pg, 'Meta+z', .3); check('… one Cmd+Z gives the typed text back', text(pg) == was, repr(text(pg)))
+    was = away('pal.ts', lambda: (key(pg, 'Meta+p', .1), wait(pg, "!$('pal').hidden", 'the palette')), lambda: ev(pg, "document.activeElement.value || ''"))
+    key(pg, 'Escape'); undo(was)
+    key(pg, 'Alt+t'); term_ready(pg); key(pg, 'Alt+t', .4)                # the shell is up before the race with the formatter
+    was = away('term.ts', lambda: (ev(pg, "$('term').hidden") and key(pg, 'Alt+t', .1), pg.focus('#tmIn')), lambda: ev(pg, "$('tmIn').value + ' ' + $('tmLog').textContent"))
+    undo(was)
     stop(srv)
 done('d134')
