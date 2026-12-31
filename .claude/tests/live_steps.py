@@ -16,6 +16,7 @@ FILES = {'a.js': 'const a = 1 + 2;\na //?\n',
          'fifty.js': 'for (let i = 0; i < 50; i++) console.log(i);\n',
          'late.js': "setTimeout(() => console.log('late'), 2000);\n",
          'burst.js': "setTimeout(() => { for (let i = 0; i < 20000; i++) console.log(i); }, 1000);\n",
+         'slow.js': 'const b = await new Promise(r => setTimeout(() => r(7), 3000));\nb //?\n',
          'main.go': 'package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println(1 + 2)\n}\n'}
 SHOT = os.environ.get('LIVE_SHOT', '')
 # the page's animations: only transform/opacity are animated; an endless one is the dots' alone
@@ -170,6 +171,29 @@ with browser() as br:
     check('11b 20 000 values just before the end: the count is whole, the last one is shown', r['over'] and r['n'] == 205 and r['tail'] == ['… ещё 19796', '19996', '19997', '19998', '19999'] and r['took'] < 8, r)
     r = run('fifty.js')
     check('11c no timers: over at once', r['over'] and r['n'] == 50 and r['took'] < 2.5, r)
+
+    # 12. (D474) values of another text than the one on the screen are dim: an edit before the first value, a file changed from outside
+    #     (also after a letter typed and undone: the rows are still not those of the run); Cmd+S runs again, bright
+    LV = "(a => ({n: a.length, dim: a.filter(e => e.classList.contains('stale')).length}))([...document.querySelectorAll('#hl .lv')])"
+    def outside(name, body):
+        with open(os.path.join(srv.dir, name), 'w') as f: f.write(body)
+        return waits(pg, f"ta.value.startsWith({body[:12]!r})", 'the new text from the disk', 15)
+    bright, dim = f"(r => r.n > 0 && r.dim === 0)({LV})", f"(r => r.n > 0 && r.dim === r.n)({LV})"
+    SLOW = 'const b = await new Promise(r => setTimeout(() => r(7), 3000));\nb //?\n'
+    open_file(pg, 'slow.js'); pg.focus('#ta'); key(pg, 'Alt+l'); waits(pg, lambda s: live_state(pg)['busy'], 'the slow run', 5)
+    ev(pg, "ta.setSelectionRange(0, 0)"); pg.keyboard.type('//'); key(pg, 'Enter'); early = live_state(pg)['items']
+    waits(pg, lambda s: not live_state(pg)['busy'], 'its end', 15); ok = waits(pg, dim, 'dim values', 2)
+    check('12a an edit before the first value: the values come dim', early == 0 and ok, [early, ev(pg, LV)])
+    save(pg); waits(pg, lambda s: not live_state(pg)['busy'], 'the run after save', 15); ok = waits(pg, bright, 'bright values', 2)
+    check('12b saved: bright', ok, ev(pg, LV))
+    ok = outside('slow.js', '// one\n// two\n' + SLOW) and waits(pg, dim, 'dim values', 2)
+    check('12c changed from outside: dim, no new run', ok and not live_state(pg)['busy'], ev(pg, LV))
+    pg.focus('#ta'); pg.keyboard.type('x'); key(pg, 'Meta+z', .4)
+    check('12d a letter typed and undone after that: still dim', not ev(pg, "cur.dirty") and ev(pg, dim), [ev(pg, "cur.dirty"), ev(pg, LV)])
+    save(pg); waits(pg, lambda s: not live_state(pg)['busy'], 'the run after save', 15); ok = waits(pg, bright, 'bright values', 2)
+    pg.focus('#ta'); pg.keyboard.type('x'); time.sleep(.3); d = ev(pg, dim); key(pg, 'Meta+z', .4)
+    check('12e saved: bright; an edit dims, its undo brings the brightness back', ok and d and ev(pg, bright), [ok, d, ev(pg, LV)])
+    key(pg, 'Alt+l'); open_file(pg, 'a.js')
 
     check('6 no page errors', not pg.errs, pg.errs)
     stop(srv)

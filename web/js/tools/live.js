@@ -30,8 +30,10 @@ function paintLive() {
 // A refused start (no node, old server…) switches Live off and opens the error window (uiErr), not a line or the tag; no word «прервано»;
 // if Live was switched off meanwhile, nothing is shown.
 const LIVE_EARLY = 5000;
+// lv.src: the text of this run. While the field shows another one, the values stand at rows that may have moved: lv.stale, they are dim
+// (set by the input handler in typing.js and by onDiskChange in net.js, also before the first value).
 async function runLive(d) {
-  const lv = d.lv; lv.items = new Map(); lv.tests = null; lv.stale = false; lv.halted = false; lv.busy = true; lv.jestBusy = false; lv.run = 0; lv.early = []; lv.lost = 0; if (d === cur) { queueDraw(); paintLive(); }
+  const lv = d.lv; lv.src = d.saved; lv.items = new Map(); lv.tests = null; lv.stale = false; lv.halted = false; lv.busy = true; lv.jestBusy = false; lv.run = 0; lv.early = []; lv.lost = 0; if (d === cur) { queueDraw(); paintLive(); }
   const ask = lv.ask = (lv.ask || 0) + 1;
   let run;
   try { run = (await call('live', { path: d.path })).run; }

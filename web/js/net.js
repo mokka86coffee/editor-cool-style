@@ -27,6 +27,7 @@ async function onDiskChange(path, mtime, gone) {
   if (d.dirty) { d.conflict = true; d.gone = false; if (d === cur) paintTag(); return; }   // the edits stay; saving asks on the first press
   try {
     const r = await call('open', { path }); d.text = d.saved = d.last = r.text; d.hist = []; d.redo = []; d.mtime = r.mtime; d.crlf = r.crlf; d.conflict = d.gone = false;
+    if (d.lv) d.lv.stale = d.lv.stale || d.saved !== d.lv.src;                               // Live values of another text: dim until the next run
     if (d === cur) { const s = ta.selectionStart, top = edBody.scrollTop; ta.value = r.text; ta.setSelectionRange(Math.min(s, r.text.length), Math.min(s, r.text.length)); rescan(); edBody.scrollTop = top; draw(); flash('обновлён с диска'); }
     marksNow(d);   // after the field has the new text: the marks of the open tab are made from it
   } catch (e) {}
