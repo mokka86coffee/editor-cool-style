@@ -22,7 +22,7 @@ function rdSt(x, y) { return y === 'D' || (x === 'D' && y === ' ') ? 'D' : x ===
 // too): rd.old stays, and rdWake loads them when the radar or the octopus is on the screen again. It stays after a failed answer too: the topic
 // 'repo', told at every focus of the window as well, asks again
 function rdSoon() { rd.old = true; rdWake(); }
-function rdWake() { if (!rd.old || gitOpen || (!rdOn() && !oc.on)) return; clearTimeout(rd.soon); rd.soon = setTimeout(rdLoad, 250); }
+function rdWake() { if (!rd.old || gitOpen || lhOn || (!rdOn() && !oc.on)) return; clearTimeout(rd.soon); rd.soon = setTimeout(rdLoad, 250); }
 on('repo:files', rdSoon); on('repo', () => rdWake()); addEventListener('resize', () => rdWake());
 async function rdLoad() {
   const my = ++rd.seq; let r; rd.old = false; clearTimeout(rd.soon);

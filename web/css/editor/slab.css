@@ -34,11 +34,11 @@
 .sb-row span { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: calc(var(--sb-in) * var(--sb-ch)); text-indent: calc(var(--sb-in) * var(--sb-ch) * -1); } .sb-row q { quotes: none; text-shadow: 0 0 12px currentColor; }
 .sb-k { color: #c9a2ff; } .sb-s { color: #a9d99c; } .sb-f { color: #9cc3ff; } .sb-t { color: #f0cd8e; } .sb-n { color: #ffb983; } .sb-c { color: #7890a0; }
 /* it is opaque: what lies under it is not painted and its endless animations stand still. By name — what may lie over it (the same list as the keys', slab.js) */
-html.sb-open .hero > :not(#sb, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #cm, #uiErr, #cmp),
-html.sb-open .hero > :not(#sb, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #cm, #uiErr, #cmp) *,
-html.sb-open .hero > :not(#sb, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #cm, #uiErr, #cmp)::before,
-html.sb-open .hero > :not(#sb, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #cm, #uiErr, #cmp)::after,
-html.sb-open .hero > :not(#sb, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #cm, #uiErr, #cmp) *::before,
-html.sb-open .hero > :not(#sb, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #cm, #uiErr, #cmp) *::after { visibility: hidden !important; animation-play-state: paused !important; }
+html.sb-open .hero > :not(#sb, #gitView, #lh, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #cm, #uiErr, #cmp),
+html.sb-open .hero > :not(#sb, #gitView, #lh, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #cm, #uiErr, #cmp) *,
+html.sb-open .hero > :not(#sb, #gitView, #lh, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #cm, #uiErr, #cmp)::before,
+html.sb-open .hero > :not(#sb, #gitView, #lh, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #cm, #uiErr, #cmp)::after,
+html.sb-open .hero > :not(#sb, #gitView, #lh, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #cm, #uiErr, #cmp) *::before,
+html.sb-open .hero > :not(#sb, #gitView, #lh, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #cm, #uiErr, #cmp) *::after { visibility: hidden !important; animation-play-state: paused !important; }
 /* a transition cannot be paused: the ring of the focus timer starts one every second (pomo.js) */
 html.sb-open #pomo, html.sb-open #pomo * { transition: none !important; }

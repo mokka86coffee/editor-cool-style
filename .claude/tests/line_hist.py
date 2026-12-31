@@ -1,0 +1,127 @@
+# The history of the selected lines, Alt+H (web/js/tools/line-hist.js): a repository with four commits of one line, the answers come over the live socket.
+#   python3 .claude/tests/line_hist.py
+import os, re, subprocess, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from beacon_test import *
+
+def src(line, top='', far='export const k300 = 300;', pad='export const k5 = 5;'):
+    L = [f'export const k{i} = {i};' for i in range(1200)]; L[300] = far; L[5] = pad
+    return top + '/* начало\n const inComment = 1;\n*/\nconst t = `\n  const inTpl = 2;\n`;\nexport function f(a: number) {\n' + line + '\n  return x;\n}\n' + '\n'.join(L) + '\n'
+TOP = 'import a1 from "a";\nimport a2 from "b";\n\n'
+V = [src('\tconst x = a + 1;'), src('\tconst x = a + two;'), src('\tconst x = a + two + три;', TOP), src('\tconst x = mul(a + two, три);', TOP, 'export const k300 = far;', '    export const k5 = 5;')]
+MSG = ['первый', 'второй', 'третий', 'четвёртый\n\nОписание четвёртого']
+proj = project({'app.ts': V[0], 'one.ts': 'const only = 1;\n'})
+def git(*c, **env): return subprocess.run(['git', *c], cwd=proj, check=True, env=dict(git_env(), **env), capture_output=True, text=True).stdout
+git('init', '-q', '-b', 'main')
+for i, v in enumerate(V):
+    open(os.path.join(proj, 'app.ts'), 'w', encoding='utf-8').write(v); d = f'2026-0{i + 3}-1{i}T12:00:00'
+    git('add', '-A'); git('commit', '-qm', MSG[i], GIT_AUTHOR_DATE=d, GIT_COMMITTER_DATE=d, GIT_AUTHOR_NAME=f'Автор{i + 1}')
+HASH = git('log', '--format=%H').split()                                      # the newest first
+LINE = V[3].split('\n').index('\tconst x = mul(a + two, три);')               # from 0
+FAKE = """window.__call = call; window.__fake = {}; call = (op, a) => __fake[op] ? Promise.resolve(__fake[op](a)) : __call(op, a);
+  window.__smoke = []; if (typeof lhSmoke === 'object') for (const k of ['open', 'go', 'close', 'size']) lhSmoke[k] = (...a) => __smoke.push([k, a.pop() || null]); 0"""      # another answer of the server, where a test needs one; the smoke has a test of its own (line_smoke.py), here only what it is told
+
+RECT = "(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(v => Math.round(v * 10) / 10); })"
+def rect(pg, q): return pg.evaluate(f"q => {RECT}(document.querySelector(q))", q)
+def txt(pg, i): return ev(pg, f"$('{i}').textContent")
+def pick(pg, a, b=None): pg.evaluate("([a, b]) => { ta.focus(); ta.setSelectionRange(starts[a], b + 1 < nLines ? starts[b + 1] - 1 : ta.value.length); reveal(); draw(); }", [a, a if b is None else b])
+def opened(pg): return waits(pg, "lhOn && $('lh').classList.contains('on') && !!document.querySelector('.lh-ly')", 'the window', 12)
+def closed(pg): return waits(pg, "!lhOn && $('lh').hidden", 'the window to close', 12)
+def at(pg, n): return waits(pg, f"$('lhNum').textContent.startsWith('{n} из') && !lhs.want && !lhs.tCap && !lhs.gone && document.querySelectorAll('.lh-ly').length === 1", f'commit {n}', 12)
+def over(pg, side, cls='word'):                                               # what stands over each ground of a window that is seen: the signs whose middle is inside it
+    return pg.evaluate("""([s, cls]) => { const P = document.querySelector('.lh-ly:not(.lh-out) .lh-pn.' + s), F = P.getBoundingClientRect(), w = document.createTreeWalker(P.querySelector('.lh-code'), 4); let n;
+      const B = [...P.querySelectorAll('.lh-bk .' + cls)].map(e => e.getBoundingClientRect()).filter(b => b.bottom > F.top && b.top < F.bottom), out = B.map(() => ''); if (!B.length) return out;
+      while ((n = w.nextNode())) for (let i = 0; i < n.length; i++) { if (n.data[i] === '\\n') continue; const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1); const q = r.getBoundingClientRect(), x = q.x + q.width / 2, y = q.y + q.height / 2; B.forEach((b, k) => { if (x > b.left && x < b.right && y > b.top && y < b.bottom) out[k] += n.data[i]; }); }
+      return out; }""", [side, cls])
+def drag(pg, side, k=0):                                                      # over two rows, from the first sign of the one the window stands at
+    r = pg.evaluate("""([s, k]) => { const P = lhs.w[s === 'old' ? 0 : lhs.w.length - 1], c = P.sc.getBoundingClientRect(); return [c.left, c.top + (P.at + k + .5) * P.lh, P.lh]; }""", [side, k])
+    pg.mouse.move(r[0] + 1, r[1]); time.sleep(.7 if side == 'old' else .1); pg.mouse.down(); pg.mouse.move(r[0] + 60, r[1] + 4, steps=3); pg.mouse.move(r[0] + 420, r[1] + r[2], steps=6); pg.mouse.up(); time.sleep(.1)
+    return pg.evaluate("getSelection().toString()")
+def still_(pg): waits(pg, '!lhs.roll && lhs.sy === lhs.to', 'the scroll to end', 12)
+def looks(pg, qs, want):                                                      # [filter, opacity] of each, when the transitions are over
+    js = "JSON.stringify([%s].map(q => { const c = getComputedStyle(document.querySelector(q)); return [c.filter, c.opacity]; }))" % ','.join(f"'{q}'" for q in qs); import json
+    return waits(pg, js + " === '" + json.dumps(want, separators=(',', ':')) + "'", 'the look', 8) or print('LOOK', pg.evaluate(js))
+def says(pg, word): return waits(pg, f"!!flashMsg && flashMsg[0] === '{word}' && !lhOn", word, 12) or print('SAYS', pg.evaluate('[flashMsg, lhOn, document.activeElement.id, ta.selectionStart]'))
+def say(pg): return pg.evaluate("[...document.querySelectorAll('.lh-ly:not(.lh-out) .lh-say')].map(e => e.textContent).join() + (document.querySelector('.lh-pn') ? ' и код' : '')")
+
+binary = build(); srv = start(binary, proj, cwd=REPO); bare = start(binary, project({'a.ts': 'const a = 1;\n'}), cwd=REPO)
+with browser() as br:
+    pg = page(br, srv.url); pg.context.grant_permissions(['clipboard-read', 'clipboard-write']); ready(pg); open_file(pg, 'one.ts'); open_file(pg, 'app.ts'); wait(pg, "typeof cur.head === 'string'", 'the commit')
+    check('Alt+H is known to the page', pg.evaluate("typeof lhOpen === 'function'")) or done('line_hist')
+    pg.evaluate(FAKE); pick(pg, LINE); sel = pg.evaluate('[ta.selectionStart, ta.selectionEnd]'); key(pg, 'Alt+h')
+    check('Alt+H opens it on the newest', opened(pg) and txt(pg, 'lhNum') == '4 из 4', txt(pg, 'lhNum')); time.sleep(.8)
+    check('nothing is typed into the code', text(pg) == V[3])
+    check('the places of the windows', rect(pg, '.lh-pn.new') == [104, 320, 562, 396] and rect(pg, '.lh-pn.old') == [865, 54, 479, 243], (rect(pg, '.lh-pn.new'), rect(pg, '.lh-pn.old')))
+    check('the places of the names', rect(pg, '.lh-tg.now')[:2] == [104, 306] and rect(pg, '.lh-tg.was')[:2] == [865, 40], (rect(pg, '.lh-tg.now'), rect(pg, '.lh-tg.was')))
+    check('the letters', pg.evaluate("['new', 'old'].map(s => { const c = getComputedStyle(document.querySelector('.lh-pn.' + s + ' .lh-code')); return c.fontSize + '/' + c.lineHeight + ' ' + c.fontWeight; })") == ['10px/17px 400', '8.5px/14px 400'])
+    check('the names with the dates', pg.evaluate("['was', 'now'].map(s => document.querySelector('.lh-tg.' + s).textContent)") == ['было12 мая 2026', 'стало13 июня 2026'])
+    check('the bottom', [txt(pg, i) for i in ('lhMsg', 'lhWho', 'lhDes', 'lhHash')] == ['четвёртый', 'Автор4', 'Описание четвёртого', HASH[0][:7]])
+    check('the changed words of «стало», a tab before them', over(pg, 'new') == ['mul(', ',', ')'], over(pg, 'new')); check('and of «было»', over(pg, 'old') == ['+'], over(pg, 'old'))
+    check('a row with other spaces alone: a faint ground, no word', over(pg, 'new', 'soft') == ['export const k5 = 5;'] and pg.evaluate("getComputedStyle(document.querySelector('.lh-bk .soft')).backgroundColor") == 'rgba(224, 184, 150, 0.035)', over(pg, 'new', 'soft'))
+    check('the row is at .44 of the window', pg.evaluate("(() => { const P = lhs.w[1], b = P.sc.parentNode.getBoundingClientRect(), r = P.sc.querySelector('.row').getBoundingClientRect(); return Math.abs(r.y + r.height / 2 - b.y - b.height * .44) < 1.5; })()"))
+    cls = pg.evaluate("""() => ['inComment', 'inTpl'].map(w => { const t = document.createTreeWalker(document.querySelector('.lh-pn.new .lh-code'), 4); let n; while ((n = t.nextNode())) if (n.data.includes(w)) return n.parentNode.className; })""")
+    check('a row inside a comment and inside a template', cls == ['c', 's'], cls)
+    check('every row in full light', pg.evaluate("[...document.querySelectorAll('.lh-pn.new, .lh-pn.new .lh-code, .lh-pn.new .lh-code span')].every(e => getComputedStyle(e).opacity === '1')"))
+    check('the scene sleeps', waits(pg, '!running', 'the scene to stop', 10) and pg.evaluate("!rnSeen() && !fxFrames() && document.documentElement.classList.contains('lh-open')"))
+    sm = pg.evaluate('__smoke'); check('the smoke is told the commit and the places', not sm or len(sm) == 1 and sm[0][0] == 'open' and sm[0][1] == {'i': 0, 'n': 4, 'boxes': [865, 54, 1344, 297, 104, 320, 666, 716]}, sm)
+    # another commit
+    key(pg, 'ArrowLeft', .05); check('← the older one', at(pg, 3) and txt(pg, 'lhMsg') == 'третий' and txt(pg, 'lhHash') == HASH[1][:7], txt(pg, 'lhMsg')); check('its words', over(pg, 'new') == ['+ три'] and over(pg, 'old') == [], (over(pg, 'new'), over(pg, 'old')))
+    check('the other change of the commit is marked too', over(pg, 'new', 'all') == TOP.strip().split('\n'), over(pg, 'new', 'all'))
+    pg.evaluate("window.__most = 0; window.__mo = new MutationObserver(() => __most = Math.max(__most, document.querySelectorAll('.lh-ly').length)); __mo.observe(document.getElementById('lhStage'), { childList: true })")
+    for k in ['ArrowRight', 'ArrowLeft', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft']: key(pg, k, .04)
+    check('the oldest: no «было»', at(pg, 1) and pg.evaluate("!document.querySelector('.lh-pn.old') && !document.querySelector('.lh-tg.was') && !document.querySelector('.lh-bk i') && document.getElementById('lhOld').disabled")); check('two layers at most', pg.evaluate('__most') == 2, pg.evaluate('__most'))
+    key(pg, 'Home', .05); check('Home', at(pg, 4)); key(pg, 'End', .05); check('End', at(pg, 1)); key(pg, 'Home', .05); at(pg, 4)
+    # the pointer on «было»
+    pg.mouse.move(1000, 160); check('the pointer on «было»', looks(pg, ['.lh-pn.old', '.lh-pn.new', '.lh-tg.was', '.lh-tg.now'], [['none', '1'], ['blur(2.2px)', '0.34'], ['none', '1'], ['none', '0.5']]))
+    pg.mouse.move(760, 200); check('and off it', looks(pg, ['.lh-pn.old', '.lh-pn.new'], [['blur(1.15px)', '0.7'], ['none', '1']]))
+    # the text of the windows
+    rows = V[3].split('\n')[LINE:LINE + 2]; got = drag(pg, 'new'); check('two rows of «стало» selected', got == '\n'.join(rows), repr(got))
+    key(pg, 'Meta+a'); check('«select all» does nothing', pg.evaluate('getSelection().toString()') == '\n'.join(rows)); check('the window is open', pg.evaluate('lhOn'))
+    key(pg, 'Meta+c'); check('and copied', pg.evaluate('navigator.clipboard.readText()') == '\n'.join(rows), pg.evaluate('navigator.clipboard.readText()'))
+    got = drag(pg, 'old'); check('two rows of «было»', got == '\n'.join(V[2].split('\n')[LINE:LINE + 2]) and pg.evaluate('lhOn'), repr(got)); key(pg, 'ArrowLeft', .05); check('another commit drops the selection', at(pg, 3) and pg.evaluate('getSelection().toString()') == ''); key(pg, 'Home', .05); at(pg, 4)
+    # the bottom: the list, the description, the hash
+    LIST = "$('lhLst').classList.contains('lh-open')"; b = rect(pg, '#lhOld'); n = rect(pg, '#lhNum')
+    pg.mouse.move(b[0] + 15, b[1] + 15); time.sleep(.2); a1 = ev(pg, LIST); pg.mouse.move(60, b[1] + 15); time.sleep(.2); a2 = ev(pg, LIST); pg.mouse.move(n[0] + 20, n[1] - 8); time.sleep(.2); a3 = ev(pg, LIST)
+    check('an arrow and the field beside do not open the list', [a1, a2, a3] == [False] * 3, [a1, a2, a3])
+    pg.mouse.move(n[0] + 26, n[1] + 15); time.sleep(.7); check('the digits do', ev(pg, LIST) and ev(pg, "getComputedStyle($('lhStage')).opacity") == '0.12' and ev(pg, "$('lhRows').textContent") == '13 июнчетвёртый12 маятретий11 апрвторой10 марпервый', ev(pg, "$('lhRows').textContent"))
+    r = rect(pg, '#lhRows [data-k="2"]'); pg.mouse.move(r[0] + 90, r[1] + 13, steps=8); time.sleep(.5); check('the list stays under the pointer', ev(pg, LIST)); check('no description over it', ev(pg, "getComputedStyle($('lhDes')).opacity") == '0')
+    pg.mouse.click(r[0] + 90, r[1] + 13); check('a click in the list', at(pg, 2) and txt(pg, 'lhMsg') == 'второй'); pg.mouse.move(760, 200); time.sleep(.5); check('the list goes', not ev(pg, LIST)); key(pg, 'Home', .05); at(pg, 4)
+    m = rect(pg, '#lhMsg'); pg.mouse.move(m[0] + 10, m[1] + 10); time.sleep(.5); check('the description over the title', ev(pg, "getComputedStyle($('lhDes')).opacity") == '1' and not ev(pg, LIST))
+    h = rect(pg, '#lhHash'); w = rect(pg, '#lhWho'); check('the hash 22 px after the author', abs(h[0] - w[0] - w[2] - 22) < 1, (h, w)); pg.mouse.click(h[0] + 10, h[1] + 10); time.sleep(.2)
+    check('a click copies the whole hash', pg.evaluate('navigator.clipboard.readText()') == HASH[0] and txt(pg, 'lhHash') == 'скопировано'); time.sleep(.4); check('and opens nothing', pg.evaluate('lhOn') and not ev(pg, LIST) and ev(pg, "getComputedStyle($('lhDes')).opacity") == '0'); check('the hash is back', waits(pg, f"$('lhHash').textContent === '{HASH[0][:7]}'", 'the hash', 6))
+    # the scroll: by the same number of lines, over the whole file; the size
+    Y = "lhs.w.map(P => new DOMMatrix(getComputedStyle(P.sc).transform).f / P.lh)"; y0 = pg.evaluate(Y); key(pg, 'ArrowDown'); still_(pg); y1 = pg.evaluate(Y); check('↓ moves both by 46 px of «стало»', all(abs(a - b - 46 / 17) < .05 for a, b in zip(y0, y1)), (y0, y1))
+    pg.mouse.move(300, 500); pg.mouse.wheel(0, 100); time.sleep(.2); still_(pg); y2 = pg.evaluate(Y); check('the wheel too', abs(y1[1] - y2[1] - 100 / 17) < .05 and pg.evaluate('!lhs.roll'), (y1, y2))
+    pg.mouse.wheel(0, 300 * 17 - 146); time.sleep(.2); still_(pg); check('a change far away is marked in both', over(pg, 'new') == ['far'] and over(pg, 'old') == ['300'], (over(pg, 'new'), over(pg, 'old')))
+    k = pg.evaluate("lhs.w.map(P => [P.code.textContent.split('\\n').length - 1, Math.ceil(P.h / P.lh)])"); check('only the rows seen and the spare ones are on the page', all(a <= b + 120 for a, b in k), k)
+    keep = drag(pg, 'new', 300); pg.mouse.wheel(0, 170); time.sleep(.2); still_(pg); check('a selection lives through the scroll', keep and pg.evaluate('getSelection().toString()') == keep, repr(keep))
+    pg.mouse.wheel(0, 90000); time.sleep(.2); still_(pg); last = pg.evaluate("lhs.w[1].code.textContent.trimEnd().split('\\n').pop()"); check('down to the last line', last == 'export const k1199 = 1199;' and pg.evaluate("lhs.w[1].sc.parentNode.contains(document.elementFromPoint(300, 480))"), last)
+    pg.mouse.click(120, 314); time.sleep(.1); still_(pg); y3 = pg.evaluate(Y); check('a press on «стало» goes back', all(abs(a - b) < .05 for a, b in zip(y0, y3)) and over(pg, 'new') == ['mul(', ',', ')'], (y0, y3))
+    SZ = "getComputedStyle(document.querySelector('.lh-pn.new .lh-code')).fontSize"; key(pg, '+'); f1 = pg.evaluate(SZ); key(pg, '-'); f0 = pg.evaluate(SZ); check('+ and −', float(f1[:-2]) > 11 and f0 == '10px', (f1, f0))
+    # the keys do not go under it
+    WINS = "['cm', 'pal', 'peek', 'term', 'rq', 'gitView', 'wPop'].map(i => $(i).hidden).concat(RAIL.mm)"; was = pg.evaluate(WINS.replace('$(i)', 'document.getElementById(i)'))
+    for k in ('Alt+s', 'Meta+f', 'Alt+k', 'Meta+p', 'Meta+z', 'Alt+t', 'x', 'Tab'): key(pg, k, .05)
+    check('no key acts under it', pg.evaluate(WINS.replace('$(i)', 'document.getElementById(i)')) == was and text(pg) == V[3] and pg.evaluate('lhOn'))
+    key(pg, 'Escape'); check('Esc gives the code back', pg.evaluate("document.activeElement === ta && !lhOn") and pg.evaluate('[ta.selectionStart, ta.selectionEnd]') == sel); check('the scene goes on', waits(pg, 'running', 'the scene', 10)); check('hidden', closed(pg))
+    check('closed: no timer, no frame', pg.evaluate("!lhs.want && !lhs.roll && ['tHide', 'tGone', 'tCap', 'tList', 'tHash', 'tSize'].every(t => !lhs[t])"))
+    pg.evaluate("ta.focus()"); key(pg, 'Meta+g', .8); tree = pg.evaluate('oc.on'); key(pg, 'Alt+h'); ok = opened(pg); key(pg, 'Escape'); check('from the folder tree: it opens, one Esc closes it, the focus is in the code', tree and ok and closed(pg) and pg.evaluate('document.activeElement === ta'), (tree, ok)); key(pg, 'Escape', .6)
+    pick(pg, LINE); key(pg, 'Alt+h'); opened(pg); key(pg, 'Alt+h'); check('Alt+H closes', closed(pg)); key(pg, 'Alt+h'); opened(pg); pg.mouse.click(760, 760); check('a press on an empty place closes', closed(pg) and pg.evaluate('document.activeElement === ta'))
+    # right after typing: lines above it, the marks not counted yet (a second after the chord: altEat of typing.js holds back text that comes without a key of its own)
+    time.sleep(1.1); pg.evaluate("ta.focus(); ta.setSelectionRange(0, 0)"); pg.keyboard.insert_text('// новая\n// ещё\n'); pick(pg, LINE + 2); pg.keyboard.press('Alt+h'); check('lines typed above do not move the history', opened(pg) and txt(pg, 'lhNum') == '4 из 4' and over(pg, 'new') == ['mul(', ',', ')']); key(pg, 'Escape'); closed(pg)
+    pick(pg, 0); key(pg, 'Alt+h'); check('a line not committed', says(pg, 'эти строки ещё не в коммите')); pg.focus('#ta'); key(pg, 'Meta+z', .3); check('the text is back', text(pg) == V[3])
+    # other answers
+    pg.evaluate("__fake.linehist = () => ({ ok: true, items: [] })"); pick(pg, LINE); key(pg, 'Alt+h'); check('no history', says(pg, 'у этих строк нет истории')); pg.evaluate("delete __fake.linehist")
+    for name, fake, word in (('more than 2000 lines are changed', "({ ok: true, old: 'a\\n', new: 'b\\n', h: [[1, 1600, 1, 10]], hs: [[1, 1600, 1, 10], [2000, 401, 500, 1]] })", 'слишком много изменений: больше 2000 строк'), ('a new file of more than 2000 lines', "({ ok: true, new: 'b\\n'.repeat(2001) })", 'слишком много изменений: больше 2000 строк'), ('too large or not text', "({ ok: true, none: true })", 'файл слишком большой или не текст')):
+        pg.evaluate("__fake.linehistat = () => (%s)" % fake); key(pg, 'Alt+h'); check(name, opened(pg) and say(pg) == word and txt(pg, 'lhMsg') == 'четвёртый' and pg.evaluate("document.querySelector('.lh-tg.now').textContent") == 'стало13 июня 2026', say(pg)); key(pg, 'Escape'); closed(pg)
+    pg.evaluate("delete __fake.linehistat")
+    open_file(pg, 'one.ts'); wait(pg, "typeof cur.head === 'string'", 'the commit'); pick(pg, 0); key(pg, 'Alt+h'); check('one commit: no arrows, no list', opened(pg) and ev(pg, "getComputedStyle($('lhLst')).visibility") == 'hidden'); key(pg, 'Escape'); closed(pg)
+    # the light themes: the window stays dark, the palette is the dark one
+    COL = "() => ['.k', '.s', '.n', '.c'].map(q => getComputedStyle(document.querySelector('.lh-pn.new ' + q)).color).concat(getComputedStyle(document.getElementById('lh')).backgroundColor, getComputedStyle(document.querySelector('.lh-tg.now')).color, getComputedStyle(document.querySelector('.lh-code')).color)"
+    open_file(pg, 'app.ts'); wait(pg, "typeof cur.head === 'string'", 'the commit'); bad = []
+    for s in (0, 1, 2, 3):
+        pg.evaluate("s => setSyn(s)", s); seen = []
+        for name in (None, 'пыль', 'закат', 'штукатурка'):
+            pg.evaluate("n => setTheme(n ? THEMES.findIndex(t => t.includes(n)) : 0)", name); time.sleep(.5); pick(pg, LINE); key(pg, 'Alt+h'); opened(pg); time.sleep(.2); seen.append(pg.evaluate(COL)); key(pg, 'Escape'); closed(pg)
+        bad += [(s, k, [(a, b) for a, b in zip(seen[0], x) if a != b]) for k, x in enumerate(seen) if x != seen[0]]
+    check('the light themes: the same colours as on the dark', not bad, bad[:1]); errs = [e for e in pg.errs if 'missing part js/tools/line-' not in e]; check('no errors on the page', not errs, errs)
+    p2 = page(br, bare.url); ready(p2); open_file(p2, 'a.ts'); pick(p2, 0); key(p2, 'Alt+h'); check('a folder without git', says(p2, 'у этой папки нет git'))
+done('line_hist')

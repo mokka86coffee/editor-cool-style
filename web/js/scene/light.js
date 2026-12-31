@@ -116,7 +116,8 @@ function ltTwins(sheets, win, main) {
   const lists = sheets.map(s => { try { return s.cssRules; } catch (e) { return null; } }).filter(Boolean);   // a sheet of another origin is shut: passed over
   for (const l of lists) each(l, r => { const t = r.cssText; if (t.replace(LT_COL, '').length !== t.length) frames.set(r.name, r); });   // only the animations that carry a colour
   const sel = s => ltSplit(s, ',').map(x => {
-    if (main) return x; if (x.includes('data-light')) return ''; if (!win) return x; if (LT_ROOT.test(x)) return ''; let i = x.indexOf('::'); if (i < 0) i = x.length; return x.slice(0, i) + at + x.slice(i); }).filter(Boolean).join(', ');
+    let i = x.indexOf('::'); if (i < 0) i = x.length; if (main) return x.slice(0, i) + ':not(:where(#lh, #lh *))' + x.slice(i);   // the history of the lines is dark on every theme (line-hist.css)
+    if (x.includes('data-light')) return ''; if (!win) return x; if (LT_ROOT.test(x)) return ''; return x.slice(0, i) + at + x.slice(i); }).filter(Boolean).join(', ');
   const twin = r => {
     let out = ''; const ds = ltDecls(r.style), vars = ds.filter(d => d[0].startsWith('--')).map(([p, v]) => `${p}: ${ltValue(p, v, main)};`).join(' ');
     const roots = win ? ltSplit(r.selectorText, ',').filter(x => LT_ROOT.test(x)) : [];

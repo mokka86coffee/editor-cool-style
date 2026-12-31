@@ -86,7 +86,7 @@ function posShow() {                                                            
 const COIN_NAMES = { BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', TON: 'Toncoin', BNB: 'BNB', XRP: 'XRP', DOGE: 'Dogecoin', ADA: 'Cardano', TRX: 'TRON', AVAX: 'Avalanche', LINK: 'Chainlink', LTC: 'Litecoin', SUI: 'Sui', STRK: 'Starknet' };
 // the next coin has its moment, waited for only while the strip can be seen (not in a hidden tab, not under the git screen): back in view, a moment that has passed is now
 const COIN_TURN = 5600, coinTurn = alarm(coinNext); let coinI = 0, coinAt = 0;
-function coinRun() { coinTurn(coins.length > 1 && !document.hidden && !gitOpen && !slabOn ? coinAt : 0); }
+function coinRun() { coinTurn(coins.length > 1 && !document.hidden && !gitOpen && !lhOn && !slabOn ? coinAt : 0); }
 document.addEventListener('visibilitychange', coinRun); new ResizeObserver(coinRun).observe($('gitView'));
 function paintCoins() {                                                                    // one slide per coin; they take turns
   const box = $('coins');

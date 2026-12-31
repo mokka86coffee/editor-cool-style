@@ -1,0 +1,40 @@
+/* the history of the selected lines (js/tools/line-hist.js): the owner's mock-up «фокус», its sizes, colours and times. Always dark, on the light themes too: it is not among the windows light.js turns */
+#lh { --lh-word: .22; --lh-row: .07; --lh-all: .14; --lh-soft: .035; --lh-warm: 224,184,150;   /* how strong the ground is under a changed word, under its row, under a row that only came or went, under one with other spaces alone */
+  position: fixed; inset: 0; z-index: 20; overflow: hidden; overflow: clip; outline: none; background: #0c1417; color: #aebbc2; color-scheme: dark; font: 400 13px/1.4 var(--caps); letter-spacing: 0; text-shadow: none;
+  font-variant-ligatures: none; font-feature-settings: 'calt' 0, 'liga' 0; user-select: none; -webkit-user-select: none; opacity: 0; pointer-events: none; transition: opacity .5s; }
+#lh[hidden] { display: none; } #lh.on { opacity: 1; pointer-events: auto; }
+#lhBg, #lhStage { position: absolute; inset: 0; } #lhBg canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#lhStage { transition: opacity .32s; } #lh.lo #lhStage { opacity: .12; }
+.lh-ly { position: absolute; inset: 0; transition: opacity .55s ease, transform .75s cubic-bezier(.2,.6,.2,1); } .lh-in, .lh-out { opacity: 0; } .lh-in { transform: translate(-12px,-7px); } .lh-out { transform: translate(12px,7px); pointer-events: none; }
+.lh-pn { position: absolute; overflow: hidden; overflow: clip; cursor: var(--mct); -webkit-mask: linear-gradient(transparent, #000 17%, #000 83%, transparent); mask: linear-gradient(transparent, #000 17%, #000 83%, transparent); transition: filter .55s ease, opacity .55s ease; }
+#lh.on .lh-pn { will-change: filter, opacity; } #lh.on .lh-sc { will-change: transform; } .lh-out .lh-pn { pointer-events: none; }
+.lh-pn.old { filter: blur(1.15px); opacity: .7; } .lh-f .lh-pn.old { filter: none; opacity: 1; } .lh-f .lh-pn.new { filter: blur(2.2px); opacity: .34; }
+.lh-code { position: absolute; left: 0; top: 0; min-width: 100%; white-space: pre; tab-size: 4; font-family: var(--mono); font-weight: 400; letter-spacing: 0; color: #7f96a3; user-select: text; -webkit-user-select: text; }
+[data-syn="1"] .lh-code { color: #9aaeb8; } [data-syn="2"] .lh-code { color: #a9b9c6; } html.syn-deep .lh-code { color: var(--sx); }   /* the plain text of each palette, as in #hl; the words are in code.css and syntax.css */
+#lh .lh-code span { display: inline; transform: none; font-weight: 400; letter-spacing: 0; text-shadow: none !important; } .lh-code::selection, .lh-code ::selection, #lhHash::selection { background: rgba(79,209,197,.28); }
+.lh-bk { position: absolute; left: 0; top: 0; pointer-events: none; } .lh-bk i { position: absolute; border-radius: 3px; background: rgba(var(--lh-warm), var(--lh-row)); } .lh-bk .soft { background: rgba(var(--lh-warm), var(--lh-soft)); } .lh-bk .word { background: rgba(var(--lh-warm), var(--lh-word)); } .lh-bk .all { background: rgba(var(--lh-warm), var(--lh-all)); }
+.lh-tg { position: absolute; font: 500 13px/18px var(--caps); white-space: nowrap; pointer-events: none; transition: color .5s, opacity .5s; } .lh-tg.now { pointer-events: auto; cursor: var(--mcp); } .lh-tg i { font-style: normal; font-weight: 400; margin-left: 10px; opacity: .62; }
+.lh-tg.was { color: #8fa1a7; } .lh-tg.now { color: #dce5e6; } .lh-f .lh-tg.was { color: #eef3f3; } .lh-f .lh-tg.now { color: #8fa1a7; opacity: .5; }
+.lh-say { position: absolute; font: 400 13px/20px var(--caps); color: #7d9197; }
+/* the first three palettes have no set of their own: on a light theme the rules of syntax.css would take the colours turned for the paper */
+html[data-light] #lh:not([data-syn]) { --sx: #8fa6b3; --sk: #5f9ea3; --sf: #a9bcc7; --st: #8fa6b3; --sq: #6f8796; --sv: #8fa6b3; --ss: #b08a62; --sn: #c98a4a; --sc: #50687a; --so: #a5b4ff; --sz: #a9bcc7; }
+html[data-light] #lh[data-syn="1"] { --sx: #9aaeb8; --sk: #58b8ad; --sf: #dfe9ec; --st: #7fa6d6; --sq: #7fa6d6; --sv: #8fb7b0; --ss: #c9a06a; --sn: #dd9a55; --sc: #4f6677; --so: #aab6ff; --sz: #dfe9ec; }
+html[data-light] #lh[data-syn="2"] { --sx: #a9b9c6; --sk: #6fb6ff; --sf: #f2f6f8; --st: #8fd3ff; --sq: #8fd3ff; --sv: #a9c4d8; --ss: #ffc46b; --sn: #ff9a4d; --sc: #4b6072; --so: #ffd9a0; --sz: #f2f6f8; }
+html[data-light]:not(.syn-deep) #lh .p { color: var(--sz); }
+/* the bottom: the arrows with the counter, the title, the author, the hash; the description stands over the title while the pointer is on them */
+#lhCap { position: absolute; z-index: 1; left: 236px; top: calc(100vh - 53px); max-width: calc(100vw - 276px); display: flex; align-items: baseline; gap: 22px; white-space: nowrap; transition: opacity .28s; } #lhCap.no { opacity: 0; }
+#lhInf { position: relative; display: flex; align-items: baseline; gap: 22px; min-width: 0; }
+#lhMsg { font: 500 14px/20px var(--caps); color: #dce5e6; min-width: 0; overflow: hidden; text-overflow: ellipsis; } #lhWho { font: 400 12.5px/20px var(--caps); color: #7d9197; }
+#lhHash { flex: none; font: 400 12.5px/20px var(--caps); font-variant-numeric: tabular-nums; color: #657a81; cursor: var(--mcp); user-select: text; -webkit-user-select: text; transition: color .3s; } #lhHash:hover { color: #dce5e6; }
+#lhDes { position: absolute; left: 0; bottom: 100%; margin-bottom: 7px; width: 620px; max-width: 80vw; pointer-events: none; opacity: 0; transform: translateY(5px); transition: opacity .3s, transform .35s;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; white-space: pre-line; font: 400 13px/20px var(--caps); color: #a5b5b9; } #lhDes:empty { display: none; }
+#lhInf:hover #lhDes { opacity: 1; transform: none; }
+#lhLst { position: absolute; left: 0; bottom: 24px; padding: 26px 40px 0 94px; }
+#lhCnt { display: inline-flex; align-items: center; font: 400 12.5px/30px var(--caps); color: #8b9ca1; transition: color .3s; } #lhNum { min-width: 52px; text-align: center; } #lhLst.lh-open #lhCnt { color: #dbe3e4; }
+#lhCnt button { width: 30px; height: 30px; padding: 0; border: 0; background: none; opacity: .42; transition: opacity .3s; } #lhCnt button:hover { opacity: 1; } #lhCnt button:disabled { opacity: .1; cursor: var(--mcd); }
+#lhCnt svg { display: block; margin: auto; fill: none; stroke: #dfe8ea; stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
+#lhRows { padding-left: 10px; margin-bottom: 12px; max-height: 0; overflow: hidden; opacity: 0; transform: translateY(12px); transition: opacity .32s, transform .42s cubic-bezier(.2,.7,.2,1), max-height 0s .32s; }
+#lhLst.lh-open #lhRows { opacity: 1; transform: none; max-height: var(--mh); overflow-y: auto; scrollbar-width: none; transition: opacity .32s, transform .42s cubic-bezier(.2,.7,.2,1); }
+#lhRows div { font: 400 13px/27px var(--caps); color: #7f9197; max-width: calc(100vw - 170px); overflow: hidden; text-overflow: ellipsis; cursor: var(--mcp); white-space: nowrap; transition: color .22s; } #lhRows div:hover { color: #fff; } #lhRows div.y { color: #f0ede6; }
+#lhRows small { display: inline-block; width: 66px; font-size: 12.5px; color: #6f8389; }
+@media (prefers-reduced-motion: reduce) { #lh, #lh * { transition: none !important; } }

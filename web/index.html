@@ -40,6 +40,7 @@
 <link rel="stylesheet" href="css/tools/pocket.css">
 <link rel="stylesheet" href="css/tools/octo.css">
 <link rel="stylesheet" href="css/tools/conflict.css">
+<link rel="stylesheet" href="css/tools/line-hist.css">
 <link rel="stylesheet" href="css/ui/alert.css">
 <link rel="stylesheet" href="css/ui/dots.css">
 <link rel="stylesheet" href="css/scene/own.css">
@@ -91,6 +92,9 @@
     </div>
   </section></div>
   <div id="gitView" hidden><iframe></iframe></div>
+  <div id="lh" tabindex="-1" role="dialog" aria-label="История строк" hidden><div id="lhBg" aria-hidden="true"></div><div id="lhStage"></div>
+    <div id="lhCap"><div id="lhInf"><div id="lhMsg"></div><div id="lhDes"></div><div id="lhWho"></div></div><div id="lhHash" title="Скопировать хеш"></div></div>
+    <div id="lhLst"><div id="lhRows"></div><div id="lhCnt"><button id="lhOld" type="button" aria-label="Раньше"><svg width="9" height="18"><path d="M8 1L1 9l7 8"/></svg></button><span id="lhNum"></span><button id="lhNew" type="button" aria-label="Позже"><svg width="9" height="18"><path d="M1 1l7 8-7 8"/></svg></button></div></div></div>
   <div id="ses" hidden><div class="cm-box ses-box" role="alertdialog" aria-labelledby="sesT" aria-describedby="sesD"><div class="cm-h cap"><span id="sesC"></span></div><p id="sesT"></p><p id="sesD"></p><div class="ses-act"><button type="button" id="sesGo" class="cap"></button><button type="button" id="sesNo" class="cap"></button></div></div></div>
   <div id="term" hidden><div id="tmLog"></div><div id="tmRow"><b id="tmPs"></b><span id="tmA"></span><span id="tmCur"> </span><span id="tmB"></span><input id="tmIn" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="Командная строка"></div></div>
   <div id="wake" aria-hidden="true" hidden></div>
@@ -205,6 +209,9 @@
 <script src="js/editor/slab-draw.js"></script>
 <script src="js/editor/slab.js"></script>
 <script src="js/editor/pkg-win.js"></script>
+<script src="js/tools/line-weave.js"></script>
+<script src="js/tools/line-smoke.js"></script>
+<script src="js/tools/line-hist.js"></script>
 <script src="js/scene/fx.js"></script>
 <script src="js/boot.js"></script>
 <script>document.documentElement.classList.remove('boot');</script>

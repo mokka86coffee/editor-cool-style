@@ -73,6 +73,7 @@ const ED_MAC = /Mac|iP/.test(navigator.platform);   // the code-area size key: C
 addEventListener('keydown', e => {
   if (typeof fxKey === 'function' && fxKey(e)) return;   // the key that wakes the screensaver goes nowhere (scene/fx.js)
   if (sess) return sessKey(e);   // the session card is on screen: only its own keys and the browser's plain ones (net.js)
+  if (lhOn) return lhKey(e);   // the history of the lines is over everything: its own keys and the browser's plain ones (line-hist.js)
   if (typeof pvKey === 'function' && pvKey(e)) return;   // the variables of a script are open: Esc, the arrows, Enter, Tab, the space on a switch (pkg-win.js)
   if (slabOn ? slab.key(e) : typeof tmKey === 'function' && tmKey(e)) return;   // «плита» is open: its Esc, unless a window lies over it, and the keys that would act on the hidden file (slab.js); the terminal is not seen under it and gets nothing. Else   // a key of the terminal, Ctrl+S, F, P, L too (term-keys.js); Cmd+… and the Alt chords below stay here
   const mod = e.metaKey || e.ctrlKey;
@@ -137,6 +138,7 @@ addEventListener('keydown', e => {
   else if (e.altKey && !mod && /^Digit[1-9]$/.test(e.code)) { const d = order[+e.code.slice(5) - 1]; if (d) { e.preventDefault(); show(d); } }
   else if ((e.altKey && !mod && e.code === 'KeyT') || (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote')) { e.preventDefault(); termToggle(); }
   else if (e.code === 'KeyL' && !e.shiftKey && ((e.altKey && !mod) || (!e.altKey && (e.metaKey || (e.ctrlKey && document.activeElement !== $('tmIn')))))) { e.preventDefault(); liveToggle(); }   // Alt+L or Cmd/Ctrl+L; in the terminal Ctrl+L stays "clear"
+  else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyH') { e.preventDefault(); altClean(); lhOpen(); }   // the history of the selected lines
   else if (e.altKey && !mod && e.code === 'KeyG') { e.preventDefault(); gitToggle(!gitOpen); }
   else if (e.key === 'Escape' && gitOpen) { e.preventDefault(); gitToggle(false); }
   else if (e.key === 'Escape' && oc.on && document.activeElement !== $('ocIn') && !e.isComposing) { e.preventDefault(); ocEsc(); }   // the focus is in the box of a new file (octo-new.js), or left the folder tree's box

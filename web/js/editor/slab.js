@@ -10,7 +10,7 @@ const slab = (() => {
   const words = (n, a, b, c) => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? b : c);
   const covered = () => [...document.querySelectorAll(FX_WINDOWS + OVER)].some(e => !e.hidden);
   const faceNow = () => { const s = getComputedStyle(document.documentElement); return { ff: s.getPropertyValue('--code-ff').trim() || 'monospace', fw: s.getPropertyValue('--code-fw').trim() || 400, size: ['--code-fs', '--code-lh', '--code-ls'].map(k => s.getPropertyValue(k)).join() }; };   // the font of the code from the settings
-  const live = () => slabOn && !still && vis && !gitOpen && !document.hidden;
+  const live = () => slabOn && !still && vis && !gitOpen && !lhOn && !document.hidden;
   function slabFrame(now) { me.raf = 0; if (!live()) return; me.raf = requestAnimationFrame(slabFrame); slabDraw.dust(now); }
   function wake() { if (!me.raf && live()) me.raf = requestAnimationFrame(slabFrame); }      // also kick() (stage.js): git closed, back on the screen
 
@@ -94,7 +94,7 @@ const slab = (() => {
   function around() { wakeRun(); coinRun(); rnSpinRun(); rpTell(); }                         // those under it with a timer or a picture of their own look at slabOn again: the one place, for every way to open and close it
 
   function on() {
-    if (slabOn || !cur || gitOpen || !$('cm').hidden) return;                                // git and the commit lie over it: nothing would be seen
+    if (slabOn || !cur || gitOpen || lhOn || !$('cm').hidden) return;                                // git and the commit lie over it: nothing would be seen
     if (dgOn) dgOff(); cmpClose(); if (pk.view === 'over') peekClose();                      // the search over the code is a part of the editor, not a window over it
     slabOn = true; box.hidden = false; box.focus({ preventScroll: true }); document.documentElement.classList.add('sb-open');   // the focus first: a hidden field would drop it on the page
     getSelection().removeAllRanges();                                                        // the page still has its selection in the hidden field: with every change of a style (each frame of a transition) the browser goes through the whole file for a place of it that is seen. The field remembers its own, focus() gives it back

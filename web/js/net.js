@@ -33,7 +33,7 @@ async function onDiskChange(path, mtime, gone) {
   } catch (e) {}
 }
 // the page and the server have to be the same build: an old tab on a new server (or the other way round) is the usual reason for "it stopped working"
-const PAGE = '__BEACON_PAGE__', NEED_SERVER = 64;
+const PAGE = '__BEACON_PAGE__', NEED_SERVER = 65;
 if (PAGE === '__BEACON_PAGE__') $('buildTag').hidden = true;                                 // opened as a file: the stamp was never written, so the placeholder stays hidden
 function stale(h) {
   if ((h.v || 0) < NEED_SERVER) { online = false; flashMsg = ['сервер старой версии · остановите его и запустите заново', true]; clearTimeout(flashT); paintTag(); return true; }
@@ -114,10 +114,10 @@ function sessStay() { if (sess !== 'ask') return; sessShow('idle'); try { ws.clo
 // holds the session (away) they tell the server to stop the runs.
 // The run numbers of all three always go to 0 and what waited for a number is dropped: the server counts runs per socket from 1, so a new run
 // numbered below an old one is still taken; an event of an old run that comes late waits for its number and is dropped when the next run starts.
-// shut: the git screen closes too
+// shut: the git screen and the history of the lines close too
 function haltRuns(why, shut) {
   tmHalt(why); cmHalt(why); lvHalt();
-  if (shut && gitOpen) gitToggle(false);
+  if (shut && gitOpen) gitToggle(false); if (shut) lhClose();
 }
 function sessLost() {   // the server says another tab took the session: whatever ran here was stopped there, the text stays on screen
   online = false; sessShow('out'); haltRuns(ERR['not in session'], true);

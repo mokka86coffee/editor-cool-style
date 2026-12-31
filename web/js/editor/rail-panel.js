@@ -49,7 +49,7 @@ function rpReveal() {                                                           
   if (y >= t && y1 <= t + h) return;
   rpList.scrollTop = y < t ? y - RC.AIR : y1 + RC.AIR - h; RC.st = rpList.scrollTop;           // the fan is painted in its place at once, not after the event of the scroll, which would cut off the light just started
 }
-const rpWant = () => !!(RAIL.mm && cur && RAIL.doc === cur && railLangOf(cur.path) && RAIL.list.length && !gitOpen && !slabOn && $('cm').hidden && !(dgOn && dgOn.items));
+const rpWant = () => !!(RAIL.mm && cur && RAIL.doc === cur && railLangOf(cur.path) && RAIL.list.length && !gitOpen && !lhOn && !slabOn && $('cm').hidden && !(dgOn && dgOn.items));
 function rpSync() {                                                                           // after each draw() and when what stood in its way has come or gone
   if (!rpWant()) return rpDown();
   if (!RP.shown && RP.list && RP.ih !== innerHeight) RP.list = null, RP.key = '';
@@ -95,7 +95,7 @@ rpRows.addEventListener('mousedown', e => {                                     
   const o = RP.list && RP.list[+r.dataset.i]; if (o) gotoLine(o.a + 1);
 });
 function railTreeToggle() {                                                                  // Alt+S (typing.js); no menu item, no button, nothing is kept
-  if (gitOpen || !$('cm').hidden) return;                                                    // they lie over it: nothing would be seen
+  if (gitOpen || lhOn || !$('cm').hidden) return;                                                    // they lie over it: nothing would be seen
   if (dgOn && dgOn.items) { if (!RAIL.mm) { RAIL.mm = 1; railReset(); } return dgOff(); }      // over the show of the errors: the tree instead of it
   if (RAIL.mm) { RAIL.mm = 0; return rpTell(); }
   if (cur) { RAIL.mm = 1; railReset(); }

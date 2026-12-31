@@ -65,7 +65,7 @@ function ringName() {
 const RN_GL = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄ0123456789:=*+<>';
 let rnSpinT = 0, rnSpinAt = 0, rnSpinRaf = 0, rnSpinEls = [];
 const rnStill = () => (typeof still === 'boolean' ? still : matchMedia('(prefers-reduced-motion: reduce)').matches);
-const rnSeen = () => !document.hidden && !gitOpen && !slabOn;
+const rnSeen = () => !document.hidden && !gitOpen && !lhOn && !slabOn;
 function rnSpinNext() {
   if (rnSpinT || rnStill()) return; const now = performance.now(); if (!rnSpinAt) rnSpinAt = now + 4000 + Math.random() * 4000;
   if (rnSeen()) rnSpinT = setTimeout(rnSpin, Math.max(0, rnSpinAt - now));

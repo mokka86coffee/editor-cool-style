@@ -13,6 +13,8 @@ a:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; border-ra
 .hero { position: relative; height: 100vh; min-height: 560px; overflow: hidden; background: #05080d; }
 /* git screen open: it is opaque, nothing under it is seen — CSS animations of the scene stand still (the screen itself keeps moving) */
 html.git-open .hero:not(#gitView):not(#gitView *), html.git-open .hero *:not(#gitView):not(#gitView *), html.git-open .hero *:not(#gitView):not(#gitView *)::before, html.git-open .hero *:not(#gitView):not(#gitView *)::after { animation-play-state: paused; }
+/* the same under the history of the selected lines (line-hist.js) */
+html.lh-open .hero:not(#lh):not(#lh *), html.lh-open .hero *:not(#lh):not(#lh *), html.lh-open .hero *:not(#lh):not(#lh *)::before, html.lh-open .hero *:not(#lh):not(#lh *)::after { animation-play-state: paused; }
 /* the code over the whole window (html.edfull, code.css) is opaque too, but the tabs, the caption, the tree and the errors of .hero stay seen over it: only what it covers stands still, by name */
 html.edfull #ring canvas, html.edfull #ring .pulse { animation-play-state: paused; }
 .hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
