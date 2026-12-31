@@ -22,6 +22,21 @@ A = "const f = (rest: object) => {\n\n\n    call({\n            a: 1,\n         
 d = project({'package.json': '{"name":"p"}', 'node_modules/eslint/package.json': '{"name":"eslint","main":"index.js"}', 'node_modules/eslint/index.js': STUB,
              'a.ts': A, 'slow.ts': '// SLOW\n' + A, 'close.ts': '// SLOWER\n' + A, 'pal.ts': '// SLOWER\n' + A, 'term.ts': '// SLOWER\n' + A})
 disk = lambda n: open(os.path.join(d, n)).read()
+# A loaded machine freezes the page for seconds (no timer runs) and lets the test read late, so the status line is not read at a moment of the
+# test's choosing: everything flash() said is kept, with whether the formatter was still on the file, and the answer of the formatter is given
+# to the page only after the counter has said what is looked for (or after 8 s without it: then the check fails).
+HOOK = r"""window.__f = [], window.__until = until;
+if (!window.__o) {
+  window.__o = flash; flash = (m, e) => { __f.push([String(m), !!(cur && cur.fmting)]); __o(m, e); };
+  const c = call; call = async (op, a) => {
+    const r = await c(op, a);
+    if (op === 'fix') for (let i = 0; i < 160 && __until && !__f.some(x => x[1] && x[0].includes(__until) && /\d с$/.test(x[0])); i++) await new Promise(f => setTimeout(f, 50));
+    return r;
+  };
+}"""
+watch = lambda pg, until: pg.evaluate('until => { ' + HOOK + ' }', until)
+said = lambda pg: ev(pg, "__f")
+ticks = lambda pg: [m for m, on in said(pg) if on and re.search(r'\d с$', m)]          # the counter of fmtBuf
 
 binary = build()
 with browser() as br:
@@ -42,29 +57,30 @@ with browser() as br:
 
     open_file(pg, 'slow.ts')
     i = ('// SLOW\n' + A).index('a: 1'); ev(pg, f"(() => {{ ta.focus(); ta.setSelectionRange({i}, {i}); }})()")
-    pg.focus('#ta'); key(pg, 'Meta+s', .6)
-    m = ev(pg, "flashMsg && flashMsg[0]")
-    check('while the fix is on its way the status line says so', bool(m) and 'формат' in m, m)
+    watch(pg, 'форматирую… '); pg.focus('#ta'); key(pg, 'Meta+s', .6)
     wait(pg, "!cur.dirty && ta.value.indexOf('\\n\\n\\n') < 0", 'slow fixed and saved', 10)
     v = text(pg)
+    m = ticks(pg)
+    check('while the fix is on its way the status line says so', bool(m) and m[0].startswith('форматирую… '), said(pg))
     check('… then the caret is before «a: 1»', ev(pg, "ta.selectionStart") == v.index('a: 1'), [ev(pg, "ta.selectionStart"), v.index('a: 1')])
-    m = ev(pg, "flashMsg && flashMsg[0]")
-    check('… and a slow fix names the step that took the time', bool(m) and 'eslint' in m, m)
+    waits(pg, "__f.some(x => x[0].includes('eslint'))", 'the note', 8)
+    check('… and a slow fix names the step that took the time', any('eslint' in m for m, on in said(pg)), said(pg))
 
     # D478
     tabs = lambda: ev(pg, "order.map(x => x.path)")
     open_file(pg, 'close.ts'); ev(pg, "ta.focus(), ta.setSelectionRange(ta.value.length, ta.value.length)"); pg.keyboard.type('// typed')
-    key(pg, 'Meta+s', .2); key(pg, 'Alt+w', .45)
-    m = ev(pg, "flashMsg && flashMsg[0]")
+    watch(pg, 'вкладка не закрыта · '); key(pg, 'Meta+s', .2); key(pg, 'Alt+w', .45)
     check('D478 the tab stays while its file is being formatted', 'close.ts' in tabs() and ev(pg, "!!cur && cur.path === 'close.ts'"), tabs())
-    check('… the status line says why, longer than the tick of the counter', bool(m) and 'вкладка не закрыта' in m, m)
     waits(pg, "!cur || !cur.fmting && !cur.dirty", 'saved', 15); time.sleep(.5)
+    check('… the status line says why, longer than the tick of the counter', any('вкладка не закрыта · ' in m for m in ticks(pg)), said(pg))
     check('… the disk has the typed text, formatted', '// typed' in disk('close.ts') and '\n\n\n' not in disk('close.ts'), repr(disk('close.ts')))
     if 'close.ts' in tabs():
-        key(pg, 'Meta+s', .5); m = ev(pg, "flashMsg && flashMsg[0]")
-        check('… the next save counts the seconds as before', bool(m) and m.startswith('форматирую'), m)
+        watch(pg, 'вкладка не закрыта · '); key(pg, 'Meta+s', .2)
+        waits(pg, "__f.some(x => x[1] && /\\d с$/.test(x[0]))", 'the counter', 8)          # the close below must not get ahead of it
         key(pg, 'Alt+w', .2); check('D478 a second Cmd+S in a clean tab: one close does not close it', 'close.ts' in tabs(), tabs())
         time.sleep(6)                                                    # not by the page: a closed tab is gone from it while its save is still coming
+        m = ticks(pg)
+        check('… the next save counts the seconds as before', bool(m) and m[0].startswith('форматирую… '), said(pg))
         check('… and the disk keeps the text', '// typed' in disk('close.ts'), repr(disk('close.ts')))
         key(pg, 'Alt+w', .3); check('… after the formatter the tab closes at once', 'close.ts' not in tabs(), tabs())
 
