@@ -31,6 +31,7 @@ with browser() as br:
     pg = state([]); pg.focus('#rqCurl0'); pg.evaluate("t => { const d = new DataTransfer(); d.setData('text/plain', t); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }", f"curl '{API}/v1/orders' " + ' '.join(f"-H '{n}: {v}'" for n, v in some[0]['headers'] + LOGIN) + f" --data-raw '{BODY}'")
     wait(pg, "!$('rqReq').hidden", 'the request'); snap(pg, '2')
     pg = state(some); send(pg, OK); snap(pg, '4', False); pg.wait_for_timeout(600); send(pg, None); pg.wait_for_timeout(1200); snap(pg, '3')
+    pg = state(some); send(pg, OK); pg.fill('#rqBody', '{"a": 1,}'); snap(pg, 'json', False); send(pg, None); pg.click('#rqGo'); pg.mouse.move(1430, 890); snap(pg, 'stop')   # not in the mock-up: the two lines of the requirements (D461)
     for name, a in (('5-422', BAD), ('5-down', DOWN)): pg = state(some); send(pg, a); snap(pg, name)
     pg = state(some); send(pg, OLD); snap(pg, '6', False); pg.click('#rqRelogBig'); snap(pg, '6-field', False)
     pg.evaluate("t => { const d = new DataTransfer(); d.setData('text/plain', t); $('rqCurl2').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }", f"curl '{API}/v1/x' -b '{D}'"); wait(pg, "!!document.querySelector('.login.done')", 'the login'); snap(pg, '6-done')

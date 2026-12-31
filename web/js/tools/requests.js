@@ -7,7 +7,7 @@
 // A pasted cURL is taken apart by the server (reqcurl). Its login (all headers but Accept and Content-Type) belongs to the site: the newest one
 // serves all the requests of that origin. The window never goes to a site by itself: only a click on «ОТПРАВИТЬ» sends (rqSend, op reqsend). An answer is
 // kept in memory only, and is out of the page while the window is closed. Closed: no timers, no frames, no listeners but those on its own elements; the one interval counts the seconds while a request is on its way.
-const rqEl = $('rq'), RQ_SECRET = /cookie|session|token|csrf|xsrf|auth|secret|api-?key/i, RQ_NOT = 'это не похоже на cURL: он начинается со слова curl и содержит адрес', RQ_PRETTY = 2e6;
+const rqEl = $('rq'), RQ_SECRET = /cookie|session|token|csrf|xsrf|auth|secret|api-?key/i, RQ_NOT = 'это не похоже на cURL: он начинается со слова curl и содержит адрес', RQ_PRETTY = 2e6, RQ_LONG = 100e3;   // RQ_LONG: a longer body is neither coloured nor taken apart at every key
 const RQ_X = '<svg viewBox="0 0 12 12"><path d="M1 1l10 10M11 1L1 11"/></svg>';
 // items: { id, name, method, url, body, headers (its own), insecure }; sites: { origin, headers }; cur: the id of the one shown, '' on the screen with the one big field; back: the one to go back to from that screen (rqAdding); ask: the id of the row that
 // asks «удалить?»; root: the folder the list is of (myDir when it was read), every save names it, so a list never goes to another project; heads: the headers are unfolded; shown: the number of the one covered value that is open, -1 none; raw: a paste that failed, as it was
@@ -87,9 +87,13 @@ function rqDrawReq() {                                                          
   const q = rqNow(); $('rqZero').hidden = !!q; $('rqReq').hidden = $('rqMid').hidden = $('rqAns').hidden = !q; if (!q) return rqDrawHeads();   // no value stays in the page
   const m = $('rqMethod'); for (const o of [...m.options]) if (o.dataset.x) o.remove();
   if (![...m.options].some(o => o.value === q.method)) { const o = new Option(q.method); o.dataset.x = 1; m.add(o); }   // HEAD, OPTIONS: only for the request that has it
-  $('rqName').value = q.name; m.value = q.method; $('rqUrl').value = q.url; $('rqBody').value = q.body; $('rqBody').scrollTop = $('rqBody').scrollLeft = 0; rqPaintBody(); rqDrawHeads();
+  $('rqName').value = q.name; m.value = q.method; $('rqUrl').value = q.url; $('rqBody').value = q.body; $('rqBody').scrollTop = $('rqBody').scrollLeft = 0; rqBadBody(); rqPaintBody(); rqDrawHeads();
 }
-function rqPaintBody() { const s = $('rqBody').value; if (s.length > 100e3) $('rqPaint').textContent = s + '\n'; else $('rqPaint').innerHTML = rqColor(s) + '\n'; rqSlide(); }
+function rqPaintBody() { const s = $('rqBody').value; if (s.length > RQ_LONG) $('rqPaint').textContent = s + '\n'; else $('rqPaint').innerHTML = rqColor(s) + '\n'; rqSlide(); }
+function rqBadBody() {                                                                      // a body that begins as JSON and is not: said, and sent all the same; a form or an empty one is not looked at
+  const s = $('rqBody').value; let bad = false; if (/^\s*[{[]/.test(s)) try { JSON.parse(s); } catch (e) { bad = true; }
+  const el = $('rqBodyBad'); if (bad === !!el.firstChild) return; el.innerHTML = bad ? '<div class="bad">в JSON ошибка</div>' : ''; rqLight();
+}
 function rqSlide() { $('rqPaint').style.transform = `translate(${-$('rqBody').scrollLeft}px,${-$('rqBody').scrollTop}px)`; rqLight(); }
 function rqDrawHeads() { rqLight();
   const q = rqNow(); if (!q) { $('rqHeads').innerHTML = ''; return; } const H = rqMerge(q), f = $('rqFold'); f.textContent = `заголовки · ${H.length}`; f.setAttribute('aria-expanded', RQ.heads); $('rqHeads').hidden = !RQ.heads; RQ.edit = -1;
@@ -125,11 +129,12 @@ function rqDrawLogin(keep) { rqLight();                                         
   if (L) { $('rqCurl2').value = text; if (on) $('rqCurl2').focus(); }
 }
 function rqDrawSend() { const on = !!RQ.sending, b = $('rqGo'); $('rqWin').classList.toggle('sending', on); $('rqGoT').textContent = on ? 'Стоп' : 'Отправить'; b.classList.toggle('stop', on); $('rqSec').hidden = !on; if (on) rqSecs(); rqLight(); }
+function rqHalt(on) { $('rqHalt').innerHTML = on ? '<div class="login"><div class="top"><span>остановлено; сайт мог успеть его выполнить</span></div></div>' : ''; rqLight(); }   // only after a click on «СТОП», till the next sending, another request or the closing
 function rqSecs() { $('rqSec').textContent = ((performance.now() - RQ.sending.t0) / 1000).toFixed(1).replace('.', ','); }
 function rqClear() { RQ.raw = null; for (const i of [0, 1]) { $('rqCurl' + i).value = ''; $('rqBad' + i).innerHTML = ''; } rqLight(); }   // a cURL that was not understood goes from the screen too
 function rqDraw() {                                                                         // another request is shown, or the window opens
   if (RQ.sending && RQ.sending.id !== RQ.cur) rqStop();
-  RQ.ask = ''; RQ.shown = -1; RQ.login = null; RQL.born = -1e4; rqClear(); rqDrawList(); rqDrawReq(); rqDrawAns(); rqDrawLogin(); const on = $('rqList').querySelector('.row.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  RQ.ask = ''; RQ.shown = -1; RQ.login = null; RQL.born = -1e4; rqClear(); rqHalt(false); rqDrawList(); rqDrawReq(); rqDrawAns(); rqDrawLogin(); const on = $('rqList').querySelector('.row.on'); if (on) on.scrollIntoView({ block: 'nearest' });
 }
 
 // ---- opening and closing ----
@@ -148,7 +153,7 @@ function rqAdding(on) {                                                         
 function rqClose() {
   if (rqEl.hidden) return;
   if (RQ.back) { RQ.cur = RQ.back; RQ.back = ''; }
-  rqStop(); if ($('rqNewHead')) rqHeadAdd($('rqNewHead').value); removeEventListener('pagehide', rqLeave); rqEl.hidden = true; rqLightOn(false); RQ.ask = ''; RQ.shown = RQ.ansShown = -1; RQ.login = null; rqClear(); $('rqAnsIn').innerHTML = ''; rqDrawHeads(); rqDrawLogin(); rqFlush();
+  rqStop(); if ($('rqNewHead')) rqHeadAdd($('rqNewHead').value); removeEventListener('pagehide', rqLeave); rqEl.hidden = true; rqLightOn(false); RQ.ask = ''; RQ.shown = RQ.ansShown = -1; RQ.login = null; rqClear(); rqHalt(false); $('rqAnsIn').innerHTML = ''; rqDrawHeads(); rqDrawLogin(); rqFlush();
   if (cur) ta.focus({ preventScroll: true }); else if (document.activeElement) document.activeElement.blur();
 }
 function rqEsc() {                                                                          // from the inside out: the field of a value, the field for a login, the screen of «+ добавить», the window
@@ -161,7 +166,7 @@ function rqEsc() {                                                              
 // ---- sending: one request at a time, only by the button ----
 async function rqSend() {
   const q = rqNow(); if (!q || RQ.sending || toolStop()) return;
-  const headers = rqMerge(q), S = RQ.sending = { id: q.id, t0: performance.now(), tick: setInterval(rqSecs, 100) }; let a; rqDrawSend();
+  const headers = rqMerge(q), S = RQ.sending = { id: q.id, t0: performance.now(), tick: setInterval(rqSecs, 100) }; let a; rqHalt(false); rqDrawSend();
   try { a = await call('reqsend', { data: { method: q.method, url: q.url, headers, body: q.body, insecure: q.insecure } }); } catch (e) { a = { down: ERR[e.message] || e.message, lost: true }; }   // lost: Beacon itself did not bring the answer
   if (RQ.sending !== S) return;                                                             // stopped meanwhile: the answer before stays
   rqSent(); if (a.stopped) return;
@@ -227,7 +232,8 @@ $('rqAdd').addEventListener('click', () => rqAdding(true));
 $('rqName').addEventListener('input', e => { rqNow().name = e.target.value; rqDrawList(); rqKeep(); });
 $('rqMethod').addEventListener('change', e => { rqNow().method = e.target.value; rqDrawList(); rqKeep(); });
 $('rqUrl').addEventListener('input', e => { rqNow().url = e.target.value; RQ.shown = -1; rqDrawList(); rqDrawHeads(); rqKeep(); });   // another site: another group and another login
-$('rqBody').addEventListener('input', e => { rqNow().body = e.target.value; rqPaintBody(); rqKeep(); });
+$('rqBody').addEventListener('input', e => { rqNow().body = e.target.value; if (e.target.value.length <= RQ_LONG) rqBadBody(); rqPaintBody(); rqKeep(); });
+$('rqBody').addEventListener('change', rqBadBody);                                         // a long one: when the field is left
 $('rqBody').addEventListener('scroll', rqSlide);
 $('rqFold').addEventListener('click', () => { RQ.heads = !RQ.heads; RQ.shown = -1; rqDrawHeads(); });
 
@@ -259,7 +265,7 @@ $('rqHeads').addEventListener('input', e => { if (e.target.id === 'rqNewHead' &&
 $('rqHeads').addEventListener('paste', e => { const t = e.clipboardData.getData('text'); if (e.target.id === 'rqNewHead' && /\n/.test(t.trim())) { e.preventDefault(); rqHeadAdd(t, true); } });
 
 // ---- the buttons of sending, of the login and of the answer ----
-$('rqGo').addEventListener('click', e => { if (e.detail > 1) return; if (RQ.sending) rqStop(); else rqSend(); });   // the second click of a double one neither stops nor sends again
+$('rqGo').addEventListener('click', e => { if (e.detail > 1) return; if (RQ.sending) { rqStop(); rqHalt(true); } else rqSend(); });   // the second click of a double one neither stops nor sends again
 $('rqGo').addEventListener('keydown', e => { if (e.repeat) e.preventDefault(); });
 $('rqRelog').addEventListener('click', () => { RQ.login = RQ.login && RQ.login.open ? null : { at: 'req', open: true }; rqDrawLogin(); });
 $('rqAns').addEventListener('click', e => {

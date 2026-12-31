@@ -227,14 +227,32 @@ with browser() as br:
     pg.click('#rqAnsFold'); check('a click unfolds them', ev(pg, "!$('rqAnsHeads').hidden && $('rqAnsFold').getAttribute('aria-expanded') === 'true' && $('rqAnsHeads').textContent.includes('application/json; charset=utf-8')")); pg.click('#rqAnsFold')
     check('the counter is gone with the answer', pg.evaluate('__iv.size') == 0 and ev(pg, "$('rqSec').hidden"))
 
+    # D461: a line about a body that looks like JSON and is not; it stands over the headers and moves nothing
+    NOTE = "(e => e ? e.textContent : '')($('rqBodyBad'))"; AT = "['rqName', 'rqUrl', 'rqBody', 'rqFold'].map(i => $(i).getBoundingClientRect().top).join()"
+    was = ev(pg, "$('rqBody').value"); tops = ev(pg, AT); check('a good JSON: no line about it', ev(pg, NOTE) == ''); pg.fill('#rqBody', '{"a": 1,}')
+    check('a broken JSON: «в JSON ошибка» right over the headers, as the line about a cURL', ev(pg, NOTE) == 'в JSON ошибка' and ev(pg, "(e => { const c = getComputedStyle(e), f = $('rqFold').getBoundingClientRect(), r = e.getBoundingClientRect(), g = f.top - r.bottom; return e.className === 'bad' && c.color === 'rgb(255, 122, 108)' && r.left === $('rqBody').getBoundingClientRect().left && g >= 0 && g < 12; })($('rqBodyBad').firstChild)"))
+    check('nothing around it moved', ev(pg, AT) == tops, [tops, ev(pg, AT)]); n = len(HITS)
+    check('it is sent as typed, the line stays', go(pg, '/ok', '200 ') and [h['body'] for h in HITS[n:]] == ['{"a": 1,}'] and ev(pg, NOTE) == 'в JSON ошибка')
+    got = []
+    for t in ('{"a": 1}', '[1, 2', '', ' \n{"a"', 'a=1&b=2', '{'): pg.fill('#rqBody', t); got.append(ev(pg, NOTE) != '')
+    check('mended, emptied or a form: no line; broken again: there', got == [False, True, False, True, False, True], got)
+    pg.click('#rqList .row >> nth=0'); check('another request, its body is good: no line', ev(pg, NOTE) == ''); pg.click('#rqList .row >> nth=1'); check('back to the broken one: the line', ev(pg, NOTE) == 'в JSON ошибка')
+    pg.fill('#rqBody', '[' + '1,' * 60000 + ']'); pg.locator('#rqBody').blur(); check('a long body is looked at when it is left', ev(pg, NOTE) == 'в JSON ошибка'); pg.fill('#rqBody', was); check('as before: no line', ev(pg, NOTE) == '')
+
     # 3: on its way, «СТОП»
     pg.fill('#rqUrl', SITE + '/slow'); pg.click('#rqGo'); check('sent: the button is «Стоп», the seconds run, the answer before is dimmed', waits(pg, "$('rqGoT').textContent === 'Стоп' && !$('rqSec').hidden && $('rqGo').contains($('rqSec')) && /^0,[3-9]$/.test($('rqSec').textContent)", 'the seconds') and until(lambda: ev(pg, "getComputedStyle($('rqAnsIn')).opacity") == '0.3') and ev(pg, "$('rqAnsBody').innerText") == b)
     check('one interval while it runs', pg.evaluate('__iv.size') == 1); until(lambda: HITS[-1]['path'] == '/slow'); n = len(HITS); pg.click('#rqGo')
     check('«СТОП»: at once as before, the old answer is bright', ev(pg, "$('rqGoT').textContent === 'Отправить' && $('rqSec').hidden && !$('rqWin').classList.contains('sending') && $('rqAnsBody').innerText") == b and pg.evaluate('__iv.size') == 0)
+    HALT = "(e => e ? e.textContent : '')($('rqHalt'))"; SAID = 'остановлено; сайт мог успеть его выполнить'
+    check('«СТОП»: said over the answer, amber, no button', ev(pg, HALT) == SAID and ev(pg, "getComputedStyle($('rqHalt').querySelector('span')).color === 'rgb(255, 154, 46)' && !$('rqHalt').querySelector('button') && $('rqHalt').getBoundingClientRect().bottom <= $('rqAnsIn').getBoundingClientRect().top"))
     check('curl is gone', until(lambda: len(GONE) == 1) and ops(pg, 'reqstop') == 1, GONE); time.sleep(.6); check('and nothing went again', len(HITS) == n and ev(pg, STAT) == '200 ')
-    pg.click('#rqGo'); until(lambda: len(HITS) == n + 1); pg.click('#rqList .row >> nth=0'); check('another request chosen: stopped', until(lambda: len(GONE) == 2) and pg.evaluate('__iv.size') == 0 and ev(pg, "$('rqAnsIn').textContent") == 'ответа пока нет')
+    pg.click('#rqGo'); check('sent again: the line is gone', ev(pg, HALT) == ''); until(lambda: len(HITS) == n + 1); pg.click('#rqList .row >> nth=0'); check('stopped by choosing another request: no line', ev(pg, HALT) == ''); check('another request chosen: stopped', until(lambda: len(GONE) == 2) and pg.evaluate('__iv.size') == 0 and ev(pg, "$('rqAnsIn').textContent") == 'ответа пока нет')
     pg.click('#rqList .row >> nth=1'); check('back: its last answer is there', ev(pg, STAT) == '200 '); pg.click('#rqGo'); until(lambda: len(HITS) == n + 2); pg.keyboard.press('Escape')
-    check('the window closed: stopped', ev(pg, "$('rq').hidden") and until(lambda: len(GONE) == 3) and pg.evaluate('__iv.size') == 0); opened(pg)
+    check('the window closed: stopped', ev(pg, "$('rq').hidden") and until(lambda: len(GONE) == 3) and pg.evaluate('__iv.size') == 0); opened(pg); check('stopped by closing: no line', ev(pg, HALT) == '')
+    halted = lambda: (pg.fill('#rqUrl', SITE + '/slow'), pg.click('#rqGo'), pg.wait_for_timeout(300), pg.click('#rqGo'), ev(pg, HALT) == SAID)[-1]
+    a = halted(); pg.click('#rqList .row >> nth=0'); b1 = ev(pg, HALT); pg.click('#rqList .row >> nth=1'); check('another request takes the line away, and it does not come back', a and b1 == '' and ev(pg, HALT) == '')
+    a = halted(); pg.keyboard.press('Escape'); opened(pg); check('so does closing', a and ev(pg, HALT) == '')
+    go(pg, '/bad', '422 err'); pg.evaluate("rqNow().ans.old = true; rqDrawLogin()"); a = halted(); check('the login gone old: both lines, one under the other', a and ev(pg, "$('rqLoginAns').querySelector('.top').getBoundingClientRect().bottom <= $('rqHalt').querySelector('.top').getBoundingClientRect().top && $('rqHalt').getBoundingClientRect().bottom <= $('rqAnsIn').getBoundingClientRect().top"))
 
     # 5: an error, no answer
     check('422: red, its body is shown', go(pg, '/bad', '422 err') and 'Сумма больше лимита' in ev(pg, "$('rqAnsBody').textContent") and ev(pg, "!document.querySelector('#rqLoginAns .login')"))
@@ -337,7 +355,7 @@ with browser() as br:
     check('no answer on the disk, no secret or answer in the browser and the log', '77015' not in disk and 'unauthorized' not in disk and not [w for w in (S, '77015') if w in store or w in open(srv.log).read()]); check('no errors', not pg.errs, pg.errs)
     time.sleep(2); n = len(HITS); pg.evaluate('__own.length = 0'); time.sleep(2); check('at rest with an answer shown: no timers, no frames, nothing sent', pg.evaluate('__own') == [] and pg.evaluate('__iv.size') == 0 and len(HITS) == n, pg.evaluate('__own')); time.sleep(.3)
     pg.focus('#rqGo'); pg.keyboard.down('Enter'); [pg.keyboard.down('Enter') for _ in range(4)]; pg.keyboard.up('Enter'); wait(pg, '!RQ.sending', 'sent'); time.sleep(.3); check('Enter held on the button sends once', len(HITS) == n + 1, len(HITS) - n)
-    pg.fill('#rqUrl', SITE + '/slow'); pg.click('#rqGo'); until(lambda: HITS[-1]['path'] == '/slow'); pg.context.close(); check('the tab closed: curl is gone', until(lambda: len(GONE) == 4), GONE)
+    pg.fill('#rqUrl', SITE + '/slow'); pg.click('#rqGo'); until(lambda: HITS[-1]['path'] == '/slow'); n = len(GONE); pg.context.close(); check('the tab closed: curl is gone', until(lambda: len(GONE) == n + 1), GONE)
 
     # the page is left right after an edit: nothing is lost
     pg = page(br, srv.url, init=OPS + MINE); ready(pg); check('closed: no listener of leaving', pg.evaluate('__ph') == 0); opened(pg); check('open: one', pg.evaluate('__ph') == 1); pg.keyboard.press('Escape'); check('closed again: none', pg.evaluate('__ph') == 0); opened(pg)
