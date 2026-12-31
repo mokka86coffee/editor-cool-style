@@ -15,6 +15,13 @@ git('init', '-q', '-b', 'main')
 for i, v in enumerate(V):
     open(os.path.join(proj, 'app.ts'), 'w', encoding='utf-8').write(v); d = f'2026-0{i + 3}-1{i}T12:00:00'
     git('add', '-A'); git('commit', '-qm', MSG[i], GIT_AUTHOR_DATE=d, GIT_COMMITTER_DATE=d, GIT_AUTHOR_NAME=f'Автор{i + 1}')
+LONG = '  const long = [' + ', '.join(f'item{i:03}' for i in range(41)) + ', %s];'; TAIL = [f'export const w{i} = {i};' for i in range(3000)]
+W = [['function wide() {', '', LONG[:LONG.index('item014')] + '];', '  let one = 1;', '  let two = 2;', '  return long;', '}'], ['function wide() {', LONG % 'tail', '  let one = 1;', '  let two = 2;', '  return long;', '}'], ['function wide() {', LONG % 'tail', '  let one = 1;', '', '  let two = 2;', '  return long;', '}'], ['function wide() {', LONG % 'last', '  let one = 1;', '', '  let two = 2;', '  return long;', '}', '// ' + 'long ' * 160]]
+wide = project({'wide.ts': ''})
+subprocess.run(['git', 'init', '-q', '-b', 'main'], cwd=wide, check=True, env=git_env())
+for i, v in enumerate(W):
+    open(os.path.join(wide, 'wide.ts'), 'w', encoding='utf-8').write('\n'.join(v + TAIL) + '\n'); d = f'2026-0{i + 3}-1{i}T12:00:00'
+    subprocess.run(['git', 'add', '-A'], cwd=wide, check=True, env=git_env()); subprocess.run(['git', 'commit', '-qm', f'длинная {i + 1}'], cwd=wide, check=True, env=dict(git_env(), GIT_AUTHOR_DATE=d, GIT_COMMITTER_DATE=d))
 HASH = git('log', '--format=%H').split()                                      # the newest first
 LINE = V[3].split('\n').index('\tconst x = mul(a + two, три);')               # from 0
 FAKE = """window.__call = call; window.__fake = {}; call = (op, a) => __fake[op] ? Promise.resolve(__fake[op](a)) : __call(op, a);
@@ -65,7 +72,7 @@ with browser() as br:
     sm = pg.evaluate('__smoke'); check('the smoke is told the commit and the places', not sm or len(sm) == 1 and sm[0][0] == 'open' and sm[0][1] == {'i': 0, 'n': 4, 'boxes': [865, 54, 1344, 297, 104, 320, 666, 716]}, sm)
     # another commit
     key(pg, 'ArrowLeft', .05); check('← the older one', at(pg, 3) and txt(pg, 'lhMsg') == 'третий' and txt(pg, 'lhHash') == HASH[1][:7], txt(pg, 'lhMsg')); check('its words', over(pg, 'new') == ['+ три'] and over(pg, 'old') == [], (over(pg, 'new'), over(pg, 'old')))
-    check('the other change of the commit is marked too', over(pg, 'new', 'all') == TOP.strip().split('\n'), over(pg, 'new', 'all'))
+    check('the other change of the commit is marked too', over(pg, 'new', 'all') == TOP.split('\n')[:3], over(pg, 'new', 'all'))
     pg.evaluate("window.__most = 0; window.__mo = new MutationObserver(() => __most = Math.max(__most, document.querySelectorAll('.lh-ly').length)); __mo.observe(document.getElementById('lhStage'), { childList: true })")
     for k in ['ArrowRight', 'ArrowLeft', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft']: key(pg, k, .04)
     check('the oldest: no «было»', at(pg, 1) and pg.evaluate("!document.querySelector('.lh-pn.old') && !document.querySelector('.lh-tg.was') && !document.querySelector('.lh-bk i') && document.getElementById('lhOld').disabled")); check('two layers at most', pg.evaluate('__most') == 2, pg.evaluate('__most'))
@@ -123,5 +130,22 @@ with browser() as br:
             pg.evaluate("n => setTheme(n ? THEMES.findIndex(t => t.includes(n)) : 0)", name); time.sleep(.5); pick(pg, LINE); key(pg, 'Alt+h'); opened(pg); time.sleep(.2); seen.append(pg.evaluate(COL)); key(pg, 'Escape'); closed(pg)
         bad += [(s, k, [(a, b) for a, b in zip(seen[0], x) if a != b]) for k, x in enumerate(seen) if x != seen[0]]
     check('the light themes: the same colours as on the dark', not bad, bad[:1]); errs = [e for e in pg.errs if 'missing part js/tools/line-' not in e]; check('no errors on the page', not errs, errs)
+    # lines longer than the window: another repository, 3000 lines; its commits, the oldest first: no line longer than the window; an empty line goes and the long line grows from 150 signs to 400; an empty line comes; the end of the long line changes and a longer one comes
+    p3 = page(br, start(binary, wide, cwd=REPO).url); ready(p3); open_file(p3, 'wide.ts'); wait(p3, "typeof cur.head === 'string'", 'the commit'); p3.evaluate(FAKE); pick(p3, 0, 6); key(p3, 'Alt+h'); check('the long file opens', opened(p3) and txt(p3, 'lhNum') == '4 из 4', txt(p3, 'lhNum')); time.sleep(.8)
+    X = "lhs.w.map(P => Math.round(new DOMMatrix(getComputedStyle(P.sc).transform).e))"; GR = "(s, c) => { const P = document.querySelector('.lh-ly:not(.lh-out) .lh-pn.' + s), F = P.getBoundingClientRect(); return [...P.querySelectorAll('.lh-bk .' + c)].map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left - F.left), Math.round(F.right - r.right), Math.round(r.width), getComputedStyle(e).backgroundColor]; }); }"
+    def grounds(s, c): return p3.evaluate("([s, c]) => (%s)(s, c)" % GR, [s, c])
+    g = grounds('new', 'word'); check('a changed word past the right edge is brought into the window, 80 px from the left', len(g) == 1 and 76 <= g[0][0] <= 80 and g[0][1] >= 0 and over(p3, 'new') == ['last'], (g, p3.evaluate(X)))
+    tags = [rect(p3, '.lh-tg.now'), rect(p3, '.lh-tg.was'), rect(p3, '.lh-pn.new'), rect(p3, '.lh-pn.old'), rect(p3, '#lhCap')]; p3.mouse.move(760, 330); p3.mouse.wheel(-99999, 0); time.sleep(.2); still_(p3); check('the wheel to the left: back to the start', p3.evaluate(X) == [0, 0], p3.evaluate(X))
+    time.sleep(1.5); p3.evaluate("window.__long = []; new PerformanceObserver(l => l.getEntries().forEach(e => __long.push(Math.round(e.duration)))).observe({ entryTypes: ['longtask'] }); window.__blocks = lhs.w.map(P => P.code.firstChild)")
+    yy = p3.evaluate(Y); p3.mouse.wheel(300, 40); time.sleep(.2); still_(p3); check('the wheel sideways moves both by the same px, the rows stay', p3.evaluate(X) == [-300, -300] and p3.evaluate(Y) == yy, (p3.evaluate(X), yy, p3.evaluate(Y)))
+    check('the names, the frames and the bottom stay', tags == [rect(p3, '.lh-tg.now'), rect(p3, '.lh-tg.was'), rect(p3, '.lh-pn.new'), rect(p3, '.lh-pn.old'), rect(p3, '#lhCap')])
+    p3.keyboard.down('Shift'); p3.mouse.wheel(0, 100); p3.keyboard.up('Shift'); time.sleep(.2); still_(p3); check('Shift and the wheel too', p3.evaluate(X) == [-400, -400] and p3.evaluate(Y) == yy, p3.evaluate(X))
+    p3.mouse.wheel(40, 100); time.sleep(.2); still_(p3); check('mostly down: only the rows move', p3.evaluate(X) == [-400, -400] and p3.evaluate(Y) != yy, p3.evaluate(X)); key(p3, 'ArrowUp', .05); still_(p3); check('↑ keeps the place sideways', p3.evaluate(X) == [-400, -400], p3.evaluate(X))
+    for _ in range(12): p3.mouse.wheel(180, 0); time.sleep(.03); p3.mouse.wheel(-150, 0); time.sleep(.03)
+    p3.mouse.wheel(99999, 0); time.sleep(.2); still_(p3); ends = p3.evaluate("lhs.w.map(P => { const r = document.createRange(); r.selectNodeContents(P.code); return Math.round(P.sc.parentNode.getBoundingClientRect().right - r.getBoundingClientRect().right); })"); check('as far as the end of the longest line', all(0 <= v <= 14 for v in ends), ends)
+    check('sideways: the blocks are not built anew, no task over 50 ms', p3.evaluate("lhs.w.every((P, k) => P.code.firstChild === __blocks[k])") and p3.evaluate('__long') == [], p3.evaluate('__long'))
+    key(p3, 'ArrowLeft', .05); check('another commit: back to the start', at(p3, 3) and p3.evaluate(X) == [0, 0], p3.evaluate(X)); time.sleep(.8); g = grounds('new', 'all'); check('an empty line that came has a ground', len(g) == 1 and g[0][2] >= 12 and g[0][3] == 'rgba(224, 184, 150, 0.14)', g)
+    key(p3, 'ArrowLeft', .05); at(p3, 2); time.sleep(.8); g = grounds('old', 'all'); check('and one that went', len(g) == 1 and g[0][2] >= 10, g); check('a change that is seen: no shift', p3.evaluate(X) == [0, 0], p3.evaluate(X))
+    p3.mouse.wheel(300, 0); time.sleep(.2); still_(p3); check('a window with nothing to the right stands', p3.evaluate(X) == [0, -300], p3.evaluate(X)); key(p3, 'Escape'); closed(p3); check('no errors there', not p3.errs, p3.errs)
     p2 = page(br, bare.url); ready(p2); open_file(p2, 'a.ts'); pick(p2, 0); key(p2, 'Alt+h'); check('a folder without git', says(p2, 'у этой папки нет git'))
 done('line_hist')

@@ -1,13 +1,13 @@
 'use strict';
 // ---- the history of the selected lines, Alt+H (#lh, css/tools/line-hist.css): over the whole page, on a dark ground with smoke (line-smoke.js), two windows with the
 // whole file of one commit, every change of it marked: «стало» large and sharp, «было» small and out of focus till the pointer is on it. At the bottom the counter, the title, the author, the hash.
-// ← older, → newer, Home the newest, End the oldest, ↑ ↓ and the wheel move the code, − and + its size; Esc, Alt+H or a press on an empty place close.
+// ← older, → newer, Home the newest, End the oldest, ↑ ↓ and the wheel move the code, the wheel sideways or with Shift moves it sideways, − and + its size; Esc, Alt+H or a press on an empty place close.
 // The commits come from `linehist`, the two texts of one from `linehistat` (linehist.go). The scene under it sleeps: lhOn (stage.js), html.lh-open (base.css).
 // Closed: no frame, no timer. Open and left alone: only the frames of the smoke ----
-const lhs = { L: [], i: 0, n: 0, seq: 0, got: new Map(), want: 0, ly: null, gone: null, w: [], sy: 0, to: 0, roll: 0, at: 0, kz: .6, cw: 0, box: [], drawn: null, tHide: 0, tGone: 0, tCap: 0, tList: 0, tHash: 0, tSize: 0 };
+const lhs = { L: [], i: 0, n: 0, seq: 0, got: new Map(), want: 0, ly: null, gone: null, w: [], sy: 0, to: 0, sx: 0, tx: 0, roll: 0, at: 0, kz: .6, cw: 0, box: [], drawn: null, tHide: 0, tGone: 0, tCap: 0, tList: 0, tHash: 0, tSize: 0 };
 // L: the commits, 0 the newest; i: the one asked for; n: how many; seq: the opening under way; got: i → the promise of its texts; want: the frame that will draw i; ly, gone: the layer on the screen and
-// the one leaving; w: its windows (lhWin); sy → to: the scroll; roll, at: its frame and the time of the last one; kz: the size of the code; cw: the width of a sign, in sizes of the letter; drawn: what the layer was made of; t…: timers
-const LH_X = 104, LH_RIGHT = 96, LH_BLOCK = 40, LH_SPARE = 20, LH_STEP = 46, LH_MAX = 2000, LH_PICK = 3000, LH_PAIR = 400, LH_LONG = 2000;   // the left edge of «стало», the right margin of «было»; rows in a block on the page, spare rows each way; ↑ ↓ in px; the most lines a commit may change in the file to be shown; the most lines selected (the server takes no more); the largest stretch (old × new lines) whose lines are matched by likeness; a line longer than this is not compared by words
+// the one leaving; w: its windows (lhWin); sy → to: the scroll; sx → tx: the scroll sideways, px; roll, at: its frame and the time of the last one; kz: the size of the code; cw: the width of a sign, in sizes of the letter; drawn: what the layer was made of; t…: timers
+const LH_X = 104, LH_RIGHT = 96, LH_BLOCK = 40, LH_SPARE = 20, LH_STEP = 46, LH_LEAD = 80, LH_MAX = 2000, LH_PICK = 3000, LH_PAIR = 400, LH_LONG = 2000;   // the left edge of «стало», the right margin of «было»; rows in a block on the page, spare rows each way; ↑ ↓ in px; the px left before a changed word that is brought into the window; the most lines a commit may change in the file to be shown; the most lines selected (the server takes no more); the largest stretch (old × new lines) whose lines are matched by likeness; a line longer than this is not compared by words
 const LH_MON = 'января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split(' '), LH_MON3 = 'янв фев мар апр мая июн июл авг сен окт ноя дек'.split(' ');
 const LH_NONE = 'эти строки ещё не в коммите', LH_MANY = 'слишком много строк: больше ' + LH_PICK, LH_CHANGED = `слишком много изменений: больше ${LH_MAX} строк`, LH_EMPTY = 'у этих строк нет истории', LH_BIG = 'файл слишком большой или не текст';
 const LH_ERR = { 'no git in this folder': 'у этой папки нет git', 'too many lines': LH_MANY, 'no history': LH_EMPTY, 'the file has no history': LH_EMPTY, 'no such lines in the last commit': LH_NONE, 'file is too large': LH_BIG, 'not a text file': LH_BIG, 'the file is too large or not text': LH_BIG };
@@ -129,7 +129,7 @@ const lhHunks = L => (L || []).map(([a, na, b, nb]) => ({ a: na ? a - 1 : a, na,
 function lhSides(t, c) {                                                                     // both texts of the commit and the row each window stands at; null: too much is changed
   const N = lhLines(t.new || ''), born = typeof t.old !== 'string', O = born ? [] : lhLines(t.old), H = born ? [] : lhHunks(t.h), soft = born ? [] : lhHunks(t.hs), all = k => soft.reduce((q, h) => q + h[k], 0);   // the most is counted with the spaces: a file formatted anew is too much too
   if (Math.max(all('na'), all('nb'), born ? N.length : 0) > LH_MAX) return null;
-  const n0 = c.n[0] - 1, n1 = n0 + c.n[1], o0 = c.o[0] - 1, o1 = o0 + c.o[1], S = { O, N, H, soft, pairs: new Map() }; let no = Math.max(0, n0), oo = Math.max(0, o0);   // n0…n1, o0…o1: the lines followed, on each side
+  const n0 = c.n[0] - 1, n1 = n0 + c.n[1], o0 = c.o[0] - 1, o1 = o0 + c.o[1], S = { O, N, H, soft, n0, n1, pairs: new Map() }; let no = Math.max(0, n0), oo = Math.max(0, o0);   // n0…n1, o0…o1: the lines followed, on each side
   find: for (const h of [...H, ...soft]) {                                                   // the first changed line of those followed; a side without it stands at the line above
     if (!(h.b < n1 && h.b + h.nb > n0 || h.a < o1 && h.a + h.na > o0)) continue; let po = h.a, pn = h.b;
     for (const p of lhPaired(S, h)) {
@@ -137,10 +137,19 @@ function lhSides(t, c) {                                                        
       if (p.o >= 0) po = p.o + 1; if (p.n >= 0) pn = p.n + 1;
     }
   }
-  const side = (L, at, text, path) => { const lg = langOf(path); return { L, lg, st: scan(text, lg).states, at: lhClamp(0, L.length - 1, at) }; };
-  S.n = side(N, no, t.new || '', c.path); S.o = born ? null : side(O, oo, t.old, c.from || c.path); let wide = 92; for (const L of [O, N]) for (const s of L) if (s.length * 4 > wide) wide = Math.max(wide, lhWide(s)); S.wide = wide; return S;
+  const side = (L, at, text, path) => {                                                      // wide: the longest line, in signs
+    const lg = langOf(path); let wide = 0; for (const s of L) if (s.length * 4 > wide) wide = Math.max(wide, lhWide(s)); return { L, lg, st: scan(text, lg).states, at: lhClamp(0, L.length - 1, at), wide };
+  };
+  S.n = side(N, no, t.new || '', c.path); S.o = born ? null : side(O, oo, t.old, c.from || c.path); S.wide = Math.max(92, S.n.wide, S.o ? S.o.wide : 0); return S;
 }
 function lhPaired(S, h) { let p = S.pairs.get(h); if (!p) S.pairs.set(h, p = lhPairs(S.O, S.N, h)); return p; }
+function lhFirst(S) {                                                                        // the column of the first changed word of «стало» in the lines followed; 0: none, or a whole new line comes before it
+  for (const h of S.H) if (h.b < S.n1 && h.b + h.nb > S.n0) for (const p of lhPaired(S, h)) {
+    if (p.n < S.n0 || p.n >= S.n1) continue; if (p.o < 0) return 0;
+    const w = lhWords(S.O[p.o], S.N[p.n], true); if (w && w.length) return w[0][0];
+  }
+  return 0;
+}
 function lhMarks(S, old, from, to) {                                                         // rows from…to of one side: row → true (only came or went), the columns of its changed words, or 'soft' (only the spaces)
   const m = new Map(), A = old ? 'a' : 'b', K = old ? 'na' : 'nb', me = old ? 'o' : 'n', over = h => h[A] < to && h[A] + h[K] > from;
   for (const h of S.soft) if (over(h)) for (let r = Math.max(from, h[A]); r < Math.min(to, h[A] + h[K]); r++) if (h.na !== h.nb || S.O[r - h[A] + h.a] !== S.N[r - h[A] + h.b]) m.set(r, 'soft');   // the same text on both sides: only the end of the line is another
@@ -155,13 +164,13 @@ function lhMarks(S, old, from, to) {                                            
 function lhWin(e, cls, x, y, w, h, S, side, fz) {
   const el = document.createElement('div'), px = Math.round(fz * 1.68); el.className = 'lh-pn ' + cls; el.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
   el.innerHTML = `<div class="lh-sc" style="font-size:${fz}px;line-height:${px}px"><div class="lh-bk" aria-hidden="true"></div><div class="lh-code"></div></div>`;
-  const sc = el.firstChild; lhs.w.push({ S, side, old: cls === 'old', sc, bk: sc.firstChild, code: sc.lastChild, at: side.at, n: side.L.length, lh: px, cw: fz * lhs.cw, h, a: 0, b: 0 }); e.append(el); return el;   // at: the row it stands at; n: rows; lh, cw: the height of a row, the width of a sign; a…b: the blocks on the page
+  const sc = el.firstChild; lhs.w.push({ S, side, old: cls === 'old', sc, bk: sc.firstChild, code: sc.lastChild, at: side.at, n: side.L.length, lh: px, cw: fz * lhs.cw, h, mx: Math.max(0, Math.ceil(side.wide * fz * lhs.cw) + 8 - w), a: 0, b: 0 }); e.append(el); return el;   // at: the row it stands at; n: rows; lh, cw: the height of a row, the width of a sign; mx: how far it goes sideways; a…b: the blocks on the page
 }
 function lhBlock(P, k) {                                                                     // block k: its text, one run of lines (what is copied is the lines themselves), and the grounds under it
   const from = k * LH_BLOCK, to = Math.min(P.n, from + LH_BLOCK), { L, st, lg } = P.side, t = document.createElement('span'), g = document.createElement('div'); let text = '', bk = '';
   const put = (c, r, a, b) => { bk += `<i class="${c}" style="left:${(a * P.cw - 2).toFixed(1)}px;top:${r * P.lh + 1}px;width:${((b - a) * P.cw + 4).toFixed(1)}px;height:${P.lh - 2}px"></i>`; };
   for (let r = from; r < to; r++) text += paint(L[r], st[r], lg) + '\n';
-  for (const [r, v] of lhMarks(P.S, P.old, from, to)) { const s = L[r], end = lhWide(s.trimEnd()); if (!end) continue; put(v === true ? 'all' : v === 'soft' ? 'soft' : 'row', r, lhWide(/^\s*/.exec(s)[0]), end); if (Array.isArray(v)) for (const [a, b] of v) put('word', r, a, b); }
+  for (const [r, v] of lhMarks(P.S, P.old, from, to)) { const s = L[r], end = lhWide(s.trimEnd()); if (!end) { if (v === true) put('all', r, 0, 2); continue; } put(v === true ? 'all' : v === 'soft' ? 'soft' : 'row', r, lhWide(/^\s*/.exec(s)[0]), end); if (Array.isArray(v)) for (const [a, b] of v) put('word', r, a, b); }
   t.innerHTML = text; g.innerHTML = bk; return [t, g];
 }
 function lhFill(P, y) {                                                                      // the blocks for the window at y: those far away go, the new ones come, the rest stay (and a selection in them)
@@ -181,25 +190,25 @@ function lhDraw(t, now) {                                                       
   if (!t.say && t.S === undefined) t.S = lhSides(t, lhs.L[lhs.i]);
   const S = t.say ? null : t.S, say = t.say || (S ? '' : LH_CHANGED), wide = S ? S.wide : 92, f2 = Math.max(10, lhClamp(12, 16.5, (W - LH_X * 2) / wide / .602) * lhs.kz), f1 = Math.max(8.5, f2 * .76);
   const pw = Math.min(W - 208, Math.ceil(wide * f2 * .602) + 8), qw = Math.min(W - 200, Math.ceil(wide * f1 * .602) + 8), ox = W - LH_RIGHT - qw, oy = Math.round(H * .06), oh = Math.round(H * .27), ny = Math.round(H * .355), nh = Math.round(H * .44);
-  e.className = 'lh-ly' + (now ? '' : ' lh-in'); lhs.w = []; lhs.sy = lhs.to = 0; lhs.box = [...(S && S.o ? [ox, oy, ox + qw, oy + oh] : [0, -900, 1, -899]), LH_X, ny, LH_X + pw, ny + nh];   // for the smoke, dimmer under the windows; no «было»: a place off the page
+  e.className = 'lh-ly' + (now ? '' : ' lh-in'); lhs.w = []; lhs.sy = lhs.to = lhs.sx = lhs.tx = 0; lhs.box = [...(S && S.o ? [ox, oy, ox + qw, oy + oh] : [0, -900, 1, -899]), LH_X, ny, LH_X + pw, ny + nh];   // for the smoke, dimmer under the windows; no «было»: a place off the page
   if (say) { const q = document.createElement('div'); q.className = 'lh-say'; q.textContent = say; q.style.cssText = `left:${LH_X}px;top:${ny + Math.round(nh * .44) - 10}px`; e.append(q); }
   else {
     if (S.o) { const P = lhWin(e, 'old', ox, oy, qw, oh, S, S.o, f1); P.onmouseenter = () => e.classList.add('lh-f'); P.onmouseleave = () => e.classList.remove('lh-f'); lhTag(e, 'was', 'было', lhs.L[lhs.i + 1], ox, oy - 14); }
-    lhWin(e, 'new', LH_X, ny, pw, nh, S, S.n, f2);
+    lhWin(e, 'new', LH_X, ny, pw, nh, S, S.n, f2); const P = lhs.w[lhs.w.length - 1], x = P.mx ? lhFirst(S) * P.cw : 0; if (x >= pw) lhs.sx = lhs.tx = Math.min(P.mx, x - LH_LEAD);   // a change past the right edge is brought into the window
   }
   lhTag(e, 'now', 'стало', lhs.L[lhs.i], LH_X, ny - 14).onclick = () => lhRoll(-lhs.to);            // back to the lines followed
   lhSlide(); stage.append(e); lhs.ly = e; if (!now) { void e.offsetWidth; e.classList.remove('lh-in'); }
 }
-// the row a window stands at is at .44 of its height; both go by the same number of lines: the scroll is counted in the px of «стало», the last of lhs.w
-function lhSlide() { for (const P of lhs.w) { const y = P.h * .44 - (P.at + .5) * P.lh - lhs.sy / lhs.w[lhs.w.length - 1].lh * P.lh; lhFill(P, y); P.sc.style.transform = `translateY(${y.toFixed(2)}px)`; } }
-function lhRoll(v) {                                                                         // as far as the longer one goes
-  if (!lhs.w.length) return; const px = lhs.w[lhs.w.length - 1].lh; let up = 0, dn = 0; for (const P of lhs.w) { up = Math.min(up, -P.at); dn = Math.max(dn, P.n - 1 - P.at); }
-  lhs.to = lhClamp(up * px, dn * px, lhs.to + v); if (still) { lhs.sy = lhs.to; return lhSlide(); }
-  if (!lhs.roll && lhs.to !== lhs.sy) { lhs.at = performance.now(); lhs.roll = requestAnimationFrame(lhRollOn); }
+// the row a window stands at is at .44 of its height; both go by the same number of lines: the scroll is counted in the px of «стало», the last of lhs.w. Sideways both go by the same px, each no further than the end of its longest line
+function lhSlide() { for (const P of lhs.w) { const y = P.h * .44 - (P.at + .5) * P.lh - lhs.sy / lhs.w[lhs.w.length - 1].lh * P.lh; lhFill(P, y); P.sc.style.transform = `translate(${-Math.min(lhs.sx, P.mx).toFixed(2)}px, ${y.toFixed(2)}px)`; } }
+function lhRoll(v, x = 0) {                                                                  // down and sideways, as far as the longer one goes
+  if (!lhs.w.length) return; const px = lhs.w[lhs.w.length - 1].lh; let up = 0, dn = 0, mx = 0; for (const P of lhs.w) { mx = Math.max(mx, P.mx); up = Math.min(up, -P.at); dn = Math.max(dn, P.n - 1 - P.at); }
+  lhs.to = lhClamp(up * px, dn * px, lhs.to + v); lhs.tx = lhClamp(0, mx, lhs.tx + x); if (still) { lhs.sy = lhs.to; lhs.sx = lhs.tx; return lhSlide(); }
+  if (!lhs.roll && (lhs.to !== lhs.sy || lhs.tx !== lhs.sx)) { lhs.at = performance.now(); lhs.roll = requestAnimationFrame(lhRollOn); }
 }
 function lhRollOn(now) {
-  const dt = lhClamp(1, 60, now - lhs.at); lhs.at = now; lhs.sy += (lhs.to - lhs.sy) * (1 - Math.exp(-dt / 70)); if (Math.abs(lhs.to - lhs.sy) < .2) lhs.sy = lhs.to;
-  lhSlide(); lhs.roll = lhs.sy !== lhs.to ? requestAnimationFrame(lhRollOn) : 0;
+  const dt = lhClamp(1, 60, now - lhs.at), k = 1 - Math.exp(-dt / 70); lhs.at = now; lhs.sy += (lhs.to - lhs.sy) * k; if (Math.abs(lhs.to - lhs.sy) < .2) lhs.sy = lhs.to; lhs.sx += (lhs.tx - lhs.sx) * k; if (Math.abs(lhs.tx - lhs.sx) < .2) lhs.sx = lhs.tx;
+  lhSlide(); lhs.roll = lhs.sy !== lhs.to || lhs.sx !== lhs.tx ? requestAnimationFrame(lhRollOn) : 0;
 }
 function lhPlace() { $('lhRows').style.setProperty('--mh', Math.min(innerHeight * .42, lhs.n * 27) + 'px'); }
 function lhAgain() { if (!lhs.drawn) return; lhDraw(lhs.drawn, true); if (lhSmokeOn()) lhSmoke.go(lhState()); }
@@ -231,4 +240,7 @@ $('lhHash').addEventListener('click', () => {                                   
   navigator.clipboard.writeText(h).then(() => { if (!lhOn || lhs.L[lhs.i].hash !== h) return; $('lhHash').textContent = 'скопировано'; clearTimeout(lhs.tHash); lhs.tHash = setTimeout(lhHash, 900); }, () => {});
 });
 $('lh').addEventListener('mousedown', e => { if (lhOn && !e.target.closest('.lh-pn, .lh-tg, #lhLst, #lhCap')) { e.preventDefault(); lhClose(); } });   // a press on an empty place; the focus goes to the code, the press must not take it away
-$('lh').addEventListener('wheel', e => { if (lhOn && !e.ctrlKey && !e.target.closest('#lhRows')) lhRoll(e.deltaMode ? e.deltaY * 30 : e.deltaY); }, { passive: true });
+$('lh').addEventListener('wheel', e => {                                                     // along the larger axis; Shift turns the wheel sideways, where the system has not done it
+  if (!lhOn || e.ctrlKey || e.target.closest('#lhRows')) return; const u = e.deltaMode ? 30 : 1, turn = e.shiftKey && !e.deltaX, x = turn ? e.deltaY : e.deltaX, y = turn ? 0 : e.deltaY;
+  if (Math.abs(x) > Math.abs(y)) { e.preventDefault(); lhRoll(0, x * u); } else lhRoll(y * u);   // held: a swipe sideways is «back» to the browser
+}, { passive: false });
