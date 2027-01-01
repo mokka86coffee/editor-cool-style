@@ -229,9 +229,9 @@ function lhDraw(t, now) {                                                       
 function lhTop(P) { return P.h * .44 - (P.at + .5 + P.d) * P.lh - lhs.sy / lhs.w[lhs.w.length - 1].lh * P.lh; }   // where row 0 of a window is, px from its top
 function lhMove(P, y) { return `translate(${-Math.min(lhs.sx, P.mx).toFixed(2)}px, ${y.toFixed(2)}px)`; }
 function lhSlide() { for (const P of lhs.w) { const y = lhTop(P); lhFill(P, y); P.sc.style.transform = lhMove(P, y); } }
-function lhRoll(v, x = 0) {                                                                  // down and sideways, as far as the longer one goes
+function lhRoll(v, x = 0) {                                                                  // down and sideways, as far as the longer one goes; a window that has come may have left what is shown past an end: from there it only goes back
   if (!lhs.w.length) return; const px = lhs.w[lhs.w.length - 1].lh; let up = 0, dn = 0, mx = 0; for (const P of lhs.w) { mx = Math.max(mx, P.mx); up = Math.min(up, -P.at - P.dt); dn = Math.max(dn, P.n - 1 - P.at - P.dt); }
-  lhs.to = lhClamp(up * px, dn * px, lhs.to + v); lhs.tx = lhClamp(0, mx, lhs.tx + x); lhRollGo();
+  lhs.to = lhClamp(Math.min(up * px, lhs.to), Math.max(dn * px, lhs.to), lhs.to + v); lhs.tx = lhClamp(0, mx, lhs.tx + x); lhRollGo();
 }
 function lhRollGo() {                                                                        // what is shown under the pointer goes at the start of a movement and comes back once, at its end
   if (lhs.roll || lhs.to === lhs.sy && lhs.tx === lhs.sx && lhs.w.every(P => P.d === P.dt)) return; lhEyeOff(true);
@@ -280,8 +280,8 @@ function lhSplit(g) {
   dn.insertAdjacentHTML('beforebegin', lhPart(Q, true, c.o, c.o + red, 'lh-me lh-red', a, rest ? `<span class="lh-more">${/^\s*/.exec(Q.S.O[c.o])[0]}ещё ${rest} удалено\n</span>` : ''));
   dn.style.setProperty('--k', more * Q.lh + 'px'); dn.classList.add('lh-far');
 }
-function lhEyeOff(now) {                                                                     // now: at once, the code is about to move; else it fades
-  clearTimeout(lhs.tEye); lhs.tEye = 0; const g = lhs.eye; lhs.eye = null; if (g) { if (g.open) lhSpread(g.Q, g.a, 0); g.Q.el.classList.remove('lh-hole'); lhs.el.classList.remove('lh-on'); }
+function lhEyeOff(now) {                                                                     // now: at once, the code is about to move; so too where it was moved apart, its shifted rows must not fade over the code that is back; else it fades
+  clearTimeout(lhs.tEye); lhs.tEye = 0; const g = lhs.eye; lhs.eye = null; if (g) { if (g.open) { lhSpread(g.Q, g.a, 0); now = true; } g.Q.el.classList.remove('lh-hole'); lhs.el.classList.remove('lh-on'); }
   if (now && lhs.el) { lhs.el.remove(); lhs.el = null; }
 }
 function lhPlace() { $('lhRows').style.setProperty('--mh', Math.min(innerHeight * .42, lhs.n * 27) + 'px'); }
