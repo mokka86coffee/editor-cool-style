@@ -142,11 +142,28 @@ function lhSides(t, c) {                                                        
   };
   S.n = side(N, no, t.new || '', c.path); S.o = born ? null : side(O, oo, t.old, c.from || c.path); S.wide = Math.max(92, S.n.wide, S.o ? S.o.wide : 0); return S;
 }
-function lhPaired(S, h) { let p = S.pairs.get(h); if (!p) S.pairs.set(h, p = lhPairs(S.O, S.N, h)); return p; }
+function lhPaired(S, h) {                                                                    // the pairs of a stretch, kept; cuts: the runs of lines that only went, {at: the new line they stood before, o: the first of them, n: how many}
+  let p = S.pairs.get(h); if (p) return p; S.pairs.set(h, p = lhPairs(S.O, S.N, h)); p.cuts = []; let at = h.b, c = null;
+  for (const q of p) if (q.n >= 0) { at = q.n + 1; c = null; } else if (c) c.n++; else p.cuts.push(c = { at, o: q.o, n: 1 });
+  return p;
+}
+function lhWord(S, p, old) { const k = old ? 'wo' : 'wn'; if (p[k] === undefined) p[k] = lhWords(S.O[p.o], S.N[p.n], !old); return p[k]; }   // the changed words of a pair on one side, counted once
+function lhCuts(S, from, to) {                                                               // the removals that stand before the new lines from…to; after the last line: with the last ones
+  const out = []; for (const h of S.H) if (h.b <= to && h.b + h.nb >= from) for (const c of lhPaired(S, h).cuts) if (c.at >= from && (c.at < to || to === S.N.length)) out.push(c);
+  return out;
+}
+function lhMate(S, old, r) {                                                                 // line r of one side on the other: {row}, or {at}: it has no pair, its place is before that line; cut: the removal it is of
+  const A = old ? 'a' : 'b', K = old ? 'na' : 'nb', B = old ? 'b' : 'a', J = old ? 'nb' : 'na', me = old ? 'o' : 'n', ot = old ? 'n' : 'o'; let d = 0;
+  for (const h of S.H) {
+    if (r < h[A]) break; if (r >= h[A] + h[K]) { d = h[B] + h[J] - h[A] - h[K]; continue; }
+    const P = lhPaired(S, h); let at = h[B]; for (const p of P) { if (p[me] === r) return p[ot] >= 0 ? { row: p[ot] } : { at, cut: old ? P.cuts.find(c => r >= c.o && r < c.o + c.n) : null }; if (p[ot] >= 0) at = p[ot] + 1; }
+  }
+  return { row: r + d };
+}
 function lhFirst(S) {                                                                        // the column of the first changed word of «стало» in the lines followed; 0: none, or a whole new line comes before it
   for (const h of S.H) if (h.b < S.n1 && h.b + h.nb > S.n0) for (const p of lhPaired(S, h)) {
     if (p.n < S.n0 || p.n >= S.n1) continue; if (p.o < 0) return 0;
-    const w = lhWords(S.O[p.o], S.N[p.n], true); if (w && w.length) return w[0][0];
+    const w = lhWord(S, p, false); if (w && w.length) return w[0][0];
   }
   return 0;
 }
@@ -155,7 +172,7 @@ function lhMarks(S, old, from, to) {                                            
   for (const h of S.soft) if (over(h)) for (let r = Math.max(from, h[A]); r < Math.min(to, h[A] + h[K]); r++) if (h.na !== h.nb || S.O[r - h[A] + h.a] !== S.N[r - h[A] + h.b]) m.set(r, 'soft');   // the same text on both sides: only the end of the line is another
   for (const h of S.H) if (over(h)) for (const p of lhPaired(S, h)) {
     const r = p[me]; if (r < from || r >= to) continue; if (p.o < 0 || p.n < 0) { m.set(r, true); continue; }
-    const a = S.O[p.o], b = S.N[p.n], w = lhWords(a, b, !old); if (!w || w.length || lhWords(a, b, old).length) m.set(r, w || []); else if (a === b) m.delete(r); else m.set(r, 'soft');   // no word of its own but the other side has one more: the row is changed all the same
+    const a = S.O[p.o], b = S.N[p.n], w = lhWord(S, p, old); if (!w || w.length || lhWord(S, p, !old).length) m.set(r, w || []); else if (a === b) m.delete(r); else m.set(r, 'soft');   // no word of its own but the other side has one more: the row is changed all the same
   }
   return m;
 }
@@ -166,11 +183,19 @@ function lhWin(e, cls, x, y, w, h, S, side, fz) {
   el.innerHTML = `<div class="lh-sc" style="font-size:${fz}px;line-height:${px}px"><div class="lh-bk" aria-hidden="true"></div><div class="lh-code"></div></div>`;
   const sc = el.firstChild; lhs.w.push({ S, side, old: cls === 'old', sc, bk: sc.firstChild, code: sc.lastChild, at: side.at, n: side.L.length, lh: px, cw: fz * lhs.cw, h, mx: Math.max(0, Math.ceil(side.wide * fz * lhs.cw) + 8 - w), a: 0, b: 0 }); e.append(el); return el;   // at: the row it stands at; n: rows; lh, cw: the height of a row, the width of a sign; mx: how far it goes sideways; a…b: the blocks on the page
 }
-function lhBlock(P, k) {                                                                     // block k: its text, one run of lines (what is copied is the lines themselves), and the grounds under it
-  const from = k * LH_BLOCK, to = Math.min(P.n, from + LH_BLOCK), { L, st, lg } = P.side, t = document.createElement('span'), g = document.createElement('div'); let text = '', bk = '';
-  const put = (c, r, a, b) => { bk += `<i class="${c}" style="left:${(a * P.cw - 2).toFixed(1)}px;top:${r * P.lh + 1}px;width:${((b - a) * P.cw + 4).toFixed(1)}px;height:${P.lh - 2}px"></i>`; };
-  for (let r = from; r < to; r++) text += paint(L[r], st[r], lg) + '\n';
-  for (const [r, v] of lhMarks(P.S, P.old, from, to)) { const s = L[r], end = lhWide(s.trimEnd()); if (!end) { if (v === true) put('all', r, 0, 2); continue; } if (Array.isArray(v) && v.length) { for (const [a, b] of v) put('word', r, a, b); } else put(v === true ? 'all' : v === 'soft' ? 'soft' : 'row', r, lhWide(/^\s*/.exec(s)[0]), end); }   // 'row': changed, with no words of its own on this side
+function lhRun(P, old, from, to, z = 0, marks = lhMarks(P.S, old, from, to), cuts = old ? [] : lhCuts(P.S, from, to)) {   // rows from…to of one side in the letters of window P: the text and the grounds under it, as HTML; z: the row the grounds are counted from
+  const { L, st, lg } = old ? P.S.o : P.S.n; let text = '', bk = '';
+  const put = (c, r, a, b) => { bk += `<i class="${c}" style="left:${(a * P.cw - 2).toFixed(1)}px;top:${(r - z) * P.lh + 1}px;width:${((b - a) * P.cw + 4).toFixed(1)}px;height:${P.lh - 2}px"></i>`; };
+  for (let r = from; r < to; r++) {
+    const s = L[r], v = marks.get(r); text += paint(s, st[r], lg) + '\n'; if (v === undefined) continue; const end = lhWide(s.trimEnd());
+    if (!end) { if (v !== 'soft') put(v === true ? 'all' : 'row', r, 0, 2); } else if (Array.isArray(v) && v.length) for (const [a, b] of v) put('word', r, a, b); else put(v === true ? 'all' : v === 'soft' ? 'soft' : 'row', r, lhWide(/^\s*/.exec(s)[0]), end);   // 'row': changed, with no words of its own on this side; an empty line: two signs wide
+  }
+  for (const c of cuts) bk += `<i class="cut" data-at="${c.at}" style="left:${(lhWide(/^\s*/.exec(P.S.O[c.o])[0]) * P.cw).toFixed(1)}px;top:${(c.at - z) * P.lh - 1}px;width:${(6 * P.cw).toFixed(1)}px"></i>`;   // where lines went: a short line between the rows
+  return [text, bk];
+}
+function lhBlock(P, k) {                                                                     // block k: its text, one run of lines (what is copied is the lines themselves), and the grounds under it; both in parts that start at the removals, so that the code can be moved apart there
+  const from = k * LH_BLOCK, to = Math.min(P.n, from + LH_BLOCK), marks = lhMarks(P.S, P.old, from, to), cuts = P.old ? [] : lhCuts(P.S, from, to), at = [from, ...cuts.map(c => c.at).filter(r => r > from && r < to), to], t = document.createElement('span'), g = document.createElement('div'); let text = '', bk = '';
+  for (let i = 0; i + 1 < at.length; i++) { const a = at[i], b = at[i + 1], [x, y] = lhRun(P, P.old, a, b, 0, marks, cuts.filter(c => c.at >= a && (c.at < b || b === P.n))); text += `<span data-r="${a}">${x}</span>`; bk += `<div data-r="${a}">${y}</div>`; }
   t.innerHTML = text; g.innerHTML = bk; return [t, g];
 }
 function lhFill(P, y) {                                                                      // the blocks for the window at y: those far away go, the new ones come, the rest stay (and a selection in them)

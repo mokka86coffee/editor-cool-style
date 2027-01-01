@@ -22,6 +22,20 @@ subprocess.run(['git', 'init', '-q', '-b', 'main'], cwd=wide, check=True, env=gi
 for i, v in enumerate(W):
     open(os.path.join(wide, 'wide.ts'), 'w', encoding='utf-8').write('\n'.join(v + TAIL) + '\n'); d = f'2026-0{i + 3}-1{i}T12:00:00'
     subprocess.run(['git', 'add', '-A'], cwd=wide, check=True, env=git_env()); subprocess.run(['git', 'commit', '-qm', f'длинная {i + 1}'], cwd=wide, check=True, env=dict(git_env(), GIT_AUTHOR_DATE=d, GIT_COMMITTER_DATE=d))
+PAY = [f'const r{i} = {i};' for i in range(70)] + ['function pay(sum: number) {', '  const tax = sum * rate;', '  if (sum < limit) return null;', '  const all = sum + tax;', '  return all;', '}'] + [f'const q{i} = {i};' for i in range(70)]; CUT = PAY.index('  if (sum < limit) return null;')
+gone = project({'pay.ts': ''}); subprocess.run(['git', 'init', '-q', '-b', 'main'], cwd=gone, check=True, env=git_env())      # the owner's own case: the second commit only took one line away, between the lines selected
+for i, v in enumerate([PAY, PAY[:CUT] + PAY[CUT + 1:], [x.replace('return all', 'return round(all)') for x in PAY[:CUT] + PAY[CUT + 1:]]]):
+    open(os.path.join(gone, 'pay.ts'), 'w', encoding='utf-8').write('\n'.join(v) + '\n'); d = f'2026-0{i + 3}-1{i}T12:00:00'
+    subprocess.run(['git', 'add', '-A'], cwd=gone, check=True, env=git_env()); subprocess.run(['git', 'commit', '-qm', f'оплата {i + 1}'], cwd=gone, check=True, env=dict(git_env(), GIT_AUTHOR_DATE=d, GIT_COMMITTER_DATE=d))
+def commit(*ops):                                                             # the answer of linehistat made of steps: n — n lines that stay, ('-', line…), ('+', line…), ('~', old, new); steps that touch are one stretch, the numbers are those of `git diff -U0`
+    O, N, H, h, c = [], [], [], None, 0
+    for op in ops:
+        if isinstance(op, int): L = [f'const s{c + i} = {c + i};' for i in range(op)]; c += op; O += L; N += L; h = None; continue
+        if not h: h = [len(O), 0, len(N), 0]; H.append(h)
+        for x in (op[1:] if op[0] == '-' else op[1:2] if op[0] == '~' else ()): O.append(x); h[1] += 1
+        for x in (op[1:] if op[0] == '+' else op[2:] if op[0] == '~' else ()): N.append(x); h[3] += 1
+    H = [[a + (na > 0), na, b + (nb > 0), nb] for a, na, b, nb in H]; return dict(ok=True, old='\n'.join(O) + '\n', new='\n'.join(N) + '\n', h=H, hs=H)
+def went(n, w='gone'): return ('-', *[f'  {w}{i}(alpha{i}, beta{i});' for i in range(n)])
 HASH = git('log', '--format=%H').split()                                      # the newest first
 LINE = V[3].split('\n').index('\tconst x = mul(a + two, три);')               # from 0
 FAKE = """window.__call = call; window.__fake = {}; call = (op, a) => __fake[op] ? Promise.resolve(__fake[op](a)) : __call(op, a);
@@ -161,4 +175,26 @@ with browser() as br:
     key(p3, 'ArrowLeft', .05); at(p3, 2); time.sleep(.8); g = grounds('old', 'all'); check('and one that went', len(g) == 1 and g[0][2] >= 10, g); check('a change that is seen: no shift', p3.evaluate(X) == [0, 0], p3.evaluate(X)); v = ground(p3, 'old', 'all'); check('a deleted row is marked red', marked(v, red), v)
     p3.mouse.wheel(300, 0); time.sleep(.2); still_(p3); check('a window with nothing to the right stands', p3.evaluate(X) == [0, -300], p3.evaluate(X)); key(p3, 'Escape'); closed(p3); check('no errors there', not p3.errs, p3.errs)
     p2 = page(br, bare.url); ready(p2); open_file(p2, 'a.ts'); pick(p2, 0); key(p2, 'Alt+h'); check('a folder without git', says(p2, 'у этой папки нет git'))
+    # lines that went, seen in «стало»: a repository where a commit only took one line away
+    pg = page(br, start(binary, gone, cwd=REPO).url); pg.context.grant_permissions(['clipboard-read', 'clipboard-write']); ready(pg); open_file(pg, 'pay.ts'); wait(pg, "typeof cur.head === 'string'", 'the commit'); pg.evaluate(FAKE); pick(pg, CUT - 2, CUT + 2); key(pg, 'Alt+h')
+    check('the commit that only took a line away is in the history', opened(pg) and txt(pg, 'lhNum') == '3 из 3' and 'оплата 2' in ev(pg, "$('lhRows').textContent"), txt(pg, 'lhNum')); key(pg, 'ArrowLeft', .05); at(pg, 2); time.sleep(.8)
+    MARKS = """s => { const P = document.querySelector('.lh-ly:not(.lh-out) .lh-pn.' + (s || 'new')), W = lhs.w[s === 'old' ? 0 : lhs.w.length - 1], t = P.querySelector('.lh-sc').getBoundingClientRect().top; return [...P.querySelectorAll('.cut')].map(e => { const r = e.getBoundingClientRect(); return [Math.round((r.top + 1 - t) / W.lh * 100) / 100, Math.round(r.height), Math.round(r.width / W.cw), Math.round((r.left - P.getBoundingClientRect().left) / W.cw)]; }); }"""
+    def marks(q=None): return pg.evaluate(MARKS, q)
+    check('it stands at that place, a red mark between the rows', txt(pg, 'lhMsg') == 'оплата 2' and marks() == [[CUT, 2, 6, 2]] and abs(pg.evaluate('lhs.w[1].at') - CUT) <= 1, (marks(), CUT)); check('no mark in «было»: there the line itself is red', marks('old') == [] and over(pg, 'old', 'all') == [PAY[CUT].strip()], marks('old'))
+    c = pg.evaluate("(() => { const e = document.querySelector('.lh-pn.new .cut'); return e && getComputedStyle(e).backgroundColor.match(/[\\d.]+/g).map(Number); })()"); check('the mark is red', bool(c) and red(c) and c[3] >= .8, c)
+    def show(ans, n=0):                                                       # the same window on another answer of the server, its first lines selected
+        pg.evaluate("a => { __fake.linehistat = () => a; lhs.got.clear(); lhs.drawn = null; const c = lhs.L[lhs.i]; c.n = [1, 1]; c.o = [1, 1]; }", ans); pg.mouse.move(760, 30); pg.evaluate("lhGet(lhs.i).then(t => lhDraw(t, true))"); time.sleep(.15)
+        if n: pg.evaluate("n => lhRoll(n * lhs.w[lhs.w.length - 1].lh)", n); time.sleep(.1); still_(pg)
+    show(commit(went(1), 20, went(2), 20, ('~', 'call(one, two);', 'call(one, three);'), went(1), ('+', 'let fresh = made;'), 30, went(3)), 30); got = marks()
+    check('a mark at a removal at the start, in the middle, on the edge of a block, in a mixed stretch and at the end', [m[0] for m in got] == [0, 20, 41, 72], got)
+    show(commit(40, went(1), 10), 20); check('on the edge of two blocks: one mark', [m[0] for m in marks()] == [40], marks())
+    a = commit(5, ('~', 'call(one, two);', 'call(one, three);'), 5); show(a); check('a changed line has no mark of a removal', marks() == [], marks()); a = commit(5, ('~', 'call(one);', '  call(one);'), 5); a['h'] = []; show(a); check('nor has one with other spaces alone', marks() == [] and over(pg, 'new', 'soft') == ['call(one);'], marks())
+    for name, o, n, side in (('became empty', 'call(one);', '', 'new'), ('was empty', '', 'call(one);', 'old')):
+        show(commit(3, ('~', o, n), 5)); v = pg.evaluate("s => [...document.querySelectorAll('.lh-pn.' + s + ' .lh-bk i')].map(e => [e.className, Math.round((e.offsetWidth - 4) / lhs.w[s === 'old' ? 0 : 1].cw), e.offsetLeft])", side); w = ground(pg, side, 'row'); check(f'a changed line that {name}: a short amber mark', v == [['row', 2, -2]] and marked(w, amber), (v, w))
+    show(commit(20, went(2), 20), 20); new = commit(20, went(2), 20)['new'].split('\n'); v = pg.evaluate("""() => { const P = lhs.w[1], c = P.sc.getBoundingClientRect(), t = document.createTreeWalker(P.code, 4), out = []; let n, r = 0; while ((n = t.nextNode())) for (let i = 0; i < n.length; i++) if (n.data[i] === '\\n') r++; else if (!i || n.data[i - 1] === '\\n') { const q = document.createRange(); q.setStart(n, i); q.setEnd(n, i + 1); const b = q.getBoundingClientRect(); out.push(Math.round(((b.top + b.bottom) / 2 - c.top) / P.lh - .5 - r)); } return out; }""")
+    check('the rows stand where they stood', len(v) > 30 and set(v) == {0}, v[:50]); got = drag(pg, 'new', 19); check('a selection over the place of a removal is the lines themselves', got == '\n'.join(new[19:21]), repr(got)); pg.evaluate('getSelection().removeAllRanges()')
+    show(commit(('-', 'first();'), 10, ('+', *['let fresh = made;'] * 50), 10, ('~', 'call(one, two);', 'call(one, three);'), went(2), 10)); M = "([old, r]) => { const S = lhs.w[0].S, m = lhMate(S, old, r), q = {}; if ('row' in m) q.row = m.row; else q.at = m.at; if (m.cut) q.cut = [m.cut.at, m.cut.o, m.cut.n]; return q; }"
+    want = [(False, 0, {'row': 1}), (False, 12, {'at': 11}), (False, 59, {'at': 11}), (False, 65, {'row': 16}), (True, 16, {'row': 65}), (False, 70, {'row': 21}), (True, 0, {'at': 0, 'cut': [0, 0, 1]}), (True, 21, {'row': 70}), (True, 23, {'at': 71, 'cut': [71, 22, 2]}), (True, 33, {'row': 80}), (False, 80, {'row': 33})]; got = [pg.evaluate("typeof lhMate === 'function'") and pg.evaluate(M, [o, r]) for o, r, _ in want]; check('the place of a line on the other side', got == [w for *_, w in want], got)
+    # ---
+    key(pg, 'Escape'); closed(pg); check('no errors with the removals', not pg.errs, pg.errs)
 done('line_hist')

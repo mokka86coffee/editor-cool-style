@@ -14,6 +14,7 @@
 #lh .lh-code span { display: inline; transform: none; font-weight: 400; letter-spacing: 0; text-shadow: none !important; } .lh-code::selection, .lh-code ::selection, #lhHash::selection { background: rgba(79,209,197,.28); }
 .lh-bk { position: absolute; left: 0; top: 0; pointer-events: none; } .lh-bk i { position: absolute; border-radius: 3px; --c: var(--lh-chg); background: rgba(var(--c), var(--lh-ground)); box-shadow: inset 0 -1.5px 0 rgba(var(--c), var(--lh-line)); }
 .lh-bk .all { --c: var(--lh-add); } .lh-pn.old .lh-bk .all { --c: var(--lh-del); } .lh-bk .soft { background: rgba(var(--lh-sp), var(--lh-soft)); box-shadow: none; }
+.lh-bk .cut { height: 2px; border-radius: 1px; background: rgba(var(--lh-del), var(--lh-line)); box-shadow: none; }   /* in «стало», between two rows: lines went from here */
 .lh-tg { position: absolute; font: 500 13px/18px var(--caps); white-space: nowrap; pointer-events: none; transition: color .5s, opacity .5s; } .lh-tg.now { pointer-events: auto; cursor: var(--mcp); } .lh-tg i { font-style: normal; font-weight: 400; margin-left: 10px; opacity: .62; }
 .lh-tg.was { color: #8fa1a7; } .lh-tg.now { color: #dce5e6; } .lh-f .lh-tg.was { color: #eef3f3; } .lh-f .lh-tg.now { color: #8fa1a7; opacity: .5; }
 .lh-say { position: absolute; font: 400 13px/20px var(--caps); color: #7d9197; }
