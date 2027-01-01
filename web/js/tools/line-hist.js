@@ -2,7 +2,7 @@
 // ---- the history of the selected lines, Alt+H (#lh, css/tools/line-hist.css): over the whole page, on a dark ground with smoke (line-smoke.js), two windows with the
 // whole file of one commit, every change of it marked: «стало» large and sharp, «было» small and out of focus till the pointer is on it. At the bottom the counter, the title, the author, the hash.
 // ← older, → newer, Home the newest, End the oldest, ↑ ↓ and the wheel move the code, the wheel sideways or with Shift moves it sideways, − and + its size; Esc, Alt+H or a press on an empty place close.
-// The commits come from `linehist`, the two texts of one from `linehistat` (linehist.go). The scene under it sleeps: lhOn (stage.js), html.lh-open (base.css).
+// At the left edge the thread with every change of the file (line-map.js). The commits come from `linehist`, the two texts of one from `linehistat` (linehist.go). The scene under it sleeps: lhOn (stage.js), html.lh-open (base.css).
 // Closed: no frame, no timer. Open and left alone: only the frames of the smoke ----
 const lhs = { L: [], i: 0, n: 0, seq: 0, got: new Map(), want: 0, ly: null, gone: null, w: [], sy: 0, to: 0, sx: 0, tx: 0, roll: 0, at: 0, kz: .6, cw: 0, box: [], drawn: null, tHide: 0, tGone: 0, tCap: 0, tList: 0, tHash: 0, tSize: 0, px: -1, py: -1, eye: null, el: null, tEye: 0 };
 // L: the commits, 0 the newest; i: the one asked for; n: how many; seq: the opening under way; got: i → the promise of its texts; want: the frame that will draw i; ly, gone: the layer on the screen and
@@ -68,7 +68,7 @@ function lhClose() {
   lhs.seq++; if (!lhOn) return;
   lhOn = false; const el = $('lh'); el.classList.remove('on'); document.documentElement.classList.remove('lh-open'); removeEventListener('resize', lhSized);
   lhEyeOff(); lhs.px = -1; for (const t of ['tGone', 'tCap', 'tList', 'tHash', 'tSize']) { clearTimeout(lhs[t]); lhs[t] = 0; }
-  cancelAnimationFrame(lhs.want); cancelAnimationFrame(lhs.roll); lhs.want = lhs.roll = 0; lhList(false); getSelection().removeAllRanges();
+  cancelAnimationFrame(lhs.want); cancelAnimationFrame(lhs.roll); lhs.want = lhs.roll = 0; lhMapStop(); lhList(false); getSelection().removeAllRanges();
   if (lhSmokeOn()) lhSmoke.close();
   lhs.tHide = setTimeout(() => { lhs.tHide = 0; el.hidden = true; $('lhStage').textContent = ''; $('lhRows').textContent = ''; lhs.ly = lhs.gone = lhs.drawn = lhs.el = null; lhs.w = []; }, still ? 0 : 500);
   if (slabOn) $('sb').focus({ preventScroll: true }); else if (cur) ta.focus({ preventScroll: true });
@@ -190,7 +190,7 @@ const lhHunks = L => (L || []).map(([a, na, b, nb]) => ({ a: na ? a - 1 : a, na,
 function lhSides(t, c) {                                                                     // both texts of the commit and the row each window stands at; null: too much is changed
   const N = lhLines(t.new || ''), born = typeof t.old !== 'string', O = born ? [] : lhLines(t.old), H = born ? [] : lhHunks(t.h), soft = born ? [] : lhHunks(t.hs), all = k => soft.reduce((q, h) => q + h[k], 0);   // the most is counted with the spaces: a file formatted anew is too much too
   if (Math.max(all('na'), all('nb'), born ? N.length : 0) > LH_MAX) return null;
-  const n0 = c.n[0] - 1, n1 = n0 + c.n[1], o0 = c.o[0] - 1, o1 = o0 + c.o[1], S = { O, N, H, soft, n0, n1, pairs: new Map() }; let no = Math.max(0, n0), oo = Math.max(0, o0);   // n0…n1, o0…o1: the lines followed, on each side
+  const n0 = c.n[0] - 1, n1 = n0 + c.n[1], o0 = c.o[0] - 1, o1 = o0 + c.o[1], S = { O, N, H, soft, n0, n1, o0, o1, map: null, pairs: new Map() }; let no = Math.max(0, n0), oo = Math.max(0, o0);   // n0…n1, o0…o1: the lines followed, on each side; map: the rows of the thread (line-map.js)
   find: for (const h of [...H, ...soft]) {                                                   // the first changed line of those followed; a side without it stands at the line above
     if (!(h.b < n1 && h.b + h.nb > n0 || h.a < o1 && h.a + h.na > o0)) continue; let po = h.a, pn = h.b;
     for (const p of lhPaired(S, h)) {
@@ -282,11 +282,11 @@ function lhDraw(t, now) {                                                       
   e.className = 'lh-ly' + (now ? '' : ' lh-in'); lhs.w = []; lhs.sy = lhs.to = lhs.sx = lhs.tx = 0; lhs.box = [...(S && S.o ? [ox, oy, ox + qw, oy + oh] : [0, -900, 1, -899]), LH_X, ny, LH_X + pw, ny + nh];   // for the smoke, dimmer under the windows; no «было»: a place off the page
   if (say) { const q = document.createElement('div'); q.className = 'lh-say'; q.textContent = say; q.style.cssText = `left:${LH_X}px;top:${ny + Math.round(nh * .44) - 10}px`; e.append(q); }
   else {
-    if (S.o) { const P = lhWin(e, 'old', ox, oy, qw, oh, S, S.o, f1); P.onmouseenter = () => e.classList.add('lh-f'); P.onmouseleave = () => e.classList.remove('lh-f'); lhTag(e, 'was', 'было', lhs.L[lhs.i + 1], ox, oy - 14); }
+    if (S.o) { const P = lhWin(e, 'old', ox, oy, qw, oh, S, S.o, f1); P.onmouseenter = () => { e.classList.add('lh-f'); lhMapDraw(); }; P.onmouseleave = () => { e.classList.remove('lh-f'); lhMapDraw(); }; lhTag(e, 'was', 'было', lhs.L[lhs.i + 1], ox, oy - 14); }
     lhWin(e, 'new', LH_X, ny, pw, nh, S, S.n, f2); const P = lhs.w[lhs.w.length - 1], x = P.mx ? lhFirst(S) * P.cw : 0; if (x >= pw) lhs.sx = lhs.tx = Math.min(P.mx, x - LH_LEAD);   // a change past the right edge is brought into the window
   }
   lhTag(e, 'now', 'стало', lhs.L[lhs.i], LH_X, ny - 14).onclick = () => { for (const P of lhs.w) P.dt = 0; lhRoll(-lhs.to); };           // back to the lines followed
-  lhSlide(); stage.append(e); lhs.ly = e; if (!now) { void e.offsetWidth; e.classList.remove('lh-in'); }
+  lhSlide(); stage.append(e); lhs.ly = e; lhMapShow(S); if (!now) { void e.offsetWidth; e.classList.remove('lh-in'); }
 }
 // the row a window stands at is at .44 of its height; both go by the same number of lines: the scroll is counted in the px of «стало», the last of lhs.w; what a window has gone by itself (d) is added. Sideways both go by the same px, each no further than the end of its longest line
 function lhTop(P) { return P.h * .44 - (P.at + .5 + P.d) * P.lh - lhs.sy / lhs.w[lhs.w.length - 1].lh * P.lh; }   // where row 0 of a window is, px from its top
@@ -298,13 +298,13 @@ function lhRoll(v, x = 0) {                                                     
 }
 function lhRollGo() {                                                                        // what is shown under the pointer goes at the start of a movement and comes back once, at its end
   if (lhs.roll || lhs.to === lhs.sy && lhs.tx === lhs.sx && lhs.w.every(P => P.d === P.dt)) return; lhEyeOff(true);
-  if (still) { lhs.sy = lhs.to; lhs.sx = lhs.tx; for (const P of lhs.w) P.d = P.dt; lhSlide(); return lhEye(true); }
+  if (still) { lhs.sy = lhs.to; lhs.sx = lhs.tx; for (const P of lhs.w) P.d = P.dt; lhSlide(); lhMapDraw(); return lhEye(true); }
   lhs.at = performance.now(); lhs.roll = requestAnimationFrame(lhRollOn);
 }
 function lhRollOn(now) {
   const dt = lhClamp(1, 60, now - lhs.at), k = 1 - Math.exp(-dt / 70); lhs.at = now; lhs.sy += (lhs.to - lhs.sy) * k; if (Math.abs(lhs.to - lhs.sy) < .2) lhs.sy = lhs.to; lhs.sx += (lhs.tx - lhs.sx) * k; if (Math.abs(lhs.tx - lhs.sx) < .2) lhs.sx = lhs.tx;
   for (const P of lhs.w) { P.d += (P.dt - P.d) * k; if (Math.abs(P.dt - P.d) * P.lh < .2) P.d = P.dt; }
-  lhSlide(); lhs.roll = lhs.sy !== lhs.to || lhs.sx !== lhs.tx || lhs.w.some(P => P.d !== P.dt) ? requestAnimationFrame(lhRollOn) : 0; if (!lhs.roll) lhEye(true);
+  lhSlide(); lhMapDraw(); lhs.roll = lhs.sy !== lhs.to || lhs.sx !== lhs.tx || lhs.w.some(P => P.d !== P.dt) ? requestAnimationFrame(lhRollOn) : 0; if (!lhs.roll) lhEye(true);
 }
 
 // ---- the line under the pointer: the same place in the other window, its line with two above and two below, is shown sharp by a layer over that window (.lh-eye), and the same rows are cut out of the blurred code
@@ -376,7 +376,7 @@ $('lhHash').addEventListener('click', () => {                                   
   if (!lhOn || getSelection().toString() || !navigator.clipboard) return; const h = lhs.L[lhs.i].hash;
   navigator.clipboard.writeText(h).then(() => { if (!lhOn || lhs.L[lhs.i].hash !== h) return; $('lhHash').textContent = 'скопировано'; clearTimeout(lhs.tHash); lhs.tHash = setTimeout(lhHash, 900); }, () => {});
 });
-$('lh').addEventListener('mousedown', e => { if (lhOn && !e.target.closest('.lh-pn, .lh-tg, #lhLst, #lhCap')) { e.preventDefault(); lhClose(); } });   // a press on an empty place; the focus goes to the code, the press must not take it away
+$('lh').addEventListener('mousedown', e => { if (!lhOn || e.target.closest('.lh-pn, .lh-tg, #lhLst, #lhCap')) return; e.preventDefault(); if (!e.target.closest('#lhMap')) lhClose(); });   // a press on an empty place, not on the thread (line-map.js); the focus goes to the code, the press must not take it away
 $('lh').addEventListener('wheel', e => {                                                     // along the larger axis; Shift turns the wheel sideways, where the system has not done it
   if (!lhOn || e.ctrlKey || e.target.closest('#lhRows')) return; const u = e.deltaMode ? 30 : 1, turn = e.shiftKey && !e.deltaX, x = turn ? e.deltaY : e.deltaX, y = turn ? 0 : e.deltaY;
   if (Math.abs(x) > Math.abs(y)) { e.preventDefault(); lhRoll(0, x * u); } else lhRoll(y * u);   // held: a swipe sideways is «back» to the browser
