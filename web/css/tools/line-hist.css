@@ -13,8 +13,13 @@
 [data-syn="1"] .lh-code { color: #9aaeb8; } [data-syn="2"] .lh-code { color: #a9b9c6; } html.syn-deep .lh-code { color: var(--sx); }   /* the plain text of each palette, as in #hl; the words are in code.css and syntax.css */
 #lh .lh-code span { display: inline; transform: none; font-weight: 400; letter-spacing: 0; text-shadow: none !important; } .lh-code::selection, .lh-code ::selection, #lhHash::selection { background: rgba(79,209,197,.28); }
 .lh-bk { position: absolute; left: 0; top: 0; pointer-events: none; } .lh-bk i { position: absolute; border-radius: 3px; --c: var(--lh-chg); background: rgba(var(--c), var(--lh-ground)); box-shadow: inset 0 -1.5px 0 rgba(var(--c), var(--lh-line)); }
-.lh-bk .all { --c: var(--lh-add); } .lh-pn.old .lh-bk .all { --c: var(--lh-del); } .lh-bk .soft { background: rgba(var(--lh-sp), var(--lh-soft)); box-shadow: none; }
+.lh-bk .all { --c: var(--lh-add); } :is(.lh-pn, .lh-pt).old .lh-bk .all { --c: var(--lh-del); } .lh-bk .soft { background: rgba(var(--lh-sp), var(--lh-soft)); box-shadow: none; }
 .lh-bk .cut { height: 2px; border-radius: 1px; background: rgba(var(--lh-del), var(--lh-line)); box-shadow: none; }   /* in «стало», between two rows: lines went from here */
+/* the place of the line under the pointer in the other window: a sharp copy of its rows over that window, and the same rows cut out of the blurred one, by a second band of its mask (the mask comes after the blur: the rows beside do not run into the gap) */
+@property --e0 { syntax: '<length>'; inherits: false; initial-value: 0px; } @property --e1 { syntax: '<length>'; inherits: false; initial-value: 0px; }   /* not inherited: a new place must not count the styles of every word of the window again */
+.lh-pn.lh-hole { -webkit-mask: linear-gradient(transparent, #000 17%, #000 83%, transparent), linear-gradient(#000 var(--e0), transparent var(--e0), transparent var(--e1), #000 var(--e1)); -webkit-mask-composite: source-in; mask: linear-gradient(transparent, #000 17%, #000 83%, transparent), linear-gradient(#000 var(--e0), transparent var(--e0), transparent var(--e1), #000 var(--e1)); mask-composite: intersect; }
+.lh-eye { position: absolute; overflow: hidden; overflow: clip; contain: strict; pointer-events: none; opacity: 0; transition: opacity .3s; } .lh-eye.lh-on { opacity: 1; transition: none; animation: lh-eye .18s; } @keyframes lh-eye { from { opacity: 0; } }
+.lh-pt { position: absolute; left: 0; width: 100%; opacity: .8; } .lh-pt.lh-me { opacity: 1; } .lh-eye .lh-code { user-select: none; -webkit-user-select: none; }
 .lh-tg { position: absolute; font: 500 13px/18px var(--caps); white-space: nowrap; pointer-events: none; transition: color .5s, opacity .5s; } .lh-tg.now { pointer-events: auto; cursor: var(--mcp); } .lh-tg i { font-style: normal; font-weight: 400; margin-left: 10px; opacity: .62; }
 .lh-tg.was { color: #8fa1a7; } .lh-tg.now { color: #dce5e6; } .lh-f .lh-tg.was { color: #eef3f3; } .lh-f .lh-tg.now { color: #8fa1a7; opacity: .5; }
 .lh-say { position: absolute; font: 400 13px/20px var(--caps); color: #7d9197; }
@@ -39,4 +44,4 @@ html[data-light]:not(.syn-deep) #lh .p { color: var(--sz); }
 #lhLst.lh-open #lhRows { opacity: 1; transform: none; max-height: var(--mh); overflow-y: auto; scrollbar-width: none; transition: opacity .32s, transform .42s cubic-bezier(.2,.7,.2,1); }
 #lhRows div { font: 400 13px/27px var(--caps); color: #7f9197; max-width: calc(100vw - 170px); overflow: hidden; text-overflow: ellipsis; cursor: var(--mcp); white-space: nowrap; transition: color .22s; } #lhRows div:hover { color: #fff; } #lhRows div.y { color: #f0ede6; }
 #lhRows small { display: inline-block; width: 66px; font-size: 12.5px; color: #6f8389; }
-@media (prefers-reduced-motion: reduce) { #lh, #lh * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { #lh, #lh * { transition: none !important; animation: none !important; } }

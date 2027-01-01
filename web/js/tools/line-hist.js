@@ -4,10 +4,11 @@
 // ← older, → newer, Home the newest, End the oldest, ↑ ↓ and the wheel move the code, the wheel sideways or with Shift moves it sideways, − and + its size; Esc, Alt+H or a press on an empty place close.
 // The commits come from `linehist`, the two texts of one from `linehistat` (linehist.go). The scene under it sleeps: lhOn (stage.js), html.lh-open (base.css).
 // Closed: no frame, no timer. Open and left alone: only the frames of the smoke ----
-const lhs = { L: [], i: 0, n: 0, seq: 0, got: new Map(), want: 0, ly: null, gone: null, w: [], sy: 0, to: 0, sx: 0, tx: 0, roll: 0, at: 0, kz: .6, cw: 0, box: [], drawn: null, tHide: 0, tGone: 0, tCap: 0, tList: 0, tHash: 0, tSize: 0 };
+const lhs = { L: [], i: 0, n: 0, seq: 0, got: new Map(), want: 0, ly: null, gone: null, w: [], sy: 0, to: 0, sx: 0, tx: 0, roll: 0, at: 0, kz: .6, cw: 0, box: [], drawn: null, tHide: 0, tGone: 0, tCap: 0, tList: 0, tHash: 0, tSize: 0, px: -1, py: -1, eye: null, el: null, tEye: 0 };
 // L: the commits, 0 the newest; i: the one asked for; n: how many; seq: the opening under way; got: i → the promise of its texts; want: the frame that will draw i; ly, gone: the layer on the screen and
 // the one leaving; w: its windows (lhWin); sy → to: the scroll; sx → tx: the scroll sideways, px; roll, at: its frame and the time of the last one; kz: the size of the code; cw: the width of a sign, in sizes of the letter; drawn: what the layer was made of; t…: timers
-const LH_X = 104, LH_RIGHT = 96, LH_BLOCK = 40, LH_SPARE = 20, LH_STEP = 46, LH_LEAD = 80, LH_MAX = 2000, LH_PICK = 3000, LH_PAIR = 400, LH_LONG = 2000;   // the left edge of «стало», the right margin of «было»; rows in a block on the page, spare rows each way; ↑ ↓ in px; the px left before a changed word that is brought into the window; the most lines a commit may change in the file to be shown; the most lines selected (the server takes no more); the largest stretch (old × new lines) whose lines are matched by likeness; a line longer than this is not compared by words
+// px, py: the pointer over the windows, −1: none; eye: the place shown sharp in the other window; el: its layer; tEye: the pause before that window moves
+const LH_X = 104, LH_RIGHT = 96, LH_BLOCK = 40, LH_SPARE = 20, LH_STEP = 46, LH_LEAD = 80, LH_MAX = 2000, LH_PICK = 3000, LH_PAIR = 400, LH_LONG = 2000, LH_EYE = 120, LH_REDS = 12;   // the left edge of «стало», the right margin of «было»; rows in a block on the page, spare rows each way; ↑ ↓ in px; the px left before a changed word that is brought into the window; the most lines a commit may change in the file to be shown; the most lines selected (the server takes no more); the largest stretch (old × new lines) whose lines are matched by likeness; a line longer than this is not compared by words; the pause of the pointer, ms, before the other window moves; the most removed lines shown at once
 const LH_MON = 'января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split(' '), LH_MON3 = 'янв фев мар апр мая июн июл авг сен окт ноя дек'.split(' ');
 const LH_NONE = 'эти строки ещё не в коммите', LH_MANY = 'слишком много строк: больше ' + LH_PICK, LH_CHANGED = `слишком много изменений: больше ${LH_MAX} строк`, LH_EMPTY = 'у этих строк нет истории', LH_BIG = 'файл слишком большой или не текст';
 const LH_ERR = { 'no git in this folder': 'у этой папки нет git', 'too many lines': LH_MANY, 'no history': LH_EMPTY, 'the file has no history': LH_EMPTY, 'no such lines in the last commit': LH_NONE, 'file is too large': LH_BIG, 'not a text file': LH_BIG, 'the file is too large or not text': LH_BIG };
@@ -66,10 +67,10 @@ function lhShowAll(t) {
 function lhClose() {
   lhs.seq++; if (!lhOn) return;
   lhOn = false; const el = $('lh'); el.classList.remove('on'); document.documentElement.classList.remove('lh-open'); removeEventListener('resize', lhSized);
-  for (const t of ['tGone', 'tCap', 'tList', 'tHash', 'tSize']) { clearTimeout(lhs[t]); lhs[t] = 0; }
+  lhEyeOff(); lhs.px = -1; for (const t of ['tGone', 'tCap', 'tList', 'tHash', 'tSize']) { clearTimeout(lhs[t]); lhs[t] = 0; }
   cancelAnimationFrame(lhs.want); cancelAnimationFrame(lhs.roll); lhs.want = lhs.roll = 0; lhList(false); getSelection().removeAllRanges();
   if (lhSmokeOn()) lhSmoke.close();
-  lhs.tHide = setTimeout(() => { lhs.tHide = 0; el.hidden = true; $('lhStage').textContent = ''; $('lhRows').textContent = ''; lhs.ly = lhs.gone = lhs.drawn = null; lhs.w = []; }, still ? 0 : 500);
+  lhs.tHide = setTimeout(() => { lhs.tHide = 0; el.hidden = true; $('lhStage').textContent = ''; $('lhRows').textContent = ''; lhs.ly = lhs.gone = lhs.drawn = lhs.el = null; lhs.w = []; }, still ? 0 : 500);
   if (slabOn) $('sb').focus({ preventScroll: true }); else if (cur) ta.focus({ preventScroll: true });
   lhSleep();
 }
@@ -181,7 +182,7 @@ function lhMarks(S, old, from, to) {                                            
 function lhWin(e, cls, x, y, w, h, S, side, fz) {
   const el = document.createElement('div'), px = Math.round(fz * 1.68); el.className = 'lh-pn ' + cls; el.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
   el.innerHTML = `<div class="lh-sc" style="font-size:${fz}px;line-height:${px}px"><div class="lh-bk" aria-hidden="true"></div><div class="lh-code"></div></div>`;
-  const sc = el.firstChild; lhs.w.push({ S, side, old: cls === 'old', sc, bk: sc.firstChild, code: sc.lastChild, at: side.at, n: side.L.length, lh: px, cw: fz * lhs.cw, h, mx: Math.max(0, Math.ceil(side.wide * fz * lhs.cw) + 8 - w), a: 0, b: 0 }); e.append(el); return el;   // at: the row it stands at; n: rows; lh, cw: the height of a row, the width of a sign; mx: how far it goes sideways; a…b: the blocks on the page
+  const sc = el.firstChild; lhs.w.push({ S, side, old: cls === 'old', el, x, y, w, fz, d: 0, dt: 0, sc, bk: sc.firstChild, code: sc.lastChild, at: side.at, n: side.L.length, lh: px, cw: fz * lhs.cw, h, mx: Math.max(0, Math.ceil(side.wide * fz * lhs.cw) + 8 - w), a: 0, b: 0 }); e.append(el); return el;   // at: the row it stands at; n: rows; lh, cw: the height of a row, the width of a sign; mx: how far it goes sideways; a…b: the blocks on the page; x, y, w, h: its place; d → dt: how many rows it has gone by itself, to the place under the pointer
 }
 function lhRun(P, old, from, to, z = 0, marks = lhMarks(P.S, old, from, to), cuts = old ? [] : lhCuts(P.S, from, to)) {   // rows from…to of one side in the letters of window P: the text and the grounds under it, as HTML; z: the row the grounds are counted from
   const { L, st, lg } = old ? P.S.o : P.S.n; let text = '', bk = '';
@@ -208,7 +209,7 @@ function lhFill(P, y) {                                                         
 }
 function lhTag(e, cls, name, c, x, y) { const q = document.createElement('div'); q.className = 'lh-tg ' + cls; q.innerHTML = name + (c ? `<i>${lhDay(c)}</i>` : ''); q.style.cssText = `left:${x}px;top:${y}px`; e.append(q); return q; }
 function lhDraw(t, now) {                                                                    // now: nothing leaves, the layer stands at once (opening, another size)
-  const W = innerWidth, H = innerHeight, e = document.createElement('div'), stage = $('lhStage'); lhs.drawn = t; clearTimeout(lhs.tGone); lhs.tGone = 0; getSelection().removeAllRanges();
+  const W = innerWidth, H = innerHeight, e = document.createElement('div'), stage = $('lhStage'); lhs.drawn = t; lhEyeOff(); lhs.el = null; lhs.px = -1; clearTimeout(lhs.tGone); lhs.tGone = 0; getSelection().removeAllRanges();
   if (lhs.gone) { lhs.gone.remove(); lhs.gone = null; }                                         // one leaving layer at most, however long ← is held
   if (lhs.ly && now) lhs.ly.remove(); else if (lhs.ly) { lhs.gone = lhs.ly; lhs.gone.classList.add('lh-out'); lhs.tGone = setTimeout(() => { lhs.tGone = 0; lhs.gone.remove(); lhs.gone = null; }, 620); }
   if (!lhs.cw) { const q = document.createElement('div'); q.className = 'lh-code'; q.style.cssText = 'visibility:hidden;min-width:0;font-size:100px'; q.textContent = 'M'.repeat(10); stage.append(q); lhs.cw = q.offsetWidth / 1000 || .6; q.remove(); }
@@ -221,19 +222,59 @@ function lhDraw(t, now) {                                                       
     if (S.o) { const P = lhWin(e, 'old', ox, oy, qw, oh, S, S.o, f1); P.onmouseenter = () => e.classList.add('lh-f'); P.onmouseleave = () => e.classList.remove('lh-f'); lhTag(e, 'was', 'было', lhs.L[lhs.i + 1], ox, oy - 14); }
     lhWin(e, 'new', LH_X, ny, pw, nh, S, S.n, f2); const P = lhs.w[lhs.w.length - 1], x = P.mx ? lhFirst(S) * P.cw : 0; if (x >= pw) lhs.sx = lhs.tx = Math.min(P.mx, x - LH_LEAD);   // a change past the right edge is brought into the window
   }
-  lhTag(e, 'now', 'стало', lhs.L[lhs.i], LH_X, ny - 14).onclick = () => lhRoll(-lhs.to);            // back to the lines followed
+  lhTag(e, 'now', 'стало', lhs.L[lhs.i], LH_X, ny - 14).onclick = () => { for (const P of lhs.w) P.dt = 0; lhRoll(-lhs.to); };           // back to the lines followed
   lhSlide(); stage.append(e); lhs.ly = e; if (!now) { void e.offsetWidth; e.classList.remove('lh-in'); }
 }
-// the row a window stands at is at .44 of its height; both go by the same number of lines: the scroll is counted in the px of «стало», the last of lhs.w. Sideways both go by the same px, each no further than the end of its longest line
-function lhSlide() { for (const P of lhs.w) { const y = P.h * .44 - (P.at + .5) * P.lh - lhs.sy / lhs.w[lhs.w.length - 1].lh * P.lh; lhFill(P, y); P.sc.style.transform = `translate(${-Math.min(lhs.sx, P.mx).toFixed(2)}px, ${y.toFixed(2)}px)`; } }
+// the row a window stands at is at .44 of its height; both go by the same number of lines: the scroll is counted in the px of «стало», the last of lhs.w; what a window has gone by itself (d) is added. Sideways both go by the same px, each no further than the end of its longest line
+function lhTop(P) { return P.h * .44 - (P.at + .5 + P.d) * P.lh - lhs.sy / lhs.w[lhs.w.length - 1].lh * P.lh; }   // where row 0 of a window is, px from its top
+function lhMove(P, y) { return `translate(${-Math.min(lhs.sx, P.mx).toFixed(2)}px, ${y.toFixed(2)}px)`; }
+function lhSlide() { for (const P of lhs.w) { const y = lhTop(P); lhFill(P, y); P.sc.style.transform = lhMove(P, y); } }
 function lhRoll(v, x = 0) {                                                                  // down and sideways, as far as the longer one goes
-  if (!lhs.w.length) return; const px = lhs.w[lhs.w.length - 1].lh; let up = 0, dn = 0, mx = 0; for (const P of lhs.w) { mx = Math.max(mx, P.mx); up = Math.min(up, -P.at); dn = Math.max(dn, P.n - 1 - P.at); }
-  lhs.to = lhClamp(up * px, dn * px, lhs.to + v); lhs.tx = lhClamp(0, mx, lhs.tx + x); if (still) { lhs.sy = lhs.to; lhs.sx = lhs.tx; return lhSlide(); }
-  if (!lhs.roll && (lhs.to !== lhs.sy || lhs.tx !== lhs.sx)) { lhs.at = performance.now(); lhs.roll = requestAnimationFrame(lhRollOn); }
+  if (!lhs.w.length) return; const px = lhs.w[lhs.w.length - 1].lh; let up = 0, dn = 0, mx = 0; for (const P of lhs.w) { mx = Math.max(mx, P.mx); up = Math.min(up, -P.at - P.dt); dn = Math.max(dn, P.n - 1 - P.at - P.dt); }
+  lhs.to = lhClamp(up * px, dn * px, lhs.to + v); lhs.tx = lhClamp(0, mx, lhs.tx + x); lhRollGo();
+}
+function lhRollGo() {                                                                        // what is shown under the pointer goes at the start of a movement and comes back once, at its end
+  if (lhs.roll || lhs.to === lhs.sy && lhs.tx === lhs.sx && lhs.w.every(P => P.d === P.dt)) return; lhEyeOff(true);
+  if (still) { lhs.sy = lhs.to; lhs.sx = lhs.tx; for (const P of lhs.w) P.d = P.dt; lhSlide(); return lhEye(true); }
+  lhs.at = performance.now(); lhs.roll = requestAnimationFrame(lhRollOn);
 }
 function lhRollOn(now) {
   const dt = lhClamp(1, 60, now - lhs.at), k = 1 - Math.exp(-dt / 70); lhs.at = now; lhs.sy += (lhs.to - lhs.sy) * k; if (Math.abs(lhs.to - lhs.sy) < .2) lhs.sy = lhs.to; lhs.sx += (lhs.tx - lhs.sx) * k; if (Math.abs(lhs.tx - lhs.sx) < .2) lhs.sx = lhs.tx;
-  lhSlide(); lhs.roll = lhs.sy !== lhs.to || lhs.sx !== lhs.tx ? requestAnimationFrame(lhRollOn) : 0;
+  for (const P of lhs.w) { P.d += (P.dt - P.d) * k; if (Math.abs(P.dt - P.d) * P.lh < .2) P.d = P.dt; }
+  lhSlide(); lhs.roll = lhs.sy !== lhs.to || lhs.sx !== lhs.tx || lhs.w.some(P => P.d !== P.dt) ? requestAnimationFrame(lhRollOn) : 0; if (!lhs.roll) lhEye(true);
+}
+
+// ---- the line under the pointer: the same place in the other window, its line with two above and two below, is shown sharp by a layer over that window (.lh-eye), and the same rows are cut out of the blurred code
+// (.lh-hole). Nothing moves while the pointer goes over the lines; when it has stood for LH_EYE, the other window comes to a place out of its sight. The window under the pointer never moves
+const lhMost = P => Math.min(LH_REDS, Math.max(4, Math.floor(P.h / P.lh * .66) - 4));         // how many removed lines go into a window at once
+function lhAim() {                                                                           // the place in the other window, Q: its rows a…b, none for a line that has no pair there; cut: the removal the line under the pointer is of; null: no line under the pointer
+  const { px, py, w } = lhs; if (px < 0 || w.length < 2) return null; const P = w.find(q => px >= q.x && px < q.x + q.w && py >= q.y && py < q.y + q.h); if (!P) return null;
+  const S = P.S, Q = w[P.old ? 1 : 0], f = (py - P.y - lhTop(P)) / P.lh, r = Math.floor(f), e = Math.round(f);
+  if (!P.old && Math.abs(f - e) <= .25) { const c = lhCuts(S, e, e + 1).find(q => q.at === e); if (c) return { Q, key: 'gone' + c.o, a: c.o, b: c.o + Math.min(c.n, lhMost(Q)), cut: null }; }   // on the mark of a removal: the lines that went
+  if (r < 0 || r >= P.n) return null; const m = lhMate(S, P.old, r);
+  return m.row >= 0 ? { Q, key: P.old + 'row' + m.row, a: m.row, b: m.row + 1, cut: null } : { Q, key: P.old + 'at' + m.at, a: m.at, b: m.at, cut: m.cut };
+}
+function lhPart(Q, old, a, b, cls = '') { const [x, y] = lhRun(Q, old, a, b, a); return `<div class="lh-pt ${old ? 'old ' : ''}${cls}" style="top:${a * Q.lh}px"><div class="lh-bk">${y}</div><div class="lh-code">${x}</div></div>`; }
+function lhEye(now) {                                                                        // now: after a movement, the pause has been already
+  const g = lhAim(); if (!g) return lhEyeOff(); if (lhs.eye && lhs.eye.key === g.key) return; lhEyeOff();
+  const { Q, a, b } = g, up = g.up = Math.max(0, a - 2), dn = g.dn = Math.min(Q.n, b + 2); let el = lhs.el; lhs.eye = g;
+  if (!el) { el = lhs.el = document.createElement('div'); el.setAttribute('aria-hidden', 'true'); lhs.ly.append(el); }
+  el.className = 'lh-eye lh-on'; el.style.cssText = `left:${Q.x}px;top:${Q.y}px;width:${Q.w}px;height:${Q.h}px`;
+  el.innerHTML = `<div class="lh-sc" style="font-size:${Q.fz}px;line-height:${Q.lh}px;transform:${lhMove(Q, lhTop(Q))}">${lhPart(Q, Q.old, up, a)}${b > a ? lhPart(Q, Q.old, a, b, 'lh-me') : ''}${lhPart(Q, Q.old, b, dn, 'lh-dn')}</div>`;
+  lhHole(g, 0); if (lhGoal(g) !== null) lhs.tEye = setTimeout(lhEyeGo, LH_EYE);
+}
+function lhHole(g, more) { const y = lhTop(g.Q), q = g.Q.el; q.style.setProperty('--e0', (y + g.up * g.Q.lh).toFixed(1) + 'px'); q.style.setProperty('--e1', (y + (g.dn + more) * g.Q.lh).toFixed(1) + 'px'); q.classList.add('lh-hole'); }
+function lhGoal({ Q, up, dn }) {                                                             // how far window Q has to go for the place to be seen; null: it is seen, or Q stands as well as it can. Too high for it: its top at .17
+  const H = Q.h / Q.lh, t = -lhTop(Q) / Q.lh; if (up >= t - .01 && dn <= t + H + .01) return null;
+  const to = Q.d + (up < t || dn - up > H * .66 ? up - H * .17 : dn - H * .83) - t; return Math.abs(to - Q.dt) < .02 ? null : to;
+}
+function lhEyeGo() {                                                                         // the pointer has stood: the window comes; with a selection it stays, the blocks that go would take it along
+  lhs.tEye = 0; const g = lhs.eye; if (!g) return; const to = getSelection().isCollapsed ? lhGoal(g) : null;
+  if (to !== null) { g.Q.dt = to; lhRollGo(); }
+}
+function lhEyeOff(now) {                                                                     // now: at once, the code is about to move; else it fades
+  clearTimeout(lhs.tEye); lhs.tEye = 0; const g = lhs.eye; lhs.eye = null; if (g) { g.Q.el.classList.remove('lh-hole'); lhs.el.classList.remove('lh-on'); }
+  if (now && lhs.el) { lhs.el.remove(); lhs.el = null; }
 }
 function lhPlace() { $('lhRows').style.setProperty('--mh', Math.min(innerHeight * .42, lhs.n * 27) + 'px'); }
 function lhAgain() { if (!lhs.drawn) return; lhDraw(lhs.drawn, true); if (lhSmokeOn()) lhSmoke.go(lhState()); }
@@ -269,3 +310,5 @@ $('lh').addEventListener('wheel', e => {                                        
   if (!lhOn || e.ctrlKey || e.target.closest('#lhRows')) return; const u = e.deltaMode ? 30 : 1, turn = e.shiftKey && !e.deltaX, x = turn ? e.deltaY : e.deltaX, y = turn ? 0 : e.deltaY;
   if (Math.abs(x) > Math.abs(y)) { e.preventDefault(); lhRoll(0, x * u); } else lhRoll(y * u);   // held: a swipe sideways is «back» to the browser
 }, { passive: false });
+$('lhStage').addEventListener('mousemove', e => { if (!lhOn || e.buttons) return; lhs.px = e.target.closest('.lh-tg') ? -1 : e.clientX; lhs.py = e.clientY; if (!lhs.roll) lhEye(); }, { passive: true });   // while the code moves only the place of the pointer is kept
+$('lhStage').addEventListener('mouseleave', () => { if (lhOn) { lhs.px = -1; lhEyeOff(); } });
