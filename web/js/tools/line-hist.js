@@ -228,11 +228,11 @@ function lhFirst(S) {                                                           
   }
   return 0;
 }
-function lhMarks(S, old, from, to) {                                                         // rows from…to of one side: row → true (only came or went), the columns of its changed words ([from, to, 'all']: words that only came or only went), or 'soft' (only the spaces, or only the breaking into lines)
-  const m = new Map(), A = old ? 'a' : 'b', K = old ? 'na' : 'nb', me = old ? 'o' : 'n', over = h => h[A] < to && h[A] + h[K] > from;
+function lhMarks(S, old, from, to) {                                                         // rows from…to of one side: row → true (only came or went), the columns of its changed words ([from, to, 'all']: words that only came or only went), or 'soft' (only the spaces, or only the breaking into lines); flow: the rows of the stretches broken into other lines
+  const m = new Map(), flow = m.flow = new Set(), A = old ? 'a' : 'b', K = old ? 'na' : 'nb', me = old ? 'o' : 'n', over = h => h[A] < to && h[A] + h[K] > from;
   for (const h of S.soft) if (over(h)) for (let r = Math.max(from, h[A]); r < Math.min(to, h[A] + h[K]); r++) if (h.na !== h.nb || S.O[r - h[A] + h.a] !== S.N[r - h[A] + h.b]) m.set(r, 'soft');   // the same text on both sides: only the end of the line is another
   for (const h of S.H) if (over(h)) {
-    const P = lhPaired(S, h); if (P.flow) { for (let r = Math.max(from, h[A]); r < Math.min(to, h[A] + h[K]); r++) m.set(r, P[old ? 'mo' : 'mn'].get(r)); continue; }
+    const P = lhPaired(S, h); if (P.flow) { for (let r = Math.max(from, h[A]); r < Math.min(to, h[A] + h[K]); r++) { m.set(r, P[old ? 'mo' : 'mn'].get(r)); flow.add(r); } continue; }
     for (const p of P) {
       const r = p[me]; if (r < from || r >= to) continue; if (p.o < 0 || p.n < 0) { m.set(r, true); continue; }
       const a = S.O[p.o], b = S.N[p.n], w = lhWord(S, p, old); if (!w || w.length || lhWord(S, p, !old).length) m.set(r, w || []); else if (a === b) m.delete(r); else m.set(r, 'soft');   // no word of its own but the other side has one more: the row is changed all the same
@@ -250,11 +250,13 @@ function lhWin(e, cls, x, y, w, h, S, side, fz) {
 function lhRun(P, old, from, to, z = 0, marks = lhMarks(P.S, old, from, to), cuts = old ? [] : lhCuts(P.S, from, to)) {   // rows from…to of one side in the letters of window P: the text and the grounds under it, as HTML; z: the row the grounds are counted from
   const { L, st, lg } = old ? P.S.o : P.S.n; let text = '', bk = '';
   const put = (c, r, a, b) => { bk += `<i class="${c}" style="left:${(a * P.cw - 2).toFixed(1)}px;top:${(r - z) * P.lh + 1}px;width:${((b - a) * P.cw + 4).toFixed(1)}px;height:${P.lh - 2}px"></i>`; };
+  const dot = (c, y) => { bk += `<b class="${c}" style="top:${y - 2.5}px"></b>`; };
   for (let r = from; r < to; r++) {
     const s = L[r], v = marks.get(r); text += paint(s, st[r], lg) + '\n'; if (v === undefined) continue; const end = lhWide(s.trimEnd());
+    if (v !== 'soft') dot(v === true || marks.flow.has(r) && v.length && v.every(w => w[2]) ? (old ? 'del' : 'add') : 'chg', (r - z) * P.lh + P.lh / 2);   // one a line, of the kind its bead on the thread is of
     if (!end) { if (v !== 'soft') put(v === true ? 'all' : 'row', r, 0, 2); } else if (Array.isArray(v) && v.length) for (const [a, b, c] of v) put(c || 'word', r, a, b); else put(v === true ? 'all' : v === 'soft' ? 'soft' : 'row', r, lhWide(/^\s*/.exec(s)[0]), end);   // 'row': changed, with no words of its own on this side; an empty line: two signs wide
   }
-  for (const c of cuts) bk += `<i class="cut" data-at="${c.at}" style="left:${(lhWide(/^\s*/.exec(P.S.O[c.o])[0]) * P.cw).toFixed(1)}px;top:${(c.at - z) * P.lh - 1}px;width:${(6 * P.cw).toFixed(1)}px"></i>`;   // where lines went: a short line between the rows
+  for (const c of cuts) dot('del', (c.at - z) * P.lh), bk += `<i class="cut" data-at="${c.at}" style="left:${(lhWide(/^\s*/.exec(P.S.O[c.o])[0]) * P.cw).toFixed(1)}px;top:${(c.at - z) * P.lh - 1}px;width:${(6 * P.cw).toFixed(1)}px"></i>`;   // where lines went: a short line between the rows
   return [text, bk];
 }
 function lhBlock(P, k) {                                                                     // block k: its text, one run of lines (what is copied is the lines themselves), and the grounds under it; both in parts that start at the removals, so that the code can be moved apart there
