@@ -15,7 +15,7 @@ void main() {
   vec2 x = vec2(u.x, 1. - u.y) * R; float U = R.y / 900.;
   /* emptiness: a little teal light from above and from below */
   vec2 c = (x - vec2(R.x * .50, R.y * .02)) / vec2(R.x * .52, R.y * .70), c2 = (x - vec2(R.x * .62, R.y * 1.08)) / vec2(R.x * .60, R.y * .42);
-  vec3 col = mix(vec3(.058, .094, .103), vec3(.122, .200, .214), exp(-dot(c, c) * 1.1)) + vec3(.034, .054, .058) * exp(-dot(c2, c2) * 1.2);
+  vec3 col = mix(vec3(.078, .088, .115), vec3(.078, .088, .115), exp(-dot(c, c) * 1.1)) + vec3(.034, .054, .058) * exp(-dot(c2, c2) * 1.2);
   /* the threads sway, the farther along the way the more */
   float al = ax(x), pl = ax(P); vec2 w = vec2(n(x / (120. * U) + vec2(T * .05, -T * .03)), n(x / (120. * U) + vec2(7. - T * .04, 3. + T * .05))) - .5; w += (vec2(n(x / (44. * U) + T * .07), n(x / (44. * U) + 9. - T * .06)) - .5) * .35;
   vec2 z = (x + w * 26. * U * (.15 + smoothstep(0., 1., al)) - O) / (1. + .10 * Z) + O; float show = (al < 0. ? 1. : smoothstep(0., 1., (G * 1.25 - al) * 6.)) * step(0., z.x) * step(z.x, R.x);
