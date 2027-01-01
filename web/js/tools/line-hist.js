@@ -8,7 +8,7 @@ const lhs = { L: [], i: 0, n: 0, seq: 0, got: new Map(), want: 0, ly: null, gone
 // L: the commits, 0 the newest; i: the one asked for; n: how many; seq: the opening under way; got: i → the promise of its texts; want: the frame that will draw i; ly, gone: the layer on the screen and
 // the one leaving; w: its windows (lhWin); sy → to: the scroll; sx → tx: the scroll sideways, px; roll, at: its frame and the time of the last one; kz: the size of the code; cw: the width of a sign, in sizes of the letter; drawn: what the layer was made of; t…: timers
 // px, py: the pointer over the windows, −1: none; eye: the place shown sharp in the other window; el: its layer; tEye: the pause before that window moves
-const LH_X = 104, LH_RIGHT = 96, LH_BLOCK = 40, LH_SPARE = 20, LH_STEP = 46, LH_LEAD = 80, LH_MAX = 2000, LH_PICK = 3000, LH_PAIR = 400, LH_LONG = 2000, LH_EYE = 120, LH_REDS = 12;   // the left edge of «стало», the right margin of «было»; rows in a block on the page, spare rows each way; ↑ ↓ in px; the px left before a changed word that is brought into the window; the most lines a commit may change in the file to be shown; the most lines selected (the server takes no more); the largest stretch (old × new lines) whose lines are matched by likeness; a line longer than this is not compared by words; the pause of the pointer, ms, before the other window moves; the most removed lines shown at once
+const LH_X = 104, LH_RIGHT = 96, LH_BLOCK = 40, LH_SPARE = 20, LH_STEP = 46, LH_LEAD = 80, LH_MAX = 2000, LH_PICK = 3000, LH_PAIR = 400, LH_LONG = 2000, LH_EYE = 120, LH_REDS = 12;   // the left edge of «стало», the right margin of «было»; rows in a block on the page, spare rows each way; ↑ ↓ in px; the px left before a changed word that is brought into the window; the most lines a commit may change in the file to be shown; the most lines selected (the server takes no more); the largest stretch (old × new lines) whose lines are matched by likeness; a line longer than this is not compared by words; the pause of the pointer, ms, before the other window moves; the most removed lines shown at once in the other window
 const LH_MON = 'января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split(' '), LH_MON3 = 'янв фев мар апр мая июн июл авг сен окт ноя дек'.split(' ');
 const LH_NONE = 'эти строки ещё не в коммите', LH_MANY = 'слишком много строк: больше ' + LH_PICK, LH_CHANGED = `слишком много изменений: больше ${LH_MAX} строк`, LH_EMPTY = 'у этих строк нет истории', LH_BIG = 'файл слишком большой или не текст';
 const LH_ERR = { 'no git in this folder': 'у этой папки нет git', 'too many lines': LH_MANY, 'no history': LH_EMPTY, 'the file has no history': LH_EMPTY, 'no such lines in the last commit': LH_NONE, 'file is too large': LH_BIG, 'not a text file': LH_BIG, 'the file is too large or not text': LH_BIG };
@@ -254,26 +254,34 @@ function lhAim() {                                                              
   if (r < 0 || r >= P.n) return null; const m = lhMate(S, P.old, r);
   return m.row >= 0 ? { Q, key: P.old + 'row' + m.row, a: m.row, b: m.row + 1, cut: null } : { Q, key: P.old + 'at' + m.at, a: m.at, b: m.at, cut: m.cut };
 }
-function lhPart(Q, old, a, b, cls = '') { const [x, y] = lhRun(Q, old, a, b, a); return `<div class="lh-pt ${old ? 'old ' : ''}${cls}" style="top:${a * Q.lh}px"><div class="lh-bk">${y}</div><div class="lh-code">${x}</div></div>`; }
-function lhEye(now) {                                                                        // now: after a movement, the pause has been already
+function lhPart(Q, old, a, b, cls = '', at = a, more = '') { const [x, y] = lhRun(Q, old, a, b, a); return `<div class="lh-pt ${old ? 'old ' : ''}${cls}" style="top:${at * Q.lh}px"><div class="lh-bk">${y}</div><div class="lh-code">${x}${more}</div></div>`; }   // at: the row it stands at
+function lhEye(now) {                                                                        // now: after a movement, the pause has been already: the code is moved apart at once
   const g = lhAim(); if (!g) return lhEyeOff(); if (lhs.eye && lhs.eye.key === g.key) return; lhEyeOff();
-  const { Q, a, b } = g, up = g.up = Math.max(0, a - 2), dn = g.dn = Math.min(Q.n, b + 2); let el = lhs.el; lhs.eye = g;
+  const { Q, a, b } = g, up = g.up = Math.max(0, a - 2), dn = g.dn = Math.min(Q.n, b + 2), c = g.cut, most = c ? lhMost(Q) : 0; let el = lhs.el; lhs.eye = g; g.red = c ? c.n <= most ? c.n : most - 2 : 0; g.more = c ? g.red + (c.n > g.red) : 0;   // red: the removed lines shown; more: how many rows they take, «ещё N удалено» with them
   if (!el) { el = lhs.el = document.createElement('div'); el.setAttribute('aria-hidden', 'true'); lhs.ly.append(el); }
   el.className = 'lh-eye lh-on'; el.style.cssText = `left:${Q.x}px;top:${Q.y}px;width:${Q.w}px;height:${Q.h}px`;
   el.innerHTML = `<div class="lh-sc" style="font-size:${Q.fz}px;line-height:${Q.lh}px;transform:${lhMove(Q, lhTop(Q))}">${lhPart(Q, Q.old, up, a)}${b > a ? lhPart(Q, Q.old, a, b, 'lh-me') : ''}${lhPart(Q, Q.old, b, dn, 'lh-dn')}</div>`;
-  lhHole(g, 0); if (lhGoal(g) !== null) lhs.tEye = setTimeout(lhEyeGo, LH_EYE);
+  lhHole(g, 0); const far = lhGoal(g) !== null; if (c && now && !far) lhSplit(g); else if (c || far) lhs.tEye = setTimeout(lhEyeGo, LH_EYE);
 }
 function lhHole(g, more) { const y = lhTop(g.Q), q = g.Q.el; q.style.setProperty('--e0', (y + g.up * g.Q.lh).toFixed(1) + 'px'); q.style.setProperty('--e1', (y + (g.dn + more) * g.Q.lh).toFixed(1) + 'px'); q.classList.add('lh-hole'); }
-function lhGoal({ Q, up, dn }) {                                                             // how far window Q has to go for the place to be seen; null: it is seen, or Q stands as well as it can. Too high for it: its top at .17
-  const H = Q.h / Q.lh, t = -lhTop(Q) / Q.lh; if (up >= t - .01 && dn <= t + H + .01) return null;
+function lhGoal({ Q, up, dn: end, more }) {                                                             // how far window Q has to go for the place to be seen; null: it is seen, or Q stands as well as it can. Too high for it: its top at .17
+  const H = Q.h / Q.lh, t = -lhTop(Q) / Q.lh, dn = end + more; if (up >= t - .01 && dn <= t + H + .01) return null;
   const to = Q.d + (up < t || dn - up > H * .66 ? up - H * .17 : dn - H * .83) - t; return Math.abs(to - Q.dt) < .02 ? null : to;
 }
-function lhEyeGo() {                                                                         // the pointer has stood: the window comes; with a selection it stays, the blocks that go would take it along
+function lhEyeGo() {                                                                         // the pointer has stood: the window comes, or the code is moved apart; with a selection the window stays, the blocks that go would take it along
   lhs.tEye = 0; const g = lhs.eye; if (!g) return; const to = getSelection().isCollapsed ? lhGoal(g) : null;
-  if (to !== null) { g.Q.dt = to; lhRollGo(); }
+  if (to !== null) { g.Q.dt = to; lhRollGo(); } else if (g.cut) lhSplit(g);
+}
+// a removed line is under the pointer in «было»: the code of «стало» moves apart at its place and the lines that went stand there, red. The rows of the blurred code are only shifted, no node and no text of them is changed: a selection lives, a copy has no removed line in it
+function lhSpread(Q, at, n) { for (const side of [Q.code, Q.bk]) for (const b of side.children) for (const p of b.children) if (+p.dataset.r >= at) { p.style.position = n ? 'relative' : ''; p.style.top = n ? n * Q.lh + 'px' : ''; } }
+function lhSplit(g) {
+  const { Q, a, cut: c, red, more } = g, dn = lhs.el.querySelector('.lh-dn'), rest = c.n - red; g.open = true; lhSpread(Q, a, more); lhHole(g, more);
+  for (const e of lhs.el.querySelectorAll('.cut')) if (+e.dataset.at === a) e.remove();
+  dn.insertAdjacentHTML('beforebegin', lhPart(Q, true, c.o, c.o + red, 'lh-me lh-red', a, rest ? `<span class="lh-more">${/^\s*/.exec(Q.S.O[c.o])[0]}ещё ${rest} удалено\n</span>` : ''));
+  dn.style.setProperty('--k', more * Q.lh + 'px'); dn.classList.add('lh-far');
 }
 function lhEyeOff(now) {                                                                     // now: at once, the code is about to move; else it fades
-  clearTimeout(lhs.tEye); lhs.tEye = 0; const g = lhs.eye; lhs.eye = null; if (g) { g.Q.el.classList.remove('lh-hole'); lhs.el.classList.remove('lh-on'); }
+  clearTimeout(lhs.tEye); lhs.tEye = 0; const g = lhs.eye; lhs.eye = null; if (g) { if (g.open) lhSpread(g.Q, g.a, 0); g.Q.el.classList.remove('lh-hole'); lhs.el.classList.remove('lh-on'); }
   if (now && lhs.el) { lhs.el.remove(); lhs.el = null; }
 }
 function lhPlace() { $('lhRows').style.setProperty('--mh', Math.min(innerHeight * .42, lhs.n * 27) + 'px'); }
