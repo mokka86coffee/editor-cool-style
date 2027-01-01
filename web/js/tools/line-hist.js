@@ -8,7 +8,7 @@ const lhs = { L: [], i: 0, n: 0, seq: 0, got: new Map(), want: 0, ly: null, gone
 // L: the commits, 0 the newest; i: the one asked for; n: how many; seq: the opening under way; got: i → the promise of its texts; want: the frame that will draw i; ly, gone: the layer on the screen and
 // the one leaving; w: its windows (lhWin); sy → to: the scroll; sx → tx: the scroll sideways, px; roll, at: its frame and the time of the last one; kz: the size of the code; cw: the width of a sign, in sizes of the letter; drawn: what the layer was made of; t…: timers
 // px, py: the pointer over the windows, −1: none; eye: the place shown sharp in the other window; el: its layer; tEye: the pause before that window moves
-const LH_X = 104, LH_RIGHT = 96, LH_BLOCK = 40, LH_SPARE = 20, LH_STEP = 46, LH_LEAD = 80, LH_MAX = 2000, LH_PICK = 3000, LH_PAIR = 400, LH_LONG = 2000, LH_EYE = 120, LH_REDS = 12;   // the left edge of «стало», the right margin of «было»; rows in a block on the page, spare rows each way; ↑ ↓ in px; the px left before a changed word that is brought into the window; the most lines a commit may change in the file to be shown; the most lines selected (the server takes no more); the largest stretch (old × new lines) whose lines are matched by likeness; a line longer than this is not compared by words; the pause of the pointer, ms, before the other window moves; the most removed lines shown at once in the other window
+const LH_X = 104, LH_RIGHT = 96, LH_BLOCK = 40, LH_SPARE = 20, LH_STEP = 46, LH_LEAD = 80, LH_MAX = 2000, LH_PICK = 3000, LH_PAIR = 400, LH_LONG = 2000, LH_FLOW = 300000, LH_FLOW_ROW = 3000, LH_EYE = 120, LH_REDS = 12;   // the left edge of «стало», the right margin of «было»; rows in a block on the page, spare rows each way; ↑ ↓ in px; the px left before a changed word that is brought into the window; the most lines a commit may change in the file to be shown; the most lines selected (the server takes no more); the largest stretch (old × new lines) whose lines are matched by likeness; a line longer than this is not compared by words; the largest stretch (old × new words and signs) looked at as one text broken into other lines, and the most of them on one side; the pause of the pointer, ms, before the other window moves; the most removed lines shown at once in the other window
 const LH_MON = 'января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split(' '), LH_MON3 = 'янв фев мар апр мая июн июл авг сен окт ноя дек'.split(' ');
 const LH_NONE = 'эти строки ещё не в коммите', LH_MANY = 'слишком много строк: больше ' + LH_PICK, LH_CHANGED = `слишком много изменений: больше ${LH_MAX} строк`, LH_EMPTY = 'у этих строк нет истории', LH_BIG = 'файл слишком большой или не текст';
 const LH_ERR = { 'no git in this folder': 'у этой папки нет git', 'too many lines': LH_MANY, 'no history': LH_EMPTY, 'the file has no history': LH_EMPTY, 'no such lines in the last commit': LH_NONE, 'file is too large': LH_BIG, 'not a text file': LH_BIG, 'the file is too large or not text': LH_BIG };
@@ -96,7 +96,7 @@ function lhHash() { clearTimeout(lhs.tHash); lhs.tHash = 0; $('lhHash').textCont
 
 // ---- what the commit did to the file: the stretches from the server ([oStart, oCount, nStart, nCount], the numbers of `git diff -U0`), h: the real ones, hs: those of
 // spaces alone too. Inside a stretch the old lines are matched with the new ones, inside a pair the words
-const lhTok = s => { const r = [], re = /[\p{L}\p{N}_$]+|=>|[^\s]/gu; let m; while ((m = re.exec(s))) r.push({ t: m[0], c: m.index, w: /[\p{L}\p{N}_$]/u.test(m[0]) ? 3 : 1 }); return r; };   // t: a word or a sign, the spaces are left out; c: its column; w: its weight
+const lhTok = (s, most = Infinity) => { const r = [], re = /[\p{L}\p{N}_$]+|=>|[^\s]/gu; let m; while (r.length < most && (m = re.exec(s))) r.push({ t: m[0], c: m.index, w: /[\p{L}\p{N}_$]/u.test(m[0]) ? 3 : 1 }); return r; };   // t: a word or a sign, the spaces are left out; c: its column; w: its weight; most: no more of them than this
 function lhCommon(a, b) {                                                                    // the heaviest common run of words and signs: the table, from the end
   const n = b.length + 1, M = new Uint32Array((a.length + 1) * n);
   for (let x = a.length - 1; x >= 0; x--) for (let y = b.length - 1; y >= 0; y--) M[x * n + y] = a[x].t === b[y].t ? M[(x + 1) * n + y + 1] + a[x].w : Math.max(M[(x + 1) * n + y], M[x * n + y + 1]);
@@ -126,6 +126,66 @@ function lhPairs(A, B, h) {                                                     
   }
   return out;
 }
+// a stretch that is the same text broken into other lines (one line into nine, nine into one): the words are matched through the whole of it, not line by line. null: it is not one. Else its pairs in order, flow: true, a line may be
+// in several of them; mo, mn: line → its mark as in lhMarks. It is one when .7 of the lighter side is in common, by words that have a common neighbour, and some line lies on two lines of the other side, each .7 in common.
+// A gap is what stands between two common words: with words of both sides in it they are amber, else green or red. A comma of its own at the edge of a line comes from the breaking and is not marked
+function lhFlow(S, h) {
+  if (!h.na || !h.nb || h.na === 1 && h.nb === 1) return null; const ids = new Map();
+  const take = (L, from, n) => {                                                             // T: the words and signs of a side, t: the number of the word, r: its line, m: the one it is matched with, g: how many matches stand before it; R: the lines, i…e: their part of T
+    const T = [], R = [];
+    for (let r = from; r < from + n; r++) { const i = T.length; for (const t of lhTok(L[r], LH_FLOW_ROW + 1 - i)) { let k = ids.get(t.t); if (k === undefined) ids.set(t.t, k = ids.size); T.push({ t: k, w: t.w, a: t.c, b: t.c + t.t.length, comma: t.t === ',', r: r - from, m: -1, g: 0 }); } if (T.length > LH_FLOW_ROW) return null; R.push({ r, i, e: T.length }); }
+    return { T, R, W: T.reduce((q, t) => q + t.w, 0) };
+  };
+  const A = take(S.O, h.a, h.na), B = A && take(S.N, h.b, h.nb); if (!B || A.T.length * B.T.length > LH_FLOW) return null;
+  const X = A.T, Y = B.T, need = Math.min(A.W, B.W) * .7, left = new Int32Array(ids.size); let sum = 0; if (!need) return null;
+  for (const t of X) left[t.t]++; for (const t of Y) if (left[t.t] > 0) { left[t.t]--; sum += t.w; } if (sum < need) return null;   // not enough in common in any order: no table
+  const M = lhCommon(X, Y), n = Y.length + 1, met = []; let x = 0, y = 0;
+  while (x < X.length && y < Y.length) if (X[x].t === Y[y].t) met.push([x++, y++]); else if (M[(x + 1) * n + y] >= M[x * n + y + 1]) x++; else y++;
+  for (let k = met.length - 2; k >= 0; k--) {                                                 // the first words of a line, matched with the same ones at the end of the line before its own (the walk takes the earliest), go to those beside their neighbour
+    const c = met[k], [x, y] = c, [p, q] = met[k + 1], late = (T, a, b) => b > a + 1 && T[b - 1].t === T[a].t && T[b - 1].r === T[b].r && T[a].r !== T[b].r;
+    if (p === x + 1 && X[x].r === X[p].r && late(Y, y, q)) c[1] = q - 1; else if (q === y + 1 && Y[y].r === Y[q].r && late(X, x, p)) c[0] = p - 1;
+  }
+  for (const [x, y] of met) { X[x].m = y; Y[y].m = x; }
+  sum = 0; met.forEach(([x, y], k) => { const p = met[k - 1], q = met[k + 1]; if (p && p[0] === x - 1 && p[1] === y - 1 || q && q[0] === x + 1 && q[1] === y + 1) sum += X[x].w; }); if (sum < need) return null;
+  for (const { T, R } of [A, B]) {
+    let g = 0; for (const t of T) { t.g = g; if (t.m >= 0) g++; } g = 0;
+    for (const q of R) {                                                                     // words: the weight of its words; word: it has them; own: none of its words (of its signs, if it has no words) is common; all: all is common; much: .7 is
+      const L = T.slice(q.i, q.e), hit = L.filter(t => t.m >= 0), rest = new Set(L.filter((t, k) => t.m < 0 && !(t.comma && hit.length && (!k || k === L.length - 1)))), w = hit.reduce((v, t) => v + t.w, 0);
+      q.g0 = g; q.g1 = g += hit.length; q.rest = rest; q.words = L.reduce((v, t) => t.w > 1 ? v + t.w : v, 0); q.word = q.words > 0; q.own = L.length > 0 && !hit.some(t => t.w > 1 || !q.word); q.all = hit.length > 0 && !rest.size; let v = w; for (const t of rest) v += t.w; q.much = w > 0 && w >= v * .7;
+    }
+  }
+  const links = []; let c = null;                                                            // the lines that have something in common: a line of one side and a line of the other; k: the weight of the words; word: by a word with a common neighbour in the same two lines
+  for (const [x, y] of met) {
+    const o = A.R[X[x].r], n = B.R[Y[y].r], w = X[x].w; if (!c || c.o !== o || c.n !== n) links.push(c = { o, n, w: 0, k: 0, word: false, x: -2, y: -2, was: 0 });
+    if (w > 1) c.k += w; if (c.x === x - 1 && c.y === y - 1 && Math.max(w, c.was) > 1) c.word = true; c.w += w; c.x = x; c.y = y; c.was = w;
+  }
+  const part = (l, q) => q.much && (l.word || q.all && l.k === q.words);                             // line q of the link l is a part of the other one
+  const broken = (me, ot) => { const q = new Map(); for (const l of links) if (part(l, l[ot])) { const v = q.get(l[me]) || [0, false]; q.set(l[me], [v[0] + 1, v[1] || l[ot].word]); } return [...q.values()].some(v => v[0] > 1 && v[1]); };
+  if (!broken('o', 'n') && !broken('n', 'o')) return null;
+  const P = [], add = (o, n) => P.push({ o: o.r, n: n.r }), seen = new Set(), best = new Map();
+  for (const l of links) { if (l.o.own || l.n.own) continue; if (part(l, l.n) || part(l, l.o)) { add(l.o, l.n); seen.add(l.o).add(l.n); } for (const q of [l.o, l.n]) if (!best.has(q) || best.get(q).w < l.w) best.set(q, l); }
+  for (const [q, l] of best) if (!seen.has(q)) add(l.o, l.n);
+  const gaps = [A, B].map(({ T, R }) => { const q = new Map(); for (const t of T) if (t.m < 0 && t.w > 1) { const v = q.get(t.g) || []; if (v[v.length - 1] !== R[t.r]) v.push(R[t.r]); q.set(t.g, v); } return q; }), both = g => gaps[0].has(g) && gaps[1].has(g);   // gap → the lines of a side with words of their own in it
+  const bare = [A, B].map(({ R }) => { const q = new Map(); for (const v of R) if (v.i === v.e) q.set(v.g0, [...(q.get(v.g0) || []), v]); return q; });   // the empty lines, by gaps too
+  [A, B].forEach(({ T, R }, s) => {                                                          // a line with nothing in common stands with the one that took its place, or with the line both its neighbours are in; else it has no pair
+    const join = (q, v) => s ? add(v, q) : add(q, v), other = [A, B][1 - s].R;
+    for (const q of R) {
+      const empty = q.i === q.e; if (!q.own && !empty) continue; const t = empty ? null : T.slice(q.i, q.e).find(t => t.m < 0 && both(t.g)), mine = empty ? bare[s].get(q.g0) : t && gaps[s].get(t.g), its = empty ? bare[1 - s].get(q.g0) : t && gaps[1 - s].get(t.g);
+      const k = mine ? mine.indexOf(q) : -1, v = k >= 0 && its && (empty ? its[k] : its[Math.min(k, its.length - 1)]), p = met[q.g0 - 1], e = met[q.g1], row = m => [X, Y][1 - s][m[1 - s]].r;
+      if (v) join(q, v); else if (p && e && row(p) === row(e)) join(q, other[row(p)]);
+    }
+  });
+  P.sort((p, q) => p.o - q.o || p.n - q.n); const out = [], go = new Set(), gn = new Set(); let ln = -1, lo = -1;
+  const keep = P.filter(p => { if (p.n < ln || p.o === lo && p.n === ln) return false; lo = p.o; ln = p.n; go.add(lo); gn.add(ln); return true; }); let o = h.a, m = h.b;
+  const alone = (a, b) => { for (; o < a; o++) if (!go.has(o)) out.push({ o, n: -1 }); for (; m < b; m++) if (!gn.has(m)) out.push({ o: -1, n: m }); };
+  for (const p of keep) { alone(p.o, p.n); out.push(p); } alone(h.a + h.na, h.b + h.nb);
+  const mark = ({ T, R }, L, met) => new Map(R.map(q => {                                    // the marks of a side: as in lhMarks, a run of words that only this side has is [from, to, 'all']
+    if (q.i === q.e) return [q.r, met.has(q.r) ? 'soft' : true]; if (!q.rest.size) return [q.r, 'soft']; if (q.own) return [q.r, [...q.rest].some(t => both(t.g)) ? [] : true];
+    const v = []; let open = null; for (let k = q.i; k < q.e; k++) { const t = T[k]; if (!q.rest.has(t)) open = null; else if (open) open[1] = t.b; else v.push(open = both(t.g) ? [t.a, t.b] : [t.a, t.b, 'all']); }
+    for (const w of v) for (const k of [0, 1]) w[k] = lhWide(L[q.r].slice(0, w[k])); return [q.r, v];
+  }));
+  out.flow = true; out.mo = mark(A, S.O, go); out.mn = mark(B, S.N, gn); return out;
+}
 const lhHunks = L => (L || []).map(([a, na, b, nb]) => ({ a: na ? a - 1 : a, na, b: nb ? b - 1 : b, nb }));   // from 0; an empty side stands before its line
 function lhSides(t, c) {                                                                     // both texts of the commit and the row each window stands at; null: too much is changed
   const N = lhLines(t.new || ''), born = typeof t.old !== 'string', O = born ? [] : lhLines(t.old), H = born ? [] : lhHunks(t.h), soft = born ? [] : lhHunks(t.hs), all = k => soft.reduce((q, h) => q + h[k], 0);   // the most is counted with the spaces: a file formatted anew is too much too
@@ -144,7 +204,7 @@ function lhSides(t, c) {                                                        
   S.n = side(N, no, t.new || '', c.path); S.o = born ? null : side(O, oo, t.old, c.from || c.path); S.wide = Math.max(92, S.n.wide, S.o ? S.o.wide : 0); return S;
 }
 function lhPaired(S, h) {                                                                    // the pairs of a stretch, kept; cuts: the runs of lines that only went, {at: the new line they stood before, o: the first of them, n: how many}
-  let p = S.pairs.get(h); if (p) return p; S.pairs.set(h, p = lhPairs(S.O, S.N, h)); p.cuts = []; let at = h.b, c = null;
+  let p = S.pairs.get(h); if (p) return p; S.pairs.set(h, p = lhFlow(S, h) || lhPairs(S.O, S.N, h)); p.cuts = []; let at = h.b, c = null;
   for (const q of p) if (q.n >= 0) { at = q.n + 1; c = null; } else if (c) c.n++; else p.cuts.push(c = { at, o: q.o, n: 1 });
   return p;
 }
@@ -153,27 +213,30 @@ function lhCuts(S, from, to) {                                                  
   const out = []; for (const h of S.H) if (h.b <= to && h.b + h.nb >= from) for (const c of lhPaired(S, h).cuts) if (c.at >= from && (c.at < to || to === S.N.length)) out.push(c);
   return out;
 }
-function lhMate(S, old, r) {                                                                 // line r of one side on the other: {row}, or {at}: it has no pair, its place is before that line; cut: the removal it is of
+function lhMate(S, old, r) {                                                                 // line r of one side on the other: {row, n}, n lines from row on (more than one where a line is broken into several), or {at}: it has no pair, its place is before that line; cut: the removal it is of
   const A = old ? 'a' : 'b', K = old ? 'na' : 'nb', B = old ? 'b' : 'a', J = old ? 'nb' : 'na', me = old ? 'o' : 'n', ot = old ? 'n' : 'o'; let d = 0;
   for (const h of S.H) {
     if (r < h[A]) break; if (r >= h[A] + h[K]) { d = h[B] + h[J] - h[A] - h[K]; continue; }
-    const P = lhPaired(S, h); let at = h[B]; for (const p of P) { if (p[me] === r) return p[ot] >= 0 ? { row: p[ot] } : { at, cut: old ? P.cuts.find(c => r >= c.o && r < c.o + c.n) : null }; if (p[ot] >= 0) at = p[ot] + 1; }
+    const P = lhPaired(S, h); let at = h[B]; for (let k = 0; k < P.length; k++) { const p = P[k]; if (p[me] === r) { let e = k; while (e + 1 < P.length && P[e + 1][me] === r) e++; return p[ot] >= 0 ? { row: p[ot], n: P[e][ot] - p[ot] + 1 } : { at, cut: old ? P.cuts.find(c => r >= c.o && r < c.o + c.n) : null }; } if (p[ot] >= 0) at = p[ot] + 1; }
   }
-  return { row: r + d };
+  return { row: r + d, n: 1 };
 }
 function lhFirst(S) {                                                                        // the column of the first changed word of «стало» in the lines followed; 0: none, or a whole new line comes before it
   for (const h of S.H) if (h.b < S.n1 && h.b + h.nb > S.n0) for (const p of lhPaired(S, h)) {
-    if (p.n < S.n0 || p.n >= S.n1) continue; if (p.o < 0) return 0;
+    if (p.n < S.n0 || p.n >= S.n1) continue; const f = S.pairs.get(h).mn, v = f && f.get(p.n); if (v === 'soft') continue; if (v) return v.length ? v[0][0] : 0; if (p.o < 0) return 0;
     const w = lhWord(S, p, false); if (w && w.length) return w[0][0];
   }
   return 0;
 }
-function lhMarks(S, old, from, to) {                                                         // rows from…to of one side: row → true (only came or went), the columns of its changed words, or 'soft' (only the spaces)
+function lhMarks(S, old, from, to) {                                                         // rows from…to of one side: row → true (only came or went), the columns of its changed words ([from, to, 'all']: words that only came or only went), or 'soft' (only the spaces, or only the breaking into lines)
   const m = new Map(), A = old ? 'a' : 'b', K = old ? 'na' : 'nb', me = old ? 'o' : 'n', over = h => h[A] < to && h[A] + h[K] > from;
   for (const h of S.soft) if (over(h)) for (let r = Math.max(from, h[A]); r < Math.min(to, h[A] + h[K]); r++) if (h.na !== h.nb || S.O[r - h[A] + h.a] !== S.N[r - h[A] + h.b]) m.set(r, 'soft');   // the same text on both sides: only the end of the line is another
-  for (const h of S.H) if (over(h)) for (const p of lhPaired(S, h)) {
-    const r = p[me]; if (r < from || r >= to) continue; if (p.o < 0 || p.n < 0) { m.set(r, true); continue; }
-    const a = S.O[p.o], b = S.N[p.n], w = lhWord(S, p, old); if (!w || w.length || lhWord(S, p, !old).length) m.set(r, w || []); else if (a === b) m.delete(r); else m.set(r, 'soft');   // no word of its own but the other side has one more: the row is changed all the same
+  for (const h of S.H) if (over(h)) {
+    const P = lhPaired(S, h); if (P.flow) { for (let r = Math.max(from, h[A]); r < Math.min(to, h[A] + h[K]); r++) m.set(r, P[old ? 'mo' : 'mn'].get(r)); continue; }
+    for (const p of P) {
+      const r = p[me]; if (r < from || r >= to) continue; if (p.o < 0 || p.n < 0) { m.set(r, true); continue; }
+      const a = S.O[p.o], b = S.N[p.n], w = lhWord(S, p, old); if (!w || w.length || lhWord(S, p, !old).length) m.set(r, w || []); else if (a === b) m.delete(r); else m.set(r, 'soft');   // no word of its own but the other side has one more: the row is changed all the same
+    }
   }
   return m;
 }
@@ -189,7 +252,7 @@ function lhRun(P, old, from, to, z = 0, marks = lhMarks(P.S, old, from, to), cut
   const put = (c, r, a, b) => { bk += `<i class="${c}" style="left:${(a * P.cw - 2).toFixed(1)}px;top:${(r - z) * P.lh + 1}px;width:${((b - a) * P.cw + 4).toFixed(1)}px;height:${P.lh - 2}px"></i>`; };
   for (let r = from; r < to; r++) {
     const s = L[r], v = marks.get(r); text += paint(s, st[r], lg) + '\n'; if (v === undefined) continue; const end = lhWide(s.trimEnd());
-    if (!end) { if (v !== 'soft') put(v === true ? 'all' : 'row', r, 0, 2); } else if (Array.isArray(v) && v.length) for (const [a, b] of v) put('word', r, a, b); else put(v === true ? 'all' : v === 'soft' ? 'soft' : 'row', r, lhWide(/^\s*/.exec(s)[0]), end);   // 'row': changed, with no words of its own on this side; an empty line: two signs wide
+    if (!end) { if (v !== 'soft') put(v === true ? 'all' : 'row', r, 0, 2); } else if (Array.isArray(v) && v.length) for (const [a, b, c] of v) put(c || 'word', r, a, b); else put(v === true ? 'all' : v === 'soft' ? 'soft' : 'row', r, lhWide(/^\s*/.exec(s)[0]), end);   // 'row': changed, with no words of its own on this side; an empty line: two signs wide
   }
   for (const c of cuts) bk += `<i class="cut" data-at="${c.at}" style="left:${(lhWide(/^\s*/.exec(P.S.O[c.o])[0]) * P.cw).toFixed(1)}px;top:${(c.at - z) * P.lh - 1}px;width:${(6 * P.cw).toFixed(1)}px"></i>`;   // where lines went: a short line between the rows
   return [text, bk];
@@ -247,12 +310,12 @@ function lhRollOn(now) {
 // ---- the line under the pointer: the same place in the other window, its line with two above and two below, is shown sharp by a layer over that window (.lh-eye), and the same rows are cut out of the blurred code
 // (.lh-hole). Nothing moves while the pointer goes over the lines; when it has stood for LH_EYE, the other window comes to a place out of its sight. The window under the pointer never moves
 const lhMost = P => Math.min(LH_REDS, Math.max(4, Math.floor(P.h / P.lh * .66) - 4));         // how many removed lines go into a window at once
-function lhAim() {                                                                           // the place in the other window, Q: its rows a…b, none for a line that has no pair there; cut: the removal the line under the pointer is of; null: no line under the pointer
+function lhAim() {                                                                           // the place in the other window, Q: its rows a…b (of a line broken into many, as many as go into a window), none for a line that has no pair there; cut: the removal the line under the pointer is of; null: no line under the pointer
   const { px, py, w } = lhs; if (px < 0 || w.length < 2) return null; const P = w.find(q => px >= q.x && px < q.x + q.w && py >= q.y && py < q.y + q.h); if (!P) return null;
   const S = P.S, Q = w[P.old ? 1 : 0], f = (py - P.y - lhTop(P)) / P.lh, r = Math.floor(f), e = Math.round(f);
   if (!P.old && Math.abs(f - e) <= .25) { const c = lhCuts(S, e, e + 1).find(q => q.at === e); if (c) return { Q, key: 'gone' + c.o, a: c.o, b: c.o + Math.min(c.n, lhMost(Q)), cut: null }; }   // on the mark of a removal: the lines that went
   if (r < 0 || r >= P.n) return null; const m = lhMate(S, P.old, r);
-  return m.row >= 0 ? { Q, key: P.old + 'row' + m.row, a: m.row, b: m.row + 1, cut: null } : { Q, key: P.old + 'at' + m.at, a: m.at, b: m.at, cut: m.cut };
+  return m.row >= 0 ? { Q, key: P.old + 'row' + m.row + '+' + m.n, a: m.row, b: m.row + Math.min(m.n, lhMost(Q)), cut: null } : { Q, key: P.old + 'at' + m.at, a: m.at, b: m.at, cut: m.cut };
 }
 function lhPart(Q, old, a, b, cls = '', at = a, more = '') { const [x, y] = lhRun(Q, old, a, b, a); return `<div class="lh-pt ${old ? 'old ' : ''}${cls}" style="top:${at * Q.lh}px"><div class="lh-bk">${y}</div><div class="lh-code">${x}${more}</div></div>`; }   // at: the row it stands at
 function lhEye(now) {                                                                        // now: after a movement, the pause has been already: the code is moved apart at once
