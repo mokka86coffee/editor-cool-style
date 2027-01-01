@@ -63,8 +63,20 @@ with browser() as br:
     check('the names with the dates', pg.evaluate("['was', 'now'].map(s => document.querySelector('.lh-tg.' + s).textContent)") == ['было12 мая 2026', 'стало13 июня 2026'])
     check('the bottom', [txt(pg, i) for i in ('lhMsg', 'lhWho', 'lhDes', 'lhHash')] == ['четвёртый', 'Автор4', 'Описание четвёртого', HASH[0][:7]])
     check('the changed words of «стало», a tab before them', over(pg, 'new') == ['mul(', ',', ')'], over(pg, 'new')); check('and of «было»', over(pg, 'old') == ['+'], over(pg, 'old'))
-    check('a row with other spaces alone: a faint ground, no word', over(pg, 'new', 'soft') == ['export const k5 = 5;'] and pg.evaluate("getComputedStyle(document.querySelector('.lh-bk .soft')).backgroundColor") == 'rgba(224, 184, 150, 0.035)', over(pg, 'new', 'soft'))
-    check('the row is at .44 of the window', pg.evaluate("(() => { const P = lhs.w[1], b = P.sc.parentNode.getBoundingClientRect(), r = P.sc.querySelector('.row').getBoundingClientRect(); return Math.abs(r.y + r.height / 2 - b.y - b.height * .44) < 1.5; })()"))
+    check('a row with other spaces alone: a faint ground, no word', over(pg, 'new', 'soft') == ['export const k5 = 5;'], over(pg, 'new', 'soft'))
+    GROUND = "([s, c]) => { const e = document.querySelector('.lh-ly:not(.lh-out) .lh-pn.' + s + ' .lh-bk .' + c); if (!e) return null; const y = getComputedStyle(e), n = v => v.match(/[\\d.]+/g).map(Number); return { bg: n(y.backgroundColor), line: y.boxShadow === 'none' ? null : n(y.boxShadow.match(/rgba?\\([^)]*\\)/)[0]) }; }"
+    def ground(q, side, c): return q.evaluate(GROUND, [side, c])
+    amber = lambda v: v[0] > v[1] + 60 and v[1] > v[2] + 60
+    def marked(v, hue): return bool(v and v['line']) and hue(v['bg']) and hue(v['line']) and .15 <= v['bg'][3] <= .25 and v['line'][3] >= .8
+    got = [ground(pg, s, 'word') for s in ('new', 'old')]
+    check('changed words are marked amber in both windows: a faint ground and a bright line under', all(marked(v, amber) for v in got), got)
+    check('no ground over the whole changed row', pg.evaluate("[...document.querySelectorAll('.lh-pn.new .lh-bk i.word')].every(w => ![...w.parentNode.children].some(e => e.classList.contains('row') && e.style.top === w.style.top))"))
+    W = "(() => { const P = document.querySelector('.lh-pn.new'), t = document.createTreeWalker(P.querySelector('.lh-code'), 4); let n; while ((n = t.nextNode())) { const i = n.data.indexOf('mul'); if (i >= 0) { const q = document.createRange(); q.setStart(n, i); q.setEnd(n, i + 3); const a = q.getBoundingClientRect(), b = P.querySelector('.word').getBoundingClientRect(); return [b.left - a.left, b.right - a.right]; } } })()"
+    d = pg.evaluate(W); check('the mark stands under the changed signs', -3 <= d[0] <= 0 and 0 <= d[1] <= 10, d)   # «mul(»: one sign more to the right
+    v = ground(pg, 'new', 'soft'); r, g_, bl, al = v['bg']; check('other spaces alone: a faint grey-blue, no line', bl > r and abs(g_ - r) < 40 and al <= .1 and v['line'] is None, v)
+    green = lambda v: v[1] > v[0] + 60 and v[1] > v[2] + 40
+    red = lambda v: v[0] > v[1] + 60 and v[0] > v[2] + 60
+    check('the row is at .44 of the window', pg.evaluate("(() => { const P = lhs.w[1], b = P.sc.parentNode.getBoundingClientRect(), r = P.sc.querySelector('.word').getBoundingClientRect(); return Math.abs(r.y + r.height / 2 - b.y - b.height * .44) < 1.5; })()"))
     cls = pg.evaluate("""() => ['inComment', 'inTpl'].map(w => { const t = document.createTreeWalker(document.querySelector('.lh-pn.new .lh-code'), 4); let n; while ((n = t.nextNode())) if (n.data.includes(w)) return n.parentNode.className; })""")
     check('a row inside a comment and inside a template', cls == ['c', 's'], cls)
     check('every row in full light', pg.evaluate("[...document.querySelectorAll('.lh-pn.new, .lh-pn.new .lh-code, .lh-pn.new .lh-code span')].every(e => getComputedStyle(e).opacity === '1')"))
@@ -73,6 +85,7 @@ with browser() as br:
     # another commit
     key(pg, 'ArrowLeft', .05); check('← the older one', at(pg, 3) and txt(pg, 'lhMsg') == 'третий' and txt(pg, 'lhHash') == HASH[1][:7], txt(pg, 'lhMsg')); check('its words', over(pg, 'new') == ['+ три'] and over(pg, 'old') == [], (over(pg, 'new'), over(pg, 'old')))
     check('the other change of the commit is marked too', over(pg, 'new', 'all') == TOP.split('\n')[:3], over(pg, 'new', 'all'))
+    v = ground(pg, 'new', 'all'); check('an added row is marked green', marked(v, green), v)
     pg.evaluate("window.__most = 0; window.__mo = new MutationObserver(() => __most = Math.max(__most, document.querySelectorAll('.lh-ly').length)); __mo.observe(document.getElementById('lhStage'), { childList: true })")
     for k in ['ArrowRight', 'ArrowLeft', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft']: key(pg, k, .04)
     check('the oldest: no «было»', at(pg, 1) and pg.evaluate("!document.querySelector('.lh-pn.old') && !document.querySelector('.lh-tg.was') && !document.querySelector('.lh-bk i') && document.getElementById('lhOld').disabled")); check('two layers at most', pg.evaluate('__most') == 2, pg.evaluate('__most'))
@@ -144,8 +157,8 @@ with browser() as br:
     for _ in range(12): p3.mouse.wheel(180, 0); time.sleep(.03); p3.mouse.wheel(-150, 0); time.sleep(.03)
     p3.mouse.wheel(99999, 0); time.sleep(.2); still_(p3); ends = p3.evaluate("lhs.w.map(P => { const r = document.createRange(); r.selectNodeContents(P.code); return Math.round(P.sc.parentNode.getBoundingClientRect().right - r.getBoundingClientRect().right); })"); check('as far as the end of the longest line', all(0 <= v <= 14 for v in ends), ends)
     check('sideways: the blocks are not built anew, no task over 50 ms', p3.evaluate("lhs.w.every((P, k) => P.code.firstChild === __blocks[k])") and p3.evaluate('__long') == [], p3.evaluate('__long'))
-    key(p3, 'ArrowLeft', .05); check('another commit: back to the start', at(p3, 3) and p3.evaluate(X) == [0, 0], p3.evaluate(X)); time.sleep(.8); g = grounds('new', 'all'); check('an empty line that came has a ground', len(g) == 1 and g[0][2] >= 12 and g[0][3] == 'rgba(224, 184, 150, 0.14)', g)
-    key(p3, 'ArrowLeft', .05); at(p3, 2); time.sleep(.8); g = grounds('old', 'all'); check('and one that went', len(g) == 1 and g[0][2] >= 10, g); check('a change that is seen: no shift', p3.evaluate(X) == [0, 0], p3.evaluate(X))
+    key(p3, 'ArrowLeft', .05); check('another commit: back to the start', at(p3, 3) and p3.evaluate(X) == [0, 0], p3.evaluate(X)); time.sleep(.8); g = grounds('new', 'all'); check('an empty line that came has a ground', len(g) == 1 and g[0][2] >= 12 and g[0][3] == 'rgba(127, 227, 164, 0.2)', g)
+    key(p3, 'ArrowLeft', .05); at(p3, 2); time.sleep(.8); g = grounds('old', 'all'); check('and one that went', len(g) == 1 and g[0][2] >= 10, g); check('a change that is seen: no shift', p3.evaluate(X) == [0, 0], p3.evaluate(X)); v = ground(p3, 'old', 'all'); check('a deleted row is marked red', marked(v, red), v)
     p3.mouse.wheel(300, 0); time.sleep(.2); still_(p3); check('a window with nothing to the right stands', p3.evaluate(X) == [0, -300], p3.evaluate(X)); key(p3, 'Escape'); closed(p3); check('no errors there', not p3.errs, p3.errs)
     p2 = page(br, bare.url); ready(p2); open_file(p2, 'a.ts'); pick(p2, 0); key(p2, 'Alt+h'); check('a folder without git', says(p2, 'у этой папки нет git'))
 done('line_hist')

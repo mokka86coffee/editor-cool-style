@@ -1,5 +1,5 @@
 /* the history of the selected lines (js/tools/line-hist.js): the owner's mock-up «фокус», its sizes, colours and times. Always dark, on the light themes too: it is not among the windows light.js turns */
-#lh { --lh-word: .22; --lh-row: .07; --lh-all: .14; --lh-soft: .035; --lh-warm: 224,184,150;   /* how strong the ground is under a changed word, under its row, under a row that only came or went, under one with other spaces alone */
+#lh { --lh-ground: .2; --lh-line: .85; --lh-soft: .08; --lh-chg: 255,160,60; --lh-add: 127,227,164; --lh-del: 255,122,112; --lh-sp: 150,180,205;   /* the mark of a change is that of an error in the code (spots.css .sp-u): a faint ground and a bright line under the signs. Amber — changed, green — added (in «стало»), red — deleted (in «было»); other spaces alone — a faint grey-blue ground without the line */
   position: fixed; inset: 0; z-index: 20; overflow: hidden; overflow: clip; outline: none; background: #0c1417; color: #aebbc2; color-scheme: dark; font: 400 13px/1.4 var(--caps); letter-spacing: 0; text-shadow: none;
   font-variant-ligatures: none; font-feature-settings: 'calt' 0, 'liga' 0; user-select: none; -webkit-user-select: none; opacity: 0; pointer-events: none; transition: opacity .5s; }
 #lh[hidden] { display: none; } #lh.on { opacity: 1; pointer-events: auto; }
@@ -12,7 +12,8 @@
 .lh-code { position: absolute; left: 0; top: 0; min-width: 100%; white-space: pre; tab-size: 4; font-family: var(--mono); font-weight: 400; letter-spacing: 0; color: #7f96a3; user-select: text; -webkit-user-select: text; }
 [data-syn="1"] .lh-code { color: #9aaeb8; } [data-syn="2"] .lh-code { color: #a9b9c6; } html.syn-deep .lh-code { color: var(--sx); }   /* the plain text of each palette, as in #hl; the words are in code.css and syntax.css */
 #lh .lh-code span { display: inline; transform: none; font-weight: 400; letter-spacing: 0; text-shadow: none !important; } .lh-code::selection, .lh-code ::selection, #lhHash::selection { background: rgba(79,209,197,.28); }
-.lh-bk { position: absolute; left: 0; top: 0; pointer-events: none; } .lh-bk i { position: absolute; border-radius: 3px; background: rgba(var(--lh-warm), var(--lh-row)); } .lh-bk .soft { background: rgba(var(--lh-warm), var(--lh-soft)); } .lh-bk .word { background: rgba(var(--lh-warm), var(--lh-word)); } .lh-bk .all { background: rgba(var(--lh-warm), var(--lh-all)); }
+.lh-bk { position: absolute; left: 0; top: 0; pointer-events: none; } .lh-bk i { position: absolute; border-radius: 3px; --c: var(--lh-chg); background: rgba(var(--c), var(--lh-ground)); box-shadow: inset 0 -1.5px 0 rgba(var(--c), var(--lh-line)); }
+.lh-bk .all { --c: var(--lh-add); } .lh-pn.old .lh-bk .all { --c: var(--lh-del); } .lh-bk .soft { background: rgba(var(--lh-sp), var(--lh-soft)); box-shadow: none; }
 .lh-tg { position: absolute; font: 500 13px/18px var(--caps); white-space: nowrap; pointer-events: none; transition: color .5s, opacity .5s; } .lh-tg.now { pointer-events: auto; cursor: var(--mcp); } .lh-tg i { font-style: normal; font-weight: 400; margin-left: 10px; opacity: .62; }
 .lh-tg.was { color: #8fa1a7; } .lh-tg.now { color: #dce5e6; } .lh-f .lh-tg.was { color: #eef3f3; } .lh-f .lh-tg.now { color: #8fa1a7; opacity: .5; }
 .lh-say { position: absolute; font: 400 13px/20px var(--caps); color: #7d9197; }

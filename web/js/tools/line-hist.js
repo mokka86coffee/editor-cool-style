@@ -170,7 +170,7 @@ function lhBlock(P, k) {                                                        
   const from = k * LH_BLOCK, to = Math.min(P.n, from + LH_BLOCK), { L, st, lg } = P.side, t = document.createElement('span'), g = document.createElement('div'); let text = '', bk = '';
   const put = (c, r, a, b) => { bk += `<i class="${c}" style="left:${(a * P.cw - 2).toFixed(1)}px;top:${r * P.lh + 1}px;width:${((b - a) * P.cw + 4).toFixed(1)}px;height:${P.lh - 2}px"></i>`; };
   for (let r = from; r < to; r++) text += paint(L[r], st[r], lg) + '\n';
-  for (const [r, v] of lhMarks(P.S, P.old, from, to)) { const s = L[r], end = lhWide(s.trimEnd()); if (!end) { if (v === true) put('all', r, 0, 2); continue; } put(v === true ? 'all' : v === 'soft' ? 'soft' : 'row', r, lhWide(/^\s*/.exec(s)[0]), end); if (Array.isArray(v)) for (const [a, b] of v) put('word', r, a, b); }
+  for (const [r, v] of lhMarks(P.S, P.old, from, to)) { const s = L[r], end = lhWide(s.trimEnd()); if (!end) { if (v === true) put('all', r, 0, 2); continue; } if (Array.isArray(v) && v.length) { for (const [a, b] of v) put('word', r, a, b); } else put(v === true ? 'all' : v === 'soft' ? 'soft' : 'row', r, lhWide(/^\s*/.exec(s)[0]), end); }   // 'row': changed, with no words of its own on this side
   t.innerHTML = text; g.innerHTML = bk; return [t, g];
 }
 function lhFill(P, y) {                                                                      // the blocks for the window at y: those far away go, the new ones come, the rest stay (and a selection in them)
