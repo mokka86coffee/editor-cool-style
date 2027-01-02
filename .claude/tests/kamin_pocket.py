@@ -80,7 +80,7 @@ with browser() as br:
     time.sleep(.3); calm(pg); rs = ev(pg, R); cols = sorted({round(l + w) for l, t, w, h in rs})
     check('nine: three columns to the left, none under W − 262, none left of 12, none under H − 60', len(rs) == 9 and len(cols) == 3 and cols[-1] == 1178 and all(l >= 12 and t >= 130 and t + h <= 840 for l, t, w, h in rs), rs)
     fr = ev(pg, "[...document.querySelectorAll('#kmGa button')].map(b => { const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && b.contains(e) || (e ? e.id + '.' + e.className : 'none'); })"); mp = ev(pg, "(r => r.left)(kmMap.getBoundingClientRect())")
-    check('the gauges are free, the plate too', len(fr) == 3 and all(f is True for f in fr) and max(l + w for l, t, w, h in rs) <= 1178.5, [fr, mp])
+    check('the gauges are free, the plate too', len(fr) == 4 and all(f is True for f in fr) and max(l + w for l, t, w, h in rs) <= 1178.5, [fr, mp])
     # the window of the gauges is over them
     z = ev(pg, "['wx', 'coin', 'meet'].map(k => { wOpen(k); const r = +getComputedStyle($('wPop')).zIndex; wOpen(''); return r; }).concat(+getComputedStyle(pocketEl).zIndex)"); check('the windows of the gauges are over the cards', min(z[:3]) > z[3], z)
     # ---- the wheel writes nothing in the pocket ----

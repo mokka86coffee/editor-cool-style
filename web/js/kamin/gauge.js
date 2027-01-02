@@ -1,10 +1,10 @@
 'use strict';
-// ---- the three gauges of «камин» (#kmGa), at the lower right, in place of the coins, the weather and the meetings of the bottom row: the weather, the meetings, the first coin. What they show is asked for and
-// kept by strip.js and weather.js; here it is only drawn. The discs are drawn once for a theme and a size (kmGaBuild, from buildRest, stage.js), the face of a gauge when its data is another (the topics 'wx',
-// 'coins', 'meets'), the hands once a minute. That minute is the only timer, held while the gauges are seen (kmGaRun, the topic 'covers' of coinRun, strip.js, which knows all that covers the window); no frames.
+// ---- the four gauges of «камин» (#kmGa), at the lower right, in place of the bottom row: the weather, the meetings, the first coin, the tasks. What they show is asked for and
+// kept by strip.js, weather.js and tasks.js; here it is only drawn. The discs are drawn once for a theme and a size (kmGaBuild, from buildRest, stage.js), the face of a gauge when its data is another (the topics 'wx',
+// 'coins', 'meets', 'tasks'), the hands once a minute. That minute is the only timer, held while the gauges are seen (kmGaRun, the topic 'covers' of coinRun, strip.js, which knows all that covers the window); no frames.
 // html.km-ga: the gauges stand for the row (kmGaSync): the layout of «камин» (kmOn) in a window not lower than 560. The css and coinRun go by this one mark. Under the terminal and beside the tree of files they are
-// hidden, the row does not come back. No title of a meeting and no money is here, in a tooltip or in a name for a reader either: the screen is shown to others. The numbers are those of the mock-up. Loaded after fly.js, before pop.js, the look of their windows ----
-const kmGa = $('kmGa'), KM_GAUGE = { wx: [132, .7, 62, 'погода'], meet: [82, .852, 43, 'встречи'], coin: [200, .846, 35, 'монеты'] };   // from the right edge, the height in the window, the radius in u
+// hidden, the row does not come back. No title of a meeting, no number or title of a task and no money is here, in a tooltip or in a name for a reader either: the screen is shown to others. The numbers are those of the mock-up. Loaded after fly.js, before pop.js, the look of their windows ----
+const kmGa = $('kmGa'), KM_GAUGE = { wx: [132, .7, 62, 'погода'], meet: [82, .852, 43, 'встречи'], coin: [200, .846, 35, 'монеты'], task: [238, .752, 33, 'задачи'] };   // from the right edge, the height in the window, the radius in u
 const ga = { on: false, off: false, u: 1, face: {}, key: {}, h: null, m: null }, gaTick = alarm(() => kmGaRun());   // face: the svg of each; key: what it shows; h, m: the hands; off: they are covered
 const gaTall = matchMedia('(min-height: 560px)'); gaTall.addEventListener('change', () => { if (kmGaEye) kmGaSync(); });   // .hero is never lower than 560, and a change of less than 120 is not built anew (boot.js)
 const gaP = (q, a) => `${km2(Math.sin(a) * q)} ${km2(-Math.cos(a) * q)}`;                   // from the middle of the gauge, a from the top, clockwise
@@ -29,6 +29,13 @@ function kmGaCoin() {
   gaPut('coin', [t, num].join(), q => [-2, -1, 0, 1, 2].map(j => gaLine(j * 1.05, q * .66, q * .74, j ? .8 : 1.5)).join('') + (p === null ? '' : gaSlit(q * .58, Math.min(0, a) - .1, Math.max(0, a) + .1, q * .08, p < 0 && ' dn'))
     + gaText(4, 12, num, 'big') + gaText(15, 8.5, t || 'монет нет'));
 }
+// ten places, −108…108°: a petal for each task, a mark for each place left. How many they are and nothing else; not loaded yet: no number. No folder: no gauge, as the button of the row
+const tkW = n => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? 'задача' : a > 1 && a < 5 && (b < 12 || b > 14) ? 'задачи' : 'задач'; };
+function kmGaTask() {
+  if (!ga.on) return; const n = tk.loaded ? tk.list.length : 0; ga.face.task.parentNode.hidden = !tk.key;
+  gaPut('task', tk.loaded ? String(n) : '', q => Array.from({ length: 10 }, (_, j) => { const a = (j / 7.5 - .6) * Math.PI; return j < n ? `<path class="pet" d="M${gaP(q * .47, a)}Q${gaP(q * .65, a - .27)} ${gaP(q * .81, a)}Q${gaP(q * .65, a + .27)} ${gaP(q * .47, a)}Z"/>` : gaLine(a, q * .66, q * .74, .8); }).join('')
+    + (tk.loaded ? gaText(5, 13, String(n), 'big') : '') + gaText(16, 8, tk.loaded ? tkW(n) : 'задачи'));
+}
 // the clock: a slit for each start within twelve hours, in the place of the hour hand at that time. The hands are two turns in one group; their shadow is a copy of it, 2 to the left and 3 down
 function kmGaMeet() {
   if (!ga.on) return; const at = [...new Set(meetToday().filter(o => o.state === 'next' && o.in < 720).map(o => o.m.at))].map(s => +s.slice(0, 2) * 60 + +s.slice(3)), was = ga.key.meet;
@@ -48,14 +55,14 @@ function kmGaRun() {
 }
 function kmGaSync() {
   const on = kmOn() && gaTall.matches; if (on === ga.on) return kmGaRun();
-  ga.on = on; kmHtml.classList.toggle('km-ga', on); if (on) { kmGaWx(); kmGaCoin(); } coinRun(); if (!wp.hidden && wp.dataset.m !== 'task') wPaint(true);   // coinRun: kmGaRun too. The open window has another look by the gauges (pop.js)
+  ga.on = on; kmHtml.classList.toggle('km-ga', on); if (on) { kmGaWx(); kmGaCoin(); kmGaTask(); } coinRun(); if (!wp.hidden) wPaint(true);   // coinRun: kmGaRun too. The open window has another look by the gauges (pop.js, task.js)
 }
 let kmGaEye = null;
 function kmGaMake() {
   kmGa.innerHTML = Object.keys(KM_GAUGE).map(k => `<button type="button" data-k="${k}" aria-label="${KM_GAUGE[k][3]}"><i></i><i></i><svg aria-hidden="true"></svg></button>`).join('');
   for (const b of kmGa.children) ga.face[b.dataset.k] = b.lastChild; ga.face.coin.parentNode.title = 'монеты';
   kmGa.addEventListener('mousedown', e => e.preventDefault());                              // the caret stays in the code
-  kmGa.addEventListener('click', e => { const b = e.target.closest('button'), k = b && b.dataset.k; if (k) wOpen(wp.dataset.m === k && !wp.hidden ? '' : k); });
+  kmGa.addEventListener('click', e => { const b = e.target.closest('button'), k = b && b.dataset.k; if (k === 'task') tkOpen(); else if (k) wOpen(wp.dataset.m === k && !wp.hidden ? '' : k); });
 }
 function kmGaBuild() {
   const T = KM_MAT[SC().kamin]; if (!T) return; if (!kmGa.firstChild) kmGaMake();
@@ -66,8 +73,8 @@ function kmGaBuild() {
     box(b.children[1], q * .16, q * .16, q * 1.68 + 1); kmVol(b.children[1], q * .84, 6 * u, D, true); b.lastChild.setAttribute('viewBox', [-c, -c, c * 2, c * 2].map(km2).join(' '));
   }
   if (!kmGaEye) { kmGaEye = new MutationObserver(kmGaSync); kmGaEye.observe(kmHtml, { attributes: true, attributeFilter: ['class'] }); }   // the code over the whole window, the tree of files
-  if (ga.on) { kmGaWx(); kmGaCoin(); } kmGaSync();
+  if (ga.on) { kmGaWx(); kmGaCoin(); kmGaTask(); } kmGaSync();
 }
 function kmGaDrop() { if (kmGaEye) kmGaEye.disconnect(); kmGaEye = null; kmGaSync(); }        // the mark of the theme is gone by now: kmOn() is false
-on('wx', kmGaWx); on('coins', kmGaCoin); on('meets', kmGaMeet); on('covers', kmGaRun);
+on('wx', kmGaWx); on('coins', kmGaCoin); on('meets', kmGaMeet); on('tasks', kmGaTask); on('covers', kmGaRun);
 if (W && SC().kamin) kmGaBuild();                                                           // the page was built before this file came

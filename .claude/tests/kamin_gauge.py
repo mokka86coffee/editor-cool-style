@@ -1,4 +1,4 @@
-# The gauges of «камин» (js/kamin/gauge.js, css/kamin/gauge.css): the weather, the meetings, the coin in place of the row: places, faces by the data, empty ones, the click, when they are drawn again,
+# The gauges of «камин» (js/kamin/gauge.js, css/kamin/gauge.css): the weather, the meetings, the coin, the tasks (their face and window: kamin_task.py) in place of the row: places, faces by the data, empty ones, the click, when they are drawn again,
 # the one timer, what is left of the row; the other themes as they were. The network is played by the test, the clock is set to 10:08.
 #   python3 .claude/tests/kamin_gauge.py
 import json
@@ -46,7 +46,7 @@ with browser() as br:
     for n in (L, D):
         ev(pg, ON(n)); pg.mouse.move(700, 870); time.sleep(.9); pg.evaluate(MEET, [['10:31', TITLE], ['12:45', 'Показ'], ['15:00', 'Разбор'], ['09:00', 'Прошла'], ['23:10', 'Поздняя']]); net.update(pct=1.8, wx=(-7, 73), h=[-7, -7, -8, -9, -11, -10, -8, -6, -5]); ev(pg, WX); ev(pg, COINS)
         r = ev(pg, "[...document.querySelectorAll('#kmGa button')].flatMap(b => { const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.width - 1]; })")
-        check(f'«{n}»: the places and the sizes', near(r, [1308, 630, 124, 1358, 766.8, 86, 1240, 761.4, 70], .6), r)
+        check(f'«{n}»: the places and the sizes', near(r, [1308, 630, 124, 1358, 766.8, 86, 1240, 761.4, 70, 1202, 676.8, 66], .6), r)
         check('the disc and the bowl .84 of it', ev(pg, f"[...{G_('wx')}.querySelectorAll('i')].map(i => i.offsetWidth)") == [125, 105])
         check('the weather: the number and the word', TXT(pg, 'wx') == ['−7°', 'снег'], TXT(pg, 'wx'))
         l = LEN(pg, 'wx'); check('nine hours, the warmer the longer; the first is hot', near(l, [62 * (.04 + .18 * (t + 11) / 6) for t in net['h']], .1) and LEN(pg, 'wx', 'path.hot') == l[:1], l)
@@ -75,7 +75,7 @@ with browser() as br:
         for k, word, hint in (('wx', 'погода', 'другой город'), ('coin', 'монеты', 'ETH'), ('meet', 'встречи', '15:30 название')):
             b = ev(pg, f"(r => [r.x + r.width / 2, r.y + r.height / 2])({G_(k)}.getBoundingClientRect())"); pg.mouse.click(*b); w = ev(pg, "[$('wPop').hidden, $('wPop').dataset.m, $('wPop').querySelector('input').placeholder]"); check(f'a click opens its window: {word}', w == [False, k, hint], w)
             ev(pg, "Promise.all(wp.getAnimations().map(a => a.finished)).then(() => 1)")          # it has come to its place
-            r = ev(pg, "(r => [r.x, r.right, r.y, r.bottom])($('wPop').getBoundingClientRect())"); check('it is in the window, 21 px left of the gauges (its look: kamin_pop.py)', r[2] > 0 and r[3] < 900 and abs(r[1] - (1440 - 200 - 35 - 21)) < 1, r)
+            r = ev(pg, "(r => [r.x, r.right, r.y, r.bottom])($('wPop').getBoundingClientRect())"); check('it is in the window, 21 px left of the gauges (its look: kamin_pop.py)', r[2] > 0 and r[3] < 900 and abs(r[1] - (1440 - 238 - 33 - 21)) < 1, r)
             pg.mouse.click(*b); check('once more: closed', ev(pg, "$('wPop').hidden"))
         q = ev(pg, "(r => [r.x + 6, r.y + 6])(document.querySelector('#kmGa [data-k=wx]').getBoundingClientRect())"); check('the corner of the box is not the disc', not pg.evaluate("q => !!document.elementFromPoint(...q).closest('#kmGa')", q)); check('only «монеты» in a tooltip', ev(pg, "[...document.querySelectorAll('#kmGa [title]')].map(e => e.title)") == ['монеты'])
         ev(pg, "(ps.loaded = true, ps.at = new Map([['BTC', { t: 'BTC', in: 32000, sum: 100 }], ['ETH', { t: 'ETH', in: 128000, sum: 400 }]]), wp.dataset.m = 'coin', wp.hidden = false, wPaint())")
@@ -83,10 +83,10 @@ with browser() as br:
         ev(pg, "(wClose(), ps.at = new Map(), posShow())")
 
         # the row
-        check('of the row nothing is left but the tasks', ev(pg, ROW) == [False] * 3); pg.evaluate(MEET, [['10:30', TITLE]]); r = ev(pg, ROW); check('a meeting in 22 minutes: the button reminds, with no title', r == [False, False, True] and TITLE not in ev(pg, "$('strip').innerHTML"), r); pg.evaluate(MEET, [])
-        ev(pg, "tkBtn.hidden = false"); pg.evaluate("""() => { cur.dg = { text: ta.value, mtime: 0, ts: [3, 5, 90].map((line, i) => ({ line, col: 17, endLine: line, endCol: 25, sev: i ? 'error' : 'warn', code: '1', msg: 'x' })), lint: [], edit: -1, at: 0, by: null }; dgIndex(cur.dg); draw(); }"""); pg.evaluate(MEET, [['10:30', 'x']])
-        r = ev(pg, "['kmErr', 'meetBtn', 'tkBtn', 'tag'].map(i => (r => [r.x, r.right])($(i).getBoundingClientRect()))"); check('the count of the errors, the reminder, the tasks, the state: one after another', all(a[1] <= b[0] + 1 for a, b in zip(r, r[1:])) and r[0][1] > r[0][0], r)
-        pg.evaluate(MEET, []); hit = ev(pg, "(r => document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).id)(tkBtn.getBoundingClientRect())"); check('the tasks take the mouse', hit == 'tkBtn', hit); ev(pg, "(tkBtn.hidden = true, cur.dg = null, draw())")
+        check('of the row nothing is left', ev(pg, ROW) == [False] * 3 and ev(pg, '(tkBtn.hidden = false, tkBtn.getClientRects().length)') == 0); pg.evaluate(MEET, [['10:30', TITLE]]); r = ev(pg, ROW); check('a meeting in 22 minutes: the button reminds, with no title', r == [False, False, True] and TITLE not in ev(pg, "$('strip').innerHTML"), r); pg.evaluate(MEET, [])
+        pg.evaluate("""() => { cur.dg = { text: ta.value, mtime: 0, ts: [3, 5, 90].map((line, i) => ({ line, col: 17, endLine: line, endCol: 25, sev: i ? 'error' : 'warn', code: '1', msg: 'x' })), lint: [], edit: -1, at: 0, by: null }; dgIndex(cur.dg); draw(); }"""); pg.evaluate(MEET, [['10:30', 'x']])
+        r = ev(pg, "['kmErr', 'meetBtn', 'tag'].map(i => (r => [r.x, r.right])($(i).getBoundingClientRect()))"); check('the count of the errors, the reminder, the state: one after another', all(a[1] <= b[0] + 1 for a, b in zip(r, r[1:])) and r[0][1] > r[0][0], r)
+        pg.evaluate(MEET, []); ev(pg, "(tkBtn.hidden = true, cur.dg = null, draw())")
 
         # when it is drawn
         ev(pg, WATCH); ev(pg, WX); ev(pg, COINS); ev(pg, 'meetTick()'); ev(pg, 'draw()'); check('the same data: nothing is written', ev(pg, '__dr') == 0, ev(pg, '__dr'))

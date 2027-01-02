@@ -56,7 +56,7 @@ function tkLoad() {
   }).catch(() => {});                                                                          // stays unloaded: the next connection asks again
 }
 function tkGone() { if (tk.old) { try { localStorage.removeItem(tk.old); } catch (e) {} tk.old = ''; } }
-function tkCount() { const n = tk.list.length; tkBtn.hidden = !tk.key; tkBtn.textContent = n && tk.loaded ? 'задачи · ' + n : 'задачи'; }
+function tkCount() { const n = tk.list.length; tkBtn.hidden = !tk.key; tkBtn.textContent = n && tk.loaded ? 'задачи · ' + n : 'задачи'; emit('tasks'); }   // the topic: how many, loaded or not, a folder or none (kamin/gauge.js)
 function tkSave() { tk.dirty = true; tkCount(); tkFlush(); }
 // sends the whole list; one save at a time, a change made meanwhile goes right after it. Nothing is sent before the list is loaded: it
 // would wipe the stored one (what was typed is added to it on load)
@@ -71,12 +71,15 @@ function tkMark() { const m = tkPop.dataset.m === 'task' && tkPop.querySelector(
 function tkFind(id) { return tk.list.find(t => t.id === id); }
 const tkTxt = s => esc(s).replace(/>/g, '&gt;');
 
-function tkPaint() {
-  const v = tk.view; tkPop.dataset.v = v;
-  const unsaved = `<div class="msg dim tk-unsaved"${tk.err ? '' : ' hidden'}>не сохранено</div>`;
-  if (v === 'slides') {
-    const s = tk.step, st = TK_STEPS[s];
-    tkPop.innerHTML = `<h3><span>${tk.edit ? 'правка задачи' : 'новая задача'}</span><span></span></h3>`
+// the looks of the window: the first of tkLooks that is on, else TK_LOOK. A look gives the markup alone: list(the tasks, newest first), card(the task), slides(the step); which of them, the values of the fields, the focus and all that is
+// done are here, one for all the looks, and find their way by these: [data-f] (num, title, body, want, got), [data-tk] (new, next, back, list, edit, del), [data-tk-open], [data-tk-del], .tk-unsaved, .msg
+const tkLooks = [], tkLook = () => tkLooks.find(l => l.on()) || TK_LOOK;
+const tkDraft = () => !!tk.d && !tk.edit && ['num', 'title', 'body', 'want', 'got'].some(k => tk.d[k].trim());   // a new task half typed: the button under the list goes on with it
+const tkUnsaved = () => `<div class="msg dim tk-unsaved"${tk.err ? '' : ' hidden'}>не сохранено</div>`;
+const TK_LOOK = {
+  slides(s) {
+    const st = TK_STEPS[s];
+    return `<h3><span>${tk.edit ? 'правка задачи' : 'новая задача'}</span><span></span></h3>`
       + `<div class="tk-steps">${TK_STEPS.map((_, i) => `<i class="${i === s ? 'on' : i < s ? 'done' : ''}"></i>`).join('')}<b>${s + 1} · 4</b></div>`
       + `<div class="tk-scroll"><div class="tk-slide${tk.dir > 0 ? ' tk-go-f' : tk.dir < 0 ? ' tk-go-b' : ''}"><em class="tk-ghost" aria-hidden="true">0${s + 1}</em>`
       + (s === 0 ? `<div class="tk-pair"><label class="tk-f tk-f-num"><span>номер</span><input data-f="num" type="text" maxlength="40" spellcheck="false" autocomplete="off" placeholder="DEMO-1"></label>`
@@ -85,28 +88,35 @@ function tkPaint() {
       + `</div></div><div class="tk-nav"><button type="button" data-tk="back" aria-label="Назад" title="${s ? 'Предыдущая карточка' : 'К списку · Esc'}">←</button>`
       + `<span class="tk-hint">${s ? TK_MOD + ' Enter — дальше' : 'Enter — дальше'}</span><button type="button" data-tk="next" class="tk-go">${s === 3 ? 'сохранить' : 'дальше'} →</button></div>`
       + `<div class="msg">${esc(tk.msg)}</div>`;
+  },
+  card(t) {
+    const blk = (cls, cap, s) => s ? `<section class="${cls}"><span class="tk-cap">${cap}</span><div class="tk-txt">${tkTxt(s)}</div></section>` : '';
+    return `<h3><span>задача</span><span>${new Date(t.t).toLocaleDateString('ru', { day: 'numeric', month: 'long' })}</span></h3><div class="tk-scroll"><div class="tk-card">`
+      + (t.num ? `<div class="tk-num">${tkTxt(t.num)}</div>` : '') + (t.title ? `<div class="tk-title">${tkTxt(t.title)}</div>` : '')
+      + (t.body ? `<span class="tk-cap">тело</span><div class="tk-body">${tkTxt(t.body)}</div>` : '')
+      + (t.want || t.got ? `<div class="tk-res">${blk('tk-want', 'ожидаемый', t.want)}${blk('tk-got', 'фактический', t.got)}</div>` : '')
+      + `</div></div><div class="tk-act"><button type="button" data-tk="list">← список</button><button type="button" data-tk="edit">править</button><button type="button" data-tk="del" class="del">удалить</button></div>` + tkUnsaved();
+  },
+  list(l) {
+    return `<h3><span>задачи</span><span>${l.length || ''}</span></h3><div class="tk-scroll">`
+      + (l.length ? l.map(t => `<div class="row tk-row" tabindex="0" role="button" data-tk-open="${t.id}"><span class="k">${tkTxt(t.num)}</span><span class="t">${tkTxt(t.title)}</span>`
+          + `<button type="button" data-tk-del="${t.id}" aria-label="Удалить задачу" title="Удалить">×</button></div>`).join('')
+        : tk.loaded ? `<div class="row tk-empty"><span class="st">задач нет · первая — по знаку ниже</span></div>` : `<div class="row tk-wait"><span class="st">загрузка</span></div>`)
+      + `</div><button type="button" class="tk-add" data-tk="new"><i></i>${tkDraft() ? 'продолжить черновик' : 'новая задача'}</button>` + tkUnsaved();
+  }
+};
+function tkPaint() {
+  const v = tk.view, look = tkLook(), t = v === 'card' && tkFind(tk.open); tkPop.dataset.v = v;
+  if (v === 'slides') {
+    const s = tk.step; tkPop.innerHTML = look.slides(s);
     for (const el of tkPop.querySelectorAll('[data-f]')) { el.value = tk.d[el.dataset.f] || ''; if (el.tagName === 'TEXTAREA') tkGrow(el); }
     tk.dir = 0;
     const f = tkPop.querySelector(s ? 'textarea' : tk.d.focus === 'title' ? '[data-f=title]' : '[data-f=num]');
     f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length);
     return;
   }
-  if (v === 'card' && tkFind(tk.open)) {
-    const t = tkFind(tk.open), blk = (cls, cap, s) => s ? `<section class="${cls}"><span class="tk-cap">${cap}</span><div class="tk-txt">${tkTxt(s)}</div></section>` : '';
-    tkPop.innerHTML = `<h3><span>задача</span><span>${new Date(t.t).toLocaleDateString('ru', { day: 'numeric', month: 'long' })}</span></h3><div class="tk-scroll"><div class="tk-card">`
-      + (t.num ? `<div class="tk-num">${tkTxt(t.num)}</div>` : '') + (t.title ? `<div class="tk-title">${tkTxt(t.title)}</div>` : '')
-      + (t.body ? `<span class="tk-cap">тело</span><div class="tk-body">${tkTxt(t.body)}</div>` : '')
-      + (t.want || t.got ? `<div class="tk-res">${blk('tk-want', 'ожидаемый', t.want)}${blk('tk-got', 'фактический', t.got)}</div>` : '')
-      + `</div></div><div class="tk-act"><button type="button" data-tk="list">← список</button><button type="button" data-tk="edit">править</button><button type="button" data-tk="del" class="del">удалить</button></div>` + unsaved;
-  } else {
-    tk.view = tkPop.dataset.v = 'list';
-    const l = tk.list.slice().sort((a, b) => b.t - a.t);
-    tkPop.innerHTML = `<h3><span>задачи</span><span>${l.length || ''}</span></h3><div class="tk-scroll">`
-      + (l.length ? l.map(t => `<div class="row tk-row" tabindex="0" role="button" data-tk-open="${t.id}"><span class="k">${tkTxt(t.num)}</span><span class="t">${tkTxt(t.title)}</span>`
-          + `<button type="button" data-tk-del="${t.id}" aria-label="Удалить задачу" title="Удалить">×</button></div>`).join('')
-        : tk.loaded ? `<div class="row tk-empty"><span class="st">задач нет · первая — по знаку ниже</span></div>` : `<div class="row tk-wait"><span class="st">загрузка</span></div>`)
-      + `</div><button type="button" class="tk-add" data-tk="new"><i></i>${tk.d && !tk.edit && ['num', 'title', 'body', 'want', 'got'].some(k => tk.d[k].trim()) ? 'продолжить черновик' : 'новая задача'}</button>` + unsaved;
-  }
+  if (t) tkPop.innerHTML = look.card(t);
+  else { tk.view = tkPop.dataset.v = 'list'; tkPop.innerHTML = look.list(tk.list.slice().sort((a, b) => b.t - a.t)); }
   if (!tkPop.contains(document.activeElement)) tkPop.focus({ preventScroll: true });
 }
 function tkGrow(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; }   // up to the CSS max-height; past it the field scrolls
@@ -176,4 +186,6 @@ addEventListener('keydown', e => {
     if (f === 'num') { e.preventDefault(); tkPop.querySelector('[data-f=title]').focus(); }
   } else if (tk.view === 'list' && t.dataset.tkOpen) { e.preventDefault(); tkGo('card', t.dataset.tkOpen); }
 }, true);
-tkBtn.addEventListener('click', () => { if (tkPop.dataset.m === 'task' && !tkPop.hidden) return wClose(); tk.view = 'list'; wOpen('task'); if (tk.key && !tk.loaded) tkLoad(); });
+// the button of the strip and the gauge of «камин»: the list, whatever was open; once more: closed
+function tkOpen() { if (tkPop.dataset.m === 'task' && !tkPop.hidden) return wClose(); tk.view = 'list'; wOpen('task'); if (tk.key && !tk.loaded) tkLoad(); }
+tkBtn.addEventListener('click', tkOpen);

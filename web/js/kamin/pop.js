@@ -1,5 +1,5 @@
 'use strict';
-// ---- the windows of the three gauges of «камин»: a look for #wPop (strip.js, wLooks) — the markup of the weather, the meetings and the coins by the mock-up, and nothing else. The search of a town, the place by the browser, the check of a ticker,
+// ---- the windows of three gauges of «камин» (that of the tasks: task.js): a look for #wPop (strip.js, wLooks) — the markup of the weather, the meetings and the coins by the mock-up, and nothing else. The search of a town, the place by the browser, the check of a ticker,
 // the positions, the meetings, the saving, the line of the rate (coinLines) are strip.js and weather.js, one for all the looks. It is on while the gauges are (html.km-ga); without them the window is the former one. The place and the showing are
 // css alone (kamin/pop.css), no layout is read, no frame, no timer. The titles of the meetings are here as text only: not in an attribute, not in a name for a reader. What the mock-up does not draw stands between the list and the field: the place by
 // the browser, the half-hours; the gain is the third line of a coin, «ИТОГО» and the time of the rates are under the coins. The sum put in is not shown: it is in the window of the position. Loaded after gauge.js ----
@@ -50,5 +50,5 @@ wLooks.push(KM_POP);
 const kpMine = () => ga.on && wp.dataset.m !== 'task';
 wp.addEventListener('mousedown', e => { if (kpMine() && e.target.closest('button, .kws')) e.preventDefault(); });   // the caret stays in the field
 wp.addEventListener('input', () => { if (kpMine() && wMsg && wMsg[0] !== '·') { wMsg = ''; wSayPut(); } });         // what was typed is being mended: the word about it goes, «не сохранено» stays
-// the gauges have gone under git, a tree, the terminal, the history of a line, the slab (kmGaRun): money and meetings do not stay over another window. The focus is its own already
-function kpShut() { if (!kpMine()) return; wPos.hidden = wp.hidden = true; }
+// the gauges have gone under git, a tree, the terminal, the history of a line, the slab (kmGaRun): money, meetings and tasks do not stay over another window. The focus is its own already
+function kpShut() { if (!ga.on) return; wPos.hidden = wp.hidden = true; }
