@@ -44,7 +44,7 @@ function mapData() {
 // css/editor/code.css), and the strip ends where that fade turns faint (--edfade), not below it over the scene; the whole file always fits in it
 function mapSize() {
   const k = Math.min(devicePixelRatio || 1, 2), B = edBody.clientHeight, f = parseFloat(getComputedStyle(edBody).getPropertyValue('--edfade')) || 100;
-  const H = Math.max(40, Math.round(B * Math.min(100, f) / 100) - edPad);                   // edPad: with a heading over the code the strip begins under it (kamin.css)
+  const H = Math.max(40, Math.round(B * Math.min(100, f) / 100));
   if (H === mmap.H && B === mmap.B && k === mmap.k && mapCv.width) return false;
   mmap.H = H; mmap.B = B; mmap.k = k; mapCv.width = Math.round(MAP_W * k); mapCv.height = Math.round(H * k); mapCv.style.height = H + 'px'; return true;
 }
@@ -155,8 +155,9 @@ function mapSync() {
   mapFrame();
 }
 function mapLayout() {                                                                     // shown when switched on and the code area is wide enough
-  const show = !!mmap.on && $('ed').clientWidth + GUT - 22 >= MAP_MIN;   // what the ruler took (--gsh, code.css) does not count: the strip is there in the same windows as before it
-  if (show !== mmap.shown) { mmap.shown = show; mapEl.hidden = !show; $('ed').classList.toggle('map-on', show); rescan(); draw(); }
+  const fits = !!mmap.on && $('ed').clientWidth + GUT - 22 >= MAP_MIN, show = fits && !kmOn();   // what the ruler took (--gsh, code.css) does not count: the strip is there in the same windows as before it
+  const other = kmMapShow(fits && !show);                                                  // «камин» has a plate in its place (kamin/map.js)
+  if (show !== mmap.shown || other) { mmap.shown = show; mapEl.hidden = !show; $('ed').classList.toggle('map-on', show); rescan(); draw(); }
   if (show && mapSize()) mapQueue(false);
 }
 // pointer: a click puts the clicked line in the middle of the readable part, a drag keeps scrolling, also outside the strip; no text selection starts from here
@@ -172,7 +173,7 @@ mapEl.addEventListener('pointermove', e => { if (mmap.drag === e.pointerId) mapG
 for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) mapEl.addEventListener(t, e => { if (mmap.drag === e.pointerId) mmap.drag = null; });
 mapEl.addEventListener('wheel', e => { const u = e.deltaMode === 1 ? LH : 1; edBody.scrollTop += e.deltaY * u; edBody.scrollLeft += e.deltaX * u; }, { passive: true });   // deltaMode 1: lines (Firefox)
 // the search window's list is rewritten on every search, and the window opens and closes: the matches may have changed
-new MutationObserver(() => { if (mmap.shown && mmap.hits !== mapHits()) mapQueue(false); }).observe($('peek'), { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true });
+new MutationObserver(() => { if (mmap.shown && mmap.hits !== mapHits()) mapQueue(false); kmMapSync(); }).observe($('peek'), { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true });
 // the theme sets --hot on <html>: colours are read again only when that value changes
 new MutationObserver(() => { const h = document.documentElement.style.getPropertyValue('--hot'); if (h === mmap.hot) return; mmap.hot = h; mmap.col = null; mapQueue(false); })
   .observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });

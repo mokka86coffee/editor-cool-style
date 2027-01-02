@@ -2,12 +2,12 @@
 // ---- the paper of «камин» (#km): a small disc and a big one, the rib of the sheet, the strand over the top. Drawn once by kmBuild (from buildRest, stage.js: a theme, a size of the window); a scroll
 // moves only the two transforms of the fire (kmScroll); at rest and in the other themes nothing. The ground is two gradients of kamin.css. The numbers are those of the mock-up ----
 const kmC = $('kmDisc'), kmPen = $('kmPen'), kmFire = $('kmFire'), kmFireC = kmFire.firstElementChild, kmRib = $('kmRib');
-// a disc: [the shadow, the glint, the light inside the edge, the dark inside the edge, the rim], their opacities, for the big one and the small one; the rib: its colour, its shadow, how dense that is
+// a disc: [the shadow, the glint, the light inside the edge, the dark inside the edge, the rim], their opacities, for the big one, the small one, the plate of the map (map.js) and the bowl in it; petal: the rim of its petal; the rib: its colour, its shadow, how dense that is
 // ink: the threads in pencil; fire: the threads in colour, by the number of the thread; glow: of every third
 const KM_TONE = {
-  light: { fill: ['#fdfdfe', '#e3e4e8'], sh: '58,64,72', big: [.34, .72, .90, .19, .81], small: [.30, .64, .80, .17, .72], rib: ['#fff', '#30363d', .3],
+  light: { fill: ['#fdfdfe', '#e3e4e8'], sh: '58,64,72', big: [.34, .72, .90, .19, .81], small: [.30, .64, .80, .17, .72], plate: [.38, .80, 1, .21, .90], bowl: [0, 0, .80, .252, .72], petal: .95, rib: ['#fff', '#30363d', .3],
     ink: '#4c545b', fire: ['#ff5a00', '#ff8a10', '#ffa63d', '#8a3400'], glow: 'rgba(255,130,20,.30)' },
-  dark: { fill: ['#33373b', '#1b1d20'], sh: '0,0,0', big: [.56, .07, .09, .45, .12], small: [.50, .06, .08, .40, .10], rib: ['#4a4f54', '#000', .6],
+  dark: { fill: ['#33373b', '#1b1d20'], sh: '0,0,0', big: [.56, .07, .09, .45, .12], small: [.50, .06, .08, .40, .10], plate: [.62, .08, .10, .50, .13], bowl: [0, 0, .08, .60, .104], petal: .2, rib: ['#4a4f54', '#000', .6],
     ink: '#9aa3aa', fire: ['#ff7a1a', '#ff9a3c', '#ffd0a0', '#a84300'], glow: 'rgba(255,120,20,.55)' },
 };
 const KM_TOP = 150;                                                                         // the height of the strand's canvases
@@ -16,17 +16,18 @@ const kmMix = (a, b, t) => a + (b - a) * t;
 function kmErf(x) { const s = Math.sign(x), t = 1 / (1 + .3275911 * Math.abs(x)); return s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - .284496736) * t + .254829592) * t * Math.exp(-x * x)); }
 // A disc of the mock-up, h its height: the blurred shapes there are SVG filters, here radial gradients. The blurred edge of a circle this big depends on the distance from it alone: a filled one
 // is ½(1 − erf(d / σ√2)), a line of the width w ½(erf((d + w/2) / σ√2) − erf((d − w/2) / σ√2))
-function kmDisc(g, x, y, r, h, T, op) {
+// dn: pressed into the paper, not raised: no shadow outside, the light comes from the other side
+function kmDisc(g, x, y, r, h, T, op, dn) {
   const ring = (dx, dy, span, rgb, f) => {
     const G = g.createRadialGradient(x + dx, y + dy, r - span, x + dx, y + dy, r + span);
     for (let i = 0; i <= 32; i++) G.addColorStop(i / 32, `rgba(${rgb},${Math.max(0, f(span * (i / 16 - 1))).toFixed(4)})`);
     g.fillStyle = G; g.fillRect(0, 0, W, H);
   };
   const S = h * .95 * Math.SQRT2, s = h * .3 * Math.SQRT2, w = h * .45, body = a => d => a * (1 - kmErf(d / S)) / 2, line = a => d => a * (kmErf((d + w) / s) - kmErf((d - w) / s)) / 2;
-  ring(-h * .8, h, h * 3, T.sh, body(op[0])); ring(h * .55, -h * .6, h * 3, '255,255,255', body(op[1]));
+  const k = dn ? -1 : 1; if (!dn) { ring(-h * .8, h, h * 3, T.sh, body(op[0])); ring(h * .55, -h * .6, h * 3, '255,255,255', body(op[1])); }
   const p = new Path2D(); p.arc(x, y, r, 0, Math.PI * 2);
-  const G = g.createLinearGradient(x + r * .62, y - r * .78, x - r * .62, y + r * .78); T.fill.forEach((c, i) => G.addColorStop(i, c)); g.fillStyle = G; g.fill(p);
-  g.save(); g.clip(p); ring(-h * .3, h * .34, h * 1.5, '255,255,255', line(op[2])); ring(h * .42, -h * .46, h * 1.5, T.sh, line(op[3])); g.restore();
+  const G = g.createLinearGradient(x + r * .62, y - r * .78, x - r * .62, y + r * .78); T.fill.forEach((c, i) => G.addColorStop(dn ? 1 - i : i, c)); g.fillStyle = G; g.fill(p);
+  g.save(); g.clip(p); ring(-h * .3 * k, h * .34 * k, h * 1.5, '255,255,255', line(op[2])); ring(h * .42 * k, -h * .46 * k, h * 1.5, T.sh, line(op[3])); g.restore();
   g.strokeStyle = `rgba(255,255,255,${op[4]})`; g.lineWidth = 1; g.stroke(p);
 }
 // the rib: an arc 34 px outside the big disc, as an svg of its own size. Made anew each time, so it is drawn along again (kamin.css)
@@ -59,7 +60,7 @@ function kmBuild() {
   const T = KM_TONE[SC().kamin]; if (!T) return; kmRow(); kmPad();
   const q = Math.min(2, devicePixelRatio || 1), [cx, cy, R] = kmRim(), x0 = Math.max(440, W * .356);
   kmC.width = Math.round(W * q); kmC.height = Math.round(H * q); const g = kmC.getContext('2d'); g.scale(q, q);
-  kmDisc(g, 34, H + 21, 180, 21, T, T.small); kmDisc(g, cx, cy, R, 24, T, T.big); kmRibDraw(cx, cy, R + 34, T); kmRuBuild();
+  kmDisc(g, 34, H + 21, 180, 21, T, T.small); kmDisc(g, cx, cy, R, 24, T, T.big); kmRibDraw(cx, cy, R + 34, T); kmRuBuild(); kmMapBuild();
   km.on = !narrow; if (narrow) return;                                                      // a narrow window: the code lies over the whole width, no strand
   kmStrand(x0, q, T);
   km.from = kmMix(x0, W - 40, .06); km.way = (W - 40 - x0) * .88; km.half = (W - x0) * .46; km.at = -1;

@@ -78,7 +78,7 @@ slim.addEventListener('change', gutPut);   // at once with the styles of that wi
 function rescan() {
   const r = scan(ta.value, lang); starts = r.starts; states = r.states; nLines = starts.length; edHeight();
   // a new width lays out the whole text of the field again, so past the window it goes by steps of 32 characters, not with each key in the longest line
-  const w = Math.ceil(widest(ta.value, r.maxLen * CHW) + 8 * CHW) + 48, view = edWidth(), step = 32 * CHW;
+  const w = Math.ceil(widest(ta.value, r.maxLen * CHW) + 8 * CHW) + 48 + (typeof pl === 'object' && pl.on ? KM_PL.room : 0), view = edWidth(), step = 32 * CHW;
   edIn.style.width = (w <= view ? view : Math.ceil(Math.ceil(w / step) * step)) + 'px';
 }
 function edHeight() {                                                                      // also by itself when blocks are folded or opened (foldList, fold.js): the text is the same then
@@ -215,7 +215,8 @@ function reveal() {                                                             
   const [ln, col] = caret(), y = rowOf(ln) * LH, h = edBody.clientHeight, w = edWidth(), v = ta.value;
   const x = 16 + colX(v.slice(starts[ln], ln + 1 < nLines ? starts[ln + 1] - 1 : v.length), col);
   if (y < codeTop() + LH || !y && edPad) edBody.scrollTop = codeTo(y - LH, y / LH); else if (y + LH > codeTop() + h * .62) edBody.scrollTop = codeTo(y + LH - h * .62);
-  if (x < edBody.scrollLeft + 30) edBody.scrollLeft = Math.max(0, x - 90); else if (x > edBody.scrollLeft + w - 50) edBody.scrollLeft = x - w + 130;
+  const under = typeof pl === 'object' ? kmMapRoom(rowOf(ln)) : 0;                         // the plate of «камин» lies over the end of the line
+  if (x < edBody.scrollLeft + 30) edBody.scrollLeft = Math.max(0, x - 90); else if (x > edBody.scrollLeft + w - 50 - under) edBody.scrollLeft = x - w + 130 + under;
 }
 function relayout() { measure(); rescan(); draw(); faceWait(); }
 // A web font not loaded yet is measured by the glyphs of the fallback one. WebKit (Safari) sends no `loadingdone` (boot.js), so the faces of the code
