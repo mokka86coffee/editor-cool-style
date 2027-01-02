@@ -1,4 +1,4 @@
-#kmFly { display: none; }   /* the first rule begins with #km: no light twins of this sheet, its colours are those of the screen (ltReal, light.js). Every other rule begins with html[data-kamin] */
+#kmFly, #kmPath { display: none; }   /* the first rule begins with #km: no light twins of this sheet, its colours are those of the screen (ltReal, light.js). Every other rule begins with html[data-kamin] */
 /* ---------- the butterfly and the five buttons of «камин» (js/kamin/fly.js writes the places and the volumes). --q: how far a flap is open, the part of its width; --sp: the spring of the mock-up, 120 / 16 ---------- */
 html[data-kamin] #kmFly { --sp: .4s cubic-bezier(.3,1.25,.5,1); display: block; position: absolute; z-index: 5; inset: 0; pointer-events: none; transition: opacity .22s, visibility 0s; }
 @supports (transition-timing-function: linear(0, 1)) { html[data-kamin] #kmFly { --sp: .75s linear(0, 0.046, 0.155, 0.295, 0.441, 0.579, 0.7, 0.801, 0.88, 0.939, 0.981, 1.008, 1.025, 1.033, 1.035, 1.033, 1.029, 1.024, 1.019, 1.015, 1.01, 1.007, 1.004, 1.002, 1.001, 1); } }
@@ -62,6 +62,12 @@ html[data-kamin] .hero.term-on #kmGrip { display: block; }
   html[data-kamin]:not(.edfull) #tag :is(.m, .c:not(.of)) { display: none; }
   /* the room of «стр · кол» (#pos, at the very corner) is held by an unseen copy of its words (data-pos, view.js): the gap to it does not depend on their length, and nothing is measured. No narrower than «стр 1 · кол 1», so with no file the state stays where it was */
   html[data-kamin]:not(.edfull) #tag::after { content: attr(data-pos); flex: none; min-width: 120.25px; height: 0; overflow: hidden; margin-left: 17.75px; visibility: hidden; font: 500 10px/14px var(--caps); letter-spacing: .42em; text-transform: uppercase; white-space: nowrap; }
+  /* the path of the file (path.js), 27 px left of the state, on its line of letters; the class kmp: the heading is out of sight. In the light theme #tag is inverted (own.css): #939ba1 is #5f676d on the screen */
+  html[data-kamin] #tag > #kmPath { display: block; position: absolute; right: calc(100% + 27px); bottom: 1px; margin: 0; max-width: none; overflow: visible; visibility: hidden; font: 400 12px/14px "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; text-transform: none; white-space: nowrap; color: #949ba1; }
+  html[data-kamin="light"] #tag > #kmPath { color: #939ba1; }
+  html[data-kamin].edfull:not([data-own-row]) #tag > #kmPath { right: calc(100% + 25px); bottom: 7px; }   /* there the state has margins of its own (.tag .s, base.css) */
+  html[data-kamin] #tag.kmp > #kmPath { visibility: visible; }
+  html[data-kamin].oc-open:not(.edfull) #tag > #kmPath { visibility: hidden; }   /* the tree of files shows the path itself */
   /* the row under the code begins at its edge; the coins in the lower right corner. So it is where the gauges do not stand for them (gauge.css): in a window lower than 560 */
   html[data-kamin] :is(#strip, #wPop) { left: max(440px, 35.6%); }
   html[data-kamin] #wPop { bottom: 40px; }
