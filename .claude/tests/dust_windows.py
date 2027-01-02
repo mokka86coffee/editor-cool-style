@@ -8,7 +8,7 @@ from beacon_test import *
 SHOTS = os.environ.get('DUST_SHOTS')
 # a light theme by its scene: its name (the theme is found by it), the paper as seen and before the filter (--lt-full), the terminal's letters, and how much its first palette is let off: the colours of «оригами»'s
 # are those of the owner's mock-up (only its comment is a step darker, 4.5 on the paper), as those of «закат» and «штукатурка»; the paper of these two is darker than the others, so the common floors are .88 and .9 of what they are there;
-# disc: the usual view has under the code the big disc of «камин», lighter by this much at the most than the paper of the whole window; the pinned headers there are of its colour;
+# disc: the usual view has under the code the big disc of «камин», lighter by this much at the most than the paper of the whole window; the pinned headers there are of its colour, and its tabs, white, stand at 71–105;
 # red: how red its keyword is (the brick of the mock-up of «штукатурка» is 90 to the dot)
 LIGHTED = {'dust': {'name': '«пыль»', 'n': 11, 'page': (223, 227, 226), 'full': (20, 23, 22), 'term': 'rgb(138, 146, 148)', 'sx': [138, 146, 149], 'k': 1, 'first': {}},
            'origami': {'name': '«оригами»', 'n': 13, 'page': (237, 231, 221), 'full': (22, 18, 10), 'term': 'rgb(153, 144, 138)', 'sx': [181, 176, 173], 'k': 1, 'first': {'c': 4.5, 'comment': 4.5, 'word': 4.6, 'near': 30}},
@@ -147,7 +147,7 @@ with browser() as br:
         check(f'palette {i + 1} on the paper: text 9, signs 7, comments and numbers 5.5 and more', not low, low)
         pale = {k: round(contrast(P[i][k], PAGE), 1) for k in P[i] if contrast(P[i][k], PAGE) < (not i and (TH['first'].get(k) or TH['first'].get('word')) or 5.5 * TH['k'])}; check(f'palette {i + 1} on the paper: every coloured word 5.5 and more', not pale, pale)
     ys = list(range(12, 420, 4)); usual = column(x, ys); mid = lambda P: [sorted(c)[len(c) // 2] for c in zip(*P)]; m = mid(usual); full = None
-    white = [(y, p) for y, p in zip(ys, usual) if min(p) > max(m) + 8]; check('«пыль», the usual view: nothing white behind the code', not white, white[:4])
+    white = [(y, p) for y, p in zip(ys, usual) if min(p) > max(m) + 8 and not ('disc' in TH and 70 <= y <= 106)]; check('«пыль», the usual view: nothing white behind the code', not white, white[:4])
     ev(pg, 'setEdH(EDH.length)'); time.sleep(.5); ys = list(range(12, 890, 4)); full = column(x, ys); off = [(y, p) for y, p in zip(ys, full) if max(abs(a - b) for a, b in zip(p, PAGE)) > 3]
     check('«пыль», the whole window: the paper of the theme from top to bottom', len(off) <= 3 and all(max(p) < 230 for _, p in off), off[:5])
     check('and the same tone as in the usual view', max(abs(a - b) for a, b in zip(mid(full), m)) <= TH.get('disc', 3), (mid(full), m))
