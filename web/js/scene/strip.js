@@ -307,7 +307,7 @@ function posKey(e) {
 }
 // the looks of this window for the weather, the coins and the meetings: the first of wLooks that is on, else W_LOOK. A look gives the markup alone: wx(), coin(), meet(the list of today) and rows(), which puts the
 // numbers of the coins into the markup that is there; hold: the caret is kept in the field by every painting (else only by one that keeps what is typed). All the rest is one for all of them and finds its way by these: one form with one input, .msg (wSay), [data-coin-row], button[data-x] (a coin),
-// button[data-i] (a meeting, its number in meets), button[data-at] (a time), #wxGeo. The tasks paint themselves and have a list of looks of their own: the former one and that of «камин» (tkLooks, scene/tasks.js)
+// button[data-i] (a meeting, its number in meets), button[data-at] (a time), #wxGeo. The tasks paint themselves and have one look (scene/tasks.js)
 const wLooks = [], wLook = () => wLooks.find(l => l.on()) || W_LOOK;
 const W_LOOK = {
   wx() {
