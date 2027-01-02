@@ -84,7 +84,7 @@ function sceneHold() {
 function buildRest() {
   sizeGL(); placeTag(); statics = null; tiles = []; strands = []; flow = []; words = []; flick = [];
   for (const c of [hudC, flC, dgC]) c.width = c.height = 0; flC.style.display = dgC.style.display = 'none';
-  paintTag(); relayout(); ownFit(); typeof rdLayout === 'function' && rdLayout(); typeof kmBuild === 'function' && kmBuild(); lastT = 0;
+  paintTag(); relayout(); ownFit(); typeof rdLayout === 'function' && rdLayout(); typeof kmBuild === 'function' && kmBuild(); typeof kmFlyBuild === 'function' && kmFlyBuild(); lastT = 0;
 }
 function build() {
   W = hero.clientWidth; H = hero.clientHeight; DPR = Math.min(devicePixelRatio || 1, 1.5); narrow = W < 860;

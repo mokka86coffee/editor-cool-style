@@ -122,6 +122,7 @@ function rdPut(k, x, y, wide, lat) { const s = rdRows.children[k].style; s.left 
 function rdFrame(x, y, w, h, size, st) { Object.assign(rdList.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }); rdList.style.setProperty('--sz', size + 'px'); rdList.style.setProperty('--st', st + 'px'); }
 // to the left of the object, its middle at the middle of the object, over the code field: the height of the code changes nothing here (D489). It moves up only off the bottom row
 function rdPlace(L, all) {
+  if (SC().kamin) return rdPlaceKm(L, all);
   const y0 = 8, bare = SC().bare, edge = bx + RAD * (bare ? bare[0] : -1), xr = edge - (bare ? 24 : 60), xl = W * .19 + 10;   // to the right the ring with the folder name round it, or an object wider than it (bare, scenes.js)
   const half = Math.min(rdWide(L) * 6.3 + 13, (xr - xl) / 2), x0 = xr - 2 * half;
   // a low item at the left (the coins) does not end the column: the rows beside it move right and get narrower, RD_LEAST at least
@@ -139,6 +140,13 @@ function rdPlace(L, all) {
   }
   rdFrame(x0, top, end - x0 + 18, n * st, Math.min(12.6, st * .74), st);
   Object.assign(L, { n, st, h: n * st });
+}
+// «камин», till its own list of the changed files: at the upper left, over the butterfly (kamin/fly.js) and its name, no further than the big sheet
+function rdPlaceKm(L, all) {
+  const x0 = 34, y0 = 100, half = Math.min(rdWide(L) * 6.3 + 13, (W * .254 - 36 - x0) / 2), free = Math.min(345, H * .59 - 106 * Math.min(H / 900, W / 1300) - 40) - y0;
+  const n = Math.max(1, Math.min(11, all, Math.floor(free / RD_TIGHT))), st = Math.min(RD_STEP, free / n);
+  for (let k = 0; k < n; k++) rdPut(k, half, (k + .5) * st, half * 2, (k - (n - 1) / 2) * st / RAD);
+  rdFrame(x0, y0, half * 2 + 18, n * st, Math.min(12.6, st * .74), st); Object.assign(L, { n, st, h: n * st });
 }
 // the names seen now go into the rows
 function rdFill() {
@@ -158,7 +166,7 @@ function rdCur() { if (rd.lay) for (const g of rdRows.children) g.classList.togg
 function rdTo(top) { const L = rd.lay; top = Math.max(0, Math.min(Math.round(top), L.files.length - L.n)); if (top !== rd.top) { rd.top = top; rdFill(); } }
 
 // ---- the quiet line under the beacon (not a git folder, no changes) ----
-function rdPathPaint() { rdPathEl.textContent = rd.msg; rdPathEl.hidden = !rd.msg; rdPathEl.classList.toggle('calm', rd.msg === RD_CALM); rdPathEl.style.left = bx + 'px'; rdPathEl.style.top = by + 26 + 'px'; }
+function rdPathPaint() { rdPathEl.textContent = rd.msg; rdPathEl.hidden = !rd.msg; rdPathEl.classList.toggle('calm', rd.msg === RD_CALM); const k = SC().kamin; rdPathEl.style.left = (k ? W * .127 : bx) + 'px'; rdPathEl.style.top = (k ? 110 : by + 26) + 'px'; }
 
 // ---- hover, click, scroll ----
 function rdHover(at) {                                                              // the caption by the beacon tells of the file under the pointer (tagText, editor/captions.js)

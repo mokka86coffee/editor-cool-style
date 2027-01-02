@@ -23,7 +23,9 @@ addEventListener('message', async e => {
 // ---- current branch under the GIT mark: from the event "repo"; the question every few seconds is only for a server that does not hear of changes made outside the editor (repo.watch: Windows, a network volume, a very large project) ----
 const GITMARK = { '=': 'есть конфликты слияния', '$': 'есть спрятанное в stash', '✘': 'есть удалённые файлы', '»': 'есть переименованные файлы', '!': 'есть изменённые файлы', '+': 'есть подготовленное к коммиту (stage)', '?': 'есть новые неотслеживаемые файлы' };
 let gitOp = '', gitOpDir = null;                                                          // the operation the repository is in: merge, rebase, cherry or '' (tools/conflict.js names the sides by it), and the folder it was read for
-function paintBranch(r) {                                                                   // the same marks as in a shell prompt: [$+] ⇡2 ⇣1
+let branchNow = null;                                                                       // the last answer: the theme «камин» reads it when it comes (kamin/fly.js); each new one is told by the event «branch»
+function paintBranch(r) { branchNow = r; branchMark(r); emit('branch', r); }
+function branchMark(r) {                                                                   // the same marks as in a shell prompt: [$+] ⇡2 ⇣1
   const e = $('gitBranch'), tips = [];
   let op = gitOp;                                                                           // no answer or no field: the last known one; a new folder forgets it
   if (r) { if (myDir !== gitOpDir) { gitOpDir = myDir; op = ''; } if ('gitop' in r) op = r.gitop || ''; }

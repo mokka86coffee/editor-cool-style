@@ -146,8 +146,8 @@ function ltTwins(sheets, win, main) {
   const top = win ? `:root :where(${win})` : ':root';
   return css + `${top} { --hot: rgb(${LT.acc}); --teal: rgb(${LT.acc}); --red: ${LT.red}; }\n` + (win ? `:where(${win}) { color: var(--ink); }\n` : '');   // the last: a window without a colour of its own has the page's letters, already counted for the dark
 }
-// the sheet of «камин» (css/kamin/kamin.css) has the colours of the screen itself, no twins of it: known by its first rule, for the server puts the sheets in the page with no names (page.go)
-const ltReal = s => { try { return !!s.cssRules[0] && /^#km\b/.test(s.cssRules[0].selectorText || ''); } catch (e) { return false; } };
+// the sheets of «камин» (css/kamin/) have the colours of the screen itself, no twins of them: known by the first rule, of #km…, for the server puts the sheets in the page with no names (page.go)
+const ltReal = s => { try { return !!s.cssRules[0] && /^#km/.test(s.cssRules[0].selectorText || ''); } catch (e) { return false; } };
 let ltEl = null, ltOn = null; const ltCss = new Map();                                      // the sheet; the row its text is of; row -> text
 function lightWindows(row, win) {                                                          // row: of LIGHTS, or nothing for a dark scene
   const st = document.documentElement.style; if (LT) for (const k in LT.css) st.removeProperty('--lt-' + k);

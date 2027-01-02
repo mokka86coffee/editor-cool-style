@@ -13,7 +13,7 @@ html[data-own-row] .gitmark:not(:hover):not(:focus-visible) { border-color: colo
 
 /* ---------- a light scene (SC().light): the main screen is drawn for a dark ground and inverted whole, each layer by itself, the hue turned back; the object, its ground and the windows (light.js) are not, the scene's canvases are drawn in ink at once (ink, stage.js). The colours a light scene has of its own are the variables --lt-…, from its row of LIGHTS (light.js): no numbers of one theme here ---------- */
 html[data-light] .hero { background: var(--lt-paper); }
-html[data-light] .hero > :not(#gl, #own, #dg, #hud, #fl, #km, #rd, #cm, #gitView, #lh, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #rpGlow, #sb, #pv), html[data-light] #rdPath { filter: invert(1) hue-rotate(180deg); }
+html[data-light] .hero > :not(#gl, #own, #dg, #hud, #fl, #km, #kmFly, #rd, #cm, #gitView, #lh, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #rq, #rpGlow, #sb, #pv), html[data-light] #rdPath { filter: invert(1) hue-rotate(180deg); }
 html[data-light] .hero > :is(#ed, #term, #side) { filter: brightness(1.3) invert(1) hue-rotate(180deg); }   /* the text a step darker; its black shadow stays the light halo */
 /* macOS only, Windows has no such smoothing: antialiased (base.css) thins the letters; light ones on the dark need it, dark ones on the paper come out hairlines */
 html[data-light] .hero > :is(#ed, #term, #side) { -webkit-font-smoothing: auto; }
