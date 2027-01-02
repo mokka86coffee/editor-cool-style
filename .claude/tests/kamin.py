@@ -168,6 +168,42 @@ with browser() as br:
         check('and in the other tab; a file at its top stays there', all(abs(row(q) - 200) < .2 and q[2] == 0 for q in (b, b2, c)), (b, b2, c)); check('the caret is on its letter', abs(off) < .6 and abs(off0) < .6, (off, off0))
         ev(pg, 'void (edBody.scrollTop = 0)'); ev(pg, ON(D)); r = ev(pg, 'edBody.scrollTop'); ev(pg, 'setTheme(0)'); check('the top of the file is the top', r == 0 and ev(pg, 'edBody.scrollTop') == 0, r)
     ev(pg, f"([...docs.values()].forEach(d => d.scroll[0] = 0), setSize({was_z}), {ON(D)})"); time.sleep(.2); put(0)
+    # ---- the scale of the lines: a cut and a number for a row, along the inside of the edge of the disc ----
+    RU = "typeof ru === 'object'"
+    if check('the scale is there, the ruler is not', ev(pg, RU) and ev(pg, "ru.on && nums.hidden && $('kmRu').width > 0")):
+        # where the cut of line n must be, by its row in the page alone: on the radius that meets the edge of the disc (1604.2; 450; 1238.4) at the height of the row
+        AT = lambda n, r: f"(() => {{ const e = hl.children[rowOf({n} - 1) - hlTop].getBoundingClientRect(), y = e.top + e.height / 2, s = (450 - y) / 1238.4; return [1604.16 - Math.sqrt(1 - s * s) * {r}, 450 - s * {r}, y]; }})()"
+        # the middle of what is saturated there on the canvas, and its colour
+        INK = lambda p: f"(([x, y]) => {{ const c = $('kmRu'), b = c.getBoundingClientRect(), q = c.width / b.width, W0 = 20, H0 = 7, d = c.getContext('2d').getImageData(Math.round((x - b.left - W0) * q), Math.round((y - b.top - H0) * q), Math.round(2 * W0 * q), Math.round(2 * H0 * q)); let sx = 0, sy = 0, n = 0, C = [0, 0, 0]; for (let j = 0; j < d.height; j++) for (let i = 0; i < d.width; i++) {{ const k = (j * d.width + i) * 4, [r, g, b2, a] = d.data.slice(k, k + 4); if (a < 90 || Math.max(r, g, b2) - Math.min(r, g, b2) < 90) continue; sx += i; sy += j; n++; C[0] += r; C[1] += g; C[2] += b2; }} return n ? [x - W0 + (sx / n + .5) / q, y - H0 + (sy / n + .5) / q, n / q / q, ...C.map(v => Math.round(v / n))] : null; }})({p})"
+        ev(pg, "void (window.__tx = [], window.__ft = CanvasRenderingContext2D.prototype.fillText, CanvasRenderingContext2D.prototype.fillText = function (t, x, y) { if (this.canvas.id === 'kmRu') __tx.push([+t, x + ru.x0, y, this.font, this.fillStyle]); return __ft.apply(this, arguments); })")
+        NUMS = "(ru.seen = [], __tx.length = 0, kmRuSync(), __tx)"
+        ERRS = "ta.focus(), cur.marks = new Uint8Array(nLines + 1), [8, 10, 301, 302, 590].forEach(i => cur.marks[i - 1] = 2), cur.marks[303] = 1, cur.dg = { text: ta.value, mtime: 0, ts: [6, 306, 593].map(l => ({ line: l, col: 1, endLine: l + (l === 306 ? 3 : 0), endCol: 4, sev: 'error', code: '1', msg: 'wrong' })), lint: [{ line: 313, col: 1, endLine: 313, endCol: 4, sev: 'warn', code: '1', msg: 'so so' }], edit: -1, at: 0, by: null }, dgIndex(cur.dg)"
+        for n in (L, D):
+            ev(pg, ON(n)); worst = [0, 0]; miss = []
+            for line, top, marks in ((9, 0, ((6, 'e'), (8, 'c'), (9, 'c'), (10, 'c'))), (304, 290, ((301, 'c'), (302, 'c'), (304, 'c'), (306, 'e'), (313, 'w'))), (596, 575, ((590, 'c'), (593, 'e'), (596, 'c')))):
+                ev(pg, f"void (ta.setSelectionRange(starts[{line - 1}], starts[{line - 1}]), {ERRS}, edBody.scrollTop = {top} ? codeTo({top} * LH) : 0, draw())"); time.sleep(.3); waits(pg, '!ru.raf && !ru.live && !drawQ', 'the cuts to stand', 5)
+                for l, k in marks:
+                    want = ev(pg, AT(l, 1238.4 - 34 - (15 if k != 'c' or l % 5 == 0 or l == line else 9.5))); got = ev(pg, INK(want[:2]))
+                    if not got: miss.append((l, 'no cut')); continue
+                    worst = [max(worst[0], abs(got[0] - want[0])), max(worst[1], abs(got[1] - want[1]))]; red, g, b = got[3:]
+                    if not {'e': g < 90 and red > 170, 'w': g > 140 and b < 90, 'c': 60 < g < 150 and red > 200}[k]: miss.append((l, k, got))
+                num = ev(pg, NUMS); rows = {t[0]: t for t in num}; lim = 1238.4 - 28
+                far = [(t[0], t[2], w) for t in num for w in [ev(pg, f"rowOf({t[0]} - 1) >= hlTop && rowOf({t[0]} - 1) < hlTop + hlRows.length ? {AT(t[0], lim)} : null")] if w and abs(t[2] - (5.4 if t[0] == line else 3.8) - w[1]) > 1]
+                big = [t[0] for t in num if ' 15px' in t[3] or t[3].startswith('15px')]
+                check(f'«{n}», line {line}: the numbers stand at their rows, a large one at the line of the caret alone', len(num) > 7 and not far and big == [line], (far[:3], big, len(num)))
+                check('a number at every fifth line and at every one with a message, a long message is counted once', all(t[0] % 5 == 0 or t[0] == line or t[0] in (6, 306, 313, 593) for t in num) and all(l in rows for l, k in marks if k in 'ew'), sorted(rows))
+            check('the cuts stand at their rows, in the colours of a change, an error, a warning', not miss and worst[0] <= 1.5 and worst[1] <= 1, (worst, miss))
+        # the caret goes: the cuts flow to it and stand still; the code is not drawn for that
+        ev(pg, "void (ta.setSelectionRange(starts[595], starts[595]), draw())"); time.sleep(.8); ev(pg, "void (window.__d = 0, window.__dr = draw, draw = () => { __d++; __dr(); }, ru.paints = 0, __c.raf = 0, ta.setSelectionRange(starts[590], starts[590]), __dr())")
+        mid = ev(pg, "new Promise(r => setTimeout(() => r([ru.big, ru.raf !== 0]), 120))"); time.sleep(1); a = ev(pg, '[ru.big, ru.raf, ru.paints, __c.raf, __d]'); time.sleep(1.5); b = ev(pg, '[ru.big, ru.raf, ru.paints, __c.raf, __d]')
+        check('a step of the caret: the cuts flow to its line and stop, with no drawing of the code', 590 < mid[0] < 595 and mid[1] and a[:2] == [590, 0] and a[2] > 8 and a[4] <= 1, (mid, a)); check('at rest: no frame and no painting', a == b, (a, b)); ev(pg, 'void (draw = __dr)')
+        # a scroll by 100 px a frame: one painting for a frame, nothing of the page is touched by the scale
+        r = ev(pg, "(async () => { edBody.scrollTop = 0; await new Promise(r => setTimeout(r, 900)); const m = []; const o = new MutationObserver(l => m.push(...l)); o.observe($('kmRu'), { attributes: true, childList: true }); o.observe(nums, { attributes: true, childList: true, subtree: true, characterData: true }); let worst = 0, all = 0; for (let i = 0; i < 60; i++) { const p = ru.paints; edBody.scrollTop += 100; await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); worst = Math.max(worst, ru.paints - p); all += ru.paints - p; } m.push(...o.takeRecords()); return [worst, all, m.length, ru.v.size]; })()")
+        check('a scroll: one painting for a frame, no change of the page, only the rows on the screen are kept', r[0] == 1 and r[1] >= 55 and r[2] == 0 and r[3] < 60, r)
+        ev(pg, 'void (ta.blur(), edBody.scrollTop = 0, cur.dg = null, cur.marks = null, draw())'); time.sleep(.8)
+        r = ev(pg, "(h => { const c = $('kmRu'), a = [getComputedStyle(c).display]; setEdH(2); a.push(c.width, nums.hidden); setEdH(h); a.push(c.width > 0, nums.hidden, ru.on); return a; })(edHi)"); check('over the whole window: the ruler of before; back: the scale', r == ['block', 0, False, True, True, True], r)
+        r = ev(pg, f"(() => {{ setTheme(0); const a = [$('kmRu').width, nums.hidden, getComputedStyle($('kmRu')).display, ru.raf]; {ON(D)}; return [...a, $('kmRu').width > 0, nums.hidden]; }})()"); check('an old theme: its ruler, no scale', r == [0, False, 'none', 0, True, True], r)
+        ev(pg, 'void (CanvasRenderingContext2D.prototype.fillText = __ft)')
     # ---- the row of the open files ----
     TAB = "[...document.querySelectorAll('#tabs .tab[data-i]')].map(e => { const r = e.getBoundingClientRect(), q = s => +new DOMMatrix(getComputedStyle(e, s).transform).a.toFixed(3); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, l: q('::before'), r: q('::after'), t: e.innerText.trim(), on: e.classList.contains('on') }; })"
     NEAR = lambda a, b, d=1: abs(a - b) <= d

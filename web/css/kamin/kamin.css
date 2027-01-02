@@ -1,4 +1,4 @@
-#km, #kmHead { display: none; }   /* the first rule names the sheet for light.js (ltReal): it gets no light twins, its colours are those of the screen. Every other rule begins with html[data-kamin] */
+#km, #kmHead, #kmRu { display: none; }   /* the first rule names the sheet for light.js (ltReal): it gets no light twins, its colours are those of the screen. Every other rule begins with html[data-kamin] */
 /* ---------- «камин» (js/kamin/): the scene at rest, so nothing of the common one is shown ---------- */
 html[data-kamin] :is(#gl, #own, #ringName, .ghost) { display: none; }
 html[data-kamin] #sideStar b::after { animation: none; }
@@ -50,6 +50,7 @@ html[data-kamin="light"][data-light-mac] :is(#dfCode, #rvCode, #pkPrev, #pkList 
 html[data-kamin] :is(#hl, #stick, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) .o { transform: none; font-weight: inherit; text-shadow: inherit; }
 html[data-kamin] :is(#hl, #stick, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) .c { font-style: normal; }
 html[data-kamin] :is(.f2, .p, .o.br) { font-weight: inherit; letter-spacing: inherit; }   /* both: --code-bls makes up for the width of the heavier face */
+html[data-kamin]:not(.edfull) #stick .sl { background: var(--kmpin); -webkit-backdrop-filter: none; backdrop-filter: none; }
 html[data-kamin] #ta { caret-color: var(--kmcar); } html[data-kamin] #ta::selection { background: rgba(255,122,26,.22); }
 html[data-kamin] #hl .l.cur::after, html[data-kamin] #hl .l.cur i { display: none; }   /* no line and no dot at the row of the caret */
 /* the palette is taken off the page (synPut, looks.js), not off the history of the lines: what hung there on the marks of the page */
@@ -60,6 +61,17 @@ html[data-kamin="light"].edfull #stick .sl, html[data-kamin="light"].edfull #sti
 html[data-kamin="light"] #nums :is(.m5, .mf) { color: rgba(var(--lt-num),calc(.68 + var(--n) * .22)); } html[data-kamin="light"] #nums .m10 { color: rgba(var(--lt-num),calc(.75 + var(--n) * .25)); }   /* an opacity that is counted: light.js does not turn such a colour */
 html[data-kamin="light"] #map { --mka: 101, 205, 140; --mkc: 231, 147, 62; --mkd: 255, 106, 93; --mko: 16, 23, 29; }
 html[data-kamin="light"]:not(.dg-show) #dgDot:not(.ok, :hover) { opacity: .75; } html[data-kamin="light"] #dgDot i { filter: brightness(1.3) invert(1) hue-rotate(180deg); }
+/* ---------- the scale of the lines (js/kamin/ruler.js): a canvas that stands still under the code, as high as the window; its place and width are written by kmRuBuild. What it says of the changes the bars at the code do not say again ---------- */
+@media (min-width: 861px) {
+  html[data-kamin]:not(.edfull) #kmRu { display: block; position: fixed; inset: 0 auto auto 0; pointer-events: none; transition: opacity .2s; }
+  html[data-kamin]:not(.edfull) #hl :is(.l.ma, .l.mm)::before { display: none; }
+  html[data-kamin]:not(.edfull) #stick::before { display: none; }   /* the cuts beside the pinned headers are faint, not covered */
+}
+html[data-kamin] #ed:is(.pk-over, .fx-away) #kmRu { visibility: hidden; }
+html[data-kamin] #ed:is(.pv-on, .pv-out) #kmRu { transition: opacity .35s; } html[data-kamin] #ed.pv-on #kmRu { opacity: .16; }
+html[data-kamin].dg-show #kmRu { opacity: .13; }
+html[data-kamin]:not(.edfull) #foldCol :is(.fs, .shut) { background: none; }
+@media (prefers-reduced-motion: reduce) { html[data-kamin] #ed #kmRu { transition: none; } }
 /* ---------- the open files (kmRow, js/kamin/head.js): a capsule is a slot in the sheet with fire in it (the background), shut by two flaps (::before, ::after) that meet in the middle;
    the flaps draw together by --q: a little at rest, more under the mouse, most for the file on the screen. The colours are those of the screen: the row is not inverted ---------- */
 html[data-kamin] { --kmf: linear-gradient(#be4701, #c15409), linear-gradient(#fa5b08, #fb9126); --kml: linear-gradient(270deg, #404449, #42464b); --kmr: linear-gradient(90deg, #3e4247, #363a3e 34%, #1e2024); --kme: rgba(255,255,255,.09); --kmg: rgba(255,255,255,.25);
@@ -97,6 +109,4 @@ html[data-kamin]:is(.dg-show, .rp-show):not(.edfull) #side > :not(#tabs) { opaci
   html[data-kamin]:not(.edfull) #term { top: 120px; max-height: calc(var(--edh, 45vh) - 154px); }   /* till the part of the terminal */
   html[data-kamin] .hero.term-alt { --tmw: max(clamp(280px, 31vw, 560px), min(46vw, var(--tm100, 46vw), 100% - max(440px, 35.6%) + 16px - clamp(16px, 3vw, 48px) - 410px)); }   /* the same */
 }
-html[data-kamin]:not(.edfull) #stick .sl, html[data-kamin]:not(.edfull) #stick::before { background: var(--kmpin); -webkit-backdrop-filter: none; backdrop-filter: none; }   /* till part 2 (the code) */
-html[data-kamin]:not(.edfull) #stick::before { left: -64px; width: 64px; }   /* the same; no further than the edge of the disc */
 html[data-kamin]:not(.edfull) #pkOver::before { left: -84px; background: linear-gradient(90deg, var(--kmpin) 70%, color-mix(in srgb, var(--kmpin) 93%, transparent)); }   /* till part 6 (the search) */

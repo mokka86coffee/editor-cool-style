@@ -10,6 +10,7 @@ function kmPad() {
   if (n) { kmHead.style.cssText = `display:block;height:${n}px`; edPadSet(n); } else { edPadSet(0); kmHead.style.cssText = ''; }
   void edBody.scrollTop; edBody.style.overflowAnchor = '';
   if (typeof mapLayout === 'function') mapLayout();
+  if (typeof kmRuBox === 'function') { if (kmOn() && !ru.on) kmRuBuild(); else kmRuBox(); }   // the field may stand lower with the same height
 }
 function kmTitle() {
   const f = cur ? base(cur.path) : '', dir = cur ? dirOf(cur.path) : '', dot = f.lastIndexOf('.'), [b, s] = kmHead.children;
@@ -26,7 +27,7 @@ function kmRow() {
   const root = document.documentElement.classList, was = root.contains('km-nar'), box = $('tabs'); root.toggle('km-nar', nar);
   if (!k) { box.style.removeProperty('--kmw'); $('ed').style.removeProperty('--kmhw'); } else { box.style.setProperty('--kmw', w.toFixed(2) + 'px'); $('ed').style.setProperty('--kmhw', (nar ? W - 55 - x0 : W - 55 - 145 * n - x0).toFixed(1) + 'px'); }
   const cap = box.querySelector('.tab.on'); if (cap) cap.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  if (was !== nar) { edHeight(); draw(); if (typeof mapLayout === 'function') mapLayout(); }   // another height of the field
+  if (was !== nar) { edHeight(); draw(); if (typeof mapLayout === 'function') mapLayout(); if (typeof kmRuBox === 'function') kmRuBox(); }   // another height of the field
 }
 on('tabs', kmRow);
 $('tabs').addEventListener('wheel', e => { if (SC().kamin && Math.abs(e.deltaY) > Math.abs(e.deltaX)) $('tabs').scrollLeft += e.deltaY; }, { passive: true });   // the row lies, a wheel of a mouse goes down

@@ -158,7 +158,7 @@ const nums = $('nums'); let numKey = '', numAt = '', numRow = 0, numP = 0;
 const rs = nums.querySelector('.rs'), [t5, t10] = rs.children, rim = $('rim'), pool = [...nums.querySelectorAll('.n')].map(el => ({ el, b: el.firstChild, cls: 'n', txt: '' }));
 const foldNums = () => new Set(FOLD.list.flatMap(f => [f.a + 1, f.a + f.n + 2]));
 function numsPut(a, b, at0) {                                                              // rows: the painted ones and that of the caret
-  if (nums.hidden === !!cur) nums.hidden = !cur; if (!cur) return;
+  const show = !!cur && !(typeof kmOn === 'function' && kmOn()); if (nums.hidden === show) nums.hidden = !show; if (!show) return;   // «камин» has a scale of its own (kamin/ruler.js)
   const a0 = a & ~31, N = nRows(), b0 = Math.min(N, (b + 31) & ~31), key = `${a0}:${b0}:${LH}:${FOLD.ver}`, at = `${at0}:${LH}:${Math.min(N, at0 + 8)}:${FOLD.ver}`;
   if (key !== numKey) {
     numKey = key; let s5 = '', s10 = ''; const must = foldNums(); for (let r = a0; r < b0; r++) { const k = lineOf(r) + 1; s5 += (k % 10 === 5 || k % 10 && must.has(k) ? k : '') + '\n'; s10 += (k % 10 ? '' : k) + '\n'; }
