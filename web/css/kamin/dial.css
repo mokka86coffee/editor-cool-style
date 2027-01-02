@@ -1,0 +1,30 @@
+#kmDial { position: fixed; inset: 0; z-index: 6; overflow: hidden; pointer-events: none; animation: kmDial .55s .16s backwards; }   /* the first rule names the sheet for light.js (ltReal): no light twins, the colours are those of the screen. The functions of the file round the rim of the big disc (js/kamin/dial.js); the numbers are those of the mock-up */
+#kmDial[hidden] { display: none; }
+@keyframes kmDial { from { opacity: 0; } }
+html[data-kamin="light"] #kmDial { --dink: #1d2022; --dmid: #74797d; --dlow: #888d91; --dpen: rgba(89,97,106,.4); --do1: #ff5a00; --do2: #ff8a10; --dl0: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -9 68 24'%3E%3Cpath d='M-12 0Q0 -2.6 12 0Q0 2.6 -12 0Z' fill='%237d858e'/%3E%3C/svg%3E"); --dl1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -9 68 24'%3E%3Cpath d='M-7.5 0Q0 -2.6 7.5 0Q0 2.6 -7.5 0Z' fill='%237d858e'/%3E%3C/svg%3E"); --dop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -9 68 24'%3E%3Cpath d='M-19 0Q0 -13 42 0Q0 13 -19 0Z' fill='%233a4048' opacity='.28' transform='translate(-3 5)'/%3E%3Cpath d='M-19 0Q0 -13 42 0Q0 13 -19 0Z' fill='%23ff5a00' stroke='%23fff' stroke-opacity='.95' stroke-width='1.1'/%3E%3Cpath d='M-19 0Q0 -13 42 0Q0 -1 -19 0Z' fill='%237a2c00' opacity='.55'/%3E%3C/svg%3E"); }
+html[data-kamin="dark"] #kmDial { --dink: #e4e6e8; --dmid: #8d9297; --dlow: #7b8186; --dpen: rgba(143,151,158,.4); --do1: #ff7a1a; --do2: #ffb06a; --dl0: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -9 68 24'%3E%3Cpath d='M-12 0Q0 -2.6 12 0Q0 2.6 -12 0Z' fill='%238f979e'/%3E%3C/svg%3E"); --dl1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -9 68 24'%3E%3Cpath d='M-7.5 0Q0 -2.6 7.5 0Q0 2.6 -7.5 0Z' fill='%238f979e'/%3E%3C/svg%3E"); --dop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -9 68 24'%3E%3Cpath d='M-19 0Q0 -13 42 0Q0 13 -19 0Z' fill='%23000' opacity='.28' transform='translate(-3 5)'/%3E%3Cpath d='M-19 0Q0 -13 42 0Q0 13 -19 0Z' fill='%23ff7a1a' stroke='%23fff' stroke-opacity='.2' stroke-width='1.1'/%3E%3Cpath d='M-19 0Q0 -13 42 0Q0 -1 -19 0Z' fill='%237a2c00' opacity='.55'/%3E%3C/svg%3E"); }
+#kmDialW { position: absolute; inset: 0; }
+#kmDialW.long { -webkit-mask-image: var(--wedge); mask-image: var(--wedge); }
+#kmDialH { position: absolute; width: 0; height: 0; }   /* in the centre of the disc: turned, all the rows go round it */
+/* a row: its right end is R − 22 from the centre, where the open lens ends; the name ends at R + 44, a deep one at R + 74 */
+#kmDial button { position: absolute; right: 0; top: calc(var(--st) / -2); display: flex; align-items: baseline; box-sizing: border-box; height: var(--st); margin: 0; padding: 0 66px 0 0; border: 0; background: none; transform-origin: 100% 50%; white-space: pre; color: var(--dmid); font: 400 13.5px/1 "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: normal; text-transform: none; text-align: right; cursor: pointer; pointer-events: auto; }
+#kmDial button.d2 { padding-right: 96px; }
+#kmDial button::before { content: "\200b"; width: 0; font-size: 14.5px; line-height: var(--st); }   /* the line the letters stand on: 4.6 px under the middle, whatever their size */
+#kmDial u { flex: none; margin-right: 9px; font-size: 11px; text-decoration: none; color: var(--dlow); }
+#kmDial b { flex: 0 1 auto; min-width: 0; font-weight: 400; overflow: hidden; text-overflow: ellipsis; padding-bottom: 5px; margin-bottom: -5px; transition: color .25s; }   /* 5: the tails of the letters */
+#kmDial button { max-width: calc(var(--room) + 66px); } #kmDial button.d2 { max-width: calc(var(--room) + 96px); }
+#kmDial .d0 b { font-size: 16px; color: var(--dink); } #kmDial .d2 b { font-size: 12.5px; }
+#kmDial button:is(:hover, .cur) b { color: var(--dink); }
+/* the lens: its middle is at R + 20; shut, and over it the open one; a deep one has a thin stroke before it */
+#kmDial i { position: absolute; right: -2px; top: calc(50% - 9px); width: 84px; height: 24px; }
+#kmDial i::before, #kmDial i::after { content: ""; position: absolute; right: 0; top: 0; width: 68px; height: 24px; background: var(--dl1) 0 0 / 100% 100% no-repeat; }
+#kmDial .d0 i::before { background-image: var(--dl0); }
+#kmDial i::after { background-image: var(--dop); opacity: 0; transition: opacity .35s; }
+#kmDial button:hover i::after { opacity: .45; } #kmDial button.cur i::after { opacity: 1; }
+#kmDial .d2 i { background: linear-gradient(var(--dpen), var(--dpen)) right 59px top 9px / 23px 1px no-repeat; }
+#kmThread { position: absolute; inset: 0; width: 100%; height: 100%; }
+#kmThread path { fill: none; stroke: url(#kmTh); stroke-width: .8; stroke-opacity: .55; } #kmThread path:nth-of-type(-n+2) { stroke-width: 1.4; stroke-opacity: .95; }
+#kmThread .tip { fill: var(--do1); stroke: none; }
+#kmTh stop { stop-color: var(--do1); } #kmTh stop:first-child { stop-opacity: .12; } #kmTh stop:last-child { stop-color: var(--do2); }
+@media (prefers-reduced-motion: reduce) { #kmDial, #kmDial * { animation: none; transition: none; } }
+html[data-kamin].km-cor.rp-show #kmRib { visibility: hidden; }   /* the edge of light along the rim is away while the dial is there */

@@ -62,7 +62,7 @@ const RP_TREE = {                                                               
 };
 const rpViews = [], rpViewNow = () => rpViews.find(v => v.on()) || RP_TREE; let rpView = RP_TREE;
 function rpSwap(v) { if (RP.shown) { RP.shown = false; rpView.hold(); document.documentElement.classList.remove('rp-show'); } rpView.free(); rpView = v; RP.list = null; RP.key = ''; RP.cur = -2; }   // the same function, if it is asked for, is shown by the other view in the same rpSync
-const rpWant = () => !!(RAIL.mm && cur && RAIL.doc === cur && railLangOf(cur.path) && RAIL.list.length && !gitOpen && !lhOn && !slabOn && $('cm').hidden && !(dgOn && dgOn.items));
+const rpWant = () => !!(RAIL.mm && cur && RAIL.doc === cur && railLangOf(cur.path) && RAIL.list.length && !gitOpen && !lhOn && !slabOn && $('cm').hidden && !(dgOn && dgOn.items) && !(rpView.away && rpView.away()));   // away: something of the view's own stands in its place
 function rpSync() {                                                                           // after each draw() and when what stood in its way has come or gone
   const v = rpViewNow(); if (v !== rpView) rpSwap(v);
   if (!rpWant()) return rpHide();

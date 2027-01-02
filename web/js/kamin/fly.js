@@ -74,6 +74,7 @@ function kmFun() {
   if (!cur || !railLangOf(cur.path) || RAIL.doc === cur && !RAIL.list.length) { RAIL.mm = 0; rpTell(); flash('в файле нет функций'); }   // else it would open by itself in another file
 }
 function kmSync() {
+  kmDialSync();                                                                              // before the classes: the functions step aside for the tree of files and the search
   const set = (k, c, v) => kmBtn[k].classList.toggle(c, !!v);
   for (const k in KMF) { const o = KMF[k][0](); set(k, 'on', o); if (o) kmNm[k].classList.remove('see'); }
   set('git', 'nil', !(branchNow && branchNow.branch && branchNow.ahead)); set('commit', 'nil', !$('cmBtn').classList.contains('has'));
@@ -114,7 +115,7 @@ function kmFlyBuild() {
     const rx = 55 + 62 * n++, rs = 44.65 / z; st(b, { '--go': `translate(${km2(rx - X)}px, ${km2(H - 62 - Y)}px) scale(${rs.toFixed(4)})`, '--rk': 1 / rs });
     st(kmNm[k], { '--x': W * .147 + 28 * U, '--y': H * .906 - 9, '--cx': rx, '--cy': H - 62 + 44.65 / 2 + 11 });
   }
-  kmWireBuild(); kmSeBuild();
+  kmWireBuild(); kmSeBuild(); kmDialFit();
   if (!kmEye) { kmEye = new MutationObserver(kmSync); for (const id of ['oc', 'cm', 'rq', 'peek', 'term', 'gitView']) kmEye.observe($(id), { attributes: true, attributeFilter: ['hidden'] }); kmEye.observe(kmHtml, { attributes: true, attributeFilter: ['class'] }); }
   kmSync();
 }
