@@ -61,7 +61,7 @@ function kmGaSync() {
 let kmGaEye = null;
 function kmGaMake() {
   kmGa.innerHTML = Object.keys(KM_GAUGE).map(k => `<button type="button" data-k="${k}" aria-label="${KM_GAUGE[k][3]}"><i></i><i></i><svg aria-hidden="true"></svg></button>`).join('');
-  for (const b of kmGa.children) ga.face[b.dataset.k] = b.lastChild; ga.face.coin.parentNode.title = 'монеты';
+  for (const b of kmGa.children) ga.face[b.dataset.k] = b.lastChild;
   kmGa.addEventListener('mousedown', e => e.preventDefault());                              // the caret stays in the code
   kmGa.addEventListener('click', e => { const b = e.target.closest('button'), k = b && b.dataset.k; if (k === 'task') tkOpen(); else if (k) wOpen(wp.dataset.m === k && !wp.hidden ? '' : k); });
 }
