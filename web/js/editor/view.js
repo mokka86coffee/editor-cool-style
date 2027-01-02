@@ -4,7 +4,7 @@ let lang = langOf('x.txt'), starts = [0], states = [0], nLines = 1, LH = 18, CHW
 // The room a heading takes over the first line, inside the scroll (px; 0: none). A scroll is compared with lines and set by a line only through these two.
 let edPad = 0;
 const codeTop = (y = edBody.scrollTop) => y - edPad;                                       // the scroll counted from the first line: below 0 while the heading is in sight
-const codeTo = y => y <= 0 ? 0 : y + edPad;                                                // the scroll that brings y of the lines to the top; the first line brings the heading too
+const codeTo = (y, r) => r === 0 ? 0 : Math.max(0, y + edPad);                             // the scroll that brings y of the lines to the top. r: the row it is for, where it is known: the first one brings the heading too
 // The one place that changes the room: the code on screen stands, in the other tabs as well; a file at its top stays there. The margin itself is the
 // caller's: more room is put in before the call, less is taken away after it, or the browser cuts the scroll near the end of the file.
 function edPadSet(n) {
@@ -206,7 +206,7 @@ const queueDraw = () => { if (!drawQ) drawQ = requestAnimationFrame(draw); };
 function reveal() {                                                                        // keep the caret line in the clear part of the strip
   const [ln, col] = caret(), y = rowOf(ln) * LH, h = edBody.clientHeight, w = edWidth(), v = ta.value;
   const x = 16 + colX(v.slice(starts[ln], ln + 1 < nLines ? starts[ln + 1] - 1 : v.length), col);
-  if (y < codeTop() + LH) edBody.scrollTop = codeTo(y - LH); else if (y + LH > codeTop() + h * .62) edBody.scrollTop = codeTo(y + LH - h * .62);
+  if (y < codeTop() + LH || !y && edPad) edBody.scrollTop = codeTo(y - LH, y / LH); else if (y + LH > codeTop() + h * .62) edBody.scrollTop = codeTo(y + LH - h * .62);
   if (x < edBody.scrollLeft + 30) edBody.scrollLeft = Math.max(0, x - 90); else if (x > edBody.scrollLeft + w - 50) edBody.scrollLeft = x - w + 130;
 }
 function relayout() { measure(); rescan(); draw(); faceWait(); }

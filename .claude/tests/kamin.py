@@ -52,8 +52,8 @@ with browser() as br:
         r = ev(pg, "({ f: __f, w: __w, raf: __c.raf, t: __c.t, an: document.getAnimations().filter(a => a.playState === 'running' && a.effect.getTiming().iterations === Infinity).map(a => a.animationName + ' ' + (a.effect.target.id || a.effect.target.className)) })"); ev(pg, 'void (drawFrame = __df, __mo.disconnect())')
         check('3 s at rest: no frame, no tick of the green line or of the letter on the ring', r['f'] == 0 and r['raf'] == 0 and r['w'] == 0 and '85' not in r['t'] and ev(pg, 'rnSpinT === 0'), r)
         check('and no endless animation', not r['an'], r['an'])
-    ev(pg, 'setTheme(8)'); ev(pg, "void (boltF = .5, hl.style.filter = 'brightness(1.1)')"); ev(pg, ON(D)); time.sleep(.2)
-    check('out of the storm in the middle of a strike: the code has no light of it left', ev(pg, "hl.style.filter === ''"))
+    r = ev(pg, f"(setTheme(8), boltF = .5, hl.style.filter = 'brightness(1.1)', {ON(D)}, [hl.style.filter, boltF])")       # in one go: no frame of the storm in between
+    check('out of the storm in the middle of a strike: the code has no light of it left', r == ['', 0], r)
 
     # ---- the sparks go by frames of their own, and end ----
     ev(pg, "void (fx.pend.n = 4, fxWant())"); time.sleep(.1); live = ev(pg, 'fx.raf || !fx.live'); ok = waits(pg, '!fx.live && !fx.raf', 'the sparks to end', 6); check('sparks live and die without the scene', bool(live) and ok)
@@ -84,6 +84,41 @@ with browser() as br:
     check('the fire: at 566 at the top of the file, at 1347 at its end', abs(at[0][2] - 566) < 2 and abs(at[1][2] - 1347) < 2, at)
     check('on the way: the window moves, the threads in it stand', 566 < mid[2] < 1346 and abs(mid[3]) < .1, mid)
     m = ev(pg, '__m'); check('a scroll changes two transforms and draws on no canvas', set(m) == {'kmFire style', 'CANVAS in kmFire style'} and ev(pg, '__p') == 0 and ev(pg, '__b') == 4, (sorted(set(m)), ev(pg, '__p')))
+    # ---- the field of the code and the heading ----
+    FR = "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => r()))))"
+    ROW = lambda n: f"(n => {{ const e = hl.children[rowOf(n - 1) - hlTop]; return e ? +(e.getBoundingClientRect().top - edBody.getBoundingClientRect().top).toFixed(1) : null; }})({n})"   # where line n stands in the field
+    FULL = "(() => { const f = e => e.getBoundingClientRect(), b = f(edBody), top = Math.max(b.top, f(edIn).top), l = [...hl.children].map(f).filter(r => r.bottom > top && r.top < b.bottom); return l.length > 0 && l[0].top <= top + .6 && (l[l.length - 1].bottom >= b.bottom - .6 || hlTop + hlRows.length === nRows()); })()"
+    put = lambda y: (ev(pg, f"void (edBody.scrollTop = {y})"), ev(pg, FR))
+    for n, ink, low in ((L, (29, 32, 34), (136, 141, 145)), (D, (228, 230, 232), (123, 129, 134))):
+        ev(pg, ON(n)); put(0); time.sleep(.3)
+        r = ev(pg, "(() => { const f = s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }; return { l: f('#hl')[0] + 16, t: f('#hl .l')[1], h: f('#kmHead b'), s: f('#kmHead span'), pad: edPad, txt: $('kmHead').innerText.split('\\n').filter(Boolean) }; })()")
+        check(f'«{n}»: the code from X0 = 512.6, its first line at 149', abs(r['l'] - 512.6) <= 1 and abs(r['t'] - 149) <= 1 and r['pad'] == 112, r)
+        check('the heading: the name at 71, 34 high, the path at 107', abs(r['h'][0] - 512.6) <= 1 and abs(r['h'][1] - 71) <= 1 and abs(r['h'][3] - 34) < 1 and abs(r['s'][1] - 107) <= 1 and r['txt'] == ['long', 'long.ts'], r)
+        import base64
+        pic = base64.b64encode(pg.screenshot(clip={'x': 505, 'y': 70, 'width': 130, 'height': 60})).decode()
+        far = pg.evaluate("async ([b, far]) => { const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + b)).blob()), c = new OffscreenCanvas(i.width, i.height), x = c.getContext('2d'); x.drawImage(i, 0, 0); const d = x.getImageData(0, 38, i.width, 20).data, e = x.getImageData(0, 0, i.width, 36).data, m = d => { let o = null, v = far ? 999 : -1; for (let k = 0; k < d.length; k += 4) { const s = d[k] + d[k + 1] + d[k + 2]; if (far ? s < v : s > v) { v = s; o = [d[k], d[k + 1], d[k + 2]]; } } return o; }; return [m(e), m(d)]; }", [pic, n == L])
+        print('   the strongest pixel of the name and of the path', n, far)
+        check('the colours on the screen are those of the mock-up', all(abs(a - b) <= 40 for a, b in zip(far[0], ink)) and all(abs(a - b) <= 30 for a, b in zip(far[1], low)), far)
+    for y in (0, 50, 112, 1000, 10 ** 6): put(y); check(f'scrolled to {y}: no line is missing', ev(pg, FULL), ev(pg, '[edBody.scrollTop, hlTop, hlRows.length]'))
+    ev(pg, 'gotoLine(1)'); ev(pg, FR); check('gotoLine(1) shows the heading', ev(pg, 'edBody.scrollTop') == 0 and ev(pg, ROW(1)) == 112, ev(pg, 'edBody.scrollTop'))
+    ev(pg, 'gotoLine(50)'); ev(pg, FR); r = ev(pg, f"[{ROW(50)}, edBody.clientHeight]"); check('gotoLine(50) puts the line at a quarter of the field', abs(r[0] - r[1] * .25) <= 1, r)
+    ev(pg, 'gotoLine(1)'); st = [0]
+    for _ in range(40): pg.keyboard.press('ArrowDown'); ev(pg, FR); st.append(ev(pg, 'edBody.scrollTop'))
+    lh = ev(pg, 'LH'); check('the arrow down past the clear part: by a line at a time', st[-1] > 100 and max(b - a for a, b in zip(st, st[1:])) <= lh + 1, st)
+    for _ in range(40): pg.keyboard.press('ArrowUp')
+    ev(pg, FR); check('the arrow up to the first line brings the heading', ev(pg, 'edBody.scrollTop') == 0)
+    SCR = lambda n: f"+({ROW(n)} + edBody.getBoundingClientRect().top).toFixed(1)"
+    ev(pg, 'gotoLine(50)'); ev(pg, "(ta.setSelectionRange(starts[57] + 13, starts[57] + 16), draw())"); ev(pg, FR); a = ev(pg, SCR(58)), ev(pg, 'edBody.scrollTop')
+    key(pg, 'Meta+f', .6); r = ev(pg, "[pk.view, edPad, $('ed').getBoundingClientRect().top, getComputedStyle($('kmHead')).display]"); check('the search over the code: no heading, the field from 112', r == ['over', 0, 112, 'none'] and abs(ev(pg, SCR(58)) - a[0]) <= 1, (r, a, ev(pg, SCR(58))))
+    key(pg, 'Escape', .5); b = ev(pg, SCR(58)), ev(pg, 'edBody.scrollTop'); check('and back: the line of the caret is where it was', a == b and ev(pg, 'edPad') == 112, (a, b))
+    open_file(pg, 'b.ts'); r = ev(pg, 'edBody.scrollTop'); open_file(pg, 'long.ts'); check('another tab and back: the same scroll', r == 0 and ev(pg, 'edBody.scrollTop') == a[1], (r, a, ev(pg, 'edBody.scrollTop')))
+    for old in (0, 11):
+        ev(pg, f'setTheme({old})'); time.sleep(.3); r = ev(pg, f"[edPad, edBody.scrollTop, getComputedStyle($('kmHead')).display, $('kmHead').style.cssText]"); ev(pg, ON(D)); time.sleep(.3)
+        check(f'to «{names[old]}» and back: the scroll is the same, no room there', r == [0, a[1] - 112, 'none', ''] and ev(pg, '[edPad, edBody.scrollTop]') == [112, a[1]], (r, a, ev(pg, '[edPad, edBody.scrollTop]')))
+    was = ev(pg, 'edHi'); ev(pg, 'setEdH(2)'); time.sleep(.3); r = ev(pg, "[edPad, getComputedStyle($('kmHead')).display, $('ed').getBoundingClientRect().left]"); ev(pg, f'setEdH({was})'); time.sleep(.3); check('over the whole window: no heading; back: it is there', r == [0, 'none', 0] and ev(pg, 'edPad') == 112, r)
+    ev(pg, "tm.on && $('termBtn').click()"); waits(pg, 'mmap.shown', 'the minimap'); time.sleep(.2)
+    m = ev(pg, "(f => [f('#map'), f('.ed')].flat())(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.top, r.bottom]; })"); check('the minimap is under the tabs and inside the field', m[0] == 149 and m[1] <= m[3] + 1, m)
+    put(0)
     if os.environ.get('KAMIN_SHOTS'):
         for n, k in ((L, 'light'), (D, 'dark')):
             ev(pg, ON(n)); ev(pg, 'void (edBody.scrollTop = 0)'); time.sleep(2.2); pg.screenshot(path=os.path.join(os.environ['KAMIN_SHOTS'], f'kamin-{k}.png'))

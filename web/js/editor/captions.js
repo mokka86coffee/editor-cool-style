@@ -20,7 +20,7 @@ function paintTabs() {
     el.dataset.i = i; el.classList.toggle('on', d === cur); el.classList.toggle('dirty', !!d.dirty); el.classList.toggle('cf', cfCount(d) > 0);
     if (d === cur && tabCur !== d) { el.classList.remove('sw'); void el.offsetWidth; el.classList.add('sw'); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   });
-  tabCur = cur;
+  tabCur = cur; emit('tabs');                                                             // the heading and the row of «камин» (kamin/head.js)
 }
 $('tabs').addEventListener('mousedown', e => { const b = e.target.closest('.tab[data-i]'); if (!b) return; e.preventDefault(); const d = order[+b.dataset.i]; if (e.altKey || e.button === 1) closeDoc(d); else show(d); });
 const tagOf = () => typeof rd === 'object' && rd.hov;                                       // the changed file under the pointer (scene/radar.js): the caption tells of it, not of the open one

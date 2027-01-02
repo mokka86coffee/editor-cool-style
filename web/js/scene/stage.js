@@ -90,7 +90,7 @@ function build() {
   W = hero.clientWidth; H = hero.clientHeight; DPR = Math.min(devicePixelRatio || 1, 1.5); narrow = W < 860;
   bx = W * (narrow ? .5 : .58); by = H * (narrow ? .74 : .71); RAD = Math.min(W * (narrow ? .28 : .12), H * .23);
   typeof rnSpinRun === 'function' && rnSpinRun();                                                // the letter on the ring sleeps in a scene at rest and wakes after it
-  if (SC().rest) return buildRest();
+  if (SC().rest) { if (boltF) { boltF = 0; document.getElementById('hl').style.filter = ''; } return buildRest(); }   // out of the storm in the middle of a strike: no frame would take its light off the code
   hudC.width = Math.round(W * DPR); hudC.height = Math.round(H * DPR); hud.setTransform(DPR, 0, 0, DPR, 0, 0);
   sizeGL();
   placeTag();

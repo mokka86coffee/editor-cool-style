@@ -145,7 +145,8 @@ function fxIdleCheck() {
   if (fxBlocked()) { fx.act = performance.now(); return fxArm(); }                          // a window, a command, Live, a hidden tab: wait a full period again
   fxLeave();
 }
-function fxMask(y, h, top) {                                                               // the code area's fading mask (code.css), so the glyphs start as dim as the text
+function fxMask(y, h, top) {
+  if (SC().kamin && !edFull) return Math.max(0, Math.min(1, y / 34, (h - y) / 55));        // the mask of kamin.css                                                               // the code area's fading mask (code.css), so the glyphs start as dim as the text
   const u = y / h; let m = u < .52 ? 1 : u < .78 ? 1 - (u - .52) / .26 * .55 : Math.max(0, .45 * (1 - (u - .78) / .22));
   if (top > 0 && y < top) m *= Math.max(0, y / top); return m;
 }

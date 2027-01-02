@@ -11,7 +11,8 @@ function ovShow(on) {
   const top = $('pkIn').parentNode, bar = $('pkX').closest('.pk-bar');
   if (on) { top.append($('pkCount')); $('pkOver').append(top, $('pkTip'), $('pkPath')); }
   else { bar.append($('pkPath'), $('pkCount')); bar.after(top, $('pkTip')); }
-  const y = edBody.scrollTop; $('pkOver').hidden = !on; $('ed').classList.toggle('pk-over', on); pkPad = on ? OV_TOP : 0; edBody.scrollTop = on ? y + OV_TOP : y - OV_TOP;   // the room over the first line comes and goes, the code stands
+  const top0 = () => edIn.getBoundingClientRect().top + edBody.scrollTop, y = edBody.scrollTop, t = top0();   // top0: where the first line stands at the scroll 0
+  $('pkOver').hidden = !on; $('ed').classList.toggle('pk-over', on); pkPad = on ? OV_TOP : 0; kmPad(); edBody.scrollTop = y + Math.round(top0() - t);   // the room over the first line comes and goes (OV_TOP; in «камин» also its heading, and the field goes down), the code stands
   OV.hits = null; OV.line = OV.acc = 0; OV.at = []; OV.num = []; OV.scale = ''; pkHook = null; pk.k = 0;
   if (on) { OV.B = edBody.clientHeight; if (typeof dgOn !== 'undefined' && dgOn) dgOff(); edBody.addEventListener('mousedown', ovPress); edBody.addEventListener('wheel', ovWheel, { passive: false }); if (ovSize) ovSize.observe(edBody); return; }
   edBody.removeEventListener('mousedown', ovPress); edBody.removeEventListener('wheel', ovWheel); if (ovSize) ovSize.disconnect(); for (const e of ovEl.children) e.textContent = ''; draw();

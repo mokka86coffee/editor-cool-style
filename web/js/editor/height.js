@@ -9,6 +9,6 @@ function setEdH(i, quiet) {
   edHi = (i + EDH.length + 1) % (EDH.length + 1); edFull = edHi === EDH.length;
   document.documentElement.classList.toggle('edfull', edFull); document.documentElement.classList.toggle('ed70', edHi === 1); document.documentElement.style.setProperty('--edh', edFull ? '100vh' : EDH[edHi] + 'vh'); lsSet('beacon-edh', edHi); if (!quiet) tmRefit();
   if (edFull && document.activeElement === tmIn && cur) ta.focus({ preventScroll: true });   // the terminal is hidden under it, still open (code.css)
-  if (!quiet) { try { mapLayout(); rescan(); reveal(); draw(); kick(); } catch (e) {} flash('поле кода · ' + (edFull ? 'всё окно' : EDH[edHi] + '% экрана')); }
+  if (!quiet) { try { kmRow(); kmPad(); mapLayout(); rescan(); reveal(); draw(); kick(); } catch (e) {} flash('поле кода · ' + (edFull ? 'всё окно' : EDH[edHi] + '% экрана')); }
 }
 setEdH(edHi, true);

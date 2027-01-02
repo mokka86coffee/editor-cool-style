@@ -1,4 +1,4 @@
-#km { display: none; }   /* the first rule names the sheet for light.js (ltReal): it gets no light twins, its colours are those of the screen. Every other rule begins with html[data-kamin] */
+#km, #kmHead { display: none; }   /* the first rule names the sheet for light.js (ltReal): it gets no light twins, its colours are those of the screen. Every other rule begins with html[data-kamin] */
 /* ---------- «камин» (js/kamin/): the scene at rest, so nothing of the common one is shown ---------- */
 html[data-kamin] :is(#gl, #own, #ringName, .ghost) { display: none; }
 html[data-kamin] #sideStar b::after { animation: none; }
@@ -22,3 +22,28 @@ html[data-kamin] #kmFire { position: absolute; left: 0; top: 0; height: 150px; o
 html[data-kamin] #kmFire canvas { inset: 0 auto auto 0; height: 150px; }   /* its width is that of the window: kmBuild */
 html[data-kamin] :is(#kmFire, #kmFire canvas) { transition: transform .7s cubic-bezier(.16,1,.3,1); }
 @media (prefers-reduced-motion: reduce) { html[data-kamin] #kmL, html[data-kamin] #kmRib path, html[data-kamin] :is(#kmFire, #kmFire canvas) { animation: none; transition: none; } }
+/* ---------- the field of the code and the heading (js/kamin/head.js). --kmdy: how much lower the field stands, its bottom stays. Over the whole window and in a narrow one the field is as in the other themes ---------- */
+html[data-kamin] #ed { --kmdy: 0px; --kmpin: #25282b; }   /* --kmpin: the paper under the code, for the plates that cover it; the light one is before the inversion */
+html[data-kamin="light"] #ed { --kmpin: #0c0d0e; }
+html[data-kamin] #ed.pk-over { --kmdy: 75px; }
+@media (min-width: 861px) {
+  html[data-kamin]:not(.edfull) .ed { left: calc(max(440px, 35.6%) - 16px); top: calc(37px + var(--kmdy)); }
+  html[data-kamin]:not(.edfull) .ed-body { max-height: calc(var(--edh, 45vh) - 21px - var(--kmdy)); --edfade: 100%; }
+  html[data-kamin]:not(.edfull) #ed:not(.pk-over) .ed-body { -webkit-mask-image: linear-gradient(transparent, #000 34px, #000 calc(100% - 55px), transparent); mask-image: linear-gradient(transparent, #000 34px, #000 calc(100% - 55px), transparent); }
+}
+/* the two colours of the light one are before the inversion: #1e2023 and #888d91 on the screen */
+html[data-kamin] #kmHead { box-sizing: border-box; padding: 34px 0 0 16px; max-width: 100%; overflow: hidden; pointer-events: none; user-select: none; -webkit-user-select: none; text-shadow: none; -webkit-text-stroke: 0; -webkit-font-smoothing: antialiased; }
+html[data-kamin] #kmHead > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "Avenir Next", Manrope, system-ui, sans-serif; }
+html[data-kamin] #kmHead b { font-size: 26px; line-height: 34px; font-weight: 300; letter-spacing: -.01em; color: #e4e6e8; }
+html[data-kamin] #kmHead span { margin-top: 2px; font-size: 12px; line-height: 21px; font-weight: 400; letter-spacing: 0; color: #7b8186; }
+html[data-kamin="light"] #kmHead b { color: #aaacae; }
+html[data-kamin="light"] #kmHead span { color: #55595c; }
+/* ---------- for the time being: what the later parts draw anew must not lie on the heading and the tabs ---------- */
+@media (min-width: 861px) {
+  html[data-kamin]:not(.edfull) #map { top: 112px; }   /* till part 2 (the minimap) */
+  html[data-kamin]:not(.edfull) #term { top: 120px; max-height: calc(var(--edh, 45vh) - 154px); }   /* till the part of the terminal */
+  html[data-kamin] .hero.term-alt { --tmw: max(clamp(280px, 31vw, 560px), min(46vw, var(--tm100, 46vw), 100% - max(440px, 35.6%) + 16px - clamp(16px, 3vw, 48px) - 410px)); }   /* the same */
+}
+html[data-kamin]:not(.edfull) #stick .sl, html[data-kamin]:not(.edfull) #stick::before { background: var(--kmpin); -webkit-backdrop-filter: none; backdrop-filter: none; }   /* till part 2 (the code) */
+html[data-kamin]:not(.edfull) #stick::before { left: -64px; width: 64px; }   /* the same; no further than the edge of the disc */
+html[data-kamin]:not(.edfull) #pkOver::before { left: -84px; background: linear-gradient(90deg, var(--kmpin) 70%, color-mix(in srgb, var(--kmpin) 93%, transparent)); }   /* till part 6 (the search) */

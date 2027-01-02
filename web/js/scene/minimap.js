@@ -44,7 +44,7 @@ function mapData() {
 // css/editor/code.css), and the strip ends where that fade turns faint (--edfade), not below it over the scene; the whole file always fits in it
 function mapSize() {
   const k = Math.min(devicePixelRatio || 1, 2), B = edBody.clientHeight, f = parseFloat(getComputedStyle(edBody).getPropertyValue('--edfade')) || 100;
-  const H = Math.round(B * Math.min(100, f) / 100);
+  const H = Math.max(40, Math.round(B * Math.min(100, f) / 100) - edPad);                   // edPad: with a heading over the code the strip begins under it (kamin.css)
   if (H === mmap.H && B === mmap.B && k === mmap.k && mapCv.width) return false;
   mmap.H = H; mmap.B = B; mmap.k = k; mapCv.width = Math.round(MAP_W * k); mapCv.height = Math.round(H * k); mapCv.style.height = H + 'px'; return true;
 }
@@ -136,8 +136,8 @@ function mapDgGo(line, col) {                                                   
 // the last line's dot, so it stays inside the strip, which is shorter than the code area. The strip shows the whole file, folded lines too (fold.js):
 // the frame goes from the line of the top row to that of the bottom one
 function mapFrame() {
-  const p = mmap.pitch, r0 = drawTop / LH, r1 = r0 + mmap.B / LH, hid = r => lineOf(r) - r;       // hid: the lines hidden above row r
-  const top = MAP_PAD + (r0 + hid(Math.floor(r0))) * p, h = Math.max(4, (mmap.B / LH + hid(Math.ceil(r1) - 1) - hid(Math.floor(r0))) * p);
+  const p = mmap.pitch, r0 = drawTop / LH, r1 = Math.max(r0, (codeTop(Math.max(0, drawRaw)) + mmap.B) / LH), hid = r => lineOf(r) - r;       // hid: the lines hidden above row r
+  const top = MAP_PAD + (r0 + hid(Math.floor(r0))) * p, h = Math.max(4, (r1 - r0 + hid(Math.ceil(r1) - 1) - hid(Math.floor(r0))) * p);
   const a = Math.max(0, Math.min(mmap.H - 4, top)), b = Math.min(mmap.H, Math.max(a + 4, top + h));
   mapBox.style.transform = `translateY(${a}px)`; mapBox.style.height = (b - a) + 'px';
 }

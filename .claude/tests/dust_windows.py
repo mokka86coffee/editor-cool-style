@@ -8,12 +8,13 @@ from beacon_test import *
 SHOTS = os.environ.get('DUST_SHOTS')
 # a light theme by its scene: its name (the theme is found by it), the paper as seen and before the filter (--lt-full), the terminal's letters, and how much its first palette is let off: the colours of «оригами»'s
 # are those of the owner's mock-up (only its comment is a step darker, 4.5 on the paper), as those of «закат» and «штукатурка»; the paper of these two is darker than the others, so the common floors are .88 and .9 of what they are there;
+# disc: the usual view has under the code the big disc of «камин», lighter by this much at the most than the paper of the whole window; the pinned headers there are of its colour;
 # red: how red its keyword is (the brick of the mock-up of «штукатурка» is 90 to the dot)
 LIGHTED = {'dust': {'name': '«пыль»', 'n': 11, 'page': (223, 227, 226), 'full': (20, 23, 22), 'term': 'rgb(138, 146, 148)', 'sx': [138, 146, 149], 'k': 1, 'first': {}},
            'origami': {'name': '«оригами»', 'n': 13, 'page': (237, 231, 221), 'full': (22, 18, 10), 'term': 'rgb(153, 144, 138)', 'sx': [181, 176, 173], 'k': 1, 'first': {'c': 4.5, 'comment': 4.5, 'word': 4.6, 'near': 30}},
            'zakat': {'name': '«закат»', 'page': (217, 213, 207), 'full': (35, 32, 27), 'term': 'rgb(148, 146, 146)', 'sx': [179, 178, 177], 'k': .88, 'first': {'c': 4.5, 'comment': 4.5, 'word': 4.6, 'near': 22}},
            'shtukaturka': {'name': '«штукатурка»', 'page': (220, 218, 212), 'full': (30, 28, 24), 'term': 'rgb(148, 146, 143)', 'sx': [179, 177, 176], 'k': .9, 'first': {'c': 4.5, 'comment': 4.5, 'word': 4.6, 'near': 21}, 'red': 85},
-           'kamin-light': {'name': '«светлая камин»', 'page': (232, 233, 236), 'full': (16, 17, 19), 'term': 'rgb(142, 146, 150)', 'sx': [138, 146, 149], 'k': 1, 'first': {}}}
+           'kamin-light': {'name': '«светлая камин»', 'page': (232, 233, 236), 'full': (16, 17, 19), 'term': 'rgb(142, 146, 150)', 'sx': [138, 146, 149], 'k': 1, 'first': {}, 'disc': 9}}
 SC_ = sys.argv[1] if len(sys.argv) > 1 else 'dust'; TH = LIGHTED[SC_]; ON = f"setTheme(THEMES.findIndex(t => t[0] === '{TH['name'][1:-1]}'))"
 _check = check
 def check(name, *a): _check(name.replace('«пыль»', TH['name']).replace('«пыли»', TH['name']), *a)
@@ -130,7 +131,7 @@ with browser() as br:
     def column(x, ys): return pg.evaluate(PXJS, [base64.b64encode(pg.screenshot()).decode(), x, ys])
     INKED = "(q => { const e = document.querySelector(q), b = document.createElement('span'); let t = e; if (!e) return null; const g = getComputedStyle(t); return { c: g.color.match(/[\\d.]+/g).map(Number), w: g.fontWeight, sm: g.webkitFontSmoothing, sh: g.textShadow }; })"
     PARTS = {'text': ('#hl .x', 9), 'bracket': ('#hl .o.br', 7), 'sign': ('#hl .o:not(.br)', 7), 'dot': ('#hl .p', 7), 'comment': ('#hl .c', 5.5), 'five': ('#nums :is(.t5, .m5)', 5.5), 'ten': ('#nums :is(.t10, .m10)', 5.5)}
-    open_file(pg, 'long.ts'); x = round(ev(pg, "$('hl').getBoundingClientRect().left")) + 760
+    open_file(pg, 'long.ts'); x = min(round(ev(pg, "$('hl').getBoundingClientRect().left")) + 760, ev(pg, 'innerWidth') - 240)   # left of the cards of the pocket
     ev(pg, 'setTheme(9)'); ev(pg, 'setSyn(8)'); time.sleep(.5); pl = {k: pg.evaluate(INKED, q) for k, (q, _) in PARTS.items()}; hl9 = pg.evaluate(INKED, '#hl')
     check('«планета»: the code is thinned, engraved and coloured as before', hl9['sm'] == 'antialiased' and hl9['sh'].startswith('rgba(0, 0, 0, 0.9) 0px -1px 0px') and pl['text']['c'] == [196, 188, 181] and pl['bracket']['c'] == [150, 138, 130] and pl['comment']['c'] == [125, 112, 102] and pl['five'] and pl['five']['c'][:3] == [150, 190, 210], (hl9, pl))
     ev(pg, 'setEdH(EDH.length)'); time.sleep(.5); g9 = column(x, [300])[0]; check('«планета», the whole window: the ground is dark as before', max(g9) < 20, g9); ev(pg, 'setEdH(0)')
@@ -149,13 +150,13 @@ with browser() as br:
     white = [(y, p) for y, p in zip(ys, usual) if min(p) > max(m) + 8]; check('«пыль», the usual view: nothing white behind the code', not white, white[:4])
     ev(pg, 'setEdH(EDH.length)'); time.sleep(.5); ys = list(range(12, 890, 4)); full = column(x, ys); off = [(y, p) for y, p in zip(ys, full) if max(abs(a - b) for a, b in zip(p, PAGE)) > 3]
     check('«пыль», the whole window: the paper of the theme from top to bottom', len(off) <= 3 and all(max(p) < 230 for _, p in off), off[:5])
-    check('and the same tone as in the usual view', max(abs(a - b) for a, b in zip(mid(full), m)) <= 3, (mid(full), m))
+    check('and the same tone as in the usual view', max(abs(a - b) for a, b in zip(mid(full), m)) <= TH.get('disc', 3), (mid(full), m))
     if os.environ.get('DUST_TABLE'): print('column, usual', usual[::8], '\ncolumn, whole', full[::16])
     STICK = "[$('stick'), $('stick').querySelector('.sl')].map((e, i) => { const g = i ? getComputedStyle(e) : getComputedStyle(e, '::before'); return { c: g.backgroundColor.match(/[\\d.]+/g).map(Number), f: g.backdropFilter }; })"
     for full in (True, False):
         ev(pg, f"setEdH({'EDH.length' if full else 0})"); time.sleep(.3); ev(pg, "(document.querySelector('.ed-body').scrollTop = 500, true)"); wait(pg, "!$('stick').hidden && $('stick').querySelector('.sl')", 'the pinned headers'); time.sleep(.3)
         st = ev(pg, STICK); c = [seen(v['c']) for v in st]
-        check(f"the pinned headers ({'the whole window' if full else 'the usual view'}): solid, no blur, a step darker than the paper", all(len(v['c']) == 3 and v['f'] == 'none' for v in st) and all(6 < PAGE[k] - v[k] < 24 for v in c for k in range(3)), (st, c)); snap(pg, 'pinned' + str(int(full)))
+        check(f"the pinned headers ({'the whole window' if full else 'the usual view'}): solid, no blur, a step darker than the paper", all(len(v['c']) == 3 and v['f'] == 'none' for v in st) and all((-TH['disc'] < PAGE[k] - v[k] < 24) if 'disc' in TH and not full else 6 < PAGE[k] - v[k] < 24 for v in c for k in range(3)), (st, c)); snap(pg, 'pinned' + str(int(full)))
     ev(pg, 'setSyn(0)'); open_file(pg, 'save.ts')
 
     ev(pg, 'setSyn(0)')

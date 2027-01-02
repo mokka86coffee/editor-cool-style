@@ -55,7 +55,7 @@ function kmStrand(x0, q, T) {
   }
 }
 function kmBuild() {
-  const T = KM_TONE[SC().kamin]; if (!T) return;
+  const T = KM_TONE[SC().kamin]; if (!T) return; kmRow(); kmPad();
   const q = Math.min(2, devicePixelRatio || 1), R = W * .86, cx = W * .254 + R, cy = H / 2, x0 = Math.max(440, W * .356);
   kmC.width = Math.round(W * q); kmC.height = Math.round(H * q); const g = kmC.getContext('2d'); g.scale(q, q);
   kmDisc(g, 34, H + 21, 180, 21, T, T.small); kmDisc(g, cx, cy, R, 24, T, T.big); kmRibDraw(cx, cy, R + 34, T);
@@ -66,7 +66,7 @@ function kmBuild() {
   kmFire.style.transition = kmFireC.style.transition = 'none'; kmScroll(); kmFire.getBoundingClientRect(); kmFire.style.transition = kmFireC.style.transition = '';   // at its place at once: it glides only after a scroll
 }
 // the other theme, or a new drawing (ownFit, own.js, calls drop): the canvases are let go
-function kmDrop() { km.on = false; for (const c of [kmC, kmPen, kmFireC]) c.width = c.height = 0; kmRib.innerHTML = ''; }
+function kmDrop() { km.on = false; for (const c of [kmC, kmPen, kmFireC]) c.width = c.height = 0; kmRib.innerHTML = ''; kmRow(); kmPad(); }
 // the place in the file, 0…1, of the last draw(): by what draw() and edHeight() have kept (view.js), nothing is measured after the lines are painted
 function kmAt() { const way = (parseFloat(edIn.style.height) || 0) + edPad + pkPad - drawView; return way > 4 ? Math.min(1, Math.max(0, drawRaw / way)) : 0; }
 // the window with its soft edges goes along, the threads in it go back by as much, so they stand

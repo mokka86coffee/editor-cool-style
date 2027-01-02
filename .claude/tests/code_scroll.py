@@ -73,7 +73,7 @@ with browser() as br:
         for i in range(60):
             pg.keyboard.press('ArrowDown'); r = at(); y = pg.evaluate(ROW, r[2]); 0 <= (-1 if y is None else y) <= h - 16 or bad.append((r, y))
         check('112: the arrow down keeps the line of the caret in the field', not bad, bad[:3])
-        map_click(.5); r = at(); pg.evaluate("edBody.scrollTop = 0"); pg.evaluate(FR); map_click(.5); r2 = at(); mid = pg.evaluate("drawTop + mmap.H / 2") / pg.evaluate("LH * nLines"); check('112: a click in the middle of the minimap shows the middle', r == r2 and abs(mid - .5) < .02, [r, r2, mid])
+        map_click(.5); r = at(); pg.evaluate("edBody.scrollTop = 0"); pg.evaluate(FR); map_click(.5); r2 = at(); mid = 6 / pg.evaluate('mmap.H') + pg.evaluate("drawTop + mmap.H / 2") / pg.evaluate("LH * nLines"); check('112: a click in the middle of the minimap shows the middle', r == r2 and abs(mid - .5) < .02, [r, r2, mid])
         card, there = definition(); y = pg.evaluate(ROW, 301); check('112: the definition is in the field', y is not None and abs(y - h * .25) <= 1, [y, h])
         check('112: the card brought its line into view', card[0] == 0, card)
         open_file(pg, 'a.ts'); imports(300); pg.evaluate(FR); y = pg.evaluate(ROW, 302); check('112: an import over the view does not move the code', y is not None and abs(y - off) <= 1, [y, off]); pg.keyboard.press('Meta+z')
