@@ -7,6 +7,7 @@
 const RQT_PART = 500, RQT_SHORT = 120, RQT_WORD = 40;                                      // children at once; the letters of a folded object; those of one string in it
 const RQT_KEY = /"(?:\\.|[^"\\])*"/y, RQT_PLAIN = /^"[\p{L}_$][\p{L}\p{N}_$]*"$/u;
 function rqtEl(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+function rqtX(e, x) { e.rqX = x; RQ.look.line(e, x); }                                      // the indent of a line, in letters
 // the value on the line that begins at `at`, d levels deep: { key, kind: '{', '[' or '' for a plain or an empty one, d, from, to: its text without the comma or, of a node, the lines
 // of its children; next: the line of the next value beside it, -1 none }
 function rqtRead(T, at, d, named) {
@@ -35,18 +36,18 @@ function rqtHead(T, n) {
   n.head.replaceChildren('  '.repeat(n.d), rqtEl('i'), '  ', ...n.name, ...(n.open ? [n.kind] : rqtShort(T, n))); n.head.setAttribute('aria-expanded', n.open);
 }
 function rqtRow(T, n, name) {                                                               // name: what stands before the value
-  if (!n.kind) { const e = rqtEl('div', 'nr'); e.append('  '.repeat(n.d + 1), ...name, rqtPlain(T, n)); e.rqX = 2 * n.d + 2; return e; }
-  const box = rqtEl('div', 'nd'); n.head = rqtEl('div', 'nh'); n.head.rqX = 2 * n.d; n.head.rqN = n; n.name = name; n.open = false; rqtHead(T, n); box.append(n.head); return box;
+  if (!n.kind) { const e = rqtEl('div', 'nr'); e.append('  '.repeat(n.d + 1), ...name, rqtPlain(T, n)); rqtX(e, 2 * n.d + 2); return e; }
+  const box = rqtEl('div', 'nd'); n.head = rqtEl('div', 'nh'); rqtX(n.head, 2 * n.d); n.head.rqN = n; n.name = name; n.open = false; rqtHead(T, n); box.append(n.head); return box;
 }
 function rqtPart(T, n) {                                                                    // the next RQT_PART children; at, i: where to go on from
   const all = document.createDocumentFragment(), named = n.kind === '{';
   for (let k = 0; k < RQT_PART && n.at >= 0; k++, n.i++) { const f = rqtRead(T, n.at, n.d + 1, named); all.append(rqtRow(T, f, named ? [rqtEl('span', 'v', f.key), ': '] : [n.i + ': '])); n.at = f.next; }
-  if (n.at >= 0) { const m = rqtEl('div', 'nm', '  '.repeat(n.d + 2) + 'ещё ' + rqtCount(T, n.at, n.d + 1)); m.rqX = 2 * n.d + 4; m.rqN = n; all.append(m); }
+  if (n.at >= 0) { const m = rqtEl('div', 'nm', '  '.repeat(n.d + 2) + 'ещё ' + rqtCount(T, n.at, n.d + 1)); rqtX(m, 2 * n.d + 4); m.rqN = n; all.append(m); }
   n.kids.append(all);
 }
 function rqtFold(T, n) {
   n.open = !n.open; rqtHead(T, n);
-  if (!n.kids) { n.at = n.from; n.i = 0; n.kids = rqtEl('div'); n.shut = rqtEl('div', 'nr', '  '.repeat(n.d + 1) + (n.kind === '{' ? '}' : ']')); n.shut.rqX = 2 * n.d + 2; rqtPart(T, n); n.head.after(n.kids, n.shut); }
+  if (!n.kids) { n.at = n.from; n.i = 0; n.kids = rqtEl('div'); n.shut = rqtEl('div', 'nr', '  '.repeat(n.d + 1) + (n.kind === '{' ? '}' : ']')); rqtX(n.shut, 2 * n.d + 2); rqtPart(T, n); n.head.after(n.kids, n.shut); }
   n.kids.hidden = n.shut.hidden = !n.open;
 }
 function rqTree(el, T) { const n = rqtRead(T, 0, 0, false); el.classList.add('tree'); el.replaceChildren(rqtRow(T, n, [])); if (n.kind) rqtFold(T, n); }

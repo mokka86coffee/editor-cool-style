@@ -3,13 +3,14 @@
 // «ОТПРАВИТЬ», the threads from the lines of the body into it and out of it to the lines of the answer ----
 // At rest the picture stands and nothing runs: every event asks for one frame (rqLight). Frames follow one another only while a request is on its way and
 // 1.6 s after its answer. The listeners are on while the window is open (rqLightOn), closed the canvas has no size. It draws from what is on the screen:
-// only the lines in sight, no text. RQ, rqNow: requests.js
+// only the lines in sight, no text. A look that is not lit (RQ.look) has none of it. RQ, rqNow: requests.js
 const RQL_BEAD = 2.7;                                                                       // the radius of a bead that runs along a thread on the way
 const RQL = { raf: 0, born: -1e4, spin: 0, was: 0, hover: false, quiet: false, cx: $('rqFx').getContext('2d') };   // born: when the last answer came; spin: the turn of the ring; quiet: less motion is asked for
 const RQL_ON = [[window, 'resize'], [document, 'selectionchange', () => { if (document.activeElement === $('rqBody')) rqLight(); }], [$('rqBody'), 'focus'], [$('rqBody'), 'blur'], [$('rqCols'), 'scroll'],
   [$('rqGo'), 'mouseenter', () => { RQL.hover = true; rqLight(); }], [$('rqGo'), 'mouseleave', () => { RQL.hover = false; rqLight(); }]];
-function rqLight() { if (!RQL.raf && !$('rq').hidden) RQL.raf = requestAnimationFrame(rqFrame); }
+function rqLight() { if (!RQL.raf && RQ.look.lit && !$('rq').hidden) RQL.raf = requestAnimationFrame(rqFrame); }
 function rqLightOn(on) {
+  on = on && RQ.look.lit;
   for (const [el, type, f] of RQL_ON) el[on ? 'addEventListener' : 'removeEventListener'](type, f || rqLight, true);
   RQL.hover = false; RQL.born = -1e4; RQL.quiet = on && matchMedia('(prefers-reduced-motion: reduce)').matches; if (on) return rqLight();
   cancelAnimationFrame(RQL.raf); RQL.raf = 0; $('rqFx').width = $('rqFx').height = 0;

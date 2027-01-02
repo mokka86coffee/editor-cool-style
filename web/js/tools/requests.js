@@ -13,12 +13,36 @@ const RQ_X = '<svg viewBox="0 0 12 12"><path d="M1 1l10 10M11 1L1 11"/></svg>';
 // asks «удалить?»; root: the folder the list is of (myDir when it was read), every save names it, so a list never goes to another project; heads: the headers are unfolded; shown: the number of the one covered value that is open, -1 none; raw: a paste that failed, as it was
 // (the field shows it in one line); dirty: an edit not saved yet; saving: a save is on its way, one at a time; edit: the number of the header whose value
 // is in a field, -1 none; ansHeads: the headers of the answer are unfolded; ansShown: as shown, for them; sending: { id, t0, tick } of the request on its way; login: the place for a
-// fresh login { at: 'ans' | 'req', open, bad, done }. An item has ans, its last answer (see rqTake)
-const RQ = { opening: false, root: '', items: [], sites: [], cur: '', back: '', ask: '', heads: false, shown: -1, raw: null, dirty: false, saving: false, t: 0, edit: -1, ansHeads: false, ansShown: -1, sending: null, login: null };
+// fresh login { at: 'ans' | 'req', open, bad, done }; halt: «СТОП» was clicked and nothing was sent since; look: how the window is drawn. An item has ans, its last answer (see rqTake)
+const RQ = { opening: false, root: '', items: [], sites: [], cur: '', back: '', ask: '', heads: false, shown: -1, raw: null, dirty: false, saving: false, t: 0, edit: -1, ansHeads: false, ansShown: -1, sending: null, login: null, halt: false, look: null };
 const rqNow = () => RQ.items.find(r => r.id === RQ.cur) || null;
 function rqAt(u, part) { try { const a = new URL(u); return /^https?:$/.test(a.protocol) ? a[part] : ''; } catch (e) { return ''; } }
 const rqId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const rqSigns = n => n % 10 === 1 && n % 100 !== 11 ? 'знак' : n % 10 > 1 && n % 10 < 5 && (n % 100 < 11 || n % 100 > 14) ? 'знака' : 'знаков';
+
+// ---- the look ----
+// The requests, the sending, the logins, what is covered and the markup are here for every look. What the window looks like is a look: RQ_LOOK, this one; another one adds itself to rqLooks with
+// an on() of its own (kamin). It is chosen when the window opens (rqShow), and when somebody says the theme or the size is another one (rqLookSet).
+// lit — the canvas #rqFx is drawn (requests-light.js); false: it has no size, there are no frames and no listeners of it.
+// show(), shut() — its nodes come and go, only when the look changes; shut() takes its cover off as well. cover(on) — the page under the window, at each opening and closing.
+// tell(st, code) — st: add (no request is shown), run (on its way), halt (stopped), got (there is an answer), idle; code, only with got: ok for 2xx, else err. Often called with the same words.
+// hid(n) — the words on a covered value of n letters: { text, label }, label: its aria-label, '' none. The value itself is never given to a look.
+// line(el, x) — a line of the tree of the answer, x: its indent in letters
+const RQ_LOOK = RQ.look = { lit: true, show() {}, shut() {}, cover() {}, tell() {}, line() {}, hid: n => ({ text: `•••••• ${n} ${rqSigns(n)}`, label: '' }) };
+const rqLooks = [];
+function rqLookSet() {                                                                      // another look comes into the window as it is: what was typed, the focus and a request on its way stay
+  const look = rqLooks.find(v => v.on()) || RQ_LOOK; if (look === RQ.look) return;
+  RQ.look.shut(); RQ.look = look; look.show(); if (!rqEl.hidden) { look.cover(true); rqLightOn(true); } const q = rqNow(), a = q && q.ans;
+  for (const [id, H] of [['rqHeads', q ? rqMerge(q) : []], ['rqAnsHeads', a && a.headers || []]]) for (const b of rqEl.querySelectorAll(`#${id} .hid:not(.open)`)) {
+    const w = look.hid(H[+b.dataset.i][1].length); b.textContent = w.text; if (w.label) b.setAttribute('aria-label', w.label); else b.removeAttribute('aria-label');
+  }
+  for (const e of rqEl.querySelectorAll('#rqAnsBody :is(.nh, .nr, .nm)')) look.line(e, e.rqX);
+  rqTell();
+}
+function rqTell() {
+  const q = rqNow(), a = q && q.ans, st = !q ? 'add' : RQ.sending ? 'run' : RQ.halt ? 'halt' : a ? 'got' : 'idle';
+  RQ.look.tell(st, st !== 'got' ? '' : !a.down && a.status >= 200 && a.status < 300 ? 'ok' : 'err');   // not by tone: a page of HTML with 200 is a warning there
+}
 
 // ---- JSON: indents and colour. The text of numbers and strings is not computed anew, so long numbers stay as they are ----
 function rqPretty(src) {
@@ -84,10 +108,10 @@ function rqDrawList() { rqLight();
   }).join(''); }).join('');
 }
 function rqDrawReq() {                                                                      // the fields whole: only when another request is shown
-  const q = rqNow(); $('rqZero').hidden = !!q; $('rqReq').hidden = $('rqMid').hidden = $('rqAns').hidden = !q; if (!q) return rqDrawHeads();   // no value stays in the page
+  const q = rqNow(); $('rqZero').hidden = !!q; $('rqReq').hidden = $('rqMid').hidden = $('rqAns').hidden = !q; if (!q) { rqDrawHeads(); return rqTell(); }   // no value stays in the page
   const m = $('rqMethod'); for (const o of [...m.options]) if (o.dataset.x) o.remove();
   if (![...m.options].some(o => o.value === q.method)) { const o = new Option(q.method); o.dataset.x = 1; m.add(o); }   // HEAD, OPTIONS: only for the request that has it
-  $('rqName').value = q.name; m.value = q.method; $('rqUrl').value = q.url; $('rqBody').value = q.body; $('rqBody').scrollTop = $('rqBody').scrollLeft = 0; rqBadBody(); rqPaintBody(); rqDrawHeads();
+  $('rqName').value = q.name; m.value = q.method; $('rqUrl').value = q.url; $('rqBody').value = q.body; $('rqBody').scrollTop = $('rqBody').scrollLeft = 0; rqBadBody(); rqPaintBody(); rqDrawHeads(); rqTell();
 }
 function rqPaintBody() { const s = $('rqBody').value; if (s.length > RQ_LONG) $('rqPaint').textContent = s + '\n'; else $('rqPaint').innerHTML = rqColor(s) + '\n'; rqSlide(); }
 function rqBadBody() {                                                                      // a body that begins as JSON and is not: said, and sent all the same; a form or an empty one is not looked at
@@ -104,16 +128,17 @@ function rqHeadCell([n, v], i) {
 }
 function rqCovers(n, v) { return RQ_SECRET.test(n) || v.length > 40; }
 function rqCover(v, i, open) {
-  return `<button type="button" data-i="${i}" class="hid${open ? ' open' : ''}" aria-expanded="${open}">${open ? esc(v) : `•••••• ${v.length} ${rqSigns(v.length)}`}</button>`;
+  const w = open ? { text: v, label: '' } : RQ.look.hid(v.length);
+  return `<button type="button" data-i="${i}" class="hid${open ? ' open' : ''}" aria-expanded="${open}"${w.label ? ` aria-label="${esc(w.label)}"` : ''}>${esc(w.text)}</button>`;
 }
 function rqDrawAns() { rqLight();
-  RQ.ansShown = -1; const q = rqNow(), a = q && q.ans, el = $('rqAnsIn'); if (!a) { el.innerHTML = '<div class="none">ответа пока нет</div>'; return; }
-  if (a.down) { el.innerHTML = `<div class="none"><strong>${a.lost ? 'ответ не получен' : 'сайт не отвечает'}</strong><span>${esc(a.down)}<br>Проверь сеть и отправь ещё раз.</span></div>`; return; }
+  RQ.ansShown = -1; const q = rqNow(), a = q && q.ans, el = $('rqAnsIn'); if (!a) { el.innerHTML = '<div class="none">ответа пока нет</div>'; return rqTell(); }
+  if (a.down) { el.innerHTML = `<div class="none"><strong>${a.lost ? 'ответ не получен' : 'сайт не отвечает'}</strong><span>${esc(a.down)}<br>Проверь сеть и отправь ещё раз.</span></div>`; return rqTell(); }
   const none = a.bin ? `не текст · ${esc(a.type || 'тип не указан')} · ${rqSize(a.size)}` : a.text ? '' : 'тело ответа пустое';
   el.innerHTML = `<div class="stat"><b class="${a.tone}">${a.status}</b><span>${a.ms} мс</span><span>${rqSize(a.size)}${a.cut ? ' · обрезано' : ''}</span>${none ? '' : '<button type="button" id="rqCopy">копировать</button>'}</div>`
     + (none ? `<div class="none">${none}</div>` : '<div class="pit"><pre id="rqAnsBody" tabindex="0" aria-label="Тело ответа"></pre></div>')
     + `<div class="foot"><button class="fold" id="rqAnsFold" type="button" aria-expanded="${RQ.ansHeads}">заголовки ответа · ${a.headers.length}</button></div><dl class="heads" id="rqAnsHeads"></dl>`;
-  rqDrawAnsHeads(); if (none) return; if (a.json) rqTree($('rqAnsBody'), a.text); else $('rqAnsBody').textContent = a.text;
+  rqDrawAnsHeads(); if (!none) { if (a.json) rqTree($('rqAnsBody'), a.text); else $('rqAnsBody').textContent = a.text; } rqTell();
 }
 function rqDrawAnsHeads() { rqLight();                                                         // folded: no values in the page
   $('rqAnsFold').setAttribute('aria-expanded', RQ.ansHeads); $('rqAnsHeads').hidden = !RQ.ansHeads;
@@ -128,8 +153,8 @@ function rqDrawLogin(keep) { rqLight();                                         
     + (L ? `<input class="curl" id="rqCurl2" type="text" spellcheck="false" autocomplete="off" placeholder="вставь свежий cURL любого запроса этого сайта" aria-label="Вставь свежий cURL любого запроса этого сайта">${L.bad ? `<div class="bad">${esc(L.bad)}</div>` : ''}<p>заработают все запросы этого сайта, адреса и тела не изменятся</p>` : '') + '</div>';
   if (L) { $('rqCurl2').value = text; if (on) $('rqCurl2').focus(); }
 }
-function rqDrawSend() { const on = !!RQ.sending, b = $('rqGo'); $('rqWin').classList.toggle('sending', on); $('rqGoT').textContent = on ? 'Стоп' : 'Отправить'; b.classList.toggle('stop', on); $('rqSec').hidden = !on; if (on) rqSecs(); rqLight(); }
-function rqHalt(on) { $('rqHalt').innerHTML = on ? '<div class="login"><div class="top"><span>остановлено; сайт мог успеть его выполнить</span></div></div>' : ''; rqLight(); }   // only after a click on «СТОП», till the next sending, another request or the closing
+function rqDrawSend() { const on = !!RQ.sending, b = $('rqGo'); $('rqWin').classList.toggle('sending', on); $('rqGoT').textContent = on ? 'Стоп' : 'Отправить'; b.classList.toggle('stop', on); $('rqSec').hidden = !on; if (on) rqSecs(); rqLight(); rqTell(); }
+function rqHalt(on) { RQ.halt = on; $('rqHalt').innerHTML = on ? '<div class="login"><div class="top"><span>остановлено; сайт мог успеть его выполнить</span></div></div>' : ''; rqLight(); rqTell(); }   // only after a click on «СТОП», till the next sending, another request or the closing
 function rqSecs() { $('rqSec').textContent = ((performance.now() - RQ.sending.t0) / 1000).toFixed(1).replace('.', ','); }
 function rqClear() { RQ.raw = null; for (const i of [0, 1]) { $('rqCurl' + i).value = ''; $('rqBad' + i).innerHTML = ''; } rqLight(); }   // a cURL that was not understood goes from the screen too
 function rqDraw() {                                                                         // another request is shown, or the window opens
@@ -143,8 +168,9 @@ async function rqOpen() {
   if (!rqEl.hidden) return rqFocus();
   RQ.opening = true;                                                                        // a list that was not read is not shown: an edit of the old one would be saved over it
   try { await rqLoad(); } catch (e) { return flash('список запросов не прочитан: ' + (ERR[e.message] || e.message), true); } finally { RQ.opening = false; }
-  addEventListener('pagehide', rqLeave); rqEl.hidden = false; rqDraw(); rqLightOn(true); rqFocus(); rqFlush();
+  addEventListener('pagehide', rqLeave); rqShow(); rqLightOn(true); rqFocus(); rqFlush();
 }
+function rqShow() { rqLookSet(); RQ.look.cover(true); rqEl.hidden = false; rqDraw(); }
 function rqFocus() { $(rqNow() ? 'rqBody' : 'rqCurl0').focus({ preventScroll: true }); }
 function rqAdding(on) {                                                                      // «+ добавить»: the screen of an empty window beside the list; off: back to the request before
   if (on && RQ.cur) { RQ.back = RQ.cur; RQ.cur = ''; rqDraw(); } else if (!on) { RQ.cur = RQ.back; RQ.back = ''; rqDraw(); }
@@ -153,7 +179,10 @@ function rqAdding(on) {                                                         
 function rqClose() {
   if (rqEl.hidden) return;
   if (RQ.back) { RQ.cur = RQ.back; RQ.back = ''; }
-  rqStop(); if ($('rqNewHead')) rqHeadAdd($('rqNewHead').value); removeEventListener('pagehide', rqLeave); rqEl.hidden = true; rqLightOn(false); RQ.ask = ''; RQ.shown = RQ.ansShown = -1; RQ.login = null; rqClear(); rqHalt(false); $('rqAnsIn').innerHTML = ''; rqDrawHeads(); rqDrawLogin(); rqFlush();
+  rqStop(); if ($('rqNewHead')) rqHeadAdd($('rqNewHead').value); rqHide();
+}
+function rqHide() {                                                                         // in this order: a code area still covered may be hidden, and would not take the caret
+  removeEventListener('pagehide', rqLeave); rqEl.hidden = true; RQ.look.cover(false); rqLightOn(false); RQ.ask = ''; RQ.shown = RQ.ansShown = -1; RQ.login = null; rqClear(); rqHalt(false); $('rqAnsIn').innerHTML = ''; rqDrawHeads(); rqDrawLogin(); rqFlush();
   if (cur) ta.focus({ preventScroll: true }); else if (document.activeElement) document.activeElement.blur();
 }
 function rqEsc() {                                                                          // from the inside out: the field of a value, the field for a login, the screen of «+ добавить», the window
