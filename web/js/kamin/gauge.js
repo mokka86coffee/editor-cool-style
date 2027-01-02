@@ -23,9 +23,9 @@ function kmGaWx() {
   gaPut('wx', [t, word, h].join(), q => Array.from({ length: 9 }, (_, j) => gaLine((-.72 + j * .18) * Math.PI, q * .52, q * (hi > lo ? .56 + .18 * (h[j] - lo) / (hi - lo) : .65), n && !j ? 2.2 : 1.2, n && !j && 'hot')).join('')
     + gaText(8, 23, t, 'big') + gaText(24, word.length > 9 ? 8.5 : 10.5, word));
 }
-// the first coin of the list: the change of the day, ±10 % at the ends of the scale
+// the first coin by the alphabet: the change of the day, ±10 % at the ends of the scale
 function kmGaCoin() {
-  const t = coins[0], q0 = t && quotes.get(t), p = q0 && !q0.bad && q0.pct != null ? Math.round(q0.pct * 10) / 10 : null, a = Math.max(-1, Math.min(1, p / 10)) * 2.1, num = p === null ? '—' : fmtPct(p).replace(/(,0)?%$/, '');
+  const t = coinsAz()[0], q0 = t && quotes.get(t), p = q0 && !q0.bad && q0.pct != null ? Math.round(q0.pct * 10) / 10 : null, a = Math.max(-1, Math.min(1, p / 10)) * 2.1, num = p === null ? '—' : fmtPct(p).replace(/(,0)?%$/, '');
   gaPut('coin', [t, num].join(), q => [-2, -1, 0, 1, 2].map(j => gaLine(j * 1.05, q * .66, q * .74, j ? .8 : 1.5)).join('') + (p === null ? '' : gaSlit(q * .58, Math.min(0, a) - .1, Math.max(0, a) + .1, q * .08, p < 0 && ' dn'))
     + gaText(4, 12, num, 'big') + gaText(15, 8.5, t || 'монет нет'));
 }

@@ -31,7 +31,7 @@ const KM_POP = {
   },
   coin() {
     coinLines();
-    return (coins.map(t => `<div class="kwr" data-coin-row="${t}"><b>${t}</b><svg width="90" height="24" viewBox="0 0 90 24" aria-hidden="true"><path/></svg><div class="r"></div><u class="in"></u><u class="r day"></u><u class="sum"></u><button type="button" data-x="${t}" aria-label="Убрать ${t}">×</button></div>`).join('') || '<div class="kw0">монет пока нет</div>')
+    return (coinsAz().map(t => `<div class="kwr" data-coin-row="${t}"><b>${t}</b><svg width="90" height="24" viewBox="0 0 90 24" aria-hidden="true"><path/></svg><div class="r"></div><u class="in"></u><u class="r day"></u><u class="sum"></u><button type="button" data-x="${t}" aria-label="Убрать ${t}">×</button></div>`).join('') || '<div class="kw0">монет пока нет</div>')
       + `<div class="kwt" hidden><b>${TOTAL}</b><span></span></div><div class="kwf"></div>` + kpForm(10, 'ETH', 'Тикер монеты', 'Добавить монету', KP_ADD) + '<div class="msg"></div>';
   },
   rows() {

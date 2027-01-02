@@ -2,7 +2,7 @@
 // ---- coins and meetings: the strip at the bottom ----
 const COIN_EVERY = 5 * 60e3, DIG = '0123456789', COIN_MAX = 10;
 const coinList = l => (Array.isArray(l) ? l : ['BTC', 'AT', 'STRK', 'RIVER']).filter(t => typeof t === 'string' && /^[A-Z0-9]{1,10}$/.test(t)).slice(0, COIN_MAX);
-let coins = coinList(lsGet('beacon-coins', null));
+let coins = coinList(lsGet('beacon-coins', null)); const coinsAz = () => [...coins].sort();   // coins: kept in the order of adding; coinsAz: the order they are shown in, everywhere
 // one coin added or removed in the list of the file (store.js): a page left open for long does not put its old list over the coins of another address
 async function coinEdit(t, on) {
   if (!pf.dirty.has('beacon-coins')) try { const l = JSON.parse((await keptCall('/prefs', 'prefs')).items[0]['beacon-coins']); if (Array.isArray(l)) coins = coinList(l); } catch (e) {}
@@ -73,7 +73,7 @@ function posCalc(t) {
 const posGain = (sum, now) => ({ sum, now, gain: now === null ? null : now - sum });
 // all the positions of the coins in the list; no: the coins without a rate, with any of them nothing is summed up but the money put in
 function posTotal() {
-  const l = coins.map(t => [t, posCalc(t)]).filter(o => o[1]), no = l.filter(o => o[1].now === null).map(o => o[0]), add = k => l.reduce((n, o) => n + o[1][k], 0);
+  const l = coinsAz().map(t => [t, posCalc(t)]).filter(o => o[1]), no = l.filter(o => o[1].now === null).map(o => o[0]), add = k => l.reduce((n, o) => n + o[1][k], 0);
   return { n: l.length, no, ...posGain(add('sum'), no.length ? null : add('now')) };
 }
 // the gain or the loss in whole dollars: ['up' | 'dn', '+' | '−' | '', '12 480']; null: nothing to show
@@ -100,7 +100,7 @@ function coinRun() { coinTurn(coins.length > 1 && !document.hidden && !gitOpen &
 document.addEventListener('visibilitychange', coinRun); new ResizeObserver(coinRun).observe($('gitView'));
 function paintCoins() {                                                                    // one slide per coin; they take turns
   const box = $('coins');
-  box.innerHTML = coins.length ? (posTurn() ? [...coins, TOTAL] : coins).map(t => `<div class="cs" data-t="${t}"><div class="cb" aria-hidden="true"${t.length > 3 ? ` style="font-size:${Math.round(100 * 3.15 / t.length)}px"` : ''}>${[...t].map(c => `<span>${c}</span>`).join('')}<i class="bar"></i></div><div class="cr"><span class="cnm"><i></i>${t === TOTAL ? 'позиции' : COIN_NAMES[t] || t + ' / USDT'}</span><span class="cp"><small>$</small><span class="v">—</span><em></em></span></div></div>`).join('') : '<button type="button" class="add">+ монеты</button>';
+  box.innerHTML = coins.length ? (posTurn() ? [...coinsAz(), TOTAL] : coinsAz()).map(t => `<div class="cs" data-t="${t}"><div class="cb" aria-hidden="true"${t.length > 3 ? ` style="font-size:${Math.round(100 * 3.15 / t.length)}px"` : ''}>${[...t].map(c => `<span>${c}</span>`).join('')}<i class="bar"></i></div><div class="cr"><span class="cnm"><i></i>${t === TOTAL ? 'позиции' : COIN_NAMES[t] || t + ' / USDT'}</span><span class="cp"><small>$</small><span class="v">—</span><em></em></span></div></div>`).join('') : '<button type="button" class="add">+ монеты</button>';
   for (const t of coins) paintCoin(t, false); paintTotal(false);
   coinI = Math.min(coinI, Math.max(0, box.children.length - 1)); const sl = box.children[coinI];
   requestAnimationFrame(() => requestAnimationFrame(() => { if (sl && sl === box.children[coinI] && sl.classList.contains('cs')) sl.classList.add('is-on'); }));   // a page loaded in a hidden tab: its first frame may come after the next coin's turn
@@ -112,7 +112,7 @@ function coinNext() {
   coinI = (coinI + 1) % sl.length; sl[coinI].classList.add('is-on'); coinAt = Date.now() + COIN_TURN; coinRun();
 }
 function paintCoin(t, fx) {
-  if (t === coins[0]) emit('coins');
+  if (t === coinsAz()[0]) emit('coins');
   const el = $('coins').querySelector(`.cs[data-t="${t}"]`), q = quotes.get(t); if (!el || !q) return; gainPaint(el, posCalc(t));
   const v = el.querySelector('.v'), em = el.querySelector('em'), txt = q.bad ? '' : fmtPrice(q.v), same = v.textContent === txt;
   el.classList.toggle('bad', !!q.bad); if (q.bad) { v.textContent = 'не работает'; em.textContent = ''; el.classList.remove('live'); el.title = `${t}/USDT · цена не обновляется · нажмите, чтобы изменить список`; return; }
@@ -318,7 +318,7 @@ const W_LOOK = {
   },
   coin() {
     return `<h3><span>монеты</span><span>обновление раз в 5 минут</span></h3><form><input type="text" maxlength="10" spellcheck="false" autocomplete="off" placeholder="тикер, например ETH" aria-label="Тикер"><button type="submit">добавить</button></form>`
-      + coins.map(t => `<div class="row" data-coin-row="${t}"><span class="k">${t}</span><span class="t"></span><span class="st"></span><button type="button" data-x="${t}" aria-label="Убрать ${t}">×</button></div>`).join('') + '<div class="msg"></div>';
+      + coinsAz().map(t => `<div class="row" data-coin-row="${t}"><span class="k">${t}</span><span class="t"></span><span class="st"></span><button type="button" data-x="${t}" aria-label="Убрать ${t}">×</button></div>`).join('') + '<div class="msg"></div>';
   },
   meet(list) {
     const d = new Date(), [say, dim] = wSay();

@@ -129,5 +129,16 @@ with browser() as br:
     check('the list of ten is inside the screen', pg.evaluate("wp.getBoundingClientRect().top >= 0"), pg.evaluate("wp.getBoundingClientRect().top"))
     time.sleep(1.5); pg.context.close(); pg = opened(br, srv.url)
     check('after a reload: ten', pg.evaluate("coins.length") == 10, pg.evaluate("coins.length"))
+    # by the alphabet wherever they are shown; the kept list stays in the order of adding
+    rate.update(BTC=66000, AT=1, STRK=1, RIVER=5); pg.evaluate("(coins = [], lsSet('beacon-coins', coins), paintCoins())"); waits(pg, '!pf.dirty.size', 'saved', 4)
+    pg.evaluate("wOpen('coin')"); waits(pg, 'ps.loaded && !ps.busy', 'the file', 4)
+    for t in ('BTC', 'AT', 'STRK', 'RIVER'): add(t)
+    AZ = ['AT', 'BTC', 'RIVER', 'STRK']; rows = "[...wp.querySelectorAll('[data-coin-row]')].map(e => e.dataset.coinRow)"; slides = "[...document.querySelectorAll('#coins .cs')].map(e => e.dataset.t).filter(t => t !== TOTAL)"
+    check('added as B, A, S, R: the window by the alphabet', pg.evaluate(rows) == AZ, pg.evaluate(rows)); check('the strip by the alphabet', pg.evaluate(slides) == AZ, pg.evaluate(slides))
+    check('the kept list is not sorted anew', pg.evaluate("lsGet('beacon-coins', null)") == ['BTC', 'AT', 'STRK', 'RIVER'], pg.evaluate("lsGet('beacon-coins', null)"))
+    pg.evaluate("(wClose(), setTheme(THEMES.findIndex(t => t[0] === 'светлая камин')))"); time.sleep(1); pg.evaluate("wOpen('coin')"); time.sleep(.3)
+    check('«камин»: the window by the alphabet', pg.evaluate("wp.querySelectorAll('.kwr').length") == 4 and pg.evaluate(rows) == AZ, pg.evaluate(rows))
+    face = lambda: pg.evaluate("document.querySelector('#kmGa [data-k=coin]').textContent"); rate['AT'] = 2; pg.evaluate('updateCoins()'); time.sleep(.5)
+    check('the gauge: the first by the alphabet', 'AT' in face() and 'BTC' not in face(), face())
     check('no errors with ten', not pg.errs, pg.errs)
 stop(srv); done('coins_pos')
