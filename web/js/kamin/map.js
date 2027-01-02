@@ -39,7 +39,7 @@ function kmMapSync(late) {
   }
   const ln = kmLn(), v = [drawRaw, drawView, LH, edPad, FOLD.ver, ln, pl.n]; if (!v.every((x, i) => x === pl.view[i])) { pl.view = v; kmMapView(ln); }
 }
-// what a ray says, the heavier wins: 2 an error, 3 a warning, 4 a match, 6 a line of a conflict, 1 a changed line (also one beside removed ones), 5 a new one
+// what a ray says, the heavier wins: 2 an error, 3 a warning, 4 a match, 6 a line of a conflict, 1 a changed line, 5 a new one; removed lines have no ray
 const KM_RANK = [0, 2, 6, 5, 4, 1, 3];
 function kmMapRays([, doc, mk, by, edit, hits, cfl]) {
   const n = pl.n = nLines, q = pl.q = Math.max(1, Math.ceil(n / KM_PL.max)), m = pl.m = Math.ceil(n / q), sp = pl.sp = Math.min(152, m * 2.6) * Math.PI / 180, { len, ind } = mmap, hit = new Set(hits ? hits.map(h => h.line - 1) : []), say = new Map();
@@ -51,7 +51,7 @@ function kmMapRays([, doc, mk, by, edit, hits, cfl]) {
     let a = 99, b = 0, kind = 0, line = k * q, msg = null;
     for (let i = k * q, e = Math.min(n, i + q); i < e; i++) {
       if (len[i]) { a = Math.min(a, ind[i]); b = Math.max(b, ind[i] + len[i]); }
-      const w = say.get(i), g = mk ? mk[i] | (i === n - 1 && mk[n] & 8) : 0, t = w ? w.sev === 'error' ? 2 : 3 : hit.has(i) ? 4 : cfl && cfl.has(i) ? 6 : g & 2 ? 1 : g & 1 ? 5 : g & 12 ? 1 : 0;
+      const w = say.get(i), g = mk ? mk[i] : 0, t = w ? w.sev === 'error' ? 2 : 3 : hit.has(i) ? 4 : cfl && cfl.has(i) ? 6 : g & 2 ? 1 : g & 1 ? 5 : 0;
       if (KM_RANK[t] > KM_RANK[kind]) { kind = t; line = i; msg = w || null; }
     }
     a = Math.min(a, b); b = Math.min(92, b); const o = pl.rays[k], bead = kind > 1 && kind < 5, t = kmTurn((k + .5) * q), key = [a, b, kind, m, q, n].join(); o.line = line; o.msg = msg; if (key === o.key) continue;

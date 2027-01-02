@@ -67,12 +67,12 @@ html[data-kamin="light"]:not(.dg-show) #dgDot:not(.ok, :hover) { opacity: .75; }
 /* ---------- the scale of the lines (js/kamin/ruler.js): a canvas that stands still under the code, as high as the window; its place and width are written by kmRuBuild. What it says of the changes the bars at the code do not say again ---------- */
 @media (min-width: 861px) {
   html[data-kamin]:not(.edfull) #kmRu { display: block; position: fixed; inset: 0 auto auto 0; pointer-events: none; }   /* its transitions: with those of the sheet, tree.css */
-  html[data-kamin]:not(.edfull) #hl :is(.l.ma, .l.mm)::before { display: none; }
-  html[data-kamin]:not(.edfull) #stick::before { display: none; }   /* the cuts beside the pinned headers are faint, not covered */
+  html[data-kamin]:not(.edfull) #hl :is(.l.ma, .l.mm)::before, html[data-kamin]:not(.edfull) #hl .l s.dl { display: none; }   /* js/kamin/rv.js has its own */
+  html[data-kamin]:not(.edfull) #stick::before { left: -12px; width: 12px; background: var(--kmpin); }   /* over the bars of the changes alone: the cuts beside the pinned headers are faint, not covered */
 }
-html[data-kamin] #ed:is(.pk-over, .fx-away) #kmRu { visibility: hidden; }
-html[data-kamin] #ed.pv-on #kmRu { opacity: .16; }
-html[data-kamin].dg-show:not(.km-view) #kmRu { opacity: .13; }   /* under the old show alone; beside the disc of the errors (err-disc.js) it stays */
+html[data-kamin] #ed:is(.pk-over, .fx-away) :is(#kmRu, #kmChg) { visibility: hidden; }
+html[data-kamin] #ed.pv-on :is(#kmRu, #kmChg) { opacity: .16; }
+html[data-kamin].dg-show:not(.km-view) :is(#kmRu, #kmChg) { opacity: .13; }   /* under the old show alone; beside the disc of the errors (err-disc.js) it stays */
 html[data-kamin]:not(.edfull) #foldCol :is(.fs, .shut) { background: none; }
 @media (prefers-reduced-motion: reduce) { html[data-kamin] #ed #kmRu { transition: none; } }
 /* ---------- the terminal under the code (js/kamin/wire.js). --kmth: its part of the height of the window, on the boxes themselves. max-height: its rows are counted from it (termGrid, term-view.js) ---------- */
@@ -92,8 +92,8 @@ html[data-kamin] #kmSe :is(div, canvas) { position: absolute; } html[data-kamin]
 html[data-kamin] #kmSe.now > div > div, html[data-kamin] #kmSe.now > div > div > canvas:first-child { transition: none; }
 @media (prefers-reduced-motion: reduce) { html[data-kamin] #kmSe, html[data-kamin] #kmSe > div > div, html[data-kamin] #kmSe > div > div > canvas:first-child { transition: none; } }
 /* ---------- the plate (js/kamin/map.js): the disc, the petal, the number, the circle of the mouse, the rays; the caption goes after the mouse. Its place is written by kmMapBuild, by the window alone ---------- */
-html[data-kamin] #kmMap { transition: opacity .5s; --m0: #4b5157; --m1: #b4bac0; --m: #ff8124; --me: #ff4a66; --mw: #ffc83a; --mg: #55cf86; position: fixed; z-index: 5; overflow: hidden; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; cursor: var(--mcp, pointer); }
-html[data-kamin="light"] #kmMap { --m0: #bcc1c7; --m1: #4d545b; --m: #ff6000; --me: #cf1138; --mw: #dd9a00; --mg: #2a9a55; }
+html[data-kamin] #kmMap { transition: opacity .5s; --m0: #4b5157; --m1: #b4bac0; --m: #ff8124; --me: #ff4a66; --mw: #ffc83a; position: fixed; z-index: 5; overflow: hidden; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; cursor: var(--mcp, pointer); }
+html[data-kamin="light"] #kmMap { --m0: #bcc1c7; --m1: #4d545b; --m: #ff6000; --me: #cf1138; --mw: #dd9a00; }
 html[data-kamin] #kmMap:not([hidden]) { display: block; } html[data-kamin] #kmMap.drag { cursor: grabbing; }
 html[data-kamin] #kmMap canvas { inset: auto; }
 html[data-kamin] #kmMap b { position: absolute; width: 0; display: flex; justify-content: center; font: 300 20px/28px var(--kmhf); letter-spacing: 0; margin-top: -14px; color: #e4e6e8; text-shadow: none; -webkit-font-smoothing: antialiased; }
@@ -102,7 +102,7 @@ html[data-kamin] #kmMap i { position: absolute; inset: 0; pointer-events: auto; 
 html[data-kamin] #kmMap svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 html[data-kamin] #kmMap path { fill: none; stroke: var(--m0); stroke-width: 1.35; stroke-linecap: round; transition: stroke .22s; } html[data-kamin] #kmMap path.in { stroke: var(--m1); }
 html[data-kamin] #kmMap path:is(.m1, .m5, .m6) { stroke-width: 2.25; } html[data-kamin] #kmMap path:is(.m2, .m3, .m4) { stroke-width: 2.1; }
-html[data-kamin] #kmMap path:is(.m1, .m4) { stroke: var(--m); } html[data-kamin] #kmMap path:is(.m2, .m6) { stroke: var(--me); } html[data-kamin] #kmMap path.m3 { stroke: var(--mw); } html[data-kamin] #kmMap path.m5 { stroke: var(--mg); }
+html[data-kamin] #kmMap path.m4 { stroke: var(--m); } html[data-kamin] #kmMap path:is(.m1, .m5) { stroke: var(--kmchg); } html[data-kamin] #kmMap path:is(.m2, .m6) { stroke: var(--me); } html[data-kamin] #kmMap path.m3 { stroke: var(--mw); }
 html[data-kamin] #kmMap .sh { fill: url(#kmBd); } html[data-kamin] #kmMap .ht { fill: transparent; pointer-events: all; }
 html[data-kamin] #kmMap .bd { fill: var(--me); stroke: #fff; stroke-width: 1.2; stroke-opacity: .3; } html[data-kamin="light"] #kmMap .bd { stroke-opacity: .95; } html[data-kamin] #kmMap .m3 .bd { fill: var(--mw); } html[data-kamin] #kmMap .m4 .bd { fill: var(--m); }
 html[data-kamin] #kmMl { display: block; position: fixed; z-index: 6; transform: translate(-100%, -50%); padding: 5px 13px 6px; border-radius: 15px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .2s; font: 400 12px/18px "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; text-shadow: none; -webkit-text-stroke: 0;
@@ -110,8 +110,8 @@ html[data-kamin] #kmMl { display: block; position: fixed; z-index: 6; transform:
 html[data-kamin="light"] #kmMl { color: #1d2022; background: linear-gradient(215deg, #fff, #e9eaed); box-shadow: inset 1px 1px 0 #fff, -6px 9px 20px rgba(43,48,54,.24); }
 html[data-kamin] #kmMl.on { opacity: 1; }
 html[data-kamin] #kmMl i { margin-left: 9px; font-size: 11px; font-style: normal; color: #7b8186; } html[data-kamin="light"] #kmMl i { color: #888d91; }
-html[data-kamin] #kmMl i:is(.m1, .m4) { color: #ff8124; } html[data-kamin] #kmMl i:is(.m2, .m6) { color: #ff4a66; } html[data-kamin] #kmMl i.m3 { color: #ffc83a; } html[data-kamin] #kmMl i.m5 { color: #55cf86; }
-html[data-kamin="light"] #kmMl i:is(.m1, .m4) { color: #ff6000; } html[data-kamin="light"] #kmMl i:is(.m2, .m6) { color: #cf1138; } html[data-kamin="light"] #kmMl i.m3 { color: #dd9a00; } html[data-kamin="light"] #kmMl i.m5 { color: #2a9a55; }
+html[data-kamin] #kmMl i.m4 { color: #ff8124; } html[data-kamin] #kmMl i:is(.m1, .m5) { color: var(--kmchg); } html[data-kamin] #kmMl i:is(.m2, .m6) { color: #ff4a66; } html[data-kamin] #kmMl i.m3 { color: #ffc83a; }
+html[data-kamin="light"] #kmMl i.m4 { color: #ff6000; } html[data-kamin="light"] #kmMl i:is(.m2, .m6) { color: #cf1138; } html[data-kamin="light"] #kmMl i.m3 { color: #dd9a00; }
 html[data-kamin] #ed.pk-over :is(#kmMap, #kmMap *) { visibility: hidden; } html[data-kamin] #ed:is(.pv-on, .pv-out) #kmMap { transition: opacity .35s; } html[data-kamin] #ed.pv-on #kmMap { opacity: .16; }
 @media (prefers-reduced-motion: reduce) { html[data-kamin] #ed :is(#kmMap, #kmMap path, #kmMl) { transition: none; } }
 /* ---------- the open files (kmRow, js/kamin/head.js): a capsule is a slot in the sheet with fire in it (the background), shut by two flaps (::before, ::after) that meet in the middle;

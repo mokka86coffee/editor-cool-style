@@ -1,0 +1,34 @@
+#kmChg { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }   /* the first rule names the sheet for light.js (ltReal): no light twins, the colours are those of the screen. What differs from the last commit, in «камин» (js/kamin/rv.js); the numbers are those of the mock-up. No layer of its own: it is as high as the file */
+html[data-kamin] { --kmchg: #35cfd6; } html[data-kamin="light"] { --kmchg: #0a98a5; }
+#kmChg i { position: absolute; left: -3px; width: 4px; border-radius: 4px; background: var(--kmchg); box-shadow: -1px 2px 4px color-mix(in srgb, var(--kmchg) 40%, transparent); }   /* 19 px left of the code; that starts 16 px in */
+#kmChg i.z { left: -10px; width: 20px; height: 12px; border-radius: 0; box-shadow: none; clip-path: path("M0 6Q10 -1 20 6Q10 13 0 6Z"); }   /* where lines were removed */
+/* over the whole window and in a narrow one the marks are those of every theme (css/editor/marks.css), in this colour */
+html[data-kamin] #hl .l:is(.ma, .mm)::before, html[data-kamin] #hl .l s.dl { background: var(--kmchg); box-shadow: 0 0 6px color-mix(in srgb, var(--kmchg) 55%, transparent); }
+@media (min-width: 861px) { html[data-kamin]:not(.edfull) #foldCol .fs { right: calc(var(--u) * 1 + 3px); } }   /* the sign of folding stands beside the bar, not on it */
+#kmRvA, #kmRvD { position: absolute; left: 2px; border-radius: 9px; background: linear-gradient(90deg, color-mix(in srgb, var(--kmchg) var(--ra, 17%), transparent), transparent 88%); } html[data-kamin="dark"] #kmRvA { --ra: 25%; }   /* the changed lines while the sheet is open; those put back */
+#kmRvD { animation: kmRvD 1.4s ease-out both; } @keyframes kmRvD { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
+html[data-kamin] #foldCol.on-mark { cursor: var(--mcp, pointer); }
+/* ---------- the sheet over a changed stretch: #rv (css/tools/peek.css, revert.css) without its frame ---------- */
+@keyframes kmRv { from { opacity: 0; } }
+html[data-kamin] #rv.km-rv { --di: #e4e6e8; --dm: #8d9297; --dl: #7b8186; --dp0: #3e4348; --dp1: #25282b; --de: .14; --ds: #000; --dso: .62;
+  position: fixed; left: 0; top: 0; z-index: 26; box-sizing: border-box; width: max-content; min-width: 430px; padding: 15px 25px 14px 0; will-change: transform;
+  border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--di); letter-spacing: 0; text-transform: none; text-shadow: none; -webkit-text-stroke: 0; -webkit-font-smoothing: antialiased; animation: kmRv .18s; }   /* 26: as the declaration, over the cards of the pocket */
+html[data-kamin="light"] #rv.km-rv { --di: #1d2022; --dm: #74797d; --dl: #888d91; --dp0: #fff; --dp1: #e9ebee; --de: 1; --ds: #3a4048; --dso: .32; }
+html[data-kamin] #rv.km-rv[hidden], html[data-kamin] #rv.km-rv :is(.pk-bar, .pk-foot) { display: none; }
+#kmRvS { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; z-index: -1; pointer-events: none; }
+#kmRvG stop { stop-color: var(--dp0); } #kmRvG stop:last-child { stop-color: var(--dp1); } #kmRvO stop { stop-color: var(--kmchg); stop-opacity: 0; } #kmRvO stop:last-child { stop-opacity: 1; }
+#kmRvS .sh { fill: var(--ds); opacity: var(--dso); filter: url(#kmRvF); transform: translate(-12px, 19px); } #kmRvS .pa { fill: url(#kmRvG); stroke: #fff; stroke-opacity: var(--de); } #kmRvS .fi { fill: url(#kmRvO); }
+/* the head */
+#kmRvH { flex: none; display: flex; gap: 34px; align-items: baseline; justify-content: space-between; margin: 0 0 9px 52px; white-space: nowrap; font: 400 12px/18px "Avenir Next", Manrope, system-ui, sans-serif; color: var(--dl); user-select: none; -webkit-user-select: none; }
+#kmRvH > b { font-weight: 400; font-size: 13px; color: var(--dm); } #kmRvH i { margin-left: 7px; font-style: normal; }
+/* the lines: right under the code of the page; the number, 29 wide, is that of the commit */
+html[data-kamin] #rv.km-rv #rvCode { min-height: 0; padding: 0; color: var(--di); text-shadow: none; }
+html[data-kamin] #rv.km-rv .q { height: var(--code-lh); padding: 0 0 0 52px; transition: none; } html[data-kamin] #rv.km-rv .q::before { width: 29px; font-size: 11px; letter-spacing: 0; color: var(--dl); } html[data-kamin] #rv.km-rv .q.note { color: var(--dm); }
+#rv.km-rv .q em { font-style: normal; color: var(--dl); user-select: none; -webkit-user-select: none; }
+#rv.km-rv .q u { position: absolute; bottom: 0; height: 3px; text-decoration: none; background: var(--kmchg); clip-path: ellipse(50% 50%); }
+/* the buttons */
+#kmRvB { flex: none; display: flex; align-items: center; gap: 21px; margin: 12px 0 0 52px; user-select: none; -webkit-user-select: none; }
+#kmRvB button { display: flex; align-items: center; margin: 0; padding: 0; border: 0; background: none; font: 400 12.5px/25px "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; color: var(--dm); cursor: var(--mcp); } #kmRvB button:is(.go, :hover) { color: var(--di); }
+#kmRvB button u { text-decoration: none; } #kmRvB button i { margin-left: 6px; font-size: 11px; font-style: normal; color: var(--dl); }
+#kmRvB button span { display: grid; place-items: center; width: 25px; height: 25px; margin-right: 9px; border-radius: 50%; color: #fff; background: linear-gradient(215deg, #ff8a10, #ff5400); box-shadow: -2px 3px 7px rgba(160,60,0,.28); } #kmRvB button:hover span { filter: brightness(1.08); }
+@media (prefers-reduced-motion: reduce) { html[data-kamin] #rv.km-rv, #kmRvD { animation: none; } }

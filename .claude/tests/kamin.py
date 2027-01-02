@@ -179,19 +179,19 @@ with browser() as br:
         ERRS = "ta.focus(), cur.marks = new Uint8Array(nLines + 1), [8, 10, 301, 302, 590].forEach(i => cur.marks[i - 1] = 2), cur.marks[303] = 1, cur.dg = { text: ta.value, mtime: 0, ts: [6, 306, 593].map(l => ({ line: l, col: 1, endLine: l + (l === 306 ? 3 : 0), endCol: 4, sev: 'error', code: '1', msg: 'wrong' })), lint: [{ line: 313, col: 1, endLine: 313, endCol: 4, sev: 'warn', code: '1', msg: 'so so' }], edit: -1, at: 0, by: null }, dgIndex(cur.dg)"
         for n in (L, D):
             ev(pg, ON(n)); worst = [0, 0]; miss = []
-            for line, top, marks in ((9, 0, ((6, 'e'), (8, 'c'), (9, 'c'), (10, 'c'))), (304, 290, ((301, 'c'), (302, 'c'), (304, 'c'), (306, 'e'), (313, 'w'))), (596, 575, ((590, 'c'), (593, 'e'), (596, 'c')))):
+            for line, top, marks in ((9, 0, ((6, 'e'), (8, 'c'), (9, 'o'), (10, 'c'))), (304, 290, ((301, 'c'), (302, 'c'), (304, 'c'), (306, 'e'), (313, 'w'))), (596, 575, ((590, 'c'), (593, 'e'), (596, 'o')))):
                 ev(pg, f"void (ta.setSelectionRange(starts[{line - 1}], starts[{line - 1}]), {ERRS}, edBody.scrollTop = {top} ? codeTo({top} * LH) : 0, draw())"); time.sleep(.3); waits(pg, '!ru.raf && !ru.live && !drawQ', 'the cuts to stand', 5)
                 for l, k in marks:
-                    want = ev(pg, AT(l, 1238.4 - 34 - (15 if k != 'c' or l % 5 == 0 or l == line else 9.5))); got = ev(pg, INK(want[:2]))
+                    want = ev(pg, AT(l, 1238.4 - 34 - (15 if k in 'ew' or l % 5 == 0 or l == line else 9.5))); got = ev(pg, INK(want[:2]))
                     if not got: miss.append((l, 'no cut')); continue
                     worst = [max(worst[0], abs(got[0] - want[0])), max(worst[1], abs(got[1] - want[1]))]; red, g, b = got[3:]
-                    if not {'e': g < 90 and red > 170, 'w': g > 140 and b < 90, 'c': 60 < g < 150 and red > 200}[k]: miss.append((l, k, got))
+                    if not {'e': g < 90 and red > 170, 'w': g > 140 and b < 90, 'c': red < 90 and b > 140, 'o': 60 < g < 150 and red > 200}[k]: miss.append((l, k, got))
                 num = ev(pg, NUMS); rows = {t[0]: t for t in num}; lim = 1238.4 - 28
                 far = [(t[0], t[2], w) for t in num for w in [ev(pg, f"rowOf({t[0]} - 1) >= hlTop && rowOf({t[0]} - 1) < hlTop + hlRows.length ? {AT(t[0], lim)} : null")] if w and abs(t[2] - (5.4 if t[0] == line else 3.8) - w[1]) > 1]
                 big = [t[0] for t in num if ' 15px' in t[3] or t[3].startswith('15px')]
                 check(f'«{n}», line {line}: the numbers stand at their rows, a large one at the line of the caret alone', len(num) > 7 and not far and big == [line], (far[:3], big, len(num)))
                 check('a number at every fifth line and at every one with a message, a long message is counted once', all(t[0] % 5 == 0 or t[0] == line or t[0] in (6, 306, 313, 593) for t in num) and all(l in rows for l, k in marks if k in 'ew'), sorted(rows))
-            check('the cuts stand at their rows, in the colours of a change, an error, a warning', not miss and worst[0] <= 1.5 and worst[1] <= 1, (worst, miss))
+            check('the cuts stand at their rows, in the colours of the caret, a change, an error, a warning', not miss and worst[0] <= 1.5 and worst[1] <= 1, (worst, miss))
         # the caret goes: the cuts flow to it and stand still; the code is not drawn for that
         ev(pg, "void (ta.setSelectionRange(starts[595], starts[595]), draw())"); time.sleep(.8); ev(pg, "void (window.__d = 0, window.__dr = draw, draw = () => { __d++; __dr(); }, ru.paints = 0, __c.raf = 0, ta.setSelectionRange(starts[590], starts[590]), __dr())")
         mid = ev(pg, "new Promise(r => setTimeout(() => r([ru.big, ru.raf !== 0]), 120))"); time.sleep(1); a = ev(pg, '[ru.big, ru.raf, ru.paints, __c.raf, __d]'); time.sleep(1.5); b = ev(pg, '[ru.big, ru.raf, ru.paints, __c.raf, __d]')
@@ -231,7 +231,7 @@ with browser() as br:
         check('a click on a ray: the code goes there smoothly, the line at 46 %, the caret and the focus stay', a < r[0] - 50 and abs(r[1] - .46) < .05 and r[2] == 0 and r[3], (a, r))
         x, y = ev(pg, 'kmPt(85, kmTurn((pl.a + pl.b) / 2))'); a = ev(pg, 'edBody.scrollTop'); pg.mouse.move(x, y); pg.mouse.down(); b = ev(pg, 'edBody.scrollTop'); x2, y2 = ev(pg, 'kmPt(85, kmTurn((pl.a + pl.b) / 2 - 20))'); pg.mouse.move(x2, y2); ev(pg, FR); c = ev(pg, 'edBody.scrollTop'); pg.mouse.up(); check('the petal: taken without a jump, drawn 20 lines up at once', a == b and abs((a - c) / ev(pg, 'LH') - 20) < 1.5, (a, b, c))
         ev(pg, "void (cur.dirty = true, cur.dg = { text: ta.value, mtime: 0, ts: [{ line: 100, col: 3, endLine: 100, endCol: 9, sev: 'error', code: '1', msg: 'wrong' }], lint: [{ line: 20, col: 1, endLine: 20, endCol: 4, sev: 'warn', code: '1', msg: 'so so' }], edit: -1, at: 0, by: null }, dgIndex(cur.dg), cur.marks = new Uint8Array(nLines + 1), cur.marks[49] = 1, cur.marks[59] = 2, draw())"); time.sleep(.4)
-        r = ev(pg, "[99, 19, 49, 59].map(k => { const p = kmRays.children[k]; return [p.getAttribute('class').split(' ')[0], getComputedStyle(p).stroke, +p.getTotalLength().toFixed(1)]; })"); check('an error, a warning: long rays, 52; a new line green, a changed one orange', r == [['m2', 'rgb(255, 74, 102)', 52], ['m3', 'rgb(255, 200, 58)', 52], ['m5', 'rgb(85, 207, 134)', r[2][2]], ['m1', 'rgb(255, 129, 36)', r[3][2]]] and ev(pg, 'kmBeads.children.length') == 2, r)
+        r = ev(pg, "[99, 19, 49, 59].map(k => { const p = kmRays.children[k]; return [p.getAttribute('class').split(' ')[0], getComputedStyle(p).stroke, +p.getTotalLength().toFixed(1)]; })"); check('an error, a warning: long rays, 52; a new line and a changed one teal', r == [['m2', 'rgb(255, 74, 102)', 52], ['m3', 'rgb(255, 200, 58)', 52], ['m5', 'rgb(53, 207, 214)', r[2][2]], ['m1', 'rgb(53, 207, 214)', r[3][2]]] and ev(pg, 'kmBeads.children.length') == 2, r)
         x, y = ev(pg, 'kmPt(160, kmTurn(99.5))'); pg.mouse.click(x, y); time.sleep(.3); r = ev(pg, "[caret(), kmMl.innerText.replace(/\\s+/g, ' ').trim()]"); check('a click on the outer half of a bead: the caret on the error; the caption says it', r[0] == [99, 2] and r[1].endswith('100ошибка'), r)
         pg.mouse.move(700, 800)
         # the caret does not go under the disc

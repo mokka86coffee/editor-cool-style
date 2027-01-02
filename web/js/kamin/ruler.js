@@ -1,14 +1,14 @@
 'use strict';
 // ---- the scale of the lines in «камин» (#kmRu, a still canvas in #ed under the code): a cut for every row of the screen along the inside of the edge of the big disc, every fifth longer and with its
-// number; the cut of the current line stands open, those beside it open less and less, a changed line stands ajar, one with a message wide open in its colour. Painted in the draw() of the code itself
+// number; the cut of the current line stands open, those beside it open less and less, a changed line stands ajar and is teal, under the caret too, one with a message wide open in its colour. Painted in the draw() of the code itself
 // (drawAfter); when the current line changes, the cuts flow to it by frames of their own (kmRuTick) and stop. At rest no frame, no timer, and nothing of the page is ever changed by a scroll.
 // It goes round the disc of the butterfly (fly.js) and straightens, in the same frames, when that leaves for the corner.
 // The numbers are those of the mock-up. Loaded after paper.js ----
 const kmRu = $('kmRu'), kmRuG = kmRu.getContext('2d');
-// slot: a shut cut, its light edge and how dense that is; rim: the edge of an open one; fire, err, warn: the colours of an open one, from its upper right end; low, ink, e, w: the numbers
+// slot: a shut cut, its light edge and how dense that is; rim: the edge of an open one; open: the colours of an open one, from its upper right end: fire, an error, a warning, a changed line; low, ink, e, w: the numbers
 const KM_RU = {
-  light: { slot: '#9aa0a8', lip: .95, rim: .9, open: [['#8a3400', '#ff5a00', '#ff8a10'], ['#760218', '#d60c2e', '#fa4252'], ['#9c6200', '#eea600', '#ffd02e']], ink: ['#888d91', '#b80f2e', '#8a6200'], cur: '#1d2022' },
-  dark: { slot: '#000', lip: .16, rim: .25, open: [['#a84300', '#ff7a1a', '#ff9a3c'], ['#840620', '#ec1e42', '#ff5c6a'], ['#966200', '#f4b20c', '#ffda4e']], ink: ['#7b8186', '#ff7288', '#ffd24f'], cur: '#e4e6e8' },
+  light: { slot: '#9aa0a8', lip: .95, rim: .9, open: [['#8a3400', '#ff5a00', '#ff8a10'], ['#760218', '#d60c2e', '#fa4252'], ['#9c6200', '#eea600', '#ffd02e'], ['#05616b', '#0a98a5', '#5adbe0']], ink: ['#888d91', '#b80f2e', '#8a6200'], cur: '#1d2022' },
+  dark: { slot: '#000', lip: .16, rim: .25, open: [['#a84300', '#ff7a1a', '#ff9a3c'], ['#840620', '#ec1e42', '#ff5c6a'], ['#966200', '#f4b20c', '#ffda4e'], ['#05616b', '#1fbac4', '#5adbe0']], ink: ['#7b8186', '#ff7288', '#ffd24f'], cur: '#e4e6e8' },
 };
 const kmCut = (g, L, w) => { const a = L / 2; g.moveTo(-a, 0); g.quadraticCurveTo(0, -w, a, 0); g.quadraticCurveTo(0, w, -a, 0); g.closePath(); return g; };   // a cut L long, half of w to each side
 const KM_SHUT = { 19: kmCut(new Path2D(), 19, 2.4), 30: kmCut(new Path2D(), 30, 2.4) }, KM_OPEN = kmCut(new Path2D(), 1, 1);
@@ -68,7 +68,7 @@ function kmRuPaint() {
     const a = (on ? 1 : .34) * (.12 + .88 * (pins && y < pin ? 0 : Math.max(0, Math.min(1, (y - top - 4) / 34)) * Math.max(0, Math.min(1, (bot - 14 - y) / 44))));
     const X = cx - c * k - ru.x0 + B, Y = cy - s * k, sx = here ? 1.16 : 1; g.setTransform(q * c * sx, q * s * sx, -q * s, q * c, q * X, q * Y);   // along the radius
     g.fillStyle = T.slot; g.globalAlpha = a * .5; g.fill(KM_SHUT[L]); g.translate(-.7, 1.1); g.globalAlpha = a * T.lip; g.lineWidth = .8; g.stroke(KM_SHUT[L]);
-    if (v >= .02) { g.translate(.7, -1.1); g.lineWidth = .9; g.beginPath(); kmCut(g, L, 12 * v); g.scale(L, 12 * v); g.globalAlpha = a; g.fillStyle = ru.grad[er]; g.fill(KM_OPEN); g.scale(1 / L, 1 / (12 * v)); g.globalAlpha = a * T.rim; g.stroke(); }
+    if (v >= .02) { g.translate(.7, -1.1); g.lineWidth = .9; g.beginPath(); kmCut(g, L, 12 * v); g.scale(L, 12 * v); g.globalAlpha = a; g.fillStyle = ru.grad[er || (on && mk && mk[i] & 3 ? 3 : 0)]; g.fill(KM_OPEN); g.scale(1 / L, 1 / (12 * v)); g.globalAlpha = a * T.rim; g.stroke(); }
     if (long) nums[here ? 3 : er].push([n, cx - c * (R - 28) - ru.x0 + B, cy - s * (R - 28) + (here ? 5.4 : 3.8), a, er]);
   }
   g.setTransform(q, 0, 0, q, 0, 0);
