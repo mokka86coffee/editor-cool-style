@@ -13,7 +13,7 @@ function kmWireBuild() {
   kmLine(kmWire, 'kmWi', `M${x} ${-b}V${-r}A${r} ${r} 0 0 1 ${x - r} 0H${x - a}`, [x, -b, x - a, 0], [x - a - p, -b - p, a + 2 * p, b + 2 * p], T);
   kmWirePut(); if (!wi.live) { wi.live = true; wi.on = tm.on; tmRefit(); }                  // the theme comes: another width and height of the terminal
 }
-function kmWireDrop() { if (!wi.live) return; wi.live = false; cancelAnimationFrame(wi.raf); wi.raf = 0; for (const e of [edBody, $('term'), kmGrip]) e.style.removeProperty('--kmth'); tmRefit(); }
+function kmWireDrop() { if (!wi.live) return; wi.live = false; cancelAnimationFrame(wi.raf); wi.raf = 0; for (const e of [edBody, $('term'), kmGrip]) e.style.removeProperty('--kmth'); tmRefit(); coinRun(); }
 // another height of the field: the room under the last line, the picture
 function kmWireField() { edHeight(); draw(); }
 function kmWireSync() {
@@ -25,4 +25,4 @@ kmGrip.addEventListener('pointermove', e => {
   if (!kmGrip.classList.contains('on')) return; wi.y = e.clientY; if (wi.raf) return;
   wi.raf = requestAnimationFrame(() => { wi.raf = 0; const th = Math.max(KM_TH[0], Math.min(KM_TH[1], +(1 - wi.y / H).toFixed(4))); if (th === wi.th) return; wi.th = th; kmWirePut(); kmWireField(); tmRefit(); });
 });
-for (const t of ['pointerup', 'pointercancel']) kmGrip.addEventListener(t, () => { if (!kmGrip.classList.contains('on')) return; kmGrip.classList.remove('on'); lsSet('beacon-kmth', wi.th); });
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) kmGrip.addEventListener(t, () => { if (!kmGrip.classList.contains('on')) return; kmGrip.classList.remove('on'); lsSet('beacon-kmth', wi.th); });
