@@ -175,7 +175,7 @@ function cmpPaint() {                                                           
   CMP.top = Math.max(0, Math.min(CMP.i < CMP.top ? CMP.i : CMP.i >= CMP.top + CMP_MAX ? CMP.i - CMP_MAX + 1 : CMP.top, N - CMP_MAX));
   el.innerHTML = CMP.items.slice(CMP.top, CMP.top + CMP_MAX).map((c, j) => { const i = CMP.top + j, tag = c.k || c.from ? `<em data-k="${CMP_FAM[c.k] || ''}">${c.from ? `<i>${esc(c.from)}</i>` : ''}${c.k}</em>` : c.src ? `<em>${esc(c.src)}</em>` : '';
     return `<div class="cp-i${i === CMP.i ? ' on' : ''}" data-i="${i}"><span>${esc(c.w.slice(0, c.at))}<b>${esc(c.w.slice(c.at, c.at + n))}</b>${esc(c.w.slice(c.at + n))}</span>${tag}</div>`; }).join('');
-  const v = ta.value, ln = CMP.ln, r = edBody.getBoundingClientRect(), x0 = r.left + GUT + 16 + colX(lineText(ln, v), CMP.a - starts[ln]) - edBody.scrollLeft - 14, y0 = r.top + rowOf(ln) * LH - edBody.scrollTop;
+  const v = ta.value, ln = CMP.ln, r = edBody.getBoundingClientRect(), x0 = r.left + GUT + 16 + colX(lineText(ln, v), CMP.a - starts[ln]) - edBody.scrollLeft - 14, y0 = r.top + rowOf(ln) * LH - codeTop();
   if (y0 + LH < r.top || y0 > r.bottom) return cmpClose();
   const h = el.offsetHeight, w = el.offsetWidth, y = y0 + LH + 4 + h > innerHeight - 6 ? y0 - h - 4 : y0 + LH + 4, x = Math.max(6, Math.min(x0, innerWidth - w - 6));
   el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; el.classList.toggle('up', y < y0); el.classList.add('on');

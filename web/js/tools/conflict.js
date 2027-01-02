@@ -117,7 +117,7 @@ function cfAct(k, b, sel) {                                                     
 function cfShowNext(at) {                                                                  // scroll the next block into view when it is out of it
   const b = cfPick(cfBlocks(), at); if (!b) return;
   const y = b.a * LH, h = edBody.clientHeight;
-  if (y < edBody.scrollTop || (b.z + 1) * LH > edBody.scrollTop + h * .62) edBody.scrollTop = Math.max(0, Math.min(y - LH, (b.z + 1) * LH - h * .62));
+  if (y < codeTop() || (b.z + 1) * LH > codeTop() + h * .62) edBody.scrollTop = codeTo(Math.min(y - LH, (b.z + 1) * LH - h * .62));
 }
 // the painted lines, after each `draw()` (which keeps the elements of the lines that did not change): classes on the visible lines of blocks,
 // taken back from the lines that are in none; the layer is built

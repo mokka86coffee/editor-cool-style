@@ -21,7 +21,7 @@ function ovLeave(go, to) {
   const h = pk.hits[pk.sel], m = h && (h.m[pk.k] || h.m[0]), b = h && starts[h.line - 1]; if (!to && h && cur && h.path === cur.path) to = { a: b + m[0], b: b + m[1] };
   ovShow(false); pk.press = null; clearTimeout(pk.t); pk.seq++; if (!cur) return;
   if (to) ta.setSelectionRange(to.a, to.b); ta.focus({ preventScroll: true });
-  if (go && h) { const y = rowOf(h.line - 1) * LH - edBody.scrollTop; if (y < 0 || y + LH > edBody.clientHeight) reveal(); }
+  if (go && h) { const y = rowOf(h.line - 1) * LH - codeTop(); if (y < 0 || y + LH > edBody.clientHeight) reveal(); }
   draw();
 }
 function ovPaint() {

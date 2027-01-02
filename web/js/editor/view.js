@@ -1,6 +1,17 @@
 'use strict';
 // ---- view: only the lines on screen are painted ----
-let lang = langOf('x.txt'), starts = [0], states = [0], nLines = 1, LH = 18, CHW = 6, drawQ = 0, hlTop = 0, drawTop = 0;   // hlTop: the first row painted in #hl (a row of the screen, not a line: folded lines have none, fold.js); drawTop: the scroll the last draw() was made at
+let lang = langOf('x.txt'), starts = [0], states = [0], nLines = 1, LH = 18, CHW = 6, drawQ = 0, hlTop = 0, drawTop = 0, drawRaw = 0;   // hlTop: the first row painted in #hl (a row of the screen, not a line: folded lines have none, fold.js); drawTop: the scroll the last draw() was made at, counted from the first line, never below 0; drawRaw: the same scroll as the browser keeps it
+// The room a heading takes over the first line, inside the scroll (px; 0: none). A scroll is compared with lines and set by a line only through these two.
+let edPad = 0;
+const codeTop = (y = edBody.scrollTop) => y - edPad;                                       // the scroll counted from the first line: below 0 while the heading is in sight
+const codeTo = y => y <= 0 ? 0 : y + edPad;                                                // the scroll that brings y of the lines to the top; the first line brings the heading too
+// The one place that changes the room: the code on screen stands, in the other tabs as well; a file at its top stays there. The margin itself is the
+// caller's: more room is put in before the call, less is taken away after it, or the browser cuts the scroll near the end of the file.
+function edPadSet(n) {
+  const by = n - edPad, to = y => y > 0 ? Math.max(0, y + by) : 0; if (!by) return;
+  const y = to(edBody.scrollTop); edPad = n; for (const d of docs.values()) d.scroll[0] = to(d.scroll[0]);
+  edBody.scrollTop = y; draw();
+}
 // ---- pinned context ----
 const stick = document.createElement('div'); stick.id = 'stick'; stick.hidden = true; $('ed').appendChild(stick); let stickKey = '';
 const STICK_MAX = 3, indentOf = l => { let n = 0; for (let i = 0; i < l.length; i++) { const c = l[i]; if (c === ' ') n++; else if (c === '\t') n += 4; else break; } return n; };
@@ -158,7 +169,8 @@ function numsPut(a, b, at0) {                                                   
 function draw() {
   drawQ = 0; drawnFor = drawState();
   if (hlLang !== lang) { hl.textContent = ''; hlRows = []; hlLang = lang; }   // the same text in another language has other colours
-  const top = drawTop = edBody.scrollTop, v = ta.value, [ln, col] = caret(), N = nRows();              // a, b, r, hlTop: rows of the screen; i, ln: lines of the document (fold.js)
+  const top = codeTop(drawRaw = edBody.scrollTop), v = ta.value, [ln, col] = caret(), N = nRows();              // a, b, r, hlTop: rows of the screen; i, ln: lines of the document (fold.js)
+  drawTop = Math.max(0, top);
   const a = Math.max(0, Math.floor(top / LH) - 4) & ~15, b = Math.min(N, (Math.ceil((top + edBody.clientHeight) / LH) + 4 + 15) & ~15);   // whole blocks of 16 lines: a scroll inside a block changes no element, so the painted layer only moves
   const rows = [], d = N - hlN; let p = 0, past = false;                               // d: how far the rows below a change moved; p: the first line of the last draw not taken yet; past: below the first change
   const lv = cur && cur.lv && cur.lv.items.size ? cur.lv : null, mk = cur && cur.marks, dg = typeof dgFor === 'function' ? dgFor(cur, ln) : null;   // dg: TypeScript / ESLint messages (diag.js)
@@ -194,7 +206,7 @@ const queueDraw = () => { if (!drawQ) drawQ = requestAnimationFrame(draw); };
 function reveal() {                                                                        // keep the caret line in the clear part of the strip
   const [ln, col] = caret(), y = rowOf(ln) * LH, h = edBody.clientHeight, w = edWidth(), v = ta.value;
   const x = 16 + colX(v.slice(starts[ln], ln + 1 < nLines ? starts[ln + 1] - 1 : v.length), col);
-  if (y < edBody.scrollTop + LH) edBody.scrollTop = Math.max(0, y - LH); else if (y + LH > edBody.scrollTop + h * .62) edBody.scrollTop = y + LH - h * .62;
+  if (y < codeTop() + LH) edBody.scrollTop = codeTo(y - LH); else if (y + LH > codeTop() + h * .62) edBody.scrollTop = codeTo(y + LH - h * .62);
   if (x < edBody.scrollLeft + 30) edBody.scrollLeft = Math.max(0, x - 90); else if (x > edBody.scrollLeft + w - 50) edBody.scrollLeft = x - w + 130;
 }
 function relayout() { measure(); rescan(); draw(); faceWait(); }

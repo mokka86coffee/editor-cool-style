@@ -162,7 +162,7 @@ function mapLayout() {                                                          
 // pointer: a click puts the clicked line in the middle of the readable part, a drag keeps scrolling, also outside the strip; no text selection starts from here
 function mapGo(e) {
   const r = mapCv.getBoundingClientRect(), i = Math.max(0, Math.min(mmap.n - 1, (e.clientY - r.top - MAP_PAD) / mmap.pitch - .5)), l = Math.floor(i + .5);
-  edBody.scrollTop = (i + .5 - l + rowOf(l)) * LH - mmap.H / 2;                            // a folded line: its header
+  edBody.scrollTop = codeTo((i + .5 - l + rowOf(l)) * LH - mmap.H / 2);                    // a folded line: its header
 }
 mapEl.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault();
   const bk = e.target.closest && e.target.closest('.mdg'); if (bk) { mapDgGo(+bk.dataset.line, +bk.dataset.col); return; }   // a beacon: to its line, no scroll drag

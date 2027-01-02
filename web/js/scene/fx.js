@@ -151,7 +151,7 @@ function fxMask(y, h, top) {                                                    
 }
 function fxLeave() {
   fxCanvas(); fxPlace();
-  const gm = fx.geo, cs = getComputedStyle(hl), v = ta.value, top = edBody.scrollTop, h = gm.bh, cols = new Map(), ch = [];
+  const gm = fx.geo, cs = getComputedStyle(hl), v = ta.value, top = codeTop(), h = gm.bh, cols = new Map(), ch = [];
   const a0 = Math.round((parseFloat((hl.style.transform.match(/-?[\d.]+/) || [0])[0]) || 0) / LH), mtop = parseFloat(getComputedStyle(edBody).getPropertyValue('--top')) || 0;
   const pick = y => { if (!words.length) return null; let best = null; for (let i = 0; i < 6; i++) { const w = words[Math.random() * words.length | 0]; if (!best || Math.abs(w.y - y) < Math.abs(best.y - y)) best = w; } return best; };
   const rows = hl.children, hr = hero.getBoundingClientRect();
