@@ -10,6 +10,7 @@ const kmEr = { on: false, by: null, edit: 0, n: 0, far: '', only: '', lit: '' };
 const KM_ERN = { error: ['ошибка', 'ошибки', 'ошибок'], warn: ['предупреждение', 'предупреждения', 'предупреждений'] };
 const kmErr = document.createElement('div'); kmErr.id = 'kmErr'; kmErr.hidden = true;
 kmErr.innerHTML = Object.keys(KM_ERN).map(v => `<button type="button" tabindex="-1" data-v="${v}"><b></b> <span></span></button>`).join('') + '<u></u>'; $('ed').appendChild(kmErr);
+new ResizeObserver(([e]) => $('strip').style.setProperty('--kew', e.contentRect.width + 'px')).observe(kmErr);   // how wide it is now, for the button after it under the terminal (task.css); before that of path.js, which reads the place of that button
 const kmPl = (n, w) => w[n % 10 === 1 && n % 100 !== 11 ? 0 : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? 1 : 2];   // 1 ошибка, 2 ошибки, 5 ошибок
 function kmErrSync() {                                                                     // after each draw(), after dgDotSync, which has chosen the view
   const on = dgView === KM_ERR; if (on !== kmEr.on) { const c = document.documentElement.classList; c.toggle('km-view', kmEr.on = on); if (!on) { kmEr.by = null; kmEr.edit = 0; kmEr.n = 0; kmErr.hidden = true; c.remove('km-ern'); } } if (!on) return;

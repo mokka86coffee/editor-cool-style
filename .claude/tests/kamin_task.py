@@ -16,6 +16,10 @@ BOX = "(r => [r.x, r.right, r.y, r.bottom])(wp.getBoundingClientRect())"
 near = lambda a, b, d=1: len(a) == len(b) and all(abs(x - y) <= d for x, y in zip(a, b))
 TX = lambda pg, s: ev(pg, f"[...wp.querySelectorAll('{s}')].map(e => e.textContent.trim())")
 CSS = lambda pg, s, *p: ev(pg, f"(c => [{','.join(f'c.{x}' for x in p)}])(getComputedStyle({'wp' if s == ':scope' else f'wp.querySelector({s!r})'}))")
+PUT = """l => { cur.dg = { text: ta.value, mtime: 0, ts: l.map(([line, sev]) => ({ line, col: 17, endLine: line, endCol: 25, sev, code: '2304', msg: `Cannot find name 'value${line}'.` })), lint: [], edit: -1, at: 0, by: null }; dgIndex(cur.dg); draw(); }"""
+ROW = """(() => { const e = $('kmErr'), on = e.getClientRects().length > 0, P = ['fontFamily', 'fontSize', 'fontWeight', 'letterSpacing', 'textTransform'], of = q => P.map(p => getComputedStyle(q)[p]), w = [...e.querySelectorAll('button span')].find(x => x.getClientRects().length);
+  const txt = q => { const r = document.createRange(); r.selectNodeContents(q); return r.getBoundingClientRect(); }, parts = [...e.children].map(x => x.getBoundingClientRect()).filter(r => r.width), b = tkBtn.getBoundingClientRect();
+  return { tk: of(tkBtn), er: on ? of(w) : null, line: [txt(tkBtn).bottom, on ? txt(w).bottom : 0], x: b.x, gap: b.x - Math.max(0, ...parts.map(r => r.right)), step: parts.length > 1 ? parts[1].x - parts[0].right : 21 }; })()"""
 VIEW = "wp.hidden ? 'closed' : wp.dataset.m + ':' + wp.dataset.v"; FOC = "document.activeElement.dataset.f || ''"
 STEPS = "[...wp.querySelectorAll('.kts i')].map(i => i.className).join()"; SAVED = '!tk.saving && !tk.dirty'
 def gauge(pg, k='task'): r = ev(pg, f"(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector('#kmGa [data-k={k}]').getBoundingClientRect())"); pg.mouse.click(*r); time.sleep(.1); ev(pg, "Promise.all(wp.getAnimations().map(a => a.finished)).then(() => 1)")
@@ -26,6 +30,7 @@ with browser() as br:
     ctx = page(br, srv.url, INIT).context; ctx.route(lambda u: not u.startswith(origin(srv.url)), lambda r: r.abort()); pg = ctx.pages[0]; pg.reload(); ready(pg); pg.set_default_timeout(4000)
     if not ev(pg, "$('pal').hidden"): key(pg, 'Escape')
     ev(pg, 'tm.on && termToggle(false)'); open_file(pg, 'a.ts'); ev(pg, 'setTheme(0)'); waits(pg, 'tk.loaded', 'the list'); pg.evaluate(SET, 3)
+    look = line = None
     for n in (L, D):
         dark = n == D; ev(pg, 'wClose()'); ev(pg, 'setTheme(0)'); pg.evaluate(SET, 3); ev(pg, ON(n)); time.sleep(1)
         r = ev(pg, f"(g => g && (r => [r.x + r.width / 2, r.y + r.height / 2, r.width - 1])(g.getBoundingClientRect()))({G_})")
@@ -79,6 +84,12 @@ with browser() as br:
         LOOK = "(() => [wp, ...wp.querySelectorAll('*')].flatMap((e, i) => [null, '::before', '::after'].flatMap(q => { const c = getComputedStyle(e, q); return [...c].filter(p => p[0] !== '-' || p[1] !== '-').map(p => `${i} ${e.className} ${q || ''} ${p}: ${c.getPropertyValue(p)}`); })))()"
         BTN = "(r => [r.width > 0, !!r.width && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === tkBtn])(tkBtn.getBoundingClientRect())"
         ev(pg, 'termToggle(true)'); waits(pg, 'tm.on', 'the terminal'); time.sleep(.8); r = ev(pg, BTN); check('the terminal: the button of the row is there and takes the mouse, the other ones are not', r == [True, True] and ev(pg, "['coins', 'wxBtn', 'meetBtn'].map(i => $(i).getClientRects().length)") == [0, 0, 0], r)
+        # the button beside the count of the errors: one look, one line of the letters, one step; no count: in its place
+        for what, l in (('1 error, 5 warnings', [[3, 'error']] + [[i, 'warn'] for i in (5, 6, 90, 95, 99)]), ('25 and 30', [[i, 'error'] for i in range(1, 26)] + [[i, 'warn'] for i in range(60, 90)]), ('1 warning', [[3, 'warn']]), ('none', [])):
+            pg.evaluate(PUT, l); pg.evaluate('() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))'); q = ev(pg, ROW)
+            if l: check(f'{what}: the button has the letters of the count, on its line', q['tk'] == q['er'] and abs(q['line'][0] - q['line'][1]) < 1, q); check('  after it, one step away', abs(q['gap'] - q['step']) < .6, [q['gap'], q['step']])
+            else: check('no errors: in the place of the count, the same letters', abs(q['x'] - 512.6) < .6 and q['tk'] == look and abs(q['line'][0] - line) < 1, [q, look, line])
+            look, line = q['er'] or look, q['line'][1] or line
         if r == [True, True]:
             pg.click('#tkBtn'); time.sleep(.3); check('a click: the former window', ev(pg, VIEW) == 'task:list' and len(TX(pg, '.tk-row')) == 3 and TX(pg, '.ktr') == [], ev(pg, VIEW))
             for what, a in (('the list', '0'), ('the card', "tkGo('card', 'd0')"), ('a step', "(tkGo('list'), tkGo('slides'), tk.step = 1, tkPaint())")):
