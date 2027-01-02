@@ -166,7 +166,7 @@ with browser() as br:
 
     # ---- themes: the gold in every dark one, the accent in the light ones; the letters are ink there ----
     key(pg, 'Meta+g', .3)
-    for i in range(ev(pg, 'THEMES.length')):
+    for i in ev(pg, "THEMES.map((t, i) => [t[0], i]).filter(t => !/камин/.test(t[0])).map(t => t[1])"):
         ev(pg, f"(setTheme({i}), ocFresh(), $('ocIn').focus())"); time.sleep(.25); waits(pg, "!$('ocLabs').getAnimations({ subtree: true }).length", 'the colours have changed', 10)
         r = ev(pg, "(() => { const L = SC().light, y = q => { const e = document.querySelector(q); if (!e) return null; const c = getComputedStyle(e).color.match(/[\\d.]+/g); return .213 * c[0] + .715 * c[1] + .072 * c[2]; }; return { light: !!L, gold: $('oc').style.getPropertyValue('--ocA') === (L ? L.acc.join() : '236,182,112'), ink: [y('.oc-it.sel .oc-nm'), y('.oc-it.dir:not(.on, .sel) .oc-nm'), y('.oc-it:not(.dir, .sel) .oc-nm')], on: getComputedStyle(document.querySelector('.oc-it.on span')).color === (L ? `rgb(${L.acc.join(', ')})` : 'rgb(255, 255, 255)'), bg: $('oc').style.background.slice(0, 60) }; })()")
         check(f'theme {i + 1}: the gold or the accent, the letters are read on their ground, the open way white or the accent', r['gold'] and r['on'] and all(v is None or (v < 135 if r['light'] else v > 135) for v in r['ink']), r)

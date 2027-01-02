@@ -1,0 +1,45 @@
+#kmTree, #ocRoll { display: contents; }   /* the first rule begins with #km: no light twins of this sheet, its colours are those of the screen (ltReal, light.js). In the other themes the two boxes are not there for the tree. Every other rule begins with html[data-kamin] */
+/* ---------- the tree of files of «камин», «прорезь» (js/kamin/tree.js, over tools/octo.js and octo.css). #kmTree is the mask and stands still, #ocRoll in it is the content and is moved by the scroll ---------- */
+html[data-kamin] #oc { animation: none; -webkit-font-smoothing: antialiased; --ktx: 196px; --ktu: #e4e6e8; --ktm: #8d9297; --ktl: #7b8186; --ktk: #ff9147; --kth: #ff7a1a; --ktM: #ff8124; --ktA: #55cf86; --ktD: #ff4a66; --ktp: #4b5157; --kts: rgba(0,0,0,.7); }
+html[data-kamin="light"] #oc { --ktu: #1d2022; --ktm: #74797d; --ktl: #888d91; --ktk: #b84400; --kth: #ff6a00; --ktM: #ff6000; --ktA: #2a9a55; --ktD: #cf1138; --ktp: #fff; --kts: rgba(43,48,54,.42); }
+@media (max-width: 1099.9px) { html[data-kamin] #oc { --ktx: 168px; } }
+html[data-kamin].edfull #oc { background: rgba(27,29,32,.94); } html[data-kamin="light"].edfull #oc { background: rgba(240,240,242,.94); }   /* no sheet moves aside there: the paper under the names */
+@media (max-width: 860px) { html[data-kamin] #oc { background: rgba(27,29,32,.94); } html[data-kamin="light"] #oc { background: rgba(240,240,242,.94); } }
+html[data-kamin] :is(#ocNav, #ocSay, #ocQ) { display: none; }   /* one view; the letters stand by the name of the project */
+/* two columns: left of the first branch the top is cut at 76, right of it the names melt from 98 to 82; the bottom is one for both. The top only when it is scrolled */
+html[data-kamin] #kmTree { display: block; position: absolute; inset: 0; overflow: hidden; --ktt: #000; --ktb: #000 calc(100% - 134px), transparent calc(100% - 100px);
+  -webkit-mask: linear-gradient(var(--ktt) 76px, #000 76px, var(--ktb)) 0 0 / calc(var(--ktx) + 12px) 100% no-repeat, linear-gradient(var(--ktt) 82px, #000 98px, var(--ktb)) calc(var(--ktx) + 12px) 0 / 100% 100% no-repeat;
+  mask: linear-gradient(var(--ktt) 76px, #000 76px, var(--ktb)) 0 0 / calc(var(--ktx) + 12px) 100% no-repeat, linear-gradient(var(--ktt) 82px, #000 98px, var(--ktb)) calc(var(--ktx) + 12px) 0 / 100% 100% no-repeat; }
+html[data-kamin] #kmTree.sc { --ktt: transparent; }
+html[data-kamin] #kmTree::after, html[data-kamin] #kmTree.sc::before { content: ""; position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 117px; }   /* a name that has melted by more than a half is not pressed */
+html[data-kamin] #kmTree.sc::before { top: 0; bottom: auto; height: 90px; }
+html[data-kamin] #ocRoll { display: block; position: absolute; inset: 0; } html[data-kamin] #ocRoll.mv { will-change: transform; }
+html[data-kamin] #ocC { animation: ocIn .4s backwards; }
+html[data-kamin] #ocLabs { overflow: visible; animation: ocIn .4s .1s backwards; }
+/* ---------- a row: from the name to its dot and 9 px more, 23 px high ---------- */
+html[data-kamin] #ocLabs .oc-it { display: flex; align-items: center; gap: 9px; height: 23px; padding: 0 9px 0 0; font: 400 12.5px/23px var(--code-ff, var(--mono)); letter-spacing: -.01em; text-transform: none; color: var(--ktm); transition: color .2s; }
+html[data-kamin] #ocLabs .oc-it.dir { font: 400 14px/23px var(--caps); color: var(--ktu); }
+html[data-kamin] #ocLabs .oc-it:is(.dir.on, .dir.sel) { color: var(--ktk); }
+html[data-kamin] #ocLabs .oc-it:not(.dir):is(:hover, .sel) { color: var(--ktu); }
+html[data-kamin] #oc .oc-it::before { content: none; }
+html[data-kamin] #ocLabs b { position: relative; font-weight: 400; } html[data-kamin] #ocLabs .sel b { font-weight: 600; }
+html[data-kamin] #ocLabs s { text-decoration: none; color: var(--ktl); }
+html[data-kamin] #ocLabs q { display: block; overflow: hidden; text-overflow: ellipsis; quotes: none; }
+html[data-kamin] #ocLabs q:is(::before, ::after) { content: none; }
+html[data-kamin] #ocLabs em { color: var(--ktk); font-weight: 600; }
+html[data-kamin] #ocLabs small { margin: 0; font: 400 11px/23px var(--caps); letter-spacing: -.01em; color: var(--ktl); }
+html[data-kamin] #ocLabs b.del { text-decoration: line-through; text-decoration-thickness: .7px; } html[data-kamin] #ocLabs .gone { cursor: default; }
+html[data-kamin] #ocLabs b svg { position: absolute; left: -2px; bottom: -1px; width: calc(100% + 4px); height: 5px; pointer-events: none; } html[data-kamin] #ocLabs b path { fill: var(--kth); }
+html[data-kamin] #ocLabs u { flex: none; width: 6px; height: 6px; margin: 0; border-radius: 50%; opacity: 1; box-shadow: none; background: var(--ktM); text-decoration: none; }
+html[data-kamin] #ocLabs u.A { background: var(--ktA); } html[data-kamin] #ocLabs u.D { background: var(--ktD); } html[data-kamin] #ocLabs u.in { width: 5px; height: 5px; opacity: .42; }
+html[data-kamin] #oc .oc-add { left: 100%; top: .5px; } html[data-kamin] #oc .oc-add:is(::before, ::after) { background: var(--kth); }   /* it touches the row: the pointer does not leave it on the way */
+html[data-kamin] #oc .oc-add:hover { background: color-mix(in srgb, var(--kth) 18%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--kth) 60%, transparent); }
+/* ---------- the project ---------- */
+html[data-kamin] #kmRoot { box-sizing: border-box; left: calc(var(--ktx) + 21px); top: 49px; display: flex; align-items: center; height: 34px; cursor: default; font: 300 21px/34px var(--caps); letter-spacing: -.01em; color: var(--ktu); animation: ocIn .4s backwards; }
+html[data-kamin] #kmRoot b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: inherit; }
+html[data-kamin] #kmRoot > i:first-child { position: absolute; left: -29px; top: 9px; width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle, var(--ktc) 3.6px, var(--ktp) 4.4px); box-shadow: -3px 5px 8px var(--kts); --ktc: #ff7a1a; }
+html[data-kamin="light"] #kmRoot > i:first-child { --ktc: #ff5a00; }
+html[data-kamin] #kmRoot span { margin-left: 18px; font: 400 19px/34px var(--code-ff, var(--mono)); color: var(--ktk); }
+html[data-kamin] #kmRoot small { margin-left: 9px; font: 400 12px/34px var(--caps); color: var(--ktl); }
+html[data-kamin] #kmRoot .oc-add { top: 6px; }
+@media (prefers-reduced-motion: reduce) { html[data-kamin] :is(#ocC, #ocLabs, #kmRoot) { animation: none; } html[data-kamin] #ocLabs .oc-it { transition: none; } }
