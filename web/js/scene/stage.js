@@ -80,10 +80,18 @@ function sceneHold() {
   for (const k in out) { const q = out[k]; q.width = q.right - q.left; q.height = q.bottom - q.top; }
   return out;
 }
+// a scene without frames (SC().rest): the sizes, the caption, the code, the radar and its own paper; nothing of the common scene is drawn and its canvases are let go
+function buildRest() {
+  sizeGL(); placeTag(); statics = null; tiles = []; strands = []; flow = []; words = []; flick = [];
+  for (const c of [hudC, flC, dgC]) c.width = c.height = 0; flC.style.display = dgC.style.display = 'none';
+  paintTag(); relayout(); ownFit(); typeof rdLayout === 'function' && rdLayout(); typeof kmBuild === 'function' && kmBuild(); lastT = 0;
+}
 function build() {
   W = hero.clientWidth; H = hero.clientHeight; DPR = Math.min(devicePixelRatio || 1, 1.5); narrow = W < 860;
-  hudC.width = Math.round(W * DPR); hudC.height = Math.round(H * DPR); hud.setTransform(DPR, 0, 0, DPR, 0, 0);
   bx = W * (narrow ? .5 : .58); by = H * (narrow ? .74 : .71); RAD = Math.min(W * (narrow ? .28 : .12), H * .23);
+  typeof rnSpinRun === 'function' && rnSpinRun();                                                // the letter on the ring sleeps in a scene at rest and wakes after it
+  if (SC().rest) return buildRest();
+  hudC.width = Math.round(W * DPR); hudC.height = Math.round(H * DPR); hud.setTransform(DPR, 0, 0, DPR, 0, 0);
   sizeGL();
   placeTag();
   [['g1', .2, .6], ['g2', .23, .86], ['g3', .66, .4]].forEach(([id, x, y]) => { document.getElementById(id).style.cssText = `left:${W * x}px;top:${H * y}px`; });
@@ -172,6 +180,7 @@ function boltFlash(t) {
   const d = t - bolt.at; return d < 0 ? 0 : d < .09 ? 1 : d < .16 ? .25 : d < .26 ? .9 : Math.exp(-(d - .26) * 5.5) * .8;
 }
 function drawFrame(ms) {                                   // per frame: only the shader (every second frame, and at once after a lost one) and a few patched words
+  if (SC().rest) return;                                   // also a frame asked for before the theme changed, and the calls past kick() under reduced motion
   const t = ms / 1000, dt = Math.min(.05, lastT ? t - lastT : 0); lastT = t; odd = !odd;
   // a frame was lost since the last draw (oddT): draw now and leave out the next one. It only adds a draw, parity stays the rule: 120 Hz keeps its 60 draws a second. Not where the
   // page does not hold its frame rate (holds, set by the governor below): there every frame would be late and the card would get twice the work
@@ -196,13 +205,14 @@ function drawFrame(ms) {                                   // per frame: only th
     fl.globalCompositeOperation = 'source-over';
   }
 }
-// one loop only, however many things ask for it: the scene sleeps off screen, under the git view, under the code area over the whole window, and with reduced motion
+// one loop only, however many things ask for it: the scene sleeps off screen, in a theme at rest (SC().rest), under the git view, under the code area over the whole window, and with reduced motion
 let running = false, edFull = false, slabOn = false, lhOn = false;                         // edFull: the code area covers the whole window (js/editor/height.js); slabOn: «плита» does (js/editor/slab.js), which has frames of its own; lhOn: the history of the lines does (js/tools/line-hist.js), opaque like the git screen
-function kick() { if (slabOn) return slab.wake(); if (!running && !still && vis && !gitOpen && !lhOn && !edFull) { running = true; requestAnimationFrame(frame); } }
+function kick() { if (slabOn) return slab.wake(); if (!running && !still && !SC().rest && vis && !gitOpen && !lhOn && !edFull) { running = true; requestAnimationFrame(frame); } }
 // woke: the next frame is the first after a sleep. The time asleep is not a slow frame, so the governor (drawFrame) starts a new window at it, and its count of slow windows too
 let woke = true; document.addEventListener('visibilitychange', () => { woke = true; });   // a hidden tab gets no frames, though the loop is `running`
 function frame(ms) {
   running = false; if (woke) { woke = false; fpsN = -1; fpsT = ms / 1000; slow = 0; }     // -1: this frame opens the window and is not counted in it
   drawFrame(ms); kick(); if (running) return;
+  if (SC().rest && typeof fxPump === 'function') fxPump();                                     // sparks alive at the change of the theme go on by frames of their own (fx.js)
   woke = true; if (boltF) { boltF = 0; document.getElementById('hl').style.filter = ''; }      // asleep in the middle of a strike: no frame would come to take its light off the code
 }

@@ -1,7 +1,7 @@
 # «пыль», the light theme: every window over the main screen is light with dark letters (js/scene/light.js), the git screen in its frame too, and is as dark as it was
 # in the other themes, also after «пыль» was on; the palettes of the code 1–8 have clear tones of their own there (css/editor/syntax.css), the ninth is what it was;
 # the code in a window has the colours it has in the editor; no window carries a filter.
-#   python3 .claude/tests/dust_windows.py [origami|zakat|shtukaturka]        the same checks for another light theme: its row of LIGHTED        (DUST_SHOTS=<folder>: also the pictures of the windows and of the nine palettes)
+#   python3 .claude/tests/dust_windows.py [origami|zakat|shtukaturka|kamin-light]        the same checks for another light theme: its row of LIGHTED        (DUST_SHOTS=<folder>: also the pictures of the windows and of the nine palettes)
 import base64, itertools
 from beacon_test import *
 
@@ -12,7 +12,8 @@ SHOTS = os.environ.get('DUST_SHOTS')
 LIGHTED = {'dust': {'name': '«пыль»', 'n': 11, 'page': (223, 227, 226), 'full': (20, 23, 22), 'term': 'rgb(138, 146, 148)', 'sx': [138, 146, 149], 'k': 1, 'first': {}},
            'origami': {'name': '«оригами»', 'n': 13, 'page': (237, 231, 221), 'full': (22, 18, 10), 'term': 'rgb(153, 144, 138)', 'sx': [181, 176, 173], 'k': 1, 'first': {'c': 4.5, 'comment': 4.5, 'word': 4.6, 'near': 30}},
            'zakat': {'name': '«закат»', 'page': (217, 213, 207), 'full': (35, 32, 27), 'term': 'rgb(148, 146, 146)', 'sx': [179, 178, 177], 'k': .88, 'first': {'c': 4.5, 'comment': 4.5, 'word': 4.6, 'near': 22}},
-           'shtukaturka': {'name': '«штукатурка»', 'page': (220, 218, 212), 'full': (30, 28, 24), 'term': 'rgb(148, 146, 143)', 'sx': [179, 177, 176], 'k': .9, 'first': {'c': 4.5, 'comment': 4.5, 'word': 4.6, 'near': 21}, 'red': 85}}
+           'shtukaturka': {'name': '«штукатурка»', 'page': (220, 218, 212), 'full': (30, 28, 24), 'term': 'rgb(148, 146, 143)', 'sx': [179, 177, 176], 'k': .9, 'first': {'c': 4.5, 'comment': 4.5, 'word': 4.6, 'near': 21}, 'red': 85},
+           'kamin-light': {'name': '«светлая камин»', 'page': (225, 226, 229), 'full': (22, 22, 25), 'term': 'rgb(142, 146, 150)', 'sx': [138, 146, 149], 'k': 1, 'first': {}}}
 SC_ = sys.argv[1] if len(sys.argv) > 1 else 'dust'; TH = LIGHTED[SC_]; ON = f"setTheme(THEMES.findIndex(t => t[0] === '{TH['name'][1:-1]}'))"
 _check = check
 def check(name, *a): _check(name.replace('«пыль»', TH['name']).replace('«пыли»', TH['name']), *a)
@@ -183,7 +184,7 @@ with browser() as br:
         time.sleep(.5); sheet.screenshot(path=os.path.join(SHOTS, 'palettes.png'))
     # the mark of the Mac goes by the flag of the scene, not by the name or the number of the theme: another scene made light has it, «пыль» with the flag off has not
     mark = "['data-light', 'data-light-mac'].map(a => document.documentElement.hasAttribute(a))"
-    ev(pg, '(SCENES.ring.light = LIGHTS.' + SC_ + ', SCENES.' + SC_ + '.light = null, setTheme(9), setTheme(10))'); time.sleep(.3); a = ev(pg, mark); ev(pg, ON); time.sleep(.3); b = ev(pg, mark); ev(pg, '(delete SCENES.ring.light, SCENES.' + SC_ + '.light = LIGHTS.' + SC_ + ', setTheme(9), ' + ON + ')'); time.sleep(.3); c = ev(pg, mark)
+    ev(pg, '(SCENES.ring.light = LIGHTS["' + SC_ + '"], SCENES["' + SC_ + '"].light = null, setTheme(9), setTheme(10))'); time.sleep(.3); a = ev(pg, mark); ev(pg, ON); time.sleep(.3); b = ev(pg, mark); ev(pg, '(delete SCENES.ring.light, SCENES["' + SC_ + '"].light = LIGHTS["' + SC_ + '"], setTheme(9), ' + ON + ')'); time.sleep(.3); c = ev(pg, mark)
     check('the mark of the Mac follows the light flag of the scene, whatever the theme', (a, b, c) == ([True, True], [False, False], [True, True]), (a, b, c))
     check('no errors', not pg.errs, pg.errs[:3]); pg.close()
     # the strokes on a screen of two pixels to one: the second font is the measure, the thin ones come near it. Each stands between the bare edge of D409 (thin to the owner) and that of D412 (a little too dense), about a quarter of the way back from D412

@@ -46,6 +46,7 @@ async function rdLoad() {
     if (!rd.chg.length) rd.msg = RD_CALM;
   }
   rdLayout();
+  if (SC().rest && typeof ocFresh === 'function') ocFresh();                       // the folder tree learns of it from the frame of the scene (ocTick); here there is none
 }
 
 // ---- the files, the long names in the middle (rdLens): a save of a changed file moves none; for files of one name the folder that tells them apart ----

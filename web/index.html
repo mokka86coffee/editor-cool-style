@@ -44,6 +44,7 @@
 <link rel="stylesheet" href="css/ui/alert.css">
 <link rel="stylesheet" href="css/ui/dots.css">
 <link rel="stylesheet" href="css/scene/own.css">
+<link rel="stylesheet" href="css/kamin/kamin.css">
 <style>html.boot body { opacity: 0; }</style>   <!-- nothing is painted until every script has run -->
 </head>
 <body>
@@ -54,6 +55,7 @@
   <canvas id="dg" aria-hidden="true"></canvas>
   <canvas id="hud" aria-hidden="true"></canvas>
   <canvas id="fl" aria-hidden="true"></canvas>
+  <div id="km" aria-hidden="true"><i id="kmD"></i><i id="kmL"></i></div>
   <div id="ring" aria-hidden="true"><canvas></canvas><canvas></canvas><div class="pulse"></div><div class="glow"></div><svg id="pomo" aria-hidden="true"><circle class="tr"/><circle class="ar"/></svg></div>
   <div class="nav cap"><b><i></i>Beacon</b><button class="cap" id="rootBtn" type="button" title="Выбрать папку · Alt+O"></button><span class="sp"></span></div>
   <span id="pos" class="cap"></span>
@@ -134,6 +136,7 @@
 <script src="js/scene/origami.js"></script>
 <script src="js/scene/zakat.js"></script>
 <script src="js/scene/shtukaturka.js"></script>
+<script src="js/kamin/scene.js"></script>
 <script src="js/scene/scenes.js"></script>
 <script src="js/scene/stage.js"></script>
 <script src="js/scene/meter.js"></script>

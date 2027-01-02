@@ -47,6 +47,15 @@ const LIGHTS = {
       num: '212,205,194', strip: '#bebdba', term: '#94928f', cmd: '#b3b1b0',
     },
   },
+  'kamin-light': {
+    acc: [184, 68, 0], red: '#c4123c', tint: [.985, .985, .99], shade: [58, 64, 72], grid: '58,64,72', oc: { file: '136,141,145', up: '29,32,34' },
+    css: {
+      paper: '#e1e2e5', veil: '240,240,242', 'veil-far': '224,225,228',
+      card: '250,250,251', line: '58,64,72', note: '#565b5f', old: '#1c7a70',
+      full: '#161619', pin: '#1e1e21', 'pin-on': '#28282b', rule: '255,147,79',
+      num: '184,188,192', strip: '#b0b4b8', term: '#8e9296', cmd: '#c6c9cc',
+    },
+  },
 };
 let LT = null;                                                                             // the row of the light scene that is on, or was the last
 const LT_PROP = /^(--|color$|background|border|outline|box-shadow$|text-shadow$|fill$|stroke$|caret-color$|scrollbar-color$|text-decoration)/;
@@ -136,12 +145,14 @@ function ltTwins(sheets, win, main) {
   const top = win ? `:root :where(${win})` : ':root';
   return css + `${top} { --hot: rgb(${LT.acc}); --teal: rgb(${LT.acc}); --red: ${LT.red}; }\n` + (win ? `:where(${win}) { color: var(--ink); }\n` : '');   // the last: a window without a colour of its own has the page's letters, already counted for the dark
 }
+// the sheet of «камин» (css/kamin/kamin.css) has the colours of the screen itself, no twins of it: known by its first rule, for the server puts the sheets in the page with no names (page.go)
+const ltReal = s => { try { return !!s.cssRules[0] && /^#km\b/.test(s.cssRules[0].selectorText || ''); } catch (e) { return false; } };
 let ltEl = null, ltOn = null; const ltCss = new Map();                                      // the sheet; the row its text is of; row -> text
 function lightWindows(row, win) {                                                          // row: of LIGHTS, or nothing for a dark scene
   const st = document.documentElement.style; if (LT) for (const k in LT.css) st.removeProperty('--lt-' + k);
   if (row) {
     LT = row; for (const k in row.css) st.setProperty('--lt-' + k, row.css[k]);
-    const from = [...document.styleSheets].filter(s => !ltEl || s.ownerNode !== ltEl);
+    const from = [...document.styleSheets].filter(s => (!ltEl || s.ownerNode !== ltEl) && !ltReal(s));
     if (!ltCss.has(row)) ltCss.set(row, (row.warm && win ? ltTwins(from, '', true) : '') + ltTwins(from, win));   // not from the twins of another light scene
     if (!ltEl) { ltEl = document.createElement('style'); ltEl.id = 'lightCss'; document.head.appendChild(ltEl); }
     if (ltOn !== row) { ltEl.textContent = ltCss.get(row); ltOn = row; }

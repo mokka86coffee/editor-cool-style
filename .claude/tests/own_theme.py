@@ -28,8 +28,8 @@ BIN = build()
 with browser() as br:
     srv = start(BIN, d); pg = page(br, srv.url); ready(pg); open_file(pg, 'saveFile.ts'); wait(pg, 'rd.lay && rd.chg.length === 5', 'the radar')
     names = ev(pg, 'THEMES.map(t => t[0])')
-    check('fifteen themes, the first nine as before', names[:9] == OLD and names[9:] == ['планета', 'кольцо', 'пыль', 'закат', 'штукатурка', 'оригами'], names)
-    if len(names) < 15: done('own_theme')
+    check('seventeen themes, the first nine as before', names[:9] == OLD and names[9:] == ['планета', 'кольцо', 'пыль', 'закат', 'штукатурка', 'оригами', 'светлая камин', 'тёмная камин'], names)
+    if len(names) < 17: done('own_theme')
     old = ev(pg, "[$('gitBtn').style.left, $('gitBtn').style.top, $('cmBtn').style.top, $('tag').style.left, $('tag').style.top, glC.width]")
     check('an old theme: no mark, the ring is there, the column of the files to the left of it', not ev(pg, OWN) and ev(pg, SHOWN) == 5 and left_ok(ev(pg, LIST)), ev(pg, LIST))
 

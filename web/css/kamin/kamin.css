@@ -1,0 +1,16 @@
+#km { display: none; }   /* the first rule names the sheet for light.js (ltReal): it gets no light twins, its colours are those of the screen. Every other rule begins with html[data-kamin] */
+/* ---------- «камин» (js/kamin/): the scene at rest, so nothing of the common one is shown ---------- */
+html[data-kamin] :is(#gl, #own, #ringName, .ghost) { display: none; }
+html[data-kamin] #sideStar b::after { animation: none; }
+html[data-kamin="dark"] .hero { background: #101113; }
+/* the light one: the filter that inverts the menu (own.css) goes from #side to its children, all but the tabs, which have colours of their own. Inside the filters with the brightness of 1.3 the accent is this much darker, so that #b84400 comes out */
+html[data-kamin="light"] .hero > #side { filter: none; }
+html[data-kamin="light"] #side > :is(button, .srow, #sideStar) { filter: brightness(1.3) invert(1) hue-rotate(180deg); --hot: #cb713d; }
+html[data-kamin="light"] .hero > :is(#ed, #term) { --hot: #cb713d; }
+/* ---------- the paper (js/kamin/): two grounds ---------- */
+html[data-kamin] #km { display: block; position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+html[data-kamin] #km > i { position: absolute; inset: 0; }
+html[data-kamin] #kmD { background: radial-gradient(110% 110% at 50% 38.2%, #282b2e 0%, #1a1c1f 52%, #0f1012 100%); }
+html[data-kamin] #kmL { background: radial-gradient(110% 110% at 50% 38.2%, #fafafb 0%, #f0f0f2 50%, #e0e1e4 100%); opacity: 0; transition: opacity .6s ease; }   /* over the dark one: light and dark go into each other */
+html[data-kamin="light"] #kmL { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { html[data-kamin] #kmL { transition: none; } }

@@ -27,8 +27,8 @@ function wakeStep() {
   }
   if (st && t > st.hold + 1700) { wakeSt = null; wakeNextAt = now + (WAKE_EVERY[0] + Math.random() * (WAKE_EVERY[1] - WAKE_EVERY[0])) * 1000; }
 }
-// nothing to see: git covers the scene, the code has been made tall and lies over the line, or the window is narrow (the hidden tab is every's own)
-function wakeSeen() { const off = gitOpen || lhOn || slabOn || edHi > 0 || narrow; if (wakeEl.hidden !== off) wakeEl.hidden = off; return !off; }
+// nothing to see: git covers the scene, the code has been made tall and lies over the line, the window is narrow, or the scene is at rest (the hidden tab is every's own)
+function wakeSeen() { const off = gitOpen || lhOn || slabOn || edHi > 0 || narrow || !!SC().rest; if (wakeEl.hidden !== off) wakeEl.hidden = off; return !off; }
 let wakeRun = () => {};                                                                     // look again whether it is seen: also from slab.js, whose closing draws nothing
 if (still) wakeEl.hidden = true;
 else addEventListener('DOMContentLoaded', () => {                                            // after every script: edHi and the scene's size are made later

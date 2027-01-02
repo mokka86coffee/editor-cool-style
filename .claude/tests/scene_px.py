@@ -26,7 +26,7 @@ FREEZE = """(() => {
   window.__seed = k => { s = 20261219 + k | 0; };                             // for draws a timer makes between frames (a rebuild after a resize)
   window.__freeze = () => { for (const a of document.getAnimations()) try { a.pause(); a.currentTime = 1000; } catch (x) {} };
 })()"""
-HIDE = '#wake, #strip { visibility: hidden !important; }'
+HIDE = '#wake, #strip, #buildTag, #themeBtn { visibility: hidden !important; }'          # #buildTag, #themeBtn: the number of the build and «тема N/M» change with every new file and theme
 FILES = {'src/app.ts': 'export const a = 1;\n', 'src/util/math.ts': 'export const add = (a: number, b: number) => a + b;\n',
          'web/page.html': '<p>hi</p>\n', 'README.md': '# scene\n', 'go/main.go': 'package main\n\nfunc main() {}\n'}
 DATE = '2026-01-01T12:00:00+00:00'
@@ -74,7 +74,11 @@ def resize(pg, w, h=900):                                                  # the
     # flickering words of the left column. The same build() once more, from a known seed, starts them from one state in every run
     pg.evaluate('__seed(78); build()'); step(pg, 6); time.sleep(.2)
 def hover(pg, xy): pg.mouse_at = (xy[0], xy[1]); pg.mouse.move(*xy); time.sleep(.3)
-def theme(i): return lambda pg: ev(pg, f'setTheme({i})')
+def theme(i):
+    def act(pg):
+        ev(pg, f'setTheme({i})')
+        if ev(pg, '!!SC().pics'): waits(pg, '!!picsGot', 'the pictures of the theme', 8)
+    return act
 def git_round(pg):
     ev(pg, 'gitToggle(true)'); time.sleep(.8); step(pg, 4); ev(pg, 'gitToggle(false)'); time.sleep(1.2)    # closing re-reads the heads and reloads the radar 250 ms later (rdSoon)
     waits(pg, 'rd.lay && rd.chg.length === 3', 'the radar after git', 5); time.sleep(.3)
@@ -98,6 +102,17 @@ SCENES = {
     'theme1':      ((1440, 900), 1, 0, theme(1)),
     'theme6':      ((1440, 900), 1, 1, theme(6)),
     'theme7':      ((1440, 900), 1, 1, theme(7)),
+    'theme2':      ((1440, 900), 1, 1, theme(2)),
+    'theme3':      ((1440, 900), 1, 1, theme(3)),
+    'theme4':      ((1440, 900), 1, 1, theme(4)),
+    'theme5':      ((1440, 900), 1, 1, theme(5)),
+    'theme8':      ((1440, 900), 1, 1, theme(8)),
+    'theme9':      ((1440, 900), 1, 1, theme(9)),
+    'theme10':     ((1440, 900), 1, 1, theme(10)),
+    'theme11':     ((1440, 900), 1, 1, theme(11)),
+    'theme12':     ((1440, 900), 1, 1, theme(12)),
+    'theme13':     ((1440, 900), 1, 1, theme(13)),
+    'theme14':     ((1440, 900), 1, 1, theme(14)),
     'radar_off':   ((1440, 900), 1, 0, lambda pg: resize(pg, 850)),
     'radar_light': ((1440, 900), 1, 0, lambda pg: hover(pg, ev(pg, LIGHT))),
     'radar_left':  ((1440, 900), 1, 0, lambda pg: (hover(pg, ev(pg, LIGHT)), hover(pg, (5, 5)))),

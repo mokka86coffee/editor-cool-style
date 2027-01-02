@@ -19,6 +19,7 @@ function rnBusy(hold = {}) {                                                  //
   return out;
 }
 function ringName() {
+  if (SC().rest) { rnKey = ''; rnSpinEnd(); rnBoxes = []; return; }              // not shown there (kamin.css), and hidden letters cannot be measured: laid anew after it
   const name = (typeof rootName === 'string' ? rootName : '').trim(), busy = rnBusy(sceneHold()), now = rnBusy();   // busy: where the letters stand, the same for any open file; now: which of them are dimmed
   const r = Math.round(RAD + RN_FS * 1.2);
   const key = [name, bx, by, r, W, H, innerWidth, innerHeight, typeof edHi === 'number' ? edHi : 0, [...busy, ...now].map(q => [q.left, q.top, q.right, q.bottom].map(Math.round)).join(';')].join('|');
@@ -65,7 +66,7 @@ function ringName() {
 const RN_GL = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄ0123456789:=*+<>';
 let rnSpinT = 0, rnSpinAt = 0, rnSpinRaf = 0, rnSpinEls = [];
 const rnStill = () => (typeof still === 'boolean' ? still : matchMedia('(prefers-reduced-motion: reduce)').matches);
-const rnSeen = () => !document.hidden && !gitOpen && !lhOn && !slabOn;
+const rnSeen = () => !document.hidden && !gitOpen && !lhOn && !slabOn && !SC().rest;
 function rnSpinNext() {
   if (rnSpinT || rnStill()) return; const now = performance.now(); if (!rnSpinAt) rnSpinAt = now + 4000 + Math.random() * 4000;
   if (rnSeen()) rnSpinT = setTimeout(rnSpin, Math.max(0, rnSpinAt - now));
