@@ -48,6 +48,9 @@ html[data-kamin] #kmFly .nm { position: absolute; left: var(--x); top: var(--y);
 html[data-kamin] #kmFly .nm:is([data-k="files"], [data-k="git"], [data-k="find"], [data-k="commit"]) { transform: translateX(-50%); }
 html[data-kamin].km-cor #kmFly .nm { left: var(--cx); top: var(--cy); transform: translateX(-50%); }   /* under the small disc; under the button itself */
 html[data-kamin] #kmFly .nm.see { opacity: 1; }
+/* the line between the code and the terminal is pulled here (wire.js); nothing is seen of it but the pointer */
+html[data-kamin] #kmGrip { display: none; position: absolute; left: max(440px, 35.6%); right: 55px; top: calc(100vh * (1 - var(--kmth, .382)) - 8px); height: 16px; cursor: ns-resize; pointer-events: auto; touch-action: none; }
+html[data-kamin] .hero.term-on #kmGrip { display: block; }
 @media (prefers-reduced-motion: reduce) { html[data-kamin] #kmFly, html[data-kamin] #kmFly * { animation: none !important; transition: none !important; } }
 @media (max-width: 860px) { html[data-kamin] #kmFly { display: none; } }
 /* ---------- what was round the ring of the beacon. The old buttons and the star give way to the butterfly; the elements live on (cmBtn.has). In a narrow window all is as in the other themes ---------- */
@@ -61,6 +64,7 @@ html[data-kamin] #kmFly .nm.see { opacity: 1; }
   html[data-kamin] :is(#strip, #wPop) { left: max(440px, 35.6%); }
   html[data-kamin] #wPop { bottom: 40px; }
   html[data-kamin] #strip { right: 55px; }
+  html[data-kamin] .hero.term-on #coins { visibility: hidden; }   /* the terminal is there; they do not change meanwhile (coinRun, strip.js) */
   html[data-kamin] #coins { position: absolute; right: 0; bottom: 28px; }   /* inside #strip, not fixed: in the light theme it has a filter and would be the box of a fixed one */
   /* the changed files, till part 6: at the upper left (rdPlace, radar.js), not under the menu */
   html[data-kamin]:is(.side-open, .side-pin, .km-cor) #rd { visibility: hidden; }

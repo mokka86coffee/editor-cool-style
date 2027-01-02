@@ -72,6 +72,17 @@ html[data-kamin] #ed:is(.pv-on, .pv-out) #kmRu { transition: opacity .35s; } htm
 html[data-kamin].dg-show #kmRu { opacity: .13; }
 html[data-kamin]:not(.edfull) #foldCol :is(.fs, .shut) { background: none; }
 @media (prefers-reduced-motion: reduce) { html[data-kamin] #ed #kmRu { transition: none; } }
+/* ---------- the terminal under the code (js/kamin/wire.js). --kmth: its part of the height of the window, on the boxes themselves. max-height: its rows are counted from it (termGrid, term-view.js) ---------- */
+html[data-kamin] #kmWire { display: none; position: absolute; }
+@media (min-width: 861px) {
+  html[data-kamin]:not(.edfull) .hero.term-on .ed { right: clamp(16px, 3vw, 48px); }   /* the code keeps its width */
+  html[data-kamin]:not(.edfull) .hero.term-on .ed-body { --kmh: calc(100vh * (1 - var(--kmth, .382)) - 8px - 37px - var(--kmdy)); }
+  html[data-kamin]:not(.edfull) .hero > #term { box-sizing: border-box; left: max(440px, 35.6%); right: 55px; top: calc(100vh * (1 - var(--kmth, .382)) + 21px); width: auto; height: calc(100vh * var(--kmth, .382) - 76px); max-height: calc(100vh * var(--kmth, .382) - 76px); padding-left: 0; border-left: 0; }
+  html[data-kamin]:not(.edfull) .hero.term-on #kmWire { display: block; }
+  html[data-kamin]:not(.edfull) #dgDot { position: fixed; left: calc(max(440px, 35.6%) - 50px); top: calc(100vh - 28px); }   /* the ring of the errors stays at the bottom of the window */
+}
+html[data-kamin] #kmWire path { fill: none; stroke-width: 5; stroke-dasharray: 1; stroke-dashoffset: 0; animation: kmrib 1.5s cubic-bezier(.5,0,.1,1); }
+@media (prefers-reduced-motion: reduce) { html[data-kamin] #kmWire path { animation: none; } }
 /* ---------- the plate (js/kamin/map.js): the disc, the petal, the number, the circle of the mouse, the rays; the caption goes after the mouse. Its place is written by kmMapBuild, by the window alone ---------- */
 html[data-kamin] #kmMap { --m0: #4b5157; --m1: #b4bac0; --m: #ff8124; --me: #ff4a66; --mw: #ffc83a; --mg: #55cf86; position: fixed; z-index: 5; overflow: hidden; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; cursor: var(--mcp, pointer); }
 html[data-kamin="light"] #kmMap { --m0: #bcc1c7; --m1: #4d545b; --m: #ff6000; --me: #cf1138; --mw: #dd9a00; --mg: #2a9a55; }
@@ -126,9 +137,4 @@ html[data-kamin] #tabs .tab.dirty i { display: block; }
 html[data-kamin]:is(.dg-show, .rp-show):not(.edfull) #side { opacity: 1; }   /* the rows step back, the tabs stay */
 html[data-kamin]:is(.dg-show, .rp-show):not(.edfull) #side > :not(#tabs) { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { html[data-kamin] #tabs .tab, html[data-kamin] #tabs .tab::before, html[data-kamin] #tabs .tab::after { animation: none; transition: none; } }
-/* ---------- for the time being: what the later parts draw anew must not lie on the heading and the tabs ---------- */
-@media (min-width: 861px) {
-  html[data-kamin]:not(.edfull) #term { top: 120px; max-height: calc(var(--edh, 45vh) - 154px); }   /* till the part of the terminal */
-  html[data-kamin] .hero.term-alt { --tmw: max(clamp(280px, 31vw, 560px), min(46vw, var(--tm100, 46vw), 100% - max(440px, 35.6%) + 16px - clamp(16px, 3vw, 48px) - 410px)); }   /* the same */
-}
 html[data-kamin]:not(.edfull) #pkOver::before { left: -84px; background: linear-gradient(90deg, var(--kmpin) 70%, color-mix(in srgb, var(--kmpin) 93%, transparent)); }   /* till part 6 (the search) */

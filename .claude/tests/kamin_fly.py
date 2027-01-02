@@ -1,6 +1,7 @@
 # «камин»: the butterfly and the five buttons (js/kamin/fly.js, css/kamin/fly.css): their places, what a click on each does, how far the wings are open, the names, nothing at rest;
 # in the other themes the layer is hidden and the old buttons stand.
 #   python3 .claude/tests/kamin_fly.py
+import json
 from beacon_test import *
 COUNT = """(() => { const c = window.__c = { raf: 0, t: 0 }, r = requestAnimationFrame.bind(window); window.requestAnimationFrame = f => r(ms => { c.raf++; f(ms); });
   for (const k of ['setTimeout', 'setInterval']) { const real = window[k].bind(window); window[k] = (f, ms, ...a) => real(typeof f !== 'function' ? f : (...x) => { if (/fly/.test(new Error().stack)) c.t++; return f(...x); }, ms, ...a); }
@@ -125,6 +126,25 @@ with browser() as br:
     ev(pg, 'void ocToggle()'); wait(pg, OPEN['files'], 'files', 15); ok = waits(pg, DONE + ' && ru.bow === 0', 'the scale straight', 20); b = bent(0); check('the disc in the corner: the scale is straight', ok and ev(pg, 'ru.bow') == 0 and b[0], [ev(pg, 'ru.bow'), b[1]])
     ev(pg, 'void ocClose(true)'); ok = waits(pg, DONE + ' && ru.bow > 30', 'the scale bent', 20); check('and back, by frames that stop', ok); n = ev(pg, 'ru.paints'); time.sleep(.6); check('at rest it is not painted', ev(pg, 'ru.paints') == n)
     r = ev(pg, "(edBody.scrollTop = 900, draw(), ['tag', 'strip'].map(i => $(i).getBoundingClientRect()).map(r => [r.left, r.right, r.top]))"); check('the state and the row under the code do not meet', r[1][0] > 500 and r[0][2] > 866, r); ev(pg, '(edBody.scrollTop = 0)')
+
+    # ---- the terminal at the bottom ----
+    ev(pg, 'setTheme(0)'); ev(pg, 'termToggle(true)'); term_ready(pg); time.sleep(.5); OLD = "[...['.ed', '#term', '#map', '#strip'].map(s => (r => [r.left, r.top, r.width].map(Math.round).join())(document.querySelector(s).getBoundingClientRect())), tm.v && tm.v.size() ? [tm.v.size().cols, tm.v.size().rows].join() : '', tm.m ? [tm.m.cols, tm.m.rows.length].join() : '']"; old = ev(pg, OLD)
+    BOXES = "[edBody, $('term'), $('kmGrip')].map(e => (r => [r.left, r.top, r.right, r.bottom].map(Math.round))(e.getBoundingClientRect()))"
+    for n in (L, D):
+        ev(pg, ON(n)); time.sleep(.4); r = ev(pg, BOXES); check(f'«{n}»: the code ends at 548, the terminal stands under it from the edge of the code to W − 55', r[0][1:] == [37, 1397, 548] and r[1] == [513, 577, 1385, 845] and r[2] == [513, 548, 1385, 564], r)
+        r = ev(pg, "[getComputedStyle($('kmWire')).display, getComputedStyle($('coins')).visibility, getComputedStyle($('term')).borderLeftWidth, pl.on]"); check('the line is there, the coins are not, the plate stays', r == ['block', 'hidden', '0px', True], r)
+    FITS = "(g => g && g.cols === tm.m.cols && g.rows === tm.m.rows.length)(tm.v.size())"
+    check('the grid of the shell is that of the new place', waits(pg, FITS, 'the grid', 5) and ev(pg, 'tm.m.cols') > 100, ev(pg, '[tm.m.cols, tm.m.rows.length]'))
+    ev(pg, "void (window.__re = [0, 0], new MutationObserver(m => { __re[0] += m.length; }).observe($('hl'), { subtree: true, attributes: true }), window.__kb = kmBuild, kmBuild = () => { __re[1]++; __kb(); })")
+    rows = ev(pg, 'tm.m.rows.length'); pg.mouse.move(900, 556); pg.mouse.down(); pg.mouse.move(900, 450, steps=8); time.sleep(.3); r = ev(pg, BOXES); check('the line is pulled: the code and the terminal go with it', r[0][3] == 442 and r[1][1] == 471 and ev(pg, "Math.round(new DOMMatrix(getComputedStyle($('kmWire')).transform).f)") == 450, r)
+    pg.mouse.move(900, 60, steps=4); time.sleep(.3); a = ev(pg, BOXES)[0][3]; pg.mouse.move(900, 890, steps=4); time.sleep(.3); b = ev(pg, BOXES)[0][3]; check('from 25 to 70 % of the window', [a, b] == [262, 667], [a, b])
+    pg.mouse.move(900, 450, steps=4); pg.mouse.up(); check('more rows for the shell after it', waits(pg, FITS, 'the grid', 5) and ev(pg, 'tm.m.rows.length') > rows, ev(pg, 'tm.m.rows.length')); check('the scene is not built anew meanwhile', ev(pg, '__re[1]') == 0); ev(pg, 'kmBuild = __kb')
+    check('the height is kept', ev(pg, "localStorage.getItem('beacon-kmth')") == '0.5' and ev(pg, "PREFS.includes('beacon-kmth')"))
+    ev(pg, 'setEdH(0)'); time.sleep(.3); check('Cmd+E: the whole window, no terminal', ev(pg, "edFull && getComputedStyle($('term')).display === 'none'")); ev(pg, 'setEdH(0)'); time.sleep(.3); check('and back', ev(pg, BOXES)[0][3] == 442)
+    ev(pg, 'setTheme(0)'); ok = waits(pg, f"JSON.stringify({OLD}) === {json.dumps(json.dumps(old, separators=(',', ':')))}", 'the old place', 5); check('an old theme after it: every box and the grid of the shell as they were', ok, [old, ev(pg, OLD)]); ev(pg, ON(D))
+    ev(pg, "(ta.setSelectionRange(starts[100], starts[100]), termToggle(false))"); time.sleep(.2); ev(pg, '(edBody.scrollTop = codeTo(100 * LH - 600), draw())'); ev(pg, 'termToggle(true)'); time.sleep(.3); r = ev(pg, "(100 + .5) * LH - codeTop()"); check('the line of the caret is not left under the terminal', 0 < r < ev(pg, 'edBody.clientHeight') - 55, r)
+    ev(pg, 'termToggle(false)'); time.sleep(.3); r = ev(pg, FIELD); check('closed: the code down to the bottom again, no line, no grip', r == [37, 866] and ev(pg, "getComputedStyle($('kmWire')).display === 'none' && getComputedStyle($('kmGrip')).display === 'none'"), r)
+    ev(pg, 'termToggle(true)'); pg.reload(); ready(pg); open_file(pg, 'a.ts'); time.sleep(.5); check('the page loaded again: the terminal at the height that was left', ev(pg, 'tm.on') and ev(pg, FIELD) == [37, 442], ev(pg, FIELD)); ev(pg, 'termToggle(false)'); ev(pg, "localStorage.removeItem('beacon-kmth')")
 
     resize(pg, 1100, 700); time.sleep(.6); check('1100 × 700: everything answers the mouse', ev(pg, HIT) == [], ev(pg, HIT)); resize(pg, 800, 700); time.sleep(.4); check('a narrow window: as in the other themes', ev(pg, "getComputedStyle($('kmFly')).display === 'none' && getComputedStyle($('gitBtn')).display !== 'none'"))
     resize(pg, 1440, 900); ev(pg, 'setTheme(0)'); time.sleep(.4); check('an old theme again: no observer is left', ev(pg, 'kmEye === null') and ev(pg, "getComputedStyle($('kmFly')).display") == 'none')

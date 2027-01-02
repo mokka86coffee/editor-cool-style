@@ -30,14 +30,18 @@ function kmDisc(g, x, y, r, h, T, op, dn) {
   g.save(); g.clip(p); ring(-h * .3 * k, h * .34 * k, h * 1.5, '255,255,255', line(op[2])); ring(h * .42 * k, -h * .46 * k, h * 1.5, T.sh, line(op[3])); g.restore();
   g.strokeStyle = `rgba(255,255,255,${op[4]})`; g.lineWidth = 1; g.stroke(p);
 }
-// the rib: an arc 34 px outside the big disc, as an svg of its own size. Made anew each time, so it is drawn along again (kamin.css)
+// a raised line of 5 px along d, as an svg of the box [left, top, width, height]; it fades at both ends, [x0, y0, x1, y1]; id: of its gradients. Made anew each time, so it is drawn along again (kamin.css)
+function kmLine(svg, id, d, [x0, y0, x1, y1], box, T) {
+  const n = v => v.toFixed(2), [l, t, w, h] = box.map(n), [c, sh, op] = T.rib;
+  const gr = (k, st) => `<linearGradient id="${id + k}" gradientUnits="userSpaceOnUse" x1="${n(x0)}" y1="${n(y0)}" x2="${n(x1)}" y2="${n(y1)}">${st.map(([o, k, a]) => `<stop offset="${o}" stop-color="${k}" stop-opacity="${a}"/>`).join('')}</linearGradient>`;
+  Object.assign(svg.style, { left: box[0] + 'px', top: box[1] + 'px', width: box[2] + 'px', height: box[3] + 'px' }); svg.setAttribute('viewBox', [l, t, w, h].join(' '));
+  svg.innerHTML = `<defs>${gr('A', [[0, c, 0], [.22, c, 1], [.75, c, .9], [1, c, 0]])}${gr('B', [[0, sh, 0], [.4, sh, op], [1, sh, 0]])}<filter id="${id}F" filterUnits="userSpaceOnUse" x="${l}" y="${t}" width="${w}" height="${h}"><feGaussianBlur stdDeviation="4"/></filter></defs>`
+    + `<path pathLength="1" d="${d}" stroke="url(#${id}B)" filter="url(#${id}F)" transform="translate(-3 4.5)"/><path pathLength="1" d="${d}" stroke="url(#${id}A)" stroke-linecap="round"/>`;
+}
+// the rib: an arc 34 px outside the big disc
 function kmRibDraw(cx, cy, R, T) {
-  const at = a => [cx - Math.cos(a) * R, cy - Math.sin(a) * R], [x0, y0] = at(-.17), [x1, y1] = at(-.33), p = 24, l = Math.min(x0, x1) - p, t = Math.min(y0, y1) - p, w = Math.abs(x1 - x0) + 2 * p, h = Math.abs(y1 - y0) + 2 * p, n = v => v.toFixed(2);
-  const d = `M${n(x0)} ${n(y0)}A${n(R)} ${n(R)} 0 0 0 ${n(x1)} ${n(y1)}`, [c, sh, op] = T.rib;
-  const gr = (id, st) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${n(x0)}" y1="${n(y0)}" x2="${n(x1)}" y2="${n(y1)}">${st.map(([o, k, a]) => `<stop offset="${o}" stop-color="${k}" stop-opacity="${a}"/>`).join('')}</linearGradient>`;
-  Object.assign(kmRib.style, { left: l + 'px', top: t + 'px', width: w + 'px', height: h + 'px' }); kmRib.setAttribute('viewBox', [l, t, w, h].map(n).join(' '));
-  kmRib.innerHTML = `<defs>${gr('kmRibA', [[0, c, 0], [.22, c, 1], [.75, c, .9], [1, c, 0]])}${gr('kmRibB', [[0, sh, 0], [.4, sh, op], [1, sh, 0]])}<filter id="kmRibF" filterUnits="userSpaceOnUse" x="${n(l)}" y="${n(t)}" width="${n(w)}" height="${n(h)}"><feGaussianBlur stdDeviation="4"/></filter></defs>`
-    + `<path pathLength="1" d="${d}" stroke="url(#kmRibB)" filter="url(#kmRibF)" transform="translate(-3 4.5)"/><path pathLength="1" d="${d}" stroke="url(#kmRibA)" stroke-linecap="round"/>`;
+  const at = a => [cx - Math.cos(a) * R, cy - Math.sin(a) * R], [x0, y0] = at(-.17), [x1, y1] = at(-.33), p = 24, n = v => v.toFixed(2);
+  kmLine(kmRib, 'kmRib', `M${n(x0)} ${n(y0)}A${n(R)} ${n(R)} 0 0 0 ${n(x1)} ${n(y1)}`, [x0, y0, x1, y1], [Math.min(x0, x1) - p, Math.min(y0, y1) - p, Math.abs(x1 - x0) + 2 * p, Math.abs(y1 - y0) + 2 * p], T);
 }
 // the strand: 96 threads along one curve, gathered in a knot at .47 of it. The same every time: the spread comes from the number of the thread
 function kmStrand(x0, q, T) {

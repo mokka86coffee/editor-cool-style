@@ -77,7 +77,7 @@ function kmSync() {
   for (const k in KMF) { const o = KMF[k][0](); set(k, 'on', o); if (o) kmNm[k].classList.remove('see'); }
   set('git', 'nil', !(branchNow && branchNow.branch && branchNow.ahead)); set('commit', 'nil', !$('cmBtn').classList.contains('has'));
   // a window that lies on the place of the butterfly: it goes to the corner, the buttons into a row, over the windows. Any search in its window; the one over the code leaves it where it is. Git covers all, the settings do not reach it
-  kmHtml.classList.toggle('km-cor', kmOn() && (oc.on || !$('cm').hidden || !$('peek').hidden || RP.shown)); kmFly.classList.toggle('off', !$('rq').hidden); kmRuSync();   // the scale of the lines goes round the disc
+  kmHtml.classList.toggle('km-cor', kmOn() && (oc.on || !$('cm').hidden || !$('peek').hidden || RP.shown)); kmFly.classList.toggle('off', !$('rq').hidden); kmRuSync(); kmWireSync();   // the scale of the lines goes round the disc; the terminal has come or gone
   const e = $('gitBranch'), t = ['git · Alt + G', e.textContent, e.title].filter(Boolean).join('\n'); if (kmBtn.git.title !== t) kmBtn.git.title = t;   // the branch, what is not sent, the marks: they stood on the button GIT
 }
 
@@ -86,6 +86,7 @@ const kmBtn = {}, kmNm = {}; let kmEye = null;
 function kmFlyMake() {
   kmFly.innerHTML = '<div id="kmPk"></div><div id="kmBf">' + KM_WINGS.map(k => `<button type="button" class="kw" data-k="${k}"><i class="out"></i><span><i class="in"></i></span><i class="fl"></i></button>`).join('') + '<svg viewBox="0 0 200 200"></svg></div>'
     + Object.keys(KM_PUCK).map(k => `<button type="button" class="kb" data-k="${k}"><i class="up"></i><i class="dn"></i><svg viewBox="0 0 200 200"></svg></button>`).join('') + Object.keys(KM_NAME).map(k => `<span class="nm" data-k="${k}">${KM_NAME[k]}</span>`).join('');
+  kmFly.append(kmGrip);                                                                     // the line of the terminal is pulled by it (wire.js)
   for (const b of kmFly.querySelectorAll('button')) { const k = b.dataset.k; kmBtn[k] = b; b.setAttribute('aria-label', KM_NAME[k]); if (KM_KEY[k]) b.title = KM_NAME[k] + ' · ' + KM_KEY[k]; }
   for (const s of kmFly.querySelectorAll('.nm')) kmNm[s.dataset.k] = s;
   const key = e => { const b = e.target.closest && e.target.closest('button'); return b ? b.dataset.k : ''; }, name = k => { for (const n in kmNm) kmNm[n].classList.toggle('see', n === k && !kmBtn[n].classList.contains('on')); };
@@ -112,9 +113,10 @@ function kmFlyBuild() {
     const rx = 55 + 62 * n++, rs = 44.65 / z; st(b, { '--go': `translate(${km2(rx - X)}px, ${km2(H - 62 - Y)}px) scale(${rs.toFixed(4)})`, '--rk': 1 / rs });
     st(kmNm[k], { '--x': W * .147 + 28 * U, '--y': H * .906 - 9, '--cx': rx, '--cy': H - 62 + 44.65 / 2 + 11 });
   }
+  kmWireBuild();
   if (!kmEye) { kmEye = new MutationObserver(kmSync); for (const id of ['oc', 'cm', 'rq', 'peek', 'term', 'gitView']) kmEye.observe($(id), { attributes: true, attributeFilter: ['hidden'] }); kmEye.observe(kmHtml, { attributes: true, attributeFilter: ['class'] }); }
   kmSync();
 }
-function kmFlyDrop() { if (kmEye) kmEye.disconnect(); kmEye = null; kmHtml.classList.remove('km-cor'); }   // kmSync has the last word of a window opened in «камин» and of a size of the window
+function kmFlyDrop() { if (kmEye) kmEye.disconnect(); kmEye = null; kmHtml.classList.remove('km-cor'); kmWireDrop(); }   // kmSync has the last word of a window opened in «камин» and of a size of the window
 on('branch', () => { if (kmEye) kmSync(); });
 if (W && SC().kamin) kmFlyBuild();                                                          // the page was built before this file came
