@@ -116,6 +116,8 @@
 | карман «камина»: карточки в углублении листа, прорезь слева, столбец у приборов | `web/js/kamin/pocket.js` (`KM_POCKET` в `pocketLooks`), `web/css/kamin/pocket.css`; данные и клавиши — `web/js/tools/pocket.js`; проверка `kamin_pocket.py` |
 | функции «камина»: циферблат по ободу диска, нить, плавный ход кода | `web/js/kamin/dial.js` (`KM_DIAL`, `kmThRun`, `kmGlide`), `rim.js`, `web/css/kamin/dial.css`; общее — `rail-panel.js` (`rpViews`); проверка `kamin_dial.py` |
 | изменённые файлы «камина» — веер: девять узлов, колесо по кругу | `web/js/kamin/fan.js` (`kmFan`, `kmFanPut`, `kmFanSeek`), `web/css/kamin/fan.css`; данные, щелчок, наведение — `radar.js` (развилка в `rdPaint`, `rdCur`); проверка `kamin_fan.py` |
+| окно коммита «камина», вид «диск»: состояния, знак, журнал | `web/js/kamin/commit.js` (`KM_CM`, `KM_CM_S`), `web/css/kamin/commit.css`; проверка `kamin_commit.py` |
+| общее для окон «камина»: диск, нити, лист, углубление, страница под окном | `web/js/kamin/disc.js` (`kmDkDisc`, `kmDkLock`, `kmCover`), `web/css/kamin/disc.css` |
 | поиск в файле «камина»: поле у обода, черты, нить, бледный код | `web/js/kamin/find.js` (`kmFsShow`, `kmFsSync`), `web/css/kamin/find.css`, `kmDimFind` в `dim.js`; общее — `peek.js` (`pk.view === 'km'`); проверка `kamin_find.py` |
 | бледность кода «камина» вне нужных строк: `kmDim(от, до, сила, движение)`, `kmDim(null)`; для слов с ошибками — пятый параметр | `web/js/kamin/dim.js`, конец `web/css/kamin/dial.css`; проверка `kamin_dial.py` |
 | бабочка и пять кнопок «камина»: что открывает крыло или кнопка, раскрытие, названия | `web/js/kamin/fly.js` (`KMF`, `kmGo`, `kmSync`), `web/css/kamin/fly.css`; проверка `kamin_fly.py` |

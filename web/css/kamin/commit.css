@@ -1,0 +1,67 @@
+#kmCmOp { display: contents; }   /* the first rule begins with #km: no light twins of this sheet (ltReal, light.js). Every other rule begins with html[data-kamin] #cm[data-look="km"]: stronger than those of tools/commit.css and their light twins */
+/* ---------- the commit window of «камин», the look «диск» (js/kamin/commit.js): the well with the journal at the left, the disc in the middle, the sheet with the message and the files at the right, two locks of threads
+   between them. The pieces are those of css/kamin/disc.css. --R: the radius of the disc, --w: the width of the well and of the sheet. data-kind: the state (KM_CM_S), data-tone: its colour ---------- */
+html[data-kamin] #cm[data-look="km"] { --R: calc(92 * min(100vh / 900, 100vw / 1440)); --w: min(470px, 50vw - var(--R) - 96px); --tone: var(--dk-mid); background: none; color: var(--dk-ink); font: 400 13px/21px var(--dk-ui); letter-spacing: 0; font-variant-ligatures: none; animation: kmcmin .3s; }
+@keyframes kmcmin { from { opacity: 0; } }
+html[data-kamin] #cm[data-look="km"][data-tone="hot"] { --tone: var(--dk-hot); } html[data-kamin] #cm[data-look="km"][data-tone="ok"] { --tone: var(--dk-ok); } html[data-kamin] #cm[data-look="km"][data-tone="err"] { --tone: var(--dk-err); }
+html[data-kamin] #cm[data-look="km"] .cm-wrap { position: absolute; inset: 0; width: auto; display: block; transform: none; }
+html[data-kamin] #cm[data-look="km"] :is(.cap, .cm-h, .cm-h span, .cm-h b, .cm-h em, .cm-sub, button, label, textarea, #cmState, #cmNote) { font: inherit; letter-spacing: 0; text-transform: none; text-shadow: none; }
+html[data-kamin] #cm[data-look="km"] :is(.cm-lk, #cmDots, #cmGo > svg), html[data-kamin] #cm[data-look="km"] .cm-box::before, html[data-kamin] #cm[data-look="km"] #cmOut::after, html[data-kamin] #cm[data-look="km"] #cmGo::before, html[data-kamin] #cm[data-look="km"] #cmGo::after { display: none; }
+html[data-kamin] #cm[data-look="km"] button { border: 0; background: none; padding: 0; color: var(--dk-mid); cursor: var(--mcp, pointer); transition: none; }
+html[data-kamin] #cm[data-look="km"] button:hover { color: var(--dk-ink); text-shadow: none; }
+html[data-kamin] #cm[data-look="km"] button:focus-visible { outline: 2px solid var(--dk-hot); outline-offset: 3px; border-radius: 9px; }
+/* the well and the sheet */
+html[data-kamin] #cm[data-look="km"] .cm-box { position: absolute; top: var(--dk-top); width: var(--w); box-sizing: border-box; min-height: 0; padding: 19px 25px 21px; border: 0; border-radius: 21px; background: var(--dk-bg); box-shadow: var(--dk-sh); overflow: hidden; animation: none; transition: none; color: inherit; }
+html[data-kamin] #cm[data-look="km"] .cm-out { left: calc(50vw - var(--R) - 46px - var(--w)); }
+html[data-kamin] #cm[data-look="km"] .cm-msg { left: calc(50vw + var(--R) + 46px); min-height: calc(43vh + 66px - var(--dk-top)); max-height: calc(100vh - var(--dk-top) - 34px); }   /* at the least: down to the last thread, which comes 45 under the middle; at the most: over the line of the state */
+html[data-kamin] #cm[data-look="km"] .cm-h { flex: none; display: flex; justify-content: flex-start; align-items: baseline; gap: 14px; margin: 0 0 13px; color: var(--dk-mid); }
+html[data-kamin] #cm[data-look="km"] .cm-h :is(b, em) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-kamin] #cm[data-look="km"] #cmStep { flex: 1; min-width: 0; text-align: left; font-weight: 500; color: var(--tone); }
+html[data-kamin] #cm[data-look="km"] .cm-h em { flex: 0 1 auto; margin-left: auto; color: var(--dk-low); font-variant-numeric: tabular-nums; } html[data-kamin] #cm[data-look="km"] #cmBranch { color: var(--dk-mid); }
+/* the journal: a step of git is orange and stays so, a line of the window itself has a leaf, the lines of git are plain: what happens inside a hook git does not tell */
+html[data-kamin] #cm[data-look="km"] #cmOut { flex: none; height: min(370px, 42vh); min-height: 0; max-height: none; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; font: 300 11px/21px var(--cf, var(--mono)); letter-spacing: 0; font-variant-ligatures: none; font-feature-settings: "calt" 0; text-shadow: none; color: var(--dk-mid); }
+html[data-kamin] #cm[data-look="km"] #cmOut .tl { letter-spacing: 0; position: relative; min-height: 21px; padding-left: 17px; color: inherit; text-shadow: none; animation: none; }
+html[data-kamin] #cm[data-look="km"] #cmOut .tl:is(.cmd, .step) { padding-left: 0; } html[data-kamin] #cm[data-look="km"] #cmOut .tl.cmd { color: var(--dk-low); } html[data-kamin] #cm[data-look="km"] #cmOut .tl.step { color: var(--dk-hot); }
+html[data-kamin] #cm[data-look="km"] #cmOut .tl.ok { color: var(--dk-ink); } html[data-kamin] #cm[data-look="km"] #cmOut .tl:is(.err, .step.x) { color: var(--dk-err); }
+html[data-kamin] #cm[data-look="km"] #cmOut .tl:is(.idle, .ok, .err)::before { content: ""; position: absolute; left: 0; top: 8px; width: 11px; height: 5px; clip-path: ellipse(50% 50%); background: var(--dk-hot); }
+html[data-kamin] #cm[data-look="km"] #cmOut .tl.ok::before { background: var(--dk-ok); } html[data-kamin] #cm[data-look="km"] #cmOut .tl.err::before { background: var(--dk-err); }
+html[data-kamin] #cm[data-look="km"]:is([data-kind="stop"], [data-kind="lost"], [data-kind="none"], [data-kind="empty"]) #cmOut .tl:is(.err, .step.x):last-child { color: var(--dk-mid); }   /* not a fall: grey */
+html[data-kamin] #cm[data-look="km"]:is([data-kind="stop"], [data-kind="lost"], [data-kind="none"], [data-kind="empty"]) #cmOut .tl.err:last-child::before { background: var(--dk-low); }
+html[data-kamin] #cm[data-look="km"] .cmLink, html[data-kamin] #cm[data-look="km"] .cmLink:hover { color: var(--dk-err); text-decoration: underline 1px; text-underline-offset: 3px; cursor: var(--mcp, pointer); }
+/* the sheet: the head, the message, the count and the note stand, the files scroll */
+html[data-kamin] #cm[data-look="km"] #cmMsg { flex: none; box-sizing: border-box; min-height: 0; max-height: none; overflow: auto; scrollbar-width: none; margin: 0 0 19px; padding: 0; border: 0; border-bottom: 2px solid transparent; font: 300 21px/29px var(--dk-ui); color: var(--dk-ink); caret-color: var(--dk-hot); }   /* 2px: cmGrow adds them for a border */
+html[data-kamin] #cm[data-look="km"] #cmMsg::placeholder { color: var(--dk-low); opacity: 1; }
+html[data-kamin] #cm[data-look="km"] .cm-sub { flex: none; margin: 0 0 5px; color: var(--dk-low); }
+html[data-kamin] #cm[data-look="km"] #cmFiles { flex: 0 1 auto; min-height: 0; max-height: none; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; font: inherit; letter-spacing: 0; }
+html[data-kamin] #cm[data-look="km"] #cmFiles label { display: flex; align-items: center; gap: 11px; height: 29px; box-sizing: border-box; padding: 4px 0; border-radius: 0; background: none; color: var(--dk-ink); }
+html[data-kamin] #cm[data-look="km"] #cmFiles label span { flex: 1; min-width: 0; color: inherit; text-decoration: none; } html[data-kamin] #cm[data-look="km"] #cmFiles span i { font-style: normal; color: var(--dk-low); }
+html[data-kamin] #cm[data-look="km"] #cmFiles label:has(input:not(:checked)) { color: var(--dk-low); }
+html[data-kamin] #cm[data-look="km"] #cmFiles label :is(b, em) { flex: none; width: auto; margin: 0; font-size: inherit; color: var(--dk-low); opacity: 1; }
+html[data-kamin] #cm[data-look="km"] #cmNote { flex: none; min-height: 0; max-height: 84px; overflow: auto; scrollbar-width: none; margin: 5px 0 0; color: var(--dk-mid); overflow-wrap: anywhere; } html[data-kamin] #cm[data-look="km"] #cmNote:empty, html[data-kamin] #cm[data-look="km"][data-kind="none"] #cmNote { display: none; }
+html[data-kamin] #cm[data-look="km"][data-tone="err"] #cmNote[data-keep] { color: var(--dk-err); }
+/* a tick is a leaf: orange — the commit takes it, a thin line — it does not. It is the input itself */
+html[data-kamin] #cm[data-look="km"] input[type=checkbox] { position: relative; width: 22px; height: 14px; border: 0; border-radius: 0; background: none; box-shadow: none; }
+html[data-kamin] #cm[data-look="km"] input[type=checkbox]::before, html[data-kamin] #cm[data-look="km"] input[type=checkbox]::after { content: ""; position: absolute; inset: 0; background: var(--dk-low); opacity: .55; clip-path: path("M1 7Q11 4.4 21 7Q11 9.6 1 7Z"); }
+html[data-kamin] #cm[data-look="km"] input[type=checkbox]::after { background: var(--dk-hot); opacity: 1; clip-path: path("M1 7Q11 -2 21 7Q11 16 1 7Z"); transform: scaleY(0); transition: transform .25s cubic-bezier(.3,1.5,.5,1); }
+html[data-kamin] #cm[data-look="km"] input[type=checkbox]:checked::before { opacity: 0; } html[data-kamin] #cm[data-look="km"] input[type=checkbox]:checked::after { transform: none; }
+html[data-kamin] #cm[data-look="km"] input[type=checkbox]:focus-visible { outline: 2px solid var(--dk-hot); outline-offset: 2px; border-radius: 9px; }
+/* the middle: the locks, the disc, the words under it */
+html[data-kamin] #cm[data-look="km"] .cm-hub { position: absolute; left: 50vw; top: 43vh; width: 0; height: 0; margin: 0; display: block; animation: none; color: inherit; }
+html[data-kamin] #cm[data-look="km"] #kmCmL { left: calc(-46px - var(--R)); top: 0; } html[data-kamin] #cm[data-look="km"] #kmCmR { left: calc(.9 * var(--R)); top: 0; }
+html[data-kamin] #cm[data-look="km"] .cm-hub .col { position: absolute; left: calc(-38px - var(--R)); top: calc(21px + var(--R)); width: calc(76px + 2 * var(--R)); display: flex; flex-direction: column; align-items: center; gap: 9px; color: inherit; animation: none; }
+html[data-kamin] #cm[data-look="km"] #cmGo { position: absolute; left: 38px; top: calc(-21px - 2 * var(--R)); width: calc(2 * var(--R)); height: calc(2 * var(--R)); display: block; border-radius: 50%; box-shadow: none; transform: none; animation: none; }
+html[data-kamin] #cm[data-look="km"] .kmdk { left: 0; top: 0; } html[data-kamin] #cm[data-look="km"] .kmdk svg { width: 100%; height: 100%; stroke: none; stroke-width: 1px; stroke-linecap: butt; filter: none; }   /* #cmGo svg: the size and the glow of the old disk */
+html[data-kamin] #cm[data-look="km"] #cmGo:focus-visible { border-radius: 50%; } html[data-kamin] #cm[data-look="km"].dead #cmGo { cursor: default; }
+html[data-kamin] #cm[data-look="km"] .cm-st { display: block; max-width: 100%; text-align: center; } html[data-kamin] #cm[data-look="km"] #cmState { display: block; white-space: normal; text-wrap: balance; font-size: 15px; font-weight: 500; color: var(--tone); transition: none; }
+html[data-kamin] #cm[data-look="km"] #kmCmOp { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+html[data-kamin] #cm[data-look="km"] .cm-push { display: flex; align-items: center; gap: 9px; color: var(--dk-mid); white-space: nowrap; } html[data-kamin] #cm[data-look="km"] .cm-push:hover { color: var(--dk-ink); }
+html[data-kamin] #cm[data-look="km"] #cmStop { visibility: visible; }
+/* the sign of the commit: a ring of two halves and a dot. data-sign: how far the halves part, 3 or 5; under them it is orange */
+html[data-kamin] #cm[data-look="km"] .kmdk-mark .kmo { fill: url(#kmDkF); opacity: 0; transition: opacity .3s; }
+html[data-kamin] #cm[data-look="km"] .kmdk-mark path { fill: url(#kmDkL); stroke: #fff; stroke-opacity: var(--dk-he); stroke-width: 1px; vector-effect: non-scaling-stroke; transition: transform .35s cubic-bezier(.3,1.4,.5,1); }
+html[data-kamin] #cm[data-look="km"] .kmdk-mark .kmc { fill: var(--dk-low); opacity: .5; transition: fill .3s, opacity .3s; }
+html[data-kamin] #cm[data-look="km"] [data-sign="3"] { --go: 3.26px; } html[data-kamin] #cm[data-look="km"] [data-sign="5"] { --go: 5.43px; }   /* in the units of the drawing, 100 to R */
+html[data-kamin] #cm[data-look="km"] [data-sign] .kmo { opacity: 1; } html[data-kamin] #cm[data-look="km"] [data-sign] .kmc { fill: #fff; opacity: .9; }
+html[data-kamin] #cm[data-look="km"] [data-sign] .l { transform: translateX(calc(-1 * var(--go))); } html[data-kamin] #cm[data-look="km"] [data-sign] .r { transform: translateX(var(--go)); }
+html[data-kamin] #cm[data-look="km"]:is([data-tone="err"], [data-kind="ok"]) .kmdk-mark .kmc { fill: var(--tone); opacity: 1; }
+@media (prefers-reduced-motion: reduce) { html[data-kamin] #cm[data-look="km"], html[data-kamin] #cm[data-look="km"] *, html[data-kamin] #cm[data-look="km"] *::before, html[data-kamin] #cm[data-look="km"] *::after { animation: none; transition: none; } }

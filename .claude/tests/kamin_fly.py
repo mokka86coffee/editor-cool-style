@@ -94,6 +94,8 @@ with browser() as br:
         resize(pg, w, h); pg.mouse.move(w - 300, h - 200); time.sleep(.5); still(pg)
         for k, (_, op, cl) in AT.items():
             ev(pg, f'void {op}'); ok = waits(pg, OPEN[k], k, 15); still(pg); r = ev(pg, HIT); row = [ev(pg, BOX(f'#kmFly button[data-k={b}]')) for b in PUCKS]
+            if k == 'commit':                                                  # part 14: under this window the five buttons are hidden, the wings answer
+                gone = ev(pg, "[...document.querySelectorAll('#kmFly .kb')].every(b => getComputedStyle(b).visibility === 'hidden')"); r = [x for x in r if x.split()[0] not in PUCKS] + ([] if gone else ['the buttons are seen'])
             check(f'{w} × {h}, «{k}»: the corner, the row, everything answers the mouse', ok and COR() and all(near(b, [55 + 62 * i, h - 62, 41.8], 1.5) for i, b in enumerate(row)) and r == [], [ok, ev(pg, BOX('#kmPk')), row, r])
             ev(pg, f'void {cl}'); still(pg); u = min(h / 900, w / 1300); check('and back', near(ev(pg, BOX('#kmPk')), [w * .2, h * .59, 212 * u * .96 + 1], 1.5) and ev(pg, OPEN[k]) is False, ev(pg, BOX('#kmPk')))
     resize(pg, 1440, 900); pg.mouse.move(700, 450); time.sleep(.5)
