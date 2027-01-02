@@ -90,7 +90,7 @@
 | Live | `js/tools/live.js` |
 | окно поиска (в файле, по проекту); переключатели `peekHow`, `peekFile`, `peekRx`; тест `.claude/tests/find_flags.py` | `js/tools/peek.js` |
 | вид окна поиска, в файле и по проекту (D498): `rgGeo`, `rgRows`, `rgBuilt`, `rgStamp`; картинки считает worker из `findRelief` (`rgAsk`); размеры букв `--find-fs`, `--find-code-fs`; тесты `find_ring.py`, `find_look.py` | `js/tools/find-ring.js`, `js/tools/find-relief.js`, `css/tools/find-ring.css` |
-| прокрутка поля кода и строки: `codeTop`, `codeTo`, `edPadSet`, `edPad` (место под заголовок: 112 в «камине», иначе 0); `scrollTop` со строкой напрямую не сравнивать; тест `code_scroll.py` | `js/editor/view.js` |
+| прокрутка поля кода и строки: `codeTop`, `codeTo`, `edPadSet`, `rowsKeep` (другая высота строки, место в строках), `edPad` (место под заголовок: 112 в «камине», иначе 0); `scrollTop` со строкой напрямую не сравнивать; тест `code_scroll.py` | `js/editor/view.js` |
 | поиск «поверх кода» (D496; выделено слово + Cmd+F): `ovShow`, `ovPaint`, `ovMarks`, `ovLeave`; приглушение `pkHook` и запас сверху `pkPad` — в `view.js`; размер запроса `--find-fs-over`; тесты `find_over.py`, `find_look.py` | `js/tools/find-over.js`, `css/tools/find.css` |
 | Cmd/Ctrl+клик, Cmd/Ctrl+B, F12 (`defOpen`) | `js/tools/def.js` |
 | фрейм экрана git, текущая ветка под GIT | `js/tools/git.js` |

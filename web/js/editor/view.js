@@ -12,6 +12,14 @@ function edPadSet(n) {
   const y = to(edBody.scrollTop); edPad = n; for (const d of docs.values()) d.scroll[0] = to(d.scroll[0]);
   edBody.scrollTop = y; draw();
 }
+// Another height of a line without a change of the text (in and out of «камин», setTheme): f lays the code out anew, then every open file is brought to the
+// line that was at its top. In lines, not in px, so it does not matter in what order f changes LH and edPad; a file at its top stays there
+function rowsKeep(f) {
+  const lh = LH, pad = edPad, row = y => y > 0 ? (y - pad) / lh : null, to = (r, y) => r === null ? 0 : r < 0 ? y : codeTo(r * LH), at = row(edBody.scrollTop), all = [...docs.values()].map(d => [d, row(d.scroll[0])]);
+  f(); if (LH === lh) return;
+  for (const [d, r] of all) d.scroll[0] = to(r, d.scroll[0]);
+  edBody.scrollTop = to(at, edBody.scrollTop); draw();
+}
 // ---- pinned context ----
 const stick = document.createElement('div'); stick.id = 'stick'; stick.hidden = true; $('ed').appendChild(stick); let stickKey = '';
 const STICK_MAX = 3, indentOf = l => { let n = 0; for (let i = 0; i < l.length; i++) { const c = l[i]; if (c === ' ') n++; else if (c === '\t') n += 4; else break; } return n; };

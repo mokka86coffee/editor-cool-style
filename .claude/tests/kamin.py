@@ -142,13 +142,32 @@ with browser() as br:
     key(pg, 'Meta+f', .6); r = ev(pg, "[pk.view, edPad, $('ed').getBoundingClientRect().top, getComputedStyle($('kmHead')).display]"); check('the search over the code: no heading, the field from 112', r == ['over', 0, 112, 'none'] and abs(ev(pg, SCR(58)) - a[0]) <= 1, (r, a, ev(pg, SCR(58))))
     key(pg, 'Escape', .5); b = ev(pg, SCR(58)), ev(pg, 'edBody.scrollTop'); check('and back: the line of the caret is where it was', a == b and ev(pg, 'edPad') == 112, (a, b))
     open_file(pg, 'b.ts'); r = ev(pg, 'edBody.scrollTop'); open_file(pg, 'long.ts'); check('another tab and back: the same scroll', r == 0 and ev(pg, 'edBody.scrollTop') == a[1], (r, a, ev(pg, 'edBody.scrollTop')))
+    row0 = ev(pg, 'codeTop() / LH')
     for old in (0, 11):
-        ev(pg, f'setTheme({old})'); time.sleep(.3); r = ev(pg, f"[edPad, edBody.scrollTop, getComputedStyle($('kmHead')).display, $('kmHead').style.cssText]"); ev(pg, ON(D)); time.sleep(.3)
-        check(f'to «{names[old]}» and back: the scroll is the same, no room there', r == [0, a[1] - 112, 'none', ''] and ev(pg, '[edPad, edBody.scrollTop]') == [112, a[1]], (r, a, ev(pg, '[edPad, edBody.scrollTop]')))
+        ev(pg, f'setTheme({old})'); time.sleep(.3); r = ev(pg, "[edPad, codeTop() / LH, getComputedStyle($('kmHead')).display, $('kmHead').style.cssText]"); ev(pg, ON(D)); time.sleep(.3); q = ev(pg, '[edPad, codeTop() / LH]')
+        check(f'to «{names[old]}» and back: the same line at the top, no room there', r[0] == 0 and r[2:] == ['none', ''] and abs(r[1] - row0) < .2 and q[0] == 112 and abs(q[1] - row0) < .2, (row0, r, q))
     was = ev(pg, 'edHi'); ev(pg, 'setEdH(2)'); time.sleep(.3); r = ev(pg, "[edPad, getComputedStyle($('kmHead')).display, $('ed').getBoundingClientRect().left]"); ev(pg, f'setEdH({was})'); time.sleep(.3); check('over the whole window: no heading; back: it is there', r == [0, 'none', 0] and ev(pg, 'edPad') == 112, r)
     ev(pg, "tm.on && $('termBtn').click()"); waits(pg, 'mmap.shown', 'the minimap'); time.sleep(.2)
     m = ev(pg, "(f => [f('#map'), f('.ed')].flat())(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.top, r.bottom]; })"); check('the minimap is under the tabs and inside the field', m[0] == 149 and m[1] <= m[3] + 1, m)
     put(0)
+    # ---- the size of the code: a step of the owner's less 1 px, the line as in the mock-up; in and out of «камин» the place in every file stays, the caret is on its letter ----
+    SIZE = "[parseFloat(getComputedStyle(hl).fontSize), LH, parseFloat(getComputedStyle(ta).fontSize), parseFloat(getComputedStyle(hl).lineHeight)]"
+    # the caret of the field and the letter in the layer: the end of a long piece of line 300, by the layout and by CHW
+    ON_LETTER = "(() => { const e = hl.children[rowOf(299) - hlTop], t = lineText(299, ta.value), r = document.createRange(), w = document.createTreeWalker(e, 4); let n = t.length - 1, x; while ((x = w.nextNode()) && n > x.length) n -= x.length; r.setStart(x, 0); r.setEnd(x, n); return +(r.getBoundingClientRect().right - e.getBoundingClientRect().left - colX(t, t.length - 1)).toFixed(2); })()"
+    open_file(pg, 'c.ts'); open_file(pg, 'long.ts'); zs, was_z = {}, ev(pg, 'szI'); ev(pg, 'setTheme(0)')
+    for z in range(3):
+        ev(pg, f'setSize({z})'); a = ev(pg, SIZE); ev(pg, ON(D)); b = ev(pg, SIZE); ev(pg, ON(L)); c = ev(pg, SIZE); ev(pg, 'setTheme(0)'); zs[z] = (a, b, c, ev(pg, SIZE))
+    ok = all(abs(b[0] - w) < .01 and b[1] == h and b[2] == b[0] and b[3] == h and c == b and a == e and abs(a[0] - 8.64 * k) < .02 for (a, b, c, e), (w, h), k in zip(zs.values(), ((9, 17), (11, 20), (13, 24)), (1, 1.2, 1.4)))
+    check('9, 11, 13 px, a line of 17, 20, 24; the old theme keeps its own', ok, zs)
+    PLACE = "[codeTop() / LH, [...docs.values()].find(d => d.path === 'b.ts').scroll[0], [...docs.values()].find(d => d.path === 'src/c.ts').scroll[0], edPad, LH]"
+    for z in range(3):
+        ev(pg, f'(setSize({z}), setTheme(0))'); ev(pg, "void ([...docs.values()].find(d => d.path === 'b.ts').scroll[0] = 200 * LH, [...docs.values()].find(d => d.path === 'src/c.ts').scroll[0] = 0)")
+        ev(pg, 'void (edBody.scrollTop = codeTo(294 * LH))'); ev(pg, FR); a = ev(pg, PLACE); ev(pg, ON(D)); ev(pg, FR); b = ev(pg, PLACE); off = ev(pg, ON_LETTER); ev(pg, ON(L)); ev(pg, FR); b2 = ev(pg, PLACE)
+        ev(pg, 'setTheme(0)'); ev(pg, FR); c = ev(pg, PLACE); off0 = ev(pg, ON_LETTER); row = lambda p: (p[1] - p[3]) / p[4]
+        check(f'step {z}: the same line at the top in «камин» and after it', all(abs(q[0] - 294) < .2 for q in (a, b, b2, c)), (a, b, b2, c))
+        check('and in the other tab; a file at its top stays there', all(abs(row(q) - 200) < .2 and q[2] == 0 for q in (b, b2, c)), (b, b2, c)); check('the caret is on its letter', abs(off) < .6 and abs(off0) < .6, (off, off0))
+        ev(pg, 'void (edBody.scrollTop = 0)'); ev(pg, ON(D)); r = ev(pg, 'edBody.scrollTop'); ev(pg, 'setTheme(0)'); check('the top of the file is the top', r == 0 and ev(pg, 'edBody.scrollTop') == 0, r)
+    ev(pg, f"([...docs.values()].forEach(d => d.scroll[0] = 0), setSize({was_z}), {ON(D)})"); time.sleep(.2); put(0)
     # ---- the row of the open files ----
     TAB = "[...document.querySelectorAll('#tabs .tab[data-i]')].map(e => { const r = e.getBoundingClientRect(), q = s => +new DOMMatrix(getComputedStyle(e, s).transform).a.toFixed(3); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, l: q('::before'), r: q('::after'), t: e.innerText.trim(), on: e.classList.contains('on') }; })"
     NEAR = lambda a, b, d=1: abs(a - b) <= d

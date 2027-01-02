@@ -44,6 +44,7 @@ html[data-kamin="light"] #kmHead span { color: #888d91; }
 html[data-kamin="dark"] :is(#ed, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) { --sx: #e4e6e8; --sk: #ff9147; --ss: #969ca1; --sn: #969ca1; --sc: #7b8186; --kmcar: #ff7a1a; }
 html[data-kamin="light"] :is(#ed, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) { --sx: #1d2022; --sk: #b84400; --ss: #73797e; --sn: #73797e; --sc: #888d91; --kmcar: #ff6a00; }
 html[data-kamin] :is(#ed, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) { --sf: var(--sx); --sd: var(--sx); --sp: var(--sx); --st: var(--sx); --sq: var(--sx); --sv: var(--sx); --so: var(--sx); --sz: var(--sx); --sb0: var(--sx); --sb1: var(--sx); --sb2: var(--sx); }
+html[data-kamin] :is(#hl, #ta) { font-size: calc((10px * var(--cz, 1) - 1px) * var(--cs, 1)); }   /* 9, 11, 13 px by the step of the size, by the width of no window; the line is counted from it (measure, view.js): 17, 20, 24. The face is the owner's */
 html[data-kamin] :is(#hl, #stick) { text-shadow: none; -webkit-text-stroke: 0; }
 html[data-kamin="light"][data-light-mac] :is(#dfCode, #rvCode, #pkPrev, #pkList .x, #pocket pre) { -webkit-font-smoothing: antialiased; text-shadow: none; -webkit-text-stroke: 0; }
 html[data-kamin] :is(#hl, #stick, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) .o { transform: none; font-weight: inherit; text-shadow: inherit; }
