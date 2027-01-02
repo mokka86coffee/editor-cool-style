@@ -60,7 +60,7 @@ html[data-kamin] .hero.term-on #kmGrip { display: block; }
   html[data-kamin]:not(.edfull) #tag { position: fixed; z-index: 5; left: auto !important; top: auto !important; right: calc(clamp(16px, 3vw, 48px) + 150px); bottom: 12px; max-width: min(420px, 30vw) !important; transform: none; display: flex; align-items: baseline; gap: 12px; }
   html[data-kamin]:not(.edfull) #tag > * { margin: 0; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   html[data-kamin]:not(.edfull) #tag :is(.m, .c:not(.of)) { display: none; }
-  /* the row under the code begins at its edge; the coins in the lower right corner, till part 7 */
+  /* the row under the code begins at its edge; the coins in the lower right corner. So it is where the gauges do not stand for them (gauge.css): in a window lower than 560 */
   html[data-kamin] :is(#strip, #wPop) { left: max(440px, 35.6%); }
   html[data-kamin] #wPop { bottom: 40px; }
   html[data-kamin] #strip { right: 55px; }

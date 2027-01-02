@@ -86,7 +86,7 @@ function posShow() {                                                            
 const COIN_NAMES = { BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', TON: 'Toncoin', BNB: 'BNB', XRP: 'XRP', DOGE: 'Dogecoin', ADA: 'Cardano', TRX: 'TRON', AVAX: 'Avalanche', LINK: 'Chainlink', LTC: 'Litecoin', SUI: 'Sui', STRK: 'Starknet' };
 // the next coin has its moment, waited for only while the strip can be seen (not in a hidden tab, not under the git screen): back in view, a moment that has passed is now
 const COIN_TURN = 5600, coinTurn = alarm(coinNext); let coinI = 0, coinAt = 0;
-function coinRun() { coinTurn(coins.length > 1 && !document.hidden && !gitOpen && !lhOn && !slabOn && !(SC().kamin && hero.classList.contains('term-on')) ? coinAt : 0); }
+function coinRun() { coinTurn(coins.length > 1 && !document.hidden && !gitOpen && !lhOn && !slabOn && !document.documentElement.classList.contains('km-ga') && !(SC().kamin && hero.classList.contains('term-on')) ? coinAt : 0); emit('covers'); }   // km-ga: the gauges of «камин» stand for the row (kamin/gauge.js); 'covers': what hides the row or the gauges may have changed; the minute of the gauges goes by it
 document.addEventListener('visibilitychange', coinRun); new ResizeObserver(coinRun).observe($('gitView'));
 function paintCoins() {                                                                    // one slide per coin; they take turns
   const box = $('coins');
@@ -94,7 +94,7 @@ function paintCoins() {                                                         
   for (const t of coins) paintCoin(t, false); paintTotal(false);
   coinI = Math.min(coinI, Math.max(0, box.children.length - 1)); const sl = box.children[coinI];
   requestAnimationFrame(() => requestAnimationFrame(() => { if (sl && sl === box.children[coinI] && sl.classList.contains('cs')) sl.classList.add('is-on'); }));   // a page loaded in a hidden tab: its first frame may come after the next coin's turn
-  coinAt = Date.now() + COIN_TURN; coinRun();
+  coinAt = Date.now() + COIN_TURN; coinRun(); emit('coins');
 }
 function coinNext() {
   const sl = $('coins').querySelectorAll('.cs'); if (sl.length < 2) return;
@@ -102,6 +102,7 @@ function coinNext() {
   coinI = (coinI + 1) % sl.length; sl[coinI].classList.add('is-on'); coinAt = Date.now() + COIN_TURN; coinRun();
 }
 function paintCoin(t, fx) {
+  if (t === coins[0]) emit('coins');
   const el = $('coins').querySelector(`.cs[data-t="${t}"]`), q = quotes.get(t); if (!el || !q) return; gainPaint(el, posCalc(t));
   const v = el.querySelector('.v'), em = el.querySelector('em'), txt = q.bad ? '' : fmtPrice(q.v), same = v.textContent === txt;
   el.classList.toggle('bad', !!q.bad); if (q.bad) { v.textContent = 'не работает'; em.textContent = ''; el.classList.remove('live'); el.title = `${t}/USDT · цена не обновляется · нажмите, чтобы изменить список`; return; }
@@ -181,7 +182,7 @@ function meetTick() {
   if (key && key !== meetKey) { ringEl.classList.remove('call'); void ringEl.offsetWidth; ringEl.classList.add('call'); setTimeout(() => ringEl.classList.remove('call'), 2900); energy = 1; kick(); meetCall(key); }   // the beacon calls: three rings, no words
   meetKey = key; document.title = (key ? '◉ ' : '') + document.title.replace(/^◉ /, '');
   if ($('wPop').dataset.m === 'meet' && !$('wPop').hidden) wPaint(true);
-  meetArm();
+  emit('meets'); meetArm();
 }
 // the alarm's look: while something rings the list is read again first, once a minute (it may have been removed on another port); no answer in 3 s: the list as it is
 function meetLook() {
@@ -256,10 +257,14 @@ const posRead = s => {
   return !s ? undefined : /^(\d+\.?\d*|\.\d+)$/.test(s) && +s > 0 && +s < 1e15 ? +s : NaN;
 };
 function coinRows() {
-  if (wp.dataset.m !== 'coin') return;
+  if (wp.dataset.m !== 'coin') return; const km = !!SC().kamin;                              // «камин» has no row with the gain: it is here, by a click, in place of the source
   for (const el of wp.querySelectorAll('[data-coin-row]')) {
-    const q = quotes.get(el.dataset.coinRow);
-    el.querySelector('.t').textContent = !q ? 'нет цены' : q.bad ? 'не работает' : fmtPrice(q.v) + ' $'; el.querySelector('.st').textContent = q && !q.bad ? q.src : '';
+    const q = quotes.get(el.dataset.coinRow), g = km && gainOf(posCalc(el.dataset.coinRow));
+    el.querySelector('.t').textContent = !q ? 'нет цены' : q.bad ? 'не работает' : fmtPrice(q.v) + ' $'; el.querySelector('.st').textContent = !q || q.bad ? '' : km ? [q.pct == null ? '' : fmtPct(q.pct), g && `${g[1]}${g[2]} $`].filter(Boolean).join(' · ') : q.src;
+  }
+  let tot = wp.querySelector('.tot'); if (!km || !posTurn()) { if (tot) tot.remove(); } else {
+    if (!tot) { tot = document.createElement('div'); tot.className = 'row tot'; tot.innerHTML = `<span class="k">${TOTAL}</span><span class="t"></span>`; wp.querySelector('.msg').before(tot); }
+    const p = posTotal(), g = gainOf(p); tot.lastChild.textContent = g ? `${g[1]}${g[2]} $` : 'нет цены: ' + p.no.join(', ');
   }
   const msg = wMsg || (ps.err ? 'не сохранено' : ''), m = wp.querySelector('.msg'); m.textContent = msg; m.classList.toggle('dim', msg[0] === '·' || !wMsg);
 }

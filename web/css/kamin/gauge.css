@@ -1,0 +1,19 @@
+#kmGa { display: none; }   /* the first rule names the sheet for light.js (ltReal): no light twins, its colours are those of the screen */
+/* ---------- the gauges of «камин» (js/kamin/gauge.js writes the places, the volumes and the faces). html.km-ga: they stand for the coins, the weather and the meetings of the bottom row ---------- */
+html.km-ga[data-kamin] #kmGa { --gpen: #7b8187; --ghot: #ff7a1a; --gdn: #ff7288; --gink: #e4e6e8; --gmid: #8d9297; --ghand: #e4e6e8; --gsh: #000; --grim: .2; display: block; position: absolute; z-index: 5; inset: 0; pointer-events: none; }
+html.km-ga[data-kamin="light"] #kmGa { --gpen: #a5abb2; --ghot: #ff5a00; --gdn: #b80f2e; --gink: #1d2022; --gmid: #74797d; --ghand: #3a4046; --gsh: #3a4048; --grim: .95; }
+html.km-ga[data-kamin].oc-open #kmGa, html.km-ga[data-kamin] .hero.term-on > #kmGa { display: none; }   /* at once, as in the mock-up */
+html[data-kamin] #kmGa button { position: absolute; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: var(--mcp, pointer); pointer-events: auto; -webkit-tap-highlight-color: transparent; }
+html[data-kamin] #kmGa button:not(:focus-visible) { outline: none; }
+html[data-kamin] #kmGa i { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; }
+html[data-kamin] #kmGa svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+html[data-kamin] #kmGa :is(.pen, .hot) { fill: none; stroke: var(--gpen); stroke-linecap: round; } html[data-kamin] #kmGa .hot { stroke: var(--ghot); }
+html[data-kamin] #kmGa .slit { fill: var(--ghot); stroke: #fff; stroke-width: .8; stroke-opacity: var(--grim); } html[data-kamin] #kmGa .slit.dn { fill: var(--gdn); }
+html[data-kamin] #kmGa .hand { fill: var(--ghand); } html[data-kamin] #kmGa .sh { fill: var(--gsh); opacity: .25; }
+html[data-kamin] #kmGa text { text-anchor: middle; font-family: "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; -webkit-font-smoothing: antialiased; }
+html[data-kamin] #kmGa .big { font-weight: 300; fill: var(--gink); } html[data-kamin] #kmGa .sm { font-weight: 400; fill: var(--gmid); }
+/* of the row there are left the tasks and the reminder of a meeting, while it reminds (strip.js meetRemind, meetTick) */
+html.km-ga[data-kamin] #strip :is(#coins, #wxBtn, #meetBtn:not(.ping, .beacon, .soon, .now)) { display: none; }
+/* the window of the weather and of the coins: 21 px left of the gauges; that of the meetings and of the tasks is in the middle, as ever */
+html.km-ga[data-kamin] #wPop:is([data-m="wx"], [data-m="coin"]) { left: auto; right: calc(221px + min(38.5px, 3.889vh)); bottom: 62px; }
+html.km-ga[data-kamin] #wPop[data-m="wx"] { top: 70vh; bottom: auto; transform: translateY(-50%); }

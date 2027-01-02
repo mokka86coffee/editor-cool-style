@@ -1,5 +1,5 @@
 'use strict';
-// ---- the weather where you are: the browser says where, Open-Meteo says what (no key; the place is rounded to about a kilometre) ----
+// ---- the weather where you are: the browser says where, Open-Meteo says what (no key; the place is rounded to about a kilometre). wxNow.h: nine hours from now on, for the gauge of «камин» (kamin/gauge.js); null: they have not come ----
 const WX_EVERY = 15 * 60e3; let wx = lsGet('beacon-wx', null), wxNow = null, wxBad = false;   // wxBad: the last attempt failed and there is no weather fresh enough to show
 if (!wx || !isFinite(wx.lat) || !isFinite(wx.lon)) wx = null;
 const WXT = c => c === 0 ? ['ясно', 'sun'] : c === 1 ? ['малооблачно', 'part'] : c === 2 ? ['переменная облачность', 'part'] : c === 3 ? ['пасмурно', 'cloud'] : c <= 48 ? ['туман', 'fog'] : c <= 57 ? ['морось', 'rain'] : c <= 67 ? ['дождь', 'rain'] : c <= 77 ? ['снег', 'snow'] : c <= 82 ? ['ливень', 'rain'] : c <= 86 ? ['снегопад', 'snow'] : ['гроза', 'storm'];
@@ -10,6 +10,7 @@ const WXC = 'M7 15h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 8.5 3.3 3.3 0 0 0 7 15z', WX
   fog: '<path d="M4 9h16M6 13h14M4 17h12"/>', storm: `<path d="${WXC}M13 16.5l-3 3.5h4l-2 3"/>` };
 const wxT = t => { const r = Math.round(t); return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r) + '°'; };
 function wxPaint() {
+  emit('wx');
   const b = $('wxBtn'), n = wxNow; if (wp.dataset.m === 'wx' && !wp.hidden) wPaint(true);
   if (!n) { b.innerHTML = `<span>${!wx ? 'погода · указать город' : wxBad ? 'погода не работает' : 'погода…'}</span>`; b.title = 'Погода'; return; }
   const k = WXT(n.code);
@@ -19,9 +20,9 @@ function wxPaint() {
 async function wxLoad() {
   if (!wx) return wxPaint();
   try {
-    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${wx.lat}&longitude=${wx.lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day&wind_speed_unit=ms&timezone=auto`, netOpt()); if (!r.ok) throw 0;
-    const c = (await r.json()).current; if (!c || !isFinite(c.temperature_2m)) throw 0;
-    wxNow = { t: c.temperature_2m, feel: c.apparent_temperature, code: c.weather_code, wind: c.wind_speed_10m, day: c.is_day, at: Date.now() }; wxBad = false;
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${wx.lat}&longitude=${wx.lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day&hourly=temperature_2m&forecast_hours=9&wind_speed_unit=ms&timezone=auto`, netOpt()); if (!r.ok) throw 0;
+    const j = await r.json(), c = j.current, h = ((j.hourly || {}).temperature_2m || []).slice(0, 9); if (!c || !isFinite(c.temperature_2m)) throw 0;
+    wxNow = { t: c.temperature_2m, feel: c.apparent_temperature, code: c.weather_code, wind: c.wind_speed_10m, day: c.is_day, at: Date.now(), h: h.length === 9 && h.every(Number.isFinite) ? h : null }; wxBad = false;
   } catch (e) { if (!wxNow || netStale(wxNow.at, WX_EVERY)) { wxNow = null; wxBad = true; } }
   wxPaint();
 }
@@ -38,5 +39,5 @@ setInterval(() => { if (!document.hidden) wxLoad(); }, WX_EVERY);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && wx && (!wxNow || Date.now() - wxNow.at > WX_EVERY)) wxLoad(); });
 addEventListener('online', () => { if (!document.hidden) { updateCoins(); wxLoad(); } });   // the network is back (a hidden tab asks when it is seen)
 wxPaint(); setTimeout(() => { if (wx) wxLoad(); if (!wx || wx.auto) wxLocate(false); }, 0);
-addEventListener('mousedown', e => { if (!wPos.hidden) { if (!wPos.contains(e.target)) posClose(); return; } if (!wp.hidden && !e.target.closest('#wPop, #strip')) wClose(); });
+addEventListener('mousedown', e => { if (!wPos.hidden) { if (!wPos.contains(e.target)) posClose(); return; } if (!wp.hidden && !e.target.closest('#wPop, #strip, #kmGa')) wClose(); });
 paintCoins(); setTimeout(() => { updateCoins(); meetTick(); }, 0);
