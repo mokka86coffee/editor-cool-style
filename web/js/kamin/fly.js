@@ -62,9 +62,10 @@ const KMF = {
   set: [() => kmHtml.classList.contains('side-open'), () => { if (dgOn && dgOn.items) dgOff(); sideOpen(); sideLeave(); }, () => { clearTimeout(sideT); sideShut(); }],   // sideLeave: the mouse has not been in the menu, nothing else would fold it
 };
 const KM_LEFT = ['commit', 'files', 'find', 'fun', 'set'];                                  // the commit first: while it is open the tree of functions does not answer
+function kmClear(k) { for (const o of KM_LEFT) if (o !== k && KMF[o][0]()) KMF[o][2](); if (k !== 'fun' && k !== 'git' && RAIL.mm) KMF.fun[2](); }   // the tree asked for and hidden by the commit would come back over the new one. Also from ocOpen (octo.js): Cmd+G is the wing
 function kmGo(k) {
   const [is, open, close] = KMF[k]; if (is()) return close();
-  if (k === 'git' || KM_LEFT.includes(k)) { for (const o of KM_LEFT) if (o !== k && KMF[o][0]()) KMF[o][2](); if (k !== 'fun' && k !== 'git' && RAIL.mm) KMF.fun[2](); }   // the tree asked for and hidden by the commit would come back over the new one
+  if (k === 'git' || KM_LEFT.includes(k)) kmClear(k);
   open();
 }
 // the tree of functions is asked for, not switched over: behind the commit it stays asked for (RAIL.mm)

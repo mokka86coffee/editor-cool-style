@@ -154,7 +154,7 @@ function ocSize() { const r = $('oc').getBoundingClientRect(); oc.w = r.width; o
 function ocOpen() {
   if (toolStop(false, true)) return;                                                       // offline, away, under the session card
   palette(false); if (pkOn()) peekClose(); pvClose(false);                                  // the variables of a script would take the arrows, Enter and Esc
-  oc.view = ocViewNow(); ocNavOn();
+  oc.view = ocViewNow(); ocNavOn(); if (oc.view === OC_SLIT) { kmClear('files'); if (dgOn) dgOff(); }   // the sheet goes aside there: what lies on it or on the place of the tree goes first
   oc.on = true; ocWipe(); $('oc').hidden = false; document.documentElement.classList.add('oc-open');
   ocSize(); ocIndex(); ocMarks(); ocSeek(cur && oc.by.get(cur.path) || oc.root); ocShow('first');
   if (cur && !oc.by.has(cur.path)) oc.want = cur.path;                                      // the list has not come yet

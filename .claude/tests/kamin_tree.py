@@ -1,5 +1,5 @@
 # «камин»: the tree of files «прорезь» (js/kamin/tree.js over tools/octo.js): Cmd+G opens it there and the old one in the other themes; the places of the rows, the keys, the letters in two layouts,
-# a deleted file, a new file, the clicks, one picture for an arrow, the scroll by a layer, a project of thousands of files, nothing at rest.
+# a deleted file, a new file, the clicks, one picture for an arrow, the scroll by a layer, the sheet that goes aside, a project of thousands of files, nothing at rest.
 #   python3 .claude/tests/kamin_tree.py      (TREE_SRC=<folder>: another copy of the sources)
 from beacon_test import *
 L, D = 'светлая камин', 'тёмная камин'
@@ -16,6 +16,11 @@ def at(pg, p): return ev(pg, f"(r => [r.x, r.y + r.height / 2, r.right])({el(p)}
 def sel(pg): return ev(pg, 'oc.sel.path')
 def tree(pg): key(pg, 'Meta+g', .1); waits(pg, 'oc.on', 'the tree'); rest(pg)
 def wheel(pg, dy): t = ev(pg, 'oc.view.to'); pg.mouse.wheel(0, dy); waits(pg, f'oc.view.to !== {t}', 'the wheel'); rest(pg)
+def still(pg): waits(pg, "!document.getAnimations().some(a => a.transitionProperty && a.playState === 'running')", 'the end of the transitions', 10); time.sleep(.05)
+def boxes(pg): return ev(pg, "Object.fromEntries(['.ed-body', '#kmHead', '#hl', '#kmDisc', '#kmDot', '#kmRib', '#kmRu', '#kmMap', '#kmPk', '#tabs', '#term', '#kmWire', '#strip'].map(s => [s, (r => r ? [r.x, r.y, r.width, r.height].map(v => +v.toFixed(1)) : [])((document.querySelector(s) || { getBoundingClientRect() {} }).getBoundingClientRect())]))")
+def near(b, a, dx): return len(a) == 4 and len(b) == 4 and abs(b[0] - a[0] - dx) <= 1 and all(abs(b[i] - a[i]) <= 1 for i in (1, 2, 3))
+SEEN = "Object.fromEntries(['#ed', '.ed-body', '#kmRu', '#term', '#tabs', '#kmSe', '#kmPen', '#kmFire', '#kmRib', '#strip', '#pos'].map(s => [s, +(+getComputedStyle(document.querySelector(s)).opacity).toFixed(2)]))"
+FULL = dict.fromkeys(['#ed', '.ed-body', '#kmRu', '#term', '#tabs', '#kmSe', '#kmPen', '#kmFire', '#kmRib', '#strip', '#pos'], 1)
 def draws(pg): return ev(pg, 'oc.draws')
 
 BIN = build(os.environ.get('TREE_SRC') or REPO)
@@ -84,6 +89,38 @@ with browser() as br:
     # ---- at rest ----
     tree(pg); pg.mouse.move(1300, 500); time.sleep(1.2); r = ev(pg, "new Promise(r => { __raf = 0; const d = oc.draws; setTimeout(() => r([__raf, oc.draws - d, document.getAnimations().filter(a => a.playState === 'running' && a.effect.target.closest('#oc')).length, getComputedStyle($('ocRoll')).willChange]), 2000); })"); check('open and at rest: no frame, no picture, no animation, no layer', r == [0, 0, 0, 'auto'], r)
     k0 = draws(pg); x, y, _ = at(pg, 'docs'); pg.mouse.move(x + 5, y); pg.mouse.move(x + 5, y + 46, steps=5); time.sleep(.4); check('the mouse over the rows draws nothing', draws(pg) == k0)
+
+    # ---- the sheet goes aside: the code, the discs, the scale, the strand; nothing is drawn again ----
+    ev(pg, ON(L)); open_file(pg, 'NoteCard.tsx'); pg.mouse.move(1300, 500); ev(pg, "(window.__n = { draw: 0, build: 0, grid: 0, map: 0 }, drawAfter.push(() => __n.draw++), (f => { kmBuild = () => { __n.build++; f(); }; })(kmBuild), (f => { tmRefit = (...a) => { __n.grid++; return f(...a); }; })(tmRefit), (f => { kmMapBuild = () => { __n.map++; f(); }; })(kmMapBuild))"); still(pg)
+    a = boxes(pg); n0 = ev(pg, '({ ...__n })'); key(pg, 'Meta+g', 0); mid = ev(pg, "new Promise(r => requestAnimationFrame(() => r([getComputedStyle($('kmMap')).visibility, getComputedStyle($('dgDot') || $('kmMap')).visibility])))"); still(pg); b = boxes(pg); o = ev(pg, SEEN); rest(pg)
+    check('the sheet stands 432 to the right: the code, the heading, the disc, the scale', all(near(b[k], a[k], 432) for k in ('.ed-body', '#kmHead', '#hl', '#kmDisc', '#kmRu')), [a, b]); check('the small disc stands, the field keeps its size', near(b['#kmDot'], a['#kmDot'], 0) and b['#kmDot'][2] < 400, b['#kmDot'])
+    check('the line of the state stands: no words of the tree under it', ev(pg, "getComputedStyle($('tag')).bottom === '12px' && getComputedStyle($('ocSay')).display === 'none'")); check('the butterfly is in the corner', ev(pg, "(r => Math.abs(r.x + r.width / 2 - 89) < 1.5 && Math.abs(r.y + r.height / 2 - 76) < 1.5)($('kmPk').getBoundingClientRect())"))
+    check('the code is pale (.38), the scale .5, the field itself is not', [o['.ed-body'], o['#kmRu'], o['#ed']] == [.38, .5, 1], o); check('the tabs, the sickles, the strand, the rib and the row under the code are gone', [o[k] for k in ('#tabs', '#kmSe', '#kmPen', '#kmFire', '#kmRib', '#strip', '#pos')] == [0] * 7, o)
+    check('the plate and the ring of the errors go in the first frame', mid == ['hidden', 'hidden'], mid); r = ev(pg, "new Promise(r => { const d = { ...__n }; __raf = 0; setTimeout(() => r([__n.draw - d.draw, __raf, document.getAnimations().filter(a => a.playState === 'running' && !a.effect.target.closest('#tag, #strip')).length]), 1500); })"); check('the tree open: nothing runs', r == [0, 0, 0], r)
+    key(pg, 'Meta+g', 0); first = ev(pg, "new Promise(r => requestAnimationFrame(() => r([$('oc').hidden, getComputedStyle($('kmMap')).visibility])))"); still(pg); c = boxes(pg); check('closed: the tree is away at once, all stands where it stood', first == [True, 'visible'] and c == a and ev(pg, SEEN) == FULL, [first, {k: [a[k], c[k]] for k in a if a[k] != c[k]}, ev(pg, SEEN)])
+    n1 = ev(pg, '({ ...__n })'); check('no draw(), no kmBuild, no new grid for the opening and the closing', n1 == n0, [n0, n1])
+    tree(pg); still(pg); ev(pg, 'draw()'); check('a draw() under the open tree leaves the scale in its place', near(boxes(pg)['#kmRu'], a['#kmRu'], 432)); fx0 = ev(pg, "(fx.geo = { bx: 1 }, 0)"); key(pg, 'Meta+g'); still(pg); check('the sparks measure the code anew when it has come back', ev(pg, 'fx.geo') is None)
+    ev(pg, "edBody.scrollTop = 20 * LH"); time.sleep(.4); check('the pinned header is there', ev(pg, '!stick.hidden')); q = ev(pg, "stick.getBoundingClientRect().x"); tree(pg); still(pg); check('it is pale too and goes along', ev(pg, "[+getComputedStyle(stick).opacity, Math.round(stick.getBoundingClientRect().x)]") == [.38, round(q + 432)]); key(pg, 'Meta+g'); ev(pg, 'edBody.scrollTop = 0'); still(pg)
+    for w, h, S in ((1920, 1080, 576), (1100, 700, 280), (900, 700, 150)):
+        pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.3); tree(pg); pg.set_viewport_size({'width': w, 'height': h}); time.sleep(.4); still(pg); b = boxes(pg); key(pg, 'Meta+g'); still(pg); c = boxes(pg); check(f'another size under the open tree, {w}×{h}: {S}', near(b['.ed-body'], c['.ed-body'], S) and near(b['#kmDisc'], c['#kmDisc'], S) and near(b['#kmRu'], c['#kmRu'], S), [b['.ed-body'], c['.ed-body']])
+        ev(pg, 'kmBuild()'); still(pg); check('closed, it is as a fresh one', boxes(pg) == c)
+    pg.set_viewport_size({'width': 860, 'height': 700}); time.sleep(.4); still(pg); a = boxes(pg); tree(pg); still(pg); check('a narrow window: the tree lies over, the code stands', boxes(pg)['.ed-body'] == a['.ed-body']); key(pg, 'Meta+g'); pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.4); still(pg)
+
+    # ---- the joints: the terminal, the code over the window, the themes, the other windows ----
+    a0 = boxes(pg); ev(pg, 'termToggle(true)'); waits(pg, 'tm.on', 'the terminal'); time.sleep(.8); still(pg); a = boxes(pg); ev(pg, 'ta.focus()'); n0 = ev(pg, '({ ...__n })'); tree(pg); still(pg); b = boxes(pg); o = ev(pg, SEEN)
+    check('the terminal goes with the sheet, pale, its line too', near(b['#term'], a['#term'], 432) and near(b['#kmWire'], a['#kmWire'], 432) and o['#term'] == .38 and ev(pg, "getComputedStyle($('kmGrip')).display") == 'none', [a['#term'], b['#term'], o]); key(pg, 'Meta+g'); still(pg)
+    check('and comes back, its grid is the same', boxes(pg) == a and ev(pg, '__n.grid') == n0['grid'] and ev(pg, "getComputedStyle($('kmGrip')).display") == 'block'); ev(pg, 'termToggle(false)'); time.sleep(.6); still(pg); check('without the terminal all is as before', boxes(pg) == a0, [a0, boxes(pg)])
+    tree(pg); still(pg); key(pg, 'Meta+e'); time.sleep(.4); still(pg); check('Cmd+E under the open tree: the code over the window, not aside', ev(pg, "!oc.on || getComputedStyle(edBody).translate === 'none'") and ev(pg, 'edFull')); ev(pg, 'oc.on && ocClose(true)'); key(pg, 'Meta+e'); time.sleep(.4); still(pg); check('and back: all in its place', not ev(pg, 'edFull') and boxes(pg) == a0, [ev(pg, 'edFull'), {k: [v, boxes(pg)[k]] for k, v in a0.items()}])
+    tree(pg); ev(pg, ON(D)); time.sleep(.3); still(pg); check('dark for light under the open tree: open, the sheet aside', ev(pg, 'oc.on') and near(boxes(pg)['.ed-body'], a0['.ed-body'], 432) and near(boxes(pg)['#kmDisc'], a0['#kmDisc'], 432)); ev(pg, 'setTheme(0)'); time.sleep(.3); still(pg); check('another theme closes it, its field is not aside', ev(pg, "!oc.on && getComputedStyle(edBody).translate === 'none' && +getComputedStyle($('ed')).opacity === 1"))
+    ev(pg, ON(L)); time.sleep(.5); still(pg); check('back in «камин»: all in its place', boxes(pg) == a0, {k: [v, boxes(pg)[k]] for k, v in a0.items()})
+    OPEN = {'find': "!$('peek').hidden", 'commit': "!$('cm').hidden", 'fun': 'RP.shown', 'set': "document.documentElement.classList.contains('side-open')", 'db': "!$('rq').hidden", 'git': 'gitOpen', 'run': 'tm.on'}
+    for k, is_ in OPEN.items():
+        tree(pg); still(pg); x, y = ev(pg, f"(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector('#kmFly [data-k={k}]').getBoundingClientRect())"); pg.mouse.click(x, y); ok = waits(pg, f"!oc.on && {is_}", k, 6); time.sleep(.3); still(pg); b = boxes(pg); pale = ev(pg, "+getComputedStyle($('tabs')).opacity"); check(f'«{k}» over the open tree: the tree goes, the sheet is back, the window is open', ok and b['#kmDisc'] == a0['#kmDisc'] and b['#kmRu'][0] == a0['#kmRu'][0] and pale == 1, [ok, b['#kmDisc'], pale])
+        ev(pg, f"KMF['{k}'][0]() && KMF['{k}'][2]()"); pg.mouse.move(1300, 880); time.sleep(.5); still(pg)
+    check('after them all: all in its place', boxes(pg) == a0, {k: [v, boxes(pg)[k]] for k, v in a0.items() if v != boxes(pg)[k]})
+    for k, go in (('fun', "kmGo('fun')"), ('set', "kmGo('set')")):
+        ev(pg, go); waits(pg, OPEN[k], k); time.sleep(.3); tree(pg); still(pg); check(f'Cmd+G over «{k}»: nothing of it lies on the tree', not ev(pg, OPEN[k]) and ev(pg, "[...document.querySelectorAll('#side > :not(#tabs)')].every(e => +getComputedStyle(e).opacity === 0 || getComputedStyle(e).display === 'none')")); key(pg, 'Meta+g'); ev(pg, f"KMF['{k}'][0]() && KMF['{k}'][2]()"); time.sleep(.4); still(pg)
+    tree(pg)
 
     # ---- a long tree ----
     ev(pg, "(ocSeek(oc.by.get('many/f050.ts')), ocShow())"); rest(pg); n = ev(pg, "document.querySelectorAll('#ocLabs .oc-it').length"); y = at(pg, 'many/f050.ts')[1]; check('a folder of a hundred files: names for what is seen, the chosen in the window', n <= 50 and 104 <= y <= 766, [n, y])

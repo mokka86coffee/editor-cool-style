@@ -1,7 +1,7 @@
 'use strict';
 // ---- the paper of «камин» (#km): a small disc and a big one, the rib of the sheet, the strand over the top. Drawn once by kmBuild (from buildRest, stage.js: a theme, a size of the window); a scroll
 // moves only the two transforms of the fire (kmScroll); at rest and in the other themes nothing. The ground is two gradients of kamin.css. The numbers are those of the mock-up ----
-const kmC = $('kmDisc'), kmPen = $('kmPen'), kmFire = $('kmFire'), kmFireC = kmFire.firstElementChild, kmRib = $('kmRib');
+const kmC = $('kmDisc'), kmDotC = $('kmDot'), kmPen = $('kmPen'), kmFire = $('kmFire'), kmFireC = kmFire.firstElementChild, kmRib = $('kmRib');
 // a disc: [the shadow, the glint, the light inside the edge, the dark inside the edge, the rim], their opacities, for the big one, the small one, the plate of the map (map.js) and the bowl in it; petal: the rim of its petal; the rib: its colour, its shadow, how dense that is
 // ink: the threads in pencil; fire: the threads in colour, by the number of the thread; glow: of every third
 const KM_TONE = {
@@ -11,6 +11,7 @@ const KM_TONE = {
     ink: '#9aa3aa', fire: ['#ff7a1a', '#ff9a3c', '#ffd0a0', '#a84300'], glow: 'rgba(255,120,20,.55)' },
 };
 const KM_TOP = 150;                                                                         // the height of the strand's canvases
+const KM_DOT = [290, 235];                                                                  // the box of the small disc with its shadow, in the lower left corner. A canvas of its own: the big one goes aside under the tree of the files (tree.css), this one stands
 const km = { on: false, at: -1, from: 0, way: 0, half: 0 };                                  // the fire: its middle at the top of the file, the way of it to the end, half of its width
 const kmMix = (a, b, t) => a + (b - a) * t;
 function kmErf(x) { const s = Math.sign(x), t = 1 / (1 + .3275911 * Math.abs(x)); return s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - .284496736) * t + .254829592) * t * Math.exp(-x * x)); }
@@ -64,7 +65,8 @@ function kmBuild() {
   const T = KM_TONE[SC().kamin]; if (!T) return; kmRow(); kmPad();
   const q = Math.min(2, devicePixelRatio || 1), [cx, cy, R] = kmRim(), x0 = Math.max(440, W * .356);
   kmC.width = Math.round(W * q); kmC.height = Math.round(H * q); const g = kmC.getContext('2d'); g.scale(q, q);
-  kmDisc(g, 34, H + 21, 180, 21, T, T.small); kmDisc(g, cx, cy, R, 24, T, T.big); kmRibDraw(cx, cy, R + 34, T); kmRuBuild(); kmMapBuild();
+  const [dw, dh] = KM_DOT, d = kmDotC.getContext('2d'); kmDotC.width = dw * q; kmDotC.height = dh * q; Object.assign(kmDotC.style, { left: 0, top: H - dh + 'px', width: dw + 'px', height: dh + 'px' }); d.setTransform(q, 0, 0, q, 0, -q * (H - dh));
+  kmDisc(d, 34, H + 21, 180, 21, T, T.small); kmDisc(g, cx, cy, R, 24, T, T.big); kmRibDraw(cx, cy, R + 34, T); kmRuBuild(); kmMapBuild();
   km.on = !narrow; if (narrow) return;                                                      // a narrow window: the code lies over the whole width, no strand
   kmStrand(x0, q, T);
   km.from = kmMix(x0, W - 40, .06); km.way = (W - 40 - x0) * .88; km.half = (W - x0) * .46; km.at = -1;
@@ -72,7 +74,7 @@ function kmBuild() {
   kmFire.style.transition = kmFireC.style.transition = 'none'; kmScroll(); kmFire.getBoundingClientRect(); kmFire.style.transition = kmFireC.style.transition = '';   // at its place at once: it glides only after a scroll
 }
 // the other theme, or a new drawing (ownFit, own.js, calls drop): the canvases are let go
-function kmDrop() { km.on = false; for (const c of [kmC, kmPen, kmFireC]) c.width = c.height = 0; kmRib.innerHTML = ''; kmRuDrop(); kmRow(); kmPad(); }
+function kmDrop() { km.on = false; for (const c of [kmC, kmDotC, kmPen, kmFireC]) c.width = c.height = 0; kmRib.innerHTML = ''; kmRuDrop(); kmRow(); kmPad(); }
 // the place in the file, 0…1, of the last draw(): by what draw() and edHeight() have kept (view.js), nothing is measured after the lines are painted
 function kmAt() { const way = (parseFloat(edIn.style.height) || 0) + edPad + pkPad - drawView; return way > 4 ? Math.min(1, Math.max(0, drawRaw / way)) : 0; }
 // the window with its soft edges goes along, the threads in it go back by as much, so they stand

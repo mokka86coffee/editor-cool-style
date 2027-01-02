@@ -15,6 +15,7 @@ html[data-kamin] #kmD { background: radial-gradient(110% 110% at 50% 38.2%, #282
 html[data-kamin] #kmL { background: radial-gradient(110% 110% at 50% 38.2%, #fafafb 0%, #f0f0f2 50%, #e0e1e4 100%); opacity: 0; transition: opacity .6s ease; }   /* over the dark one: light and dark go into each other */
 html[data-kamin="light"] #kmL { opacity: 1; }
 html[data-kamin] #kmDisc { inset: 0; width: 100%; height: 100%; }
+html[data-kamin] #kmDot { inset: auto; }   /* its place: kmBuild */
 html[data-kamin] #kmRib { position: absolute; }
 html[data-kamin] #kmRib path { fill: none; stroke-width: 5; stroke-dasharray: 1; stroke-dashoffset: 0; animation: kmrib 1.5s cubic-bezier(.5,0,.1,1); }
 @keyframes kmrib { from { stroke-dashoffset: 1; } }
@@ -63,12 +64,12 @@ html[data-kamin="light"] #map { --mka: 101, 205, 140; --mkc: 231, 147, 62; --mkd
 html[data-kamin="light"]:not(.dg-show) #dgDot:not(.ok, :hover) { opacity: .75; } html[data-kamin="light"] #dgDot i { filter: brightness(1.3) invert(1) hue-rotate(180deg); }
 /* ---------- the scale of the lines (js/kamin/ruler.js): a canvas that stands still under the code, as high as the window; its place and width are written by kmRuBuild. What it says of the changes the bars at the code do not say again ---------- */
 @media (min-width: 861px) {
-  html[data-kamin]:not(.edfull) #kmRu { display: block; position: fixed; inset: 0 auto auto 0; pointer-events: none; transition: opacity .2s; }
+  html[data-kamin]:not(.edfull) #kmRu { display: block; position: fixed; inset: 0 auto auto 0; pointer-events: none; }   /* its transitions: with those of the sheet, tree.css */
   html[data-kamin]:not(.edfull) #hl :is(.l.ma, .l.mm)::before { display: none; }
   html[data-kamin]:not(.edfull) #stick::before { display: none; }   /* the cuts beside the pinned headers are faint, not covered */
 }
 html[data-kamin] #ed:is(.pk-over, .fx-away) #kmRu { visibility: hidden; }
-html[data-kamin] #ed:is(.pv-on, .pv-out) #kmRu { transition: opacity .35s; } html[data-kamin] #ed.pv-on #kmRu { opacity: .16; }
+html[data-kamin] #ed.pv-on #kmRu { opacity: .16; }
 html[data-kamin].dg-show #kmRu { opacity: .13; }
 html[data-kamin]:not(.edfull) #foldCol :is(.fs, .shut) { background: none; }
 @media (prefers-reduced-motion: reduce) { html[data-kamin] #ed #kmRu { transition: none; } }
@@ -89,7 +90,7 @@ html[data-kamin] #kmSe :is(div, canvas) { position: absolute; } html[data-kamin]
 html[data-kamin] #kmSe.now > div > div, html[data-kamin] #kmSe.now > div > div > canvas:first-child { transition: none; }
 @media (prefers-reduced-motion: reduce) { html[data-kamin] #kmSe, html[data-kamin] #kmSe > div > div, html[data-kamin] #kmSe > div > div > canvas:first-child { transition: none; } }
 /* ---------- the plate (js/kamin/map.js): the disc, the petal, the number, the circle of the mouse, the rays; the caption goes after the mouse. Its place is written by kmMapBuild, by the window alone ---------- */
-html[data-kamin] #kmMap { --m0: #4b5157; --m1: #b4bac0; --m: #ff8124; --me: #ff4a66; --mw: #ffc83a; --mg: #55cf86; position: fixed; z-index: 5; overflow: hidden; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; cursor: var(--mcp, pointer); }
+html[data-kamin] #kmMap { transition: opacity .5s; --m0: #4b5157; --m1: #b4bac0; --m: #ff8124; --me: #ff4a66; --mw: #ffc83a; --mg: #55cf86; position: fixed; z-index: 5; overflow: hidden; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; cursor: var(--mcp, pointer); }
 html[data-kamin="light"] #kmMap { --m0: #bcc1c7; --m1: #4d545b; --m: #ff6000; --me: #cf1138; --mw: #dd9a00; --mg: #2a9a55; }
 html[data-kamin] #kmMap:not([hidden]) { display: block; } html[data-kamin] #kmMap.drag { cursor: grabbing; }
 html[data-kamin] #kmMap canvas { inset: auto; }

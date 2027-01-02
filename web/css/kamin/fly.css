@@ -70,7 +70,6 @@ html[data-kamin] .hero.term-on #kmGrip { display: block; }
   html[data-kamin]:is(.side-open, .side-pin, .km-cor) #rd { visibility: hidden; }
   /* under the butterfly in the corner: the name of the program and the folder go (Alt+O works), the window of the commit and the tree of functions stand lower */
   html[data-kamin].km-cor .nav { visibility: hidden; }
-  html[data-kamin].oc-open:not(.edfull) #tag { bottom: 40px; }   /* over the words of the tree of the files at the bottom */
   html[data-kamin].km-cor .cm-wrap { top: max(13vh, 158px); }
   html[data-kamin]:not(.edfull) #rpLayer { top: 97px; bottom: 110px; } html[data-kamin]:not(.edfull) #rpGlow { top: 97px; } html[data-kamin]:not(.edfull) #rail { height: min(var(--rph, 200px), 100%); }   /* 97 + RP.TOP = 158; the same numbers are in rpOff (rail-panel.js). Till part 5 */
   html[data-kamin]:not(.edfull) #rpShade { display: none; }   /* no code lies there */

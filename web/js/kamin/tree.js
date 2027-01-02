@@ -140,3 +140,5 @@ const OC_SLIT = {
 // a Russian letter by its key: «щсещюоы» is «octo.js»
 const KT_RU = 'йцукенгшщзхъфывапролджэячсмитьбюё', KT_EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
 const ktKeys = s => s.replace(/[а-яё]/g, c => KT_EN[KT_RU.indexOf(c)] || c);
+// the sheet goes aside and comes back by css alone (tree.css); the sparks (fx.js) measure the place of the code once, maybe on its way: anew when it stands
+edBody.addEventListener('transitionend', e => { if (e.target === edBody && e.propertyName === 'translate') fx.geo = null; });
