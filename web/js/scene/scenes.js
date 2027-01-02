@@ -161,7 +161,7 @@ function glScene(name) {
   if (glTex) { if (gl.isTexture(glTex.t)) gl.deleteTexture(glTex.t); glTex = null; }
   prog = p; scene = name; gl.useProgram(p); document.documentElement.dataset.scene = name; if (SC().own) document.documentElement.dataset.own = ''; else delete document.documentElement.dataset.own;
   if (SC().kamin) document.documentElement.dataset.kamin = SC().kamin; else delete document.documentElement.dataset.kamin;
-  document.documentElement.toggleAttribute('data-light', !!SC().light); document.documentElement.toggleAttribute('data-light-mac', !!SC().light && /Mac|iP/.test(navigator.platform)); lightWindows(SC().light, SC().kamin ? LT_WIN + ', #ed' : LT_WIN);   // «камин»: the field of the code has twins like a window, not the filter
+  document.documentElement.toggleAttribute('data-light', !!SC().light); document.documentElement.toggleAttribute('data-light-mac', !!SC().light && /Mac|iP/.test(navigator.platform)); lightWindows(SC().light, SC().kamin ? LT_WIN + LT_ED : LT_WIN);   // «камин»: the field of the code has twins like a window, not the filter
   const u = k => gl.getUniformLocation(p, k); uR = u('R'); uT = u('T'); uB = u('B'); uS = u('S'); uE = u('E'); uC = u('C'); uM = u('M'); uQ = u('Q'); uF = u('F'); uL = u('L'); uV = u('V');
   if (glSized) glUniforms();
 }

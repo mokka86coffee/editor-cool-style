@@ -4,6 +4,7 @@
 // the same selector (it only matches inside LT_WIN), the same order, the colours turned by ltText / ltBack. The twins stand in one sheet, #lightCss, off in the other themes and not made before
 // the first light one; each light scene has a text of its own, made once. So a new window needs its name in LT_WIN (and in the list of own.css) and no colours of its own. git.html loads this file too: there the whole page is a window ----
 const LT_WIN = '#cm, #gitView, #ses, #wPop, #wPos, #peek, #df, #rv, #pal, #oc, #pocket, #cmp, #uiErr, #fpsMeter, #rq, #pv';
+const LT_ED = ', #ed';                                                                     // added to LT_WIN for «камин»: the field of the code is turned like a window there, not by the filter
 // every light scene by its name (html[data-scene]): all the colours that are its own, here and nowhere else. SC().light is its row (dust.js), git.html takes it by the name.
 // On the screen as written here, but for those of css marked «before»: they stand in the layers own.css inverts, so they are the colours before the inversion
 //   acc   the accent, a triplet          red   an error, another red          tint   what near black turns into, as parts of white: the paper of the windows          shade   their shadow
@@ -121,7 +122,7 @@ const LT_ROOT = /^(:root|html|\[data-syn="\d+"\])(\[[^\]]*\]|\.[\w-]+|:not\([^)]
 // main: the twins of the main screen of a warm scene. For every element and with the rules of the light scenes too, so the order of the rules stays what it was; the windows' own twins come after them
 function ltTwins(sheets, win, main) {
   const end = main ? '-lm' : '-lt';
-  const frames = new Map(), at = win && `:where(${win}, :is(${win}) *)`;
+  const frames = new Map(), at = win && (win.endsWith(LT_ED) ? `:where(#ed *, ${win}, :is(${LT_WIN}) *)` : `:where(${win}, :is(${win}) *)`);   // the words of the code are asked first and by one name: they are counted at every scroll
   const each = (rules, f) => { for (const r of rules) { if (r.type === CSSRule.KEYFRAMES_RULE) f(r); else if (r.cssRules && r.cssRules.length && !r.selectorText) each(r.cssRules, f); } };
   const lists = sheets.map(s => { try { return s.cssRules; } catch (e) { return null; } }).filter(Boolean);   // a sheet of another origin is shut: passed over
   for (const l of lists) each(l, r => { const t = r.cssText; if (t.replace(LT_COL, '').length !== t.length) frames.set(r.name, r); });   // only the animations that carry a colour
