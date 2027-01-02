@@ -6,12 +6,11 @@
 // Opened and closed by KMF.set (fly.js); kmSetAside, from kmSync: a window came to its place. Loaded before fly.js, for kmSync is called as soon as that file is read ----
 const kmList = $('kmSet'), kmSt = { on: false, eye: null };
 const KM_THEMES = [true, false].flatMap(own => THEMES.map((t, i) => i).filter(i => !!(SCENES[THEMES[i][5]] || SC_NONE).kamin === own));   // the numbers of the themes in the order of the list: the two of «камин» first
-const KM_LEAF = { 'огонь': [['#b84400', '#1d2022', '#73797e'], ['#ff9147', '#e4e6e8', '#969ca1']] };   // the leaves of a palette, light and dark: a keyword, the name of a function, a string
 const kmFlip = (n, is, go) => ({ n, o: [['нет', 'есть']], at: () => is() ? 1 : 0, go });
 const KM_SETS = [
   { n: 'тема', o: [KM_THEMES.filter(i => SCENES[THEMES[i][5]]?.kamin).map(i => SCENES[THEMES[i][5]].title), KM_THEMES.filter(i => !SCENES[THEMES[i][5]]?.kamin).map(i => THEMES[i][0])], at: () => KM_THEMES.indexOf(themeI), go: kmSetTheme },
   { n: 'шрифт', o: [PAIRS.map(f => f[0]), FONTS.map(f => f[0])], at: () => kfi, go: i => rowsKeep(() => setFont(i)) },
-  { n: 'синтаксис', o: [['огонь']], leaf: true, at: () => 0, go() {} },                        // the only one «камин» can show by now (synPut, looks.js)
+  { n: 'синтаксис', o: [KSYN, SYN], leaf: true, at: () => ksi, go: i => setSyn(i) },
   { n: 'размер кода', o: [['мелкий', 'средний', 'крупный']], at: () => szI, go: i => setSize(i) },
   { n: 'подсветка функции', o: [['нет', 'рамка', 'тень']], at: () => RAIL.on, go: i => railSet(i) },
   kmFlip('миникарта', () => mmap.on, () => mapToggle()),
@@ -38,7 +37,7 @@ function kmSetMake() {
       if (s.b.length && !s.leaf) s.box.append(el('br'));
       for (const t of g) {
         const b = el('button', s.leaf ? 'ck sx' : 'ck', t); b.type = 'button'; b.dataset.s = j; b.dataset.k = s.b.length; b.setAttribute('aria-pressed', 'false'); s.b.push(b); s.box.append(b);
-        if (s.leaf) b.insertAdjacentHTML('afterbegin', '<svg width="44" height="10" viewBox="0 -5 44 10" aria-hidden="true">' + [0, 1, 2].map(n => `<path style="--l:${KM_LEAF[t][0][n]};--d:${KM_LEAF[t][1][n]}" d="M${n * 15} 0q6.5 -5 13 0q-6.5 5 -13 0Z"/>`).join('') + '</svg>');
+        if (s.leaf) { b.dataset.ksyn = t; b.insertAdjacentHTML('afterbegin', '<svg width="44" height="10" viewBox="0 -5 44 10" aria-hidden="true">' + ['k', 'f', 's'].map((c, n) => `<path fill="var(--y${c})" d="M${n * 15} 0q6.5 -5 13 0q-6.5 5 -13 0Z"/>`).join('') + '</svg>'); }   // a keyword, the name of a function, a string: css/kamin/syntax.css
       }
     }
     if (s.more) s.box.append(s.m = el('span', 'mo'));

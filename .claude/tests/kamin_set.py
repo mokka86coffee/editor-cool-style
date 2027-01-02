@@ -12,7 +12,7 @@ LIST = """() => [...document.querySelectorAll('#kmSet .sec')].map(s => ({ n: s.q
 BOX = "s => { const e = typeof s === 'string' ? document.querySelector(s) : s, r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(v => +v.toFixed(1)); }"
 CSS = "([s, ...k]) => { const c = getComputedStyle(document.querySelector(s)); return k.map(p => c[p]); }"
 B = lambda s, k: f"#kmSet button[data-s='{s}'][data-k='{k}']"
-WANT = [('тема', None), ('шрифт', None), ('синтаксис', ['огонь']), ('размер кода', ['мелкий', 'средний', 'крупный']), ('подсветка функции', ['нет', 'рамка', 'тень']), ('миникарта', ['нет', 'есть']), ('карман', ['нет', 'есть']),
+WANT = [('тема', None), ('шрифт', None), ('синтаксис', ['огонь', 'тушь', 'угли', 'огонь и дым', 'имена', 'акварель', 'лёд', 'лес', 'ягоды', 'гравировка', 'гравировка+', 'янтарь и лёд', 'сирень', 'полярное сияние', 'медь и патина', 'полночь и роза', 'мох', 'раскалённый металл']), ('размер кода', ['мелкий', 'средний', 'крупный']), ('подсветка функции', ['нет', 'рамка', 'тень']), ('миникарта', ['нет', 'есть']), ('карман', ['нет', 'есть']),
         ('эффекты', ['всё', 'только искры', 'нет']), ('заставка', ['1 минута', '8 минут', '15 минут']), ('звук кода', ['нет', 'есть']), ('формат при сохранении', ['нет', 'есть']), ('live', ['нет', 'есть']), ('фокус', ['нет', '25 минут'])]
 COL = {L: ('rgb(29, 32, 34)', 'rgb(116, 121, 125)', 'rgb(136, 141, 145)', 'rgb(255, 106, 0)', ['rgb(184, 68, 0)', 'rgb(29, 32, 34)', 'rgb(115, 121, 126)']),
        D: ('rgb(228, 230, 232)', 'rgb(141, 146, 151)', 'rgb(123, 129, 134)', 'rgb(255, 122, 26)', ['rgb(255, 145, 71)', 'rgb(228, 230, 232)', 'rgb(150, 156, 161)'])}
@@ -39,8 +39,8 @@ with browser() as br:
         check('the choices: 13/21 at 219, 13 apart; the old themes from a new line, 26 lower', a[:2] == [34, 219] and a[3] == 21 and abs(b[0] - a[0] - a[2] - 13) < .2 and c[:2] == [34, 245], [a, b, c])
         pg.mouse.move(1000, 700); time.sleep(.3); S_ = lambda q: pg.evaluate(CSS, [q, 'color', 'boxShadow', 'fontWeight', 'fontSize'])
         check('the chosen: ink and a line of 1.5; another: paler, no line', S_(B(0, on)) == [ink, f'{dot} 0px 1.5px 0px 0px', '400', '13px'] and S_(B(0, off)) == [mid, 'none', '400', '13px'], [S_(B(0, on)), S_(B(0, off))])
-        check('the palette: a row of 25, bold, no line, three leaves by 15, the name 11 after them', S_(B(2, 0)) == [ink, 'none', '600', '13px'] and pg.evaluate(BOX, B(2, 0))[3] == 25 and ev(pg, "[...document.querySelectorAll('#kmSet path')].map(p => getComputedStyle(p).fill)") == leaf
-              and ev(pg, "[...document.querySelectorAll('#kmSet path')].map(p => { const b = p.getBBox(); return [b.x, +b.width.toFixed(1), +b.height.toFixed(1)]; })") == [[0, 13, 5], [15, 13, 5], [30, 13, 5]] and pg.evaluate(BOX, '#kmSet svg')[2] == 44 and pg.evaluate(CSS, [B(2, 0), 'columnGap']) == ['11px'])
+        check('the palette: a row of 25, bold, no line, three leaves by 15, the name 11 after them', S_(B(2, 0)) == [ink, 'none', '600', '13px'] and pg.evaluate(BOX, B(2, 0))[3] == 25 and ev(pg, "[...document.querySelectorAll('#kmSet path')].slice(0, 3).map(p => getComputedStyle(p).fill)") == leaf
+              and ev(pg, "[...document.querySelectorAll('#kmSet path')].slice(0, 3).map(p => { const b = p.getBBox(); return [b.x, +b.width.toFixed(1), +b.height.toFixed(1)]; })") == [[0, 13, 5], [15, 13, 5], [30, 13, 5]] and pg.evaluate(BOX, '#kmSet svg')[2] == 44 and pg.evaluate(CSS, [B(2, 0), 'columnGap']) == ['11px'])
         check('no filter, no bar of the scroll', ev(pg, "getComputedStyle($('kmSet')).filter === 'none' && $('kmSet').offsetWidth === $('kmSet').clientWidth"))
         pg.hover(B(0, 4)); check('under the mouse: ink', waits(pg, f"getComputedStyle(document.querySelector(\"{B(0, 4)}\")).color === '{ink}'", 'ink')); pg.mouse.move(1000, 700)
         r = pg.evaluate(LIST); check('13 sections in their order', [x['n'] for x in r] == [w[0] for w in WANT], [x['n'] for x in r])
@@ -58,6 +58,7 @@ with browser() as br:
                 if got[0] != want[0] or skey and json.loads(got[1]) != (ev(pg, kept.replace('K', str(k))) if kept else want[0]) or got[2:] != want[2:] or row and not ev(pg, row.replace('K', str(k))) or abs(ev(pg, "$('kmSet').scrollTop") - at) > 0: bad.append((k, got, want))
             check(f'«{WANT[s][0]}»: each click sets it, its key and its mark, the scroll stays', not bad, bad)
         nf = ev(pg, 'KFONTS.length'); each(1, [*range(1, nf), 0], 'kfi', 'kfont', "$('fontBtn').textContent.includes(fontList()[K][0]) && $('ed').style.getPropertyValue('--cs') === String(fontList()[K][3])", kept='fontList()[K][0]')
+        each(2, [*range(1, 18), 0], 'ksi', 'ksyn', "$('synBtn').textContent.endsWith(synList()[K])", kept='synList()[K]')
         each(3, [1, 2, 0], 'szI', 'size', "$('szDn').disabled === (K === 0)"); each(4, [2, 0, 1], 'RAIL.on', 'hlfn', "$('hlBtn').textContent.endsWith(RAIL_MODES[K])")
         each(5, [0, 1], '+mmap.on', 'map', "$('mapBtn').classList.contains('off') === !K"); each(6, [0, 1], '+pocket.on', 'pocket')
         each(7, [1], 'fx.mode', 'fx'); check('the screensaver is asked about at «всё» alone', pg.evaluate(LIST)[8]['hid']); each(7, [2, 0], 'fx.mode', 'fx'); check('  and is back', not pg.evaluate(LIST)[8]['hid'])

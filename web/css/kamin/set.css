@@ -16,6 +16,6 @@ html[data-kamin] #kmSet .ck.y { box-shadow: 0 1.5px 0 var(--dot); }
 /* a palette: a row of its own, three leaves before the name; the chosen one is bold, with no line */
 html[data-kamin] #kmSet .ck.sx { display: flex; align-items: center; gap: 11px; margin: 0; padding: 2px 0; box-shadow: none; }
 html[data-kamin] #kmSet .ck.sx.y { font-weight: 600; }
-html[data-kamin] #kmSet svg { overflow: visible; } html[data-kamin] #kmSet path { fill: var(--d); } html[data-kamin="light"] #kmSet path { fill: var(--l); }
+html[data-kamin] #kmSet svg { overflow: visible; }
 html[data-kamin] #kmSet .mo { color: var(--low); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { html[data-kamin] #kmSet, html[data-kamin] #kmSet * { transition: none !important; } }

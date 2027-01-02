@@ -39,7 +39,7 @@ function ancestors(at, v) {                                                     
 function stickPaint(top, v) {
   let anc = [];
   if (cur && top > 1) { const first = Math.floor(top / LH); let n = 0; for (let pass = 0; pass < 3; pass++) { const at = lineOf(first + n); anc = ancestors(at, v).filter(k => k < at).slice(0, STICK_MAX); if (anc.length === n) break; n = anc.length; } }
-  const key = anc.length ? cur.path + ':' + anc.join(',') + ':' + anc.map(k => starts[k + 1] - starts[k]).join(',') : '';
+  const key = anc.length ? cur.path + ':' + anc.join(',') + ':' + anc.map(k => starts[k + 1] - starts[k]).join(',') + (synMarks ? 'k' : '') : '';
   if (key === stickKey) return; stickKey = key; stick.hidden = !anc.length;
   stick.innerHTML = anc.map(k => `<span class="sl" data-l="${k + 1}"><u>${k + 1}</u>${paint(lineText(k, v), states[k], lang) || ' '}</span>`).join('');
 }
@@ -190,7 +190,7 @@ function draw() {
     const cls = `l${on ? ' cur' : ''}${(i < dmA || i > dmB) && !(rb && RAIL.hd.has(i)) ? ' dm' : ''}${sh && !sh.has(i) ? ' sd' : ''}${f & 2 ? ' mm' : f & 1 ? ' ma' : ''}`;
     const long = l.length > LONG ? longPiece(l) : '', nt = lv && lv.items.has(i + 1) ? liveNote(lv, i + 1) : '';
     const tail = `${FOLD.list.length ? foldTail(i) : ''}${nt}${typeof spotsFor === 'function' ? spotsFor(i + 1, l, ln, nt) : ''}${on ? '<i></i>' : ''}${f & 4 ? '<s class="dl"></s>' : ''}${f & 8 ? '<s class="dl b"></s>' : ''}`;
-    const key = (long ? 'L' : states[i]) + '\0' + tail + '\0' + (long || l);
+    const key = (long ? 'L' : states[i]) + (synMarks ? 'k' : '') + '\0' + tail + '\0' + (long || l);
     let k = r - hlTop - (past ? d : 0);                                                      // the same line in the last draw: above the change by its number, below it moved by d
     if (!hlHas(k, p, key)) { k = r - hlTop - (past ? 0 : d); if (!hlHas(k, p, key)) k = -1; past = true; }
     if (k < 0) { rows.push({ key, cls, el: null, html: `<span class="${cls}">${long || paint(l, states[i], lang) || ' '}${tail}</span>` }); continue; }

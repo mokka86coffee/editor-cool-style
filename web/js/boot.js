@@ -1,6 +1,6 @@
 'use strict';
 // ---- start-up: the first paint of every part, then the socket (or the draft when opened as a file) ----
-setSyn(synI); setSize(szI, true);
+lsSet('beacon-syn', synI); synPut(); setSize(szI, true);
 if (document.fonts) document.fonts.addEventListener('loadingdone', relayout);
 lsSet('beacon-font', fi); fontPut(); relayout();
 if (location.hash === '#debug') window.__bx = { call, state: () => ({ nLines, states: states.join(''), unit: cur && cur.unit, fileList, rows: palHits.map(r => r.t + ':' + (r.name || r.path || r.text)), sel: palSel, mode: palMode }) };   // test hook

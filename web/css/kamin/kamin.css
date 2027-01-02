@@ -40,11 +40,8 @@ html[data-kamin] #kmHead b { font-family: var(--kmhf); font-size: 26px; line-hei
 html[data-kamin] #kmHead span { margin-top: 2px; font-size: 12px; line-height: 21px; font-weight: 400; letter-spacing: 0; color: #7b8186; }
 html[data-kamin="light"] #kmHead b { color: #1d2022; }
 html[data-kamin="light"] #kmHead span { color: #888d91; }
-/* ---------- the colours of the code, as they are on the screen. A palette is a block of the variables of syntax.css, here «огонь»: a keyword, what is quoted or counted, a comment, all the rest is plain text. --kmcar: the caret.
-   The same words have the same colours in the windows with code; the history of the lines keeps its own (line-hist.css) ---------- */
-html[data-kamin="dark"] :is(#ed, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) { --sx: #e4e6e8; --sk: #ff9147; --ss: #969ca1; --sn: #969ca1; --sc: #7b8186; --kmcar: #ff7a1a; }
-html[data-kamin="light"] :is(#ed, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) { --sx: #1d2022; --sk: #b84400; --ss: #73797e; --sn: #73797e; --sc: #888d91; --kmcar: #ff6a00; }
-html[data-kamin] :is(#ed, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) { --sf: var(--sx); --sd: var(--sx); --sp: var(--sx); --st: var(--sx); --sq: var(--sx); --sv: var(--sx); --so: var(--sx); --sz: var(--sx); --sb0: var(--sx); --sb1: var(--sx); --sb2: var(--sx); }
+/* ---------- the code; its colours are in syntax.css here, but for that of the caret: it is one with any palette ---------- */
+html[data-kamin="dark"] #ed { --kmcar: #ff7a1a; } html[data-kamin="light"] #ed { --kmcar: #ff6a00; }
 html[data-kamin] :is(#hl, #ta) { font-size: calc((10px * var(--cz, 1) - 1px) * var(--cs, 1)); }   /* 9, 11, 13 px by the step of the size, by the width of no window; the line is counted from it (measure, view.js): 17, 20, 24. The face: fontPut, looks.js */
 /* the pairs have no spacing of their own, and with none the joined signs (=>, !==) come on and leave the caret; a `font:` of a window puts them back, so each place by itself */
 html[data-kamin] :is(#hl, #ta, #stick, .dg-ov s, #pkPrev, #pkList .x, #dfCode, #rvCode, #pocket pre, #rqAnsBody, #cmp, #term, #term *) { font-variant-ligatures: none; }
@@ -57,7 +54,7 @@ html[data-kamin]:not(.edfull) #stick .sl { background: var(--kmpin); -webkit-bac
 html[data-kamin] #ta { caret-color: var(--kmcar); } html[data-kamin] #ta::selection { background: rgba(255,122,26,.22); }
 html[data-kamin] #hl .l.cur::after, html[data-kamin] #hl .l.cur i { display: none; }   /* no line and no dot at the row of the caret */
 /* the palette is taken off the page (synPut, looks.js), not off the history of the lines: what hung there on the marks of the page */
-html[data-kamin] #lh[data-syn]:not([data-syn="1"], [data-syn="2"]) .p { color: var(--so); } html[data-kamin] #lh[data-syn]:not([data-syn="1"], [data-syn="2"]) .k, html[data-kamin] #lh[data-syn="2"] :is(.t, .t2) { font-style: italic; }
+html[data-kamin][data-ksyn] #lh[data-syn]:not([data-syn="1"], [data-syn="2"]) .p { color: var(--so); } html[data-kamin][data-ksyn] #lh[data-syn]:not([data-syn="1"], [data-syn="2"]) .k, html[data-kamin][data-ksyn] #lh[data-syn="2"] :is(.t, .t2) { font-style: italic; }
 /* the light one: what is written in own.css and minimap.css before the inversion, and the picture of the ring of the errors, drawn for the dark */
 html[data-kamin="light"] #stick .sl:last-child { box-shadow: 0 6px 10px -8px rgba(58,64,72,.35), inset 0 -1px 0 rgba(var(--lt-rule),.3); }
 html[data-kamin="light"].edfull #stick .sl, html[data-kamin="light"].edfull #stick::before { background: var(--lt-pin); -webkit-backdrop-filter: none; backdrop-filter: none; } html[data-kamin="light"].edfull #stick .sl:hover { background: var(--lt-pin-on); }

@@ -159,7 +159,7 @@ function peekMarks() {
 async function peekShow() {
   const h = pk.hits[pk.sel], el = $('pkPrev'), seq = pk.seq, cut = h ? h.path.lastIndexOf('/') + 1 : 0;
   $('pkPath').innerHTML = h ? '\u200e' + esc(h.path.slice(0, cut)) + `<b>${esc(h.path.slice(cut))}</b>` : ''; if (!h) { pk.made = null; el.innerHTML = ''; return rgBuilt(false); }
-  const d = docs.get(h.path), text = d ? d === cur ? ta.value : d.text : seq, key = [h.path, themeI, synI].join('\n'), m = pk.made;     // a file that is not open is as it was read for this search
+  const d = docs.get(h.path), text = d ? d === cur ? ta.value : d.text : seq, key = [h.path, themeI, synAt()].join('\n'), m = pk.made;     // a file that is not open is as it was read for this search
   if (m && m.key === key && m.text === text && (m.line === h.line || h.line >= m.a && h.line <= m.z)) {                                 // the code is here already: only the mark of the line and the places move
     if (m.line !== h.line) { const was = el.querySelector('.hit'); if (was) was.classList.remove('hit'); el.children[h.line - pk.from].classList.add('hit'); m.line = h.line; m.top = rgTop(h.line); }
     peekMarks(); el.scrollTop = m.top; el.scrollLeft = 0; return rgBuilt(true);

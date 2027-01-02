@@ -25,10 +25,10 @@
 .lh-tg.was { color: #8fa1a7; } .lh-tg.now { color: #dce5e6; } .lh-f .lh-tg.was { color: #eef3f3; } .lh-f .lh-tg.now { color: #8fa1a7; opacity: .5; }
 .lh-say { position: absolute; font: 400 13px/20px var(--caps); color: #7d9197; }
 /* the first three palettes have no set of their own: on a light theme the rules of syntax.css would take the colours turned for the paper */
-html:is([data-light], [data-kamin]) #lh:not([data-syn]) { --sx: #8fa6b3; --sk: #5f9ea3; --sf: #a9bcc7; --st: #8fa6b3; --sq: #6f8796; --sv: #8fa6b3; --ss: #b08a62; --sn: #c98a4a; --sc: #50687a; --so: #a5b4ff; --sz: #a9bcc7; }
-html:is([data-light], [data-kamin]) #lh[data-syn="1"] { --sx: #9aaeb8; --sk: #58b8ad; --sf: #dfe9ec; --st: #7fa6d6; --sq: #7fa6d6; --sv: #8fb7b0; --ss: #c9a06a; --sn: #dd9a55; --sc: #4f6677; --so: #aab6ff; --sz: #dfe9ec; }
-html:is([data-light], [data-kamin]) #lh[data-syn="2"] { --sx: #a9b9c6; --sk: #6fb6ff; --sf: #f2f6f8; --st: #8fd3ff; --sq: #8fd3ff; --sv: #a9c4d8; --ss: #ffc46b; --sn: #ff9a4d; --sc: #4b6072; --so: #ffd9a0; --sz: #f2f6f8; }
-html:is([data-light], [data-kamin]):not(.syn-deep) #lh .p { color: var(--sz); }
+html:is([data-light], [data-ksyn]) #lh:not([data-syn]) { --sx: #8fa6b3; --sk: #5f9ea3; --sf: #a9bcc7; --st: #8fa6b3; --sq: #6f8796; --sv: #8fa6b3; --ss: #b08a62; --sn: #c98a4a; --sc: #50687a; --so: #a5b4ff; --sz: #a9bcc7; }
+html:is([data-light], [data-ksyn]) #lh[data-syn="1"] { --sx: #9aaeb8; --sk: #58b8ad; --sf: #dfe9ec; --st: #7fa6d6; --sq: #7fa6d6; --sv: #8fb7b0; --ss: #c9a06a; --sn: #dd9a55; --sc: #4f6677; --so: #aab6ff; --sz: #dfe9ec; }
+html:is([data-light], [data-ksyn]) #lh[data-syn="2"] { --sx: #a9b9c6; --sk: #6fb6ff; --sf: #f2f6f8; --st: #8fd3ff; --sq: #8fd3ff; --sv: #a9c4d8; --ss: #ffc46b; --sn: #ff9a4d; --sc: #4b6072; --so: #ffd9a0; --sz: #f2f6f8; }
+html:is([data-light], [data-ksyn]):not(.syn-deep) #lh .p { color: var(--sz); }
 /* the thread with the changes of the file (js/tools/line-map.js gives its place); the open list of commits lies over it, the title and the hash over the list */
 #lhMap { position: absolute; z-index: 1; cursor: var(--mcp); transition: opacity .45s; } #lhMap canvas { position: absolute; pointer-events: none; } #lh.lo #lhMap { opacity: .25; }
 /* the bottom: the arrows with the counter, the title, the author, the hash; the description stands over the title while the pointer is on them */

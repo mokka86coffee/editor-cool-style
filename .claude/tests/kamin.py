@@ -67,14 +67,14 @@ with browser() as br:
     def clear(sel):
         r = ev(pg, f"(e => {{ if (!e) return null; const r = e.getBoundingClientRect(); return {{ x: r.left, y: r.top, width: Math.min(r.width, innerWidth - r.left), height: Math.min(r.height, innerHeight - r.top) }}; }})(document.querySelector({sel!r}))")
         return pg.evaluate(SEEN, base64.b64encode(pg.screenshot(clip=r)).decode()) if r and r['width'] > 1 and r['height'] > 1 else 0
-    was_syn = ev(pg, 'synI'); ev(pg, 'setSyn(2)'); con = {}
+    was_syn = ev(pg, 'synI'); ev(pg, '(setTheme(0), setSyn(2))'); con = {}
     for n in (L, D):
         ev(pg, ON(n)); time.sleep(.7); x, k, s, c, car = FIRE[n]; got = ev(pg, COL)
         check(f'«{n}»: no filter over the code', ev(pg, "getComputedStyle($('ed')).filter") == 'none')
         want = {q: {'k': k, 's': s, 'n': s, 'c': c}.get(q, x) + ' none true true normal' for q in got['hl']}; bad = {w: {q: v for q, v in r.items() if v != want[q]} for w, r in got.items() if r != want}
         check(f'the words in the field and in {len(got) - 1} windows: the colours of the mock-up, one weight, upright, not grown', not bad, bad)
         r = ev(pg, "[getComputedStyle(ta).caretColor, getComputedStyle(ta, '::selection').backgroundColor, getComputedStyle(hl).textShadow, getComputedStyle($('kmHead').firstChild).color]"); check('the caret, the selection, no engraving, the name of the file', r == [car, 'rgba(255, 122, 26, 0.22)', 'none', x], r)
-        r = ev(pg, "(() => { $('synBtn').click(); return [document.documentElement.dataset.syn || '', document.documentElement.classList.contains('syn-deep'), synI, localStorage.getItem('beacon-syn'), $('synBtn').textContent]; })()"); check('the button of the palette changes nothing', r[:4] == ['', False, 2, '2'] and r[4].endswith('огонь'), r)
+        r = ev(pg, "(() => { $('synBtn').click(); return [document.documentElement.dataset.syn || '', document.documentElement.classList.contains('syn-deep'), synI, localStorage.getItem('beacon-syn'), $('synBtn').textContent]; })()"); check('the button of the palette goes through those of «камин», the choice of the themes of before waits', r[:4] == ['', False, 2, '2'] and r[4] == 'синтаксис 2/18 · тушь', r); ev(pg, 'setSyn(0)')
         ev(pg, "void (document.documentElement.dataset.t = 1, ta.focus(), gotoLine(40), stick.hidden = false, stickKey = '~', stick.innerHTML = '<span class=\"sl\"><u>1</u><span class=\"x\">header</span></span>')"); time.sleep(.4); a = {'the pinned headers': clear('#stick .sl'), 'the code': clear('#hl')}
         ev(pg, "void (ta.setSelectionRange(starts[41], starts[41]), draw())"); pg.keyboard.type('expor', delay=40); ok = waits(pg, "$('cmp') && !$('cmp').hidden", 'the completion', 4); time.sleep(.4); a['the completion'] = clear('#cmp') if ok else 0; pg.keyboard.press('Escape'); ev(pg, "void (ta.value = cur.saved, ta.dispatchEvent(new Event('input', { bubbles: true })))")
         ev(pg, "(() => { cur.dg = { text: ta.value, mtime: 0, ts: [{ line: 43, col: 3, endLine: 43, endCol: 9, sev: 'error', code: '1', msg: 'wrong' }], lint: [], edit: -1, at: 0, by: null }; dgIndex(cur.dg); draw(); })()"); time.sleep(.3); a['the ring of the errors'] = clear('#dgDot'); ev(pg, 'void (cur.dg = null, draw())')
@@ -83,7 +83,7 @@ with browser() as br:
     r = ev(pg, "(setTheme(0), [document.documentElement.dataset.syn, $('synBtn').textContent])"); check('an old theme has the chosen palette again', r == ['2', 'синтаксис 3/9 · янтарь и лёд'], r)
     ev(pg, f"(setSyn(4), {ON(D)})"); r = ev(pg, "(() => { const e = $('lh'), s = e.dataset.syn, q = k => { const i = document.createElement('i'); i.className = k; e.appendChild(i); const c = getComputedStyle(i).color; i.remove(); return c; }; e.dataset.syn = 4; const a = ['k', 's', 'x'].map(q); delete e.dataset.syn; const b = ['k', 's', 'x'].map(q); if (s) e.dataset.syn = s; return [a, b]; })()")
     check('the history of the lines keeps the palettes of its own', r == [['rgb(95, 232, 186)', 'rgb(140, 207, 255)', 'rgb(176, 196, 201)'], ['rgb(95, 158, 163)', 'rgb(176, 138, 98)', 'rgb(143, 166, 179)']], r)
-    ev(pg, f"(setSyn({was_syn}), delete document.documentElement.dataset.t, ta.blur(), edBody.scrollTop = 0, draw())"); time.sleep(.2)
+    ev(pg, f"(setTheme(0), setSyn({was_syn}), {ON(D)}, delete document.documentElement.dataset.t, ta.blur(), edBody.scrollTop = 0, draw())"); time.sleep(.2)
 
     # ---- the sparks go by frames of their own, and end ----
     ev(pg, "void (fx.pend.n = 4, fxWant())"); time.sleep(.1); live = ev(pg, 'fx.raf || !fx.live'); ok = waits(pg, '!fx.live && !fx.raf', 'the sparks to end', 6); check('sparks live and die without the scene', bool(live) and ok)

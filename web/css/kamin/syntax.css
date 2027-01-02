@@ -1,0 +1,52 @@
+#kmSet [data-ksyn], html[data-kamin][data-ksyn] { --yd: var(--yv); --yf: var(--yv); --yt: var(--yv); --yp: var(--yv); --yo: var(--yv); }   /* the first rule names the sheet for light.js (ltReal): no light twins, the colours are those of the screen */
+/* The palettes of the code of «камин» (KSYN in js/scene/looks.js; data-ksyn on <html>), to the letter those of the mock-up. A palette is a row of colours for the light theme and one for the dark; the same rows colour the leaves in the list of the settings.
+   --yk keyword, --yd declared name, --yf call, --yt type and CONSTANT, --yp property, --ys string, --yn number, --yc comment, --yo signs, --yv plain text (also in the place of what a row does not name).
+   A new one: its name in KSYN and two rows here */
+html[data-kamin="light"] #kmSet [data-ksyn="огонь"], html[data-kamin="light"][data-ksyn="огонь"] { --yk: #b84400; --ys: #73797e; --yn: #73797e; --yc: #888d91; --yv: #1d2022; }
+html[data-kamin="dark"] #kmSet [data-ksyn="огонь"], html[data-kamin="dark"][data-ksyn="огонь"] { --yk: #ff9147; --ys: #969ca1; --yn: #969ca1; --yc: #7b8186; --yv: #e4e6e8; }
+html[data-kamin="light"] #kmSet [data-ksyn="тушь"], html[data-kamin="light"][data-ksyn="тушь"] { --yk: #676c72; --yd: #0f1113; --yf: #25292c; --yt: #3a3f44; --yp: #4a5056; --ys: #686c72; --yn: #25292c; --yc: #6c7277; --yo: #6e7479; --yv: #3a3f44; }
+html[data-kamin="dark"] #kmSet [data-ksyn="тушь"], html[data-kamin="dark"][data-ksyn="тушь"] { --yk: #8f969c; --yd: #ffffff; --yf: #dfe3e6; --yt: #c3c8cc; --yp: #b2b8bd; --ys: #8b9298; --yn: #dfe3e6; --yc: #828990; --yo: #858b92; --yv: #c3c8cc; }
+html[data-kamin="light"] #kmSet [data-ksyn="угли"], html[data-kamin="light"][data-ksyn="угли"] { --yk: #b84100; --yd: #2b1a10; --yf: #7c3a12; --yt: #934a14; --yp: #5d4638; --ys: #8a5a34; --yn: #b14b00; --yc: #7b6f67; --yo: #7d6f66; --yv: #3b2d25; }
+html[data-kamin="dark"] #kmSet [data-ksyn="угли"], html[data-kamin="dark"][data-ksyn="угли"] { --yk: #ff8a3a; --yd: #fff1e4; --yf: #f2b27c; --yt: #e39a5c; --yp: #d3bcab; --ys: #c99a70; --yn: #ffa95e; --yc: #938980; --yo: #92867c; --yv: #e5d8ce; }
+html[data-kamin="light"] #kmSet [data-ksyn="огонь и дым"], html[data-kamin="light"][data-ksyn="огонь и дым"] { --yk: #b84400; --yd: #16222c; --yf: #2f5874; --yt: #46627a; --yp: #3f4d59; --ys: #566f7b; --yn: #a04a10; --yc: #687179; --yo: #69727a; --yv: #26313a; }
+html[data-kamin="dark"] #kmSet [data-ksyn="огонь и дым"], html[data-kamin="dark"][data-ksyn="огонь и дым"] { --yk: #ff9147; --yd: #f2f6f9; --yf: #8fb9d6; --yt: #a3bccf; --yp: #b4c0ca; --ys: #8ea9b5; --yn: #f0a46c; --yc: #808b94; --yo: #808a93; --yv: #d3dbe1; }
+html[data-kamin="light"] #kmSet [data-ksyn="имена"], html[data-kamin="light"][data-ksyn="имена"] { --yk: #64696e; --yd: #b84400; --yf: #b84400; --yt: #4b5157; --yp: #5d6369; --ys: #666b6f; --yn: #5d6369; --yc: #6a7075; --yo: #6a7075; --yv: #33383c; }
+html[data-kamin="dark"] #kmSet [data-ksyn="имена"], html[data-kamin="dark"][data-ksyn="имена"] { --yk: #868d93; --yd: #ff9147; --yf: #ff9147; --yt: #c0c6ca; --yp: #a7adb2; --ys: #8d9499; --yn: #a7adb2; --yc: #81888f; --yo: #848a91; --yv: #d5d9dc; }
+html[data-kamin="light"] #kmSet [data-ksyn="акварель"], html[data-kamin="light"][data-ksyn="акварель"] { --yk: #a94a1e; --yd: #1f2326; --yf: #76456c; --yt: #5d6628; --yp: #45525e; --ys: #2f6c68; --yn: #95600a; --yc: #6a7176; --yo: #6c7277; --yv: #2b3034; }
+html[data-kamin="dark"] #kmSet [data-ksyn="акварель"], html[data-kamin="dark"][data-ksyn="акварель"] { --yk: #f0955f; --yd: #f4f6f7; --yf: #d3a3c9; --yt: #b9c17c; --yp: #b3bfc9; --ys: #84c0b9; --yn: #e6b55c; --yc: #828b92; --yo: #818990; --yv: #d6dbde; }
+html[data-kamin="light"] #kmSet [data-ksyn="лёд"], html[data-kamin="light"][data-ksyn="лёд"] { --yk: #1d5f9e; --yd: #0f1c28; --yf: #0d6c80; --yt: #4a4f9a; --yp: #44586a; --ys: #4c6c84; --yn: #3a6ba9; --yc: #68717a; --yo: #69737c; --yv: #22303c; }
+html[data-kamin="dark"] #kmSet [data-ksyn="лёд"], html[data-kamin="dark"][data-ksyn="лёд"] { --yk: #78b4ef; --yd: #f1f7fc; --yf: #6fd0dc; --yt: #a9aef0; --yp: #b3c3d1; --ys: #9cc0d8; --yn: #8fb8f0; --yc: #7f8a94; --yo: #7f8a93; --yv: #d2dde6; }
+html[data-kamin="light"] #kmSet [data-ksyn="лес"], html[data-kamin="light"][data-ksyn="лес"] { --yk: #2c6e40; --yd: #14201a; --yf: #5f6a1a; --yt: #17695f; --yp: #4a5a50; --ys: #7c6420; --yn: #3c752e; --yc: #6b766e; --yo: #69736c; --yv: #26332b; }
+html[data-kamin="dark"] #kmSet [data-ksyn="лес"], html[data-kamin="dark"][data-ksyn="лес"] { --yk: #7cc98f; --yd: #f2f8f4; --yf: #c3cf72; --yt: #74cfbf; --yp: #b5c5bb; --ys: #d8c07a; --yn: #a2d685; --yc: #808c83; --yo: #7f8a84; --yv: #d4dfd8; }
+html[data-kamin="light"] #kmSet [data-ksyn="ягоды"], html[data-kamin="light"][data-ksyn="ягоды"] { --yk: #8e2a62; --yd: #22141e; --yf: #5b489c; --yt: #7c3a86; --yp: #5a4a56; --ys: #9a4658; --yn: #a0356a; --yc: #776c74; --yo: #786e76; --yv: #33262f; }
+html[data-kamin="dark"] #kmSet [data-ksyn="ягоды"], html[data-kamin="dark"][data-ksyn="ягоды"] { --yk: #ee8fc0; --yd: #fcf3f8; --yf: #b9a8f2; --yt: #dca0e6; --yp: #cbbcc7; --ys: #f0a3b0; --yn: #f59ac4; --yc: #938891; --yo: #928790; --yv: #e3d7df; }
+/* the leaves of the nine palettes of before, as the editor shows them here (on a Mac); their colours themselves are in editor/code.css and editor/syntax.css, turned for the light paper by light.js. Checked by kamin_syn.py */
+html[data-kamin="light"] #kmSet [data-ksyn="гравировка"] { --yk: #963926; --yf: #14191c; --ys: #224e40; }
+html[data-kamin="light"] #kmSet [data-ksyn="гравировка+"] { --yk: #006167; --yf: #101a1e; --ys: #5c3c0b; }
+html[data-kamin="light"] #kmSet [data-ksyn="янтарь и лёд"] { --yk: #1b579c; --yf: #10181c; --ys: #644708; }
+html[data-kamin="light"] #kmSet [data-ksyn="сирень"] { --yk: #7a3a98; --yf: #25579c; --ys: #32631b; }
+html[data-kamin="light"] #kmSet [data-ksyn="полярное сияние"] { --yk: #08643c; --yf: #0e2420; --ys: #205991; }
+html[data-kamin="light"] #kmSet [data-ksyn="медь и патина"] { --yk: #5c3c14; --yf: #2c2014; --ys: #0c6258; }
+html[data-kamin="light"] #kmSet [data-ksyn="полночь и роза"] { --yk: #474f9f; --yf: #12162c; --ys: #8c3c56; }
+html[data-kamin="light"] #kmSet [data-ksyn="мох"] { --yk: #436005; --yf: #1c2411; --ys: #6d5406; }
+html[data-kamin="light"] #kmSet [data-ksyn="раскалённый металл"] { --yk: #823600; --yf: #000000; --ys: #001212; }
+html[data-kamin="dark"] #kmSet [data-ksyn="гравировка"] { --yk: #5f9ea3; --yf: #a9bcc7; --ys: #b08a62; }
+html[data-kamin="dark"] #kmSet [data-ksyn="гравировка+"] { --yk: #58b8ad; --yf: #dfe9ec; --ys: #c9a06a; }
+html[data-kamin="dark"] #kmSet [data-ksyn="янтарь и лёд"] { --yk: #6fb6ff; --yf: #f2f6f8; --ys: #ffc46b; }
+html[data-kamin="dark"] #kmSet [data-ksyn="сирень"] { --yk: #cd84ea; --yf: #6cb8ff; --ys: #a3d17f; }
+html[data-kamin="dark"] #kmSet [data-ksyn="полярное сияние"] { --yk: #5fe8ba; --yf: #ecfffa; --ys: #8ccfff; }
+html[data-kamin="dark"] #kmSet [data-ksyn="медь и патина"] { --yk: #58c7b0; --yf: #fff0dc; --ys: #d9a27a; }
+html[data-kamin="dark"] #kmSet [data-ksyn="полночь и роза"] { --yk: #98a4ff; --yf: #ffffff; --ys: #ffaebd; }
+html[data-kamin="dark"] #kmSet [data-ksyn="мох"] { --yk: #a5dc6c; --yf: #fbfde9; --ys: #d6cf86; }
+html[data-kamin="dark"] #kmSet [data-ksyn="раскалённый металл"] { --yk: #ff8a50; --yf: #fff6e6; --ys: #a3c8e2; }
+/* the variables of editor/syntax.css, whose rules colour the words; on the editor and on every window with code, for the sets of the light themes are given to each of them (light.js) */
+html[data-ksyn] :is(#ed, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) { --sx: var(--yv); --sk: var(--yk); --sf: var(--yf); --sd: var(--yd); --sp: var(--yp); --st: var(--yt); --sq: var(--yt); --sv: var(--yp); --ss: var(--ys); --sn: var(--yn); --sc: var(--yc); --so: var(--yo); --sz: var(--yo); --sb0: var(--yo); --sb1: var(--yo); --sb2: var(--yo); }
+html[data-ksyn] :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) .u { color: var(--st); }
+/* the marks of a name (synMark, js/editor/languages.js); «огонь» does not tell them: there a keyword stays one before a colon too. The declared one is the last, over a call and a type */
+html[data-ksyn]:not([data-ksyn="огонь"]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) .prp { color: var(--sp); }
+html[data-ksyn]:not([data-ksyn="огонь"]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) .dcl { color: var(--sd); }
+/* weight, with the fonts of the mock-up alone, and slant */
+html[data-ksyn="тушь"] :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) :is(.k:not(.mb, .mi, .mc, .prp), .c) { font-style: italic; }
+html[data-kpair]:is([data-ksyn="тушь"], [data-ksyn="имена"]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) :is(.f2, .mc) { font-weight: 400; }
+html[data-kpair][data-ksyn]:not([data-ksyn="огонь"]) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) .dcl { font-weight: 500; }
+html[data-kpair][data-ksyn="тушь"]:not(#_) :is(#hl, #pkPrev, #dfCode, #rvCode, #pocket, #stick, #rqAnsBody) .dcl { font-weight: 600; }

@@ -1,6 +1,6 @@
 'use strict';
 // ---- languages: just enough to colour words, strings and comments ----
-let hlDeep = false;                                                                       // a palette from SYN_DEEP on is chosen; written by setSyn (scene/looks.js) only
+let synMarks = false;                                                                      // «камин» is on (synPut, scene/looks.js): paint() tells two more things of a name, for the palettes of css/kamin/syntax.css. Off: the HTML of a line is what it always was
 const KW = {
   js: 'export const let var return if else for while do switch case break continue default function new typeof instanceof import from as async await class extends implements interface type enum namespace declare readonly public private protected static get set of in try catch finally throw yield delete void this super',
   go: 'package import func return if else for range switch case default break continue fallthrough go defer select chan map struct interface type const var goto',
@@ -213,8 +213,20 @@ let shpRaw = '', shpOut = '', shpAt = 0;                                        
 function shHit(c, a, b) { if (c === 'gap') return; if (a > shpAt) shpOut += span('s', shpRaw.slice(shpAt, a)); shpOut += span(c, shpRaw.slice(a, b)); shpAt = b; }
 function shPaint(raw) { shpRaw = raw; shpOut = ''; shpAt = 0; shWalk(raw, shHit); return shpAt < raw.length ? shpOut + span('s', raw.slice(shpAt)) : shpOut; }   // what is not told is s
 const reKey = /\s*:/y;
+// the marks of «камин», one more word in the class of the same span, as the mock-up tells them: ' dcl' a name right after const, let, function, type; ' prp' a name before ":" and a space or the end of the line, also "?:", or before =" and ={ — with
+// its hyphens, aria-label. A word of the language is such a name in the JavaScript family alone: "else:" of Python is none. A Capitalized name stays a type. synDa: where a declared name stands, synPe: the end of a name with hyphens, both in the line that is being painted
+const reDecl = /^(?:const|let|function|type)$/, reProp = /(?:-[\w$]+)*(?=\??:(?:\s|$)|=["{])/y;
+let synDa = -1, synPe = 0;
+function synMark(line, i, e, k, lang) {
+  if (k === 'k' && reDecl.test(line.slice(i, e))) { reSp.lastIndex = e; if (reSp.test(line)) { synDa = reSp.lastIndex; return ''; } }
+  if (i === synDa) { synDa = -1; if (k !== 'k' && k !== 'n') return ' dcl'; }
+  if (i < synPe) return ' prp';
+  if (k === 'x' || k === 'v' || k === 't' || k === 'k' && lang.rx) { reProp.lastIndex = e; if (reProp.test(line)) { synPe = reProp.lastIndex; return ' prp'; } }
+  return '';
+}
 function paint(line, st, lang) {
   if (line.length > 2000) return esc(line);                                                // minified monsters stay plain
+  if (synMarks) { synDa = -1; synPe = 0; }
   let out = '', i = 0, rx = 0, m;                                                          // rx: the end of the regular expression i is in: its words and signs are painted as in the code, but a quote, a // or a /* in it opens nothing
   if (st === 1) { const e = line.indexOf(lang.block[1]); if (e < 0) return span('c', line); out = span('c', line.slice(0, e + lang.block[1].length)); i = e + lang.block[1].length; }
   else if (st === 2) { const r = tplBody(line, 0, lang); out = r[0]; i = r[1]; }
@@ -230,9 +242,9 @@ function paint(line, st, lang) {
     reNum.lastIndex = reWord.lastIndex = reSp.lastIndex = i;
     if ((m = reSp.exec(line))) { out += m[0]; i += m[0].length; continue; }
     if ((m = reNum.exec(line))) { out += span('n', m[0]); i += m[0].length; continue; }
-    if ((m = reWord.exec(line))) { const w = m[0]; out += span((LIT.test(w) ? 'n' : lang.kw.has(w) ? 'k' : /^[A-Z][A-Z0-9_]+$/.test(w) ? 'u' : isCall(line, i + w.length, lang.ts) ? 'f2' : TYPES.test(w) ? 't' : (lang.ts ? reType : reTypeOld).test(w) && !(lang.jsx && jsxTag(line, i)) ? 't2' : i > 0 && line[i - 1] === '.' ? 'v' : 'x') + (lang.mem && i > 0 && line.charCodeAt(i - 1) === 46 ? memberMark(line, i, i + w.length) : ''), w); i += w.length; continue; }
+    if ((m = reWord.exec(line))) { const w = m[0], k = LIT.test(w) ? 'n' : lang.kw.has(w) ? 'k' : /^[A-Z][A-Z0-9_]+$/.test(w) ? 'u' : isCall(line, i + w.length, lang.ts) ? 'f2' : TYPES.test(w) ? 't' : (lang.ts ? reType : reTypeOld).test(w) && !(lang.jsx && jsxTag(line, i)) ? 't2' : i > 0 && line[i - 1] === '.' ? 'v' : 'x'; out += span(k + (lang.mem && i > 0 && line.charCodeAt(i - 1) === 46 ? memberMark(line, i, i + w.length) : '') + (synMarks ? synMark(line, i, i + w.length, k, lang) : ''), w); i += w.length; continue; }
     if (st === 5 && ch === '}') st = 0;                                                     // the section "scripts" ends here, the rest of the line is outside it
-    out += span(ch === ':' || (ch === '.' && (line[i + 1] === '.' || line[i - 1] === '.' || (line[i + 1] >= '0' && line[i + 1] <= '9'))) || ((ch === '.' || ch === ',') && !lang.code) ? 'p' : ch === ';' || ch === ',' || ch === '.' || '()[]{}'.includes(ch) ? 'o br' : 'o', ch); i++;   // operators and brackets are drawn larger, in a language with keywords also commas and the dot of a.b; a colon, the dots of "..." and the dot of ".5" stay small, as do dots and commas in prose, markup and data
+    out += span(ch === ':' || (ch === '.' && (line[i + 1] === '.' || line[i - 1] === '.' || (line[i + 1] >= '0' && line[i + 1] <= '9'))) || ((ch === '.' || ch === ',') && !lang.code) ? 'p' : ch === ';' || ch === ',' || ch === '.' || '()[]{}'.includes(ch) ? 'o br' : synMarks && i < synPe ? 'o prp' : 'o', ch); i++;   // operators and brackets are drawn larger, in a language with keywords also commas and the dot of a.b; a colon, the dots of "..." and the dot of ".5" stay small, as do dots and commas in prose, markup and data
   }
   return out;
 }
