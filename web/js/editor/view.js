@@ -199,6 +199,7 @@ function draw() {
   }
   hlPut(rows); hlTop = a; hlN = N; hl.style.transform = `translateY(${a * LH}px)`; numsPut(a, b, rowOf(ln)); stickPaint(top, v);
   posEl.textContent = cur ? `стр ${ln + 1} · кол ${col + 1}` : '';
+  $('tag').dataset.pos = posEl.textContent;                                                 // «камин» keeps its place left of the state (css/kamin/fly.css)
   for (const f of drawAfter) f();                                                           // what follows the painted lines: the minimap (scene/minimap.js)
 }
 let pkHook = null, pkPad = 0;                                                              // the search over the code (tools/find-over.js): the lines with a place found, the others dim; the room it takes over the first line

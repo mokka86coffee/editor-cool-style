@@ -57,9 +57,11 @@ html[data-kamin] .hero.term-on #kmGrip { display: block; }
 @media (min-width: 861px) {
   html[data-kamin] :is(.gitmark, #sideStar) { display: none; }
   /* the state: one line in the lower right corner, left of the line and the column. The name and the folder are in the heading; the folder and the counters of a changed file under the mouse come after the state */
-  html[data-kamin]:not(.edfull) #tag { position: fixed; z-index: 5; left: auto !important; top: auto !important; right: calc(clamp(16px, 3vw, 48px) + 150px); bottom: 12px; max-width: min(420px, 30vw) !important; transform: none; display: flex; align-items: baseline; gap: 12px; }
+  html[data-kamin]:not(.edfull) #tag { position: fixed; z-index: 5; left: auto !important; top: auto !important; right: clamp(16px, 3vw, 48px); bottom: 12px; max-width: calc(min(420px, 30vw) + 180px) !important; transform: none; display: flex; align-items: baseline; gap: 12px; }
   html[data-kamin]:not(.edfull) #tag > * { margin: 0; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   html[data-kamin]:not(.edfull) #tag :is(.m, .c:not(.of)) { display: none; }
+  /* the room of «стр · кол» (#pos, at the very corner) is held by an unseen copy of its words (data-pos, view.js): the gap to it does not depend on their length, and nothing is measured. No narrower than «стр 1 · кол 1», so with no file the state stays where it was */
+  html[data-kamin]:not(.edfull) #tag::after { content: attr(data-pos); flex: none; min-width: 120.25px; height: 0; overflow: hidden; margin-left: 17.75px; visibility: hidden; font: 500 10px/14px var(--caps); letter-spacing: .42em; text-transform: uppercase; white-space: nowrap; }
   /* the row under the code begins at its edge; the coins in the lower right corner. So it is where the gauges do not stand for them (gauge.css): in a window lower than 560 */
   html[data-kamin] :is(#strip, #wPop) { left: max(440px, 35.6%); }
   html[data-kamin] #wPop { bottom: 40px; }
