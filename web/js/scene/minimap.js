@@ -17,7 +17,7 @@ function mapColours() {                                                         
   const cs = getComputedStyle(mapEl), g = n => cs.getPropertyValue(n).trim();
   // light themes give the marks colours of their own and a dark outline, `--mka`, `--mkc`, `--mkd`, `--mko` (css/scene/minimap.css, D501)
   const own = g('--mkd') ? { add: `rgb(${g('--mka')})`, chg: `rgb(${g('--mkc')})`, del: `rgb(${g('--mkd')})`, rim: `rgb(${g('--mko')})` } : mapMarkColours();
-  mmap.col = Object.assign({ hot: g('--hot') || g('--teal'), dot: g('--mute') || g('--ink'), hit: '#fff' }, own);
+  mmap.col = Object.assign({ hot: g('--hot') || g('--teal'), dot: g('--mute') || g('--ink'), hit: SC().light && !edInv() ? '#1d2022' : '#fff' }, own);
 }
 function mapMarkColours() {                     // the colours of the gutter's marks (css/editor/marks.css): green bar added, amber bar changed, red tick deletion
   const hl = $('hl'), probe = (cls, el, pseudo, def) => { const l = document.createElement('span'); l.className = cls; l.style.visibility = 'hidden';

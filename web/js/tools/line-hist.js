@@ -56,7 +56,7 @@ function lhSleep() { wakeRun(); coinRun(); rnSpinRun(); rpTell(); rdWake(); kick
 const lhSmokeOn = () => typeof lhSmoke === 'object', lhState = () => ({ i: lhs.i, n: lhs.n, boxes: lhs.box });
 function lhShowAll(t) {
   if (typeof dgOff === 'function') dgOff(); cmpClose(); if (!$('pal').hidden) palette(false); rvClose(); dfClose();
-  const el = $('lh'), syn = document.documentElement.dataset.syn; clearTimeout(lhs.tHide);
+  const el = $('lh'), syn = synI; clearTimeout(lhs.tHide);
   if (syn) el.dataset.syn = syn; else delete el.dataset.syn;                                  // its own mark of the palette: the dark set of colours on a light theme too (syntax.css)
   lhOn = true; el.hidden = false; el.focus({ preventScroll: true }); getSelection().removeAllRanges(); document.documentElement.classList.add('lh-open'); lhSleep();
   $('lhRows').innerHTML = lhs.L.map((c, k) => { const d = new Date(c.t * 1000); return `<div data-k="${k}"><small>${d.getDate()} ${LH_MON3[d.getMonth()]}</small>${esc(c.msg)}</div>`; }).join('');

@@ -55,6 +55,36 @@ with browser() as br:
     r = ev(pg, f"(setTheme(8), boltF = .5, hl.style.filter = 'brightness(1.1)', {ON(D)}, [hl.style.filter, boltF])")       # in one go: no frame of the storm in between
     check('out of the storm in the middle of a strike: the code has no light of it left', r == ['', 0], r)
 
+    # ---- the colours of the code: those of the mock-up, with no filter over the field ----
+    ALL = "'#hl #stick #pkPrev #dfCode #rvCode #pocket #rqAnsBody'.split(' ')"
+    COL = "(() => { const c = ['x', 'k', 's', 'n', 'c', 'o', 'p', 'f2', 't', 't2', 'v', 'o br'], bad = {}, out = {}; for (const w of " + ALL + ".map(s => document.querySelector(s)).filter(Boolean)) { const r = {}; for (const k of c) { const e = document.createElement('span'); e.className = k; e.textContent = 'x'; w.appendChild(e); const g = getComputedStyle(e), b = getComputedStyle(w); r[k] = [g.color, g.transform, g.fontWeight === b.fontWeight, g.letterSpacing === b.letterSpacing, g.fontStyle].join(' '); e.remove(); } out[w.id] = r; } return out; })()"
+    FIRE = {L: ('rgb(29, 32, 34)', 'rgb(184, 68, 0)', 'rgb(115, 121, 126)', 'rgb(136, 141, 145)', 'rgb(255, 106, 0)'), D: ('rgb(228, 230, 232)', 'rgb(255, 145, 71)', 'rgb(150, 156, 161)', 'rgb(123, 129, 134)', 'rgb(255, 122, 26)')}
+    # the strongest contrast of a piece of the screen: its commonest colour against the farthest one
+    SEEN = """async b => { const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + b)).blob()), c = new OffscreenCanvas(i.width, i.height), x = c.getContext('2d'); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, i.width, i.height).data, n = {};
+      for (let k = 0; k < d.length; k += 4) { const q = [d[k] >> 2, d[k + 1] >> 2, d[k + 2] >> 2].join(); n[q] = (n[q] || 0) + 1; } const Y = c => { const f = v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+      const g = Y(Object.entries(n).sort((a, b) => b[1] - a[1])[0][0].split(',').map(v => v * 4 + 2)); let m = 1; for (let k = 0; k < d.length; k += 4) { const y = Y([d[k], d[k + 1], d[k + 2]]); m = Math.max(m, (Math.max(y, g) + .05) / (Math.min(y, g) + .05)); } return +m.toFixed(2); }"""
+    import base64
+    def clear(sel):
+        r = ev(pg, f"(e => {{ if (!e) return null; const r = e.getBoundingClientRect(); return {{ x: r.left, y: r.top, width: Math.min(r.width, innerWidth - r.left), height: Math.min(r.height, innerHeight - r.top) }}; }})(document.querySelector({sel!r}))")
+        return pg.evaluate(SEEN, base64.b64encode(pg.screenshot(clip=r)).decode()) if r and r['width'] > 1 and r['height'] > 1 else 0
+    was_syn = ev(pg, 'synI'); ev(pg, 'setSyn(2)'); con = {}
+    for n in (L, D):
+        ev(pg, ON(n)); time.sleep(.7); x, k, s, c, car = FIRE[n]; got = ev(pg, COL)
+        check(f'«{n}»: no filter over the code', ev(pg, "getComputedStyle($('ed')).filter") == 'none')
+        want = {q: {'k': k, 's': s, 'n': s, 'c': c}.get(q, x) + ' none true true normal' for q in got['hl']}; bad = {w: {q: v for q, v in r.items() if v != want[q]} for w, r in got.items() if r != want}
+        check(f'the words in the field and in {len(got) - 1} windows: the colours of the mock-up, one weight, upright, not grown', not bad, bad)
+        r = ev(pg, "[getComputedStyle(ta).caretColor, getComputedStyle(ta, '::selection').backgroundColor, getComputedStyle(hl).textShadow, getComputedStyle($('kmHead').firstChild).color]"); check('the caret, the selection, no engraving, the name of the file', r == [car, 'rgba(255, 122, 26, 0.22)', 'none', x], r)
+        r = ev(pg, "(() => { $('synBtn').click(); return [document.documentElement.dataset.syn || '', document.documentElement.classList.contains('syn-deep'), synI, localStorage.getItem('beacon-syn'), $('synBtn').textContent]; })()"); check('the button of the palette changes nothing', r[:4] == ['', False, 2, '2'] and r[4].endswith('огонь'), r)
+        ev(pg, "void (document.documentElement.dataset.t = 1, ta.focus(), gotoLine(40), stick.hidden = false, stickKey = '~', stick.innerHTML = '<span class=\"sl\"><u>1</u><span class=\"x\">header</span></span>')"); time.sleep(.4); a = {'the pinned headers': clear('#stick .sl'), 'the code': clear('#hl')}
+        ev(pg, "void (ta.setSelectionRange(starts[41], starts[41]), draw())"); pg.keyboard.type('expor', delay=40); a['the completion'] = clear('#cmp') if waits(pg, "$('cmp') && !$('cmp').hidden", 'the completion', 4) else 0; pg.keyboard.press('Escape'); ev(pg, "void (ta.value = cur.saved, ta.dispatchEvent(new Event('input', { bubbles: true })))")
+        ev(pg, "(() => { cur.dg = { text: ta.value, mtime: 0, ts: [{ line: 43, col: 3, endLine: 43, endCol: 9, sev: 'error', code: '1', msg: 'wrong' }], lint: [], edit: -1, at: 0, by: null }; dgIndex(cur.dg); draw(); })()"); time.sleep(.3); a['the ring of the errors'] = clear('#dgDot'); ev(pg, 'void (cur.dg = null, draw())')
+        key(pg, 'Meta+f', .5); pg.keyboard.type('v5', delay=40); time.sleep(.8); a['the search over the code'] = clear('#hl'); ev(pg, "void (!$('peek').hidden && peekClose())"); time.sleep(.5); con[n] = a
+    low = {w: (con[L][w], con[D][w]) for w in con[D] if not con[L][w] or con[L][w] < min(4.5, con[D][w])}; print('   contrast', con); check('the windows of the field read on the light one as on the dark one', not low, low)
+    r = ev(pg, "(setTheme(0), [document.documentElement.dataset.syn, $('synBtn').textContent])"); check('an old theme has the chosen palette again', r == ['2', 'синтаксис 3/9 · янтарь и лёд'], r)
+    ev(pg, f"(setSyn(4), {ON(D)})"); r = ev(pg, "(() => { const e = $('lh'), s = e.dataset.syn, q = k => { const i = document.createElement('i'); i.className = k; e.appendChild(i); const c = getComputedStyle(i).color; i.remove(); return c; }; e.dataset.syn = 4; const a = ['k', 's', 'x'].map(q); delete e.dataset.syn; const b = ['k', 's', 'x'].map(q); if (s) e.dataset.syn = s; return [a, b]; })()")
+    check('the history of the lines keeps the palettes of its own', r == [['rgb(95, 232, 186)', 'rgb(140, 207, 255)', 'rgb(176, 196, 201)'], ['rgb(95, 158, 163)', 'rgb(176, 138, 98)', 'rgb(143, 166, 179)']], r)
+    ev(pg, f"(setSyn({was_syn}), delete document.documentElement.dataset.t, ta.blur(), edBody.scrollTop = 0, draw())"); time.sleep(.2)
+
     # ---- the sparks go by frames of their own, and end ----
     ev(pg, "void (fx.pend.n = 4, fxWant())"); time.sleep(.1); live = ev(pg, 'fx.raf || !fx.live'); ok = waits(pg, '!fx.live && !fx.raf', 'the sparks to end', 6); check('sparks live and die without the scene', bool(live) and ok)
 

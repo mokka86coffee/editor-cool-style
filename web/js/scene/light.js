@@ -52,11 +52,12 @@ const LIGHTS = {
     css: {
       paper: '#e1e2e5', veil: '240,240,242', 'veil-far': '224,225,228',
       card: '250,250,251', line: '58,64,72', note: '#565b5f', old: '#1c7a70',
-      full: '#101113', pin: '#18191b', 'pin-on': '#222326', rule: '255,147,79',
-      num: '184,188,192', strip: '#b0b4b8', term: '#8e9296', cmd: '#c6c9cc',
+      full: '#e8e9ec', pin: '#dddfe1', 'pin-on': '#d0d2d5', rule: '184,68,0',             // of the screen, unlike in the other rows: the field of the code is not inverted here (kamin.css)
+      num: '29,32,34', strip: '#b0b4b8', term: '#8e9296', cmd: '#c6c9cc',
     },
   },
 };
+const edInv = () => !!SC().light && !SC().kamin;                                           // the field of the code is under the filter of own.css: what a script draws there is drawn in the colours before the inversion
 let LT = null;                                                                             // the row of the light scene that is on, or was the last
 const LT_PROP = /^(--|color$|background|border|outline|box-shadow$|text-shadow$|fill$|stroke$|caret-color$|scrollbar-color$|text-decoration)/;
 const LT_SYN = /^--s([xkfdptqvsnczo]|b\d)$/;                                               // the palette of the code (syntax.css)

@@ -32,12 +32,16 @@ $('fontBtn').addEventListener('click', e => setFont(fi + (e.shiftKey ? -1 : 1)))
 const SYN = ['гравировка', 'гравировка+', 'янтарь и лёд', 'сирень', 'полярное сияние', 'медь и патина', 'полночь и роза', 'мох', 'раскалённый металл'], SYN_DEEP = 3, SIZES = [1, 1.2, 1.4];
 let synI = 0, szI = 0; try { synI = slot(localStorage.getItem('beacon-syn'), SYN.length); szI = clampIx(localStorage.getItem('beacon-size'), SIZES.length); } catch (e) {}
 function setSyn(i) {
-  synI = wrap(i, SYN.length); if (synI) document.documentElement.dataset.syn = synI; else delete document.documentElement.dataset.syn;
-  hlDeep = synI >= SYN_DEEP; document.documentElement.classList.toggle('syn-deep', hlDeep);
-  $('synBtn').innerHTML = `синтаксис ${synI + 1}/${SYN.length} · <b>${SYN[synI]}</b>`; lsSet('beacon-syn', synI);
+  synI = wrap(i, SYN.length); synPut(); lsSet('beacon-syn', synI);
+}
+// the chosen palette on the page; also at a change of the theme (setTheme): «камин» has its own colours of the code, «огонь» (kamin.css), and the choice only waits there
+function synPut() {
+  const kam = !!SC().kamin, n = kam ? 0 : synI, root = document.documentElement; if (n) root.dataset.syn = n; else delete root.dataset.syn;
+  hlDeep = n >= SYN_DEEP; root.classList.toggle('syn-deep', hlDeep);
+  $('synBtn').innerHTML = kam ? 'синтаксис · <b>огонь</b>' : `синтаксис ${synI + 1}/${SYN.length} · <b>${SYN[synI]}</b>`;
 }
 function setSize(i, quiet) {
   szI = clampIx(i, SIZES.length); $('ed').style.setProperty('--cz', SIZES[szI]); $('szDn').disabled = szI === 0; $('szUp').disabled = szI === SIZES.length - 1;
   lsSet('beacon-size', szI); if (!quiet) relayout();
 }
-$('synBtn').addEventListener('click', e => setSyn(synI + (e.shiftKey ? -1 : 1))); $('szDn').addEventListener('click', () => setSize(szI - 1)); $('szUp').addEventListener('click', () => setSize(szI + 1));
+$('synBtn').addEventListener('click', e => SC().kamin || setSyn(synI + (e.shiftKey ? -1 : 1))); $('szDn').addEventListener('click', () => setSize(szI - 1)); $('szUp').addEventListener('click', () => setSize(szI + 1));

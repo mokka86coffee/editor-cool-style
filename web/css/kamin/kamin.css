@@ -6,7 +6,8 @@ html[data-kamin="dark"] .hero { background: #101113; }
 /* the light one: the filter that inverts the menu (own.css) goes from #side to its children, all but the tabs, which have colours of their own. Inside the filters with the brightness of 1.3 the accent is this much darker, so that #b84400 comes out */
 html[data-kamin="light"] .hero > #side { filter: none; }
 html[data-kamin="light"] #side > :is(button, .srow, #sideStar) { filter: brightness(1.3) invert(1) hue-rotate(180deg); --hot: #cb713d; }
-html[data-kamin="light"] .hero > :is(#ed, #term) { --hot: #cb713d; }
+html[data-kamin="light"] .hero > #term { --hot: #cb713d; }
+html[data-kamin="light"] .hero > #ed { filter: none; -webkit-font-smoothing: antialiased; }   /* not inverted: its rules have light twins, as those of a window (scenes.js) */
 /* ---------- the paper (js/kamin/paper.js), from the bottom: two grounds, the discs, the rib, the strand ---------- */
 html[data-kamin] #km { display: block; position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 html[data-kamin] #km > i { position: absolute; inset: 0; }
@@ -23,8 +24,8 @@ html[data-kamin] #kmFire canvas { inset: 0 auto auto 0; height: 150px; }   /* it
 html[data-kamin] :is(#kmFire, #kmFire canvas) { transition: transform .7s cubic-bezier(.16,1,.3,1); }
 @media (prefers-reduced-motion: reduce) { html[data-kamin] #kmL, html[data-kamin] #kmRib path, html[data-kamin] :is(#kmFire, #kmFire canvas) { animation: none; transition: none; } }
 /* ---------- the field of the code and the heading (js/kamin/head.js). --kmdy: how much lower the field stands, its bottom stays. Over the whole window and in a narrow one the field is as in the other themes ---------- */
-html[data-kamin] #ed { --kmdy: 0px; --kmpin: #25282b; }   /* --kmpin: the paper under the code, for the plates that cover it; the light one is before the inversion */
-html[data-kamin="light"] #ed { --kmpin: #0c0d0e; }
+html[data-kamin] #ed { --kmdy: 0px; --kmpin: #25282b; }   /* --kmpin: the paper under the code, for the plates that cover it */
+html[data-kamin="light"] #ed { --kmpin: #edeef0; }
 html[data-kamin].km-nar #ed { --kmdy: 52px; }   /* the row of the tabs is over the heading */
 html[data-kamin] #ed.pk-over { --kmdy: 75px; }
 @media (min-width: 861px) {
@@ -32,13 +33,32 @@ html[data-kamin] #ed.pk-over { --kmdy: 75px; }
   html[data-kamin]:not(.edfull) .ed-body { max-height: calc(var(--edh, 45vh) - 21px - var(--kmdy)); --edfade: 100%; }
   html[data-kamin]:not(.edfull) #ed:not(.pk-over) .ed-body { -webkit-mask-image: linear-gradient(transparent, #000 34px, #000 calc(100% - 55px), transparent); mask-image: linear-gradient(transparent, #000 34px, #000 calc(100% - 55px), transparent); }
 }
-/* the two colours of the light one are before the inversion: #1e2023 and #888d91 on the screen */
 html[data-kamin] #kmHead { box-sizing: border-box; padding: 34px 0 0 16px; max-width: min(100%, 16px + var(--kmhw, 100%)); overflow: hidden; pointer-events: none; user-select: none; -webkit-user-select: none; text-shadow: none; -webkit-text-stroke: 0; -webkit-font-smoothing: antialiased; }
 html[data-kamin] #kmHead > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "Avenir Next", Manrope, system-ui, sans-serif; }
 html[data-kamin] #kmHead b { font-size: 26px; line-height: 34px; font-weight: 300; letter-spacing: -.01em; color: #e4e6e8; }
 html[data-kamin] #kmHead span { margin-top: 2px; font-size: 12px; line-height: 21px; font-weight: 400; letter-spacing: 0; color: #7b8186; }
-html[data-kamin="light"] #kmHead b { color: #aaacae; }
-html[data-kamin="light"] #kmHead span { color: #55595c; }
+html[data-kamin="light"] #kmHead b { color: #1d2022; }
+html[data-kamin="light"] #kmHead span { color: #888d91; }
+/* ---------- the colours of the code, as they are on the screen. A palette is a block of the variables of syntax.css, here «огонь»: a keyword, what is quoted or counted, a comment, all the rest is plain text. --kmcar: the caret.
+   The same words have the same colours in the windows with code; the history of the lines keeps its own (line-hist.css) ---------- */
+html[data-kamin="dark"] :is(#ed, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) { --sx: #e4e6e8; --sk: #ff9147; --ss: #969ca1; --sn: #969ca1; --sc: #7b8186; --kmcar: #ff7a1a; }
+html[data-kamin="light"] :is(#ed, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) { --sx: #1d2022; --sk: #b84400; --ss: #73797e; --sn: #73797e; --sc: #888d91; --kmcar: #ff6a00; }
+html[data-kamin] :is(#ed, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) { --sf: var(--sx); --sd: var(--sx); --sp: var(--sx); --st: var(--sx); --sq: var(--sx); --sv: var(--sx); --so: var(--sx); --sz: var(--sx); --sb0: var(--sx); --sb1: var(--sx); --sb2: var(--sx); }
+html[data-kamin] :is(#hl, #stick) { text-shadow: none; -webkit-text-stroke: 0; }
+html[data-kamin="light"][data-light-mac] :is(#dfCode, #rvCode, #pkPrev, #pkList .x, #pocket pre) { -webkit-font-smoothing: antialiased; text-shadow: none; -webkit-text-stroke: 0; }
+html[data-kamin] :is(#hl, #stick, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) .o { transform: none; font-weight: inherit; text-shadow: inherit; }
+html[data-kamin] :is(#hl, #stick, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) .c { font-style: normal; }
+html[data-kamin] :is(.f2, .p, .o.br) { font-weight: inherit; letter-spacing: inherit; }   /* both: --code-bls makes up for the width of the heavier face */
+html[data-kamin] #ta { caret-color: var(--kmcar); } html[data-kamin] #ta::selection { background: rgba(255,122,26,.22); }
+html[data-kamin] #hl .l.cur::after, html[data-kamin] #hl .l.cur i { display: none; }   /* no line and no dot at the row of the caret */
+/* the palette is taken off the page (synPut, looks.js), not off the history of the lines: what hung there on the marks of the page */
+html[data-kamin] #lh[data-syn]:not([data-syn="1"], [data-syn="2"]) .p { color: var(--so); } html[data-kamin] #lh[data-syn]:not([data-syn="1"], [data-syn="2"]) .k, html[data-kamin] #lh[data-syn="2"] :is(.t, .t2) { font-style: italic; }
+/* the light one: what is written in own.css and minimap.css before the inversion, and the picture of the ring of the errors, drawn for the dark */
+html[data-kamin="light"] #stick .sl:last-child { box-shadow: 0 6px 10px -8px rgba(58,64,72,.35), inset 0 -1px 0 rgba(var(--lt-rule),.3); }
+html[data-kamin="light"].edfull #stick .sl, html[data-kamin="light"].edfull #stick::before { background: var(--lt-pin); -webkit-backdrop-filter: none; backdrop-filter: none; } html[data-kamin="light"].edfull #stick .sl:hover { background: var(--lt-pin-on); }
+html[data-kamin="light"] #nums :is(.m5, .mf) { color: rgba(var(--lt-num),calc(.68 + var(--n) * .22)); } html[data-kamin="light"] #nums .m10 { color: rgba(var(--lt-num),calc(.75 + var(--n) * .25)); }   /* an opacity that is counted: light.js does not turn such a colour */
+html[data-kamin="light"] #map { --mka: 101, 205, 140; --mkc: 231, 147, 62; --mkd: 255, 106, 93; --mko: 16, 23, 29; }
+html[data-kamin="light"]:not(.dg-show) #dgDot:not(.ok, :hover) { opacity: .75; } html[data-kamin="light"] #dgDot i { filter: brightness(1.3) invert(1) hue-rotate(180deg); }
 /* ---------- the open files (kmRow, js/kamin/head.js): a capsule is a slot in the sheet with fire in it (the background), shut by two flaps (::before, ::after) that meet in the middle;
    the flaps draw together by --q: a little at rest, more under the mouse, most for the file on the screen. The colours are those of the screen: the row is not inverted ---------- */
 html[data-kamin] { --kmf: linear-gradient(#be4701, #c15409), linear-gradient(#fa5b08, #fb9126); --kml: linear-gradient(270deg, #404449, #42464b); --kmr: linear-gradient(90deg, #3e4247, #363a3e 34%, #1e2024); --kme: rgba(255,255,255,.09); --kmg: rgba(255,255,255,.25);

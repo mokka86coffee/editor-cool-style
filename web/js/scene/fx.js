@@ -78,14 +78,14 @@ ta.addEventListener('input', e => {
 });
 function fxSaved() { if (fxOn() && fxFrames() && !fx.wave && !fx.pend.wave) { fx.pend.wave = true; fxWant(); } }   // docs.js after a save: one wave at a time
 // the accent of the sparks and the wave. In a light scene #ed is brightened by 1.3 and inverted (own.css): this much darker it comes out as the accent, not brown
-function fxAcc() { const c = fxRGB(fxCss('--hot')); return SC().light ? c.split(',').map(v => Math.round(v / 1.3)).join() : c; }
+function fxAcc() { if (SC().light && !edInv()) return LT.acc.join(); const c = fxRGB(fxCss('--hot')); return edInv() ? c.split(',').map(v => Math.round(v / 1.3)).join() : c; }
 function fxSpawn() {
   const p = fx.pend, P = fx.P; fxCanvas(); const at = fxCaret();
   fx.at = at;                                                                                 // where the last ones started (read by the test)
   if (at) {
-    const [x, y] = at, A = fxAcc(), D = fxRGB(fxCss('--ink') || '#aac3cd');
+    const [x, y] = at, A = fxAcc(), ink = SC().light && !edInv() && fxRGB(getComputedStyle(hl).color), D = ink || fxRGB(fxCss('--ink') || '#aac3cd');   // ink: on paper without the filter, in place of white
     for (let i = 0; i < p.n && P.length < FX_CAP; i++, fx.sparks++)
-      P.push({ x: x + (Math.random() - .5) * 3, y: y - 4, vx: 14 + Math.random() * 70, vy: -(22 + Math.random() * 82), life: 0, max: .4 + Math.random() * .5, r: .9 + Math.random() * 1.1, c: Math.random() < .25 ? '255,255,255' : A, a: 1 });
+      P.push({ x: x + (Math.random() - .5) * 3, y: y - 4, vx: 14 + Math.random() * 70, vy: -(22 + Math.random() * 82), life: 0, max: .4 + Math.random() * .5, r: .9 + Math.random() * 1.1, c: Math.random() < .25 ? ink || '255,255,255' : A, a: 1 });
     for (let i = 0; i < p.dust && P.length < FX_CAP; i++, fx.dusts++)
       P.push({ x, y, vx: (Math.random() - .5) * 26, vy: 18 + Math.random() * 40, life: 0, max: .5 + Math.random() * .4, r: 1, c: D, a: .4 });
     if (p.puff) { fx.puffs++; for (let i = 0; i < 14 && P.length < FX_CAP; i++) { const an = Math.random() * 6.283, sp = 20 + Math.random() * 60; P.push({ x, y, vx: Math.cos(an) * sp, vy: Math.sin(an) * sp, life: 0, max: .5 + Math.random() * .3, r: 1.1, c: A, a: .55 }); } }
@@ -175,7 +175,7 @@ function fxLeave() {
       }
     }
   }
-  fx.away = { ch, t: 0, back: -1, font: `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, empty: false, hot: fxRGB(fxCss('--hot')) };
+  fx.away = { ch, t: 0, back: -1, font: `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, empty: false, hot: SC().light && !edInv() ? fxAcc() : fxRGB(fxCss('--hot')) };
   fx.leaves++; $('ed').classList.add('fx-away');
   fx.wh = e => { fxEat(e); fxWake(); }; addEventListener('wheel', fx.wh, { capture: true, passive: false });   // the wheel is held only while the screensaver is on
   fx.watch = setInterval(() => { if (fx.away && !fxFrames()) fxGone(); }, 250);           // the git window, the scene switched off: no frame will come
