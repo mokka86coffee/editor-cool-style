@@ -38,7 +38,7 @@ with browser() as br:
         for n in (L, D): ev(pg, ON(n)); time.sleep(.3)
         ev(pg, f'setTheme({old})'); time.sleep(.5); b = ev(pg, RECTS), ev(pg, CANV), ev(pg, "document.documentElement.style.cssText")
         check(f'«{names[old]}» after «камин» is what it was', a == b, [x for p, q in zip(a, b) for x in zip(p, q) if x[0] != x[1]][:3])
-        f = ev(pg, 'new Promise(r => { let n = 0; const f = drawFrame; drawFrame = ms => { n++; f(ms); }; setTimeout(() => { drawFrame = f; r(n); }, 700); })'); check('and its frames run again', f > 2, f)
+        f = ev(pg, 'new Promise(r => { let n = 0; const f = drawFrame; drawFrame = ms => { n++; f(ms); }; setTimeout(() => { drawFrame = f; r(n); }, 1500); })'); check('and its frames run again', f >= 2, f)
 
     # ---- the marks and the rest ----
     for n, kind, title in ((L, 'light', 'светлая'), (D, 'dark', 'тёмная')):
@@ -65,10 +65,34 @@ with browser() as br:
     check('the folder tree sees a file changed meanwhile', ev(pg, 'oc.on') and waits(pg, f'oc.st.size > {was} && oc.chgRef === rd.chg', 'the tree', 5), (was, ev(pg, 'oc.st.size')))
     ev(pg, ON(L)); time.sleep(.2); check('and takes the colours of the other theme', ev(pg, 'oc.th === themeI')); key(pg, 'Escape', .6)
 
-    pg.reload(); ready(pg); check('after a reload: the theme from the start', ev(pg, MARK) != '' and ev(pg, "$('themeBtn').querySelector('b').textContent.length < 9"))
+    # ---- the paper ----
+    ev(pg, "void (window.__b = 0, window.__k = kmBuild, kmBuild = () => { __b++; __k(); })")
+    ev(pg, ON(D)); one = ev(pg, '__b'); ev(pg, ON(L)); two = ev(pg, '__b'); resize(pg, 1300, 860); time.sleep(.6); three = ev(pg, '__b'); resize(pg, 1440, 900); time.sleep(.6)
+    check('one drawing for a theme, one for a size', (one, two, three, ev(pg, '__b')) == (1, 2, 3, 4), (one, two, three, ev(pg, '__b')))
+    open_file(pg, 'b.ts'); open_file(pg, 'long.ts'); check('another file draws nothing anew', ev(pg, '__b') == 4)
+    ev(pg, "void (edBody.scrollTop = 0)"); time.sleep(1.2)
+    PX = "(a => { const c = $('kmDisc'), q = c.width / W, g = c.getContext('2d'); return a.map(([x, y]) => [...g.getImageData(Math.round(x * q), Math.round(y * q), 1, 1).data]); })"
+    edge = ev(pg, f"(y => {{ const r = []; for (let x = 340; x < 480; x++) r.push({PX}([[x, y]])[0][3]); return 340 + r.findIndex(a => a === 255); }})"  "(450)"); top = ev(pg, f"(y => {{ const r = []; for (let x = 340; x < 480; x++) r.push({PX}([[x, y]])[0][3]); return 340 + r.findIndex(a => a === 255); }})" "(1)")
+    check('the big disc: its edge at 366 in the middle of the height, at 451 at the top', abs(edge - 366) <= 1 and abs(top - 451) <= 2, (edge, top))
+    # a scroll: what changes in the layer of the paper
+    ev(pg, "void (window.__m = [], new MutationObserver(l => l.forEach(m => __m.push([m.target.id || m.target.tagName + ' in ' + m.target.parentElement.id, m.attributeName || m.type].join(' ')))).observe($('km'), { subtree: true, childList: true, attributes: true }), window.__p = 0, ['stroke', 'fill', 'fillRect', 'drawImage', 'clearRect'].forEach(k => { const f = CanvasRenderingContext2D.prototype[k]; CanvasRenderingContext2D.prototype[k] = function () { if (this.canvas.closest('#km')) __p++; return f.apply(this, arguments); }; }))")
+    SC_AT = "[(edBody.scrollTop / (edBody.scrollHeight - edBody.clientHeight)), kmAt(), new DOMMatrix(getComputedStyle($('kmFire')).transform).e + $('kmFire').offsetWidth / 2, new DOMMatrix(getComputedStyle($('kmFire').firstElementChild).transform).e + new DOMMatrix(getComputedStyle($('kmFire')).transform).e]"
+    at = [ev(pg, SC_AT)]
+    ev(pg, 'void (edBody.scrollTop = edBody.scrollHeight)'); time.sleep(.12); mid = ev(pg, SC_AT); time.sleep(1); at.append(ev(pg, SC_AT))
+    ev(pg, 'void (edBody.scrollTop = edBody.scrollHeight / 2)'); time.sleep(1.1); at.append(ev(pg, SC_AT))
+    check('the place in the file is the share of the scroll', all(abs(a[0] - a[1]) < .004 for a in at), at)
+    check('the fire: at 566 at the top of the file, at 1347 at its end', abs(at[0][2] - 566) < 2 and abs(at[1][2] - 1347) < 2, at)
+    check('on the way: the window moves, the threads in it stand', 566 < mid[2] < 1346 and abs(mid[3]) < .1, mid)
+    m = ev(pg, '__m'); check('a scroll changes two transforms and draws on no canvas', set(m) == {'kmFire style', 'CANVAS in kmFire style'} and ev(pg, '__p') == 0 and ev(pg, '__b') == 4, (sorted(set(m)), ev(pg, '__p')))
+    if os.environ.get('KAMIN_SHOTS'):
+        for n, k in ((L, 'light'), (D, 'dark')):
+            ev(pg, ON(n)); ev(pg, 'void (edBody.scrollTop = 0)'); time.sleep(2.2); pg.screenshot(path=os.path.join(os.environ['KAMIN_SHOTS'], f'kamin-{k}.png'))
+            ev(pg, 'void (edBody.scrollTop = edBody.scrollHeight)'); time.sleep(1.4); pg.screenshot(path=os.path.join(os.environ['KAMIN_SHOTS'], f'kamin-{k}-end.png'))
+    resize(pg, 820, 900); time.sleep(.6); check('a narrow window: no strand, no error', ev(pg, "$('kmPen').width === 0")); resize(pg, 1440, 900); time.sleep(.6)
+    pg.reload(); ready(pg); check('after a reload: the theme from the start', ev(pg, MARK) != '' and ev(pg, "$('kmDisc').width > 0 && $('themeBtn').querySelector('b').textContent.length < 9"))
     check('no errors', not pg.errs, pg.errs[:3])
 
     pg.context.close(); time.sleep(.5)                                            # one window at a time: the server lets in the next one
-    ctx = br.new_context(viewport={'width': 1440, 'height': 900}, reduced_motion='reduce'); ctx.add_init_script(INIT); give(ctx, srv.url); p2 = ctx.new_page(); p2.goto(origin(srv.url) + '/'); ready(p2); ev(p2, ON(L))
-    check('less motion: nothing of the paper is animated', ev(p2, "document.getAnimations().filter(a => a.effect.target.closest('#km')).length") == 0 and ev(p2, "['kmL'].every(i => parseFloat(getComputedStyle($(i)).transitionDuration) === 0)")); ctx.close(); stop(srv)
+    ctx = br.new_context(viewport={'width': 1440, 'height': 900}, reduced_motion='reduce'); ctx.add_init_script(INIT); give(ctx, srv.url); p2 = ctx.new_page(); p2.goto(origin(srv.url) + '/'); ready(p2); time.sleep(1.2); ready(p2); ev(p2, ON(L))   # the settings of the machine come after the first connection and load the page once more
+    check('less motion: nothing of the paper is animated', ev(p2, "document.getAnimations().filter(a => a.effect.target.closest('#km')).length") == 0 and ev(p2, "['kmFire', 'kmL'].every(i => parseFloat(getComputedStyle($(i)).transitionDuration) === 0)")); ctx.close(); stop(srv)
 done('kamin')

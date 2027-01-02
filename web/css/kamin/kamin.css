@@ -7,10 +7,18 @@ html[data-kamin="dark"] .hero { background: #101113; }
 html[data-kamin="light"] .hero > #side { filter: none; }
 html[data-kamin="light"] #side > :is(button, .srow, #sideStar) { filter: brightness(1.3) invert(1) hue-rotate(180deg); --hot: #cb713d; }
 html[data-kamin="light"] .hero > :is(#ed, #term) { --hot: #cb713d; }
-/* ---------- the paper (js/kamin/): two grounds ---------- */
+/* ---------- the paper (js/kamin/paper.js), from the bottom: two grounds, the discs, the rib, the strand ---------- */
 html[data-kamin] #km { display: block; position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 html[data-kamin] #km > i { position: absolute; inset: 0; }
 html[data-kamin] #kmD { background: radial-gradient(110% 110% at 50% 38.2%, #282b2e 0%, #1a1c1f 52%, #0f1012 100%); }
 html[data-kamin] #kmL { background: radial-gradient(110% 110% at 50% 38.2%, #fafafb 0%, #f0f0f2 50%, #e0e1e4 100%); opacity: 0; transition: opacity .6s ease; }   /* over the dark one: light and dark go into each other */
 html[data-kamin="light"] #kmL { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { html[data-kamin] #kmL { transition: none; } }
+html[data-kamin] #kmDisc { inset: 0; width: 100%; height: 100%; }
+html[data-kamin] #kmRib { position: absolute; }
+html[data-kamin] #kmRib path { fill: none; stroke-width: 5; stroke-dasharray: 1; stroke-dashoffset: 0; animation: kmrib 1.5s cubic-bezier(.5,0,.1,1); }
+@keyframes kmrib { from { stroke-dashoffset: 1; } }
+html[data-kamin] #kmPen { inset: 0 auto auto 0; width: 100%; height: 150px; }
+html[data-kamin] #kmFire { position: absolute; left: 0; top: 0; height: 150px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, rgba(0,0,0,.9) 36%, #000 50%, rgba(0,0,0,.9) 64%, transparent); mask-image: linear-gradient(90deg, transparent, rgba(0,0,0,.9) 36%, #000 50%, rgba(0,0,0,.9) 64%, transparent); }
+html[data-kamin] #kmFire canvas { inset: 0 auto auto 0; height: 150px; }   /* its width is that of the window: kmBuild */
+html[data-kamin] :is(#kmFire, #kmFire canvas) { transition: transform .7s cubic-bezier(.16,1,.3,1); }
+@media (prefers-reduced-motion: reduce) { html[data-kamin] #kmL, html[data-kamin] #kmRib path, html[data-kamin] :is(#kmFire, #kmFire canvas) { animation: none; transition: none; } }

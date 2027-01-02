@@ -132,7 +132,7 @@ with browser() as br:
     # at rest: no timer, no frame, no animation, no change of the page by the radar
     time.sleep(2); ev(pg, "(() => { window.__m = 0; new MutationObserver(l => { __m += l.length; }).observe(rdBox, { subtree: true, childList: true, attributes: true, characterData: true }); for (const k of ['rdPaint', 'rdFill', 'rdLoad']) { const f = window[k]; window[k] = function () { __m++; return f.apply(this, arguments); }; } })()"); time.sleep(3)
     check('at rest: nothing is drawn and nothing moves', ev(pg, '__m') == 0 and ev(pg, "document.getAnimations().filter(a => a.effect.target.closest('#rd')).length") == 0, ev(pg, '__m'))
-    seen = ev(pg, "THEMES.map((t, i) => { setTheme(i); const c = rdColors(); return [t[0], new Set(Object.values(c)).size]; })"); check('the three states have three colours in every theme', len(seen) == 15 and all(n == 3 for _, n in seen), seen)
+    seen = ev(pg, "THEMES.map((t, i) => { setTheme(i); const c = rdColors(); return [t[0], new Set(Object.values(c)).size]; })"); check('the three states have three colours in every theme', len(seen) == 17 and all(n == 3 for _, n in seen), seen)
     end(srv, pg, 'look')
 
     # ---- one name, where one folder is not enough: the labels differ pairwise ----

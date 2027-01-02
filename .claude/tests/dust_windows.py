@@ -13,7 +13,7 @@ LIGHTED = {'dust': {'name': '«пыль»', 'n': 11, 'page': (223, 227, 226), 'f
            'origami': {'name': '«оригами»', 'n': 13, 'page': (237, 231, 221), 'full': (22, 18, 10), 'term': 'rgb(153, 144, 138)', 'sx': [181, 176, 173], 'k': 1, 'first': {'c': 4.5, 'comment': 4.5, 'word': 4.6, 'near': 30}},
            'zakat': {'name': '«закат»', 'page': (217, 213, 207), 'full': (35, 32, 27), 'term': 'rgb(148, 146, 146)', 'sx': [179, 178, 177], 'k': .88, 'first': {'c': 4.5, 'comment': 4.5, 'word': 4.6, 'near': 22}},
            'shtukaturka': {'name': '«штукатурка»', 'page': (220, 218, 212), 'full': (30, 28, 24), 'term': 'rgb(148, 146, 143)', 'sx': [179, 177, 176], 'k': .9, 'first': {'c': 4.5, 'comment': 4.5, 'word': 4.6, 'near': 21}, 'red': 85},
-           'kamin-light': {'name': '«светлая камин»', 'page': (225, 226, 229), 'full': (22, 22, 25), 'term': 'rgb(142, 146, 150)', 'sx': [138, 146, 149], 'k': 1, 'first': {}}}
+           'kamin-light': {'name': '«светлая камин»', 'page': (232, 233, 236), 'full': (16, 17, 19), 'term': 'rgb(142, 146, 150)', 'sx': [138, 146, 149], 'k': 1, 'first': {}}}
 SC_ = sys.argv[1] if len(sys.argv) > 1 else 'dust'; TH = LIGHTED[SC_]; ON = f"setTheme(THEMES.findIndex(t => t[0] === '{TH['name'][1:-1]}'))"
 _check = check
 def check(name, *a): _check(name.replace('«пыль»', TH['name']).replace('«пыли»', TH['name']), *a)
@@ -208,7 +208,7 @@ with browser() as br:
     # Windows: the letters and the colours of the code are what they were in D403, only the ground is new
     pw = page(br, srv.url, "Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'Win32' })"); ready(pw); open_file(pw, 'long.ts'); ev(pw, ON); ev(pw, 'setSyn(8)'); time.sleep(.4)
     v = {k: pw.evaluate(INKED, q) for k, (q, _) in PARTS.items()}; h = pw.evaluate(INKED, '#hl')
-    check('«пыль» on Windows: the letters and their colours are not touched', h['sh'].startswith(('rgba(0, 0, 0, 0.9)' if SC_ == 'dust' else 'rgba({}, {}, {}, 0.9)'.format(*TH['full'])) + ' 0px -1px 0px') and [v[k]['c'] for k in ('text', 'bracket', 'comment')] == [[196, 188, 181], [150, 138, 130], [125, 112, 102]] and v['five']['c'][3] < .95 and not ev(pw, "document.documentElement.hasAttribute('data-light-mac')"), (h, v))
+    check('«пыль» on Windows: the letters and their colours are not touched', h['sh'].startswith(('rgba(0, 0, 0, 0.9)' if SC_ in ('dust', 'kamin-light') else 'rgba({}, {}, {}, 0.9)'.format(*TH['full'])) + ' 0px -1px 0px') and [v[k]['c'] for k in ('text', 'bracket', 'comment')] == [[196, 188, 181], [150, 138, 130], [125, 112, 102]] and v['five']['c'][3] < .95 and not ev(pw, "document.documentElement.hasAttribute('data-light-mac')"), (h, v))
     ev(pw, 'setFont(3)'); e = ev(pw, "[$('hl'), $('term'), $('side')].map(e => parseFloat(getComputedStyle(e).webkitTextStrokeWidth))"); check('the same: no stroke round the letters', e == [0, 0, 0], e)
     ev(pw, 'setSyn(0)'); c = pw.evaluate(INKED, '#hl .x')['c']; check('the same, the first palette', c == TH['sx'], c)
     ev(pw, 'setEdH(EDH.length)'); time.sleep(.3); c = ev(pw, "getComputedStyle($('ed')).backgroundColor"); check('and the paper over the whole window', c == 'rgb({}, {}, {})'.format(*TH['full']), c); stop(srv)
