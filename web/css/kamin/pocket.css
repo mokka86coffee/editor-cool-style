@@ -1,0 +1,33 @@
+#kmPocket { display: none; }   /* the first rule names the sheet for light.js (ltReal): no light twins, its colours are those of the screen */
+/* ---------- the pocket of «камин», «прорезь» (js/kamin/pocket.js): a card is a hollow in the sheet, dark at the top and the right, a still orange slit at the left. No blur of what is behind, nothing that moves by itself.
+   Its place is a transform (pocket.js writes it), the coming of a new one is translate and opacity, so the two do not meet ---------- */
+html[data-kamin] #pocket.kpk { --kpi: #e4e6e8; --kpm: #8d9297; --kpl: #7b8186; --kpk: #ff9147; --kph: #ff7a1a; --kpr: rgba(255,255,255,.3); --kpf: "Avenir Next", Manrope, system-ui, sans-serif; transition: opacity .3s; }
+html[data-kamin="light"] #pocket.kpk { --kpi: #1d2022; --kpm: #74797d; --kpl: #888d91; --kpk: #b84400; --kph: #ff6a00; --kpr: #fff; }
+html[data-kamin] #pocket.off { opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; } html[data-kamin] #pocket.off .kpc { pointer-events: none; }
+html[data-kamin] .kpc { position: absolute; left: 0; top: 0; box-sizing: border-box; display: flex; flex-direction: column; width: max-content; min-width: 210px; max-width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 16px 22px 19px 27px; border-radius: 19px; overflow: hidden; pointer-events: auto;
+  color: var(--kpi); text-shadow: none; letter-spacing: 0; -webkit-font-smoothing: antialiased; background: linear-gradient(215deg, #0d0e10, #15171a 50%, #1a1c1f); box-shadow: inset -7px 10px 19px rgba(0,0,0,.75), -1px 1.5px 0 rgba(255,255,255,.12); transition: transform .5s cubic-bezier(.3,.9,.25,1), opacity .25s; }
+html[data-kamin="light"] .kpc { background: linear-gradient(215deg, #d9dce1, #eceef1 45%, #f4f5f7); box-shadow: inset -7px 10px 17px rgba(43,48,54,.24), inset -2px 2px 4px rgba(43,48,54,.22), -1px 1.5px 0 #fff, 1px -1px 0 rgba(43,48,54,.07); }
+html[data-kamin] .kpc.in { animation: kpin .5s cubic-bezier(.2,.9,.2,1); }
+@keyframes kpin { from { opacity: 0; translate: 34px 0; } }
+html[data-kamin] .kpc.gone { opacity: 0; }
+html[data-kamin] .kpc.drag { z-index: 1; opacity: .94; }
+html[data-kamin] :is(.kpc.now, .now > .kpc, .kpc.drag) { transition: none; }
+html[data-kamin] .kps { position: absolute; left: 0; top: 0; width: 11px; height: 100%; pointer-events: none; } html[data-kamin] .kps path { fill: var(--kph); } html[data-kamin] .kps .d { fill: #7a2c00; }
+/* the head: the handle; it never widens the card */
+html[data-kamin] .kpt { flex: none; width: 0; min-width: 100%; cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; } html[data-kamin] .kpc.drag .kpt { cursor: grabbing; }
+html[data-kamin] .kph { display: flex; align-items: baseline; gap: 9px; white-space: nowrap; }
+html[data-kamin] .kph em { font: 500 12px/20px var(--kpf); color: var(--kpk); font-variant-numeric: tabular-nums; }
+html[data-kamin] .kph b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 400 15px/20px var(--kpf); }
+html[data-kamin] .kph u { margin-left: auto; text-decoration: none; font: 400 11px/20px var(--kpf); color: var(--kpl); }
+html[data-kamin] .kph button { align-self: center; flex: none; width: 22px; height: 22px; margin: -2px -6px -2px -5px; padding: 1px; border: 0; background: none; cursor: var(--mcp, pointer); } html[data-kamin] .kph button:focus-visible { outline: none; }
+html[data-kamin] .kph svg { display: block; width: 20px; height: 20px; overflow: visible; }
+html[data-kamin] .kp0 { fill: none; stroke: var(--kpl); stroke-width: 1; transition: stroke .2s; } html[data-kamin] .kph button:hover .kp0 { stroke: var(--kph); }
+html[data-kamin] .kp1 { fill: var(--kph); stroke: var(--kpr); stroke-width: 1.2; transform-origin: 10px 10px; transform: scale(0); transition: transform .3s cubic-bezier(.3,1.6,.5,1); filter: drop-shadow(-1px 2px 1.5px rgba(43,48,54,.4)); }
+html[data-kamin] .pin .kp1 { transform: none; } html[data-kamin] .pin .kp0 { opacity: 0; }
+/* the path is cut at its left, its parts keep their order: the line runs from the right, what is in it (bdi) from the left */
+html[data-kamin] .kpw { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font: 400 11px/17px var(--kpf); color: var(--kpl); }
+html[data-kamin] .kpw b { font-weight: 400; color: var(--kpm); } html[data-kamin] .kpw i { font-style: normal; margin-left: 7px; font-variant-numeric: tabular-nums; }
+/* the code: the face and the size of the editor's, the line in the ratio of the mock-up, 18 to 11 */
+html[data-kamin] .kpc pre { flex: 0 1 auto; min-height: 0; margin: 9px 0 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; white-space: pre; tab-size: 2; font: var(--code-fw, 300) var(--code-fs, 11px)/calc(var(--code-fs, 11px) * 18 / 11) var(--code-ff, var(--mono)); letter-spacing: var(--code-ls, 0); text-transform: var(--code-tt, none); color: var(--kpi); cursor: var(--mct, text); user-select: text; -webkit-user-select: text; }
+html[data-kamin] .kpc pre::-webkit-scrollbar { display: none; }
+@media (prefers-reduced-motion: reduce) { html[data-kamin] #pocket:is(.kpk, .off), html[data-kamin] .kpc, html[data-kamin] :is(.kp0, .kp1) { transition: none; } html[data-kamin] .kpc.in { animation: none; } }

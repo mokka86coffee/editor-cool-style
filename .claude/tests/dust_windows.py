@@ -27,6 +27,7 @@ WIN = {'pal': ('#pal', ['#palIn', '.pi b', '.pi.on b']), 'oc': ('#oc', ['.oc-nm'
        'peek': ('#peek', ['#pkIn', '.pr .w', '#pkPath']), 'df': ('#df', ['#dfPath', '#dfCode', '.pk-foot']), 'rv': ('#rv', ['#rvPath', '#rvCode', '.pk-foot']),
        'pocket': ('.pk-card', ['.pk-path', '.x']), 'ses': ('.ses-box', ['#sesT', '#sesD']), 'wPop': ('#wPop', ['h3', '.st']), 'wPos': ('#wPos', ['h3', '.st']), 'cmp': ('#cmp', ['.cp-i', '.cp-i.on', '.cp-i em']),
        'uiErr': ('.ue-box', ['.ue-text', '.ue-cap']), 'gitView': ('#gitView', [])}
+if SC_ == 'kamin-light': WIN['pocket'] = (':is(.pk-card, .kpc)', [':is(.pk-ttl, .kph > b)', '.x'])   # its cards are of another look (js/kamin/pocket.js); the old one is asked too, before
 # the ground: the most solid colour of the background, and the letters, as luminances; an element that is not there is put in for the moment of the question
 LOOK = """(([id, box, letters]) => { const w = document.getElementById(id); if (!w) return null; if (id === 'oc') { ocOpen(); ocClose(false); } const was = w.hidden; w.hidden = false;
   const cs = s => [...s.matchAll(/rgba?\\(([^)]*)\\)|color\\(srgb ([^)]*)\\)/g)].map(m => { const v = (m[1] || m[2]).split(/[\\s,/]+/).map(Number), k = m[2] ? 255 : 1; return { y: k * (.213 * v[0] + .715 * v[1] + .072 * v[2]), a: v[3] ?? 1 }; });
