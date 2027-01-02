@@ -14,6 +14,7 @@ rpEl.innerHTML = '<div id="railList"><div id="railRows"></div></div>';
 rpEl.style.paddingTop = RP.TOP + 'px'; rpEl.style.paddingLeft = RP.LEFT + 'px'; rpEl.style.width = RP.W + 'px';
 const rpList = rpEl.firstChild, rpRows = rpList.firstChild;
 const rpLeft = () => Math.round(Math.min(36, Math.max(16, innerWidth * .024))) + 10 + RP.IN[0];
+const rpOff = () => typeof kmOn === 'function' && kmOn() ? 97 + 110 : 0, rpHigh = () => innerHeight - rpOff();   // the height the tree has: the whole window, in «камин» what is between the butterfly in the corner and the row of the buttons (kamin/fly.css)
 let rpFont = null;
 function rpWide(L) {                                                                          // the end of the longest row from the left of the list, by the widths of the letters: no layout is read
   if (!rpFont) { const c = getComputedStyle(document.documentElement), x = document.createElement('canvas').getContext('2d'); rpFont = [x, c.getPropertyValue('--caps'), c.getPropertyValue('--mono')]; }
@@ -23,7 +24,7 @@ function rpWide(L) {                                                            
 }
 function rpBuild() {                                                                          // the rows, once per new list
   // a node is the name and, right of it, the line number; the names of one level stand on one ruler, right of the rings (rail-fan.js)
-  const L = RAIL.list; RP.ih = innerHeight; RP.head = L.length > 1 && !L.some((o, i) => i && !o.d) ? 1 : 0;
+  const L = RAIL.list; RP.ih = rpHigh(); RP.off = rpOff(); RP.head = L.length > 1 && !L.some((o, i) => i && !o.d) ? 1 : 0;
   RP.row = Math.floor(rcClamp((RP.ih - RP.TOP - 11 - 2 * RC.AIR) / L.length, ...RP.ROW)); RP.y = L.map((o, i) => RC.AIR + i * RP.row);
   RP.over = rcClamp(rpWide(L) - (RP.W - RP.LEFT + 26), 0, RP.OVER); rpList.style.marginRight = -35 - RP.over + 'px';
   rpRows.style.padding = RC.AIR + 'px 0'; let h = '';
@@ -52,7 +53,8 @@ function rpReveal() {                                                           
 const rpWant = () => !!(RAIL.mm && cur && RAIL.doc === cur && railLangOf(cur.path) && RAIL.list.length && !gitOpen && !lhOn && !slabOn && $('cm').hidden && !(dgOn && dgOn.items));
 function rpSync() {                                                                           // after each draw() and when what stood in its way has come or gone
   if (!rpWant()) return rpDown();
-  if (!RP.shown && RP.list && RP.ih !== innerHeight) RP.list = null, RP.key = '';
+  if (!RP.shown && RP.list && RP.ih !== rpHigh()) RP.list = null, RP.key = '';
+  if (RP.shown && RP.off !== rpOff()) RP.list = null, RP.key = '', RP.at = [];               // the code over the whole window and back, a theme: another place for it
   if (RAIL.list !== RP.list) { const k = rpKey(RAIL.list); if (k !== RP.key || RP.rows.length !== RAIL.list.length) { RP.key = k; rpBuild(); if (RP.doc !== cur) { RP.doc = cur; rpList.scrollTop = 0; } } else rpNums(); }
   if (!RP.shown) rpUp(); else if (RP.tall !== RP.at[0] || RP.over !== RP.at[3] || themeTone() !== RP.tone) rpPlace();
   if (rcNear() !== RP.cur) rpMark();
@@ -62,12 +64,12 @@ const rpTell = () => { rpSync(); rcSync(); };
 const rpLayer = document.createElement('div'); rpLayer.id = 'rpLayer'; const rpGlow = document.createElement('div'); rpGlow.id = 'rpGlow'; $('peek').before(rpLayer, rpGlow);   // rpGlow: over it, for the breathing lights of a light scene (rcDraw)
 let rpTm = 0, rpSz = 0;                                                                       // the end of the fade; the end of a change of the window's size
 function rpPlace() {                                                                          // the box and the spot under it, of the tone of the theme (it only takes the code away from under the names): whole under the names (it is stretched 1.5 times, dgShade) and to the end of the tree; the tree stands lower and more to the right in it (RP.IN); no layout is read
-  const x = rpLeft(), was = $('rpShade'), html = dgShade([[-300, 30, (x - RP.IN[0] + RP.W + RP.over - 12) / 1.5, Math.min(RP.tall - RP.IN[1], innerHeight)]], 'rpShade', RP.tone = themeTone());
-  RP.at = [RP.tall, innerWidth, innerHeight, RP.over]; if (was) was.remove(); rpLayer.insertAdjacentHTML('afterbegin', html); rpEl.style.left = rpGlow.style.left = x + 'px';
+  const x = rpLeft(), was = $('rpShade'), html = dgShade([[-300, 30, (x - RP.IN[0] + RP.W + RP.over - 12) / 1.5, Math.min(RP.tall - RP.IN[1], rpHigh())]], 'rpShade', RP.tone = themeTone());
+  RP.at = [RP.tall, innerWidth, rpHigh(), RP.over]; if (was) was.remove(); rpLayer.insertAdjacentHTML('afterbegin', html); rpEl.style.left = rpGlow.style.left = x + 'px';
 }
 function rpUp() {                                                                             // closed a moment ago, it may still be in the document: then it goes on as it stood
   clearTimeout(rpTm); if (!rpEl.isConnected) rpLayer.appendChild(rpEl);
-  if (!$('rpShade') || RP.tone !== themeTone() || [RP.tall, innerWidth, innerHeight, RP.over].some((v, i) => v !== RP.at[i])) rpPlace();
+  if (!$('rpShade') || RP.tone !== themeTone() || [RP.tall, innerWidth, rpHigh(), RP.over].some((v, i) => v !== RP.at[i])) rpPlace();
   RP.shown = true; RP.cur = -2; document.documentElement.classList.add('rp-show');
 }
 function rpDown() {                                                                           // one class; the empty layer and the canvas follow when the fade is over
@@ -88,7 +90,7 @@ let rpHeld = false;
 function rpHold() { const on = RP.shown && RP.long; if (on === rpHeld) return; rpHeld = on; (on ? addEventListener : removeEventListener)('wheel', rpWheel, { capture: true, passive: false }); }   // the wheel is held only while a long tree is seen
 dgAfter.push(rpTell); $('themeBtn').addEventListener('click', rpTell);
 { const o = new MutationObserver(rpTell); for (const id of ['gitView', 'cm']) o.observe($(id), { attributes: true, attributeFilter: ['hidden'] }); }   // git and the commit window: open or closed, by whatever way
-addEventListener('resize', () => { if (!RP.shown) return; clearTimeout(rpSz); rpSz = setTimeout(() => { if (!RP.shown) return; if (RP.ih !== innerHeight) { RP.list = null; RP.key = ''; rpTell(); } rpPlace(); }, 120); });
+addEventListener('resize', () => { if (!RP.shown) return; clearTimeout(rpSz); rpSz = setTimeout(() => { if (!RP.shown) return; if (RP.ih !== rpHigh()) { RP.list = null; RP.key = ''; rpTell(); } rpPlace(); }, 120); });
 new ResizeObserver(() => { RP.h = rpList.clientHeight; rpReveal(); }).observe(rpList);
 rpRows.addEventListener('mousedown', e => {                                                  // a click on a row: to the function, the focus stays in the code
   const r = e.target.closest('.rp-it'); if (!r || e.button !== 0) return; e.preventDefault();

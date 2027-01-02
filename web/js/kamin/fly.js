@@ -76,6 +76,8 @@ function kmSync() {
   const set = (k, c, v) => kmBtn[k].classList.toggle(c, !!v);
   for (const k in KMF) { const o = KMF[k][0](); set(k, 'on', o); if (o) kmNm[k].classList.remove('see'); }
   set('git', 'nil', !(branchNow && branchNow.branch && branchNow.ahead)); set('commit', 'nil', !$('cmBtn').classList.contains('has'));
+  // a window that lies on the place of the butterfly: it goes to the corner, the buttons into a row, over the windows. Any search in its window; the one over the code leaves it where it is. Git covers all, the settings do not reach it
+  kmHtml.classList.toggle('km-cor', kmOn() && (oc.on || !$('cm').hidden || !$('peek').hidden || RP.shown)); kmFly.classList.toggle('off', !$('rq').hidden);
   const e = $('gitBranch'), t = ['git · Alt + G', e.textContent, e.title].filter(Boolean).join('\n'); if (kmBtn.git.title !== t) kmBtn.git.title = t;   // the branch, what is not sent, the marks: they stood on the button GIT
 }
 
@@ -99,17 +101,20 @@ function kmFlyBuild() {
   st(pkEl, { left: cx - r - .5, top: cy - r - .5, width: r * 2 + 1, height: r * 2 + 1 }); kmVol(pkEl, r, 13 * R / 100, T);
   bf.style.setProperty('--u', u.toFixed(4) + 'px'); st(bf, { left: cx, top: by0 });
   bf.lastChild.innerHTML = kmPieces(kmLens(100, 100 + 168 / 1.618 ** 2, 103.83, 0, 16), 'kmB', P, 3.4);   // the body between the wings: shut but for a hair
-  for (const k of KM_WINGS) st(kmNm[k], { '--x': cx, '--y': cy - R - 33 });
+  const s0 = 55 / R; st(pkEl, { '--go': `translate(${km2(89 - cx)}px, ${km2(76 - cy)}px) scale(${s0.toFixed(4)})`, '--rk': 1 / s0 }); st(bf, { '--go': `translate(${km2(89 - cx)}px, ${km2(76 + 55 * .18 - by0)}px) scale(${s0.toFixed(4)})` });   // --go: the way to the corner
+  for (const k of KM_WINGS) st(kmNm[k], { '--x': cx, '--y': cy - R - 33, '--cx': 89, '--cy': 140 });
+  let n = 0;
   for (const k in KM_PUCK) {
     const [x, y, s] = KM_PUCK[k], b = kmBtn[k], z = s * U * .95, q = z * .46, X = x * W, Y = y * H;
     st(b, { left: X - q - .5, top: Y - q - .5, width: q * 2 + 1, height: q * 2 + 1 });
     kmVol(b.children[0], q, 17 * z / 200, T); kmVol(b.children[1], q, 17 * z / 200, T, true);
     st(b.lastChild, { width: z / 2, height: z / 2 }); b.lastChild.innerHTML = kmPieces(KM_FIG[k](), 'km' + k, P, 4);
-    st(kmNm[k], { '--x': W * .147 + 28 * U, '--y': H * .906 - 9 });
+    const rx = 55 + 62 * n++, rs = 44.65 / z; st(b, { '--go': `translate(${km2(rx - X)}px, ${km2(H - 62 - Y)}px) scale(${rs.toFixed(4)})`, '--rk': 1 / rs });
+    st(kmNm[k], { '--x': W * .147 + 28 * U, '--y': H * .906 - 9, '--cx': rx, '--cy': H - 62 + 44.65 / 2 + 11 });
   }
   if (!kmEye) { kmEye = new MutationObserver(kmSync); for (const id of ['oc', 'cm', 'rq', 'peek', 'term', 'gitView']) kmEye.observe($(id), { attributes: true, attributeFilter: ['hidden'] }); kmEye.observe(kmHtml, { attributes: true, attributeFilter: ['class'] }); }
   kmSync();
 }
-function kmFlyDrop() { if (kmEye) kmEye.disconnect(); kmEye = null; }
+function kmFlyDrop() { if (kmEye) kmEye.disconnect(); kmEye = null; kmHtml.classList.remove('km-cor'); }   // kmSync has the last word of a window opened in «камин» and of a size of the window
 on('branch', () => { if (kmEye) kmSync(); });
 if (W && SC().kamin) kmFlyBuild();                                                          // the page was built before this file came

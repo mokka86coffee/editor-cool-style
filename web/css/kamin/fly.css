@@ -1,6 +1,6 @@
 #kmFly { display: none; }   /* the first rule begins with #km: no light twins of this sheet, its colours are those of the screen (ltReal, light.js). Every other rule begins with html[data-kamin] */
 /* ---------- the butterfly and the five buttons of «камин» (js/kamin/fly.js writes the places and the volumes). --q: how far a flap is open, the part of its width; --sp: the spring of the mock-up, 120 / 16 ---------- */
-html[data-kamin] #kmFly { --sp: .4s cubic-bezier(.3,1.25,.5,1); --go: cubic-bezier(.3,.9,.25,1); display: block; position: absolute; z-index: 5; inset: 0; pointer-events: none; transition: opacity .22s, visibility 0s; }
+html[data-kamin] #kmFly { --sp: .4s cubic-bezier(.3,1.25,.5,1); display: block; position: absolute; z-index: 5; inset: 0; pointer-events: none; transition: opacity .22s, visibility 0s; }
 @supports (transition-timing-function: linear(0, 1)) { html[data-kamin] #kmFly { --sp: .75s linear(0, 0.046, 0.155, 0.295, 0.441, 0.579, 0.7, 0.801, 0.88, 0.939, 0.981, 1.008, 1.025, 1.033, 1.035, 1.033, 1.029, 1.024, 1.019, 1.015, 1.01, 1.007, 1.004, 1.002, 1.001, 1); } }
 html[data-kamin].edfull #kmFly { visibility: hidden; }
 html[data-kamin] #kmFly button { position: absolute; margin: 0; padding: 0; border: 0; background: none; outline: none; cursor: var(--mcp, pointer); pointer-events: auto; -webkit-tap-highlight-color: transparent; }
@@ -10,9 +10,9 @@ html[data-kamin] #kmPk { position: absolute; border-radius: 50%; }
 /* a wing: a drop, its square corner at the middle of the butterfly; the soft shadow, the orange cut with the shadow of the flap in it, the flap */
 html[data-kamin] #kmBf { position: absolute; width: 0; height: 0; --kol: linear-gradient(#be4701, #c15409); --kor: linear-gradient(#fa5b08, #fb9126); --kwa: .62; --kwb: .303; --kwc: #000; --kwd: #000; }
 html[data-kamin="light"] #kmBf { --kol: linear-gradient(#a93f00, #ad4c02); --kor: linear-gradient(#f95300, #f98609); --kwa: .3; --kwb: .147; --kwc: #2b3036; --kwd: #2a0e00; }
-html[data-kamin] .kw { --q: .125; --m: calc(5 * var(--u)); width: calc(168 * var(--u)); height: calc(168 * var(--u)); --i: 0; --sa: var(--kwa); --cut: var(--kol); --pap: var(--kml); --edg: var(--kme); --at: 100% 50%; }
-html[data-kamin] .kw:is([data-k="git"], [data-k="commit"]) { --sa: var(--kwb); --cut: var(--kor); --pap: var(--kmr); --edg: var(--kmg); --at: 0 50%; }
-html[data-kamin] .kw:is([data-k="find"], [data-k="commit"]) { width: calc(103.83 * var(--u)); height: calc(103.83 * var(--u)); }
+html[data-kamin] #kmFly .kw { --q: .125; --m: calc(5 * var(--u)); width: calc(168 * var(--u)); height: calc(168 * var(--u)); --i: 0; --sa: var(--kwa); --cut: var(--kol); --pap: var(--kml); --edg: var(--kme); --at: 100% 50%; }
+html[data-kamin] #kmFly .kw:is([data-k="git"], [data-k="commit"]) { --sa: var(--kwb); --cut: var(--kor); --pap: var(--kmr); --edg: var(--kmg); --at: 0 50%; }
+html[data-kamin] #kmFly .kw:is([data-k="find"], [data-k="commit"]) { width: calc(103.83 * var(--u)); height: calc(103.83 * var(--u)); }
 html[data-kamin] #kmFly [data-k="files"].kw { right: var(--m); bottom: var(--m); border-radius: 50% 50% 0 50%; }
 html[data-kamin] #kmFly [data-k="git"].kw { left: var(--m); bottom: var(--m); border-radius: 50% 50% 50% 0; --q: .15; --i: 1; }
 html[data-kamin] #kmFly [data-k="find"].kw { right: var(--m); top: var(--m); border-radius: 50% 0 50% 50%; --i: 2; }
@@ -20,27 +20,34 @@ html[data-kamin] #kmFly [data-k="commit"].kw { left: var(--m); top: var(--m); bo
 html[data-kamin] #kmFly .kw.nil { --q: .02; }
 html[data-kamin] #kmFly .kw:is(:hover, :focus-visible) { --q: .235; }
 html[data-kamin] #kmFly .kw.on { --q: .3; }
-html[data-kamin] .kw .out { background: var(--kwc); filter: blur(calc(9 * var(--u))); transform: translate(calc(-70 * var(--u) * var(--q)), calc(52 * var(--u) * var(--q))); opacity: calc(min(1, 5 * var(--q)) * var(--sa)); }
-html[data-kamin] .kw span { overflow: hidden; background: var(--cut); }
-html[data-kamin] .kw .in { background: var(--kwd); filter: blur(calc(3.4 * var(--u))); transform-origin: var(--at); transform: translate(calc(-26 * var(--u) * var(--q)), calc(42 * var(--u) * var(--q))) scaleX(calc(1 - .82 * var(--q))); opacity: min(.62, 4 * var(--q)); }
+html[data-kamin] #kmFly .kw .out { background: var(--kwc); filter: blur(calc(9 * var(--u))); transform: translate(calc(-70 * var(--u) * var(--q)), calc(52 * var(--u) * var(--q))); opacity: calc(min(1, 5 * var(--q)) * var(--sa)); }
+html[data-kamin] #kmFly .kw span { overflow: hidden; background: var(--cut); }
+html[data-kamin] #kmFly .kw .in { background: var(--kwd); filter: blur(calc(3.4 * var(--u))); transform-origin: var(--at); transform: translate(calc(-26 * var(--u) * var(--q)), calc(42 * var(--u) * var(--q))) scaleX(calc(1 - .82 * var(--q))); opacity: min(.62, 4 * var(--q)); }
 html[data-kamin] #kmFly .kw .fl { inset: -.5px; border: 1px solid var(--edg); background: var(--pap) border-box; transform-origin: var(--at); transform: scaleX(calc(1 - var(--q))); }
 html[data-kamin] #kmBf svg { left: calc(-100 * var(--u)); top: calc(-100 * var(--u)); width: calc(200 * var(--u)); height: calc(200 * var(--u)); --q: .125; }
 /* a button: a round puck, pressed in while its window is open, and a figure of the same paper */
-html[data-kamin] .kb { --q: .17; border-radius: 50%; }
-html[data-kamin] .kb:is(:hover, :focus-visible) { --q: .3; }
-html[data-kamin] .kb.on { --q: .28; }
-html[data-kamin] .kb > i { transition: opacity .3s; } html[data-kamin] .kb > .dn, html[data-kamin] .kb.on > .up { opacity: 0; } html[data-kamin] .kb.on > .dn { opacity: 1; }
-html[data-kamin] .kb svg { left: 50%; top: 50%; transform: translate(-50%, -50%); }
+html[data-kamin] #kmFly .kb { --q: .17; border-radius: 50%; }
+html[data-kamin] #kmFly .kb:is(:hover, :focus-visible) { --q: .3; }
+html[data-kamin] #kmFly .kb.on { --q: .28; }
+html[data-kamin] #kmFly .kb > i { transition: opacity .3s; } html[data-kamin] #kmFly .kb > .dn, html[data-kamin] #kmFly .kb.on > .up { opacity: 0; } html[data-kamin] #kmFly .kb.on > .dn { opacity: 1; }
+html[data-kamin] #kmFly .kb svg { left: 50%; top: 50%; transform: translate(-50%, -50%); }
 html[data-kamin] #kmFly svg path { transform-origin: var(--o); }
 html[data-kamin] #kmFly svg .out { transform: translate(calc(-70px * var(--q)), calc(52px * var(--q))); opacity: calc(min(1, 5 * var(--q)) * var(--sa)); }
 html[data-kamin] #kmFly svg .in { transform: translate(calc(-26px * var(--q)), calc(42px * var(--q))) rotate(var(--a)) scaleX(calc(1 - .82 * var(--q))) rotate(calc(-1 * var(--a))); opacity: min(.62, 4 * var(--q)); }
 html[data-kamin] #kmFly svg .fl { transform: rotate(var(--a)) scaleX(calc(1 - var(--q))) rotate(calc(-1 * var(--a))); }
 html[data-kamin] #kmFly :is(.out, .in, .fl) { transition: transform var(--sp), opacity var(--sp); animation: kmopen .5s calc(.12s + .055s * var(--i)) cubic-bezier(.3,1.25,.5,1) backwards; }   /* they open one after another when the theme comes */
 @keyframes kmopen { from { transform: none; } }
+/* something is open on the place of the butterfly (kmSync): it stands in the upper left corner, the buttons in a row at the lower left, over the windows (10), under git (20). The whole is moved and made smaller, the rims stay a pixel wide */
+html[data-kamin] #kmFly :is(#kmPk, .kb) { transition: transform .66s cubic-bezier(.3,.9,.25,1); } html[data-kamin] #kmBf { transition: transform .8s cubic-bezier(.3,.9,.25,1); }
+html[data-kamin].km-cor #kmFly { z-index: 10; }
+html[data-kamin].km-cor #kmFly :is(#kmPk, #kmBf, .kb) { transform: var(--go); --rim: var(--rk, 1px); }
+html[data-kamin].km-cor #kmFly .kw .fl { inset: -1px; border-width: 2px; }
+html[data-kamin] #kmFly.off { opacity: 0; visibility: hidden; transition: opacity .22s, visibility 0s .22s; } html[data-kamin] #kmFly.off button { pointer-events: none; }   /* under the window of the requests it would be seen and not answer */
 /* the names: of the wings over the disc, of the buttons at the right of them */
-html[data-kamin] .nm { position: absolute; left: var(--x); top: var(--y); font: 400 14px/18px "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; white-space: nowrap; color: var(--kmi); opacity: 0; transition: opacity .25s; -webkit-font-smoothing: antialiased; }
-html[data-kamin] .nm:is([data-k="files"], [data-k="git"], [data-k="find"], [data-k="commit"]) { transform: translateX(-50%); }
-html[data-kamin] .nm.see { opacity: 1; }
+html[data-kamin] #kmFly .nm { position: absolute; left: var(--x); top: var(--y); font: 400 14px/18px "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; white-space: nowrap; color: var(--kmi); opacity: 0; transition: opacity .25s; -webkit-font-smoothing: antialiased; }
+html[data-kamin] #kmFly .nm:is([data-k="files"], [data-k="git"], [data-k="find"], [data-k="commit"]) { transform: translateX(-50%); }
+html[data-kamin].km-cor #kmFly .nm { left: var(--cx); top: var(--cy); transform: translateX(-50%); }   /* under the small disc; under the button itself */
+html[data-kamin] #kmFly .nm.see { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { html[data-kamin] #kmFly, html[data-kamin] #kmFly * { animation: none !important; transition: none !important; } }
 @media (max-width: 860px) { html[data-kamin] #kmFly { display: none; } }
 /* ---------- what was round the ring of the beacon. The old buttons and the star give way to the butterfly; the elements live on (cmBtn.has). In a narrow window all is as in the other themes ---------- */
@@ -56,5 +63,11 @@ html[data-kamin] .nm.see { opacity: 1; }
   html[data-kamin] #strip { right: 55px; }
   html[data-kamin] #coins { position: absolute; right: 0; bottom: 28px; }   /* inside #strip, not fixed: in the light theme it has a filter and would be the box of a fixed one */
   /* the changed files, till part 6: at the upper left (rdPlace, radar.js), not under the menu */
-  html[data-kamin]:is(.side-open, .side-pin) #rd { visibility: hidden; }
+  html[data-kamin]:is(.side-open, .side-pin, .km-cor) #rd { visibility: hidden; }
+  /* under the butterfly in the corner: the name of the program and the folder go (Alt+O works), the window of the commit and the tree of functions stand lower */
+  html[data-kamin].km-cor .nav { visibility: hidden; }
+  html[data-kamin].oc-open:not(.edfull) #tag { bottom: 40px; }   /* over the words of the tree of the files at the bottom */
+  html[data-kamin].km-cor .cm-wrap { top: max(13vh, 158px); }
+  html[data-kamin]:not(.edfull) #rpLayer { top: 97px; bottom: 110px; } html[data-kamin]:not(.edfull) #rpGlow { top: 97px; } html[data-kamin]:not(.edfull) #rail { height: min(var(--rph, 200px), 100%); }   /* 97 + RP.TOP = 158; the same numbers are in rpOff (rail-panel.js). Till part 5 */
+  html[data-kamin]:not(.edfull) #rpShade { display: none; }   /* no code lies there */
 }
