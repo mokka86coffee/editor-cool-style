@@ -18,8 +18,10 @@ SEEN = "[...document.querySelectorAll('#kmFly .nm')].filter(e => getComputedStyl
 # five points of a wing, the middle of a button: each has to answer itself
 HIT = """(() => { const bad = []; for (const b of document.querySelectorAll('#kmFly button')) { const r = b.getBoundingClientRect(), P = b.classList.contains('kw') ? [[.5, .5], [.2, .5], [.8, .5], [.5, .15], [.5, .85]] : [[.5, .5]];
   for (const [x, y] of P) { const e = document.elementFromPoint(r.x + r.width * x, r.y + r.height * y); if (!e || e.closest('button') !== b) bad.push(b.dataset.k + ' ' + x + ' ' + y + ': ' + (e ? e.id || e.className || e.tagName : '-')); } } return bad; })()"""
-def click(pg, k):
-    x, y, _ = ev(pg, BOX(f'#kmFly button[data-k={k}]')); pg.mouse.click(x, y)
+# the end of every motion of the layer, by the page itself and not by a pause: two frames with nothing running and nothing waiting to start, and what runs by kmSync is done
+STILL = """new Promise(r => { let n = 0; const t = performance.now(), f = () => { n = document.getAnimations().some(a => a.effect.target.closest('#kmFly') && (a.pending || a.playState === 'running')) ? 0 : n + 1; n > 2 || performance.now() - t > 20000 ? r(n > 2) : requestAnimationFrame(f); }; requestAnimationFrame(f); })"""
+def still(pg): time.sleep(.1); return ev(pg, STILL)
+def click(pg, k): still(pg); x, y, _ = ev(pg, BOX(f'#kmFly button[data-k={k}]')); pg.mouse.click(x, y)
 
 d = project({'a.ts': ''.join(f'export function part{i}(a: number) {{\n  return a + {i};\n}}\n' for i in range(60)), 'none.txt': 'plain\n' * 9, 'c.ts': 'const c = 1;\n'}, git=True)
 subprocess.run('git push -q -u ../' + os.path.basename(bare_remote(d)) + ' main; git branch -q -u origin/main 2>/dev/null; git fetch -q origin; git branch -q -u origin/main', shell=True, cwd=d)
@@ -34,7 +36,7 @@ with browser() as br:
     check('the other themes: no butterfly, the old buttons and the star are there', not bad, bad)
     check('the light twins know nothing of it', ev(pg, "(setTheme(11), !/km-?fly|\\.kw|\\.kb/i.test($('lightCss').textContent))"))
     for n in (L, D):
-        ev(pg, ON(n)); pg.mouse.move(700, 450); time.sleep(1.6)
+        ev(pg, ON(n)); pg.mouse.move(700, 450); time.sleep(1); still(pg)
         check(f'«{n}»: the disc', near(ev(pg, BOX('#kmPk')), [288, 531, 204.5]), ev(pg, BOX('#kmPk')))
         want = {'run': [85, 733.5, 64.6], 'agent': [161.3, 720, 55.1], 'fun': [230.4, 702.9, 51.3], 'db': [211.7, 786.6, 43.7], 'set': [129.6, 815.4, 72.2]}
         got = {k: ev(pg, BOX(f'#kmFly button[data-k={k}]')) for k in want}; check('the five buttons', all(near(got[k], [*want[k][:2], want[k][2] * .92 + 1]) for k in want), got)
@@ -51,23 +53,23 @@ with browser() as br:
         check('the files and the search at rest', ev(pg, SCALE('files')) == .125 == ev(pg, SCALE('find')))
         # ---- the names ----
         for k, nm in zip(WINGS, ('файлы', 'git', 'поиск', 'коммит')):
-            x, y, _ = ev(pg, BOX(f'#kmFly button[data-k={k}]')); pg.mouse.move(x, y); time.sleep(.95); s = ev(pg, SEEN); check(f'«{nm}» over the disc, the wing is open to .235', len(s) == 1 and s[0][0] == nm and abs(s[0][3] - 288) <= 1 and s[0][2] == 392 and s[0][4] == '14px' and ev(pg, SCALE(k)) == .235, [s, ev(pg, SCALE(k))])
+            x, y, _ = ev(pg, BOX(f'#kmFly button[data-k={k}]')); pg.mouse.move(x, y); still(pg); s = ev(pg, SEEN); check(f'«{nm}» over the disc, the wing is open to .235', len(s) == 1 and s[0][0] == nm and abs(s[0][3] - 288) <= 1 and s[0][2] == 392 and s[0][4] == '14px' and ev(pg, SCALE(k)) == .235, [s, ev(pg, SCALE(k))])
         for k, nm in zip(PUCKS, ('терминал', 'агент', 'запросы', 'настройки', 'функции')):
-            x, y, _ = ev(pg, BOX(f'#kmFly button[data-k={k}]')); pg.mouse.move(x, y); time.sleep(.8); s = ev(pg, SEEN); check(f'«{nm}» at the right of the buttons', len(s) == 1 and s[0][0] == nm and near(s[0][1:3], [240, 806]), s)
-        pg.mouse.move(700, 450); time.sleep(.5); check('no name without the mouse', ev(pg, SEEN) == [])
+            x, y, _ = ev(pg, BOX(f'#kmFly button[data-k={k}]')); pg.mouse.move(x, y); still(pg); s = ev(pg, SEEN); check(f'«{nm}» at the right of the buttons', len(s) == 1 and s[0][0] == nm and near(s[0][1:3], [240, 806]), s)
+        pg.mouse.move(700, 450); still(pg); check('no name without the mouse', ev(pg, SEEN) == [])
 
     # ---- something to commit and to send: known to the page already ----
-    n0 = ev(pg, "document.querySelectorAll('*').length"); ev(pg, "paintBranch({ branch: 'main', flags: '!', ahead: 2 })"); time.sleep(1.5)
+    n0 = ev(pg, "document.querySelectorAll('*').length"); ev(pg, "paintBranch({ branch: 'main', flags: '!', ahead: 2 })"); still(pg)
     check('changes and commits not sent: .15 and .19', ev(pg, SCALE('git')) == .15 and ev(pg, SCALE('commit')) == .19, [ev(pg, SCALE(k)) for k in WINGS]); check('the branch is in the title of the wing', 'main' in ev(pg, 'kmBtn.git.title') and '⇡2' in ev(pg, 'kmBtn.git.title'), ev(pg, 'kmBtn.git.title'))
-    ev(pg, f"(setTheme(0), {ON(L)})"); time.sleep(.9); check('a theme that comes later knows it', ev(pg, SCALE('git')) == .15)
+    ev(pg, f"(setTheme(0), {ON(L)})"); still(pg); check('a theme that comes later knows it', ev(pg, SCALE('git')) == .15)
     ev(pg, 'readBranch()'); time.sleep(.5)
 
     # ---- a click on each does what the key does, the caret stays in the code ----
     open(os.path.join(d, 'c.ts'), 'a').write('// changed\n'); wait(pg, "$('cmBtn').classList.contains('has')", 'the change to be seen')
     for k in ('run', 'set', 'fun', 'files', 'find', 'commit', 'git', 'db'):
-        ev(pg, 'ta.focus()'); pg.mouse.move(700, 450); click(pg, k); ok = waits(pg, OPEN[k], k, 6); time.sleep(.9)
+        ev(pg, 'ta.focus()'); pg.mouse.move(700, 450); click(pg, k); ok = waits(pg, OPEN[k], k, 15); still(pg)
         q = ev(pg, Q(k)); check(f'a click on «{k}» opens it, it is shown open', ok and q == (.3 if k in WINGS else .28), [ok, q])
-        ev(pg, f"kmGo('{k}')"); time.sleep(1.2); check('and the same again shuts it', not ev(pg, OPEN[k]))
+        ev(pg, f"kmGo('{k}')"); still(pg); check('and the same again shuts it', not ev(pg, OPEN[k]))
     pg.mouse.move(700, 450); ev(pg, 'ta.focus()'); click(pg, 'agent'); time.sleep(.2); check('the agent: only words, the caret stays in the code', ev(pg, "$('tagS').textContent") == 'агента пока нет' and ev(pg, 'document.activeElement === ta') and not ev(pg, "kmBtn.agent.classList.contains('on')"), ev(pg, "$('tagS').textContent"))
     ev(pg, "(window.SIDE0 = SIDE_HOLD, SIDE_HOLD = 300)"); click(pg, 'set'); time.sleep(.9); check('the settings fold by themselves, though the mouse has not been in them', not ev(pg, OPEN['set'])); ev(pg, 'SIDE_HOLD = SIDE0')
     # the functions: a state asked for, not a switch
@@ -88,20 +90,20 @@ with browser() as br:
     COR = lambda: near(ev(pg, BOX('#kmPk')), [89, 76, 106.1], 1.5)
     AT = {'files': (ev, 'ocToggle()', 'ocClose(true)'), 'find': (ev, "peekOpen('proj')", 'peekClose()'), 'fun': (ev, 'railTreeToggle()', 'railTreeToggle()'), 'commit': (ev, 'cmOpen()', 'cmClose()')}
     for w, h in ((1440, 900), (1200, 900), (1100, 700), (1920, 1080)):
-        resize(pg, w, h); pg.mouse.move(w - 300, h - 200); time.sleep(.5)
+        resize(pg, w, h); pg.mouse.move(w - 300, h - 200); time.sleep(.5); still(pg)
         for k, (_, op, cl) in AT.items():
-            ev(pg, f'void {op}'); ok = waits(pg, OPEN[k], k, 6); time.sleep(1.3); r = ev(pg, HIT); row = [ev(pg, BOX(f'#kmFly button[data-k={b}]')) for b in PUCKS]
+            ev(pg, f'void {op}'); ok = waits(pg, OPEN[k], k, 15); still(pg); r = ev(pg, HIT); row = [ev(pg, BOX(f'#kmFly button[data-k={b}]')) for b in PUCKS]
             check(f'{w} × {h}, «{k}»: the corner, the row, everything answers the mouse', ok and COR() and all(near(b, [55 + 62 * i, h - 62, 41.8], 1.5) for i, b in enumerate(row)) and r == [], [ok, ev(pg, BOX('#kmPk')), row, r])
-            ev(pg, f'void {cl}'); time.sleep(1.2); u = min(h / 900, w / 1300); check('and back', near(ev(pg, BOX('#kmPk')), [w * .2, h * .59, 212 * u * .96 + 1], 1.5) and ev(pg, OPEN[k]) is False, ev(pg, BOX('#kmPk')))
+            ev(pg, f'void {cl}'); still(pg); u = min(h / 900, w / 1300); check('and back', near(ev(pg, BOX('#kmPk')), [w * .2, h * .59, 212 * u * .96 + 1], 1.5) and ev(pg, OPEN[k]) is False, ev(pg, BOX('#kmPk')))
     resize(pg, 1440, 900); pg.mouse.move(700, 450); time.sleep(.5)
     for a, b in (('files', 'commit'), ('commit', 'files'), ('files', 'find'), ('find', 'fun'), ('fun', 'files'), ('files', 'set'), ('set', 'commit'), ('commit', 'git')):
-        if not ev(pg, OPEN[a]): click(pg, a); wait(pg, OPEN[a], a); time.sleep(1)
-        click(pg, b); ok = waits(pg, OPEN[b], b, 6); time.sleep(.3); check(f'from «{a}» a click on «{b}»: one goes, the other comes', ok and not ev(pg, OPEN[a])); time.sleep(1)
-    ev(pg, 'gitToggle(false)'); time.sleep(.4); ev(pg, "peekOpen('file')"); time.sleep(1.1); check('the search in the file, in its window: the corner too, the wing is not open', COR() and not ev(pg, "kmBtn.find.classList.contains('on')")); click(pg, 'find'); time.sleep(.4); check('the wing makes it the one of the project', ev(pg, OPEN['find']))
-    x, y, _ = ev(pg, BOX('#kmFly button[data-k=git]')); pg.mouse.move(x, y); time.sleep(.8); s = ev(pg, SEEN); check('the name of a wing under the small disc', len(s) == 1 and s[0][0] == 'git' and near([s[0][3], s[0][2]], [89, 140], 1.5), s)
-    x, y, _ = ev(pg, BOX('#kmFly button[data-k=db]')); pg.mouse.move(x, y); time.sleep(.8); s = ev(pg, SEEN); check('that of a button under it', len(s) == 1 and s[0][0] == 'запросы' and near([s[0][3], s[0][2]], [179, 871], 1.5), s)
-    pg.mouse.move(700, 870); time.sleep(1); r = ev(pg, "new Promise(r => { __c.t = 0; setTimeout(() => r([__c.t, document.getAnimations().filter(a => a.playState === 'running' && a.effect.target.closest('#kmFly')).length]), 1500); })"); check('at rest in the corner', r == [0, 0], r); ev(pg, 'peekClose()')
-    ev(pg, 'rqOpen()'); wait(pg, OPEN['db'], 'the requests'); time.sleep(.6); check('under the requests the layer is not seen', ev(pg, "getComputedStyle($('kmFly')).visibility") == 'hidden'); ev(pg, 'rqClose()')
+        if not ev(pg, OPEN[a]): click(pg, a); wait(pg, OPEN[a], a, 15)
+        click(pg, b); ok = waits(pg, OPEN[b], b, 15); still(pg); check(f'from «{a}» a click on «{b}»: one goes, the other comes', ok and not ev(pg, OPEN[a]))
+    ev(pg, 'gitToggle(false)'); time.sleep(.4); ev(pg, "peekOpen('file')"); still(pg); check('the search in the file, in its window: the corner too, the wing is not open', COR() and not ev(pg, "kmBtn.find.classList.contains('on')")); click(pg, 'find'); time.sleep(.4); check('the wing makes it the one of the project', ev(pg, OPEN['find']))
+    x, y, _ = ev(pg, BOX('#kmFly button[data-k=git]')); pg.mouse.move(x, y); still(pg); s = ev(pg, SEEN); check('the name of a wing under the small disc', len(s) == 1 and s[0][0] == 'git' and near([s[0][3], s[0][2]], [89, 140], 1.5), s)
+    x, y, _ = ev(pg, BOX('#kmFly button[data-k=db]')); pg.mouse.move(x, y); still(pg); s = ev(pg, SEEN); check('that of a button under it', len(s) == 1 and s[0][0] == 'запросы' and near([s[0][3], s[0][2]], [179, 871], 1.5), s)
+    pg.mouse.move(700, 870); time.sleep(.5); still(pg); r = ev(pg, "new Promise(r => { __c.t = 0; setTimeout(() => r([__c.t, document.getAnimations().filter(a => a.playState === 'running' && a.effect.target.closest('#kmFly')).length]), 1500); })"); check('at rest in the corner', r == [0, 0], r); ev(pg, 'peekClose()')
+    ev(pg, 'rqOpen()'); wait(pg, OPEN['db'], 'the requests'); time.sleep(.5); still(pg); check('under the requests the layer is not seen', ev(pg, "getComputedStyle($('kmFly')).visibility") == 'hidden'); ev(pg, 'rqClose()')
     time.sleep(.5); ev(pg, 'railTreeToggle()'); time.sleep(1); r = ev(pg, "[$('railList').getBoundingClientRect().top, $('railList').getBoundingClientRect().bottom, $('rpGlow').getBoundingClientRect().top]"); check('the names in it are seen', ev(pg, "(e => getComputedStyle(e).opacity === '1' && getComputedStyle(e).position === 'static' && e.offsetWidth > 20)(document.querySelector('.rp-it .nm'))")); check('the tree of functions between the disc and the row, its lights with it', r[0] == 158 and r[1] <= 790 and r[2] == 97, r)
     ev(pg, 'setTheme(0)'); time.sleep(.6); r = ev(pg, "[$('railList').getBoundingClientRect().top, document.documentElement.classList.contains('km-cor'), RP.ih]"); check('an old theme with the tree open: from the top of the window again', r == [61, False, 900], r); ev(pg, 'railTreeToggle()'); ev(pg, ON(D)); time.sleep(.4)
 
