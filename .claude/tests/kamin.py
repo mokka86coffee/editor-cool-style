@@ -119,6 +119,28 @@ with browser() as br:
     ev(pg, "tm.on && $('termBtn').click()"); waits(pg, 'mmap.shown', 'the minimap'); time.sleep(.2)
     m = ev(pg, "(f => [f('#map'), f('.ed')].flat())(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.top, r.bottom]; })"); check('the minimap is under the tabs and inside the field', m[0] == 149 and m[1] <= m[3] + 1, m)
     put(0)
+    # ---- the row of the open files ----
+    TAB = "[...document.querySelectorAll('#tabs .tab[data-i]')].map(e => { const r = e.getBoundingClientRect(), q = s => +new DOMMatrix(getComputedStyle(e, s).transform).a.toFixed(3); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, l: q('::before'), r: q('::after'), t: e.innerText.trim(), on: e.classList.contains('on') }; })"
+    NEAR = lambda a, b, d=1: abs(a - b) <= d
+    open_file(pg, 'c.ts'); open_file(pg, 'long.ts'); pg.mouse.move(700, 700); time.sleep(.8); t = ev(pg, TAB)
+    check('three tabs: 124 × 34, the centres at 1033, 1178, 1323 and 88', len(t) == 3 and all(NEAR(a['x'], x) and NEAR(a['y'], 88) and NEAR(a['w'], 124) and NEAR(a['h'], 34) for a, x in zip(t, (1033, 1178, 1323))), t)
+    check('the name alone, no folder', [a['t'] for a in t] == ['long.ts', 'b.ts', 'c.ts'], [a['t'] for a in t])
+    ev(pg, '__b = 0'); pg.mouse.move(1178, 88); time.sleep(.7); t = ev(pg, TAB); check('the flaps: the file on the screen, the one under the mouse, the rest', [(a['l'], a['r']) for a in t] == [(.855, .855), (.915, .915), (.988, .988)], t)
+    pg.mouse.click(1178, 88); time.sleep(.6); pg.mouse.move(700, 700); time.sleep(.6); t = ev(pg, TAB); check('a click opens the file: its flaps, the heading', state(pg)['file'] == 'b.ts' and [a['l'] for a in t] == [.988, .855, .988] and ev(pg, "$('kmHead').innerText").split() == ['b', 'b.ts'], t)
+    check('neither draws the paper anew', ev(pg, '__b') == 0)
+    type_text(pg, '// x', False); pg.mouse.move(700, 700); time.sleep(.3); r = ev(pg, "[...document.querySelectorAll('#tabs .tab')].map(e => { const i = e.querySelector('i').getBoundingClientRect(), s = e.querySelector('span').getBoundingClientRect(); return [i.width, i.height, i.right < s.left]; })"); check('not saved: a dot of 4 px left of the name, of that file alone', [x[0] for x in r] == [0, 4, 0] and r[1] == [4, 4, True], r)
+    ev(pg, "document.documentElement.classList.add('dg-show')"); time.sleep(.3); r = ev(pg, "[getComputedStyle($('side')).opacity, getComputedStyle(document.querySelector('#sideStar')).opacity, document.elementFromPoint(1033, 88).closest('.tab') !== null]"); ev(pg, "document.documentElement.classList.remove('dg-show')"); check('the errors are shown: the tabs stay and take a click', r == ['1', '0', True], r)
+    ev(pg, "void [...Array(9)].forEach((_, i) => addDoc('m/file' + i + '.ts', 'x', 0, 0))")
+    def many(n):
+        ev(pg, f"void (window.__all = window.__all || [...order], order.splice(0, 99, ...__all.slice(0, {n})), paintTabs())"); ev(pg, "document.querySelectorAll('#tabs .tab').forEach((e, i) => { e.hidden = i >= order.length; e.style.display = i >= order.length ? 'none' : ''; })"); ev(pg, 'void show(order[order.length - 1])'); time.sleep(.6); return ev(pg, TAB)[:n]
+    t = many(4); check('four tabs: still at the right edge', NEAR(t[3]['x'], 1323) and NEAR(t[0]['x'], 888) and not ev(pg, "document.documentElement.classList.contains('km-nar')"), t)
+    t = many(5); r = ev(pg, "[document.querySelector('#kmHead b').getBoundingClientRect().top + (edBody.scrollTop), $('ed').getBoundingClientRect().bottom]")
+    check('five tabs: the row from the left edge of the code, 30 high at 74, a step of 134; the heading 52 lower', NEAR(t[0]['x'] - t[0]['w'] / 2, 512.6) and all(NEAR(a['y'], 74) and NEAR(a['h'], 30) and NEAR(a['w'], 124) for a in t) and NEAR(t[1]['x'] - t[0]['x'], 134) and NEAR(r[0], 123), (t, r))
+    t = many(12); r = ev(pg, "(b => [b.scrollWidth > b.clientWidth, b.scrollLeft])($('tabs'))"); check('twelve: 90 wide, the row is scrolled, the last one is in sight', all(NEAR(a['w'], 90) for a in t) and r[0] and r[1] > 0 and t[11]['x'] + 45 <= 1440, (t[11], r))
+    ev(pg, 'void show(order[0])'); time.sleep(.3); t = ev(pg, TAB); check('the first one again: it is in sight', t[0]['x'] - 45 >= 482, t[0])
+    pg.mouse.move(900, 74); pg.mouse.wheel(0, 200); time.sleep(.3); check('the wheel scrolls the row', ev(pg, "$('tabs').scrollLeft") > 100)
+    ev(pg, 'setTheme(0)'); time.sleep(.3); r = ev(pg, "[document.documentElement.className.includes('km-nar'), $('tabs').style.cssText, $('ed').style.getPropertyValue('--kmhw'), getComputedStyle($('tabs')).flexDirection]"); ev(pg, ON(L)); time.sleep(.3); check('an old theme: nothing of the row is left', r == [False, '', '', 'column'], r)
+    many(3); ev(pg, "void (show(order[0]), [...docs.values()].filter(d => d.path.startsWith('m/')).forEach(d => docs.delete(d.path)), paintTabs(), ev = 0)".replace(', ev = 0', '')); put(0); ev(pg, '__b = 4')
     if os.environ.get('KAMIN_SHOTS'):
         for n, k in ((L, 'light'), (D, 'dark')):
             ev(pg, ON(n)); ev(pg, 'void (edBody.scrollTop = 0)'); time.sleep(2.2); pg.screenshot(path=os.path.join(os.environ['KAMIN_SHOTS'], f'kamin-{k}.png'))
@@ -129,5 +151,6 @@ with browser() as br:
 
     pg.context.close(); time.sleep(.5)                                            # one window at a time: the server lets in the next one
     ctx = br.new_context(viewport={'width': 1440, 'height': 900}, reduced_motion='reduce'); ctx.add_init_script(INIT); give(ctx, srv.url); p2 = ctx.new_page(); p2.goto(origin(srv.url) + '/'); ready(p2); time.sleep(1.2); ready(p2); ev(p2, ON(L))   # the settings of the machine come after the first connection and load the page once more
+    open_file(p2, 'b.ts'); r = ev(p2, "['::before', '::after'].map(s => { const c = getComputedStyle(document.querySelector('#tabs .tab'), s); return [c.animationName, parseFloat(c.transitionDuration)]; }).flat()"); check('less motion: the flaps of the tabs stand at once', r == ['none', 0, 'none', 0], r)
     check('less motion: nothing of the paper is animated', ev(p2, "document.getAnimations().filter(a => a.effect.target.closest('#km')).length") == 0 and ev(p2, "['kmFire', 'kmL'].every(i => parseFloat(getComputedStyle($(i)).transitionDuration) === 0)")); ctx.close(); stop(srv)
 done('kamin')

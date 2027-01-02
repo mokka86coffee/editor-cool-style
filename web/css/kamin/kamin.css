@@ -25,6 +25,7 @@ html[data-kamin] :is(#kmFire, #kmFire canvas) { transition: transform .7s cubic-
 /* ---------- the field of the code and the heading (js/kamin/head.js). --kmdy: how much lower the field stands, its bottom stays. Over the whole window and in a narrow one the field is as in the other themes ---------- */
 html[data-kamin] #ed { --kmdy: 0px; --kmpin: #25282b; }   /* --kmpin: the paper under the code, for the plates that cover it; the light one is before the inversion */
 html[data-kamin="light"] #ed { --kmpin: #0c0d0e; }
+html[data-kamin].km-nar #ed { --kmdy: 52px; }   /* the row of the tabs is over the heading */
 html[data-kamin] #ed.pk-over { --kmdy: 75px; }
 @media (min-width: 861px) {
   html[data-kamin]:not(.edfull) .ed { left: calc(max(440px, 35.6%) - 16px); top: calc(37px + var(--kmdy)); }
@@ -32,12 +33,43 @@ html[data-kamin] #ed.pk-over { --kmdy: 75px; }
   html[data-kamin]:not(.edfull) #ed:not(.pk-over) .ed-body { -webkit-mask-image: linear-gradient(transparent, #000 34px, #000 calc(100% - 55px), transparent); mask-image: linear-gradient(transparent, #000 34px, #000 calc(100% - 55px), transparent); }
 }
 /* the two colours of the light one are before the inversion: #1e2023 and #888d91 on the screen */
-html[data-kamin] #kmHead { box-sizing: border-box; padding: 34px 0 0 16px; max-width: 100%; overflow: hidden; pointer-events: none; user-select: none; -webkit-user-select: none; text-shadow: none; -webkit-text-stroke: 0; -webkit-font-smoothing: antialiased; }
+html[data-kamin] #kmHead { box-sizing: border-box; padding: 34px 0 0 16px; max-width: min(100%, 16px + var(--kmhw, 100%)); overflow: hidden; pointer-events: none; user-select: none; -webkit-user-select: none; text-shadow: none; -webkit-text-stroke: 0; -webkit-font-smoothing: antialiased; }
 html[data-kamin] #kmHead > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "Avenir Next", Manrope, system-ui, sans-serif; }
 html[data-kamin] #kmHead b { font-size: 26px; line-height: 34px; font-weight: 300; letter-spacing: -.01em; color: #e4e6e8; }
 html[data-kamin] #kmHead span { margin-top: 2px; font-size: 12px; line-height: 21px; font-weight: 400; letter-spacing: 0; color: #7b8186; }
 html[data-kamin="light"] #kmHead b { color: #aaacae; }
 html[data-kamin="light"] #kmHead span { color: #55595c; }
+/* ---------- the open files (kmRow, js/kamin/head.js): a capsule is a slot in the sheet with fire in it (the background), shut by two flaps (::before, ::after) that meet in the middle;
+   the flaps draw together by --q: a little at rest, more under the mouse, most for the file on the screen. The colours are those of the screen: the row is not inverted ---------- */
+html[data-kamin] { --kmf: linear-gradient(#be4701, #c15409), linear-gradient(#fa5b08, #fb9126); --kml: linear-gradient(270deg, #404449, #42464b); --kmr: linear-gradient(90deg, #3e4247, #363a3e 34%, #1e2024); --kme: rgba(255,255,255,.09); --kmg: rgba(255,255,255,.25);
+  --kms: 0,0,0; --kmt: 0,0,0; --kmo: .34; --kmm: #8d9297; --kmi: #e4e6e8; --kmh: #ff7a1a; }
+html[data-kamin="light"] { --kmf: linear-gradient(#a93f00, #ad4c02), linear-gradient(#f95300, #f98609); --kml: linear-gradient(270deg, #fdfdfd, #fff); --kmr: linear-gradient(90deg, #f9fafa, #eeeff1 34%, #cccfd4); --kme: rgba(255,255,255,.33); --kmg: rgba(255,255,255,.91);
+  --kms: 43,48,54; --kmt: 42,14,0; --kmo: .17; --kmm: #74797d; --kmi: #1d2022; --kmh: #ff6a00; }
+html[data-kamin].side-pin:not(.edfull) #side { z-index: 6; }   /* over the field of the code, as it is folded or unfolded by the mouse */
+html[data-kamin] #side > #tabs { flex-direction: row; align-items: center; gap: 21px; max-height: none; overflow: auto hidden; margin: 0; pointer-events: none; -webkit-text-stroke: 0; -webkit-font-smoothing: antialiased; }   /* the room round the capsules is for their shadows, the mouse goes through it */
+@media (min-width: 861px) {
+  html[data-kamin]:not(.edfull) #side > #tabs { position: fixed; right: 25px; top: 47px; padding: 24px 30px; scroll-padding: 0 30px; }
+  html[data-kamin].km-nar:not(.edfull) #side > #tabs { left: calc(max(440px, 35.6%) - 30px); right: 0; top: 35px; padding-right: 21px; gap: 10px; --kmhh: 30px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px); mask-image: linear-gradient(90deg, transparent, #000 28px); }
+  html[data-kamin].edfull #side > #tabs { padding: 10px 30px; margin: -10px -30px; scroll-padding: 0 30px; }
+}
+html[data-kamin] #tabs .tab { --q: .012; --a: 0; box-sizing: border-box; flex: none; flex-direction: row; align-items: center; justify-content: center; gap: 6px; width: var(--kmw, 124px); min-width: 0; max-width: none; height: var(--kmhh, 34px); padding: 0 14px; border-radius: 17px; overflow: hidden; pointer-events: auto; animation: none; transform: none; outline: none;
+  background: var(--kmf); background-size: 50% 100%; background-position: 0 0, 100% 0; background-repeat: no-repeat; box-shadow: calc(var(--q) * -70px) calc(var(--q) * 52px) 18px rgba(var(--kms),calc(var(--kmo) * var(--a)));
+  font: 400 12px/16px "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; color: var(--kmm); text-shadow: none; transition: color .3s, box-shadow .4s cubic-bezier(.25,1,.5,1); }
+html[data-kamin] #tabs .tab:is(:hover, :focus-visible) { --q: .085; --a: .58; }
+html[data-kamin] #tabs .tab.on { --q: .145; --a: 1; color: var(--kmi); }
+html[data-kamin] #tabs .tab.out { display: none; }
+html[data-kamin] #tabs .tab::before, html[data-kamin] #tabs .tab::after { content: ""; position: absolute; z-index: -1; inset: 0 50% 0 0; width: auto; height: auto; margin: 0; box-sizing: border-box; border: 1px solid var(--kme); border-radius: 17px 0 0 17px; background: var(--kml) border-box; transform-origin: 100% 50%; transform: scaleX(calc(1 - var(--q)));
+  box-shadow: calc(var(--q) * -37px) calc(var(--q) * 42px) 3.2px rgba(var(--kmt),calc(var(--a) * .58)); transition: transform .4s cubic-bezier(.25,1,.5,1), box-shadow .4s cubic-bezier(.25,1,.5,1); animation: kmflapd .4s .12s cubic-bezier(.25,1,.5,1) backwards; }
+html[data-kamin] #tabs .tab::after { inset: 0 0 0 50%; border-color: var(--kmg); border-radius: 0 17px 17px 0; background: var(--kmr) border-box; transform-origin: 0 50%; box-shadow: none; animation-delay: .175s; }
+html[data-kamin="light"] #tabs .tab::before, html[data-kamin="light"] #tabs .tab::after { animation-name: kmflapl; }   /* a name of its own: light and dark open the flaps anew */
+@keyframes kmflapd { from { transform: none; box-shadow: none; } }
+@keyframes kmflapl { from { transform: none; box-shadow: none; } }
+html[data-kamin] #tabs .tab span { order: 1; min-width: 0; max-width: 100%; }
+html[data-kamin] #tabs .tab i { display: none; order: 0; flex: none; width: 4px; height: 4px; border-radius: 50%; font-size: 0; background: var(--kmh); }   /* not saved; the folder is in the heading */
+html[data-kamin] #tabs .tab.dirty i { display: block; }
+html[data-kamin]:is(.dg-show, .rp-show):not(.edfull) #side { opacity: 1; }   /* the rows step back, the tabs stay */
+html[data-kamin]:is(.dg-show, .rp-show):not(.edfull) #side > :not(#tabs) { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { html[data-kamin] #tabs .tab, html[data-kamin] #tabs .tab::before, html[data-kamin] #tabs .tab::after { animation: none; transition: none; } }
 /* ---------- for the time being: what the later parts draw anew must not lie on the heading and the tabs ---------- */
 @media (min-width: 861px) {
   html[data-kamin]:not(.edfull) #map { top: 112px; }   /* till part 2 (the minimap) */

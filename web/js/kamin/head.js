@@ -16,5 +16,17 @@ function kmTitle() {
   const name = dot > 0 ? f.slice(0, dot) : f, path = (dir ? dir + ' / ' : '') + f;
   if (b.textContent !== name) b.textContent = name; if (s.textContent !== path) s.textContent = path;
 }
-function kmRow() { if (SC().kamin) kmTitle(); }
+// the row of the open files (#tabs, its look is in kamin.css): capsules of 124 at the right edge, a step of 145. No room for them right of the heading: html.km-nar, the row starts at the left edge
+// of the code, a little lower and narrower (--kmw), the field stands 52 lower; the capsules are not made narrower than 90, past that the row is scrolled
+let kmKey = '';
+function kmRow() {
+  const k = !!SC().kamin, n = order.length, x0 = Math.max(440, W * .356), nar = kmOn() && W - 55 - 145 * n < x0 + 210, w = nar ? Math.min(62, Math.max(45, (W - x0 - 21) / n / 2 - 5)) * 2 : 124;
+  if (k) kmTitle();
+  const key = k ? [W, nar, w, n, edFull].join() : ''; if (key === kmKey) return; kmKey = key;
+  const root = document.documentElement.classList, was = root.contains('km-nar'), box = $('tabs'); root.toggle('km-nar', nar);
+  if (!k) { box.style.removeProperty('--kmw'); $('ed').style.removeProperty('--kmhw'); } else { box.style.setProperty('--kmw', w.toFixed(2) + 'px'); $('ed').style.setProperty('--kmhw', (nar ? W - 55 - x0 : W - 55 - 145 * n - x0).toFixed(1) + 'px'); }
+  const cap = box.querySelector('.tab.on'); if (cap) cap.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (was !== nar) { edHeight(); draw(); if (typeof mapLayout === 'function') mapLayout(); }   // another height of the field
+}
 on('tabs', kmRow);
+$('tabs').addEventListener('wheel', e => { if (SC().kamin && Math.abs(e.deltaY) > Math.abs(e.deltaX)) $('tabs').scrollLeft += e.deltaY; }, { passive: true });   // the row lies, a wheel of a mouse goes down
