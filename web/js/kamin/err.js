@@ -2,6 +2,7 @@
 // ---- the errors in «камин»: a view for diag-show.js (KM_ERR) and the count of them, #kmErr, in the place of the ring #dgDot. What is an error, when its window opens and goes is diag.js and diag-show.js; the lens under the word is css alone (err.css) ----
 // Of the view the window of one error is its own: the card of the mock-up, 8 px under the row, its text begins where the word does, no oval, the code of the error at the end. The show of all of them is the common one till it has a view of its own.
 // html.km-view is the one mark of the new view for the css: «камин», not over the whole window, not a narrow one (kmOn). #dgDot is hidden under it, yet alive: the show flies out of its place.
+// html.km-ern: there is something to count, #strip stands further to the right (err.css).
 // #kmErr: a button for each kind and how many are off the screen, by dgList, so what an edit has taken away is not counted. Written only when it is another text. No layout is read, no frame, no timer. Loaded after diag-show.js ----
 const KM_ERR = { ...DG_LOOK, on: () => kmOn(), gap: () => LH / 2 + 8, side: 21, wide: 440, code: true, cls: ' kmc', round: false, green: false };
 dgViews.push(KM_ERR);
@@ -14,7 +15,7 @@ function kmErrSync() {                                                          
   const on = dgView === KM_ERR; if (on !== kmEr.on) document.documentElement.classList.toggle('km-view', kmEr.on = on); if (!on) return;
   const dg = cur && cur.dg, by = dg ? dg.by : null, edit = dg ? dg.edit : -1, list = by ? dgList(dg) : [];
   if (by !== kmEr.by || edit !== kmEr.edit) {
-    kmEr.by = by; kmEr.edit = edit; kmEr.n = list.length; kmErr.hidden = !list.length;
+    kmEr.by = by; kmEr.edit = edit; kmEr.n = list.length; kmErr.hidden = !list.length; document.documentElement.classList.toggle('km-ern', !!list.length);
     for (const b of kmErr.querySelectorAll('button')) { const v = b.dataset.v, n = list.filter(m => dgSev(m) === v).length; b.hidden = !n; if (n) { b.firstChild.textContent = n; b.lastChild.textContent = kmPl(n, KM_ERN[v]); } }
   }
   if (kmEr.n) kmErFar(list);

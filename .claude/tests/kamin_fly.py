@@ -153,7 +153,7 @@ with browser() as br:
         r = ev(pg, "[document.querySelectorAll('#kmSe canvas').length, getComputedStyle($('kmSe')).opacity, getComputedStyle($('kmSe')).pointerEvents]"); check(f'«{n}»: two sickles, they do not take the mouse', r == [6, '1', 'none'], r)
         ev(pg, "void (window.__sc = 0, window.__cv = kmSeBuild, kmSeBuild = () => { __sc++; __cv(); })")
         W = [ev(pg, TURN % f'se.parts[{k}][{j}]') for k in (0, 1) for j in (0, 1)]; check('the top of the file', W == [0, 0, 0, 0], W)
-        ev(pg, '(edBody.scrollTop = 1e6, draw())'); ok = waits(pg, TURN % 'se.parts[1][0]' + ' === 68.4', 'the turn', 15); W = [ev(pg, TURN % f'se.parts[{k}][{j}]') for k in (0, 1) for j in (0, 1)]; check('its end: the window has turned by 76 % of the length, the picture in it stands', ok and W == [73, -73, 68.4, -68.4], W)
+        ev(pg, '(edBody.scrollTop = 1e6, draw())'); ok = waits(pg, TURN % 'se.parts[1][0]' + ' === 68.4 && ' + TURN % 'se.parts[0][0]' + ' === 73', 'the turn', 15); W = [ev(pg, TURN % f'se.parts[{k}][{j}]') for k in (0, 1) for j in (0, 1)]; check('its end: the window has turned by 76 % of the length, the picture in it stands', ok and W == [73, -73, 68.4, -68.4], W)
         check('nothing is drawn by it', ev(pg, '__sc') == 0); ev(pg, 'kmSeBuild = __cv, 0'); ev(pg, '(edBody.scrollTop = 0, draw())'); time.sleep(.8)
         REST = "new Promise(r => { __c.raf = 0; setTimeout(() => r([__c.raf, document.getAnimations().filter(a => a.playState === 'running' && a.effect.target.closest('#km')).length]), 1500); })"
         for _ in range(6):                                                         # on a busy machine the cuts of the scale are still on their way from the end of the file

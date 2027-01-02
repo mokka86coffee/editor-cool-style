@@ -15,6 +15,7 @@ GR = {L: [('#d60c2e', '#fa4252'), ('#eea600', '#ffd02e'), '.95'], D: [('#ec1e42'
 INK = {L: ['rgb(184, 15, 46)', 'rgb(138, 98, 0)', 'rgb(136, 141, 145)', 'rgb(29, 32, 34)'], D: ['rgb(255, 114, 136)', 'rgb(255, 210, 79)', 'rgb(123, 129, 134)', 'rgb(228, 230, 232)']}
 WANT = """(() => { const f = edBody.getBoundingClientRect(), y = n => hl.getBoundingClientRect().top + (rowOf(n - 1) - hlTop + .5) * LH, L = cur.dg.all.map(m => y(m.line)), u = L.filter(v => v < f.top + 20).length, d = L.filter(v => v > f.bottom - 50).length;
   return [u && u + ' выше', d && d + ' ниже'].filter(Boolean).join(', '); })()"""
+FREE = "(() => { const r = e => e.getBoundingClientRect(), S = [...$('strip').children].filter(e => e.id !== 'coins' && r(e).width).map(e => r(e)); return [[...document.querySelectorAll('#kmErr button')].every(b => { const q = r(b); return [q.x + 3, q.x + q.width / 2, q.right - 3].every(x => (document.elementFromPoint(x, q.y + 10).closest('button')) === b); }), S[0].x - r($('kmErr')).right, r($('tag')).x - Math.max(...S.map(q => q.right))]; })()"
 OLD = "() => { const s = hl.querySelector('.sp-u.error'), c = getComputedStyle(s); return [c.backgroundColor, c.boxShadow, getComputedStyle(s, '::after').content, getComputedStyle(dgDot).visibility, getComputedStyle(document.querySelector('#kmErr') || dgDot).display]; }"
 
 with browser() as br:
@@ -33,7 +34,8 @@ with browser() as br:
         check('the ring is hidden, yet there', ev(pg, "getComputedStyle(dgDot).visibility === 'hidden' && dgDot.isConnected"))
         check('the count: the numbers, the words, those below', txt() == ['3 ошибки', '2 предупреждения', '3 ниже'], txt())
         k = ev(pg, "[...$('kmErr').querySelectorAll('b')].map(b => getComputedStyle(b).color).concat(getComputedStyle($('kmErr')).color)"); check('its colours', k == INK[n][:3], k)
-        r = ev(pg, "(() => { const r = $('kmErr').getBoundingClientRect(), e = $('ed').getBoundingClientRect(); return [r.x - hl.getBoundingClientRect().x - 16, e.bottom - r.bottom]; })()"); check('from the left edge of the text, under the field: 21 px past its lower edge', abs(r[0]) < 1 and abs(r[1] + 21) < 1, r)
+        r = ev(pg, "(() => { const r = $('kmErr').getBoundingClientRect(); return [r.x - hl.getBoundingClientRect().x - 16, innerHeight - r.bottom]; })()"); check('from the left edge of the text, 13 px over the end of the window', abs(r[0]) < 1 and abs(r[1] - 13) < 1, r)
+        r = ev(pg, FREE); check('nothing lies on it: the code, the meetings, the state', r[0] and r[1] >= 8 and r[2] >= 0, r)
         x, y, wx, low = pg.evaluate(WORD, 3); pg.mouse.move(x, y); ok = waits(pg, "dgOn && dgOn.m && $('dgPop').getAnimations().every(a => a.playState === 'finished')", 'the card')
         q = ev(pg, "(() => { const p = $('dgPop'), r = p.getBoundingClientRect(), c = getComputedStyle(p); return { at: [r.x, r.y], t: p.innerText, c: [c.color, c.borderRadius, c.fontSize, c.padding, getComputedStyle(dgLayer).filter], oval: !!document.querySelector('.dg-ov'), turn: dgLayer.getAnimations({ subtree: true }).filter(a => a.effect.getTiming().iterations !== 1).length }; })()")
         check('the card: the phrase, the message, the code of the error', 'value3' in q['t'] and ev(pg, 'dgText(cur.dg.all[0])').split("'")[0].strip() in q['t'] and q['t'].strip().endswith('TS2304'), q['t'])
@@ -42,12 +44,12 @@ with browser() as br:
         pg.mouse.move(1300, 880); check('the mouse has left: it goes', gone())
 
         # the numbers
-        put([]); check('no errors: no count, no flash', txt() is None and ev(pg, '!dgDot'), txt())
+        put([]); check('no errors: no count, no flash, the meetings in their place', txt() is None and ev(pg, "Math.abs($('strip').getBoundingClientRect().x - hl.getBoundingClientRect().x - 16) < 1") and ev(pg, '!dgDot'), txt())
         put([[3, 'error']]); check('one', txt() == ['1 ошибка'], txt()); put([[3, 'warn']]); check('one warning', txt() == ['1 предупреждение'], txt())
         put([[i, 'error'] for i in range(1, 6)] + [[i, 'warn'] for i in range(11, 22)]); check('5 and 11', txt()[:2] == ['5 ошибок', '11 предупреждений'], txt())
         put(MIX)
-        for what, to in (('a scroll to the end', '1e6'), ('in the middle', 'edPad + 83 * LH'), ('the top again', '0')):
-            ev(pg, 'edBody.scrollTop = ' + to); time.sleep(.1); want = ev(pg, WANT); ok = waits(pg, f"!drawQ && $('kmErr').lastChild.textContent === {want!r}", what); check(f'{what}: by the place of each row', ok and {'1e6': 'выше' in want, '0': want == '3 ниже'}.get(to, want == '2 выше, 1 ниже'), [txt(), want])
+        for what, to in (('a scroll to the end', '1e6'), ('in the middle', 'edPad + 50 * LH'), ('the top again', '0')):
+            ev(pg, 'edBody.scrollTop = ' + to); time.sleep(.1); want = ev(pg, WANT); ok = waits(pg, f"!drawQ && $('kmErr').lastChild.textContent === {want!r}", what); check(f'{what}: by the place of each row', ok and {'1e6': 'выше' in want, '0': want == '3 ниже'}.get(to, want == '2 выше, 2 ниже'), [txt(), want])
         ev(pg, "(ta.focus(), ta.setSelectionRange(starts[49], starts[49]))"); pg.keyboard.type('x'); waits(pg, '!drawQ', 'drawn'); ev(pg, 'draw()'); check('an edit takes away those below it', txt() and txt()[:2] == ['1 ошибка', '1 предупреждение'], txt()); key(pg, 'Meta+z'); ev(pg, 'edBody.scrollTop = 0')
 
         # the click
@@ -59,6 +61,13 @@ with browser() as br:
         pg.mouse.move(1300, 880); time.sleep(1.2); z = ev(pg, '[__raf, __tm]'); time.sleep(3); z2 = ev(pg, '[__raf, __tm]')
         if z2[0] != z[0]: time.sleep(4); z = ev(pg, '[__raf, __tm]'); time.sleep(3); z2 = ev(pg, '[__raf, __tm]')
         check('at rest no frame, no timer, no motion', z == z2 and ev(pg, "$('kmErr').getAnimations({ subtree: true }).length === 0"), [z, z2])
+
+    # with the terminal under the code; in windows of other sizes
+    put(MIX); ev(pg, 'termToggle(true)'); ok = waits(pg, "tm.on && edBody.clientHeight < 600", 'the terminal'); r = ev(pg, "(r => [innerHeight - r.bottom, r.y - $('term').getBoundingClientRect().bottom])($('kmErr').getBoundingClientRect())"); check('the terminal: the count stays under it', ok and abs(r[0] - 13) < 1 and r[1] > 0 and ev(pg, FREE)[0], r)
+    w = ev(pg, WANT); check('«выше / ниже» by the field that is left', waits(pg, f"$('kmErr').lastChild.textContent === {w!r}", 'below'), [txt(), w]); ev(pg, 'termToggle(false)'); waits(pg, 'edBody.clientHeight > 600', 'the field')
+    for W_ in (1100, 1920):
+        pg.set_viewport_size({'width': W_, 'height': 900}); time.sleep(.6); ev(pg, 'draw()'); r = ev(pg, FREE); check(f'{W_} px: nothing lies on it', r[0] and r[1] >= 0, r)
+    pg.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(.6)
 
     # the places to import from
     ev(pg, "diKeep(cur.path, [{ name: 'value3', sources: [{ source: './values' }] }])"); x, y, *_ = pg.evaluate(WORD, 3); pg.mouse.move(x, y); waits(pg, "document.querySelector('#dgPop .dg-im')", 'the plate'); c = ev(pg, "[...document.querySelectorAll('#dgPop .dg-er, #dgPop .dg-im')].map(e => getComputedStyle(e).borderRadius)"); check('with places to import from: two cards', c == ['21px', '21px'], c)
