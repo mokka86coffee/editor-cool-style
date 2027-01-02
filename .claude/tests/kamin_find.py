@@ -1,5 +1,5 @@
 # The search in the file in «камин» (js/kamin/find.js): the field at the rim of the big disc, the pale code with the words found, the strokes, the thread, the scale and the plate. What is found and the keys are of peek.js.
-#   python3 .claude/tests/kamin_find.py
+#   python3 .claude/tests/kamin_find.py       KMFIND_SHOTS=<folder>: findx-light.png, findx-dark.png (the word found after Russian ones, 1440×900)
 from beacon_test import *
 import math
 L, D = 'светлая камин', 'тёмная камин'
@@ -12,8 +12,15 @@ BOX = "s => { const r = document.querySelector(s).getBoundingClientRect(); retur
 HIT = "([x, y]) => { const e = document.elementFromPoint(x, y), b = e && e.closest('button'); return b ? b.dataset.k || b.id : e && e.tagName + ' ' + e.id; }"
 WINGS = "() => [...document.querySelectorAll('#kmFly .kw, #kmFly .kb')].filter(b => { const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !e || e.closest('button') !== b; }).map(b => b.dataset.k)"
 
+RU = "/**\n * Признак зависимости не выбран. Заготовка есть: цепочки в IQueueMeta (queueName, chainStep, exclude,\n */\n" + "const each = 1;\n" * 60
+RU_AT = r"""(() => { const row = hlRows[rowOf(1) - hlTop].el, l = lineText(1, ta.value), base = edIn.getBoundingClientRect().left;
+  const at = c => { const w = document.createTreeWalker(row, 4); let n, k = 0; while ((n = w.nextNode())) { if (k + n.length > c) { const r = document.createRange(); r.setStart(n, c - k); r.setEnd(n, c - k + 1); return r.getBoundingClientRect().left - base; } k += n.length; } };
+  const hs = [...l.matchAll(/h/gi)].map(m => m.index), d = document.createElement('div'); d.innerHTML = spotPaint(l, [{ line: 2, col: hs[0] + 1, endCol: hs[0] + 2, sev: 'error' }]);
+  return [[...document.querySelectorAll('#kmMarks i')].filter(e => Math.floor(parseFloat(e.style.top) / LH) === rowOf(1)).map(e => parseFloat(e.style.left) + 3), hs.map(at), 16 + parseFloat(d.firstChild.style.left)]; })()"""
+SHOTS = os.environ.get('KMFIND_SHOTS')
+
 with browser() as br:
-    srv = start(build(), project({'note.ts': NOTE, 'other.ts': OTHER, 'big.ts': BIG}), home=tempfile.mkdtemp(prefix='home-', dir=TMP)); pg = page(br, srv.url, COUNT + "localStorage.setItem('beacon-sidepin', '0');"); ready(pg); pg.set_viewport_size({'width': 1440, 'height': 900})
+    srv = start(build(), project({'note.ts': NOTE, 'other.ts': OTHER, 'big.ts': BIG, 'ru.ts': RU}), home=tempfile.mkdtemp(prefix='home-', dir=TMP)); pg = page(br, srv.url, COUNT + "localStorage.setItem('beacon-sidepin', '0');"); ready(pg); pg.set_viewport_size({'width': 1440, 'height': 900})
     if not ev(pg, "$('pal').hidden"): key(pg, 'Escape')
     ev(pg, 'tm.on && termToggle(false)'); open_file(pg, 'note.ts')
     still_ = lambda: waits(pg, '!drawQ && !kmGl.raf && !kmFsTh.raf && !ru.raf', 'it stands')
@@ -100,5 +107,23 @@ with browser() as br:
     # a big file: 200 places, each block of the screen anew, inside a block nothing is written
     ev(pg, ON(D)); open_file(pg, 'big.ts'); caret(0); find('return'); check('a big file: 200 places', count() == '1 из 200', count()); ev(pg, '(edBody.scrollTop = 3000 - 3000 % (16 * LH) + 112, draw())'); w0 = ev(pg, 'kmDm.writes'); ev(pg, '(edBody.scrollTop += 20, draw())'); check('a scroll inside a block: the mask stands', ev(pg, 'kmDm.writes') == w0)
     find('x'); check('more than 90 words on the screen: 90 bright', ev(pg, "KF.shown.length <= 90 || kmDm.was['--kdx'].split('no-repeat').length - 1 === 90")); key(pg, 'Escape')
-    check('no errors on the page', not pg.errs, pg.errs[:3]); stop(srv)
+    check('no errors on the page', not pg.errs, pg.errs[:3]); pg.close()
+    # D519: after Russian words in the line the stroke stands on the letter found, and so does the underline of an error
+    def fresh(theme, size):   # loaded in this theme and size, as in the morning
+        pg = page(br, srv.url, "localStorage.setItem('beacon-sidepin', '0');", keep=True); ready(pg); wait(pg, 'pf.loaded', 'the settings', 20); time.sleep(.5); pg.reload(); ready(pg)   # the page may load itself again once, with the settings of the file
+        pg.set_viewport_size({'width': 1440, 'height': 900}); ev(pg, ON(theme)); ev(pg, f'setSize({size})'); waits(pg, '!pf.dirty.size', 'saved', 5); time.sleep(.5); pg.reload(); ready(pg)
+        if not ev(pg, "$('pal').hidden"): key(pg, 'Escape')
+        ev(pg, 'tm.on && termToggle(false)'); open_file(pg, 'ru.ts'); time.sleep(.6); return pg
+    def on_letter(pg, what, theme):
+        if not ev(pg, 'kmFs()'): key(pg, 'Meta+f')
+        pg.keyboard.press('Meta+a'); pg.keyboard.type('h'); waits(pg, "kmMarks.children.length > 0", 'the strokes', 15); time.sleep(.3); m, r, s = ev(pg, RU_AT)   # after the scene of an old theme the first frames come late here
+        check(f'{what}: the strokes on the letters', ev(pg, 'THEMES[themeI][0]') == theme and len(m) == len(r) > 0 and all(abs(a - b) <= 1 for a, b in zip(m, r)), [ev(pg, 'THEMES[themeI][0]'), m, r]); check(f'{what}: the underline of an error too', abs(s - r[0]) <= 1, [s, r]); key(pg, 'Escape')
+    for n in (L, D):
+        for z in (1, 0, 2):
+            pg = fresh(n, z); on_letter(pg, f'{n}, size {z}, Russian words before', n)
+            if SHOTS and z == 1: key(pg, 'Meta+f'); pg.keyboard.type('h'); time.sleep(1.5); pg.screenshot(path=f"{SHOTS}/findx-{'light' if n == L else 'dark'}.png", timeout=30000); key(pg, 'Escape')
+            check('no errors', not pg.errs, pg.errs[:3]); pg.close()
+    pg = fresh('планета', 1)
+    for n in (L, D): ev(pg, ON(n)); time.sleep(1.2); on_letter(pg, f'from an old theme into {n}', n); ev(pg, ON('планета')); time.sleep(.8)
+    pg.close(); stop(srv)
 done('kamin_find')

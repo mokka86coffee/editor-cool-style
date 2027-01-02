@@ -60,7 +60,8 @@ function measure() {
   { const cs = getComputedStyle(hl), w = (f) => { const e = document.createElement('span'); e.textContent = '(),.;[]{}ab'.repeat(4); e.style.cssText = 'visibility:hidden;font-weight:' + f; hl.appendChild(e); const r = e.getBoundingClientRect().width / 44; e.remove(); return r; };
     const fw = +cs.fontWeight || 400, d = w(fw) - w(fw + 100), ls = parseFloat(cs.letterSpacing) || 0;
     document.documentElement.style.setProperty('--code-bls', (ls + (Math.abs(d) < 0.003 ? 0 : d)).toFixed(3) + 'px'); }
-  { const cs = getComputedStyle(hl); TAB = +cs.tabSize || 4; wideW.clear(); lineW = new Map(); plainC.clear(); wideCtx.font = cs.font;
+  { const cs = getComputedStyle(hl); TAB = +cs.tabSize || 4; wideW.clear(); lineW = new Map(); plainC.clear();
+    wideCtx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;     // by its parts: with font-variant-ligatures off («камин») cs.font is an empty string, and the canvas would keep the face it had
     wideCtx.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing; gutPut();
     // Latin, Greek and Cyrillic letters are as wide as ASCII in a monospaced font: then only the other characters make a line wider than its length
     const same = ch => Math.abs(wideCtx.measureText(ch).width - CHW) < CHW * .02;
