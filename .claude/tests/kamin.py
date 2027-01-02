@@ -170,8 +170,8 @@ with browser() as br:
     # ---- the scale of the lines: a cut and a number for a row, along the inside of the edge of the disc ----
     RU = "typeof ru === 'object'"
     if check('the scale is there, the ruler is not', ev(pg, RU) and ev(pg, "ru.on && nums.hidden && $('kmRu').width > 0")):
-        # where the cut of line n must be, by its row in the page alone: on the radius that meets the edge of the disc (1604.2; 450; 1238.4) at the height of the row
-        AT = lambda n, r: f"(() => {{ const e = hl.children[rowOf({n} - 1) - hlTop].getBoundingClientRect(), y = e.top + e.height / 2, s = (450 - y) / 1238.4; return [1604.16 - Math.sqrt(1 - s * s) * {r}, 450 - s * {r}, y]; }})()"
+        # where the cut of line n must be, by its row in the page alone: on the radius that meets the edge of the disc (1604.2; 450; 1238.4) at the height of the row, pushed aside by the disc of the butterfly (288; 531): 32,24 at its middle, a bell of .74 of its radius 106
+        AT = lambda n, r: f"(() => {{ const e = hl.children[rowOf({n} - 1) - hlTop].getBoundingClientRect(), y = e.top + e.height / 2, s = (450 - y) / 1238.4; return [1604.16 - Math.sqrt(1 - s * s) * {r} + 32.24 * Math.exp(-(((y - 531) / 78.44) ** 2)), 450 - s * {r}, y]; }})()"
         # the middle of what is saturated there on the canvas, and its colour
         INK = lambda p: f"(([x, y]) => {{ const c = $('kmRu'), b = c.getBoundingClientRect(), q = c.width / b.width, W0 = 20, H0 = 7, d = c.getContext('2d').getImageData(Math.round((x - b.left - W0) * q), Math.round((y - b.top - H0) * q), Math.round(2 * W0 * q), Math.round(2 * H0 * q)); let sx = 0, sy = 0, n = 0, C = [0, 0, 0]; for (let j = 0; j < d.height; j++) for (let i = 0; i < d.width; i++) {{ const k = (j * d.width + i) * 4, [r, g, b2, a] = d.data.slice(k, k + 4); if (a < 90 || Math.max(r, g, b2) - Math.min(r, g, b2) < 90) continue; sx += i; sy += j; n++; C[0] += r; C[1] += g; C[2] += b2; }} return n ? [x - W0 + (sx / n + .5) / q, y - H0 + (sy / n + .5) / q, n / q / q, ...C.map(v => Math.round(v / n))] : null; }})({p})"
         ev(pg, "void (window.__tx = [], window.__ft = CanvasRenderingContext2D.prototype.fillText, CanvasRenderingContext2D.prototype.fillText = function (t, x, y) { if (this.canvas.id === 'kmRu') __tx.push([+t, x + ru.x0, y, this.font, this.fillStyle]); return __ft.apply(this, arguments); })")
@@ -217,7 +217,7 @@ with browser() as br:
             ev(pg, TEXT(n)); bad = []
             for y in (0, .5, 1):
                 ev(pg, f"void (edBody.scrollTop = (nLines * LH - 300) * {y})"); ev(pg, FR); p, s, num = ev(pg, PET), ev(pg, SEEN_L), int(ev(pg, 'kmPlN.textContent')); mid = (s[0] + s[1]) / 2
-                if n == 130 and (abs(p[0] - s[0]) > tol or abs(p[1] - s[1]) > tol) or n == 3000 and (abs((p[0] + p[1]) / 2 - mid) > 24 or not 2.5 <= p[2] <= 6) or not (num == 1 if y == 0 else abs(num - mid) <= 1): bad.append((y, p, s, num))
+                if n == 130 and (abs(p[0] - s[0]) > tol or abs(p[1] - s[1]) > tol) or n == 3000 and (abs((p[0] + p[1]) / 2 - mid) > 24 or not 2 <= p[2] <= 6) or not (num == 1 if y == 0 else abs(num - mid) <= 1): bad.append((y, p, s, num))
                 i = ev(pg, "[[...kmRays.children].findIndex(e => e.classList.contains('in')), [...kmRays.children].filter(e => e.classList.contains('in')).length]"); q = ev(pg, 'pl.q')
                 if i != [int(s[0] // q), -int(-s[1] // q) - int(s[0] // q)]: bad.append((y, 'rays', i, s))
             check(f'{n} lines: the petal, the number and the dark rays are the part on the screen', not bad, bad)

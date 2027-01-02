@@ -146,6 +146,23 @@ with browser() as br:
     ev(pg, 'termToggle(false)'); time.sleep(.3); r = ev(pg, FIELD); check('closed: the code down to the bottom again, no line, no grip', r == [37, 866] and ev(pg, "getComputedStyle($('kmWire')).display === 'none' && getComputedStyle($('kmGrip')).display === 'none'"), r)
     ev(pg, 'termToggle(true)'); pg.reload(); ready(pg); open_file(pg, 'a.ts'); time.sleep(.5); check('the page loaded again: the terminal at the height that was left', ev(pg, 'tm.on') and ev(pg, FIELD) == [37, 442], ev(pg, FIELD)); ev(pg, 'termToggle(false)'); ev(pg, "localStorage.removeItem('beacon-kmth')")
 
+    # ---- the sickles: drawn once, turned by a scroll ----
+    TURN = "(m => Math.round(-Math.atan2(m.b, m.a) * 1800 / Math.PI) / 10)(new DOMMatrix(getComputedStyle(%s).transform))"
+    for n in (L, D):
+        ev(pg, ON(n)); open_file(pg, 'a.ts'); ev(pg, '(edBody.scrollTop = 0, draw())'); time.sleep(.8)
+        r = ev(pg, "[document.querySelectorAll('#kmSe canvas').length, getComputedStyle($('kmSe')).opacity, getComputedStyle($('kmSe')).pointerEvents]"); check(f'«{n}»: two sickles, they do not take the mouse', r == [6, '1', 'none'], r)
+        ev(pg, "void (window.__sc = 0, window.__cv = kmSeBuild, kmSeBuild = () => { __sc++; __cv(); })")
+        W = [ev(pg, TURN % f'se.parts[{k}][{j}]') for k in (0, 1) for j in (0, 1)]; check('the top of the file', W == [0, 0, 0, 0], W)
+        ev(pg, '(edBody.scrollTop = 1e6, draw())'); ok = waits(pg, TURN % 'se.parts[1][0]' + ' === 68.4', 'the turn', 15); W = [ev(pg, TURN % f'se.parts[{k}][{j}]') for k in (0, 1) for j in (0, 1)]; check('its end: the window has turned by 76 % of the length, the picture in it stands', ok and W == [73, -73, 68.4, -68.4], W)
+        check('nothing is drawn by it', ev(pg, '__sc') == 0); ev(pg, 'kmSeBuild = __cv, 0'); ev(pg, '(edBody.scrollTop = 0, draw())'); time.sleep(.8)
+        REST = "new Promise(r => { __c.raf = 0; setTimeout(() => r([__c.raf, document.getAnimations().filter(a => a.playState === 'running' && a.effect.target.closest('#km')).length]), 1500); })"
+        for _ in range(6):                                                         # on a busy machine the cuts of the scale are still on their way from the end of the file
+            r = ev(pg, REST)
+            if r == [0, 0]: break
+        check('at rest: no frame, no animation', r == [0, 0], r)
+    ev(pg, "peekOpen('proj')"); check('the butterfly in the corner: they fade away', waits(pg, "getComputedStyle($('kmSe')).opacity === '0'", 'the fade', 15)); ev(pg, 'peekClose()'); check('and come back', waits(pg, "getComputedStyle($('kmSe')).opacity === '1'", 'them', 15))
+    ev(pg, 'setTheme(0)'); check('an old theme: no canvas is left', ev(pg, "$('kmSe').childElementCount") == 0); ev(pg, ON(D))
+
     resize(pg, 1100, 700); time.sleep(.6); check('1100 × 700: everything answers the mouse', ev(pg, HIT) == [], ev(pg, HIT)); resize(pg, 800, 700); time.sleep(.4); check('a narrow window: as in the other themes', ev(pg, "getComputedStyle($('kmFly')).display === 'none' && getComputedStyle($('gitBtn')).display !== 'none'"))
     resize(pg, 1440, 900); ev(pg, 'setTheme(0)'); time.sleep(.4); check('an old theme again: no observer is left', ev(pg, 'kmEye === null') and ev(pg, "getComputedStyle($('kmFly')).display") == 'none')
     check('no errors on the page', not pg.errs, pg.errs); stop(srv)

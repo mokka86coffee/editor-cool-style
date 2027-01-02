@@ -83,6 +83,11 @@ html[data-kamin] #kmWire { display: none; position: absolute; }
 }
 html[data-kamin] #kmWire path { fill: none; stroke-width: 5; stroke-dasharray: 1; stroke-dashoffset: 0; animation: kmrib 1.5s cubic-bezier(.5,0,.1,1); }
 @media (prefers-reduced-motion: reduce) { html[data-kamin] #kmWire path { animation: none; } }
+/* ---------- the sickles left of the butterfly (js/kamin/sickle.js): the window of the wave and the picture in it turn against each other; while something is open on their place they are not there ---------- */
+html[data-kamin] #kmSe { position: absolute; inset: 0; transition: opacity .4s; } html[data-kamin].km-cor #kmSe { opacity: 0; }
+html[data-kamin] #kmSe :is(div, canvas) { position: absolute; } html[data-kamin] #kmSe > div > div, html[data-kamin] #kmSe > div > div > canvas:first-child { transition: transform .45s cubic-bezier(.16,1,.3,1); }
+html[data-kamin] #kmSe.now > div > div, html[data-kamin] #kmSe.now > div > div > canvas:first-child { transition: none; }
+@media (prefers-reduced-motion: reduce) { html[data-kamin] #kmSe, html[data-kamin] #kmSe > div > div, html[data-kamin] #kmSe > div > div > canvas:first-child { transition: none; } }
 /* ---------- the plate (js/kamin/map.js): the disc, the petal, the number, the circle of the mouse, the rays; the caption goes after the mouse. Its place is written by kmMapBuild, by the window alone ---------- */
 html[data-kamin] #kmMap { --m0: #4b5157; --m1: #b4bac0; --m: #ff8124; --me: #ff4a66; --mw: #ffc83a; --mg: #55cf86; position: fixed; z-index: 5; overflow: hidden; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; cursor: var(--mcp, pointer); }
 html[data-kamin="light"] #kmMap { --m0: #bcc1c7; --m1: #4d545b; --m: #ff6000; --me: #cf1138; --mw: #dd9a00; --mg: #2a9a55; }

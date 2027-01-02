@@ -79,5 +79,6 @@ function kmAt() { const way = (parseFloat(edIn.style.height) || 0) + edPad + pkP
 function kmScroll() {
   if (!km.on) return; const at = kmAt(); if (at === km.at) return; km.at = at;
   const x = km.from + km.way * at - km.half; kmFire.style.transform = `translateX(${x}px)`; kmFireC.style.transform = `translateX(${-x}px)`;
+  if (typeof se === 'object') kmSeTurn(at);                                                  // the sickles (sickle.js)
 }
 drawAfter.push(kmScroll);
