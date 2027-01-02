@@ -39,7 +39,7 @@
 | Окно коммита | `commit_all` `commit_flow` `commit_race` `commit_term` `commit_watch` |
 | Окно терминала | `d51` `f21` `term_full` `term_mouse` `term_orphan` `term_screen` `term_shell` `term_stop` `term_view` `term_zle` `terminal` |
 | Окно git | `d58` `git_conflicts` `git_screen` `git_screen_slow_fetch` `head_order` |
-| Палитра и поиск | `d22` `d36` `d46` `d50` `d67` `d68` `d70` `d73` `d83` `d87` `d88` `d89` `d91` `def_page` `f9` `octo` `octo_cost` `pocket_def` `pocket_peek` |
+| Палитра и поиск | `d22` `d36` `d46` `d50` `d67` `d68` `d70` `d73` `d83` `d87` `d88` `d89` `d91` `def_page` `f9` `octo` `octo_cost` `pocket_def` `pocket_jump` `pocket_peek` |
 | Live-запуск | `d38` `d116` `live_close` `live_one` `live_steps` `live_ts_go` |
 | Радар | `d107` `radar` `radar_stay` |
 | Настройки | `d64` `d101` `no_title` `prefs` |

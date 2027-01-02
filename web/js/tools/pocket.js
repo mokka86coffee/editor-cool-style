@@ -116,7 +116,8 @@ function pocketFind(text, c) {
   let best = -1; ls.forEach((l, i) => { if (l.trim() === c.first && (best < 0 || Math.abs(i - want) < Math.abs(best - want))) best = i; });
   return best;
 }
-// go to where the piece came from: the file opens and the caret goes to the start of that line; no such place: nothing moves, a status line.
+// go to where the piece came from: the file opens, the caret goes to the start of that line, and the line stands first under the pinned ones
+// (stickOver, editor/view.js); a file at its top with the line in sight does not move. No such place: nothing moves, a status line.
 // A card made in another project (a pinned one) goes nowhere: its path would name a file of this one. A file opened here only to look is
 // closed again (its watch dropped) unless meanwhile it got a tab or is being opened (docs.js: docs, opening)
 async function pocketGo(c) {
@@ -128,7 +129,9 @@ async function pocketGo(c) {
   if (n < 0) { if (!d && !docs.has(c.path) && !opening.has(c.path)) call('close', { path: c.path }).catch(() => {}); return flash('карман: место не найдено · ' + c.path); }
   if (!await openFile(c.path, 'карман: файла больше нет · ' + c.path)) return;
   const m = Math.min(n, nLines - 1), off = starts[m] + /^[ \t]*/.exec(ta.value.slice(starts[m], m + 1 < nLines ? starts[m + 1] : ta.value.length))[0].length;
-  ta.focus({ preventScroll: true }); ta.setSelectionRange(off, off); reveal(); draw();
+  ta.focus({ preventScroll: true }); ta.setSelectionRange(off, off);
+  const r = rowOf(m); if (codeTop() > 0 || (r + 1) * LH > edBody.clientHeight * .62) edBody.scrollTop = codeTo((r - stickOver(r, ta.value)) * LH, r);
+  reveal(); draw();
 }
 function pocketDrop(c) {
   pocket.hov = null; pocketLook.drop(c, () => pocketSet(pocket.cards.filter(x => x !== c)));

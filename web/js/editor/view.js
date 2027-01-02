@@ -36,9 +36,17 @@ function ancestors(at, v) {                                                     
   }
   return out;
 }
+// the lines pinned over the code when row `first` is the one at its top
+function stickAt(first, v) {
+  let anc = [], n = 0; if (!cur || first <= 0) return anc;
+  for (let pass = 0; pass < 3; pass++) { const at = lineOf(first + n); anc = ancestors(at, v).filter(k => k < at).slice(0, STICK_MAX); if (anc.length === n) break; n = anc.length; }
+  return anc;
+}
+// How many rows to leave over `row` for it to be the first whole one under the pinned lines: counted for the place the code comes to, not for the one it
+// leaves. One at least: with nothing pinned a line keeps a row of air over it
+function stickOver(row, v) { let k = 1; while (k < STICK_MAX && stickAt(row - k, v).length > k) k++; return k; }
 function stickPaint(top, v) {
-  let anc = [];
-  if (cur && top > 1) { const first = Math.floor(top / LH); let n = 0; for (let pass = 0; pass < 3; pass++) { const at = lineOf(first + n); anc = ancestors(at, v).filter(k => k < at).slice(0, STICK_MAX); if (anc.length === n) break; n = anc.length; } }
+  const anc = top > 1 ? stickAt(Math.floor(top / LH), v) : [];
   const key = anc.length ? cur.path + ':' + anc.join(',') + ':' + anc.map(k => starts[k + 1] - starts[k]).join(',') + (synMarks ? 'k' : '') : '';
   if (key === stickKey) return; stickKey = key; stick.hidden = !anc.length;
   stick.innerHTML = anc.map(k => `<span class="sl" data-l="${k + 1}"><u>${k + 1}</u>${paint(lineText(k, v), states[k], lang) || ' '}</span>`).join('');
@@ -214,10 +222,11 @@ let drawnFor = null;
 const drawState = () => document.activeElement !== ta ? null : [cur, starts, ta.selectionStart, ta.selectionEnd, ta.selectionDirection, edBody.scrollTop, edBody.scrollLeft, edWidth(), edBody.clientHeight, ta.value, FOLD.ver];
 function drawnNow() { const was = drawnFor, now = was && drawState(); return !!now && now.every((x, i) => x === was[i]); }
 const queueDraw = () => { if (!drawQ) drawQ = requestAnimationFrame(draw); };
-function reveal() {                                                                        // keep the caret line in the clear part of the strip
+function reveal() {                                                                        // keep the caret line in the clear part of the strip: under the pinned lines, not behind them
   const [ln, col] = caret(), y = rowOf(ln) * LH, h = edBody.clientHeight, w = edWidth(), v = ta.value;
   const x = 16 + colX(v.slice(starts[ln], ln + 1 < nLines ? starts[ln + 1] - 1 : v.length), col);
-  if (y < codeTop() + LH || !y && edPad) edBody.scrollTop = codeTo(y - LH, y / LH); else if (y + LH > codeTop() + h * .62) edBody.scrollTop = codeTo(y + LH - h * .62);
+  const up = y - codeTop(), hid = up < LH || up < STICK_MAX * LH && up < stickAt(Math.floor(codeTop() / LH), v).length * LH;   // the pinned lines are counted only for a caret near the top
+  if (hid || !y && edPad) edBody.scrollTop = codeTo(y - stickOver(y / LH, v) * LH, y / LH); else if (y + LH > codeTop() + h * .62) edBody.scrollTop = codeTo(y + LH - h * .62);
   const under = typeof pl === 'object' ? kmMapRoom(rowOf(ln)) : 0;                         // the plate of «камин» lies over the end of the line
   if (x < edBody.scrollLeft + 30) edBody.scrollLeft = Math.max(0, x - 90); else if (x > edBody.scrollLeft + w - 50 - under) edBody.scrollLeft = x - w + 130 + under;
 }
