@@ -4,7 +4,7 @@
 // placed by rcLink alone, in a frame of its own; everything else only puts them out with one class (rcHush) and lets the timer bring them back when it has been quiet
 // for STILL ms, so there is never a jump: a scroll puts out the thread, another function both. Neither the key nor the scroll reads the layout. They are seen
 // only while the tree is shown. Nothing runs at rest: the sparks and the drawing of the strands are finite. A while after they came both go dim (rcFade); the mouse on a name of the
-// tree calls the light, the thread and the oval to that function (RC.hov), bright as long as it is there.
+// tree calls the light, the thread and the oval to that function (RC.hov), bright as long as it is there. All of it is of the view RP_TREE (rail-panel.js): under another one rcHush and rcSync do nothing, rcQuit has put the rest out.
 const RL = { STILL: 100, N: 4, doc: null, s: -1, a: -1, starts: null, lh: 0, chw: 0, fold: 0, acc: '', way: false, oval: false, why: 0, last: 0, tm: 0, raf: 0, links: 0, src: '', hot: false, dims: [] };   // s: the function they go to, a: its line; why: how they come back: 0 as they were, 1 with the sparks, 2 drawn anew; links: the countings, for the tests; hot: the mouse is on the name; dims: the two animations of the brightness
 rpEl.insertAdjacentHTML('beforeend', '<div id="rcWay" aria-hidden="true"><svg id="railLink" width="1" height="1"><defs><linearGradient id="rcInk" gradientUnits="userSpaceOnUse"><stop stop-color="currentColor" stop-opacity=".55"/><stop offset="1" stop-color="currentColor" stop-opacity=".75"/></linearGradient></defs>'
   + '<path pathLength="1"/>'.repeat(RL.N) + '</svg><i class="rc-sp"></i><i class="rc-sp"></i></div>');
@@ -12,9 +12,10 @@ hl.insertAdjacentHTML('afterend', '<div id="rcOval" aria-hidden="true"><img alt=
 const rcWay = rpEl.lastChild, rcOval = $('rcOval'), rcOvalImg = rcOval.firstChild, rcInk = rcWay.querySelector('#rcInk'), rcStrands = [...rcWay.querySelectorAll('path')], rcSparks = [...rcWay.querySelectorAll('.rc-sp')];
 function rcShow(way, oval) { if (way !== RL.way) rcWay.classList.toggle('on', RL.way = way); if (oval !== RL.oval) rcOval.classList.toggle('on', RL.oval = oval); }
 function rcHush(why, both) {                                                                  // out now, back when it is quiet
-  if (!RP.shown) return; RL.why = Math.max(RL.why, why); rcShow(false, RL.oval && !both);
+  if (!RP.shown || rpView !== RP_TREE) return; RL.why = Math.max(RL.why, why); rcShow(false, RL.oval && !both);
   RL.last = performance.now(); if (!RL.tm) RL.tm = setTimeout(rcSettle, RL.STILL);
 }
+function rcQuit() { rcShow(false, false); clearTimeout(RL.tm); cancelAnimationFrame(RL.raf); RL.tm = RL.raf = RL.why = 0; RL.doc = null; RC.hov = -1; }   // at once and for good: another view
 function rcSettle() { const left = RL.STILL - (performance.now() - RL.last); RL.tm = left > 2 ? setTimeout(rcSettle, left) : 0; if (!RL.tm) rcDue(); }
 function rcDue() { if (!RL.raf) RL.raf = requestAnimationFrame(rcLink); }
 function rcCol(o) {                                                                           // where the name stands in the line of the declaration: {x, w} px from the start of the line, or null
@@ -73,6 +74,7 @@ rpRows.addEventListener('mouseover', e => { const r = e.target.closest('.rp-it')
 rpRows.addEventListener('mouseout', e => { if (!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest('.rp-it')) rcHover(-1); });
 new ResizeObserver(() => rcHush(0, false)).observe(edBody); addEventListener('resize', () => rcHush(0, false));   // the oval stays with its word
 function rcSync() {                                                                           // after each draw(), after rpSync: comparisons, no reading of the layout
+  if (rpView !== RP_TREE) return;
   if (!RP.shown) {                                                                            // the show is over: the oval goes with it, the canvas is let go when the box has left the document
     rcShow(false, false); RL.doc = null; RC.hov = -1; if (RC.builds >= 0 && !rpEl.isConnected) rcDrop(); return;
   }

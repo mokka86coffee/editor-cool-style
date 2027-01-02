@@ -8,6 +8,8 @@
 // It stands from the top of the window, at one distance from the left edge in every view of the code (rpLeft); as tall as its tree (--rph, capped by the css).
 // The rows are even, 21 to 32 px by the height of the window and the number of the functions; a tree taller than the window even so is scrolled. A file whose only block of the top level holds others
 // has it as a header (RP.head): larger, left of the rest, whose levels are counted from it.
+// What is asked for, when it is seen, the list and its key are here for every view (rpSync, rpUp, rpDown, railTreeToggle). How it looks is a view: RP_TREE below, the tree with its fan and thread; another one
+// adds itself to rpViews with an on() of its own and is taken while that says so (rpViewNow). The places and the sizes of RP, rpRows, rail-fan.js and rail-link.js belong to RP_TREE alone, and are still under another view.
 const RP = { list: null, key: '', builds: 0, cur: -2, shown: false, rows: [], lit: null, at: [], tone: null, doc: null, h: 0, ROW: [21, 32], TOP: 61, IN: [20, 50], LEFT: 11, W: 284, OVER: 48, tall: 0, y: [], row: 0, head: 0, over: 0, ih: 0, long: false };   // TOP, LEFT: where the list starts in the box (its padding, set below); IN: how much further from the left and the top of the window the tree stands than the dark counts on; W: the width of the box; at: the tree and the window the dark was made for; doc: the file of the rows; tall: the height of the tree; y: the top of each row in the list; row: the height of a row; head: 1 with a header; over: how much further to the right than usual the rows and the dark go for a long name, OVER at most; ih: the height of the window the rows were measured for; long: the tree is taller than the window
 const rpEl = document.createElement('nav'); rpEl.id = 'rail'; rpEl.setAttribute('aria-label', 'Функции файла');
 rpEl.innerHTML = '<div id="railList"><div id="railRows"></div></div>';
@@ -41,25 +43,36 @@ function rpNums() {                                                             
 }
 function rpMark() {                                                                           // the current row (rcNear): a class only
   if (RP.lit) RP.lit.classList.remove('cur'); RP.lit = null;
-  const c = rcNear(); RP.cur = c; if (c < 0 || c >= RP.rows.length) return;
+  const c = RP.cur; if (c < 0 || c >= RP.rows.length) return;
   (RP.lit = RP.rows[c]).classList.add('cur'); rpReveal();
 }
 function rpReveal() {                                                                         // the current row in the visible part of the list, by numbers
-  const c = RP.cur; if (c < 0 || !RP.shown) return;
+  const c = RP.cur; if (c < 0 || !RP.shown || rpView !== RP_TREE) return;
   const h = RP.h || rpList.clientHeight, t = rpList.scrollTop, y = RP.y[c], y1 = y + RP.row;
   if (y >= t && y1 <= t + h) return;
   rpList.scrollTop = y < t ? y - RC.AIR : y1 + RC.AIR - h; RC.st = rpList.scrollTop;           // the fan is painted in its place at once, not after the event of the scroll, which would cut off the light just started
 }
+const RP_TREE = {                                                                              // a view: build, nums, mark (RP.list, RP.cur → the picture), up and down (RP.shown is set already), and
+  build: rpBuild, nums: rpNums, mark: rpMark, up: rpUp, down: rpDown, place: rpPlace, hold: rpHold,
+  other: () => RP.shown ? RP.off !== rpOff() : !!RP.list && RP.ih !== rpHigh(),                // the rows are of another size: build them anew. The code over the whole window and back, a theme: another place for it
+  moved: () => RP.tall !== RP.at[0] || RP.over !== RP.at[3] || themeTone() !== RP.tone,        // it stands elsewhere or in other colours: place it anew
+  top() { rpList.scrollTop = 0; },                                                              // another file
+  size() { if (RP.ih !== rpHigh()) { RP.list = null; RP.key = ''; rpTell(); } rpPlace(); },     // the window has another size
+  free() { rcQuit(); clearTimeout(rpTm); rpLayer.textContent = rpGlow.textContent = ''; RP.at = []; RP.rows = []; RP.lit = null; rcDrop(); },   // another view takes its place: nothing of this one is left, and nothing of it runs
+};
+const rpViews = [], rpViewNow = () => rpViews.find(v => v.on()) || RP_TREE; let rpView = RP_TREE;
+function rpSwap(v) { if (RP.shown) { RP.shown = false; rpView.hold(); document.documentElement.classList.remove('rp-show'); } rpView.free(); rpView = v; RP.list = null; RP.key = ''; RP.cur = -2; }   // the same function, if it is asked for, is shown by the other view in the same rpSync
 const rpWant = () => !!(RAIL.mm && cur && RAIL.doc === cur && railLangOf(cur.path) && RAIL.list.length && !gitOpen && !lhOn && !slabOn && $('cm').hidden && !(dgOn && dgOn.items));
 function rpSync() {                                                                           // after each draw() and when what stood in its way has come or gone
-  if (!rpWant()) return rpDown();
-  if (!RP.shown && RP.list && RP.ih !== rpHigh()) RP.list = null, RP.key = '';
-  if (RP.shown && RP.off !== rpOff()) RP.list = null, RP.key = '', RP.at = [];               // the code over the whole window and back, a theme: another place for it
-  if (RAIL.list !== RP.list) { const k = rpKey(RAIL.list); if (k !== RP.key || RP.rows.length !== RAIL.list.length) { RP.key = k; rpBuild(); if (RP.doc !== cur) { RP.doc = cur; rpList.scrollTop = 0; } } else rpNums(); }
-  if (!RP.shown) rpUp(); else if (RP.tall !== RP.at[0] || RP.over !== RP.at[3] || themeTone() !== RP.tone) rpPlace();
-  if (rcNear() !== RP.cur) rpMark();
-  rpHold();
+  const v = rpViewNow(); if (v !== rpView) rpSwap(v);
+  if (!rpWant()) return rpHide();
+  if (v.other()) { RP.list = null; RP.key = ''; if (RP.shown) RP.at = []; }
+  if (RAIL.list !== RP.list) { const k = rpKey(RAIL.list); if (k !== RP.key || RP.rows.length !== RAIL.list.length) { RP.key = k; v.build(); if (RP.doc !== cur) { RP.doc = cur; v.top(); } } else v.nums(); }
+  if (!RP.shown) { v.up(); RP.shown = true; RP.cur = -2; document.documentElement.classList.add('rp-show'); } else if (v.moved()) v.place();
+  const c = rcNear(); if (c !== RP.cur) { RP.cur = c; v.mark(); }
+  v.hold();
 }
+function rpHide() { if (!RP.shown) return; RP.shown = false; rpView.hold(); document.documentElement.classList.remove('rp-show'); rpView.down(); }
 const rpTell = () => { rpSync(); rcSync(); };
 const rpLayer = document.createElement('div'); rpLayer.id = 'rpLayer'; const rpGlow = document.createElement('div'); rpGlow.id = 'rpGlow'; $('peek').before(rpLayer, rpGlow);   // rpGlow: over it, for the breathing lights of a light scene (rcDraw)
 let rpTm = 0, rpSz = 0;                                                                       // the end of the fade; the end of a change of the window's size
@@ -70,10 +83,8 @@ function rpPlace() {                                                            
 function rpUp() {                                                                             // closed a moment ago, it may still be in the document: then it goes on as it stood
   clearTimeout(rpTm); if (!rpEl.isConnected) rpLayer.appendChild(rpEl);
   if (!$('rpShade') || RP.tone !== themeTone() || [RP.tall, innerWidth, rpHigh(), RP.over].some((v, i) => v !== RP.at[i])) rpPlace();
-  RP.shown = true; RP.cur = -2; document.documentElement.classList.add('rp-show');
 }
-function rpDown() {                                                                           // one class; the empty layer and the canvas follow when the fade is over
-  if (!RP.shown) return; RP.shown = false; rpHold(); document.documentElement.classList.remove('rp-show');
+function rpDown() {                                                                           // one class (rpHide); the empty layer and the canvas follow when the fade is over
   clearTimeout(rpTm); rpTm = setTimeout(() => { rpLayer.textContent = rpGlow.textContent = ''; rcSync(); }, 140);
 }
 rpRows.addEventListener('wheel', e => {                                                       // the wheel on a name: that of a tree taller than the window is the tree's (rpWheel), a short one gives it to the code
@@ -90,7 +101,7 @@ let rpHeld = false;
 function rpHold() { const on = RP.shown && RP.long; if (on === rpHeld) return; rpHeld = on; (on ? addEventListener : removeEventListener)('wheel', rpWheel, { capture: true, passive: false }); }   // the wheel is held only while a long tree is seen
 dgAfter.push(rpTell); $('themeBtn').addEventListener('click', rpTell);
 { const o = new MutationObserver(rpTell); for (const id of ['gitView', 'cm']) o.observe($(id), { attributes: true, attributeFilter: ['hidden'] }); }   // git and the commit window: open or closed, by whatever way
-addEventListener('resize', () => { if (!RP.shown) return; clearTimeout(rpSz); rpSz = setTimeout(() => { if (!RP.shown) return; if (RP.ih !== rpHigh()) { RP.list = null; RP.key = ''; rpTell(); } rpPlace(); }, 120); });
+addEventListener('resize', () => { if (!RP.shown) return; clearTimeout(rpSz); rpSz = setTimeout(() => { if (RP.shown) rpView.size(); }, 120); });
 new ResizeObserver(() => { RP.h = rpList.clientHeight; rpReveal(); }).observe(rpList);
 rpRows.addEventListener('mousedown', e => {                                                  // a click on a row: to the function, the focus stays in the code
   const r = e.target.closest('.rp-it'); if (!r || e.button !== 0) return; e.preventDefault();
