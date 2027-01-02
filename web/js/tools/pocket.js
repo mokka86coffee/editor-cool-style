@@ -65,7 +65,7 @@ function pocketRoot() { pocket.seq++; pocket.loaded = false; pocket.cards = pock
 // Alt+A: with the definition window open (tools/def.js) the code selected in it, with the peek window open (tools/peek.js) the code selected in its
 // preview, with «плита» open (editor/slab.js) the code selected in its open part (nothing selected: nothing), else the editor's selection (nothing selected: the current line)
 function pocketPut() {
-  if (!$('df').hidden) return pocketDef();
+  if (!$('df').hidden) return dfTake();
   if (pkOn() && !pk.view && document.activeElement !== ta) { const h = pk.hits[pk.sel]; return h && pocketPane($('pkPrev'), pk.lines, pk.from, h.path); }
   if (slabOn) return slab.pocket();
   if (pocketWait()) return;

@@ -92,7 +92,7 @@
 | вид окна поиска, в файле и по проекту (D498): `rgGeo`, `rgRows`, `rgBuilt`, `rgStamp`; картинки считает worker из `findRelief` (`rgAsk`); размеры букв `--find-fs`, `--find-code-fs`; тесты `find_ring.py`, `find_look.py` | `js/tools/find-ring.js`, `js/tools/find-relief.js`, `css/tools/find-ring.css` |
 | прокрутка поля кода и строки: `codeTop`, `codeTo`, `edPadSet`, `rowsKeep` (другая высота строки, место в строках), `edPad` (место под заголовок: 112 в «камине», иначе 0); `scrollTop` со строкой напрямую не сравнивать; тест `code_scroll.py` | `js/editor/view.js` |
 | поиск «поверх кода» (D496; выделено слово + Cmd+F): `ovShow`, `ovPaint`, `ovMarks`, `ovLeave`; приглушение `pkHook` и запас сверху `pkPad` — в `view.js`; размер запроса `--find-fs-over`; тесты `find_over.py`, `find_look.py` | `js/tools/find-over.js`, `css/tools/find.css` |
-| Cmd/Ctrl+клик, Cmd/Ctrl+B, F12 (`defOpen`) | `js/tools/def.js` |
+| Cmd/Ctrl+клик, Cmd/Ctrl+B, F12 (`defOpen`); вид окна — `dfLooks`, прежний `DF_LOOK`; Alt+A в окне — `dfTake` | `js/tools/def.js` |
 | фрейм экрана git, текущая ветка под GIT | `js/tools/git.js` |
 | терминал | `js/tools/terminal.js` |
 | экран терминала: модель без DOM (`termScreen`) и её отрисовка (`termView`, палитра `termPalette` из `setTheme`); живой терминал рисует ими (`tm.v`), размер до первого экрана — `termSize`; слушатели `window`/`document` терминала вешаются только через `tmEar`/`tmHear` и живут, пока панель открыта; построчный путь — `tmWrite` | `js/tools/term-screen.js`, `js/tools/term-view.js` |
@@ -108,6 +108,7 @@
 | список ошибок «камина»: диск, строки по ободу, нити, бледность .27 | `web/js/kamin/err-disc.js` (`kmEdTell`, `kmEdThreads`, `kmEdGo`), конец `err.css`; список по ободу — `rim.js` (`kmRimList`); проверка `kamin_err.py` |
 | приборы «камина»: погода, встречи, монеты вместо нижней полосы (`html.km-ga`) | `web/js/kamin/gauge.js` (`kmGaSync`, `kmGaRun`), `web/css/kamin/gauge.css`; данные — события `wx`, `coins`, `meets`; проверка `kamin_gauge.py` |
 | настройки «камина»: список слева вместо меню `#side` | `web/js/kamin/set.js` (`KM_SETS`, `kmSetOpen`, `kmSetMark`), `web/css/kamin/set.css`; новая настройка меню — и строка в `KM_SETS`; проверка `kamin_set.py` |
+| окно объявления «камина», «капля» (логика в `tools/def.js`) | `web/js/kamin/def.js` (`KM_DF`), `web/css/kamin/def.css`; список видов `dfLooks`, прежний `DF_LOOK`; проверка `kamin_def.py` |
 | окошки приборов «камина»: погода, встречи, монеты (вид окна `#wPop`, логика в `strip.js`, `weather.js`) | `web/js/kamin/pop.js` (`KM_POP`), `web/css/kamin/pop.css`; список видов `wLooks`, прежний `W_LOOK` — `strip.js`; проверка `kamin_pop.py` |
 | карман «камина»: карточки в углублении листа, прорезь слева, столбец у приборов | `web/js/kamin/pocket.js` (`KM_POCKET` в `pocketLooks`), `web/css/kamin/pocket.css`; данные и клавиши — `web/js/tools/pocket.js`; проверка `kamin_pocket.py` |
 | функции «камина»: циферблат по ободу диска, нить, плавный ход кода | `web/js/kamin/dial.js` (`KM_DIAL`, `kmThRun`, `kmGlide`), `rim.js`, `web/css/kamin/dial.css`; общее — `rail-panel.js` (`rpViews`); проверка `kamin_dial.py` |

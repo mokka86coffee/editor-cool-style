@@ -1,0 +1,28 @@
+#kmDfS { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; z-index: -1; pointer-events: none; }   /* the first rule names the sheet for light.js (ltReal): no light twins, the colours are those of the screen. The declaration window of «камин» (js/kamin/def.js); the numbers are those of the mock-up */
+@keyframes kmDf { from { opacity: 0; } }
+html[data-kamin] #df.km-df { --di: #e4e6e8; --dm: #8d9297; --dl: #7b8186; --dk: #ff9147; --do: #ff7a1a; --dp0: #3e4348; --dp1: #25282b; --de: .14; --ds: #000; --dso: .62;
+  position: fixed; left: 0; top: 0; z-index: 26; box-sizing: border-box; width: max-content; min-width: 300px; max-width: min(900px, calc(100vw - 36px)); max-height: 58vh; padding: 14px 23px 15px;
+  border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--di); letter-spacing: 0; text-transform: none; -webkit-font-smoothing: antialiased; animation: kmDf .18s; }   /* 26: over the cards of the pocket */
+html[data-kamin="light"] #df.km-df { --di: #1d2022; --dm: #74797d; --dl: #888d91; --dk: #b84400; --do: #ff5a00; --dp0: #fff; --dp1: #e9ebee; --de: 1; --ds: #3a4048; --dso: .32; }
+html[data-kamin] #df.km-df[hidden] { display: none; }
+/* the sheet: its shadow, the paper, the fire in the tip, the stroke under the word */
+#kmDfG stop { stop-color: var(--dp0); } #kmDfG stop:last-child { stop-color: var(--dp1); } #kmDfO stop { stop-color: #ff8a10; stop-opacity: 0; } #kmDfO stop:last-child { stop-color: var(--do); stop-opacity: 1; }
+#kmDfS .sh { fill: var(--ds); opacity: var(--dso); filter: url(#kmDfF); transform: translate(-12px, 19px); } #kmDfS .pa { fill: url(#kmDfG); stroke: #fff; stroke-opacity: var(--de); } #kmDfS .fi { fill: url(#kmDfO); } #kmDfS .ln { fill: var(--do); }
+/* the head */
+html[data-kamin] #df.km-df .pk-bar { width: 0; min-width: 100%; height: auto; padding: 0; gap: 13px; align-items: baseline; user-select: none; -webkit-user-select: none; }
+html[data-kamin] #df.km-df :is(.dots, #dfClip, .pk-foot) { display: none; }
+#kmDfN { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 16px/20px "Avenir Next", Manrope, system-ui, sans-serif; }
+html[data-kamin] #df.km-df #dfPath { flex: 1; min-width: 0; padding: 0; text-align: right; font: 400 11px/20px "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; text-shadow: none; color: var(--dl); }
+html[data-kamin] #df.km-df #dfPath b { font-weight: 400; color: var(--dm); } html[data-kamin] #df.km-df #dfPath i { margin-left: 7px; font-style: normal; font-variant-numeric: tabular-nums; }
+html[data-kamin] #df.km-df #dfCount { min-width: 0; font: 400 11px/20px "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; color: var(--dk); } html[data-kamin] #df.km-df #dfCount:empty { display: none; }
+/* the code: the letters of the editor, a line of 18 to letters of 11; --kdn: the room of the numbers */
+html[data-kamin] #df.km-df #dfCode { min-height: 0; margin-top: 10px; padding: 0; line-height: calc(18 / 11); color: var(--di); text-shadow: none; }
+html[data-kamin] #df.km-df .q { padding-left: calc(var(--kdn, 0px) + 17px); } html[data-kamin] #df.km-df .q::before { width: var(--kdn); font-size: 1em; color: var(--dl); }
+html[data-kamin] #df.km-df .q.at::before { color: var(--dk); font-weight: 600; } html[data-kamin] #df.km-df .q.note { color: var(--dm); }
+html[data-kamin] #df.km-df .kdi { display: inline-block; width: 0; font-size: 0; letter-spacing: 0; }   /* a box of no width: a tab is as wide as the letters of the block, whatever its own size */
+html[data-kamin] #df.km-df.no #dfCode { margin-top: 9px; font: 400 13px/21px "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; text-transform: none; } html[data-kamin] #df.km-df.no .q { padding: 0; }
+/* the buttons */
+#kmDfB { flex: none; display: flex; gap: 19px; margin-top: 11px; user-select: none; -webkit-user-select: none; }
+#kmDfB button { border: 0; margin: 0; background: none; padding: 2px 0; font: 400 12px/18px "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; color: var(--dm); cursor: var(--mcp); transition: color .2s; } #kmDfB button[hidden] { display: none; }
+#kmDfB button:hover { color: var(--di); } #kmDfB i { margin-left: 4px; font-size: 11px; font-style: normal; color: var(--dl); }
+@media (prefers-reduced-motion: reduce) { html[data-kamin] #df.km-df { animation: none; } #kmDfB button { transition: none; } }

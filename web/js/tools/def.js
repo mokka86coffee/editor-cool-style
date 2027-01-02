@@ -1,7 +1,7 @@
 'use strict';
 // ---- def: Cmd+click (Ctrl+click on Windows; on a Mac Ctrl+click is the context menu) or Cmd/Ctrl+B or F12 on a name. Where the name is only used, its declaration alone opens in a small window by the name;
 // on the line that declares it, the search window opens with every place it is used. The caret stays where it is ----
-const df = { defs: [], i: 0, seq: 0, wait: 0, t: 0, name: '', at: null, more: false, pkg: '' };   // wait: the seq of the request still on its way (0 when none), t: when it was sent
+const df = { defs: [], i: 0, seq: 0, wait: 0, t: 0, name: '', at: null, more: false, pkg: '', look: null };   // wait: the seq of the request still on its way (0 when none), t: when it was sent; look: the view it was opened in
 function nameAt() {                                                                        // the name at the caret and what stands before its dot. A caret just after the name (the right half of its last letter) still belongs to it
   if (!cur) return null;                                                                   // a selection counts while it stays inside one name: a double click, or the place found that the search leaves selected
   const v = ta.value, W = /[\p{L}\p{N}_$]/u; let at = ta.selectionStart;
@@ -37,17 +37,29 @@ async function defOpen() {
   if (seq !== df.seq || cur !== d) return;
   df.wait = 0;
   if (r.decl) return peekOpen('proj', true);                                               // the declaration itself was clicked: where it is used
-  df.name = n.name; df.at = n; df.defs = r.defs || []; df.more = !!r.more; df.pkg = r.pkg || ''; df.i = 0; if (pkOn()) peekClose(); dfPaint();
+  df.name = n.name; df.at = n; df.defs = r.defs || []; df.more = !!r.more; df.pkg = r.pkg || ''; df.i = 0; if (pkOn()) peekClose();
+  const look = dfLooks.find(v => v.on()) || DF_LOOK; if (look !== df.look) { df.look.shut(); df.look = look; } dfPaint();
 }
+// The name, the request, the keys, the lines of the code are here for every view. What stands round the code and where the window goes is a view: DF_LOOK, this one; another one adds itself to dfLooks with an on() of its own.
+// It is chosen when the window opens and kept till it closes (df.look). head(b, many): what stands over the code (b: the declaration, none: not found); none(): the line instead of the code;
+// place(b, many): what stands under it, the place and the keyboard; sized(): the page has another size; shut(): takes off all it put on; whole: Alt+A with nothing selected takes the whole declaration
+const DF_LOOK = df.look = {
+  whole: false, sized: () => dfClose(), shut() {},
+  head(b, many) { $('dfPath').textContent = b ? '\u200e' + b.path + ':' + b.line : ''; $('dfPath').hidden = $('dfClip').hidden = !b; $('dfCount').textContent = many ? dfNth() : ''; },
+  none: () => df.pkg ? 'из пакета ' + esc(df.pkg) : 'объявление «' + esc(df.name) + '» не найдено',
+  place(b, many) {
+    const n = df.at, tab = +getComputedStyle(ta).tabSize || 4; let col = 0;
+    for (const ch of ta.value.slice(starts[n.line - 1], n.s)) col += ch === '\t' ? tab - col % tab : 1;
+    cardPlace($('df'), $('dfCode'), n.line, col, long => { $('dfFoot').textContent = (b ? 'Enter открыть' : 'Cmd/Ctrl+Shift+F — где используется') + (long ? ' · ↑ ↓ листать' : '') + (many ? ' · ← → другие объявления' : '') + ' · Esc закрыть'; });
+  },
+};
+const dfLooks = [], dfNth = () => `${df.i + 1}/${df.defs.length}${df.more ? '+' : ''}`;
 function dfPaint() {
-  const el = $('df'), code = $('dfCode'), b = df.defs[df.i], many = df.defs.length > 1; el.hidden = false;
-  $('dfPath').textContent = b ? '\u200e' + b.path + ':' + b.line : ''; $('dfPath').hidden = $('dfClip').hidden = !b; $('dfCount').textContent = many ? `${df.i + 1}/${df.defs.length}${df.more ? '+' : ''}` : '';
-  if (!b) code.innerHTML = `<span class="q note">${df.pkg ? 'из пакета ' + esc(df.pkg) : 'объявление «' + esc(df.name) + '» не найдено'}</span>`;
+  const code = $('dfCode'), b = df.defs[df.i], many = df.defs.length > 1; $('df').hidden = false; df.look.head(b, many);
+  if (!b) code.innerHTML = `<span class="q note">${df.look.none()}</span>`;
   else { const L = langOf(b.path), st = scan(b.lines.join('\n'), L).states;
     code.innerHTML = b.lines.map((l, i) => `<span class="q${b.from + i === b.line ? ' at' : ''}" data-n="${b.from + i}">${l.length > 600 ? esc(l.slice(0, 600)) + '…' : paint(l, st[i], L) || ' '}</span>`).join('') + (b.cut ? `<span class="q note">… ещё ${b.all - b.lines.length} строк: блок длинный, показано начало</span>` : ''); }
-  const n = df.at, tab = +getComputedStyle(ta).tabSize || 4; let col = 0;
-  for (const ch of ta.value.slice(starts[n.line - 1], n.s)) col += ch === '\t' ? tab - col % tab : 1;
-  cardPlace(el, code, n.line, col, long => { $('dfFoot').textContent = (b ? 'Enter открыть' : 'Cmd/Ctrl+Shift+F — где используется') + (long ? ' · ↑ ↓ листать' : '') + (many ? ' · ← → другие объявления' : '') + ' · Esc закрыть'; });
+  df.look.place(b, many);
 }
 // a card window (the declaration #df, the revert #rv) by a line of the code (from 1) at a column: under the line when its body fits there, over it otherwise;
 // as tall as the body, up to the room there is. A line scrolled out of sight is brought into view first, so the card never stands off screen; a line in sight
@@ -76,7 +88,13 @@ function cardKey(e, code, close, go, turn) {
   else return;
   e.preventDefault(); e.stopPropagation();
 }
-function dfClose(back) { if ($('df').hidden) return; $('df').hidden = true; df.seq++; if (back && cur) ta.focus({ preventScroll: true }); }
+function dfClose(back) { if ($('df').hidden) return; $('df').hidden = true; df.look.shut(); df.seq++; if (back && cur) ta.focus({ preventScroll: true }); }
+// Alt+A in the window (pocketPut, tools/pocket.js): what is selected in the code, the window stays; nothing selected and the view is `whole`: all the declaration, and the window goes. Not «this or that»: a refusal
+// (the pocket is full, an empty piece) must not turn into the whole declaration
+function dfTake() {
+  const s = getSelection(), part = s.rangeCount && !s.isCollapsed && s.getRangeAt(0).intersectsNode($('dfCode'));
+  if (part || !df.look.whole) pocketDef(); else if (pocketDef(true)) dfClose(true);
+}
 async function dfGo() {
   const b = df.defs[df.i]; if (!b) return; dfClose(); await openFile(b.path);
   if (cur && cur.path === b.path) { gotoLine(b.line); const c = lineText(Math.min(b.line, nLines) - 1, ta.value).search(new RegExp('(?<![\\p{L}\\p{N}_$])' + df.name.replace(/\$/g, '\\$') + '(?![\\p{L}\\p{N}_$])', 'u')); if (c >= 0) { const s = starts[Math.min(b.line, nLines) - 1] + c; ta.setSelectionRange(s, s + df.name.length); draw(); } }
@@ -88,4 +106,4 @@ $('df').addEventListener('focusout', e => { if (!$('df').contains(e.relatedTarge
 ['keydown', 'pointerdown'].forEach(t => addEventListener(t, e => { if (df.wait && df.wait === df.seq && e.timeStamp > df.t && !/^(Meta|Control|Shift|Alt)$/.test(e.key || '')) df.seq++; }, true));
 $('dfX').addEventListener('click', () => dfClose(true)); $('dfPath').addEventListener('click', dfGo);
 $('dfClip').addEventListener('click', () => { if (pocketDef(true)) dfClose(true); });   // the paperclip: all the shown code into the pocket (tools/pocket.js), the window goes
-addEventListener('resize', () => dfClose());
+addEventListener('resize', () => { if (!$('df').hidden) df.look.sized(); });

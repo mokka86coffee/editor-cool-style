@@ -1,6 +1,6 @@
 'use strict';
 // ---- view: only the lines on screen are painted ----
-let lang = langOf('x.txt'), starts = [0], states = [0], nLines = 1, LH = 18, CHW = 6, drawQ = 0, hlTop = 0, drawTop = 0, drawRaw = 0, drawView = 0;   // hlTop: the first row painted in #hl (a row of the screen, not a line: folded lines have none, fold.js); drawTop: the scroll the last draw() was made at, counted from the first line, never below 0; drawRaw: the same scroll as the browser keeps it; drawView: the height of the field seen then
+let lang = langOf('x.txt'), starts = [0], states = [0], nLines = 1, LH = 18, CHW = 6, drawQ = 0, hlTop = 0, drawTop = 0, drawRaw = 0, drawLeft = 0, drawView = 0;   // drawLeft: the scroll to the side of the last draw, for drawAfter: read there it would make a layout; hlTop: the first row painted in #hl (a row of the screen, not a line: folded lines have none, fold.js); drawTop: the scroll the last draw() was made at, counted from the first line, never below 0; drawRaw: the same scroll as the browser keeps it; drawView: the height of the field seen then
 // The room a heading takes over the first line, inside the scroll (px; 0: none). A scroll is compared with lines and set by a line only through these two.
 let edPad = 0;
 const codeTop = (y = edBody.scrollTop) => y - edPad;                                       // the scroll counted from the first line: below 0 while the heading is in sight
@@ -179,7 +179,7 @@ function draw() {
   drawQ = 0; drawnFor = drawState();
   if (hlLang !== lang) { hl.textContent = ''; hlRows = []; hlLang = lang; }   // the same text in another language has other colours
   const top = codeTop(drawRaw = edBody.scrollTop), v = ta.value, [ln, col] = caret(), N = nRows();              // a, b, r, hlTop: rows of the screen; i, ln: lines of the document (fold.js)
-  drawTop = Math.max(0, top);
+  drawTop = Math.max(0, top); drawLeft = edBody.scrollLeft;
   const a = Math.max(0, Math.floor(top / LH) - 4) & ~15, b = Math.min(N, (Math.ceil((top + (drawView = edBody.clientHeight)) / LH) + 4 + 15) & ~15);   // whole blocks of 16 lines: a scroll inside a block changes no element, so the painted layer only moves
   const rows = [], d = N - hlN; let p = 0, past = false;                               // d: how far the rows below a change moved; p: the first line of the last draw not taken yet; past: below the first change
   const lv = cur && cur.lv && cur.lv.items.size ? cur.lv : null, mk = cur && cur.marks, dg = typeof dgFor === 'function' ? dgFor(cur, ln) : null;   // dg: TypeScript / ESLint messages (diag.js)
