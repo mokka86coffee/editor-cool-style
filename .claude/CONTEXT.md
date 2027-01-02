@@ -107,6 +107,7 @@
 | ошибки «камина»: черта под словом, карточка, счётчик под кодом | `web/js/kamin/err.js` (`KM_ERR`, `kmErrSync`), `web/css/kamin/err.css`; общее — `diag-show.js` (`dgViews`); проверка `kamin_err.py` |
 | список ошибок «камина»: диск, строки по ободу, нити, бледность .27 | `web/js/kamin/err-disc.js` (`kmEdTell`, `kmEdThreads`, `kmEdGo`), конец `err.css`; список по ободу — `rim.js` (`kmRimList`); проверка `kamin_err.py` |
 | приборы «камина»: погода, встречи, монеты вместо нижней полосы (`html.km-ga`) | `web/js/kamin/gauge.js` (`kmGaSync`, `kmGaRun`), `web/css/kamin/gauge.css`; данные — события `wx`, `coins`, `meets`; проверка `kamin_gauge.py` |
+| настройки «камина»: список слева вместо меню `#side` | `web/js/kamin/set.js` (`KM_SETS`, `kmSetOpen`, `kmSetMark`), `web/css/kamin/set.css`; новая настройка меню — и строка в `KM_SETS`; проверка `kamin_set.py` |
 | функции «камина»: циферблат по ободу диска, нить, плавный ход кода | `web/js/kamin/dial.js` (`KM_DIAL`, `kmThRun`, `kmGlide`), `rim.js`, `web/css/kamin/dial.css`; общее — `rail-panel.js` (`rpViews`); проверка `kamin_dial.py` |
 | поиск в файле «камина»: поле у обода, черты, нить, бледный код | `web/js/kamin/find.js` (`kmFsShow`, `kmFsSync`), `web/css/kamin/find.css`, `kmDimFind` в `dim.js`; общее — `peek.js` (`pk.view === 'km'`); проверка `kamin_find.py` |
 | бледность кода «камина» вне нужных строк: `kmDim(от, до, сила, движение)`, `kmDim(null)`; для слов с ошибками — пятый параметр | `web/js/kamin/dim.js`, конец `web/css/kamin/dial.css`; проверка `kamin_dial.py` |

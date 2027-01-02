@@ -83,6 +83,7 @@ $('mapBtn').after(hlBtn);
 const RAIL_MODES = ['выкл', 'рамка', 'тень'];
 function railPaintBtn() { hlBtn.innerHTML = `подсветка · <b>${RAIL_MODES[RAIL.on]}</b>`; hlBtn.classList.toggle('off', !RAIL.on); }
 function railReset() { RAIL.doc = null; RAIL.ln = -1; draw(); }                          // a switch was turned: the list and the current block anew
-function railToggle() { RAIL.on = [1, 2, 0][RAIL.on]; lsSet('beacon-hlfn', RAIL.on); railPaintBtn(); railReset(); }
+function railSet(v) { RAIL.on = v; lsSet('beacon-hlfn', v); railPaintBtn(); railReset(); }   // also from the settings of «камин» (set.js)
+function railToggle() { railSet([1, 2, 0][RAIL.on]); }
 // Live works in every state (owner, 19.12: «в чем проблема лайф сделать во всех режимах?»); its values outside the block dim with their line
 hlBtn.addEventListener('click', railToggle); railPaintBtn(); railHook = railSync;

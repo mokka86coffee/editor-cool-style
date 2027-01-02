@@ -11,7 +11,7 @@ L, D = 'светлая камин', 'тёмная камин'
 BOX = lambda s: f"(r => [r.x + r.width / 2, r.y + r.height / 2, r.width].map(v => Math.round(v * 10) / 10))(document.querySelector('{s}').getBoundingClientRect())"
 WINGS, PUCKS = ('files', 'git', 'find', 'commit'), ('run', 'agent', 'db', 'set', 'fun')
 OPEN = {'files': "!$('oc').hidden", 'git': 'gitOpen', 'find': "!$('peek').hidden && pk.scope === 'proj'", 'commit': "!$('cm').hidden", 'run': 'tm.on', 'fun': "document.documentElement.classList.contains('rp-show')",
-        'db': "!$('rq').hidden", 'set': "document.documentElement.classList.contains('side-open')"}
+        'db': "!$('rq').hidden", 'set': 'kmSt.on'}
 near = lambda a, b, d=1: all(abs(x - y) <= d for x, y in zip(a, b))
 Q = lambda k: f"+getComputedStyle(document.querySelector('#kmFly [data-k={k}]')).getPropertyValue('--q')"
 SCALE = lambda k: f"(m => Math.round((1 - Math.abs(new DOMMatrix(m).a)) * 1000) / 1000)(getComputedStyle(document.querySelector('#kmFly button[data-k={k}] .fl')).transform)"
@@ -72,7 +72,7 @@ with browser() as br:
         q = ev(pg, Q(k)); check(f'a click on «{k}» opens it, it is shown open', ok and q == (.3 if k in WINGS else .28), [ok, q])
         ev(pg, f"kmGo('{k}')"); still(pg); check('and the same again shuts it', not ev(pg, OPEN[k]))
     pg.mouse.move(700, 450); ev(pg, 'ta.focus()'); click(pg, 'agent'); time.sleep(.2); check('the agent: only words, the caret stays in the code', ev(pg, "$('tagS').textContent") == 'агента пока нет' and ev(pg, 'document.activeElement === ta') and not ev(pg, "kmBtn.agent.classList.contains('on')"), ev(pg, "$('tagS').textContent"))
-    ev(pg, "(window.SIDE0 = SIDE_HOLD, SIDE_HOLD = 300)"); click(pg, 'set'); time.sleep(.9); check('the settings fold by themselves, though the mouse has not been in them', not ev(pg, OPEN['set'])); ev(pg, 'SIDE_HOLD = SIDE0')
+    ev(pg, "(window.SIDE0 = SIDE_HOLD, SIDE_HOLD = 300)"); click(pg, 'set'); time.sleep(.9); check('the settings do not fold by themselves: the list of set.js, not the menu', ev(pg, OPEN['set']) and not ev(pg, "document.documentElement.classList.contains('side-open')")); click(pg, 'set'); ev(pg, 'SIDE_HOLD = SIDE0')
     # the functions: a state asked for, not a switch
     ev(pg, "kmGo('fun')"); wait(pg, OPEN['fun'], 'the tree'); ev(pg, 'cmOpen()'); wait(pg, OPEN['commit'], 'the commit'); time.sleep(.3); ev(pg, "kmGo('fun')"); time.sleep(.4); check('the functions from the commit that hid them: the commit goes, they come', ev(pg, OPEN['fun']) and not ev(pg, OPEN['commit'])); ev(pg, "kmGo('fun')")
     open_file(pg, 'none.txt'); ev(pg, "kmGo('fun')"); time.sleep(.3); check('a file without functions: words, and they are not asked for', ev(pg, 'RAIL.mm') == 0 and ev(pg, "$('tagS').textContent") == 'в файле нет функций', ev(pg, "$('tagS').textContent")); open_file(pg, 'a.ts')

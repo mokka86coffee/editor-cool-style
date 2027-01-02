@@ -1,0 +1,21 @@
+#kmSet { display: none; }   /* the first rule names the sheet for light.js (ltReal): no light twins, the colours are those of the screen. The settings of «камин» (js/kamin/set.js): a list on the bare sheet; the numbers are those of the mock-up */
+@media (min-width: 861px) {
+  html[data-kamin]:not(.edfull) #kmSet:not([hidden]) { display: block; }
+  html[data-kamin]:not(.edfull) #side > :not(#tabs) { display: none; }   /* the rows of the menu: all of them are in the list */
+}
+html[data-kamin] #kmSet { --ink: #e4e6e8; --mid: #8d9297; --low: #7b8186; --dot: #ff7a1a; position: absolute; z-index: 6; left: 34px; top: 158px; bottom: 110px; width: calc(max(270px, 25.4vw - 34px) - 34px); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none;
+  font: 400 13px/21px "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; color: var(--ink); -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
+html[data-kamin="light"] #kmSet { --ink: #1d2022; --mid: #74797d; --low: #888d91; --dot: #ff6a00; }
+html[data-kamin] #kmSet.on { opacity: 1; visibility: visible; transition: opacity .3s var(--wait), visibility 0s var(--wait); }
+html[data-kamin] #kmSet::-webkit-scrollbar { display: none; }
+html[data-kamin] #kmSet h1 { margin: 0; font-weight: 300; font-size: 21px; line-height: 26px; letter-spacing: -.01em; color: var(--ink); }
+html[data-kamin] #kmSet .grp { margin: 13px 0 1px; font-size: 11.5px; line-height: 21px; color: var(--low); }
+html[data-kamin] #kmSet .ck { margin: 0 13px 5px 0; padding: 0; border: 0; background: none; outline: none; font: inherit; letter-spacing: 0; text-transform: none; white-space: nowrap; color: var(--mid); cursor: var(--mcp, pointer); transition: color .2s; }
+html[data-kamin] #kmSet .ck:is(:hover, :focus-visible, .y) { color: var(--ink); }
+html[data-kamin] #kmSet .ck.y { box-shadow: 0 1.5px 0 var(--dot); }
+/* a palette: a row of its own, three leaves before the name; the chosen one is bold, with no line */
+html[data-kamin] #kmSet .ck.sx { display: flex; align-items: center; gap: 11px; margin: 0; padding: 2px 0; box-shadow: none; }
+html[data-kamin] #kmSet .ck.sx.y { font-weight: 600; }
+html[data-kamin] #kmSet svg { overflow: visible; } html[data-kamin] #kmSet path { fill: var(--d); } html[data-kamin="light"] #kmSet path { fill: var(--l); }
+html[data-kamin] #kmSet .mo { color: var(--low); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { html[data-kamin] #kmSet, html[data-kamin] #kmSet * { transition: none !important; } }

@@ -143,6 +143,7 @@ addEventListener('keydown', e => {
   else if (e.key === 'Escape' && gitOpen) { e.preventDefault(); gitToggle(false); }
   else if (e.key === 'Escape' && oc.on && document.activeElement !== $('ocIn') && !e.isComposing) { e.preventDefault(); ocEsc(); }   // the focus is in the box of a new file (octo-new.js), or left the folder tree's box
   else if (e.key === 'Escape' && !$('pal').hidden) { e.preventDefault(); palette(false); }   // the focus left the palette's box
+  else if (e.key === 'Escape' && kmSt.on && !dgPin && !$('term').contains(document.activeElement) && !e.isComposing) { e.preventDefault(); kmSetShut(); }   // the settings of «камин» (kamin/set.js), under every window
   else if (e.altKey && !mod && (e.code === 'Equal' || e.code === 'NumpadAdd')) { e.preventDefault(); setSize(szI + 1); }
   else if (e.altKey && !mod && (e.code === 'Minus' || e.code === 'NumpadSubtract')) { e.preventDefault(); setSize(szI - 1); }
 }, true);

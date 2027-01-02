@@ -8,4 +8,5 @@ function setTheme(i) {
   $('themeBtn').innerHTML = `тема ${themeI + 1}/${THEMES.length} · <b>${SC().title || t[0]}</b>`; if (SC().rest && typeof ocFresh === 'function') ocFresh(); try { kick(); } catch (e) {}
 }
 const themeTone = () => THEMES[themeI][document.documentElement.classList.contains('edfull') ? 8 : 7];   // the whole-window code has a ground of its own (code.css)
-$('themeBtn').addEventListener('click', e => setTheme(themeI + (e.shiftKey ? -1 : 1))); setTheme(themeI);
+$('themeBtn').addEventListener('click', e => { const was = SC().kamin; setTheme(themeI + (e.shiftKey ? -1 : 1)); if (SC().kamin && !was) kmSetFrom(); });   // kmSetFrom: the settings of «камин» in the place of the menu (set.js)
+setTheme(themeI);
