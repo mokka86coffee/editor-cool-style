@@ -10,7 +10,7 @@ const KM_EDC = { light: { error: ['#d60c2e', '#fa4252', [214, 12, 46], [250, 66,
   dark: { error: ['#ec1e42', '#ff5c6a', [236, 30, 66], [255, 92, 106], [132, 6, 32]], warn: ['#f4b20c', '#ffda4e', [244, 178, 12], [255, 218, 78], [150, 98, 0]] } };   // the two colours of a thread; those of a petal: the cut, its other end, its shadow
 const KM_EDP = 30, KM_EDT = 12;                                                              // the petals there is room for; more threads than that are one line each
 Object.assign(KM_ERR, {
-  lay: list => ({ html: '<div id="dgMove"></div><div id="kmErrs"><svg id="kmEdT" aria-hidden="true"></svg><button type="button" id="kmEdD" tabindex="-1" title="закрыть"><i></i><b></b></button><div class="pt"></div><div id="kmEdW"><div id="kmEdH"></div></div></div><div id="dgPop"></div>', items: list, ty: 0, live: null,
+  lay: list => ({ html: '<div id="dgMove"></div><div id="kmErrs"><svg id="kmEdT" aria-hidden="true"></svg><button type="button" id="kmEdD" tabindex="-1" aria-label="закрыть"><i></i><b></b></button><div class="pt"></div><div id="kmEdW"><div id="kmEdH"></div></div></div><div id="dgPop"></div>', items: list, ty: 0, live: null,
     sev: list.some(m => dgSev(m) === 'error') ? 'error' : 'warn' }),
   sparks() {}, still() {}, ride: o => kmEdRide(o), seat: o => kmEdSeat(o), go: m => kmEdGo(m),
 });
@@ -35,7 +35,7 @@ function kmEdBuild() {                                                          
   kmEd.x1 = kmCodeX(); kmEd.th.clear(); $('kmEdT').textContent = ''; kmRimFit(KM_ED, n); kmEd.calm = true; kmEdMark(true); kmEdThreads();
 }
 function kmEdRow(i) {
-  const m = kmEd.o.items[i], b = document.createElement('button'), at = [...KM_ED.rows.keys()][0] || 0; b.type = 'button'; b.tabIndex = -1; b.dataset.j = i; b.className = dgSev(m) + (i === kmEd.sel ? ' y' : '') + (kmEd.calm ? '' : ' in'); b.title = dgText(m);
+  const m = kmEd.o.items[i], b = document.createElement('button'), at = [...KM_ED.rows.keys()][0] || 0; b.type = 'button'; b.tabIndex = -1; b.dataset.j = i; b.className = dgSev(m) + (i === kmEd.sel ? ' y' : '') + (kmEd.calm ? '' : ' in');
   b.innerHTML = `<span><u>${m.line}</u>${dgPhrase(m)}</span><i></i>`; b.style.transform = kmRimPut(KM_ED, i); if (!kmEd.calm) b.style.setProperty('--i', i - at); return b;   // they come one after another, those that are seen
 }
 function kmEdMark(on) { const j = kmEd.sel, b = KM_ED.rows.get(j), t = kmEd.th.get(j); if (b) b.classList.toggle('y', on); for (const g of kmEd.gs[j] || []) g.classList.toggle('y', on); if (t) t.key = ''; }

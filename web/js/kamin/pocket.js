@@ -22,7 +22,7 @@ function kmPocketMake(c, i) {
     + '<div class="kpt" title="2×клик к месту · Alt+клик выбросить"><div class="kph"><em></em><b></b><u></u><button type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><circle class="kp0" cx="10" cy="10" r="4.6"/><circle class="kp1" cx="10" cy="10" r="4.8"/></svg></button></div>'
     + '<div class="kpw"><bdi dir="ltr"><span></span><b></b><i></i></bdi></div></div><pre></pre>';
   q('.kph b').textContent = pocketTitle(c); q('u').textContent = n + ' ' + kmPl(n, ['строка', 'строки', 'строк']);
-  q('.kpw span').textContent = c.path.slice(0, cut); q('.kpw b').textContent = c.path.slice(cut); q('.kpw i').textContent = c.line; q('.kpw').title = 'Перейти к месту, откуда кусок';
+  q('.kpw span').textContent = c.path.slice(0, cut); q('.kpw b').textContent = c.path.slice(cut); q('.kpw i').textContent = c.line;
   q('pre').innerHTML = pocketHl(c); c.el = el; kmPocketMark(c, i); return { el, top: q('.kpt'), pin: q('button') };
 }
 function kmPocketMark(c, i) {                                                                  // the number and the pin; nothing is written when it is the same

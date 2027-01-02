@@ -53,8 +53,8 @@ const OC_SLIT = {
     const n = o.n, d = n.dir ? -1 : n.name.lastIndexOf('.'), cut = d > 0 ? d : n.name.length, s = oc.hit, j = s ? n.low.indexOf(s) : -1, st = oc.st.get(n.path), w = Math.round(this.edge - o.x - (n.dir ? 50 : 24));
     const mk = (a, b) => { const t = n.name.slice(a, b), p = j < 0 ? 0 : ocCl(0, t.length, j - a), q = j < 0 ? 0 : ocCl(0, t.length, j + s.length - a); return q > p ? esc(t.slice(0, p)) + '<em>' + esc(t.slice(p, q)) + '</em>' + esc(t.slice(q)) : esc(t); };
     const long = n.name.length * 9 > w, body = mk(0, cut) + (cut < n.name.length ? `<s>${mk(cut, n.name.length)}</s>` : '');
-    return `<b${n.gone ? ' class="del"' : ''}>${long ? `<q style="max-width:${w}px" title="${esc(n.name)}">${body}</q>` : body}${cur && !n.dir && n.path === cur.path ? KT_LENS : ''}</b>${n.dir ? `<small>${n.kids.length}</small>` : ''}` +
-      (st || oc.inn.has(n.path) ? `<u class="${st || 'in'}" title="${KT_ST[st] || 'внутри есть изменения'}"></u>` : '');
+    return `<b${n.gone ? ' class="del"' : ''}>${long ? `<q style="max-width:${w}px">${body}</q>` : body}${cur && !n.dir && n.path === cur.path ? KT_LENS : ''}</b>${n.dir ? `<small>${n.kids.length}</small>` : ''}` +
+      (st || oc.inn.has(n.path) ? `<u class="${st || 'in'}" role="img" aria-label="${KT_ST[st] || 'внутри есть изменения'}"></u>` : '');
   },
   head(first) {                                                                             // the project, its dot and the letters typed: over the mask, they do not scroll
     if (first) { this.el = document.createElement('div'); this.el.id = 'kmRoot'; this.el.className = 'oc-it ttl'; $('kmTree').after(this.el); }

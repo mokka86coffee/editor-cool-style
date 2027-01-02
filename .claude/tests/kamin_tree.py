@@ -65,7 +65,7 @@ with browser() as br:
     ev(pg, "(ocSeek(oc.by.get('src/ui/card')), ocShow())"); rest(pg); k0 = draws(pg); key(pg, 'Enter', .6); rest(pg); check('Enter on a folder opens it, with a motion', ev(pg, "oc.open.has('src/ui/card')") and 1 < draws(pg) - k0 < 80, draws(pg) - k0)
     x, y, _ = at(pg, 'src/ui/card'); pg.mouse.click(x + 5, y); rest(pg); a = ev(pg, "oc.open.has('src/ui/card')"); pg.mouse.click(x + 5, y); rest(pg); check('a click on a folder folds it, another opens', [a, ev(pg, "oc.open.has('src/ui/card')")] == [False, True])
     ev(pg, "(ocSeek(oc.by.get('src/ui/card/OldCard.tsx')), ocShow())"); rest(pg); key(pg, 'Enter'); a = [ev(pg, 'oc.on'), sel(pg)]; key(pg, 'ArrowUp'); x, y, _ = at(pg, 'src/ui/card/OldCard.tsx'); pg.mouse.click(x + 5, y); time.sleep(.1)
-    check('a deleted file: struck out, chosen by a click, not opened', a == [True, 'src/ui/card/OldCard.tsx'] and ev(pg, 'oc.on') and sel(pg) == a[1] and ev(pg, f"getComputedStyle({el(a[1])}.querySelector('b')).textDecorationLine === 'line-through' && {el(a[1])}.querySelector('u').title === 'удалён'"), a)
+    check('a deleted file: struck out, chosen by a click, not opened', a == [True, 'src/ui/card/OldCard.tsx'] and ev(pg, 'oc.on') and sel(pg) == a[1] and ev(pg, f"getComputedStyle({el(a[1])}.querySelector('b')).textDecorationLine === 'line-through' && {el(a[1])}.querySelector('u').getAttribute('aria-label') === 'удалён'"), a)
 
     # ---- the letters ----
     o = ev(pg, '[...oc.open].sort().join()'); pg.keyboard.type('ca'); rest(pg); nm = ev(pg, NAMES)

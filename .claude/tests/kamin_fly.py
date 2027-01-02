@@ -61,7 +61,7 @@ with browser() as br:
 
     # ---- something to commit and to send: known to the page already ----
     n0 = ev(pg, "document.querySelectorAll('*').length"); ev(pg, "paintBranch({ branch: 'main', flags: '!', ahead: 2 })"); still(pg)
-    check('changes and commits not sent: .15 and .19', ev(pg, SCALE('git')) == .15 and ev(pg, SCALE('commit')) == .19, [ev(pg, SCALE(k)) for k in WINGS]); check('the branch is in the title of the wing', 'main' in ev(pg, 'kmBtn.git.title') and '⇡2' in ev(pg, 'kmBtn.git.title'), ev(pg, 'kmBtn.git.title'))
+    check('changes and commits not sent: .15 and .19', ev(pg, SCALE('git')) == .15 and ev(pg, SCALE('commit')) == .19, [ev(pg, SCALE(k)) for k in WINGS]); check('no tooltip on the wing', ev(pg, 'kmBtn.git.title') == '', ev(pg, 'kmBtn.git.title'))
     ev(pg, f"(setTheme(0), {ON(L)})"); still(pg); check('a theme that comes later knows it', ev(pg, SCALE('git')) == .15)
     ev(pg, 'readBranch()'); time.sleep(.5)
 

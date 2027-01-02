@@ -4,7 +4,7 @@
 // A wing and the figure of a button are paper flaps over an orange cut; how far they are open is --q of fly.css, by a class; the motion is that of CSS, no frame and no timer of its own.
 // kmFlyBuild: from buildRest (stage.js), for a theme and a size of the window; kmFlyDrop: the theme goes (drop, scene.js); kmSync: the classes, by what is open now. The numbers are those of the mock-up ----
 const kmFly = $('kmFly'), KM_NAME = { files: 'файлы', git: 'git', find: 'поиск', commit: 'коммит', run: 'терминал', agent: 'агент', db: 'запросы', set: 'настройки', fun: 'функции' };
-const KM_KEY = { files: 'Cmd/Ctrl + G', find: 'Cmd/Ctrl + Shift + F', commit: 'Alt + K', fun: 'Alt + S' }, KM_WINGS = ['files', 'git', 'find', 'commit'];
+const KM_WINGS = ['files', 'git', 'find', 'commit'];
 const KM_PUCK = { run: [.059, .815, 68], agent: [.112, .8, 58], db: [.147, .874, 46], set: [.09, .906, 76], fun: [.16, .781, 54] };    // the middle, in the window, and the size, in U; the order is that of the row
 // the volume: a, b the fill, sh the shadow, so, hi, ed, lo: how dense the shadow, the light, the rim and the dark inside the edge are. The paper: hi … lo of a flap, the orange of the cut, sa the soft shadow, rim, ed the edge in the cut
 const KM_MAT = { light: { a: '#fdfdfe', b: '#e3e4e8', sh: '58,64,72', so: .38, hi: 1, ed: .9, lo: .21 }, dark: { a: '#33373b', b: '#1b1d20', sh: '0,0,0', so: .62, hi: .1, ed: .13, lo: .5 } };
@@ -81,7 +81,6 @@ function kmSync() {
   set('git', 'nil', !(branchNow && branchNow.branch && branchNow.ahead)); set('commit', 'nil', !$('cmBtn').classList.contains('has'));
   // a window that lies on the place of the butterfly: it goes to the corner, the buttons into a row, over the windows. Any search in its window; the one over the code leaves it where it is. Git covers all
   kmHtml.classList.toggle('km-cor', kmOn() && (oc.on || !$('cm').hidden || !$('peek').hidden || RP.shown || kmEd.o || kmSt.on)); kmFly.classList.toggle('off', !$('rq').hidden); kmRuSync(); kmWireSync();   // the scale of the lines goes round the disc; the terminal has come or gone
-  const e = $('gitBranch'), t = ['git · Alt + G', e.textContent, e.title].filter(Boolean).join('\n'); if (kmBtn.git.title !== t) kmBtn.git.title = t;   // the branch, what is not sent, the marks: they stood on the button GIT
 }
 
 // ---- the layer ----
@@ -90,7 +89,7 @@ function kmFlyMake() {
   kmFly.innerHTML = '<div id="kmPk"></div><div id="kmBf">' + KM_WINGS.map(k => `<button type="button" class="kw" data-k="${k}"><i class="out"></i><span><i class="in"></i></span><i class="fl"></i></button>`).join('') + '<svg viewBox="0 0 200 200"></svg></div>'
     + Object.keys(KM_PUCK).map(k => `<button type="button" class="kb" data-k="${k}"><i class="up"></i><i class="dn"></i><svg viewBox="0 0 200 200"></svg></button>`).join('') + Object.keys(KM_NAME).map(k => `<span class="nm" data-k="${k}">${KM_NAME[k]}</span>`).join('');
   kmFly.append(kmGrip);                                                                     // the line of the terminal is pulled by it (wire.js)
-  for (const b of kmFly.querySelectorAll('button')) { const k = b.dataset.k; kmBtn[k] = b; b.setAttribute('aria-label', KM_NAME[k]); if (KM_KEY[k]) b.title = KM_NAME[k] + ' · ' + KM_KEY[k]; }
+  for (const b of kmFly.querySelectorAll('button')) { const k = b.dataset.k; kmBtn[k] = b; b.setAttribute('aria-label', KM_NAME[k]); }
   for (const s of kmFly.querySelectorAll('.nm')) kmNm[s.dataset.k] = s;
   const key = e => { const b = e.target.closest && e.target.closest('button'); return b ? b.dataset.k : ''; }, name = k => { for (const n in kmNm) kmNm[n].classList.toggle('see', n === k && !kmBtn[n].classList.contains('on')); };
   kmFly.addEventListener('mouseover', e => name(key(e))); kmFly.addEventListener('mouseleave', () => name(''));

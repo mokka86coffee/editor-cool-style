@@ -15,7 +15,7 @@ function kmDialBuild() {                                                        
   const n = RAIL.list.length; RP.list = RAIL.list; RP.rows = Array(n); RP.cur = -2; RP.builds++; KM_D.x1 = kmCodeX(); kmRimFit(KM_D, n);
 }
 function kmDialRow(i) {
-  const o = RP.list[i], b = document.createElement('button'); b.type = 'button'; b.tabIndex = -1; b.dataset.i = i; b.className = 'd' + Math.min(2, o.d) + (i === RP.cur ? ' cur' : ''); b.title = o.name;
+  const o = RP.list[i], b = document.createElement('button'); b.type = 'button'; b.tabIndex = -1; b.dataset.i = i; b.className = 'd' + Math.min(2, o.d) + (i === RP.cur ? ' cur' : '');
   b.innerHTML = `<u>${o.a + 1}</u><b>${esc(o.name)}</b><i></i>`; b.style.transform = kmRimPut(KM_D, i); return b;
 }
 function kmDialNums() { RP.list = RAIL.list; for (const [i, b] of KM_D.rows) { const u = b.firstChild, t = String(RP.list[i].a + 1); if (u.textContent !== t) u.textContent = t; } }   // the same functions, other lines
