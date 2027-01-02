@@ -6,13 +6,17 @@
 // kmDim(0, 0, power, false, words): no line is bright but the words with an error and their strokes; words: 'error', 'warn' — of this kind alone — or 'all' (the list of the errors, err-disc.js).
 // The caret and the selection are in #ta, they stay bright. At rest no frame and no timer. Loaded after view.js, before dial.js ----
 try { for (const [n, v] of [['--kda', '0px'], ['--kdb', '0px'], ['--kdt', '0px']]) CSS.registerProperty({ name: n, syntax: '<length>', inherits: false, initialValue: v }); CSS.registerProperty({ name: '--kdw', syntax: '<number>', inherits: false, initialValue: '1' }); CSS.registerProperty({ name: '--kdx', syntax: '*', inherits: false, initialValue: 'none' }); } catch (e) {}   // not inherited: else each of them would count the styles of every painted row
-const kmDm = { at: null, on: false, was: {}, writes: 0 };                                    // at: [a, b, power] asked for; on: the mask is there; was: what is written; writes: for the tests
+const kmDm = { at: null, find: null, on: false, was: {}, writes: 0 };                                    // at: [a, b, power] asked for; on: the mask is there; was: what is written; writes: for the tests
 function kmDimPut(k, v) { if (kmDm.was[k] === v) return; kmDm.was[k] = v; kmDm.writes++; hl.style.setProperty(k, v); }
 function kmDim(a, b, power, move, words) { kmDm.at = a === null ? null : words ? [a, b, power, words] : [a, b, power]; kmDimSync(move); }
+// the search in the file (find.js): all the code goes pale but the words found. lit: windows of the mask for them, as --kdx, their places in the file less --kdt. It is over whatever kmDim asks for, which comes back when it is gone; null: gone
+function kmDimFind(power, lit) { kmDm.find = power === null ? null : [power, lit]; kmDimSync(); }
 function kmDimSync(move) {
-  const on = !!kmDm.at && !pkHook && kmOn(), fresh = on && (!kmDm.on || kmDm.was['--kda'] === KM_DFAR);
+  const on = !!(kmDm.at || kmDm.find) && !pkHook && kmOn(), fresh = on && (!kmDm.on || kmDm.was['--kda'] === KM_DFAR);
   if (on !== kmDm.on) { kmDm.on = on; edIn.classList.toggle('km-dim', on); if (!on) { edIn.classList.remove('km-go'); stick.classList.remove('km-lo'); for (const k in kmDm.was) hl.style.removeProperty(k); kmDm.was = {}; } }
-  if (!on) return; const [a, b, power, words] = kmDm.at, A = words ? KM_DFAR : rowOf(a) * LH + 'px', B = words ? KM_DFAR : (rowOf(b) + 1) * LH + 'px', go = move === true && !kmCalm.matches;
+  if (!on) return;
+  if (kmDm.find) { edIn.classList.remove('km-go'); stick.classList.remove('km-lo'); kmDimPut('--kdt', hlTop * LH + 'px'); kmDimPut('--kdw', String(kmDm.find[0])); kmDimPut('--kdx', kmDm.find[1]); kmDimPut('--kda', KM_DFAR); return kmDimPut('--kdb', KM_DFAR); }
+  const [a, b, power, words] = kmDm.at, A = words ? KM_DFAR : rowOf(a) * LH + 'px', B = words ? KM_DFAR : (rowOf(b) + 1) * LH + 'px', go = move === true && !kmCalm.matches;
   kmDimPut('--kdt', hlTop * LH + 'px'); kmDimPut('--kdw', String(power)); kmDimPut('--kdx', words ? kmDimWords(words) : kmDimErrs(a, b));
   if (kmDm.was['--kda'] !== A || kmDm.was['--kdb'] !== B) {
     if (fresh && go) { edIn.classList.remove('km-go'); kmDimPut('--kda', drawTop + 'px'); kmDimPut('--kdb', drawTop + drawView + 'px'); getComputedStyle(hl).getPropertyValue('--kda'); }   // it comes: from the edges of the screen
@@ -39,4 +43,4 @@ function kmDimErrs(a, b) {                                                      
   }
   return out.join(', ') || 'none';
 }
-drawAfter.push(() => { if (kmDm.at) kmDimSync(); });
+drawAfter.push(() => { if (kmDm.at || kmDm.find) kmDimSync(); });

@@ -171,7 +171,7 @@ function cmUnsaved() {                                                          
 function cmNone() { const boxes = [...$('cmFiles').querySelectorAll('input')]; return boxes.length > 0 && boxes.every(b => !b.checked); }
 async function cmOpen() {
   if (toolStop()) return;
-  if (!cmEl.hidden) return cmMsg.focus();
+  if (!cmEl.hidden) return cmMsg.focus(); if (pk.view === 'km') peekClose();               // one thing at a time at the left of «камин»
   if (cm.phase === 'push') { cmEl.hidden = false; cm.old = true; cmWake(); cmGrow(); return cmMsg.focus(); }   // closed during push: shown as it is
   if (cm.opening) return;                                                                   // a second Alt+K while the list is still loading must not start a second git and call the first one busy
   cm.opening = true;

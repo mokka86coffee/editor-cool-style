@@ -139,7 +139,7 @@ with browser() as br:
     ev(pg, FR); check('the arrow up to the first line brings the heading', ev(pg, 'edBody.scrollTop') == 0)
     SCR = lambda n: f"+({ROW(n)} + edBody.getBoundingClientRect().top).toFixed(1)"
     ev(pg, 'gotoLine(50)'); ev(pg, "(ta.setSelectionRange(starts[57] + 13, starts[57] + 16), draw())"); ev(pg, FR); a = ev(pg, SCR(58)), ev(pg, 'edBody.scrollTop')
-    key(pg, 'Meta+f', .6); r = ev(pg, "[pk.view, edPad, $('ed').getBoundingClientRect().top, getComputedStyle($('kmHead')).display]"); check('the search over the code: no heading, the field from 112', r == ['over', 0, 112, 'none'] and abs(ev(pg, SCR(58)) - a[0]) <= 1, (r, a, ev(pg, SCR(58))))
+    key(pg, 'Meta+f', .6); r = ev(pg, "[pk.view, edPad, $('ed').getBoundingClientRect().top, getComputedStyle($('kmHead')).display]"); check('the search in the file with a word selected: its own field at the rim, the heading and the code stay', r == ['km', 112, 37, 'block'] and abs(ev(pg, SCR(58)) - a[0]) <= 1, (r, a, ev(pg, SCR(58))))
     key(pg, 'Escape', .5); b = ev(pg, SCR(58)), ev(pg, 'edBody.scrollTop'); check('and back: the line of the caret is where it was', a == b and ev(pg, 'edPad') == 112, (a, b))
     open_file(pg, 'b.ts'); r = ev(pg, 'edBody.scrollTop'); open_file(pg, 'long.ts'); check('another tab and back: the same scroll', r == 0 and ev(pg, 'edBody.scrollTop') == a[1], (r, a, ev(pg, 'edBody.scrollTop')))
     row0 = ev(pg, 'codeTop() / LH')

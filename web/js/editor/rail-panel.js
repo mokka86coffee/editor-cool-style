@@ -109,6 +109,7 @@ rpRows.addEventListener('mousedown', e => {                                     
 });
 function railTreeToggle() {                                                                  // Alt+S (typing.js); no menu item, no button, nothing is kept
   if (gitOpen || lhOn || !$('cm').hidden) return;                                                    // they lie over it: nothing would be seen
+  if (pk.view === 'km') { peekClose(); if (RAIL.mm) return rpTell(); }                              // it stands in the same place: asked for before the search, they come back
   if (dgOn && dgOn.items) { if (!RAIL.mm) { RAIL.mm = 1; railReset(); } return dgOff(); }      // over the show of the errors: the tree instead of it
   if (RAIL.mm) { RAIL.mm = 0; return rpTell(); }
   if (cur) { RAIL.mm = 1; railReset(); }

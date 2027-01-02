@@ -19,10 +19,10 @@ function unitOf(text) { if (/^\t/m.test(text)) return '\t'; const m = /^( +)\S/m
 function stash() { if (cur) { cur.text = ta.value; cur.sel = [ta.selectionStart, ta.selectionEnd]; cur.scroll = [Math.max(0, edBody.scrollTop - pkPad), edBody.scrollLeft]; } }
 function show(d) {
   if (slabOn) slab.off();                                                                   // «плита» is a view of the file that was open
-  if (pk.view === 'over') ovShow(false);                                                    // any show() ends the search over the code, the same file too: its room is gone before stash()
+  const find = pk.view === 'km' && !!d && document.activeElement === $('pkIn'); if (pk.view === 'km' && !d) kmFsShow(false); if (pk.view === 'over') ovShow(false);                                                    // any show() ends the search over the code, the same file too: its room is gone before stash(). That of «камин» goes on in the other file, and the focus stays in its field
   stash(); cur = d; lang = langOf(d ? d.path : 'x.txt'); ta.value = d ? d.text : ''; ta.readOnly = !d;
   if (d) ta.setSelectionRange(d.sel[0], d.sel[1]);
-  rescan(); edBody.scrollTop = d ? d.scroll[0] : 0; edBody.scrollLeft = d ? d.scroll[1] : 0; draw(); paintTabs(); paintTag(); paintLive(); if (d && $('pal').hidden) ta.focus({ preventScroll: true });
+  rescan(); edBody.scrollTop = d ? d.scroll[0] : 0; edBody.scrollLeft = d ? d.scroll[1] : 0; draw(); paintTabs(); paintTag(); paintLive(); if (d && !find && $('pal').hidden) ta.focus({ preventScroll: true });
   if (d && d.headStale) headFetch(d);                                                       // HEAD moved while the tab was out of sight (history.js)
 }
 function addDoc(path, text, mtime, crlf) { const d = { path, text, saved: text, mtime, crlf, sel: [0, 0], scroll: [0, 0], dirty: false, conflict: false, unit: unitOf(text), last: text, hist: [], redo: [], folds: [], marks: null, head: undefined }; docs.set(path, d); order.push(d); return d; }

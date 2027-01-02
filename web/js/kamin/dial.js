@@ -34,7 +34,7 @@ function kmDialDown() { kmDial.hidden = true; kmDialH.textContent = ''; KM_D.row
 const KM_DIAL = {
   on: () => kmOn(), build: kmDialBuild, nums: kmDialNums, mark: kmDialMark, hold: kmDialHold, down: kmDialDown, free: kmDialDown, place() {}, size() {}, other: () => false, moved: () => false,   // another size: kmDialFit
   up() { kmDial.hidden = false; }, top() { kmRimTurn(KM_D, 0); },
-  away: () => oc.on || !$('peek').hidden,                                                    // the tree of files and the search stand in the same place
+  away: () => oc.on || !$('peek').hidden || kmFs(),                                                    // the tree of files and the search stand in the same place
 };
 rpViews.push(KM_DIAL);
 // both also for the list of the errors (err-disc.js). From kmFlyBuild: the window has another size, or the theme has come; from kmSync: a window of the left has opened or closed
@@ -73,8 +73,10 @@ drawAfter.push(() => { kmDialDim(); kmThRun(); });
 const kmGl = { raf: 0, from: 0, to: 0, t: 0, y: 0, MS: 420, ms: 0, done: null };
 const kmGlStop = () => { cancelAnimationFrame(kmGl.raf); kmGl.raf = 0; for (const t of ['wheel', 'keydown', 'pointerdown']) removeEventListener(t, kmGlStop, true); };
 function kmGlide(ln, at, { c = 0, ms = kmGl.MS, done = null } = {}) {
-  kmGlStop(); if (slabOn) slab.off(); ta.focus({ preventScroll: true }); ta.setSelectionRange(starts[ln] + c, starts[ln] + c); edBody.scrollLeft = 0;
-  const h = edBody.clientHeight, r = rowOf(ln); kmGl.ms = ms; kmGl.done = done; kmGl.from = kmGl.y = edBody.scrollTop; kmGl.to = Math.min(codeTo(r * LH - h * at, r || 1), edBody.scrollHeight - h); draw();
+  kmGlStop(); if (slabOn) slab.off(); ta.focus({ preventScroll: true }); ta.setSelectionRange(starts[ln] + c, starts[ln] + c); edBody.scrollLeft = 0; kmGlideTo(ln, at, ms, done);
+}
+function kmGlideTo(ln, at, ms = kmGl.MS, done = null) {                                         // the way alone: the caret and the focus stay (the search, find.js)
+  kmGlStop(); const h = edBody.clientHeight, r = rowOf(ln); kmGl.ms = ms; kmGl.done = done; kmGl.from = kmGl.y = edBody.scrollTop; kmGl.to = Math.min(codeTo(r * LH - h * at, r || 1), edBody.scrollHeight - h); draw();
   if (kmCalm.matches) { edBody.scrollTop = kmGl.to; return draw(); } if (Math.abs(kmGl.to - kmGl.from) < 1) return;
   for (const t of ['wheel', 'keydown', 'pointerdown']) addEventListener(t, kmGlStop, { capture: true, passive: true }); kmGl.t = performance.now(); kmGl.raf = requestAnimationFrame(kmGlTick);
 }

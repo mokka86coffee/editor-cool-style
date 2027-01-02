@@ -1,9 +1,9 @@
 'use strict';
 // ---- peek: find something and look at it without leaving the line you are on ----
-const pk = { scope: 'file', hits: [], sel: 0, seq: 0, t: 0, q: '', cache: new Map(), how: {}, view: '', k: 0 };   // view: 'over' while it stands over the code (find-over.js); k: which place of the line is chosen, there and in the ring (find-ring.js)
+const pk = { scope: 'file', hits: [], sel: 0, seq: 0, t: 0, q: '', cache: new Map(), how: {}, view: '', k: 0 };   // view: 'over' while it stands over the code (find-over.js), 'km' at the rim of the disc in «камин» (kamin/find.js); k: which place of the line is chosen, there and in the ring (find-ring.js)
 // the switches in the field (#pkHow): aa the case counts, ab whole words, re a pattern. One set for both searches, kept with the settings; read when the window
 // opens (store.js loads after this file). «определение» does not read them: there it is always the whole name with its case
-const pkOn = () => !$('peek').hidden || pk.view === 'over';                                                       // the search is open, whatever its look
+const pkOn = () => !$('peek').hidden || pk.view !== '';                                                            // the search is open, whatever its look
 function peekHow(k) {
   if (k) { pk.how[k] = !pk.how[k]; lsSet('beacon-find', ['aa', 'ab', 're'].filter(x => pk.how[x])); pk.def = false; pk.at = null; }
   else { const on = lsGet('beacon-find', []); pk.how = {}; if (Array.isArray(on)) for (const x of on) pk.how[x] = true; }
@@ -12,6 +12,7 @@ function peekHow(k) {
 }
 // the line under the switches: over one of them what a click does, with the number of places (over the code: of lines) now and after it; else the names of those that are on
 function peekTip() {
+  if (pk.view === 'km') return;                                                              // there is no such line there
   const name = b => b.getAttribute('aria-label'), bs = [...$('pkHow').children], b = bs.find(x => x.dataset.how === pk.over);
   $('pkTip').classList.toggle('over', !!b); $('peek').classList.toggle('tip', !!b && RG.on); if (!b) { $('pkTip').textContent = bs.filter(x => pk.how[x.dataset.how]).map(name).join(' · '); return; }
   const each = pk.view !== 'over', count = how => { try { return pk.q ? peekFile(pk.q, how).reduce((n, h) => n + (each ? h.m.length : 1), 0) : 0; } catch (e) { return 0; } }, k = pk.over;
@@ -66,9 +67,9 @@ function peekOpen(scope, def) {
   if (scope !== 'file' && toolStop(false, true)) return;
   pk.def = !!def; pk.at = def && cur ? { path: cur.path, line: caret()[0] + 1 } : null;   // the declaration the window was opened from
   const was = pkOn(), v = ta.value, a = ta.selectionStart, b = ta.selectionEnd, inTa = document.activeElement === ta, one = a !== b && b - a <= 80 && !v.slice(a, b).includes('\n');
-  const over = scope === 'file' && (inTa ? one : pk.view === 'over');                      // a word selected in the code: over the code, else the window
-  if (over && pk.view === 'over' && !inTa) { palette(false); $('pkIn').focus(); return $('pkIn').select(); }
-  pk.scope = scope; palette(false); if (over) rgShow(false); $('peek').hidden = over; ovShow(over);
+  const km = scope === 'file' && !def && kmOn(), over = !km && scope === 'file' && (inTa ? one : pk.view === 'over');   // «камин»: its own field; else a word selected in the code: over the code, else the window
+  if ((over || km) && pk.view === (km ? 'km' : 'over') && !inTa) { palette(false); $('pkIn').focus(); return $('pkIn').select(); }
+  pk.scope = scope; palette(false); if (over || km) rgShow(false); $('peek').hidden = over || km; if (!km) kmFsShow(false, true); ovShow(over); if (km) kmFsShow(true);
   if (!was || document.activeElement !== $('pkIn')) {                                      // start from the selection, or the word under the caret
     const n = def && nameAt(); let w = n ? n.name : a !== b ? v.slice(a, b) : '';          // «определение»: the whole name, also when only a part of it is selected
     if (!w && cur) { let i = a, j = a; while (i > 0 && /[\w$]/.test(v[i - 1])) i--; while (j < v.length && /[\w$]/.test(v[j])) j++; w = v.slice(i, j); }
@@ -79,9 +80,10 @@ function peekOpen(scope, def) {
 }
 function peekScope() {                                                                      // file / project; the project is always in the window, and back from it the ring
   pk.scope = pk.scope === 'file' && online ? 'proj' : cur ? 'file' : 'proj'; if (pk.view === 'over' && pk.scope === 'proj') { ovShow(false); $('peek').hidden = false; }
+  const km = pk.scope === 'file' && !pk.def && kmOn(); if (km !== (pk.view === 'km')) { if (km) rgShow(false); $('peek').hidden = km; kmFsShow(km, true); }   // «камин»: the file is searched from its own field
   peekRun(true); $('pkIn').focus();
 }
-function peekClose() { if (pk.view === 'over') return ovLeave(false); $('peek').hidden = true; rgShow(false); pk.press = null; clearTimeout(pk.t); pk.seq++; if (cur) ta.focus({ preventScroll: true }); }
+function peekClose() { if (pk.view === 'over') return ovLeave(false); if (pk.view === 'km') return kmFsLeave(); $('peek').hidden = true; rgShow(false); kmFsText(); pk.press = null; clearTimeout(pk.t); pk.seq++; if (cur) ta.focus({ preventScroll: true }); }
 // the lines of the open buffer with q, saved or not: one entry for a line, m: its places, 200 of them at most (a pressed file); col, n: the first one. Throws on a wrong pattern
 function peekFile(q, how) {
   const hits = [], v = ta.value, end = ln => ln + 1 < nLines ? starts[ln + 1] - 1 : v.length;
@@ -108,7 +110,7 @@ function peekRun(now) {
   if (pk.scope === 'file') {                                                               // the open buffer, saved or not
     let hits; try { hits = peekFile(q, how); } catch (e) { wrong(true); pk.hits = []; pk.note = 'в выражении ошибка'; return peekPaint(); }
     pk.hits = hits; pk.note = hits.length ? '' : 'ничего не нашлось'; pk.sel = 0; pk.more = false;
-    if (hits.length) { const c = caret()[0] + 1, i = hits.findIndex(h => h.line >= c); pk.sel = i < 0 ? 0 : i; }       // start from the match nearest below the caret
+    if (hits.length) { const c = caret()[0] + 1, i = hits.findIndex(h => h.line >= c); pk.sel = i < 0 ? 0 : i; if (pk.view === 'km') kmFsNear(); }       // start from the match nearest below the caret
     return peekPaint();
   }
   if (!RG.on || pk.hits.length && pk.hits[0].m) pk.hits = [];                              // the lines of the file, or of the window closed before, are no answer here
@@ -121,10 +123,10 @@ function peekRun(now) {
   }, now ? 0 : 200);
 }
 function peekPaint() {
-  if (pk.view === 'over') return ovPaint();
+  if (pk.view === 'over') return ovPaint(); if (pk.view === 'km') return kmFsPaint();
   rgShow(true); $('pkList').innerHTML = rgRows(); peekTip(); peekShow();
 }
-function peekStep(d) { if (!pk.hits.length) return; if (RG.on) rgStep(d); else { pk.sel = (pk.sel + d + pk.hits.length) % pk.hits.length; pk.k = 0; } peekPaint(); }
+function peekStep(d) { if (!pk.hits.length) return; if (pk.view === 'km') return kmFsStep(d); if (RG.on) rgStep(d); else { pk.sel = (pk.sel + d + pk.hits.length) % pk.hits.length; pk.k = 0; } peekPaint(); }
 // what the preview was built for (pk.made): an open file, its text, the line and the look, not the query. While a word is typed they mostly stay, so the same
 // code is not painted and laid out again: it only goes back to the place it was given (made.top). Closing, a resize and the fonts' arrival forget it
 // the found places lit in the lines of the code, without building them again: only the lines whose places changed. html is painted, so the letters are
@@ -188,7 +190,7 @@ async function peekShow() {
 const u16At = (s, k) => { let i = 0; while (k-- > 0 && i < s.length) i += s.codePointAt(i) > 0xffff ? 2 : 1; return i; };
 function peekUnits(h) { const at = u16At(h.text, h.at); return { ...h, at, n: u16At(h.text.slice(at), h.n), rc: h.col, rn: h.n }; }   // rc, rn: the place in characters, for the line itself
 async function peekGo() {
-  const h = pk.hits[pk.sel], k = pk.k; if (!h) return; if (pk.view === 'over') return ovLeave(true); peekClose(); await openFile(h.path);
+  const h = pk.hits[pk.sel], k = pk.k; if (!h) return; if (pk.view === 'over') return ovLeave(true); if (pk.view === 'km') return kmFsLeave(); peekClose(); await openFile(h.path);
   if (cur && cur.path === h.path) {
     gotoLine(h.line); const b = starts[h.line - 1], line = ta.value.slice(b, h.line < nLines ? starts[h.line] : ta.value.length);
     const at = peekPlaces(h, line), m = at[k] || at[0]; if (m) { ta.setSelectionRange(b + m[0], b + m[1]); draw(); }   // no place: the file has changed, the caret is at the line
@@ -219,11 +221,11 @@ addEventListener('blur', () => jumpHint(false));
 edBody.addEventListener('scroll', () => { if (!jl.hidden) jumpHint(true); }, { passive: true });
 ta.addEventListener('click', e => { if ((e.metaKey || e.ctrlKey) && !e.altKey && nameAt()) defOpen(); });   // Cmd+click (Ctrl+click off a Mac: there it is the context menu) on a name: what it is. The right half of the last letter leaves the caret just after it; nameAt still takes that name
 $('pkIn').addEventListener('keydown', e => {
-  const box = pk.view === 'over' ? edBody : $('pkPrev'), lh = () => pk.view === 'over' ? LH : RG.g.lh;
+  const box = pk.view ? edBody : $('pkPrev'), lh = () => pk.view ? LH : RG.g.lh;
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.shiftKey) { e.preventDefault(); box.scrollTop += (e.key === 'ArrowDown' ? 3 : -3) * lh(); }
   else if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); box.scrollTop += (e.key === 'PageDown' ? 1 : -1) * box.clientHeight * .8; }
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); peekStep(e.key === 'ArrowDown' ? 1 : -1); }
-  else if (e.key === 'Enter') { e.preventDefault(); peekGo(); }
+  else if (e.key === 'Enter') { e.preventDefault(); if (pk.view === 'km') peekStep(e.shiftKey ? -1 : 1); else peekGo(); }
   else if (e.key === 'Tab') { e.preventDefault(); peekScope(); }
   else if (e.key === 'Escape') { e.preventDefault(); peekClose(); }
 });

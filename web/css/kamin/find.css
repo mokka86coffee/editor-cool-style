@@ -1,0 +1,47 @@
+#kmFind { display: none; }   /* the first rule names the sheet for light.js (ltReal): no light twins, the colours are those of the screen. The search in the file at the rim of the big disc (js/kamin/find.js); the numbers are those of the mock-up */
+#kmMarks { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+html[data-kamin]:not(.edfull) #kmFind { display: block; position: fixed; z-index: 5; inset: 0; pointer-events: none; transition: opacity .3s; -webkit-font-smoothing: antialiased; }
+html[data-kamin="light"] #kmFind { --fi: #1d2022; --fl: #888d91; --fk: #b84400; --fo0: #7d858e; --fsh: #3a4048; --fed: .95; --fa: #b93a00; --fb: #ff5a00; --ft: #ff5400; }
+html[data-kamin="dark"] #kmFind { --fi: #e4e6e8; --fl: #7b8186; --fk: #ff9147; --fo0: #8f979e; --fsh: #000; --fed: .2; --fa: #a84300; --fb: #ff7a1a; --ft: #ff6a10; }
+/* something else stands at the left: the field is away. The requests lie over it */
+html[data-kamin]:is(.km-cor, .side-open, .side-pin):not(.km-find) #kmFind, html[data-kamin] #kmFly.off ~ #kmFind { opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
+html[data-kamin]:is(.km-cor, .side-open, .side-pin):not(.km-find) #kmFind *, html[data-kamin] #kmFly.off ~ #kmFind * { pointer-events: none; }
+#kmFind svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
+/* the lens through the rim: shut a grey cut, open an orange slit */
+#kmFind circle { fill: transparent; pointer-events: all; cursor: pointer; }
+#kmFind .o0, #kmFind .o1 { transition: transform .4s cubic-bezier(.3,.9,.25,1), opacity .25s; }
+#kmFind .o0 { fill: var(--fo0); } #kmFind .o1 { transform: scale(.5, 0); opacity: 0; }
+html.km-find #kmFind .o0 { opacity: 0; } html.km-find #kmFind .o1 { transform: none; opacity: 1; }
+#kmFind .sh { fill: var(--fsh); opacity: .26; filter: url(#kmFsN); transform: translate(-3px, 4.5px); }
+#kmFind .fl { fill: url(#kmFsH); stroke: #fff; stroke-opacity: var(--fed); stroke-width: 1; } #kmFind .in { fill: #7a2c00; opacity: .25; }
+#kmFsH stop { stop-color: #ff9a2c; } #kmFsH stop:first-child { stop-color: var(--fa); } #kmFsH stop:nth-child(2) { stop-color: var(--fb); }
+#kmFind .th { fill: none; stroke: url(#kmFsG); stroke-width: .8; } #kmFind .th:nth-of-type(1) { stroke-width: 1.6; }
+#kmFsG stop { stop-color: var(--ft); } #kmFsG stop:nth-child(2) { stop-color: #ff8a20; stop-opacity: .6; }
+/* the field along the radius, its letters end at the rim */
+#kmFsF { position: absolute; height: 38px; transform-origin: 100% 50%; pointer-events: auto; }
+html[data-kamin] #kmFind :is(#kmFsB, #pkIn) { display: block; box-sizing: border-box; width: 100%; height: 38px; margin: 0; padding: 0; border: 0; background: none; outline: none; text-align: right; font: 300 19px/38px var(--code-ff, var(--mono)); letter-spacing: -.02em; text-transform: none; text-shadow: none; }
+html[data-kamin] #kmFind #kmFsB { overflow: hidden; white-space: pre; text-overflow: ellipsis; color: var(--fl); cursor: pointer; transition: color .2s; }
+html[data-kamin] #kmFind #kmFsB:not(.q) { font: 400 13.5px/38px "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; }
+html[data-kamin] #kmFsF:hover #kmFsB, html[data-kamin] #kmFind #kmFsB:focus-visible { color: var(--fi); }
+html[data-kamin] #kmFind #pkIn { display: none; color: var(--fi); caret-color: var(--fb); }
+html[data-kamin] #kmFind #pkIn::placeholder { font: 400 13.5px/38px "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; color: var(--fl); opacity: 1; }
+html[data-kamin].km-find #kmFind #pkIn { display: block; } html[data-kamin].km-find #kmFind #kmFsB { display: none; }
+#kmFsO { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 3px; opacity: 0; visibility: hidden; transition: opacity .25s, visibility 0s .25s; }
+html.km-find #kmFsO { opacity: 1; visibility: visible; transition: opacity .25s; }
+html[data-kamin] #kmFind #pkHow { display: flex; align-items: baseline; gap: 3px; width: auto; order: 0; } html[data-kamin] #kmFind #pkHow svg { display: none; }
+html[data-kamin] #kmFind :is(#pkHow button, #pkCount) { width: auto; height: auto; margin: 0 3px 0 0; padding: 4px 6px 4px 0; border: 0; background: none; font: 400 13px/18px "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; text-transform: none; text-shadow: none; white-space: nowrap; color: var(--fl); cursor: pointer; transition: color .2s; }
+html[data-kamin] #kmFind #pkHow [data-how="aa"]::before { content: "Aa"; } html[data-kamin] #kmFind #pkHow [data-how="ab"]::before { content: "[ab]"; } html[data-kamin] #kmFind #pkHow [data-how="re"]::before { content: ".*"; }
+html[data-kamin] #kmFind #pkHow button:hover { color: var(--fi); } html[data-kamin] #kmFind #pkHow button.on { color: var(--fk); font-weight: 600; }
+html[data-kamin] #kmFind #pkCount { margin: 0 0 0 13px; padding-right: 0; font-variant-numeric: tabular-nums; } html[data-kamin] #kmFind #pkCount:empty { display: none; } html[data-kamin] #kmFind #pkCount b { font-weight: 500; color: var(--fi); }
+/* ---------- in the code: a stroke under each word found, its middle 9.5 px under that of the row; the chosen one thicker ---------- */
+#kmMarks i { position: absolute; height: 10px; opacity: .75; background: 0 0 / 100% 100% no-repeat; } #kmMarks i.on { opacity: 1; }
+html[data-kamin="light"] #kmMarks i { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3ClinearGradient id='g'%3E%3Cstop stop-color='%23ff5400'/%3E%3Cstop offset='1' stop-color='%23ff9a2c'/%3E%3C/linearGradient%3E%3Cpath d='M0 6.1Q49.7 3.5 99.4 6.1Q49.7 8.7 0 6.1Z' fill='%23fff'/%3E%3Cpath d='M0 5Q50 2.8 100 5Q50 7.2 0 5Z' fill='url(%23g)'/%3E%3C/svg%3E"); }
+html[data-kamin="light"] #kmMarks i.on { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3ClinearGradient id='g'%3E%3Cstop stop-color='%23ff5400'/%3E%3Cstop offset='1' stop-color='%23ff9a2c'/%3E%3C/linearGradient%3E%3Cpath d='M0 6.1Q49.7 .1 99.4 6.1Q49.7 12.1 0 6.1Z' fill='%23fff' opacity='.95'/%3E%3Cpath d='M0 5Q50 -.6 100 5Q50 10.6 0 5Z' fill='url(%23g)'/%3E%3C/svg%3E"); }
+html[data-kamin="dark"] #kmMarks i { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3ClinearGradient id='g'%3E%3Cstop stop-color='%23ff6a10'/%3E%3Cstop offset='1' stop-color='%23ff9a2c'/%3E%3C/linearGradient%3E%3Cpath d='M0 6.1Q49.7 3.5 99.4 6.1Q49.7 8.7 0 6.1Z' fill='%23fff' opacity='.16'/%3E%3Cpath d='M0 5Q50 2.8 100 5Q50 7.2 0 5Z' fill='url(%23g)'/%3E%3C/svg%3E"); }
+html[data-kamin="dark"] #kmMarks i.on { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3ClinearGradient id='g'%3E%3Cstop stop-color='%23ff6a10'/%3E%3Cstop offset='1' stop-color='%23ff9a2c'/%3E%3C/linearGradient%3E%3Cpath d='M0 6.1Q49.7 .1 99.4 6.1Q49.7 12.1 0 6.1Z' fill='%23fff' opacity='.12'/%3E%3Cpath d='M0 5Q50 -.6 100 5Q50 10.6 0 5Z' fill='url(%23g)'/%3E%3C/svg%3E"); }
+/* what is away while it is open: the strokes and the count of the errors, the pinned headers, the lit brackets */
+html[data-kamin].km-find #ed :is(#stick, #kmErr) { visibility: hidden; }
+html[data-kamin].km-find #hl :is(.sp-u, .sp-line)::after { display: none; }
+html[data-kamin].km-find #hl .o.br.bm { background: none; box-shadow: none; }
+@media (max-width: 860px) { html[data-kamin]:not(.edfull) #kmFind { display: none; } }
+@media (prefers-reduced-motion: reduce) { #kmFind, #kmFind * { transition: none !important; } }

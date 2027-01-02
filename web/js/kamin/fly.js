@@ -62,7 +62,7 @@ const KMF = {
   set: [() => kmHtml.classList.contains('side-open'), () => { if (dgOn && dgOn.items) dgOff(); sideOpen(); sideLeave(); }, () => { clearTimeout(sideT); sideShut(); }],   // sideLeave: the mouse has not been in the menu, nothing else would fold it
 };
 const KM_LEFT = ['commit', 'files', 'find', 'fun', 'set'];                                  // the commit first: while it is open the tree of functions does not answer
-function kmClear(k) { if (kmEd.o) dgOff(); for (const o of KM_LEFT) if (o !== k && KMF[o][0]()) KMF[o][2](); if (k !== 'fun' && k !== 'git' && RAIL.mm) KMF.fun[2](); }   // the tree asked for and hidden by the commit would come back over the new one. Also from ocOpen (octo.js): Cmd+G is the wing
+function kmClear(k) { if (kmEd.o) dgOff(); if (pk.view === 'km') peekClose(); for (const o of KM_LEFT) if (o !== k && KMF[o][0]()) KMF[o][2](); if (k !== 'fun' && k !== 'git' && RAIL.mm) KMF.fun[2](); }   // the tree asked for and hidden by the commit would come back over the new one. Also from ocOpen (octo.js): Cmd+G is the wing
 function kmGo(k) {
   const [is, open, close] = KMF[k]; if (is()) return close();
   if (k === 'git' || KM_LEFT.includes(k)) kmClear(k);
@@ -115,7 +115,7 @@ function kmFlyBuild() {
     const rx = 55 + 62 * n++, rs = 44.65 / z; st(b, { '--go': `translate(${km2(rx - X)}px, ${km2(H - 62 - Y)}px) scale(${rs.toFixed(4)})`, '--rk': 1 / rs });
     st(kmNm[k], { '--x': W * .147 + 28 * U, '--y': H * .906 - 9, '--cx': rx, '--cy': H - 62 + 44.65 / 2 + 11 });
   }
-  kmWireBuild(); kmSeBuild(); kmDialFit();
+  kmWireBuild(); kmSeBuild(); kmDialFit(); kmFsFit();
   if (!kmEye) { kmEye = new MutationObserver(kmSync); for (const id of ['oc', 'cm', 'rq', 'peek', 'term', 'gitView']) kmEye.observe($(id), { attributes: true, attributeFilter: ['hidden'] }); kmEye.observe(kmHtml, { attributes: true, attributeFilter: ['class'] }); }
   kmSync();
 }

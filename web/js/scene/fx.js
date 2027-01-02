@@ -135,7 +135,7 @@ function fxFrame(t, dt) {
 }
 // ---- the screensaver ----
 function fxBlocked() {
-  return document.hidden || !cur || !vis || gitOpen || lhOn || slabOn || tm.busy || cmBusy || [...docs.values()].some(d => d.lv && d.lv.busy) || [...document.querySelectorAll(FX_WINDOWS)].some(el => !el.hidden);
+  return document.hidden || !cur || !vis || gitOpen || lhOn || slabOn || pk.view === 'km' || tm.busy || cmBusy || [...docs.values()].some(d => d.lv && d.lv.busy) || [...document.querySelectorAll(FX_WINDOWS)].some(el => !el.hidden);
 }
 function fxArm(ms) { fxMoveSync(); clearTimeout(fx.timer); fx.timer = fxSaverOn() ? setTimeout(fxIdleCheck, Math.max(20, ms == null ? fxIdleMs() : ms)) : 0; }
 function fxIdleCheck() {

@@ -2,6 +2,8 @@
 // ---- the heading of the file in «камин» (#kmHead, the first child of .ed-body): the name without its ending and «folder / file» under it. It goes with the code by the scroll itself. Loaded after captions.js, before paper.js ----
 const kmHead = $('kmHead'), KM_HEAD = 112;                                                  // KM_HEAD: 34 of room, the name 34, 2, the path 21, 21 to the first line
 const kmOn = () => !!SC().kamin && !edFull && !narrow;                                      // the layout of «камин»: not over the whole window, not in a narrow one
+const kmFs = () => typeof pk === 'object' && pk.view === 'km';                              // the search in the file is open (find.js, loaded later)
+const kmLn = () => { const h = kmFs() && pk.hits[pk.sel]; return h ? h.line - 1 : caret()[0]; };   // the line the scale and the plate go by: of the place chosen, else of the caret
 // the room for the heading (edPad, view.js): called by whatever may change it (kmBuild, kmDrop, setEdH, ovShow). The heading is put in before the scroll is moved
 // and taken away after it. Its place is held by its own style, for the mark of the theme is gone before kmDrop comes; the browser must not move the scroll by itself meanwhile
 function kmPad() {

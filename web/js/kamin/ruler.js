@@ -37,9 +37,9 @@ function kmRuBox() {
 // after every draw(): the same picture is not painted again
 function kmRuSync() {
   if (!ru.on) return; if (kmOn() === false) return kmRuDrop();
-  const dg = cur && cur.dg, N = nRows(), y0 = ru.top + edPad - drawRaw, c = rowOf(caret()[0]), yc = y0 + (c + .5) * LH;
+  const dg = cur && cur.dg, N = nRows(), y0 = ru.top + edPad - drawRaw, fs = kmFs(), c = rowOf(kmLn()), yc = y0 + (c + .5) * LH;
   const at = Math.max(0, Math.min(N - 1, yc > ru.top + 20 && yc < ru.bot - 40 ? c : Math.floor((ru.top + (ru.bot - ru.top) * .34 - y0) / LH)));   // the line of the caret, or with that off the screen one at a third of the field
-  const now = [cur, y0, at, LH, N, FOLD.ver, ru.top, ru.bot, cur && cur.marks, dg && dg.by, dg ? dg.edit : -1, cfLineSet(), stick.hidden ? 0 : stick.children.length, kmRuBend()];
+  const now = [cur, y0, at, LH, N, FOLD.ver, ru.top, ru.bot, cur && cur.marks, fs ? null : dg && dg.by, dg ? dg.edit : -1, cfLineSet(), stick.hidden || fs ? 0 : stick.children.length, kmRuBend(), fs ? pk.hits : null];
   if (now.every((x, i) => x === ru.seen[i])) return;
   const fresh = ru.doc !== cur; ru.seen = now; ru.doc = cur; if (fresh) { ru.v.clear(); ru.big = at; }   // another file: at once
   kmRuPaint();
@@ -47,7 +47,7 @@ function kmRuSync() {
 // its own frames, only while the cuts move. A draw() in the same frame has painted it or will: then this one only goes on
 function kmRuTick() { ru.raf = 0; if (!ru.on) return; if (drawQ || performance.now() - ru.t < 4) ru.raf = requestAnimationFrame(kmRuTick); else kmRuPaint(); }
 function kmRuPaint() {
-  const g = kmRuG, T = KM_RU[SC().kamin], [cx, cy, R] = kmRim(), [doc, y0, at, , N, , top, bot, mk, by, edit, cfl, pins, bend] = ru.seen; if (!T) return;
+  const g = kmRuG, T = KM_RU[SC().kamin], [cx, cy, R] = kmRim(), [doc, y0, at, , N, , top, bot, mk, by, edit, cfl, pins, bend, hits] = ru.seen; if (!T) return; const has = hits ? kmFsLines(hits) : null;
   const t0 = performance.now(), dt = ru.raf || ru.live ? Math.min(50, t0 - ru.t) / 1000 : 1 / 60, ease = k => kmCalm.matches ? 1 : 1 - Math.exp(-dt * k); let live = false; ru.t = t0; ru.paints++;
   if (Math.abs(at - ru.big) > 60) ru.big = at - Math.sign(at - ru.big) * 60;               // from far away only the end of the way is seen
   if (ru.big !== at) { ru.big += (at - ru.big) * ease(13); if (Math.abs(at - ru.big) < .01) ru.big = at; live = true; }
@@ -59,8 +59,8 @@ function kmRuPaint() {
   for (let r = r0; r <= r1; r++) {
     const y = y0 + (r + .5) * LH, on = !!doc && r >= 0 && r < N, i = on ? lineOf(r) : -1, n = i + 1, here = on && r === at;
     const m = on && by && by.has(n) && !(edit >= 0 && i >= edit) ? by.get(n).find(m => !m.from) : null, er = on && cfl && cfl.has(i) ? 1 : m ? m.sev === 'error' ? 1 : 2 : 0;   // a long message marks its first line alone
-    const long = on && (here || er || n % 5 === 0 || must && must.has(n)), d = (r - ru.big) / 2.7;
-    let w = on ? .98 * Math.exp(-d * d) : 0; if (on && mk && mk[i] & 3) w = Math.max(w, .4); if (er) w = Math.max(w, .74);
+    const fd = on && has && has.has(i), long = on && (here || er || fd || n % 5 === 0 || must && must.has(n)), d = (r - ru.big) / 2.7;
+    let w = on ? .98 * Math.exp(-d * d) : 0; if (on && mk && mk[i] & 3) w = Math.max(w, .4); if (er || fd) w = Math.max(w, .74);
     const v0 = ru.v.has(r) ? ru.v.get(r) : w, v = Math.abs(w - v0) > .003 ? (live = true, v0 + (w - v0) * kv) : w; ru.v.set(r, v);
     const s = Math.max(-1, Math.min(1, (cy - y) / R)), c = Math.sqrt(1 - s * s), L = long ? 30 : 19, k = R - 34 - L / 2, B = ru.bow && Math.abs(y - by0) < 3 * bw ? ru.bow * Math.exp(-(((y - by0) / bw) ** 2)) : 0;
     const a = (on ? 1 : .34) * (.12 + .88 * (pins && y < pin ? 0 : Math.max(0, Math.min(1, (y - top - 4) / 34)) * Math.max(0, Math.min(1, (bot - 14 - y) / 44))));

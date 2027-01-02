@@ -95,7 +95,7 @@ const slab = (() => {
 
   function on() {
     if (slabOn || !cur || gitOpen || lhOn || !$('cm').hidden) return;                                // git and the commit lie over it: nothing would be seen
-    if (dgOn) dgOff(); cmpClose(); if (pk.view === 'over') peekClose();                      // the search over the code is a part of the editor, not a window over it
+    if (dgOn) dgOff(); cmpClose(); if (pk.view) peekClose();                      // the search over the code is a part of the editor, not a window over it
     slabOn = true; box.hidden = false; box.focus({ preventScroll: true }); document.documentElement.classList.add('sb-open');   // the focus first: a hidden field would drop it on the page
     getSelection().removeAllRanges();                                                        // the page still has its selection in the hidden field: with every change of a style (each frame of a transition) the browser goes through the whole file for a place of it that is seen. The field remembers its own, focus() gives it back
     build(true); around(); addEventListener('resize', sized); document.addEventListener('visibilitychange', wake); wake();

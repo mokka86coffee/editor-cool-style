@@ -143,4 +143,3 @@ html[data-kamin] #tabs .tab.dirty i { display: block; }
 html[data-kamin]:is(.dg-show, .rp-show):not(.edfull) #side { opacity: 1; }   /* the rows step back, the tabs stay */
 html[data-kamin]:is(.dg-show, .rp-show):not(.edfull) #side > :not(#tabs) { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { html[data-kamin] #tabs .tab, html[data-kamin] #tabs .tab::before, html[data-kamin] #tabs .tab::after { animation: none; transition: none; } }
-html[data-kamin]:not(.edfull) #pkOver::before { left: -84px; background: linear-gradient(90deg, var(--kmpin) 70%, color-mix(in srgb, var(--kmpin) 93%, transparent)); }   /* till part 6 (the search) */

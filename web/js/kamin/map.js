@@ -34,10 +34,10 @@ function kmMapSync(late) {
   const dg = cur && cur.dg, text = pl.s !== starts || pl.d !== cur;
   if (text && pl.d === cur && nLines > MAP_BIG && late !== true) { clearTimeout(pl.t); pl.t = setTimeout(() => { pl.t = 0; kmMapSync(true); }, 150); }   // typing in a big file: in the first pause
   else {
-    const now = [starts, cur, cur && cur.marks, dg && dg.by, dg ? dg.edit : -1, mapHits(), cfLineSet()];
+    const now = [starts, cur, cur && cur.marks, kmFs() ? null : dg && dg.by, dg ? dg.edit : -1, mapHits(), cfLineSet()];
     if (!now.every((x, i) => x === pl.seen[i])) { if (text) mapData(); pl.s = starts; pl.d = cur; pl.seen = now; kmMapRays(now); }
   }
-  const [ln] = caret(), v = [drawRaw, drawView, LH, edPad, FOLD.ver, ln, pl.n]; if (!v.every((x, i) => x === pl.view[i])) { pl.view = v; kmMapView(ln); }
+  const ln = kmLn(), v = [drawRaw, drawView, LH, edPad, FOLD.ver, ln, pl.n]; if (!v.every((x, i) => x === pl.view[i])) { pl.view = v; kmMapView(ln); }
 }
 // what a ray says, the heavier wins: 2 an error, 3 a warning, 4 a match, 6 a line of a conflict, 1 a changed line (also one beside removed ones), 5 a new one
 const KM_RANK = [0, 2, 6, 5, 4, 1, 3];
