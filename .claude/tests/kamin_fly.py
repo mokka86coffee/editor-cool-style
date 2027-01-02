@@ -76,8 +76,8 @@ with browser() as br:
     # the functions: a state asked for, not a switch
     ev(pg, "kmGo('fun')"); wait(pg, OPEN['fun'], 'the tree'); ev(pg, 'cmOpen()'); wait(pg, OPEN['commit'], 'the commit'); time.sleep(.3); ev(pg, "kmGo('fun')"); time.sleep(.4); check('the functions from the commit that hid them: the commit goes, they come', ev(pg, OPEN['fun']) and not ev(pg, OPEN['commit'])); ev(pg, "kmGo('fun')")
     open_file(pg, 'none.txt'); ev(pg, "kmGo('fun')"); time.sleep(.3); check('a file without functions: words, and they are not asked for', ev(pg, 'RAIL.mm') == 0 and ev(pg, "$('tagS').textContent") == 'в файле нет функций', ev(pg, "$('tagS').textContent")); open_file(pg, 'a.ts')
-    pg.mouse.move(700, 450); time.sleep(.4); ev(pg, "kmGo('set')"); wait(pg, OPEN['set'], 'the menu'); pg.mouse.move(*ev(pg, BOX('#kmFly button[data-k=set]'))[:2]); time.sleep(.6)
-    check('an open window has no name under the mouse', ev(pg, SEEN) == [] and ev(pg, OPEN['set']), [ev(pg, SEEN), ev(pg, 'document.documentElement.className')]); ev(pg, "kmGo('set')")
+    pg.mouse.move(700, 450); time.sleep(.4); ev(pg, "kmGo('set')"); wait(pg, OPEN['set'], 'the menu'); still(pg); pg.mouse.move(*ev(pg, BOX('#kmFly button[data-k=set]'))[:2]); time.sleep(.6)
+    check('an open window has no name under the mouse', ev(pg, SEEN) == [] and ev(pg, OPEN['set']), [ev(pg, SEEN), ev(pg, 'document.documentElement.className')]); ev(pg, "kmGo('set')"); wait(pg, "getComputedStyle($('kmSet')).visibility === 'hidden'", 'the settings to fade: till then they lie over the fan')
 
     # ---- what stood round the ring ----
     ev(pg, 'termToggle(false)'); pg.mouse.move(700, 450); time.sleep(.4)
