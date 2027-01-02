@@ -77,7 +77,7 @@ function kmSync() {
   for (const k in KMF) { const o = KMF[k][0](); set(k, 'on', o); if (o) kmNm[k].classList.remove('see'); }
   set('git', 'nil', !(branchNow && branchNow.branch && branchNow.ahead)); set('commit', 'nil', !$('cmBtn').classList.contains('has'));
   // a window that lies on the place of the butterfly: it goes to the corner, the buttons into a row, over the windows. Any search in its window; the one over the code leaves it where it is. Git covers all, the settings do not reach it
-  kmHtml.classList.toggle('km-cor', kmOn() && (oc.on || !$('cm').hidden || !$('peek').hidden || RP.shown)); kmFly.classList.toggle('off', !$('rq').hidden);
+  kmHtml.classList.toggle('km-cor', kmOn() && (oc.on || !$('cm').hidden || !$('peek').hidden || RP.shown)); kmFly.classList.toggle('off', !$('rq').hidden); kmRuSync();   // the scale of the lines goes round the disc
   const e = $('gitBranch'), t = ['git · Alt + G', e.textContent, e.title].filter(Boolean).join('\n'); if (kmBtn.git.title !== t) kmBtn.git.title = t;   // the branch, what is not sent, the marks: they stood on the button GIT
 }
 

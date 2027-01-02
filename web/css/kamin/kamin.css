@@ -30,7 +30,7 @@ html[data-kamin].km-nar #ed { --kmdy: 52px; }   /* the row of the tabs is over t
 html[data-kamin] #ed.pk-over { --kmdy: 75px; }
 @media (min-width: 861px) {
   html[data-kamin]:not(.edfull) .ed { left: calc(max(440px, 35.6%) - 16px); top: calc(37px + var(--kmdy)); }
-  html[data-kamin]:not(.edfull) .ed-body { max-height: calc(var(--edh, 45vh) - 21px - var(--kmdy)); --edfade: 100%; }
+  html[data-kamin]:not(.edfull) .ed-body { --kmh: calc(100vh - 34px - 37px - var(--kmdy)); height: var(--kmh); max-height: var(--kmh); --edfade: 100%; }   /* down to 34 over the bottom of the window; max-height: the rows are counted from it (edHeight, view.js) */
   html[data-kamin]:not(.edfull) #ed:not(.pk-over) .ed-body { -webkit-mask-image: linear-gradient(transparent, #000 34px, #000 calc(100% - 55px), transparent); mask-image: linear-gradient(transparent, #000 34px, #000 calc(100% - 55px), transparent); }
 }
 html[data-kamin] #kmHead { box-sizing: border-box; padding: 34px 0 0 16px; max-width: min(100%, 16px + var(--kmhw, 100%)); overflow: hidden; pointer-events: none; user-select: none; -webkit-user-select: none; text-shadow: none; -webkit-text-stroke: 0; -webkit-font-smoothing: antialiased; }

@@ -107,6 +107,25 @@ with browser() as br:
     time.sleep(.5); ev(pg, 'railTreeToggle()'); time.sleep(1); r = ev(pg, "[$('railList').getBoundingClientRect().top, $('railList').getBoundingClientRect().bottom, $('rpGlow').getBoundingClientRect().top]"); check('the names in it are seen', ev(pg, "(e => getComputedStyle(e).opacity === '1' && getComputedStyle(e).position === 'static' && e.offsetWidth > 20)(document.querySelector('.rp-it .nm'))")); check('the tree of functions between the disc and the row, its lights with it', r[0] == 158 and r[1] <= 790 and r[2] == 97, r)
     ev(pg, 'setTheme(0)'); time.sleep(.6); r = ev(pg, "[$('railList').getBoundingClientRect().top, document.documentElement.classList.contains('km-cor'), RP.ih]"); check('an old theme with the tree open: from the top of the window again', r == [61, False, 900], r); ev(pg, 'railTreeToggle()'); ev(pg, ON(D)); time.sleep(.4)
 
+    # ---- the code down to the bottom of the window, two places of Cmd+E, the scale goes round the disc ----
+    FIELD = "(r => [r.top, r.bottom].map(Math.round))(edBody.getBoundingClientRect())"
+    ev(pg, ON(L)); open_file(pg, 'c.ts'); r = [ev(pg, FIELD)]; open_file(pg, 'a.ts'); r.append(ev(pg, FIELD)); check('the field ends 34 over the bottom of the window, in a short file too', r == [[37, 866]] * 2, r)
+    for step in (0, 1):
+        ev(pg, f"(setTheme(0), edFull && setEdH(0), setEdH({step}))"); old = ev(pg, FIELD); ev(pg, ON(D)); time.sleep(.3); pg.focus('#ta'); r = []
+        for _ in range(2): pg.keyboard.press('Meta+e'); time.sleep(.2); r.append([ev(pg, 'edFull'), ev(pg, "$('tagS').textContent"), ev(pg, 'edHi')])
+        check(f'Cmd+E: the whole window and back, two places; the step of the other themes ({step}) stays', r == [[True, 'поле кода · всё окно', 2], [False, 'поле кода · до низа окна', step]] and ev(pg, FIELD) == [37, 866], r)
+        ev(pg, 'setTheme(0)'); time.sleep(.2); check('and the field there is what it was', ev(pg, FIELD) == old and ev(pg, "localStorage.getItem('beacon-edh')") == str(step), [old, ev(pg, FIELD)]); ev(pg, ON(D))
+    pg.focus('#ta'); pg.keyboard.press('Meta+e'); pg.reload(); ready(pg); open_file(pg, 'a.ts'); a = ev(pg, 'edFull'); pg.focus('#ta'); pg.keyboard.press('Meta+e'); time.sleep(.2); check('over the whole window, the page loaded again: the step is not lost', a and ev(pg, 'edHi') == 1, [a, ev(pg, 'edHi')])
+    ev(pg, '(setTheme(0), setEdH(0))'); ev(pg, ON(D)); ev(pg, 'tm.on && termToggle(false)'); pg.mouse.move(700, 450); time.sleep(.5)
+    AWAY = """(() => { const out = [], f = kmRuG.fillText; kmRuG.fillText = (n, x, y) => { const [cx, cy, R] = kmRim(), Y = cy + (y - 3.8 - cy) * R / (R - 28); out.push([Math.round(Y), x + ru.x0 - (cx - Math.sqrt(1 - ((cy - Y) / R) ** 2) * (R - 28))]); f.call(kmRuG, n, x, y); }; ru.seen = []; kmRuSync(); delete kmRuG.fillText; return out; })()"""
+    import math
+    def bent(top): r = [v for v in ev(pg, AWAY)]; return r and all(abs(x - top * math.exp(-((y - 531) / (106 * .74)) ** 2)) < 1.2 for y, x in r), [v for v in r if 400 < v[0] < 660]
+    DONE = 'ru.bow === kmRuBend() && !ru.raf'
+    wait(pg, DONE, 'the scale'); b = bent(32.2); check('the scale goes round the disc: 32,2 at its middle', abs(ev(pg, 'ru.bow') - 32.2) < .2 and b[0], [ev(pg, 'ru.bow'), b[1]])
+    ev(pg, 'void ocToggle()'); wait(pg, OPEN['files'], 'files', 15); ok = waits(pg, DONE + ' && ru.bow === 0', 'the scale straight', 20); b = bent(0); check('the disc in the corner: the scale is straight', ok and ev(pg, 'ru.bow') == 0 and b[0], [ev(pg, 'ru.bow'), b[1]])
+    ev(pg, 'void ocClose(true)'); ok = waits(pg, DONE + ' && ru.bow > 30', 'the scale bent', 20); check('and back, by frames that stop', ok); n = ev(pg, 'ru.paints'); time.sleep(.6); check('at rest it is not painted', ev(pg, 'ru.paints') == n)
+    r = ev(pg, "(edBody.scrollTop = 900, draw(), ['tag', 'strip'].map(i => $(i).getBoundingClientRect()).map(r => [r.left, r.right, r.top]))"); check('the state and the row under the code do not meet', r[1][0] > 500 and r[0][2] > 866, r); ev(pg, '(edBody.scrollTop = 0)')
+
     resize(pg, 1100, 700); time.sleep(.6); check('1100 × 700: everything answers the mouse', ev(pg, HIT) == [], ev(pg, HIT)); resize(pg, 800, 700); time.sleep(.4); check('a narrow window: as in the other themes', ev(pg, "getComputedStyle($('kmFly')).display === 'none' && getComputedStyle($('gitBtn')).display !== 'none'"))
     resize(pg, 1440, 900); ev(pg, 'setTheme(0)'); time.sleep(.4); check('an old theme again: no observer is left', ev(pg, 'kmEye === null') and ev(pg, "getComputedStyle($('kmFly')).display") == 'none')
     check('no errors on the page', not pg.errs, pg.errs); stop(srv)
