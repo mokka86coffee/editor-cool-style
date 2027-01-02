@@ -12,8 +12,10 @@
 // one pushes out the oldest unpinned. The server keeps them in ~/.beacon/pocket (pocket.go): pinned cards for every project, the others per project. The
 // menu item «карман» shows and hides them (`beacon-pocket`); a new card shows them too. A card is never updated from the code. Nothing runs on its own: the blinking is
 // CSS, the cards are placed when they change and when the window changes size, pointer moves are listened to only while a card is pressed.
+// What is in the pocket, the keys, the mouse, the saving, the dragged place (pos) and its limits (pocketClamp) are here for every look. How a card is built and where the column goes is a look: POCKET_LOOK
+// below, this one; another one adds itself to pocketLooks with on() — whether it is the one now (js/kamin/pocket.js).
 const POCKET_KEEP = [80, 24];   // px of a card's head that stay in the window when it is dragged past an edge (pocketClamp)
-const POCKET_MAX = 9, POCKET_CODE = 32 << 10, POCKET_DRAG = 4, POCKET_POS = 1e4, POCKET_EDGE = 24, POCKET_TOP = 64;   // cards at most; bytes of code in a card at most (pocketCode in pocket.go); px a press moves before it is a drag; pos units in a window; px from the right edge and from the top for new cards
+const POCKET_MAX = 9, POCKET_CODE = 32 << 10, POCKET_DRAG = 4, POCKET_POS = 1e4;   // cards at most; bytes of code in a card at most (pocketCode in pocket.go); px a press moves before it is a drag; pos units in a window
 const pocket = { on: lsGet('beacon-pocket', 1) ? 1 : 0, cards: [], hov: null, seq: 0, ver: 0, loaded: false, fresh: null };   // a card: { code, path, line, first, pin, root, pos? }; line: 1-based, first: its first line, trimmed; root: the project's folder as the page names it (myDir); pos: [x, y] once dragged
 // seq: the number of the last load of this folder's cards (a newer load or a change of folder makes an older answer stale); ver: counts changes made here;
 // loaded: this folder's cards have come from the server. Until then nothing is changed or saved: a save writes the whole pocket and would wipe what is stored
@@ -128,39 +130,66 @@ async function pocketGo(c) {
   ta.focus({ preventScroll: true }); ta.setSelectionRange(off, off); reveal(); draw();
 }
 function pocketDrop(c) {
-  pocket.hov = null; const gone = () => pocketSet(pocket.cards.filter(x => x !== c));
-  if (still || !c.el) return gone();
-  c.el.classList.add('gone'); setTimeout(gone, 220);
+  pocket.hov = null; pocketLook.drop(c, () => pocketSet(pocket.cards.filter(x => x !== c)));
 }
 
-// the cards as elements; all text goes in as text nodes or through the highlighter of the code area
-function pocketPaint() {
-  pocketEl.textContent = ''; pocket.hov = null;
+// ---- the looks ----
+// A look has: on() — it is the one now; keep — the elements live from change to change, and mark(c, i) brings one up to date (its number, its pin); false: every change builds them all anew;
+// make(c, i) — the element of a card, { el, top, pin }: top the handle, pin the button; the events are hung on them here; seat() — the column: right, top, bottom — the lines it stands between, gap — px between
+// two cards, side — between two columns, left — no card of it further left; put(el, x, y) — the place of a card, the only one who writes it; show() — the layer by pocket.on, answers whether the cards are
+// to be placed; seated(now) — all are placed, now: at once; tear — the others close up as soon as a card is torn off; drop(c, done) — the card goes off the page, done() takes it out of the pocket;
+// clear() — another look comes: what this one has put on #pocket goes.
+const POCKET_LOOK = {
+  on: () => true, keep: false, tear: false, make: pocketMake, mark() {}, seated() {}, clear() {},
+  seat: () => ({ right: innerWidth - 24, top: 64, bottom: innerHeight - 24, gap: 10, side: 16, left: -Infinity }),
+  put(el, x, y) { el.style.left = x + 'px'; el.style.top = y + 'px'; },
+  show() { pocketEl.hidden = !pocket.on || !pocket.cards.length; return !pocketEl.hidden; },
+  drop(c, done) { if (still || !c.el) return done(); c.el.classList.add('gone'); setTimeout(done, 220); },
+};
+const pocketLooks = [], pocketLookNow = () => pocketLooks.find(v => v.on()) || POCKET_LOOK; let pocketLook = POCKET_LOOK;
+// the code of a card in the colours of the code area, by the language of its file
+function pocketHl(c) { const lang = langOf(c.path), sc = scan(c.code, lang); return c.code.split('\n').map((l, k) => paint(l, sc.states[k] || 0, lang)).join('\n'); }
+// a card as elements; all text goes in as text nodes or through the highlighter of the code area
+function pocketMake(c, i) {
+  let h = 2166136261; for (let k = 0; k < c.code.length; k += 7) h = Math.imul(h ^ c.code.charCodeAt(k), 16777619) >>> 0;
+  const el = document.createElement('div'), top = document.createElement('div'), pa = document.createElement('span'), hd = document.createElement('span'), pre = document.createElement('pre');
+  el.className = 'pk-card' + (c.pin ? ' pin' : '') + (c === pocket.fresh ? ' in' : '');
+  el.style.setProperty('--pk-d', -(h % 4200) + 'ms'); el.style.setProperty('--pk-t', 3600 + (h >>> 12) % 1400 + 'ms');   // each card blinks in its own time
+  const cut = c.path.lastIndexOf('/') + 1, b = document.createElement('b'); b.textContent = c.path.slice(cut);
+  pa.className = 'pk-path'; pa.title = 'Перейти к месту, откуда кусок'; pa.append(c.path.slice(0, cut), b);
+  hd.className = 'pk-hd'; const n = c.code.split('\n').length;
+  for (const [cls, t] of [['pk-num', String(i + 1)], ['pk-ttl', pocketTitle(c)], ['pk-meta', n + ' стр']]) { const s = document.createElement('span'); s.className = cls; s.textContent = t; if (cls === 'pk-num') s.dataset.n = t; hd.appendChild(s); }   // data-n: the glow layer of the number (pocket.css)
+  pre.innerHTML = pocketHl(c);
+  const pin = document.createElement('button'); pin.type = 'button'; pin.className = 'pk-pin'; pin.title = c.pin ? 'Открепить' : 'Закрепить: карточка будет во всех проектах';
+  pin.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1.5h4M5 1.5v3.2L3 7h6L7 4.7V1.5M6 7v3.5"/></svg>'; hd.appendChild(pin);   // fixed markup, no text from the card
+  top.className = 'pk-top'; top.title = '2×клик к месту · Alt+клик выбросить';
+  const gl = document.createElement('i'); gl.className = 'pk-gl'; gl.setAttribute('aria-hidden', 'true');   // the breathing glow of the two corners (pocket.css)
+  top.append(pa, hd); el.append(top, pre, gl); return { el, top, pin };
+}
+// what the mouse does on a card, the same in every look
+function pocketWire(c, el, top, pin) {
+  top.addEventListener('pointerdown', e => { if (e.button === 0 && !pin.contains(e.target)) pocketDrag(c, e); });
+  top.addEventListener('dblclick', e => { if (!pin.contains(e.target)) pocketGo(c); });
+  pin.addEventListener('click', () => { if (pocketWait()) return; c.pin = !c.pin; pocketSet(pocket.cards); });
+  // Alt+click anywhere on the card throws it away: the press starts no selection, no drag, no pin, no jump (capture on the card, before the head and the pin)
+  el.addEventListener('pointerdown', e => { if (e.button !== 0 || !e.altKey) return; e.preventDefault(); e.stopPropagation(); if (!el.classList.contains('gone')) pocketDrop(c); }, true);
+  for (const t of ['mousedown', 'click', 'dblclick']) el.addEventListener(t, e => { if (e.altKey) { e.preventDefault(); e.stopPropagation(); } }, true);
+  el.addEventListener('mouseenter', () => { pocket.hov = c; });
+  el.addEventListener('mouseleave', () => { if (pocket.hov === c) pocket.hov = null; });
+}
+// The cards on the page as the pocket has them now, in its order. A look that keeps its elements gets only the missing ones built; anew: all of them, as after a change of the look. The card under the mouse
+// stays the one (pocket.hov) while its element does: a living element gets no second mouseenter
+let pocketMade = [];                                                                       // the cards that have an element on the page
+function pocketPaint(anew) {
+  const look = pocketLookNow();
+  if (look !== pocketLook) { pocketLook.clear(); pocketLook = look; anew = true; }
+  if (anew || !look.keep) { pocketEl.textContent = ''; pocketMade = []; }
+  for (const c of pocketMade) if (c.el && !pocket.cards.includes(c)) c.el.remove();
   pocket.cards.forEach((c, i) => {
-    let h = 2166136261; for (let k = 0; k < c.code.length; k += 7) h = Math.imul(h ^ c.code.charCodeAt(k), 16777619) >>> 0;
-    const el = document.createElement('div'), top = document.createElement('div'), pa = document.createElement('span'), hd = document.createElement('span'), pre = document.createElement('pre');
-    el.className = 'pk-card' + (c.pin ? ' pin' : '') + (c === pocket.fresh ? ' in' : '');
-    el.style.setProperty('--pk-d', -(h % 4200) + 'ms'); el.style.setProperty('--pk-t', 3600 + (h >>> 12) % 1400 + 'ms');   // each card blinks in its own time
-    const cut = c.path.lastIndexOf('/') + 1, b = document.createElement('b'); b.textContent = c.path.slice(cut);
-    pa.className = 'pk-path'; pa.title = 'Перейти к месту, откуда кусок'; pa.append(c.path.slice(0, cut), b);
-    hd.className = 'pk-hd'; const n = c.code.split('\n').length;
-    for (const [cls, t] of [['pk-num', String(i + 1)], ['pk-ttl', pocketTitle(c)], ['pk-meta', n + ' стр']]) { const s = document.createElement('span'); s.className = cls; s.textContent = t; if (cls === 'pk-num') s.dataset.n = t; hd.appendChild(s); }   // data-n: the glow layer of the number (pocket.css)
-    const lang = langOf(c.path), sc = scan(c.code, lang);
-    pre.innerHTML = c.code.split('\n').map((l, k) => paint(l, sc.states[k] || 0, lang)).join('\n');
-    const pin = document.createElement('button'); pin.type = 'button'; pin.className = 'pk-pin'; pin.title = c.pin ? 'Открепить' : 'Закрепить: карточка будет во всех проектах';
-    pin.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1.5h4M5 1.5v3.2L3 7h6L7 4.7V1.5M6 7v3.5"/></svg>'; hd.appendChild(pin);   // fixed markup, no text from the card
-    top.className = 'pk-top'; top.title = '2×клик к месту · Alt+клик выбросить';
-    const gl = document.createElement('i'); gl.className = 'pk-gl'; gl.setAttribute('aria-hidden', 'true');   // the breathing glow of the two corners (pocket.css)
-    top.append(pa, hd); el.append(top, pre, gl); pocketEl.appendChild(el); c.el = el;
-    top.addEventListener('pointerdown', e => { if (e.button === 0 && !pin.contains(e.target)) pocketDrag(c, e); });
-    top.addEventListener('dblclick', e => { if (!pin.contains(e.target)) pocketGo(c); });
-    pin.addEventListener('click', () => { if (pocketWait()) return; c.pin = !c.pin; pocketSet(pocket.cards); });
-    // Alt+click anywhere on the card throws it away: the press starts no selection, no drag, no pin, no jump (capture on the card, before the head and the pin)
-    el.addEventListener('pointerdown', e => { if (e.button !== 0 || !e.altKey) return; e.preventDefault(); e.stopPropagation(); if (!el.classList.contains('gone')) pocketDrop(c); }, true);
-    for (const t of ['mousedown', 'click', 'dblclick']) el.addEventListener(t, e => { if (e.altKey) { e.preventDefault(); e.stopPropagation(); } }, true);
-    el.addEventListener('mouseenter', () => { pocket.hov = c; });
-    el.addEventListener('mouseleave', () => { if (pocket.hov === c) pocket.hov = null; });
+    if (c.el && pocketMade.includes(c)) return look.mark(c, i);
+    const { el, top, pin } = look.make(c, i); pocketEl.appendChild(c.el = el); pocketWire(c, el, top, pin); if (pocket.hov === c) pocket.hov = null;
   });
+  pocketMade = pocket.cards.slice(); if (!pocketMade.includes(pocket.hov)) pocket.hov = null;
   pocket.fresh = null; pocketLayout();
 }
 // A press on a card's head that moves more than POCKET_DRAG px carries the card. The move and up listeners live on the window
@@ -169,14 +198,15 @@ function pocketPaint() {
 // with it. A repaint during the drag (a pin, a load) replaces the element: the drag goes on with the card's new one. Dropped: the card keeps the
 // place the mouse left it at and the pocket is saved; if the card has no element on the page then, it keeps its old place.
 function pocketDrag(c, e) {
-  const id = e.pointerId, x0 = e.clientX, y0 = e.clientY; let r0 = null, at = null;
+  const id = e.pointerId, x0 = e.clientX, y0 = e.clientY; let r0 = null, at = null, w = 0;   // w: the width of the card, read once
   const move = m => {
     if (m.pointerId !== id) return;
     if (!m.buttons) return end();
     const el = c.el; if (!el || !el.isConnected) return;
-    if (!r0) { if (Math.hypot(m.clientX - x0, m.clientY - y0) <= POCKET_DRAG) return; r0 = el.getBoundingClientRect(); try { el.setPointerCapture(id); } catch (err) {} }
+    const torn = !r0;
+    if (torn) { if (Math.hypot(m.clientX - x0, m.clientY - y0) <= POCKET_DRAG) return; r0 = el.getBoundingClientRect(); w = el.offsetWidth; try { el.setPointerCapture(id); } catch (err) {} }
     el.classList.add('drag'); at = [r0.left + m.clientX - x0, r0.top + m.clientY - y0];
-    const [x, y] = pocketClamp(at[0], at[1], el); el.style.left = x + 'px'; el.style.top = y + 'px';
+    pocketLook.put(el, ...pocketClamp(at[0], at[1], w)); if (torn && pocketLook.tear) pocketLayout();
   };
   const end = m => {
     if (m && m.pointerId !== undefined && m.pointerId !== id) return;
@@ -184,28 +214,29 @@ function pocketDrag(c, e) {
     const el = c.el; if (el) el.classList.remove('drag');
     if (!r0 || !at) return;
     if (pocketWait()) return pocketLayout();   // not loaded yet: the card goes back
-    if (el && el.isConnected) { const [x, y] = pocketClamp(at[0], at[1], el); c.pos = [Math.round(x / innerWidth * POCKET_POS), Math.round(y / innerHeight * POCKET_POS)]; }
+    if (el && el.isConnected) { const [x, y] = pocketClamp(at[0], at[1], w); c.pos = [Math.round(x / innerWidth * POCKET_POS), Math.round(y / innerHeight * POCKET_POS)]; }
     pocketSet(pocket.cards);
   };
   addEventListener('pointermove', move, true); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) addEventListener(t, end, true);
 }
 // a card's top left corner: the card may go partly past the left, right and bottom edges, never above the top (its head is there); a piece
 // of the head POCKET_KEEP px wide and tall always stays in the window, to be taken and brought back
-function pocketClamp(x, y, el) { const [kw, kh] = POCKET_KEEP, w = Math.min(kw, el.offsetWidth); return [Math.max(w - el.offsetWidth, Math.min(x, innerWidth - w)), Math.max(0, Math.min(y, innerHeight - kh))]; }
-// where the cards stand: a dragged one at its pos, the others one under another at the right edge by their real heights (a column that reaches
-// the bottom goes on in a column to the left of its widest card); every card keeps a piece of its head in the window
-function pocketLayout() {
-  pocketEl.hidden = !pocket.on || !pocket.cards.length; if (pocketEl.hidden) return;
-  let x = innerWidth - POCKET_EDGE, y = POCKET_TOP, w = 0;   // w: the widest card of the column so far
-  for (const c of pocket.cards) {
-    const el = c.el; if (!el || el.classList.contains('drag')) continue;
-    let px, py;
+function pocketClamp(x, y, width) { const [kw, kh] = POCKET_KEEP, w = Math.min(kw, width); return [Math.max(w - width, Math.min(x, innerWidth - w)), Math.max(0, Math.min(y, innerHeight - kh))]; }
+// where the cards stand: a dragged one at its pos, the others one under another at the right edge of the column (seat of the look) by their real heights (a column that reaches
+// the bottom goes on in a column to the left of its widest card); every card keeps a piece of its head in the window. The sizes are read first, the places written after: one layout. now: with no movement
+function pocketLayout(now) {
+  if (!pocketLook.show()) return;
+  const s = pocketLook.seat(), box = pocket.cards.map(c => c.el && !c.el.classList.contains('drag') ? [c.el, c.el.offsetWidth, c.el.offsetHeight] : null);
+  let x = s.right, y = s.top, col = 0;   // col: the widest card of the column so far
+  pocket.cards.forEach((c, i) => {
+    if (!box[i]) return; const [el, w, h] = box[i]; let px, py;
     if (c.pos) { px = c.pos[0] / POCKET_POS * innerWidth; py = c.pos[1] / POCKET_POS * innerHeight; }
-    else { if (y + el.offsetHeight > innerHeight - POCKET_EDGE && y > POCKET_TOP) { x -= w + 16; y = POCKET_TOP; w = 0; } px = x - el.offsetWidth; py = y; y += el.offsetHeight + 10; w = Math.max(w, el.offsetWidth); }
-    [px, py] = pocketClamp(px, py, el); el.style.left = px + 'px'; el.style.top = py + 'px';
-  }
+    else { if (y + h > s.bottom && y > s.top) { x -= col + s.side; y = s.top; col = 0; } px = Math.max(s.left, x - w); py = y; y += h + s.gap; col = Math.max(col, w); }
+    pocketLook.put(el, ...pocketClamp(px, py, w));
+  });
+  pocketLook.seated(now);
 }
-addEventListener('resize', () => pocketLayout());
+addEventListener('resize', () => pocketLayout(true));
 // Backspace or Delete with the mouse over a card throws the card away and goes nowhere else: not with text selected in it, not while an input field has the focus
 function pocketUnder(e) {   // the card this key is for; term-keys.js asks too
   const c = pocket.hov; if (!c || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || (e.key !== 'Backspace' && e.key !== 'Delete')) return;
