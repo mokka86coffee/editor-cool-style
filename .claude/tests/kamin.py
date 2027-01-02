@@ -105,7 +105,7 @@ with browser() as br:
     edge = ev(pg, f"(y => {{ const r = []; for (let x = 340; x < 480; x++) r.push({PX}([[x, y]])[0][3]); return 340 + r.findIndex(a => a === 255); }})"  "(450)"); top = ev(pg, f"(y => {{ const r = []; for (let x = 340; x < 480; x++) r.push({PX}([[x, y]])[0][3]); return 340 + r.findIndex(a => a === 255); }})" "(1)")
     check('the big disc: its edge at 366 in the middle of the height, at 451 at the top', abs(edge - 366) <= 1 and abs(top - 451) <= 2, (edge, top))
     # a scroll: what changes in the layer of the paper
-    ev(pg, "void (window.__m = [], new MutationObserver(l => l.forEach(m => __m.push([m.target.id || m.target.tagName + ' in ' + m.target.parentElement.id, m.attributeName || m.type].join(' ')))).observe($('km'), { subtree: true, childList: true, attributes: true }), window.__p = 0, ['stroke', 'fill', 'fillRect', 'drawImage', 'clearRect'].forEach(k => { const f = CanvasRenderingContext2D.prototype[k]; CanvasRenderingContext2D.prototype[k] = function () { if (this.canvas.closest('#km')) __p++; return f.apply(this, arguments); }; }))")
+    ev(pg, "void (window.__m = [], new MutationObserver(l => l.forEach(m => __m.push([m.target.closest('#kmSe') ? 'sickle' : m.target.id || m.target.tagName + ' in ' + (m.target.parentElement || {}).id, m.attributeName || m.type].join(' ')))).observe($('km'), { subtree: true, childList: true, attributes: true }), window.__p = 0, ['stroke', 'fill', 'fillRect', 'drawImage', 'clearRect'].forEach(k => { const f = CanvasRenderingContext2D.prototype[k]; CanvasRenderingContext2D.prototype[k] = function () { if (this.canvas.closest('#km')) __p++; return f.apply(this, arguments); }; }))")
     SC_AT = "[(edBody.scrollTop / (edBody.scrollHeight - edBody.clientHeight)), kmAt(), new DOMMatrix(getComputedStyle($('kmFire')).transform).e + $('kmFire').offsetWidth / 2, new DOMMatrix(getComputedStyle($('kmFire').firstElementChild).transform).e + new DOMMatrix(getComputedStyle($('kmFire')).transform).e]"
     at = [ev(pg, SC_AT)]
     ev(pg, 'void (edBody.scrollTop = edBody.scrollHeight)'); time.sleep(.12); mid = ev(pg, SC_AT); time.sleep(1); at.append(ev(pg, SC_AT))
@@ -113,7 +113,7 @@ with browser() as br:
     check('the place in the file is the share of the scroll', all(abs(a[0] - a[1]) < .004 for a in at), at)
     check('the fire: at 566 at the top of the file, at 1347 at its end', abs(at[0][2] - 566) < 2 and abs(at[1][2] - 1347) < 2, at)
     check('on the way: the window moves, the threads in it stand', 566 < mid[2] < 1346 and abs(mid[3]) < .1, mid)
-    m = ev(pg, '__m'); check('a scroll changes two transforms and draws on no canvas', set(m) == {'kmFire style', 'CANVAS in kmFire style'} and ev(pg, '__p') == 0 and ev(pg, '__b') == 4, (sorted(set(m)), ev(pg, '__p')))
+    m = ev(pg, '__m'); check('a scroll changes two transforms of the strand and those of the sickles, and draws on no canvas', set(m) == {'kmFire style', 'CANVAS in kmFire style', 'sickle style'} and ev(pg, '__p') == 0 and ev(pg, '__b') == 4, (sorted(set(m)), ev(pg, '__p')))
     # ---- the field of the code and the heading ----
     FR = "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => r()))))"
     ROW = lambda n: f"(n => {{ const e = hl.children[rowOf(n - 1) - hlTop]; return e ? +(e.getBoundingClientRect().top - edBody.getBoundingClientRect().top).toFixed(1) : null; }})({n})"   # where line n stands in the field
