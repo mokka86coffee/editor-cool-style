@@ -41,6 +41,8 @@ with browser() as br:
     check('the card lies over the peek window', ev(pg, "(() => { const c = pocket.cards[pocket.cards.length - 1].el.getBoundingClientRect(); const e = document.elementFromPoint(c.left + c.width / 2, c.top + 8); return !!(e && e.closest('#pocket')); })()"), '')
     ev(pg, "pocket.cards[pocket.cards.length - 1].el.getAnimations().forEach(a => { if (a.animationName === 'pk-in') a.finish(); })")   # the appear animation does not tick in the test browser
     shot(pg, 'POCKET_PEEK_SHOT')
+    select_at(pg, 2, 2, 4, None); key(pg, 'Alt+a', .4); c = cards(pg)[-1]; ev(pg, "pocketSet(pocket.cards.slice(0, -1))")
+    check('the selection begins inside the indent: the first line with its whole indent', c == ['if (ok) {\n    callTarget();\n    more();', 'lib/b.ts', 2], c)
     ev(pg, "getSelection().removeAllRanges()"); pg.focus('#pkIn'); key(pg, 'Alt+a', .4)
     check('nothing selected in the preview: no card', len(cards(pg)) == n0 + 1, cards(pg))
     check('and still no extra letter in the query', ev(pg, "$('pkIn').value") == q0, ev(pg, "$('pkIn').value"))

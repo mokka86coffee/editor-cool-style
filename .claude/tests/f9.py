@@ -212,4 +212,16 @@ with browser() as br:
     check('a 100-char line in a 1440 px window: wholly visible, no sideways scroll', mw[0] <= mw[1] + 1 and mw[2] <= mw[3], mw)
     errs = pg.errs; stop(srv)
     check('console clean (D105)', not errs, errs)
+# a selection that begins inside the indent takes the whole indent of its first line; one that begins inside a word is taken as it is
+d3 = project({'ind.ts': 'function f() {\n\tif (a) {\n\t\tb();\n\t}\n    const deep = [\n        1,\n    ];\n}\n'})
+with browser() as br:
+    srv = start(binary, d3, cwd=REPO, home=tempfile.mkdtemp(prefix='home-', dir=TMP)); pg = page(br, srv.url); ready(pg); open_file(pg, 'ind.ts'); wait(pg, 'pocket.loaded', 'pocket loaded')
+    def part(l0, c0, l1): ev(pg, f"(ta.focus(), ta.setSelectionRange(starts[{l0}] + {c0}, starts[{l1} + 1] - 1), 0)"); key(pg, 'Alt+a', .2); return cards(pg)[-1]
+    WHOLE = 'const deep = [\n    1,\n];'
+    for c0 in (0, 2, 4):
+        c = part(4, c0, 6); check(f'a selection from character {c0} of an indent of 4: the first line does not slip to the left', c[0] == WHOLE and c[2] == 5, c)
+    c = part(2, 1, 3); check('the same with tabs', c[0] == '\tb();\n}' and c[2] == 3, c)
+    c = part(4, 10, 6); check('a selection from the middle of a line: as it is', c[0] == 'deep = [\n        1,\n    ];', c)
+    c = part(0, 0, 0); check('from the first character of the file', c[0] == 'function f() {' and c[2] == 1, c); errs = pg.errs; stop(srv)
+    check('console clean (the indent)', not errs, errs)
 done('f9')

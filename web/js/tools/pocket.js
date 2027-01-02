@@ -1,6 +1,6 @@
 'use strict';
 // ---- the pocket: pieces of code kept on screen as cards, so they can be seen without switching tabs ----
-// Alt+A makes a card of the selection (nothing selected: the current line), without the indent its lines share; the same piece twice is two
+// Alt+A makes a card of the selection (nothing selected: the current line; begun inside the indent of a line: with the whole of that indent), without the indent its lines share; the same piece twice is two
 // cards. A card shows the path of its file (from the project's root, the file name brighter, cut from the left when
 // long), its number, a title (pocketTitle), its line count and the whole piece highlighted as it is, by the language of its file: the card is as
 // wide as its longest line up to a cap, the code scrolls inside it beyond that or beyond 60% of the window's height. Cards lie over everything on the page but the session card (css/tools/pocket.css).
@@ -72,6 +72,7 @@ function pocketPut() {
   if (!cur) return flash('карман: нет открытого файла');
   const v = ta.value; let a = ta.selectionStart, b = ta.selectionEnd;
   if (a === b) { a = v.lastIndexOf('\n', a - 1) + 1; b = v.indexOf('\n', b); if (b < 0) b = v.length; }
+  else { const s = a ? v.lastIndexOf('\n', a - 1) + 1 : 0; if (!v.slice(s, a).trim()) a = s; }   // begun inside the indent: the whole indent of the line, else its first line slips to the left
   pocketAdd(v.slice(a, b), cur.path, lineAt(a) + 1);
 }
 // the definition shown now (df.defs[df.i]) into the pocket: the code selected in the window, or with all every line it shows (the paperclip). True: a card was made
@@ -92,7 +93,7 @@ function pocketPane(box, lines, from, path, all) {
     const l = lines && lines[q.dataset.n - from]; if (l === undefined) continue;
     const a = r && q.contains(r.startContainer) ? raw(l, at(q, r.startContainer, r.startOffset)) : 0;
     const b = r && q.contains(r.endContainer) ? raw(l, at(q, r.endContainer, r.endOffset)) : l.length;
-    if (!line) line = +q.dataset.n; out.push(l.slice(a, b));
+    if (!line) line = +q.dataset.n; out.push(l.slice(l.slice(0, a).trim() ? a : 0, b));   // begun inside the indent: the whole indent, as in pocketPut
   }
   if (line) return pocketAdd(out.join('\n'), path, line);
 }
