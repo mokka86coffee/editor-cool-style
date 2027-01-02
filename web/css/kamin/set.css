@@ -8,7 +8,7 @@ html[data-kamin] #kmSet { --ink: #e4e6e8; --mid: #8d9297; --low: #7b8186; --dot:
 html[data-kamin="light"] #kmSet { --ink: #1d2022; --mid: #74797d; --low: #888d91; --dot: #ff6a00; }
 html[data-kamin] #kmSet.on { opacity: 1; visibility: visible; transition: opacity .3s var(--wait), visibility 0s var(--wait); }
 html[data-kamin] #kmSet::-webkit-scrollbar { display: none; }
-html[data-kamin] #kmSet h1 { margin: 0; font-weight: 300; font-size: 21px; line-height: 26px; letter-spacing: -.01em; color: var(--ink); }
+html[data-kamin] #kmSet h1 { margin: 0; font-family: var(--kmhf); font-weight: var(--kmhb); font-size: 21px; line-height: 26px; letter-spacing: var(--kmhl); color: var(--ink); }
 html[data-kamin] #kmSet .grp { margin: 13px 0 1px; font-size: 11.5px; line-height: 21px; color: var(--low); }
 html[data-kamin] #kmSet .ck { margin: 0 13px 5px 0; padding: 0; border: 0; background: none; outline: none; font: inherit; letter-spacing: 0; text-transform: none; white-space: nowrap; color: var(--mid); cursor: var(--mcp, pointer); transition: color .2s; }
 html[data-kamin] #kmSet .ck:is(:hover, :focus-visible, .y) { color: var(--ink); }

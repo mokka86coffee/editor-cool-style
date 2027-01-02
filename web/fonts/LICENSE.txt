@@ -14,3 +14,19 @@ Oswald               SIL Open Font License 1.1, https://openfontlicense.org
 Share Tech Mono      SIL Open Font License 1.1, https://openfontlicense.org
 Space Mono           SIL Open Font License 1.1, https://openfontlicense.org
 
+
+The pairs of the "kamin" themes: the files named *-100-900-latin and
+*-100-900-cyrillic but Manrope, taken unchanged from the owner's mock-up.
+The copyright lines are those written in the files:
+
+kamin-jetbrains-mono  Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+kamin-martian-mono    Copyright 2020 The Martian Mono Project Authors (https://github.com/evilmartians/mono)
+geist                 Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font)
+geist-mono            Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
+raleway               Copyright 2010 The Raleway Project Authors (impallari@gmail.com), with Reserved Font Name "Raleway".
+fira-code             Copyright 2014-2020 The Fira Code Project Authors (https://github.com/tonsky/FiraCode)
+cormorant             Copyright 2015 The Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)
+unbounded             Copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded)
+
+JetBrains Mono and Martian Mono are under the licence above. The files of the
+other six name no licence (the fields for it are empty): not checked.

@@ -45,9 +45,10 @@ function stickPaint(top, v) {
 }
 stick.addEventListener('mousedown', e => { const sl = e.target.closest('.sl'); if (sl) { e.preventDefault(); gotoLine(+sl.dataset.l); ta.focus({ preventScroll: true }); } });
 stick.addEventListener('wheel', e => { edBody.scrollTop += e.deltaY; }, { passive: true });
+let lineK = 1.85;                                                                          // the line by the size of the letters: of the chosen font (fontPut, looks.js)
 function measure() {
   // a whole number of pixels per line: fractional line heights are snapped differently by the two layers, and over thousands of lines the caret drifts off its text
-  LH = Math.max(10, Math.round(parseFloat(getComputedStyle(hl).fontSize) * 1.85)); $('ed').style.setProperty('--lh', LH + 'px'); $('ed').style.setProperty('--lhm', (LH >> 1) + 'px');   // --lhm: where the tick of a line is, on a whole pixel
+  LH = Math.max(10, Math.round(parseFloat(getComputedStyle(hl).fontSize) * lineK)); $('ed').style.setProperty('--lh', LH + 'px'); $('ed').style.setProperty('--lhm', (LH >> 1) + 'px');   // --lhm: where the tick of a line is, on a whole pixel
   { const cs = getComputedStyle(hl); stick.style.fontFamily = cs.fontFamily; stick.style.fontSize = cs.fontSize; stick.style.fontWeight = cs.fontWeight; stick.style.letterSpacing = cs.letterSpacing; stick.style.tabSize = cs.tabSize; stick.style.textTransform = cs.textTransform; stickKey = '~';
     // the same face for the code shown outside the editor (a pocket card, the definition window): on the root, so a change of font or size in the menu
     // (scene/looks.js sets them on #ed only, relayout brings it here) reaches the cards and windows already open
@@ -60,7 +61,7 @@ function measure() {
     const fw = +cs.fontWeight || 400, d = w(fw) - w(fw + 100), ls = parseFloat(cs.letterSpacing) || 0;
     document.documentElement.style.setProperty('--code-bls', (ls + (Math.abs(d) < 0.003 ? 0 : d)).toFixed(3) + 'px'); }
   { const cs = getComputedStyle(hl); TAB = +cs.tabSize || 4; wideW.clear(); lineW = new Map(); plainC.clear(); wideCtx.font = cs.font;
-    wideCtx.letterSpacing = cs.letterSpacing; gutPut();
+    wideCtx.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing; gutPut();
     // Latin, Greek and Cyrillic letters are as wide as ASCII in a monospaced font: then only the other characters make a line wider than its length
     const same = ch => Math.abs(wideCtx.measureText(ch).width - CHW) < CHW * .02;
     WIDE = same('é') && same('ω') && same('ж') ? '[^\\x00-\\x7f\\u00a0-\\u04ff]' : '[^\\x00-\\x7f]'; }

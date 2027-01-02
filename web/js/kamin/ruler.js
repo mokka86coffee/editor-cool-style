@@ -12,9 +12,9 @@ const KM_RU = {
 };
 const kmCut = (g, L, w) => { const a = L / 2; g.moveTo(-a, 0); g.quadraticCurveTo(0, -w, a, 0); g.quadraticCurveTo(0, w, -a, 0); g.closePath(); return g; };   // a cut L long, half of w to each side
 const KM_SHUT = { 19: kmCut(new Path2D(), 19, 2.4), 30: kmCut(new Path2D(), 30, 2.4) }, KM_OPEN = kmCut(new Path2D(), 1, 1);
-const KM_RU_FACE = '"JetBrains Code", Menlo, monospace', kmCalm = matchMedia('(prefers-reduced-motion: reduce)');
+const kmCalm = matchMedia('(prefers-reduced-motion: reduce)');
 // x0, w: the left edge and the width of the canvas; top, bot: the field of the code; big: the row the open cuts stand around, on its way to the current one; v: how far the cuts on the screen are open, by rows; seen: what the last picture was made of; bow: how far it is pushed aside at the middle of the small disc
-const ru = { bow: -1, on: false, face: 0, x0: 0, w: 0, top: 0, bot: 0, big: 0, v: new Map(), raf: 0, t: 0, seen: [], doc: null, paints: 0, grad: [] };
+const ru = { bow: -1, on: false, face: '', x0: 0, w: 0, top: 0, bot: 0, big: 0, v: new Map(), raf: 0, t: 0, seen: [], doc: null, paints: 0, grad: [] };
 
 // a new size or theme (kmBuild), or the field stands elsewhere (kmRuBox)
 function kmRuBuild() {
@@ -23,7 +23,6 @@ function kmRuBuild() {
   ru.x0 = Math.floor(cx - R - 20); ru.w = Math.ceil(cx - Math.sqrt(Math.max(0, R * R - cy * cy)) * (R - 69) / R + 6) - ru.x0;   // to the inner end of the longest cut at the top of the window
   kmRu.width = Math.round(ru.w * q); kmRu.height = Math.round(H * q); Object.assign(kmRu.style, { left: ru.x0 + 'px', width: ru.w + 'px', height: H + 'px' }); ru.q = q;
   ru.grad = T.open.map(c => { const g = kmRuG.createLinearGradient(.5, -.5, -.5, .5); [0, .42, 1].forEach((o, i) => g.addColorStop(o, c[i])); return g; });   // in the box of a cut, 1 × 1
-  if (!ru.face && document.fonts) { ru.face = 1; Promise.allSettled([300, 400].map(w => document.fonts.load(`${w} 15px ${KM_RU_FACE}`, '0'))).then(() => { if (ru.on) { ru.seen = []; kmRuSync(); } }); }   // a canvas does not wait for its font
   ru.seen = []; kmRuBox(); kmRuSync();
 }
 // how far it has to be: the edge of the disc of the butterfly and 32 more
@@ -34,9 +33,12 @@ function kmRuBox() {
   if (!ru.on) return; const r = edBody.getBoundingClientRect(); if (r.top === ru.top && r.bottom === ru.bot) return;
   ru.top = r.top; ru.bot = r.bottom; kmRuSync();
 }
+// the numbers are in the font of the code. A canvas does not wait for its font: loaded once for each, then the scale is painted again
+function kmRuFace(f) { ru.face = f; if (document.fonts) Promise.allSettled([300, 400].map(w => document.fonts.load(`${w} 15px ${f}`, '0'))).then(() => { if (ru.on && ru.face === f) { ru.seen = []; kmRuSync(); } }); }
 // after every draw(): the same picture is not painted again
 function kmRuSync() {
   if (!ru.on) return; if (kmOn() === false) return kmRuDrop();
+  const f = fontList()[fontAt()][1]; if (f !== ru.face) { ru.seen = []; kmRuFace(f); }
   const dg = cur && cur.dg, N = nRows(), y0 = ru.top + edPad - drawRaw, fs = kmFs(), c = rowOf(kmLn()), yc = y0 + (c + .5) * LH;
   const at = Math.max(0, Math.min(N - 1, yc > ru.top + 20 && yc < ru.bot - 40 ? c : Math.floor((ru.top + (ru.bot - ru.top) * .34 - y0) / LH)));   // the line of the caret, or with that off the screen one at a third of the field
   const now = [cur, y0, at, LH, N, FOLD.ver, ru.top, ru.bot, cur && cur.marks, fs ? null : dg && dg.by, dg ? dg.edit : -1, cfLineSet(), stick.hidden || fs ? 0 : stick.children.length, kmRuBend(), fs ? pk.hits : null];
@@ -70,7 +72,7 @@ function kmRuPaint() {
     if (long) nums[here ? 3 : er].push([n, cx - c * (R - 28) - ru.x0 + B, cy - s * (R - 28) + (here ? 5.4 : 3.8), a, er]);
   }
   g.setTransform(q, 0, 0, q, 0, 0);
-  nums.forEach((list, k) => { if (list.length) g.font = (k === 3 ? '400 15' : k ? '300 12' : '300 10.5') + 'px ' + KM_RU_FACE; for (const [n, x, y, a, er] of list) { g.globalAlpha = a; g.fillStyle = k === 3 && !er ? T.cur : T.ink[er]; g.fillText(n, x, y); } });
+  nums.forEach((list, k) => { if (list.length) g.font = (k === 3 ? '400 15' : k ? '300 12' : '300 10.5') + 'px ' + ru.face; for (const [n, x, y, a, er] of list) { g.globalAlpha = a; g.fillStyle = k === 3 && !er ? T.cur : T.ink[er]; g.fillText(n, x, y); } });
   for (const r of ru.v.keys()) if (r < r0 || r > r1) ru.v.delete(r);                        // only the rows on the screen
   ru.live = live; if (live && !ru.raf) ru.raf = requestAnimationFrame(kmRuTick);
 }

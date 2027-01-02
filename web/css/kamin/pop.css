@@ -15,7 +15,7 @@ html.km-ga[data-kamin] #wPop[data-m="meet"][data-m] { --y: 85.2vh; animation-nam
 @media (prefers-reduced-motion: reduce) { html.km-ga[data-kamin] #wPop:not([data-m="task"])[data-m][data-m] { animation: none; } }
 html.km-ga[data-kamin] #wPos { z-index: 27; }   /* the position of a coin, over the list of them */
 /* the weather */
-html.km-ga[data-kamin] #wPop:not([data-m="task"]) .kwc { font-weight: 500; line-height: 18px; margin: 0 0 2px; overflow-wrap: anywhere; } html.km-ga[data-kamin] #wPop:not([data-m="task"]) .kwn { font-size: 55px; line-height: 55px; font-weight: 200; letter-spacing: -.03em; }
+html.km-ga[data-kamin] #wPop:not([data-m="task"]) .kwc { font-weight: 500; line-height: 18px; margin: 0 0 2px; overflow-wrap: anywhere; } html.km-ga[data-kamin] #wPop:not([data-m="task"]) .kwn { font-family: var(--kmhf); font-size: 55px; line-height: 55px; font-weight: 200; letter-spacing: -.03em; }
 html.km-ga[data-kamin] #wPop:not([data-m="task"]) p { margin: 3px 0 8px; color: var(--pmid); } html.km-ga[data-kamin] #wPop:not([data-m="task"]) svg { display: block; overflow: visible; fill: none; }
 html.km-ga[data-kamin] #wPop:not([data-m="task"]) svg text { font-size: 10.5px; fill: var(--plow); text-anchor: middle; } html.km-ga[data-kamin] #wPop:not([data-m="task"]) svg .t { fill: var(--pmid); } html.km-ga[data-kamin] #wPop:not([data-m="task"]) circle { fill: var(--pmc); }
 /* a row: of a meeting, of a coin */

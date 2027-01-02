@@ -45,19 +45,19 @@ with browser() as br:
         pg.hover(B(0, 4)); check('under the mouse: ink', waits(pg, f"getComputedStyle(document.querySelector(\"{B(0, 4)}\")).color === '{ink}'", 'ink')); pg.mouse.move(1000, 700)
         r = pg.evaluate(LIST); check('13 sections in their order', [x['n'] for x in r] == [w[0] for w in WANT], [x['n'] for x in r])
         th = ev(pg, 'THEMES.map(t => t[0])'); check('all the themes: «светлая», «тёмная», then the others by their names', r[0]['o'] == ['светлая', 'тёмная'] + [t for t in th if 'камин' not in t] and len(r[0]['o']) == len(th) == 17, r[0]['o'])
-        check('all the fonts', r[1]['o'] == ev(pg, 'FONTS.map(f => f[0])')); check('every choice of the others', [x['o'] for x in r[2:]] == [w[1] for w in WANT[2:]], [x['o'] for x in r[2:]])
+        check('all the fonts: the pairs of the mock-up, then those of before', r[1]['o'] == ev(pg, 'KFONTS.map(f => f[0])') and len(r[1]['o']) == 15); check('every choice of the others', [x['o'] for x in r[2:]] == [w[1] for w in WANT[2:]], [x['o'] for x in r[2:]])
         check('one is marked in each', all(x['ys'] == 1 and x['all'] == 1 for x in r), [(x['n'], x['y']) for x in r]); check('every name is whole, inside the list', ev(pg, "[...document.querySelectorAll('#kmSet button')].every(b => b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().right <= 332)"))
 
         # ---- a click is the function of the menu: the state, the key, the row of #side; the list is not made anew and does not move ----
         ev(pg, "(window.__n = 0, window.__mo && __mo.disconnect(), window.__mo = new MutationObserver(l => __n += l.length), __mo.observe($('kmSet'), { childList: true, subtree: true }), ta.focus(), 1)")
-        def each(s, ks, get, skey, row=None, val=lambda k: str(k)):
+        def each(s, ks, get, skey, row=None, val=lambda k: str(k), kept=None):
             bad = []
             for k in ks:
                 press(s, k); at = ev(pg, "$('kmSet').scrollTop"); time.sleep(.05); v = pg.evaluate(LIST)[s]
                 got = [ev(pg, get), stored(skey) if skey else None, v['y'], v['all']]; want = [ev(pg, f'({val(k)})') if get != 'x' else None, None, k, 1]
-                if got[0] != want[0] or skey and json.loads(got[1]) != want[0] or got[2:] != want[2:] or row and not ev(pg, row.replace('K', str(k))) or abs(ev(pg, "$('kmSet').scrollTop") - at) > 0: bad.append((k, got, want))
+                if got[0] != want[0] or skey and json.loads(got[1]) != (ev(pg, kept.replace('K', str(k))) if kept else want[0]) or got[2:] != want[2:] or row and not ev(pg, row.replace('K', str(k))) or abs(ev(pg, "$('kmSet').scrollTop") - at) > 0: bad.append((k, got, want))
             check(f'«{WANT[s][0]}»: each click sets it, its key and its mark, the scroll stays', not bad, bad)
-        nf = ev(pg, 'FONTS.length'); each(1, [*range(1, nf), 0], 'fi', 'font', "$('fontBtn').textContent.includes(FONTS[K][0]) && $('ed').style.getPropertyValue('--cs') === String(FONTS[K][3])")
+        nf = ev(pg, 'KFONTS.length'); each(1, [*range(1, nf), 0], 'kfi', 'kfont', "$('fontBtn').textContent.includes(fontList()[K][0]) && $('ed').style.getPropertyValue('--cs') === String(fontList()[K][3])", kept='fontList()[K][0]')
         each(3, [1, 2, 0], 'szI', 'size', "$('szDn').disabled === (K === 0)"); each(4, [2, 0, 1], 'RAIL.on', 'hlfn', "$('hlBtn').textContent.endsWith(RAIL_MODES[K])")
         each(5, [0, 1], '+mmap.on', 'map', "$('mapBtn').classList.contains('off') === !K"); each(6, [0, 1], '+pocket.on', 'pocket')
         each(7, [1], 'fx.mode', 'fx'); check('the screensaver is asked about at «всё» alone', pg.evaluate(LIST)[8]['hid']); each(7, [2, 0], 'fx.mode', 'fx'); check('  and is back', not pg.evaluate(LIST)[8]['hid'])

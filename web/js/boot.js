@@ -2,7 +2,7 @@
 // ---- start-up: the first paint of every part, then the socket (or the draft when opened as a file) ----
 setSyn(synI); setSize(szI, true);
 if (document.fonts) document.fonts.addEventListener('loadingdone', relayout);
-setFont(fi);
+lsSet('beacon-font', fi); fontPut(); relayout();
 if (location.hash === '#debug') window.__bx = { call, state: () => ({ nLines, states: states.join(''), unit: cur && cur.unit, fileList, rows: palHits.map(r => r.t + ':' + (r.name || r.path || r.text)), sel: palSel, mode: palMode }) };   // test hook
 if (demo) show(addDoc('черновик.ts', `// сервер не запущен: это черновик, он никуда не сохраняется
 const beacon = {

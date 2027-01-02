@@ -35,7 +35,7 @@ html[data-kamin] #ocLabs u.A { background: var(--ktA); } html[data-kamin] #ocLab
 html[data-kamin] #oc .oc-add { left: 100%; top: .5px; } html[data-kamin] #oc .oc-add:is(::before, ::after) { background: var(--kth); }   /* it touches the row: the pointer does not leave it on the way */
 html[data-kamin] #oc .oc-add:hover { background: color-mix(in srgb, var(--kth) 18%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--kth) 60%, transparent); }
 /* ---------- the project ---------- */
-html[data-kamin] #kmRoot { box-sizing: border-box; left: calc(var(--ktx) + 21px); top: 49px; display: flex; align-items: center; height: 34px; cursor: default; font: 300 21px/34px var(--caps); letter-spacing: -.01em; color: var(--ktu); animation: ocIn .4s backwards; }
+html[data-kamin] #kmRoot { box-sizing: border-box; left: calc(var(--ktx) + 21px); top: 49px; display: flex; align-items: center; height: 34px; cursor: default; font: var(--kmhb) 21px/34px var(--kmhf); letter-spacing: -.01em; color: var(--ktu); animation: ocIn .4s backwards; }
 html[data-kamin] #kmRoot b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: inherit; }
 html[data-kamin] #kmRoot > i:first-child { position: absolute; left: -29px; top: 9px; width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle, var(--ktc) 3.6px, var(--ktp) 4.4px); box-shadow: -3px 5px 8px var(--kts); --ktc: #ff7a1a; }
 html[data-kamin="light"] #kmRoot > i:first-child { --ktc: #ff5a00; }

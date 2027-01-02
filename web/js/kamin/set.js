@@ -10,7 +10,7 @@ const KM_LEAF = { 'огонь': [['#b84400', '#1d2022', '#73797e'], ['#ff9147', 
 const kmFlip = (n, is, go) => ({ n, o: [['нет', 'есть']], at: () => is() ? 1 : 0, go });
 const KM_SETS = [
   { n: 'тема', o: [KM_THEMES.filter(i => SCENES[THEMES[i][5]]?.kamin).map(i => SCENES[THEMES[i][5]].title), KM_THEMES.filter(i => !SCENES[THEMES[i][5]]?.kamin).map(i => THEMES[i][0])], at: () => KM_THEMES.indexOf(themeI), go: kmSetTheme },
-  { n: 'шрифт', o: [[/* the pairs of the mock-up: the next step */], FONTS.map(f => f[0])], at: () => fi, go: i => rowsKeep(() => setFont(i)) },
+  { n: 'шрифт', o: [PAIRS.map(f => f[0]), FONTS.map(f => f[0])], at: () => kfi, go: i => rowsKeep(() => setFont(i)) },
   { n: 'синтаксис', o: [['огонь']], leaf: true, at: () => 0, go() {} },                        // the only one «камин» can show by now (synPut, looks.js)
   { n: 'размер кода', o: [['мелкий', 'средний', 'крупный']], at: () => szI, go: i => setSize(i) },
   { n: 'подсветка функции', o: [['нет', 'рамка', 'тень']], at: () => RAIL.on, go: i => railSet(i) },

@@ -36,7 +36,7 @@ html[data-kamin] #ed.pk-over { --kmdy: 75px; }
 }
 html[data-kamin] #kmHead { box-sizing: border-box; padding: 34px 0 0 16px; max-width: min(100%, 16px + var(--kmhw, 100%)); overflow: hidden; pointer-events: none; user-select: none; -webkit-user-select: none; text-shadow: none; -webkit-text-stroke: 0; -webkit-font-smoothing: antialiased; }
 html[data-kamin] #kmHead > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "Avenir Next", Manrope, system-ui, sans-serif; }
-html[data-kamin] #kmHead b { font-size: 26px; line-height: 34px; font-weight: 300; letter-spacing: -.01em; color: #e4e6e8; }
+html[data-kamin] #kmHead b { font-family: var(--kmhf); font-size: 26px; line-height: 34px; font-weight: var(--kmhb); letter-spacing: var(--kmhl); color: #e4e6e8; }
 html[data-kamin] #kmHead span { margin-top: 2px; font-size: 12px; line-height: 21px; font-weight: 400; letter-spacing: 0; color: #7b8186; }
 html[data-kamin="light"] #kmHead b { color: #1d2022; }
 html[data-kamin="light"] #kmHead span { color: #888d91; }
@@ -45,7 +45,9 @@ html[data-kamin="light"] #kmHead span { color: #888d91; }
 html[data-kamin="dark"] :is(#ed, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) { --sx: #e4e6e8; --sk: #ff9147; --ss: #969ca1; --sn: #969ca1; --sc: #7b8186; --kmcar: #ff7a1a; }
 html[data-kamin="light"] :is(#ed, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) { --sx: #1d2022; --sk: #b84400; --ss: #73797e; --sn: #73797e; --sc: #888d91; --kmcar: #ff6a00; }
 html[data-kamin] :is(#ed, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) { --sf: var(--sx); --sd: var(--sx); --sp: var(--sx); --st: var(--sx); --sq: var(--sx); --sv: var(--sx); --so: var(--sx); --sz: var(--sx); --sb0: var(--sx); --sb1: var(--sx); --sb2: var(--sx); }
-html[data-kamin] :is(#hl, #ta) { font-size: calc((10px * var(--cz, 1) - 1px) * var(--cs, 1)); }   /* 9, 11, 13 px by the step of the size, by the width of no window; the line is counted from it (measure, view.js): 17, 20, 24. The face is the owner's */
+html[data-kamin] :is(#hl, #ta) { font-size: calc((10px * var(--cz, 1) - 1px) * var(--cs, 1)); }   /* 9, 11, 13 px by the step of the size, by the width of no window; the line is counted from it (measure, view.js): 17, 20, 24. The face: fontPut, looks.js */
+/* the pairs have no spacing of their own, and with none the joined signs (=>, !==) come on and leave the caret; a `font:` of a window puts them back, so each place by itself */
+html[data-kamin] :is(#hl, #ta, #stick, .dg-ov s, #pkPrev, #pkList .x, #dfCode, #rvCode, #pocket pre, #rqAnsBody, #cmp, #term, #term *) { font-variant-ligatures: none; }
 html[data-kamin] :is(#hl, #stick) { text-shadow: none; -webkit-text-stroke: 0; }
 html[data-kamin="light"][data-light-mac] :is(#dfCode, #rvCode, #pkPrev, #pkList .x, #pocket pre) { -webkit-font-smoothing: antialiased; text-shadow: none; -webkit-text-stroke: 0; }
 html[data-kamin] :is(#hl, #stick, #pkPrev, #dfCode, #rvCode, #pocket, #rqAnsBody) .o { transform: none; font-weight: inherit; text-shadow: inherit; }
@@ -94,7 +96,7 @@ html[data-kamin] #kmMap { transition: opacity .5s; --m0: #4b5157; --m1: #b4bac0;
 html[data-kamin="light"] #kmMap { --m0: #bcc1c7; --m1: #4d545b; --m: #ff6000; --me: #cf1138; --mw: #dd9a00; --mg: #2a9a55; }
 html[data-kamin] #kmMap:not([hidden]) { display: block; } html[data-kamin] #kmMap.drag { cursor: grabbing; }
 html[data-kamin] #kmMap canvas { inset: auto; }
-html[data-kamin] #kmMap b { position: absolute; width: 0; display: flex; justify-content: center; font: 300 20px/28px "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; margin-top: -14px; color: #e4e6e8; text-shadow: none; -webkit-font-smoothing: antialiased; }
+html[data-kamin] #kmMap b { position: absolute; width: 0; display: flex; justify-content: center; font: 300 20px/28px var(--kmhf); letter-spacing: 0; margin-top: -14px; color: #e4e6e8; text-shadow: none; -webkit-font-smoothing: antialiased; }
 html[data-kamin="light"] #kmMap b { color: #1d2022; }
 html[data-kamin] #kmMap i { position: absolute; inset: 0; pointer-events: auto; }
 html[data-kamin] #kmMap svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
