@@ -70,7 +70,7 @@ html[data-kamin="light"]:not(.dg-show) #dgDot:not(.ok, :hover) { opacity: .75; }
 }
 html[data-kamin] #ed:is(.pk-over, .fx-away) #kmRu { visibility: hidden; }
 html[data-kamin] #ed.pv-on #kmRu { opacity: .16; }
-html[data-kamin].dg-show #kmRu { opacity: .13; }
+html[data-kamin].dg-show:not(.km-view) #kmRu { opacity: .13; }   /* under the old show alone; beside the disc of the errors (err-disc.js) it stays */
 html[data-kamin]:not(.edfull) #foldCol :is(.fs, .shut) { background: none; }
 @media (prefers-reduced-motion: reduce) { html[data-kamin] #ed #kmRu { transition: none; } }
 /* ---------- the terminal under the code (js/kamin/wire.js). --kmth: its part of the height of the window, on the boxes themselves. max-height: its rows are counted from it (termGrid, term-view.js) ---------- */

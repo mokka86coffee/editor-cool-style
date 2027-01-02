@@ -68,9 +68,7 @@ html[data-kamin] .hero.term-on #kmGrip { display: block; }
   html[data-kamin] #coins { position: absolute; right: 0; bottom: 28px; }   /* inside #strip, not fixed: in the light theme it has a filter and would be the box of a fixed one */
   /* the changed files, till part 6: at the upper left (rdPlace, radar.js), not under the menu */
   html[data-kamin]:is(.side-open, .side-pin, .km-cor) #rd { visibility: hidden; }
-  /* under the butterfly in the corner: the name of the program and the folder go (Alt+O works), the window of the commit and the tree of functions stand lower */
+  /* under the butterfly in the corner: the name of the program and the folder go (Alt+O works), the window of the commit stands lower */
   html[data-kamin].km-cor .nav { visibility: hidden; }
   html[data-kamin].km-cor .cm-wrap { top: max(13vh, 158px); }
-  html[data-kamin]:not(.edfull) #rpLayer { top: 97px; bottom: 110px; } html[data-kamin]:not(.edfull) #rpGlow { top: 97px; } html[data-kamin]:not(.edfull) #rail { height: min(var(--rph, 200px), 100%); }   /* 97 + RP.TOP = 158; the same numbers are in rpOff (rail-panel.js). Till part 5 */
-  html[data-kamin]:not(.edfull) #rpShade { display: none; }   /* no code lies there */
 }

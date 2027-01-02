@@ -128,11 +128,14 @@ function dgUnder(x0, x1, Y, L, R, T, B, more = 0, off = DG_LOOK.gap(), wide = DG
   const low = B - Y - off, high = Y - off - T, down = low >= DG_POP[1] + more || low >= high;
   return `left:${x0.toFixed(1)}px;translate:max(${(L - x0).toFixed(1)}px, min(0px, max(${(x1 - x0).toFixed(1)}px - 100%, (${(R - x0).toFixed(1)}px - 100%) * 999)));${down ? `top:${(Y + off).toFixed(1)}px` : `bottom:${(innerHeight - Y + off).toFixed(1)}px`};width:max-content;max-width:${Math.min(wide, R - L).toFixed(1)}px;max-height:${(down ? low : high).toFixed(1)}px`;
 }
-function dgPop(m) {                                                                        // the window of one error and the oval round its place, never out of the code window
-  const h = hl.firstElementChild.getBoundingClientRect(), f = edBody.getBoundingClientRect(), [l, place] = dgSpot(m), list = dgBeside(m, dgLine(m.line - 1)), c = Math.min(Math.max(0, m.col - 1), l.length), [a, b] = place || [c, c];
+function dgWhere(m) {                                                                      // the place of m on the screen, for its window: reads the layout
+  const h = hl.firstElementChild.getBoundingClientRect(), f = edBody.getBoundingClientRect(), [l, place] = dgSpot(m), c = Math.min(Math.max(0, m.col - 1), l.length), [a, b] = place || [c, c];
   const L = Math.max(0, f.left + GUT), R = Math.min(f.right, innerWidth) - 6, T = Math.max(0, f.top) + 4, B = Math.min(f.bottom, innerHeight) - 4, Y = dgRowY(m, h.top), wx = h.left + colX(l, a);
   const x0 = Math.min(R, Math.max(f.left, wx)), x1 = Math.max(x0, Math.min(R, Math.max(wx + CHW, h.left + colX(l, b))));
-  const seen = Y > f.top && Y < f.bottom && wx < R && h.left + colX(l, b) + CHW > f.left;
+  return { f, place, L, R, T, B, Y, x0, x1, seen: Y > f.top && Y < f.bottom && wx < R && h.left + colX(l, b) + CHW > f.left };
+}
+function dgPop(m) {                                                                        // the window of one error and the oval round its place, never out of the code window
+  const { f, place, L, R, T, B, Y, x0, x1, seen } = dgWhere(m), list = dgBeside(m, dgLine(m.line - 1));
   const one = list.filter((o, i) => list.findIndex(q => q.short === o.short) === i).map(o => `<div class="one ${dgSev(o)}">${dgFullHtml(o.from || o, true, dgView.code)}</div>`).join('');
   const asks = dgAsks(list), html = !seen ? '' : (place && dgView.round ? dgOval(x0, x1, Y, dgSev(m), 0) : '') + `<div id="dgPop" style="${dgUnder(Math.max(L, x0 - dgView.side), x1, Y, L, R, T, B, diHigh(asks), dgView.gap(), dgView.wide)}">${diHtml(one, asks)}</div>`;
   clearTimeout(dgTm); dgPut({ html: dgFrame(f, html), sev: dgSev(m), live: { f, y: Y } }, { m, list });
@@ -225,7 +228,7 @@ function dgPut(lay, on) {                                                       
   }
   const root = document.documentElement.classList, at = dgAt(), size = dgSize();                          // read before the writes
   if (!dgOn) addEventListener('keydown', dgEsc, true);
-  dgLayer.className = lay.sev + (on.items ? ' all' : ' pop' + dgView.cls); dgLayer.innerHTML = lay.html;
+  dgLayer.className = lay.sev + (on.items ? ' all' : ' pop') + dgView.cls; dgLayer.innerHTML = lay.html;
   if (on.items) root.add('dg-show');
   dgOn = Object.assign(on, { doc: cur, by: cur.dg && cur.dg.by, edit: cur.dg && cur.dg.edit, fold: FOLD.ver, at, now: at, size, ride: false, live: lay.live });
   dgView.sparks(dgOn); dgTell();

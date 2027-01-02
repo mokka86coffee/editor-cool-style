@@ -16,7 +16,7 @@ rpEl.innerHTML = '<div id="railList"><div id="railRows"></div></div>';
 rpEl.style.paddingTop = RP.TOP + 'px'; rpEl.style.paddingLeft = RP.LEFT + 'px'; rpEl.style.width = RP.W + 'px';
 const rpList = rpEl.firstChild, rpRows = rpList.firstChild;
 const rpLeft = () => Math.round(Math.min(36, Math.max(16, innerWidth * .024))) + 10 + RP.IN[0];
-const rpOff = () => typeof kmOn === 'function' && kmOn() ? 97 + 110 : 0, rpHigh = () => innerHeight - rpOff();   // the height the tree has: the whole window, in «камин» what is between the butterfly in the corner and the row of the buttons (kamin/fly.css)
+const rpOff = () => typeof kmOn === 'function' && kmOn() ? 97 + 110 : 0, rpHigh = () => innerHeight - rpOff();   // the height the tree has: the whole window, in «камин» what was between the butterfly in the corner and the row of the buttons: there the dial stands now (kamin/dial.js), so it is 0
 let rpFont = null;
 function rpWide(L) {                                                                          // the end of the longest row from the left of the list, by the widths of the letters: no layout is read
   if (!rpFont) { const c = getComputedStyle(document.documentElement), x = document.createElement('canvas').getContext('2d'); rpFont = [x, c.getPropertyValue('--caps'), c.getPropertyValue('--mono')]; }
