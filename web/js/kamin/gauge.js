@@ -5,7 +5,7 @@
 // html.km-ga: the gauges stand for the row (kmGaSync): the layout of «камин» (kmOn) in a window not lower than 560. The css and coinRun go by this one mark. Under the terminal and beside the tree of files they are
 // hidden, the row does not come back. No title of a meeting, no number or title of a task and no money is here, in a tooltip or in a name for a reader either: the screen is shown to others. The numbers are those of the mock-up. Loaded after fly.js, before pop.js, the look of their windows ----
 const kmGa = $('kmGa'), KM_GAUGE = { wx: [132, .7, 62, 'погода'], meet: [82, .852, 43, 'встречи'], coin: [200, .846, 35, 'монеты'], task: [238, .752, 33, 'задачи'] };   // from the right edge, the height in the window, the radius in u
-const ga = { on: false, off: false, u: 1, face: {}, key: {}, h: null, m: null }, gaTick = alarm(() => kmGaRun());   // face: the svg of each; key: what it shows; h, m: the hands; off: they are covered
+const ga = { on: false, off: false, tm: false, u: 1, face: {}, key: {}, h: null, m: null }, gaTick = alarm(() => kmGaRun());   // face: the svg of each; key: what it shows; h, m: the hands; off: they are covered; tm: by the terminal
 const gaTall = matchMedia('(min-height: 560px)'); gaTall.addEventListener('change', () => { if (kmGaEye) kmGaSync(); });   // .hero is never lower than 560, and a change of less than 120 is not built anew (boot.js)
 const gaP = (q, a) => `${km2(Math.sin(a) * q)} ${km2(-Math.cos(a) * q)}`;                   // from the middle of the gauge, a from the top, clockwise
 const gaLine = (a, q0, q1, w, c) => `<path class="${c || 'pen'}" d="M${gaP(q0, a)}L${gaP(q1, a)}" stroke-width="${w}"/>`;
@@ -50,6 +50,7 @@ function kmGaHands() {
 // seen: the time is put right at once and again when the next minute begins; not seen: no timer
 function kmGaRun() {
   const off = tm.on || oc.on || gitOpen || lhOn || slabOn; if (ga.on && off && !ga.off && !wp.hidden) kpShut(); ga.off = off;   // they have just gone under another window: theirs goes too (pop.js)
+  if (ga.tm !== tm.on) { ga.tm = tm.on; if (ga.on && !tm.on && !wp.hidden && wp.dataset.m === 'task') tkPaint(); }   // under the terminal the tasks have the former window (task.js)
   if (!ga.on || document.hidden || off) return gaTick(0);
   kmGaMeet(); kmGaHands(); gaTick((Math.floor(Date.now() / 60e3) + 1) * 60e3);
 }

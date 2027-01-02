@@ -12,5 +12,5 @@ html[data-kamin] #kmGa .slit { fill: var(--ghot); stroke: #fff; stroke-width: .8
 html[data-kamin] #kmGa .hand { fill: var(--ghand); } html[data-kamin] #kmGa .sh { fill: var(--gsh); opacity: .25; }
 html[data-kamin] #kmGa text { text-anchor: middle; font-family: "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; -webkit-font-smoothing: antialiased; }
 html[data-kamin] #kmGa .big { font-family: var(--kmhf); font-weight: 300; fill: var(--gink); } html[data-kamin] #kmGa .sm { font-weight: 400; fill: var(--gmid); }
-/* of the row there is left the reminder of a meeting, while it reminds (strip.js meetRemind, meetTick) */
-html.km-ga[data-kamin] #strip :is(#coins, #wxBtn, #tkBtn, #meetBtn:not(.ping, .beacon, .soon, .now)) { display: none; }
+/* of the row there is left the reminder of a meeting, while it reminds, and under the terminal, where the gauges are hidden, the button of the tasks (strip.js meetRemind, meetTick) */
+html.km-ga[data-kamin] #strip :is(#coins, #wxBtn, #meetBtn:not(.ping, .beacon, .soon, .now)), html.km-ga[data-kamin] .hero:not(.term-on) #tkBtn { display: none; }
