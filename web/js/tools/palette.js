@@ -2,7 +2,7 @@
 // ---- palette: Ctrl+P shows the folder as a tree and finds a file by name, Alt+O (or "~/" or "/" in the box) picks another folder; Ctrl+G is the folder tree (tools/octo.js) ----
 // treeLoad: the one place that asks the server for the file list. Only the latest request sets it (treeSeq: the server answers tree off its read loop,
 // out of order); an earlier one waits for the latest (treeAsk), so whoever asked goes on with the list that is set
-let sshLabel = '', palSel = 0, palHits = [], palMode = 'tree', palSeq = 0, treeSeq = 0, treeAsk = null, tree = null; const expanded = new Set(['']), dirCache = new Map();
+let sshLabel = '', palSel = 0, palHits = [], palMode = 'tree', palFound = 0, palSeq = 0, treeSeq = 0, treeAsk = null, tree = null; const expanded = new Set(['']), dirCache = new Map();
 function rank(q, p) {
   const lp = p.toLowerCase(), b = lp.slice(lp.lastIndexOf('/') + 1); let i = b.indexOf(q);
   if (i >= 0) return 3000 - i * 10 - p.length; i = lp.indexOf(q); if (i >= 0) return 2000 - i - p.length;
@@ -22,42 +22,67 @@ function treeRows() {
   };
   if (tree) walk(tree, 0); return rows;
 }
-function palRow(r, i) {
-  const on = i === palSel ? ' on' : '';
-  if (r.t === 'dir') return `<div class="pi${on}" data-i="${i}" style="padding-left:${14 + r.depth * 16}px"><i class="tw">${r.open ? '▾' : '▸'}</i><b class="d">${esc(r.name)}</b></div>`;
-  if (r.t === 'file') return palMode === 'tree' && !$('palIn').value.trim()
-    ? `<div class="pi${on}${cur && cur.path === r.path ? ' now' : ''}" data-i="${i}" style="padding-left:${14 + r.depth * 16}px"><i class="tw"></i><b>${esc(base(r.path))}</b></div>`
-    : `<div class="pi${on}" data-i="${i}"><b>${esc(base(r.path))}</b><span>${esc(dirOf(r.path))}</span></div>`;
-  if (r.t === 'root') return `<div class="pi${on}" data-i="${i}"><b>открыть папку</b><span>${esc(r.path)}</span></div>`;
-  if (r.t === 'fs') return `<div class="pi${on}" data-i="${i}"><i class="tw">▸</i><b class="d">${esc(r.name)}</b></div>`;
-  return `<div class="pi none${r.err ? ' err' : ''}">${esc(r.text)}</div>`;
+// ---- the look ----
+// The list, the search, the choice, the keys and the change of folder are here for every look. What the window looks like is a look: PAL_LOOK, this one; another one adds itself to palLooks with
+// an on() of its own (kamin). It is chosen when the window opens, and when somebody says the theme or the size is another one while it is open (palLookSet).
+// show(), shut() — its nodes come and go, at each opening and closing and when the look changes. cover(on) — the page under the window: after show(), and before shut().
+// paint({ hits, sel, found, kind, q }) — the lines are others, or the chosen one is. hits — the lines (palHits), sel — the number of the chosen one; a look only reads them. kind: dirs (~ or / in the box),
+//   find (words in it), tree. q — the words as they are searched. found — how many files fit them, hits has 40 at most; 0 when it is not find. A line { t: 'note' } is words: hint — about the keys, err — a refusal.
+//   While the folders are on their way (kind is dirs already) hits are the lines from before. An answer that is late may paint a window that is closed.
+const PAL_LOOK = {
+  show() {}, shut() {}, cover() {},
+  row(r, i, sel, kind) {
+    const on = i === sel ? ' on' : '';
+    if (r.t === 'dir') return `<div class="pi${on}" data-i="${i}" style="padding-left:${14 + r.depth * 16}px"><i class="tw">${r.open ? '▾' : '▸'}</i><b class="d">${esc(r.name)}</b></div>`;
+    if (r.t === 'file') return kind === 'tree'
+      ? `<div class="pi${on}${cur && cur.path === r.path ? ' now' : ''}" data-i="${i}" style="padding-left:${14 + r.depth * 16}px"><i class="tw"></i><b>${esc(base(r.path))}</b></div>`
+      : `<div class="pi${on}" data-i="${i}"><b>${esc(base(r.path))}</b><span>${esc(dirOf(r.path))}</span></div>`;
+    if (r.t === 'root') return `<div class="pi${on}" data-i="${i}"><b>открыть папку</b><span>${esc(r.path)}</span></div>`;
+    if (r.t === 'fs') return `<div class="pi${on}" data-i="${i}"><i class="tw">▸</i><b class="d">${esc(r.name)}</b></div>`;
+    return `<div class="pi none${r.err ? ' err' : ''}">${esc(r.text)}</div>`;
+  },
+  paint({ hits, sel, kind }) {
+    $('palList').innerHTML = hits.map((r, i) => this.row(r, i, sel, kind)).join('');
+    const on = $('palList').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  },
+};
+const palLooks = []; let palLook = PAL_LOOK;
+const palLookNow = () => palLooks.find(v => v.on()) || PAL_LOOK;
+function palLookSet() {                                                                     // another look comes into the open window as it is: what was typed, the choice and the focus stay
+  const look = palLookNow(); if ($('pal').hidden || look === palLook) return;
+  palLook.cover(false); palLook.shut(); palLook = look; look.show(); look.cover(true); palPaint();
 }
+const palWords = raw => raw.trim().toLowerCase().replace(/\s+/g, '');
 function palError(msg) { palHits = palHits.filter(r => !r.err); palHits.unshift({ t: 'note', err: true, text: msg }); if (palSel < palHits.length - 1) palSel++; palPaint(); flash(msg, true); }
 function palPaint() {
   palSel = Math.max(0, Math.min(palSel, palHits.length - 1));
-  $('palList').innerHTML = palHits.map(palRow).join('');
-  const on = $('palList').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  const raw = $('palIn').value, q = palWords(raw), kind = palMode === 'dirs' || raw[0] === '~' || raw[0] === '/' ? 'dirs' : q ? 'find' : 'tree';
+  palLook.paint({ hits: palHits, sel: palSel, found: palFound, kind, q });
+}
+const palKey = r => r && r.t !== 'note' ? r.t + ' ' + (r.path || r.dir + r.name) : '';        // a line by what it is; the words are not looked for
+function palSet(hits, keepSel) {                                                            // keepSel: the same file stays chosen in the fresh list; it is gone — the same number
+  const k = keepSel && palKey(palHits[palSel]), i = k ? hits.findIndex(r => palKey(r) === k) : -1; palHits = hits; if (i >= 0) palSel = i; palPaint();
 }
 async function palRender(keepSel) {
-  let raw = $('palIn').value; const q = raw.trim().toLowerCase().replace(/\s+/g, ''), seq = ++palSeq;
-  if (!keepSel) palSel = 0;
+  let raw = $('palIn').value, hits; const q = palWords(raw), seq = ++palSeq;
+  palFound = 0; if (!keepSel) palSel = 0;
   if (palMode === 'dirs' && raw[0] !== '~' && raw[0] !== '/') raw = '~/' + raw;
   if (raw[0] === '~' || raw[0] === '/') {                                                  // picking another folder
     const cut = raw.lastIndexOf('/'), dir = cut < 0 ? '~/' : raw.slice(0, cut + 1), pre = raw.slice(cut + 1).toLowerCase();
     let r = dirCache.get(dir);
-    if (!r) { try { r = await call('dirs', { path: dir }); dirCache.set(dir, r); } catch (e) { if (seq === palSeq) { palHits = [{ t: 'note', text: ERR[e.message] || e.message }]; palPaint(); } return; } }
+    if (!r) { try { r = await call('dirs', { path: dir }); dirCache.set(dir, r); } catch (e) { if (seq === palSeq) palSet([{ t: 'note', text: ERR[e.message] || e.message }], keepSel); return; } }
     if (seq !== palSeq) return;
     const subs = r.dirs.filter(n => n.toLowerCase().includes(pre)).sort((a, b) => (b.toLowerCase().startsWith(pre) - a.toLowerCase().startsWith(pre))).map(name => ({ t: 'fs', name, dir }));
-    palHits = pre ? [...subs, { t: 'root', path: r.path }] : [{ t: 'root', path: r.path }, ...subs];
-    palHits.push({ t: 'note', text: 'Enter — войти или открыть · Tab — дополнить · ← на уровень вверх' });
-    return palPaint();
+    hits = pre ? [...subs, { t: 'root', path: r.path }] : [{ t: 'root', path: r.path }, ...subs];
+    hits.push({ t: 'note', hint: true, text: 'Enter — войти или открыть · Tab — дополнить · ← на уровень вверх' });
+    return palSet(hits, keepSel);
   }
-  if (q) palHits = fileList.map(p => [rank(q, p), p]).filter(x => x[0] >= 0).sort((a, b) => b[0] - a[0]).slice(0, 40).map(x => ({ t: 'file', path: x[1] }));
-  else if (palMode === 'tree') { palHits = treeRows(); if (!keepSel && cur) { const i = palHits.findIndex(r => r.path === cur.path && r.t === 'file'); if (i >= 0) palSel = i; } }
-  else palHits = [...order.map(d => d.path), ...fileList.filter(p => !docs.has(p))].slice(0, 40).map(path => ({ t: 'file', path }));
-  if (!palHits.length) palHits = [{ t: 'note', text: fileList.length ? 'ничего не найдено' : online ? 'в папке нет файлов' : offMsg() }];
-  if (!q && online) palHits.push({ t: 'note', text: '→ ← раскрыть и свернуть · печатайте для поиска · Alt+O — другая папка' });
-  palPaint();
+  if (q) { const all = fileList.map(p => [rank(q, p), p]).filter(x => x[0] >= 0); palFound = all.length; hits = all.sort((a, b) => b[0] - a[0]).slice(0, 40).map(x => ({ t: 'file', path: x[1] })); }
+  else if (palMode === 'tree') { hits = treeRows(); if (!keepSel && cur) { const i = hits.findIndex(r => r.path === cur.path && r.t === 'file'); if (i >= 0) palSel = i; } }
+  else hits = [...order.map(d => d.path), ...fileList.filter(p => !docs.has(p))].slice(0, 40).map(path => ({ t: 'file', path }));
+  if (!hits.length) hits = [{ t: 'note', text: fileList.length ? 'ничего не найдено' : online ? 'в папке нет файлов' : offMsg() }];
+  if (!q && online) hits.push({ t: 'note', hint: true, text: '→ ← раскрыть и свернуть · печатайте для поиска · Alt+O — другая папка' });
+  palSet(hits, keepSel);
 }
 async function chroot(path) {
   stash(); const dirty = order.filter(d => d.dirty).map(d => base(d.path));   // away: saving is not possible, so the text is to be copied first
@@ -84,8 +109,9 @@ function palAct(r, how) {                                                       
 }
 function palette(mode) {
   if (mode && toolStop(mode === 'dirs', true)) return;   // away: the server's folder is not this tab's, only the folder picker is open
-  const el = $('pal'); el.hidden = !mode;
-  if (!mode) { if (cur) ta.focus({ preventScroll: true }); return; }
+  const el = $('pal'), was = !el.hidden;
+  if (!mode) { el.hidden = true; if (was) { palLook.cover(false); palLook.shut(); } if (cur) ta.focus({ preventScroll: true }); return; }   // in this order: a code area still covered may be hidden, and would not take the caret
+  if (!was) { palLook = palLookNow(); el.hidden = false; palLook.show(); palLook.cover(true); }
   palMode = mode; $('palIn').placeholder = mode === 'tree' ? (rootName || 'папка') + ' · файл…' : 'папка…';
   $('palIn').value = mode === 'dirs' ? (myDir.startsWith('~/') ? myDir.slice(0, myDir.lastIndexOf('/') + 1) : '~/') : '';                      // the picker starts next to the folder that is open now
   if (cur) for (let d = dirOf(cur.path); d; d = dirOf(d)) expanded.add(d);
@@ -104,4 +130,4 @@ $('palIn').addEventListener('keydown', e => {
   else if (e.key === 'Escape') { e.preventDefault(); palette(false); }
 });
 $('palList').addEventListener('mousedown', e => { const it = e.target.closest('.pi[data-i]'); if (it) { e.preventDefault(); palSel = +it.dataset.i; palAct(palHits[palSel], 'enter'); $('palIn').focus(); } });
-$('pal').addEventListener('mousedown', e => { if (e.target === $('pal')) palette(false); });
+$('pal').addEventListener('mousedown', e => { if (e.target === $('pal')) { e.preventDefault(); palette(false); } });   // not prevented, the press would take the caret out of the code again
