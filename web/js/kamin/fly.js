@@ -116,10 +116,10 @@ function kmFlyBuild() {
     const rx = 55 + 62 * n++, rs = 44.65 / z; st(b, { '--go': `translate(${km2(rx - X)}px, ${km2(H - 62 - Y)}px) scale(${rs.toFixed(4)})`, '--rk': 1 / rs });
     st(kmNm[k], { '--x': W * .147 + 28 * U, '--y': H * .906 - 9, '--cx': rx, '--cy': H - 62 + 44.65 / 2 + 11 });
   }
-  kmWireBuild(); kmSeBuild(); kmDialFit(); kmFsFit();
+  kmWireBuild(); kmSeBuild(); kmDialFit(); kmFsFit(); kmFan();
   if (!kmEye) { kmEye = new MutationObserver(kmSync); for (const id of ['oc', 'cm', 'rq', 'peek', 'term', 'gitView']) kmEye.observe($(id), { attributes: true, attributeFilter: ['hidden'] }); kmEye.observe(kmHtml, { attributes: true, attributeFilter: ['class'] }); }
   kmSync();
 }
-function kmFlyDrop() { if (!SC().kamin) kmSetDrop(); if (kmEye) kmEye.disconnect(); kmEye = null; kmHtml.classList.remove('km-cor'); kmWireDrop(); kmSeDrop(); }   // kmSync has the last word of a window opened in «камин» and of a size of the window
+function kmFlyDrop() { if (!SC().kamin) kmSetDrop(); kmFanDrop(); if (kmEye) kmEye.disconnect(); kmEye = null; kmHtml.classList.remove('km-cor'); kmWireDrop(); kmSeDrop(); }   // kmSync has the last word of a window opened in «камин» and of a size of the window
 on('branch', () => { if (kmEye) kmSync(); });
 if (W && SC().kamin) kmFlyBuild();                                                          // the page was built before this file came

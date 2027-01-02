@@ -1,0 +1,32 @@
+#kmFan { display: none; }   /* the first rule names the sheet for light.js (ltReal): no light twins. The changed files of «камин», a fan at the left edge (js/kamin/fan.js writes the places); the numbers are those of the mock-up. --q: how far a petal is open */
+html[data-kamin]:not(.edfull) #kmFan { --sp: .4s cubic-bezier(.3,1.25,.5,1); --fi: #e4e6e8; --fm: #8d9297; --fl: #7b8186; display: block; position: absolute; z-index: 4; inset: 0; overflow: hidden; pointer-events: none; user-select: none; -webkit-user-select: none; transition: opacity .3s, visibility 0s; -webkit-font-smoothing: antialiased; }
+html[data-kamin="light"]:not(.edfull) #kmFan { --fi: #1d2022; --fm: #74797d; --fl: #888d91; }
+@supports (transition-timing-function: linear(0, 1)) { html[data-kamin]:not(.edfull) #kmFan { --sp: .75s linear(0, 0.046, 0.155, 0.295, 0.441, 0.579, 0.7, 0.801, 0.88, 0.939, 0.981, 1.008, 1.025, 1.033, 1.035, 1.033, 1.029, 1.024, 1.019, 1.015, 1.01, 1.007, 1.004, 1.002, 1.001, 1); } }
+html[data-kamin] #kmFan.none { visibility: hidden; } html[data-kamin] #kmFan.none * { pointer-events: none; }
+#kmFan svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; transform-origin: 0 0; } #kmFan .df { width: 0; height: 0; }
+#kmFnZ { position: absolute; left: 0; height: 318px; pointer-events: auto; }
+#kmFnD, #kmFnI { position: absolute; border-radius: 50%; }
+#kmFnN { position: absolute; left: 12px; transform: translateX(-50%); font: 300 17px/20px "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; color: var(--fi); }
+/* a node: turned round the middle of the disc; in it the petal along the radius and the name, turned back by .4 of the angle */
+#kmFan .kf { --q: .17; position: absolute; left: -5px; top: min(186px, 20.7vh); width: 0; height: 0; }
+#kmFan .kf.cur { --q: .34; } #kmFan .kf:hover { --q: .36; }
+#kmFan.go .kf { will-change: transform, opacity; }
+#kmFan .hit { fill: transparent; pointer-events: all; cursor: pointer; }
+#kmFan .out { fill: var(--sh); transform: rotate(calc(-1 * var(--a))) translate(calc(-70px * var(--q)), calc(52px * var(--q))) rotate(var(--a)); opacity: calc(min(1, 5 * var(--q)) * var(--sa)); }
+#kmFan .in { fill: var(--ed); transform: rotate(calc(-1 * var(--a))) translate(calc(-26px * var(--q)), calc(42px * var(--q))) rotate(var(--a)) scaleY(calc(1 - .82 * var(--q))); opacity: .22; }
+#kmFan .fl { stroke: #fff; transform: scaleY(calc(1 - var(--q))); }
+#kmFan :is(.out, .in, .fl) { transition: transform var(--sp), opacity var(--sp); }
+#kmFan .fv { position: absolute; left: 0; top: -13px; display: flex; align-items: baseline; gap: 8px; box-sizing: border-box; margin: 0; padding: 3px 0; border: 0; background: none; outline: none; font: 400 13.5px/20px "Avenir Next", Manrope, system-ui, sans-serif; letter-spacing: 0; text-transform: none; white-space: nowrap; color: var(--fm); cursor: pointer; pointer-events: auto; transform-origin: 0 50%; transition: color .2s, opacity .3s .3s; }
+#kmFan .fv b { display: flex; min-width: 0; font-weight: 400; } #kmFan .fv i { flex: none; font-style: normal; white-space: pre; } #kmFan .fv i:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#kmFan .fv :is(u, s, em) { flex: none; font-size: 11px; font-style: normal; font-weight: 400; text-decoration: none; color: var(--fl); } #kmFan .fv em { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } #kmFan .fv em:empty, #kmFan .kf:not(.new) u { display: none; }
+#kmFan .fv s { width: 0; opacity: 0; transition: opacity .2s; font-variant-numeric: tabular-nums; } #kmFan :is(.cur .fv, .fv:hover) s { width: auto; opacity: 1; }
+#kmFan :is(.cur .fv, .fv:hover) { color: var(--fi); } #kmFan .cur .fv b { font-weight: 600; }
+#kmFan .del :is(.fv, .hit) { cursor: default; } #kmFan .del .fv i { text-decoration: line-through .7px; }
+#kmFan .far * { pointer-events: none; }
+/* something else stands at the left, or the requests lie over it: the names go at once, the rest in .3 s; back, the names come after the butterfly has left the corner */
+html[data-kamin]:is(.km-cor, .side-open, .side-pin) #kmFan, html[data-kamin] #kmFly.off ~ #kmFan { opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
+html[data-kamin]:is(.km-cor, .side-open, .side-pin) #kmFan *, html[data-kamin] #kmFly.off ~ #kmFan * { pointer-events: none; }
+html[data-kamin]:is(.km-cor, .side-open, .side-pin) #kmFan .fv, html[data-kamin] #kmFly.off ~ #kmFan .fv { opacity: 0; transition: none; }
+@media (min-width: 861px) { html[data-kamin]:not(.edfull) .hero.km-fan .nav { visibility: hidden; } }   /* the names of the files lie there, in the mock-up nothing else does; the folder is chosen by Alt+O */
+@media (max-width: 860px) { html[data-kamin]:not(.edfull) #kmFan { display: none; } }
+@media (prefers-reduced-motion: reduce) { html[data-kamin] #kmFan, #kmFan * { transition: none !important; } }

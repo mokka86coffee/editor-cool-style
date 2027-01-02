@@ -108,6 +108,7 @@ function rdLow(x0, x1) { return rdItems().reduce((y, r) => r.left < x1 && r.righ
 function rdPaint() {
   rdColors();                                                                      // before the way out below: the ring takes them with no changed files too
   const L = rd.lay; rdBox.hidden = !L; if (L) rdPathPaint();
+  if (SC().kamin) { rdList.hidden = true; if (typeof kmEye !== 'undefined' && kmEye) kmFan(); return; }   // «камин» shows them as a fan (kamin/fan.js); before its layer is built kmFlyBuild does it
   const all = L ? L.files.length : 0; rdList.hidden = !all;
   if (!all) { rd.top = 0; rdHover(-1); return; }
   while (rdRows.children.length < Math.min(RD_ROWS, all)) rdRows.insertAdjacentHTML('beforeend', '<div class="rd-row"><i></i><span class="rd-n"></span><span class="rd-w"></span></div>');
@@ -122,7 +123,6 @@ function rdPut(k, x, y, wide, lat) { const s = rdRows.children[k].style; s.left 
 function rdFrame(x, y, w, h, size, st) { Object.assign(rdList.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }); rdList.style.setProperty('--sz', size + 'px'); rdList.style.setProperty('--st', st + 'px'); }
 // to the left of the object, its middle at the middle of the object, over the code field: the height of the code changes nothing here (D489). It moves up only off the bottom row
 function rdPlace(L, all) {
-  if (SC().kamin) return rdPlaceKm(L, all);
   const y0 = 8, bare = SC().bare, edge = bx + RAD * (bare ? bare[0] : -1), xr = edge - (bare ? 24 : 60), xl = W * .19 + 10;   // to the right the ring with the folder name round it, or an object wider than it (bare, scenes.js)
   const half = Math.min(rdWide(L) * 6.3 + 13, (xr - xl) / 2), x0 = xr - 2 * half;
   // a low item at the left (the coins) does not end the column: the rows beside it move right and get narrower, RD_LEAST at least
@@ -141,13 +141,6 @@ function rdPlace(L, all) {
   rdFrame(x0, top, end - x0 + 18, n * st, Math.min(12.6, st * .74), st);
   Object.assign(L, { n, st, h: n * st });
 }
-// «камин», till its own list of the changed files: at the upper left, over the butterfly (kamin/fly.js) and its name, no further than the big sheet
-function rdPlaceKm(L, all) {
-  const x0 = 34, y0 = 100, half = Math.min(rdWide(L) * 6.3 + 13, (W * .254 - 36 - x0) / 2), free = Math.min(345, H * .59 - 106 * Math.min(H / 900, W / 1300) - 40) - y0;
-  const n = Math.max(1, Math.min(11, all, Math.floor(free / RD_TIGHT))), st = Math.min(RD_STEP, free / n);
-  for (let k = 0; k < n; k++) rdPut(k, half, (k + .5) * st, half * 2, (k - (n - 1) / 2) * st / RAD);
-  rdFrame(x0, y0, half * 2 + 18, n * st, Math.min(12.6, st * .74), st); Object.assign(L, { n, st, h: n * st });
-}
 // the names seen now go into the rows
 function rdFill() {
   const L = rd.lay, { n, h } = L, all = L.files.length; rd.top = Math.max(0, Math.min(rd.top, all - n));
@@ -162,7 +155,7 @@ function rdFill() {
   }
   rdCur(); if (rd.at >= 0) rdHover(rd.at < n ? rd.at : -1);                              // other files under a still pointer
 }
-function rdCur() { if (rd.lay) for (const g of rdRows.children) g.classList.toggle('cur', !!cur && !!g.rdF && g.rdF.path === cur.path); }   // the open file is brighter (paintTag, editor/captions.js)
+function rdCur() { if (SC().kamin) return typeof kmEye !== 'undefined' && kmEye && kmFanCur(); if (rd.lay) for (const g of rdRows.children) g.classList.toggle('cur', !!cur && !!g.rdF && g.rdF.path === cur.path); }   // the open file is brighter (paintTag, editor/captions.js)
 function rdTo(top) { const L = rd.lay; top = Math.max(0, Math.min(Math.round(top), L.files.length - L.n)); if (top !== rd.top) { rd.top = top; rdFill(); } }
 
 // ---- the quiet line under the beacon (not a git folder, no changes) ----
@@ -170,13 +163,15 @@ function rdPathPaint() { rdPathEl.textContent = rd.msg; rdPathEl.hidden = !rd.ms
 
 // ---- hover, click, scroll ----
 function rdHover(at) {                                                              // the caption by the beacon tells of the file under the pointer (tagText, editor/captions.js)
-  const f = at < 0 ? null : rdRows.children[at].rdF; rd.at = at; if (f === rd.hov) return; rd.hov = f; tagText();
+  rd.at = at; rdHovF(at < 0 ? null : rdRows.children[at].rdF);
 }
+function rdHovF(f) { if (f !== rd.hov) { rd.hov = f; tagText(); } }                    // also from the fan of «камин»
 function rdShow(path) { for (let d = path; d; d = dirOf(d)) expanded.add(d); }       // the folder becomes the open branch of the palette's tree (Cmd/Ctrl+P), as a walk down to it does
 function rdPick(f) {                                                                // a file opens in the code; its folder is the palette's, without opening the palette
   if (f.st === 'D') { flash('удалён · Alt+G'); return; }
   rdHover(-1); rdShow(dirOf(f.path)); openFile(f.path);                              // the hover is over: with the mouse left on the row the caption tells of the open file, saved or not
 }
+function rdWheelCode(e) { const u = e.deltaMode === 1 ? LH : 1; edBody.scrollTop += e.deltaY * u; edBody.scrollLeft += e.deltaX * u; }
 const rdRow = e => { const g = e.target.closest('.rd-row'); return g ? [...rdRows.children].indexOf(g) : -1; };
 rdList.addEventListener('mouseover', e => { if (rd.put !== e.clientX + ',' + e.clientY) { rd.put = ''; rdHover(rdRow(e)); } });   // put: where a click opened a file; a window closed over a mouse left there is no hover
 rdList.addEventListener('mouseleave', () => rdHover(-1));
@@ -184,7 +179,7 @@ rdList.addEventListener('mousedown', e => e.preventDefault());                  
 rdList.addEventListener('click', e => { const k = rdRow(e); if (k < 0) return; rd.put = e.clientX + ',' + e.clientY; rdPick(rdRows.children[k].rdF); });
 rdList.addEventListener('wheel', e => {
   const L = rd.lay; if (e.ctrlKey || !L) return; e.preventDefault();
-  if (L.files.length <= L.n) { const u = e.deltaMode === 1 ? LH : 1; edBody.scrollTop += e.deltaY * u; edBody.scrollLeft += e.deltaX * u; return; }   // nothing to scroll here: the wheel is the code's
+  if (L.files.length <= L.n) return rdWheelCode(e);   // nothing to scroll here: the wheel is the code's
   rd.acc += e.deltaY * (e.deltaMode ? L.st : 1); const k = Math.trunc(rd.acc / L.st); if (k) { rd.acc -= k * L.st; rdTo(rd.top + k); }
 }, { passive: false });
 rdThumb.addEventListener('pointerdown', e => { if (e.button) return; rdThumb.setPointerCapture(e.pointerId); rd.drag = [e.clientY, rd.top]; rdThumb.classList.add('on'); });
@@ -197,4 +192,4 @@ new MutationObserver(() => {
   rd.th = themeI; rd.eh = edHi; if (rd.lay) ringName(); if (th) { rdPaint(); if (rd.hov) tagText(); }
 }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
 // the bottom row gets its items later (the weather, the coins): the column stands off them
-new ResizeObserver(() => { const L = rd.lay; if (L && L.files.length && JSON.stringify(rdItems()) !== rd.items) rdPaint(); }).observe($('strip'));
+new ResizeObserver(() => { const L = rd.lay; if (!SC().kamin && L && L.files.length && JSON.stringify(rdItems()) !== rd.items) rdPaint(); }).observe($('strip'));

@@ -82,8 +82,8 @@ with browser() as br:
     # ---- what stood round the ring ----
     ev(pg, 'termToggle(false)'); pg.mouse.move(700, 450); time.sleep(.4)
     r = ev(pg, "[$('tag'), document.querySelector('#kmGa [data-k=coin]'), $('strip')].map(e => e.getBoundingClientRect()).map(r => [r.left, r.top, r.right, r.bottom].map(Math.round))"); check('the state is in the lower right corner, the gauge of the coins over it, the row begins at the edge of the code', r[0][0] > 900 and r[0][1] > 860 and near([r[1][0], r[1][2]], [1205, 1276], 2) and abs(r[2][0] - 512.6) < 2, r)
-    r = ev(pg, "(r => [r.left, r.top, r.bottom])($('rdList').getBoundingClientRect())"); check('the changed files at the upper left', r[0] == 34 and r[1] == 100 and r[2] <= 346, r)
-    x = ev(pg, "(r => [r.x + 20, r.y + r.height / 2])(document.querySelector('.rd-row').getBoundingClientRect())"); pg.mouse.click(*x); check('a click on one opens it', waits(pg, "cur && cur.path === 'c.ts'", 'the file', 5))
+    r = ev(pg, "[$('rdList').hidden, KN.list.length, ...(r => [r.left, r.top, r.bottom])(document.querySelector('#kmFan .fv').getBoundingClientRect())]"); check('the changed files at the upper left: the fan, not the column', r[0] and r[1] > 0 and r[2] < 200 and r[3] > 0 and r[4] < 346, r)
+    x = ev(pg, "(r => [r.x + 20, r.y + r.height / 2])(document.querySelector('#kmFan .fv').getBoundingClientRect())"); pg.mouse.click(*x); check('a click on one opens it', waits(pg, "cur && cur.path === 'c.ts'", 'the file', 5))
     ev(pg, 'setEdH(2)'); time.sleep(.4); check('the code over the whole window: no butterfly', ev(pg, "getComputedStyle($('kmFly')).visibility") == 'hidden'); ev(pg, 'setEdH(0)')
 
     # ---- a window on the place of the butterfly: the corner and the row, over the windows ----
