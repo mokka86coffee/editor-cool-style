@@ -28,3 +28,8 @@ html[data-kamin="dark"] #kmDial { --dink: #e4e6e8; --dmid: #8d9297; --dlow: #7b8
 #kmTh stop { stop-color: var(--do1); } #kmTh stop:first-child { stop-opacity: .12; } #kmTh stop:last-child { stop-color: var(--do2); }
 @media (prefers-reduced-motion: reduce) { #kmDial, #kmDial * { animation: none; transition: none; } }
 html[data-kamin].km-cor.rp-show #kmRib { visibility: hidden; }   /* the edge of light along the rim is away while the dial is there */
+/* ---------- the code outside the lines asked for goes pale (js/kamin/dim.js): a mask on the painted code. --kda, --kdb: the edges, in the file; --kdt: the top of the painted block; --kdx: windows for the strokes of the errors. The dimming and the frame of «подсветка» are off meanwhile: else it would be pale twice ---------- */
+html[data-kamin] .ed-in.km-dim #hl { --kdp: rgba(0,0,0,var(--kdw)); -webkit-mask: linear-gradient(var(--kdp) calc(var(--kda) - var(--kdt) - 26px), #000 calc(var(--kda) - var(--kdt)), #000 calc(var(--kdb) - var(--kdt)), var(--kdp) calc(var(--kdb) - var(--kdt) + 26px)) no-repeat, var(--kdx); mask: linear-gradient(var(--kdp) calc(var(--kda) - var(--kdt) - 26px), #000 calc(var(--kda) - var(--kdt)), #000 calc(var(--kdb) - var(--kdt)), var(--kdp) calc(var(--kdb) - var(--kdt) + 26px)) no-repeat, var(--kdx); }
+html[data-kamin] .ed-in.km-dim.km-go #hl { transition: --kda .45s, --kdb .45s; }
+html[data-kamin] .ed-in.km-dim #hl :is(.l.dm > span, .l.dm > .fold-h > span) { opacity: 1; } html[data-kamin] .ed-in.km-dim #rlBox { display: none; }
+html[data-kamin] #stick.km-lo .sl > * { opacity: .42; }

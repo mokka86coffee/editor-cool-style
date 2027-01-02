@@ -5,7 +5,8 @@
 // transform of the holder; only the rows on the screen and 4 more at each end are in the document (KM_D.rows). A name too long for its radius ends in «…» (kmRimRoom): the wings and the buttons are never covered.
 // The thread (#kmThread) goes from the lens to the line of the function: after each draw(), by numbers alone, and nothing is written when its ends are the same. To another lens it flows in frames of its own, which stop.
 // kmGlide: the smooth way of the code to a line. At rest no frame and no timer. Loaded after rail-link.js and rim.js ----
-const KM_D = { Y: 172, LOW: 150, STEP: 42, MIN: 18, EDGE: 4, AT: .26, step: 0, da: 0, t0: 0, t1: 0, turn: 0, max: 0, long: false, rows: new Map(), x1: 0, held: false };   // step: px between the rows; da: the angle between the rows of a long list; t0, t1: the radii of its first and last place; turn: how far it is turned, max: how far it can be; rows: those in the document, by number; x1: the left edge of the code
+// The left edge of the code (x1) is counted without the transforms: the sheet may still be on its way back from the tree of files (tree.css).
+const KM_D = { Y: 172, LOW: 150, STEP: 42, MIN: 18, EDGE: 4, AT: .26, PALE: .42, step: 0, da: 0, t0: 0, t1: 0, turn: 0, max: 0, long: false, rows: new Map(), x1: 0, held: false };   // step: px between the rows; da: the angle between the rows of a long list; t0, t1: the radii of its first and last place; turn: how far it is turned, max: how far it can be; rows: those in the document, by number; x1: the left edge of the code
 const kmDial = document.createElement('div'); kmDial.id = 'kmDial'; kmDial.hidden = true; kmDial.setAttribute('role', 'navigation'); kmDial.setAttribute('aria-label', 'Функции файла');
 kmDial.innerHTML = '<div id="kmDialW"><div id="kmDialH"></div></div><svg id="kmThread" aria-hidden="true"><defs><linearGradient id="kmTh" gradientUnits="userSpaceOnUse" y1="0" y2="0"><stop/><stop offset=".22"/><stop offset="1"/></linearGradient></defs>' + '<path/>'.repeat(6) + '<path class="tip"/></svg>';
 $('rpGlow').after(kmDial);
@@ -22,7 +23,7 @@ function kmDialBuild() {                                                        
     const e = (KM_D.MIN / 2 + 26) / R, m = 26 / R, a = 1.5 * Math.PI + KM_D.t1 - e, b = 1.5 * Math.PI + KM_D.t0 + e, p = t => kmRimP(t, cx * 2).map(v => v.toFixed(1) + 'px').join(' ');
     kmDialW.style.setProperty('--wedge', `conic-gradient(from 0rad at ${cx}px ${cy}px, transparent ${a}rad, #000 ${a + m}rad, #000 ${b - m}rad, transparent ${b}rad)`); cut = `polygon(${cx}px ${cy}px, ${p(KM_D.t0 + e)}, ${p(KM_D.t1 - e)})`;
   }
-  kmDialW.classList.toggle('long', KM_D.long); kmDialW.style.clipPath = cut; KM_D.x1 = hl.getBoundingClientRect().left + edBody.scrollLeft + 16; kmDialTurn(KM_D.turn);
+  kmDialW.classList.toggle('long', KM_D.long); kmDialW.style.clipPath = cut; KM_D.x1 = 16; for (let e = hl; e; e = e.offsetParent) KM_D.x1 += e.offsetLeft; kmDialTurn(KM_D.turn);
 }
 function kmDialRow(i) {
   const o = RP.list[i], b = document.createElement('button'), t = kmDialT(i), R = kmRim()[2]; b.type = 'button'; b.tabIndex = -1; b.dataset.i = i; b.className = 'd' + Math.min(2, o.d) + (i === RP.cur ? ' cur' : ''); b.title = o.name;
@@ -42,7 +43,11 @@ function kmDialNums() { RP.list = RAIL.list; for (const [i, b] of KM_D.rows) { c
 function kmDialMark() {                                                                       // another current one: two classes; out of sight, the dial turns to it
   const c = RP.cur, was = kmDialH.querySelector('.cur'); if (was) was.classList.remove('cur');
   if (KM_D.long && c >= 0) { const a = c * KM_D.da, far = a - (KM_D.t0 - KM_D.t1); if (KM_D.turn > a) kmDialTurn(a); else if (KM_D.turn < far) kmDialTurn(far); }
-  const b = KM_D.rows.get(c); if (b) b.classList.add('cur');
+  const b = KM_D.rows.get(c); if (b) b.classList.add('cur'); kmDialDim();
+}
+function kmDialDim() {                                                                        // the code outside the current function goes pale; the edges go there only to another function of the same file (or when the dial opens)
+  const o = RP.shown && rpView === KM_DIAL && RP.list && RP.list[RP.cur]; if (!o) return; const was = KM_D.dim, now = KM_D.dim = [RP.doc, RP.cur];
+  if (was && was[0] === now[0] && was[1] === now[1]) { const d = kmDm.at; if (!d || d[0] !== o.a || d[1] !== o.b) kmDim(o.a, o.b, KM_D.PALE); } else kmDim(o.a, o.b, KM_D.PALE, !was || was[0] === now[0]);
 }
 function kmDialWheel(e) {                                                                     // over a long list: on a row or beside it, left of the rim; what lies over it keeps its own wheel
   if (e.ctrlKey || e.metaKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
@@ -51,7 +56,7 @@ function kmDialWheel(e) {                                                       
   e.preventDefault(); e.stopPropagation(); kmDialTurn(KM_D.turn + e.deltaY * (e.deltaMode === 1 ? KM_D.MIN : 1) / R); kmThRun(true);
 }
 function kmDialHold() { const on = RP.shown && KM_D.long; if (on === KM_D.held) return; KM_D.held = on; (on ? addEventListener : removeEventListener)('wheel', kmDialWheel, { capture: true, passive: false }); }
-function kmDialDown() { kmDial.hidden = true; kmDialH.textContent = ''; KM_D.rows.clear(); RP.list = null; RP.key = ''; cancelAnimationFrame(kmTh.raf); kmTh.raf = 0; kmTh.on = false; }   // at once, as in the mock-up
+function kmDialDown() { kmDial.hidden = true; kmDialH.textContent = ''; KM_D.rows.clear(); RP.list = null; RP.key = ''; cancelAnimationFrame(kmTh.raf); kmTh.raf = 0; kmTh.on = false; KM_D.dim = null; kmDim(null); }   // at once, as in the mock-up
 const KM_DIAL = {
   on: () => kmOn(), build: kmDialBuild, nums: kmDialNums, mark: kmDialMark, hold: kmDialHold, down: kmDialDown, free: kmDialDown, place() {}, size() {}, other: () => false, moved: () => false,   // another size: kmDialFit
   up() { kmDial.hidden = false; }, top() { kmDialTurn(0); },
@@ -88,7 +93,7 @@ function kmThPaint(o) {
   kmThL[6].setAttribute('d', `M${n(X - 7)} ${y1}Q${n(X + 1)} ${n(y1 - 6)} ${n(X + 9)} ${y1}Q${n(X + 1)} ${n(y1 + 6)} ${n(X - 7)} ${y1}Z`);
   kmThG.setAttribute('x1', n(x - 4)); kmThG.setAttribute('x2', n(X + 16)); kmThread.style.opacity = dim ? .35 : '';
 }
-drawAfter.push(() => kmThRun());
+drawAfter.push(() => { kmDialDim(); kmThRun(); });
 
 // ---- the smooth way of the code: the line ln (from 0) comes to the part `at` of the height of the field, the caret is in it at once (one can type). .42 s, one loop of frames; the wheel, a key, the mouse or another scroll breaks it ----
 const kmGl = { raf: 0, from: 0, to: 0, t: 0, y: 0, MS: 420 };
