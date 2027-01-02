@@ -14,6 +14,3 @@ html[data-kamin] #kmGa text { text-anchor: middle; font-family: "Avenir Next", M
 html[data-kamin] #kmGa .big { font-weight: 300; fill: var(--gink); } html[data-kamin] #kmGa .sm { font-weight: 400; fill: var(--gmid); }
 /* of the row there are left the tasks and the reminder of a meeting, while it reminds (strip.js meetRemind, meetTick) */
 html.km-ga[data-kamin] #strip :is(#coins, #wxBtn, #meetBtn:not(.ping, .beacon, .soon, .now)) { display: none; }
-/* the window of the weather and of the coins: 21 px left of the gauges; that of the meetings and of the tasks is in the middle, as ever */
-html.km-ga[data-kamin] #wPop:is([data-m="wx"], [data-m="coin"]) { left: auto; right: calc(221px + min(38.5px, 3.889vh)); bottom: 62px; }
-html.km-ga[data-kamin] #wPop[data-m="wx"] { top: 70vh; bottom: auto; transform: translateY(-50%); }

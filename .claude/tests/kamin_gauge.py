@@ -72,13 +72,14 @@ with browser() as br:
         net['up'] = False; ev(pg, WX); ev(pg, COINS); check('no network', E('wx') == (['—', 'нет связи'], []) and E('coin') == (['—', 'BTC'], []), [E('wx'), E('coin')]); net['up'] = True; net.update(pct=1.8, h=[1, 2, 3, 4, 5, 6, 7, 8, 9]); ev(pg, WX); ev(pg, COINS)
 
         # the click
-        for k, word in (('wx', 'погода'), ('coin', 'монеты'), ('meet', 'встречи')):
-            b = ev(pg, f"(r => [r.x + r.width / 2, r.y + r.height / 2])({G_(k)}.getBoundingClientRect())"); pg.mouse.click(*b); w = ev(pg, "[$('wPop').hidden, $('wPop').dataset.m, $('wPop').querySelector('h3 span').textContent]"); check(f'a click opens its window: {word}', w == [False, k, word], w)
-            r = ev(pg, "(r => [r.x, r.right, r.y, r.bottom])($('wPop').getBoundingClientRect())"); check('it is in the window' + ('' if k == 'meet' else ', 21 px left of the gauges'), r[2] > 0 and r[3] < 900 and (k == 'meet' or abs(r[1] - (1440 - 200 - 35 - 21)) < 1), r)
+        for k, word, hint in (('wx', 'погода', 'другой город'), ('coin', 'монеты', 'ETH'), ('meet', 'встречи', '15:30 название')):
+            b = ev(pg, f"(r => [r.x + r.width / 2, r.y + r.height / 2])({G_(k)}.getBoundingClientRect())"); pg.mouse.click(*b); w = ev(pg, "[$('wPop').hidden, $('wPop').dataset.m, $('wPop').querySelector('input').placeholder]"); check(f'a click opens its window: {word}', w == [False, k, hint], w)
+            ev(pg, "Promise.all(wp.getAnimations().map(a => a.finished)).then(() => 1)")          # it has come to its place
+            r = ev(pg, "(r => [r.x, r.right, r.y, r.bottom])($('wPop').getBoundingClientRect())"); check('it is in the window, 21 px left of the gauges (its look: kamin_pop.py)', r[2] > 0 and r[3] < 900 and abs(r[1] - (1440 - 200 - 35 - 21)) < 1, r)
             pg.mouse.click(*b); check('once more: closed', ev(pg, "$('wPop').hidden"))
         q = ev(pg, "(r => [r.x + 6, r.y + 6])(document.querySelector('#kmGa [data-k=wx]').getBoundingClientRect())"); check('the corner of the box is not the disc', not pg.evaluate("q => !!document.elementFromPoint(...q).closest('#kmGa')", q)); check('only «монеты» in a tooltip', ev(pg, "[...document.querySelectorAll('#kmGa [title]')].map(e => e.title)") == ['монеты'])
         ev(pg, "(ps.loaded = true, ps.at = new Map([['BTC', { t: 'BTC', in: 32000, sum: 100 }], ['ETH', { t: 'ETH', in: 128000, sum: 400 }]]), wp.dataset.m = 'coin', wp.hidden = false, wPaint())")
-        t = ev(pg, "[...wp.querySelectorAll('.row')].map(r => r.innerText.replace(/\\s+/g, ' ').trim())"); check('the window of the coins: the gain and the total', t == ['BTC 64 000 $ +1,8% · +100 $ ×', 'ETH 64 000 $ +1,8% · −200 $ ×', 'ИТОГО −100 $'], t)
+        t = ev(pg, "[...wp.querySelectorAll('.kwr, .kwt')].map(r => r.innerText.replace(/\\s+/g, ' ').trim())"); check('the window of the coins: the gain and the total', t == ['BTC 64 000 вход 32 000, +100,0% +1,8% +100 $ ×', 'ETH 64 000 вход 128 000, −50,0% +1,8% −200 $ ×', 'ИТОГО −100 $'], t)
         ev(pg, "(wClose(), ps.at = new Map(), posShow())")
 
         # the row

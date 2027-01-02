@@ -28,11 +28,21 @@ async function quote(t) {
     try {
       const r = await fetch(SRC[i][1](t), netOpt()); if (!r.ok) continue;
       const o = SRC[i][2](await r.json()); if (!(o.v > 0 && isFinite(o.v))) continue;
-      const q = { v: o.v, pct: isFinite(o.pct) ? o.pct : null, i, src: SRC[i][0], at: Date.now(), line: q0 && q0.i === i ? q0.line : null };
+      const q = { v: o.v, pct: isFinite(o.pct) ? o.pct : null, i, src: SRC[i][0], at: Date.now(), line: q0 && q0.i === i ? q0.line : null, lineAt: q0 && q0.i === i ? q0.lineAt : 0 };
       return q;
     } catch (e) {}
   }
   return null;
+}
+// the last 24 hours of the coins, for their lines in the window of «камин» (kamin/pop.js): asked only from there, of the exchange that gave the rate and of no other, once an hour, after a refusal not before five minutes.
+// fresh: only the coins not asked about yet (a rate has come, a coin is added). Kept with the rate (quote): line, null if there is none; lineAt, the time it was asked
+function coinLines(fresh) {
+  for (const t of coins) {
+    const q = quotes.get(t); if (!q || q.bad || (fresh ? q.lineAt : Date.now() - (q.lineAt || 0) < (q.line ? 60 * 60e3 : COIN_EVERY))) continue;
+    const i = q.i; q.lineAt = Date.now();
+    fetch(SRC[i][3](t), netOpt()).then(r => { if (!r.ok) throw 0; return r.json(); }).then(j => SRC[i][4](j).filter(v => v > 0 && isFinite(v))).catch(() => [])
+      .then(l => { const n = quotes.get(t); if (!n || n.i !== i) return; n.line = l.length > 1 ? l : null; if (!wp.hidden) coinRows(); });
+  }
 }
 function fmtPrice(v) { const dec = v >= 1000 ? 0 : v >= 1 ? 2 : v >= 0.01 ? 4 : 6, p = v.toFixed(dec).split('.'); return p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (p[1] ? ',' + p[1] : ''); }
 const fmtPct = p => (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p).toFixed(1).replace('.', ',') + '%';
@@ -256,18 +266,10 @@ const posRead = s => {
   else if (POS_EITHER.test(s)) return NaN; else s = s.replace(',', '.');
   return !s ? undefined : /^(\d+\.?\d*|\.\d+)$/.test(s) && +s > 0 && +s < 1e15 ? +s : NaN;
 };
-function coinRows() {
-  if (wp.dataset.m !== 'coin') return; const km = !!SC().kamin;                              // «камин» has no row with the gain: it is here, by a click, in place of the source
-  for (const el of wp.querySelectorAll('[data-coin-row]')) {
-    const q = quotes.get(el.dataset.coinRow), g = km && gainOf(posCalc(el.dataset.coinRow));
-    el.querySelector('.t').textContent = !q ? 'нет цены' : q.bad ? 'не работает' : fmtPrice(q.v) + ' $'; el.querySelector('.st').textContent = !q || q.bad ? '' : km ? [q.pct == null ? '' : fmtPct(q.pct), g && `${g[1]}${g[2]} $`].filter(Boolean).join(' · ') : q.src;
-  }
-  let tot = wp.querySelector('.tot'); if (!km || !posTurn()) { if (tot) tot.remove(); } else {
-    if (!tot) { tot = document.createElement('div'); tot.className = 'row tot'; tot.innerHTML = `<span class="k">${TOTAL}</span><span class="t"></span>`; wp.querySelector('.msg').before(tot); }
-    const p = posTotal(), g = gainOf(p); tot.lastChild.textContent = g ? `${g[1]}${g[2]} $` : 'нет цены: ' + p.no.join(', ');
-  }
-  const msg = wMsg || (ps.err ? 'не сохранено' : ''), m = wp.querySelector('.msg'); m.textContent = msg; m.classList.toggle('dim', msg[0] === '·' || !wMsg);
-}
+function coinRows() { if (wp.dataset.m === 'coin') { wLook().rows(); wSayPut(); } }
+// the line under the field, in every look of the window: [what it says, is it pale]
+function wSay() { const m = wp.dataset.m, t = wMsg || ((m === 'coin' ? ps.err : m === 'meet' && mt.err) ? 'не сохранено' : ''); return [t, t[0] === '·' || !wMsg]; }
+function wSayPut() { const [t, dim] = wSay(), e = wp.querySelector('.msg'); e.textContent = t; e.classList.toggle('dim', dim); }
 // the position of one coin: a window of its own in the middle, over the list, opened by a click on the coin there. Saved only by the button or Cmd/Ctrl+Enter;
 // Esc and a click past it drop what was typed. Not opened until the file has answered: empty fields saved over an unseen position would erase it
 const wPos = $('wPos');
@@ -303,26 +305,44 @@ function posKey(e) {
     const l = [...wPos.querySelectorAll('input, button')], k = l.indexOf(document.activeElement); e.preventDefault(); l[(k < 0 ? 0 : k + (e.shiftKey ? l.length - 1 : 1)) % l.length].focus();
   }
 }
-function wPaint(keep) {
-  if (wp.dataset.m === 'task') return tkPaint();   // tasks paint themselves (scene/tasks.js)
-  const inp = wp.querySelector('input'), val = keep && inp ? inp.value : '', foc = keep && document.activeElement === inp;
-  if (wp.dataset.m === 'wx') {
-    const n = wxNow, k = n ? WXT(n.code) : null;
-    wp.innerHTML = `<h3><span>погода</span><span>${wx ? esc(wx.name || 'здесь') : ''}</span></h3><form><input type="text" maxlength="60" spellcheck="false" autocomplete="off" placeholder="другой город" aria-label="Город"><button type="submit">найти</button></form>`
+// the looks of this window for the weather, the coins and the meetings: the first of wLooks that is on, else W_LOOK. A look gives the markup alone: wx(), coin(), meet(the list of today) and rows(), which puts the
+// numbers of the coins into the markup that is there; hold: the caret is kept in the field by every painting (else only by one that keeps what is typed). All the rest is one for all of them and finds its way by these: one form with one input, .msg (wSay), [data-coin-row], button[data-x] (a coin),
+// button[data-i] (a meeting, its number in meets), button[data-at] (a time), #wxGeo. The tasks paint themselves and have one look (scene/tasks.js)
+const wLooks = [], wLook = () => wLooks.find(l => l.on()) || W_LOOK;
+const W_LOOK = {
+  wx() {
+    const [say, dim] = wSay(), n = wxNow, k = n ? WXT(n.code) : null;
+    return `<h3><span>погода</span><span>${wx ? esc(wx.name || 'здесь') : ''}</span></h3><form><input type="text" maxlength="60" spellcheck="false" autocomplete="off" placeholder="другой город" aria-label="Город"><button type="submit">найти</button></form>`
       + (n ? `<div class="row"><span class="k">${wxT(n.t)}</span><span class="t">${k[0]}</span><span class="st">ощущается ${wxT(n.feel)}</span></div><div class="row"><span class="k">ветер</span><span class="t">${Math.round(n.wind)} м/с</span><span class="st">Open-Meteo · ${new Date(n.at).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' })}</span></div>` : '')
-      + `<button type="button" class="geo" id="wxGeo">${wx && wx.auto ? 'обновить по геопозиции' : 'определить по геопозиции'}</button><div class="msg${wMsg[0] === '·' ? ' dim' : ''}">${esc(wMsg)}</div>`;
-  } else if (wp.dataset.m === 'coin') {
-    wp.innerHTML = `<h3><span>монеты</span><span>обновление раз в 5 минут</span></h3><form><input type="text" maxlength="10" spellcheck="false" autocomplete="off" placeholder="тикер, например ETH" aria-label="Тикер"><button type="submit">добавить</button></form>`
+      + `<button type="button" class="geo" id="wxGeo">${wx && wx.auto ? 'обновить по геопозиции' : 'определить по геопозиции'}</button><div class="msg${dim && say ? ' dim' : ''}">${esc(say)}</div>`;
+  },
+  coin() {
+    return `<h3><span>монеты</span><span>обновление раз в 5 минут</span></h3><form><input type="text" maxlength="10" spellcheck="false" autocomplete="off" placeholder="тикер, например ETH" aria-label="Тикер"><button type="submit">добавить</button></form>`
       + coins.map(t => `<div class="row" data-coin-row="${t}"><span class="k">${t}</span><span class="t"></span><span class="st"></span><button type="button" data-x="${t}" aria-label="Убрать ${t}">×</button></div>`).join('') + '<div class="msg"></div>';
-    coinRows();
-  } else {
-    const d = new Date(), list = meetToday(); meetArm();
-    wp.innerHTML = `<h3><span>встречи</span><span>${d.toLocaleDateString('ru', { day: 'numeric', month: 'long' })}</span></h3><form><input type="text" maxlength="80" spellcheck="false" autocomplete="off" placeholder="10:30 название" aria-label="Время и название"></form>`
+  },
+  meet(list) {
+    const d = new Date(), [say, dim] = wSay();
+    return `<h3><span>встречи</span><span>${d.toLocaleDateString('ru', { day: 'numeric', month: 'long' })}</span></h3><form><input type="text" maxlength="80" spellcheck="false" autocomplete="off" placeholder="10:30 название" aria-label="Время и название"></form>`
       + meetSlots(list)
       + (list.length ? list.map(o => `<div class="row ${o.state}${o === list.find(n => n.state === 'next' && n.in > 0) ? ' near' : ''}"><time>${o.m.at}</time><span class="t">${esc(o.m.title)}</span><span class="st">${o.state === 'now' ? 'сейчас' : o.state === 'done' ? '' : 'сегодня'}</span><button type="button" data-i="${o.i}" aria-label="Убрать">×</button></div>`).join('') : `<div class="row"><span class="st">${d.getDay() % 6 ? 'на сегодня ничего' : 'выходной, встреч нет'}</span></div>`)
-      + `<div class="msg${!wMsg && mt.err ? ' dim' : ''}">${esc(wMsg || (mt.err ? 'не сохранено' : ''))}</div>`;
+      + `<div class="msg${dim && say ? ' dim' : ''}">${esc(say)}</div>`;
+  },
+  rows() {                                                                                 // «камин» without its gauges (a low or a narrow window, the code over all of it) has no row with the gain: it is here, in place of the source
+    const km = !!SC().kamin;
+    for (const el of wp.querySelectorAll('[data-coin-row]')) {
+      const q = quotes.get(el.dataset.coinRow), g = km && gainOf(posCalc(el.dataset.coinRow));
+      el.querySelector('.t').textContent = !q ? 'нет цены' : q.bad ? 'не работает' : fmtPrice(q.v) + ' $'; el.querySelector('.st').textContent = !q || q.bad ? '' : km ? [q.pct == null ? '' : fmtPct(q.pct), g && `${g[1]}${g[2]} $`].filter(Boolean).join(' · ') : q.src;
+    }
+    let tot = wp.querySelector('.tot'); if (!km || !posTurn()) { if (tot) tot.remove(); return; }
+    if (!tot) { tot = document.createElement('div'); tot.className = 'row tot'; tot.innerHTML = `<span class="k">${TOTAL}</span><span class="t"></span>`; wp.querySelector('.msg').before(tot); }
+    const p = posTotal(), g = gainOf(p); tot.lastChild.textContent = g ? `${g[1]}${g[2]} $` : 'нет цены: ' + p.no.join(', ');
   }
-  const n = wp.querySelector('input'); if (n && keep) { n.value = val; if (foc) n.focus(); }
+};
+function wPaint(keep) {
+  const m = wp.dataset.m; if (m === 'task') return tkPaint();
+  const inp = wp.querySelector('input'), val = keep && inp ? inp.value : '', look = wLook(), foc = (keep || look.hold) && document.activeElement === inp; if (m === 'meet') meetArm();
+  wp.innerHTML = m === 'wx' ? look.wx() : m === 'coin' ? look.coin() : look.meet(meetToday()); coinRows();
+  const n = wp.querySelector('input'); if (n && keep) n.value = val; if (n && foc) n.focus();
 }
 wp.addEventListener('submit', async e => {
   e.preventDefault(); const inp = wp.querySelector('input'), raw = inp.value.trim(); if (!raw) return;
